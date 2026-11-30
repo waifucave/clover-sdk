@@ -3310,7 +3310,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       const hit = call.toolUseId === undefined ? undefined : prefetchedPreToolUse.get(call.toolUseId);
       if (hit !== undefined) {
         prefetchedPreToolUse.delete(call.toolUseId!);
-        if (hit.call.toolName === call.toolName && hit.call.input === call.input && hit.call.mcpServer === call.mcpServer && hit.call.agentId === call.agentId) return hit.result;
+        if (hit.call.toolName === call.toolName && hit.call.input === call.input && JSON.stringify(hit.call.mcpServer) === JSON.stringify(call.mcpServer) && hit.call.agentId === call.agentId) return hit.result;
       }
       return realHookStage.preToolUse(call, ctx);
     },
