@@ -4,6 +4,37 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.93
+
+### A round's concurrent calls no longer wait on each other's hooks; the call id reaches MCP servers; Read says when a file isn't text
+
+- Changed: a round's concurrent tool calls start their PreToolUse hooks together (at most `MAX_TOOL_CONCURRENCY`, up to
+  the next serial or lane call, which is a barrier), instead of one call's hooks after the previous call's. Measured
+  before: six Reads, three served through a host's PreToolUse hook of about 110 ms each, returned at 231, 409 and
+  564 ms. Approval prompts (`canUseTool`, PermissionRequest hooks) are still raised one at a time, in call order; a
+  serial call's hooks start only after every earlier call is done; PostToolUse and failure hooks are untouched.
+- Behaviour change for hosts:
+  - a call's PreToolUse hook can fire before an EARLIER sibling's approval card has been answered;
+  - a call's PreToolUse hook can fire for a call the round then drops (a sibling's `continue: false`, an interrupt).
+    Such a call gets its PreToolUse hook and the padded `tool_result` (`[not executed: …]`, `is_error`) and NO
+    PostToolUse and NO PostToolUseFailure, because it never ran; the hook's answer is discarded;
+  - hooks of different calls can be in flight at once: a hook that keeps state shared between calls must tolerate
+    overlap (hooks keyed by call id are fine);
+  - at the round's end a hook that was started early and not used is aborted, and the round waits at most 3 s for it
+    (`PREFETCH_ABORT_GRACE_MS`); a hook that ignores the abort finishes detached, its answer dropped (it may still emit
+    its own audit and lifecycle frames);
+  - if the permission policy changes between the early start and the call's own evaluation (a card answer added a
+    rule), the early answer is dropped and that call's hooks run again.
+- New: every MCP `tools/call` carries the call's own id as `_meta["clover/toolUseId"]`. External servers (stdio, HTTP,
+  SSE) get it in the request's `params._meta`; in-process SDK servers get it as `extra._meta` on
+  `callTool(name, args, extra)`, beside `extra.signal`; the `sdk_mcp_call` control payload gained an optional `_meta`.
+  A server that ignores `_meta`, or a two-parameter `callTool`, is unaffected.
+- Changed (Read): a file with a NUL byte in the lines shown answers `Error: <path> is not a text file (N bytes)` and
+  nothing is recorded as read, where it used to return the bytes decoded as characters. A file that is not valid
+  UTF-8 and has no NUL byte is shown as before, with one closing line `[N bytes of <file> could not be shown as text]`
+  counting only the text shown. The 100,000-character cut no longer ends inside a surrogate pair. Images, PDFs,
+  notebooks, Edit and Write are unchanged.
+
 ## 0.0.92
 
 ### Linux sandbox: a working folder inside a root that can't be walked stays writable, and a dropped root is always said
