@@ -57,6 +57,7 @@ import { guestTarget, guestText } from "../../guest/file-tools.ts";
 // engine.ts force-imports it (T8, "Settings threading"/production-wiring MUST) alongside
 // descriptors/index.ts -- this file's own module-load side effect below reaches every real session,
 // not merely test files that import it directly.
+import { isUtf8 } from "node:buffer";
 import { readFileSync, statSync, type Stats } from "node:fs";
 import { basename, extname, resolve } from "node:path";
 // Self-sufficiency: guarantees the "Read" stub exists before replaceExecutor (bottom of this file)
@@ -133,8 +134,62 @@ function imageBlockOf(image: PreparedImage): ToolResultBlock {
 const DEFAULT_LINE_LIMIT = 2000;
 const LINE_TRUNCATE_LENGTH = 2000;
 const MAX_RESULT_CHARS = 100_000;
+const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
 
-function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersion?: string }, input: ReadInput, usedWindow: boolean, ctx: Pick<ToolExecutionContext, "readState">, content = readFileSync(target, "utf8")): ToolResultPayload {
+// A file that is not text (the rule MOSS applies to a file on another computer, in its words): what a Read shows is
+// judged on its BYTES. A NUL byte in the lines shown means it is not a text file, and the file is refused -- a zip or a
+// pile of random bytes decoded as characters is garbage the model would read as if it meant something. Bytes that are
+// not valid UTF-8 but hold no NUL (an old Latin-1 file with one accented letter) are still shown, decoded leniently as
+// ever, and ONE closing line says how many bytes could not be shown as text.
+//
+// The lines are cut at "\n" on the bytes as on the text: 0x0A is never part of a longer UTF-8 sequence, so the byte
+// range of a window of lines never starts or ends inside a character.
+function lineByteRange(raw: Uint8Array, startLine: number, endLine: number): [number, number] {
+  let pos = 0;
+  for (let line = 0; line < startLine && pos < raw.length; line++) {
+    const nl = raw.indexOf(0x0a, pos);
+    pos = nl === -1 ? raw.length : nl + 1;
+  }
+  const from = pos;
+  for (let line = startLine; line < endLine; line++) {
+    const nl = raw.indexOf(0x0a, pos);
+    if (nl === -1) return [from, raw.length];
+    if (line === endLine - 1) return [from, nl];
+    pos = nl + 1;
+  }
+  return [from, from];
+}
+
+/** How many bytes of `bytes` are not valid UTF-8: each ill-formed sequence counts the bytes the decoder drops for it
+ *  (the standard's "maximal subpart", one replacement character each), so a lone 0xE9 is 1 and a cut 3-byte character 2. */
+function invalidUtf8Bytes(bytes: Uint8Array): number {
+  let bad = 0;
+  let i = 0;
+  while (i < bytes.length) {
+    const b = bytes[i]!;
+    if (b < 0x80) { i++; continue; }
+    let need = 0;
+    let lo = 0x80;
+    let hi = 0xbf;
+    if (b >= 0xc2 && b <= 0xdf) need = 1;
+    else if (b >= 0xe0 && b <= 0xef) { need = 2; if (b === 0xe0) lo = 0xa0; else if (b === 0xed) hi = 0x9f; }
+    else if (b >= 0xf0 && b <= 0xf4) { need = 3; if (b === 0xf0) lo = 0x90; else if (b === 0xf4) hi = 0x8f; }
+    else { bad++; i++; continue; } // a stray continuation byte, 0xC0/0xC1 or 0xF5-0xFF
+    let k = 1;
+    for (; k <= need; k++) {
+      const c = bytes[i + k];
+      if (c === undefined || c < lo || c > hi) break;
+      lo = 0x80;
+      hi = 0xbf;
+    }
+    if (k > need) i += need + 1;
+    else { bad += k; i += k; }
+  }
+  return bad;
+}
+
+/** `raw`: the file's bytes, when `content` is their decoding (a local file) -- absent when the text came from elsewhere (a confined guest, whose reader already refuses what is not UTF-8 text). */
+function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersion?: string }, input: ReadInput, usedWindow: boolean, ctx: Pick<ToolExecutionContext, "readState">, content: string, raw?: Buffer): ToolResultPayload {
   const lines = content.split("\n");
   const totalLines = lines.length;
 
@@ -151,6 +206,14 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
     return { output: `Error: limit must be >= 1 (got ${effectiveLimit})`, isError: true };
   }
   const endIdx = Math.min(startIdx + effectiveLimit, totalLines);
+
+  let unshownBytes = 0;
+  if (raw !== undefined) {
+    const [from, to] = lineByteRange(raw, startIdx, endIdx);
+    const shown = raw.subarray(from, to);
+    if (shown.includes(0)) return { output: `Error: ${input.file_path} is not a text file (${raw.length} bytes)`, isError: true };
+    if (!isUtf8(shown)) unshownBytes = invalidUtf8Bytes(shown);
+  }
 
   let anyLineTruncated = false;
   const windowed: string[] = [];
@@ -177,6 +240,8 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
     // Implicit default window still overflowed the char budget (pathologically long lines) --
     // clip further rather than error (never explicitly requested, so we're free to truncate more).
     body = body.slice(0, MAX_RESULT_CHARS);
+    // Never end in the first half of a surrogate pair (a character outside the BMP cut by the limit): a lone one is not text.
+    if (isHighSurrogate(body.charCodeAt(body.length - 1))) body = body.slice(0, -1);
     shownEnd = startIdx + Math.max(0, body.split("\n").length - 1);
   }
 
@@ -196,6 +261,7 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
   if (anyLineTruncated) {
     body += `\n[one or more lines exceeded ${LINE_TRUNCATE_LENGTH} characters and were truncated]`;
   }
+  if (unshownBytes > 0) body += `\n[${unshownBytes} byte${unshownBytes === 1 ? "" : "s"} of ${basename(target)} could not be shown as text]`;
 
   const coveredWholeFile = startIdx === 0 && reachedEnd;
   const complete = !usedWindow && coveredWholeFile && shownEnd === endIdx;
@@ -456,7 +522,8 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
       }
       // malformed JSON / no `cells` array -- fall through to plain text below.
     }
-    return readPlainText(target, st, input, usedWindow, ctx);
+    const raw = readFileSync(target);
+    return readPlainText(target, st, input, usedWindow, ctx, raw.toString("utf8"), raw);
   } catch (e) {
     return { output: `Error reading ${input.file_path}: ${(e as Error).message}`, isError: true };
   }
