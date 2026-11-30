@@ -76,16 +76,15 @@ test("hook and permission requests name the called tool's server: explicit and p
       const hostLook = { name: "hostsrv", configName: "hostsrv", readOnlyHint: true };
       const hostBare = { name: "hostsrv", configName: "hostsrv" };
       const plugLook = { name: "plugsrv", configName: "plugsrv", readOnlyHint: true };
-      expect(hooks).toEqual([
-        { event: "PreToolUse", toolName: "mcp__hostsrv__look", mcpServer: hostLook },
-        { event: "PostToolUse", toolName: "mcp__hostsrv__look", mcpServer: hostLook },
-        { event: "PreToolUse", toolName: "mcp__hostsrv__bare", mcpServer: hostBare },
-        { event: "PostToolUse", toolName: "mcp__hostsrv__bare", mcpServer: hostBare },
-        { event: "PreToolUse", toolName: "mcp__plugsrv__look", mcpServer: plugLook },
-        { event: "PostToolUse", toolName: "mcp__plugsrv__look", mcpServer: plugLook },
-      ]);
+      // Each call's PreToolUse hook fires exactly once (the round starts a run of concurrent calls' hooks together, so the
+      // order ACROSS calls is not fixed), and before that call's PostToolUse.
+      const eventsOf = (toolName: string) => hooks.filter((h) => h.toolName === toolName).map((h) => [h.event, h.mcpServer]);
+      expect(hooks).toHaveLength(6);
+      expect(eventsOf("mcp__hostsrv__look")).toEqual([["PreToolUse", hostLook], ["PostToolUse", hostLook]]);
+      expect(eventsOf("mcp__hostsrv__bare")).toEqual([["PreToolUse", hostBare], ["PostToolUse", hostBare]]);
+      expect(eventsOf("mcp__plugsrv__look")).toEqual([["PreToolUse", plugLook], ["PostToolUse", plugLook]]);
       // A tool with no annotations states no hint at all -- absent, never `false`.
-      expect("readOnlyHint" in (hooks[2]!.mcpServer as object)).toBe(false);
+      expect("readOnlyHint" in (hooks.find((h) => h.toolName === "mcp__hostsrv__bare")!.mcpServer as object)).toBe(false);
       // Every call that reached the prompt carried the same identity for canUseTool.
       expect(permissions.length).toBeGreaterThan(0);
       for (const p of permissions) {

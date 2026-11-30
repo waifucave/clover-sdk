@@ -10,7 +10,7 @@ import { getRegisteredTool } from "./registry.ts";
 interface Driven {
   requests: ProviderRequest[];
   frames: WinterFrame[];
-  sdkCalls: Array<{ server?: string; tool?: string; arguments?: unknown }>;
+  sdkCalls: Array<{ server?: string; tool?: string; arguments?: unknown; _meta?: unknown }>;
   hookPayloads: Array<Record<string, unknown>>;
   permissionPayloads: Array<Record<string, unknown>>;
   error?: unknown;
@@ -106,7 +106,7 @@ describe("shadowBuiltins in a session", () => {
     const before = getRegisteredTool("TaskStop");
     const d = await drive({ mcpServers: coreServer(["TaskStop"]), tools: BUILTINS }, [{ kind: "tool_use", calls: [{ id: "c1", name: "TaskStop", input: { id: "a1" } }] }, { kind: "text", text: "ok" }]);
     expect(d.error).toBeUndefined();
-    expect(d.sdkCalls).toEqual([{ server: CORE, tool: "TaskStop", arguments: { id: "a1" } }]);
+    expect(d.sdkCalls).toEqual([{ server: CORE, tool: "TaskStop", arguments: { id: "a1" }, _meta: { "clover/toolUseId": "c1" } }]);
     expect(String(toolResult(d.frames, "c1")?.["content"])).toContain("TaskStop ran");
     expect(getRegisteredTool("TaskStop")).toBe(before);
   });

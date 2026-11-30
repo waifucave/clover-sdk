@@ -536,6 +536,13 @@ export interface McpSdkServerConfig {
    * ignored. Only an in-process (`sdk`) server may declare it; the host vouches for its own tools.
    */
   concurrentTools?: string[];
+  /*
+   * Which call is this? The runtime hands each call's own `tool_use_id` (the id a PreToolUse hook sees for it) to the
+   * server that runs it, as `_meta["clover/toolUseId"]`: on the `tools/call` request of a stdio / HTTP / SSE server, and as
+   * `extra._meta` of an in-process server's `callTool(name, args, extra)`. Read it there instead of inferring the call
+   * from the order hooks and calls arrive in -- the PreToolUse hooks of a round's concurrent calls START together, so
+   * that order is not call order. A server that ignores `_meta` is unaffected.
+   */
 }
 export type McpServerConfigForProcessTransport = McpStdioServerConfig | McpHttpServerConfig | McpSSEServerConfig | McpSdkServerConfig;
 

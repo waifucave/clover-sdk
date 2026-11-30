@@ -3382,7 +3382,8 @@ describe("Phase 4 Task 3: sdk_mcp_call runtime-side forwarding (MUST 4, WS-04 ad
         break;
       }
     }
-    expect(reqPayload).toEqual({ server: "fixture", tool: "echo", arguments: { x: 1 } });
+    // The call's own tool_use id rides along as `_meta["clover/toolUseId"]` (the host SDK hands it to `callTool` as `extra._meta`).
+    expect(reqPayload).toEqual({ server: "fixture", tool: "echo", arguments: { x: 1 }, _meta: { "clover/toolUseId": "call-1" } });
     host.output.write({ type: "control_response", requestId: reqId!, ok: true, payload: { content: [{ type: "text", text: "echoed" }] } });
     host.output.write({ type: "control_request", requestId: "end-1", subtype: "end_input", payload: undefined });
 
