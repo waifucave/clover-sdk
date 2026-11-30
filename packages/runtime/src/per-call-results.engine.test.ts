@@ -306,6 +306,7 @@ describe("failures under concurrency", () => {
   test("a FINISHED call's PostToolUse `continue: false` stops the round before a later call's checks: no further card, no further start", async () => {
     const executed: string[] = [];
     const preToolUseFor: string[] = [];
+    const postToolUseFor: string[] = [];
     let heldPre: { requestId: string } | undefined;
     const { frames, roundEntries, result } = await run([read("a"), read("b"), read("c")], async (call) => {
       executed.push(call.id);
@@ -322,6 +323,7 @@ describe("failures under concurrency", () => {
           return;
         }
         if (hook?.event === "PostToolUse") {
+          postToolUseFor.push(hook.toolUseID ?? "?");
           host.answer(hook.requestId, hook.toolUseID === "a" ? { continue: false, stopReason: "enough" } : {});
           return;
         }
@@ -332,10 +334,14 @@ describe("failures under concurrency", () => {
     // A round's concurrent calls start their PreToolUse hooks together (a prefetch), so c's hook did fire -- but c's
     // checks never ran (no card, no permission pipeline) and its answer was dropped: c did not execute.
     expect(preToolUseFor).toEqual(["a", "b", "c"]);
+    // ...and a dropped call gets no PostToolUse (nor PostToolUseFailure): only the call that ran does.
+    expect(postToolUseFor).toEqual(["a"]);
     const blocks = (roundEntries[0] ?? []) as Array<{ tool_use_id: string; content: unknown }>;
     expect(blocks.map((b) => b.tool_use_id)).toEqual(["a", "b", "c"]);
     expect(String(blocks[1]!.content)).toContain("hook stopped the turn");
     expect(String(blocks[2]!.content)).toContain("hook stopped the turn");
+    // c's result is the padding the round gives a call it did not run, not anything its (dropped) hook said.
+    expect(blocks[2] as unknown).toEqual({ type: "tool_result", tool_use_id: "c", content: expect.stringMatching(/^\[not executed: the .+ hook stopped the turn\]$/), error: true });
     expect(resultFrames(frames)).toEqual([["a"], ["b"], ["c"]]);
     expect(result?.["terminal_reason"]).toBe("hook_stopped");
   });

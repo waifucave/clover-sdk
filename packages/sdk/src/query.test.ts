@@ -569,6 +569,32 @@ test("sdk_mcp_call: a runtime-originated call for a configured SDK server's tool
   expect(response?.payload).toEqual({ content: [{ type: "text", text: 'echo:{"x":1}' }] });
 });
 
+test("sdk_mcp_call: the call's _meta (the model's own tool_use id) reaches the instance as extra._meta; an instance that takes no extra argument is unaffected", async () => {
+  const seenExtra: unknown[] = [];
+  const reading = {
+    listTools: () => [{ name: "echo", inputSchema: { type: "object" } }],
+    callTool: async (_name: string, _args: Record<string, unknown>, extra?: unknown) => { seenExtra.push(extra); return { content: [{ type: "text", text: "ok" }] }; },
+  };
+  const meta = { "clover/toolUseId": "toolu_123" };
+  const first = recordingProcessWithControlRequestPayload("sdk_mcp_call", "sdkmeta-1", { server: "fixture", tool: "echo", arguments: {}, _meta: meta });
+  for await (const _msg of query({ prompt: "hi", options: { mcpServers: { fixture: { type: "sdk", name: "fixture", instance: reading } }, spawnClaudeCodeProcess: () => first.proc } })) {
+    /* drain */
+  }
+  expect(decodeControlResponse(first.writes, "sdkmeta-1")?.ok).toBe(true);
+  expect(seenExtra).toHaveLength(1);
+  expect((seenExtra[0] as { _meta?: unknown })._meta).toEqual(meta);
+  expect((seenExtra[0] as { signal?: unknown }).signal).toBeInstanceOf(AbortSignal);
+
+  // An instance written before `_meta` existed (two parameters) just runs.
+  const { instance, calls } = fixtureMcpInstance();
+  const second = recordingProcessWithControlRequestPayload("sdk_mcp_call", "sdkmeta-2", { server: "fixture", tool: "echo", arguments: { x: 2 }, _meta: meta });
+  for await (const _msg of query({ prompt: "hi", options: { mcpServers: { fixture: { type: "sdk", name: "fixture", instance } }, spawnClaudeCodeProcess: () => second.proc } })) {
+    /* drain */
+  }
+  expect(calls).toEqual([{ name: "echo", args: { x: 2 } }]);
+  expect(decodeControlResponse(second.writes, "sdkmeta-2")?.ok).toBe(true);
+});
+
 test("sdk_mcp_call: an unconfigured server name answers ok:false, unknown_sdk_server", async () => {
   const requestId = "sdkcall-2";
   const { instance } = fixtureMcpInstance();

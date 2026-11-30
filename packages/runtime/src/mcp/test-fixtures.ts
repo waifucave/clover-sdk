@@ -68,6 +68,8 @@ export interface FixtureServerSpec {
   /** Read at REQUEST time, not captured at construction: a test may replace it and then announce the change. */
   tools?: FixtureTool[];
   resources?: FixtureResource[];
+  /** Called with every `tools/call` request's params (name, arguments and `_meta`) before the tool's handler runs. */
+  onToolCall?: (params: { name: string; arguments?: Record<string, unknown>; _meta?: Record<string, unknown> }) => void;
   /** WS-23: advertise `tools.listChanged`, so a client wires its list-changed handler. */
   toolsListChanged?: boolean;
 }
@@ -102,6 +104,7 @@ export function createFixtureMcpServer(spec: FixtureServerSpec): Server {
     })),
   }));
   server.setRequestHandler("tools/call", async (req, ctx) => {
+    spec.onToolCall?.(req.params as { name: string; arguments?: Record<string, unknown>; _meta?: Record<string, unknown> });
     const tool = toolsNow().find((t) => t.name === req.params.name);
     if (!tool) throw new Error(`fixture: unknown tool "${req.params.name}"`);
     const result = await tool.handler((req.params.arguments ?? {}) as Record<string, unknown>, server, ctx);

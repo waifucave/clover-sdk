@@ -337,8 +337,12 @@ export interface WinterMcpServerInstance {
    * the runtime keeps the tool's concurrency lane held until this promise settles (or a bounded grace runs
    * out), so the next call of that lane never overlaps a tool still running. Optional: an instance that
    * ignores it behaves as before.
+   *
+   * `extra._meta["clover/toolUseId"]` is the model's own id for THIS call (the `tool_use_id` a PreToolUse hook sees for it),
+   * so a host that keys per-call work by call id reads it here rather than inferring the call from arrival order. The
+   * same key rides the `_meta` of the `tools/call` request a stdio / HTTP / SSE server receives. Absent when the runtime has no id.
    */
-  callTool(name: string, args: Record<string, unknown>, extra?: { signal?: AbortSignal }): Promise<{ content: unknown[]; isError?: boolean }>;
+  callTool(name: string, args: Record<string, unknown>, extra?: { signal?: AbortSignal; _meta?: Record<string, unknown> }): Promise<{ content: unknown[]; isError?: boolean }>;
 }
 
 // Exported so query.ts's own two call sites (toWireMcpServers, makeSdkMcpCallHandler) and this

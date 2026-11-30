@@ -160,21 +160,23 @@ function lineByteRange(raw: Uint8Array, startLine: number, endLine: number): [nu
   return [from, from];
 }
 
-/** How many bytes of `bytes` are not valid UTF-8: each ill-formed sequence counts the bytes the decoder drops for it
- *  (the standard's "maximal subpart", one replacement character each), so a lone 0xE9 is 1 and a cut 3-byte character 2. */
-function invalidUtf8Bytes(bytes: Uint8Array): number {
+/** How many bytes of `bytes` are not valid UTF-8 within its first `shownUnits` UTF-16 units of decoded text (what is shown of
+ *  the line): each ill-formed sequence counts the bytes the decoder drops for it (the standard's "maximal subpart", one
+ *  replacement character each), so a lone 0xE9 is 1 and a cut 3-byte character 2. */
+function invalidUtf8BytesWithin(bytes: Uint8Array, shownUnits: number): number {
   let bad = 0;
   let i = 0;
-  while (i < bytes.length) {
+  let unit = 0; // UTF-16 units of the decoded text so far
+  while (i < bytes.length && unit < shownUnits) {
     const b = bytes[i]!;
-    if (b < 0x80) { i++; continue; }
+    if (b < 0x80) { i++; unit++; continue; }
     let need = 0;
     let lo = 0x80;
     let hi = 0xbf;
     if (b >= 0xc2 && b <= 0xdf) need = 1;
     else if (b >= 0xe0 && b <= 0xef) { need = 2; if (b === 0xe0) lo = 0xa0; else if (b === 0xed) hi = 0x9f; }
     else if (b >= 0xf0 && b <= 0xf4) { need = 3; if (b === 0xf0) lo = 0x90; else if (b === 0xf4) hi = 0x8f; }
-    else { bad++; i++; continue; } // a stray continuation byte, 0xC0/0xC1 or 0xF5-0xFF
+    else { bad++; i++; unit++; continue; } // a stray continuation byte, 0xC0/0xC1 or 0xF5-0xFF
     let k = 1;
     for (; k <= need; k++) {
       const c = bytes[i + k];
@@ -182,8 +184,8 @@ function invalidUtf8Bytes(bytes: Uint8Array): number {
       lo = 0x80;
       hi = 0xbf;
     }
-    if (k > need) i += need + 1;
-    else { bad += k; i += k; }
+    if (k > need) { i += need + 1; unit += need === 3 ? 2 : 1; }
+    else { bad += k; i += k; unit++; }
   }
   return bad;
 }
@@ -207,12 +209,16 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
   }
   const endIdx = Math.min(startIdx + effectiveLimit, totalLines);
 
-  let unshownBytes = 0;
+  // The lines of the window as bytes: a NUL byte in them refuses the file; ill-formed UTF-8 is counted below, once it is
+  // known how much of them is actually shown.
+  let windowFrom = 0;
+  let windowHasInvalid = false;
   if (raw !== undefined) {
     const [from, to] = lineByteRange(raw, startIdx, endIdx);
-    const shown = raw.subarray(from, to);
-    if (shown.includes(0)) return { output: `Error: ${input.file_path} is not a text file (${raw.length} bytes)`, isError: true };
-    if (!isUtf8(shown)) unshownBytes = invalidUtf8Bytes(shown);
+    const window = raw.subarray(from, to);
+    if (window.includes(0)) return { output: `Error: ${input.file_path} is not a text file (${raw.length} bytes)`, isError: true };
+    windowFrom = from;
+    windowHasInvalid = !isUtf8(window);
   }
 
   let anyLineTruncated = false;
@@ -252,6 +258,7 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
   // requires startIdx===0 -- drives ONLY the readState `complete` flag below). Conflating them
   // would show a spurious "[PARTIAL...]" footer on a continuation call that lands exactly on EOF
   // (offset=2001 on a 2500-line file: reachedEnd is true, but startIdx!==0).
+  const shownBody = body; // before any footer is added
   const reachedEnd = endIdx >= totalLines;
   const isPartial = !hasExplicitLimit && !reachedEnd;
   if (isPartial) {
@@ -261,7 +268,20 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
   if (anyLineTruncated) {
     body += `\n[one or more lines exceeded ${LINE_TRUNCATE_LENGTH} characters and were truncated]`;
   }
-  if (unshownBytes > 0) body += `\n[${unshownBytes} byte${unshownBytes === 1 ? "" : "s"} of ${basename(target)} could not be shown as text]`;
+  // Only the bytes of the text actually shown: a line cut at LINE_TRUNCATE_LENGTH, or the lines after the MAX_RESULT_CHARS cut, count nothing.
+  if (raw !== undefined && windowHasInvalid) {
+    const shownLines = shownBody.split("\n");
+    let unshownBytes = 0;
+    let pos = windowFrom;
+    for (let k = 0; k < shownLines.length && startIdx + k < endIdx; k++) {
+      const nl = raw.indexOf(0x0a, pos);
+      const lineEnd = nl === -1 ? raw.length : nl;
+      const shownUnits = Math.min(shownLines[k]!.length, LINE_TRUNCATE_LENGTH);
+      if (lines[startIdx + k]!.slice(0, shownUnits).includes("\ufffd")) unshownBytes += invalidUtf8BytesWithin(raw.subarray(pos, lineEnd), shownUnits);
+      pos = lineEnd + 1;
+    }
+    if (unshownBytes > 0) body += `\n[${unshownBytes} byte${unshownBytes === 1 ? "" : "s"} of ${basename(target)} could not be shown as text]`;
+  }
 
   const coveredWholeFile = startIdx === 0 && reachedEnd;
   const complete = !usedWindow && coveredWholeFile && shownEnd === endIdx;

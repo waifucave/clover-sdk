@@ -62,6 +62,8 @@ interface RunOptions {
   hooks?: RuntimeHooksConfig;
   permissionMode?: "bypassPermissions" | "default";
   onHost?: (host: Host) => void;
+  capabilities?: string[];
+  mcpServers?: Record<string, unknown>;
   /** Hook entries a settings file or plugin would declare (a shell command), beside the host's callbacks. */
   extraHookEntries?: unknown[];
   /** Settles the run when the model's next request is the second (default), or never (an interrupted run). */
@@ -79,6 +81,8 @@ async function run(calls: Call[], opts: RunOptions = {}) {
       sessionId: "s-per-call-hooks", cwd: dir, model: "anthropic/claude-sonnet-5-5", permissionMode: mode,
       ...(mode === "bypassPermissions" ? { allowDangerouslySkipPermissions: true } : {}),
       ...(opts.hooks !== undefined ? { hooks: opts.hooks } : {}),
+      ...(opts.capabilities !== undefined ? { capabilities: opts.capabilities } : {}),
+      ...(opts.mcpServers !== undefined ? { mcpServers: opts.mcpServers } : {}),
     },
     input: runtime.input,
     output: runtime.output,
@@ -331,6 +335,63 @@ describe("PreToolUse hooks of a round's concurrent calls start together", () => 
       },
     });
     expect([...hooked].sort()).toEqual(ids.slice(0, MAX_TOOL_CONCURRENCY).sort());
+  });
+
+  test("a sibling's card answer that changes the policy drops the parked answers: the later calls' hooks run again, under the new policy", async () => {
+    const hookCount = new Map<string, number>();
+    const prompts: string[] = [];
+    const executed: string[] = [];
+    const { roundEntry } = await run([read("a"), read("b"), read("c")], {
+      hooks: PRE,
+      permissionMode: "default",
+      execute: async (call) => { executed.push(call.id); return { output: `${call.id} result` }; },
+      onFrame: (f, host) => {
+        const hook = toReq(f);
+        if (hook !== undefined) {
+          hookCount.set(hook.toolUseID!, (hookCount.get(hook.toolUseID!) ?? 0) + 1);
+          host.answer(hook.requestId, allow);
+          return;
+        }
+        const perm = permissionReq(f);
+        if (perm !== undefined) {
+          prompts.push(perm.toolUseID!);
+          // The user's yes to a also adds a session rule that allows Read: the policy moves under b and c.
+          host.answer(perm.requestId, { behavior: "allow", updatedPermissions: [{ type: "addRules", rules: [{ toolName: "Read" }], behavior: "allow", destination: "session" }] });
+        }
+      },
+    });
+    // a's own answer was current; b's and c's were made under the old policy and ran again (their hooks fire twice).
+    expect([...hookCount.entries()].sort()).toEqual([["a", 1], ["b", 2], ["c", 2]]);
+    // The new rule allows b and c without a card.
+    expect(prompts).toEqual(["a"]);
+    expect(executed.sort()).toEqual(["a", "b", "c"]);
+    expect(roundEntry?.map((b) => b.tool_use_id)).toEqual(["a", "b", "c"]);
+  });
+
+  test("a lane call is a barrier for the early start too: the hooks of a call after it start only once its own checks have passed", async () => {
+    const lanesrv = {
+      type: "sdk",
+      name: "lanesrv",
+      tools: [{ name: "screen", inputSchema: { type: "object" } }],
+      toolLanes: { screen: "screen" },
+    };
+    const log: string[] = [];
+    const { roundEntry } = await run([read("a"), { id: "s", name: "mcp__lanesrv__screen", input: {} }, read("b")], {
+      hooks: PRE,
+      capabilities: ["winter.mcp"],
+      mcpServers: { lanesrv },
+      onFrame: (f, host) => {
+        const req = toReq(f);
+        if (req === undefined) return;
+        log.push(`hook:${req.toolUseID}`);
+        // s's hook is answered a macrotask later: b's hook must not be issued in the meantime.
+        if (req.toolUseID === "s") void flush().then(flush).then(() => { log.push("answered:s"); host.answer(req.requestId, allow); });
+        else host.answer(req.requestId, allow);
+      },
+    });
+    expect(log.indexOf("hook:b")).toBeGreaterThan(log.indexOf("answered:s"));
+    expect(log.indexOf("hook:a")).toBeLessThan(log.indexOf("hook:s"));
+    expect(roundEntry?.map((b) => b.tool_use_id)).toEqual(["a", "s", "b"]);
   });
 
   test("COMMAND hooks (a shell command from settings or a plugin) start together too, and an interrupt kills every one of them", async () => {

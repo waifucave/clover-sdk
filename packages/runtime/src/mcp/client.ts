@@ -151,9 +151,18 @@ export interface ConnectedMcpClient {
    * WS-27: `opts.signal` is the calling tool execution's abort (a turn interrupt). It cancels the MCP
    * request (`notifications/cancelled`) and any elicitation the call raised (see `callScope` below).
    */
-  callTool(toolName: string, args: Record<string, unknown>, opts?: { timeoutMs?: number; signal?: AbortSignal }): Promise<McpToolCallResult>;
+  callTool(toolName: string, args: Record<string, unknown>, opts?: { timeoutMs?: number; signal?: AbortSignal; meta?: Record<string, unknown> }): Promise<McpToolCallResult>;
   close(): Promise<void>;
 }
+
+/**
+ * The `_meta` key under which the runtime hands a tool call's own `tool_use_id` (the model's id for THAT call) to the
+ * server that runs it: on the `tools/call` request of a stdio / HTTP / SSE server, and as `extra._meta` of
+ * `WinterMcpServerInstance.callTool` for a host's in-process server. Same `clover/` prefix as the runtime's other
+ * `_meta` key (`clover/load`, which a host tool's result uses to name tools to load). A host that keys per-call work by
+ * call id reads it here instead of inferring the call from the order hooks and calls arrive in.
+ */
+export const TOOL_USE_ID_META_KEY = "clover/toolUseId";
 
 export interface ConnectMcpServerOptions {
   name: string;
@@ -617,13 +626,14 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
           return { uri: c.uri, ...(mimeType !== undefined ? { mimeType } : {}), text: "text" in c ? c.text : "" };
         });
       },
-      async callTool(toolName: string, args: Record<string, unknown>, callOpts?: { timeoutMs?: number; signal?: AbortSignal }): Promise<McpToolCallResult> {
+      async callTool(toolName: string, args: Record<string, unknown>, callOpts?: { timeoutMs?: number; signal?: AbortSignal; meta?: Record<string, unknown> }): Promise<McpToolCallResult> {
         // v2's `callTool(params, options)` -- the v1 middle `resultSchema` argument is gone.
         const requestOpts = {
           ...(callOpts?.timeoutMs !== undefined ? { timeout: callOpts.timeoutMs } : {}),
           ...(callOpts?.signal !== undefined ? { signal: callOpts.signal } : {}),
         };
-        const call = client.callTool({ name: toolName, arguments: args }, Object.keys(requestOpts).length > 0 ? requestOpts : undefined);
+        // `meta` rides as the request's own `_meta` (MCP's per-request metadata bag): a server that ignores it is unaffected.
+        const call = client.callTool({ name: toolName, arguments: args, ...(callOpts?.meta !== undefined ? { _meta: callOpts.meta } : {}) }, Object.keys(requestOpts).length > 0 ? requestOpts : undefined);
         callsInFlight.add(call);
         let result: Awaited<typeof call>;
         try {

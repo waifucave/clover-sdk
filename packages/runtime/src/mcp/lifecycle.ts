@@ -32,7 +32,7 @@ import type { McpServerState, McpServerStateKind, McpServerStateSource } from ".
 import type { McpControlSeam } from "./control-seam.ts";
 import type { McpEnvConfig } from "./env.ts";
 import { capMcpOutput } from "./output-cap.ts";
-import { classifyMcpAuthFailure, connectMcpServer, insufficientScopeOf, McpConnectError, type McpToolInfo, type ConnectedMcpClient } from "./client.ts";
+import { TOOL_USE_ID_META_KEY, classifyMcpAuthFailure, connectMcpServer, insufficientScopeOf, McpConnectError, type McpToolInfo, type ConnectedMcpClient } from "./client.ts";
 import { createSessionAuthProvider, type McpSessionAuthProvider, type McpSessionOAuth } from "../mcp-auth/session-provider.ts";
 import { validateMcpOAuthConfig } from "../mcp-auth/config.ts";
 import type { ElicitationAsker } from "./elicitation.ts";
@@ -857,7 +857,7 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
           try {
             // WS-27: the execution's abort (a turn interrupt) cancels the MCP request -- and with it any
             // elicitation the call raised, so the host's prompt comes down with the call.
-            const result = await slot.client.callTool(toolName, (input ?? {}) as Record<string, unknown>, { timeoutMs, ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}) });
+            const result = await slot.client.callTool(toolName, (input ?? {}) as Record<string, unknown>, { timeoutMs, ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}), ...(ctx.toolUseId !== undefined ? { meta: { [TOOL_USE_ID_META_KEY]: ctx.toolUseId } } : {}) });
             // RULING P4-K: over the threshold, the full payload is PERSISTED and the model gets the
             // `<persisted-output>` envelope naming the file. `ctx.tempDir` is a lazy getter (the
             // registry's own ToolExecutionContext literal), so an ordinary under-threshold call still

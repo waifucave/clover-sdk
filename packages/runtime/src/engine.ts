@@ -125,6 +125,7 @@ import type { McpServerStateSource } from "./mcp/state.ts";
 import type { McpControlSeam } from "./mcp/control-seam.ts";
 // Phase 4 Task 2/3 (WS-09 §2/§7/§8.1): the unbranded MCP/Tool-Search env controls, parsed once per
 // run (mirrors how every other env-derived value in this file is resolved exactly once at startup).
+import { TOOL_USE_ID_META_KEY } from "./mcp/client.ts";
 import { parseMcpEnvConfig } from "./mcp/env.ts";
 // Phase 5 Task 3 (spine): the lane seams. `import type` throughout -- context/seam.ts imports
 // nothing from this module, and a value import in either direction would make the pair a runtime
@@ -283,6 +284,7 @@ import { createCommandHookInvoker } from "./hooks/command-invoker.ts";
 // found and why the per-tier permissive filter deliberately does NOT live here.
 import { defaultTrustSource } from "./settings/trust.ts";
 import { createBridgeHookInvoker } from "./hooks/bridge-invoker.ts";
+import { PREFETCH_ABORT_GRACE_MS, settleWithin } from "./hooks/prefetch.ts";
 import { mcpServerIdentity, runHooks, type HookAuditRecord, type HookAuditRecorder, type HookInvoker, type RunHooksCallInfo } from "./hooks/runner.ts";
 import type { HookComposite } from "./hooks/reducer.ts";
 import { createRegistryToolInputValidator } from "./hooks/input-validator.ts";
@@ -3287,7 +3289,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // schema; an invalid one is a deny (runner.ts). Was: no validator at all, so the P2 no-op ran.
     validator: createRegistryToolInputValidator(),
     onComposite: (event, call, composite) => {
-      if (call.toolUseId === undefined) return;
+      if (call.toolUseId === undefined || discardedPrefetchCalls.has(call)) return;
       const slot = gatingHookComposites.get(call.toolUseId) ?? {};
       slot[event] = composite;
       gatingHookComposites.set(call.toolUseId, slot);
@@ -3304,13 +3306,25 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // order of its stages, the PermissionRequest hooks and the `canUseTool` prompts, one call at a time in call order -- is
   // unchanged. It is only taken for the very call it was started for (same id, identity, input, server and agent);
   // anything else, and every later pass of a stale-policy re-evaluation, runs the hooks afresh as before.
-  const prefetchedPreToolUse = new Map<string, { call: PermissionCall; result: Promise<HookDecision> }>();
+  //
+  // A parked answer is also tied to the policy it was made under (`policyVersion`): when a sibling's card answer adds a
+  // rule or changes the mode before this call's own evaluation, the answer is dropped and the hooks run afresh -- the same
+  // second firing a stale-policy re-evaluation already has. A dropped run is aborted and its late composite ignored
+  // (`discardedPrefetchCalls`, keyed by the PermissionCall object the run was started with), so it can never overwrite
+  // the fresh run's.
+  const prefetchedPreToolUse = new Map<string, { call: PermissionCall; result: Promise<HookDecision>; policyVersion: number; abort: () => void }>();
+  const discardedPrefetchCalls = new WeakSet<object>();
   const gatedHookStage: HookStage = {
     preToolUse(call, ctx) {
       const hit = call.toolUseId === undefined ? undefined : prefetchedPreToolUse.get(call.toolUseId);
       if (hit !== undefined) {
         prefetchedPreToolUse.delete(call.toolUseId!);
-        if (hit.call.toolName === call.toolName && hit.call.input === call.input && JSON.stringify(hit.call.mcpServer) === JSON.stringify(call.mcpServer) && hit.call.agentId === call.agentId) return hit.result;
+        if (
+          hit.policyVersion === ctx.policy.version &&
+          hit.call.toolName === call.toolName && hit.call.input === call.input && JSON.stringify(hit.call.mcpServer) === JSON.stringify(call.mcpServer) && hit.call.agentId === call.agentId
+        ) return hit.result;
+        discardedPrefetchCalls.add(hit.call);
+        hit.abort();
       }
       return realHookStage.preToolUse(call, ctx);
     },
@@ -5136,7 +5150,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
                 // tool has really stopped (the engine holds a lane until this promise settles).
                 const result = await bridge.request<{ content?: Array<{ type?: string; text?: string; [k: string]: unknown }>; isError?: boolean }>(
                   "sdk_mcp_call",
-                  { server: serverName, tool: tool.name, arguments: input && typeof input === "object" ? input : {} },
+                  { server: serverName, tool: tool.name, arguments: input && typeof input === "object" ? input : {}, ...(ctx?.toolUseId !== undefined ? { _meta: { [TOOL_USE_ID_META_KEY]: ctx.toolUseId } } : {}) },
                   { timeoutMs, ...(ctx?.signal !== undefined ? { signal: ctx.signal, cancelGraceMs: SDK_MCP_CANCEL_GRACE_MS } : {}) },
                 );
                 // 2026-10-07: a host tool's MCP `image` item (Winter's Computer/Browser screenshots) reaches the model
@@ -11117,27 +11131,35 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // What does not change: a call's own hooks run in registered order, inside one `runHooks`; their answer is used by
       // that call alone; the walk still checks the calls one at a time, in call order -- PermissionRequest hooks and
       // approval cards included -- and takes the prefetched answer when the call's own turn comes.
-      // A prefetched hook of a call the round then never reaches (a sibling stopped the turn) is aborted and awaited at
-      // the round's end, its answer dropped. The turn's interrupt reaches every prefetched hook through its signal.
+      // A prefetched hook of a call the round then never reaches (a sibling stopped the turn) is aborted at the round's
+      // end and waited for at most PREFETCH_ABORT_GRACE_MS, its answer dropped; one still running after that finishes
+      // detached, and nothing it says is kept. The turn's interrupt reaches every prefetched hook through its signal.
       // One signal for every prefetched hook: the turn's interrupt aborts it, and so does the round's end (below).
       const prefetchAbort = new AbortController();
       const turnSignalForPrefetch = currentTurnSignal;
       const abortPrefetch = (): void => prefetchAbort.abort();
       if (turnSignalForPrefetch?.aborted === true) abortPrefetch();
       else turnSignalForPrefetch?.addEventListener("abort", abortPrefetch, { once: true });
-      const prefetchedOutcomes: Array<Promise<unknown>> = [];
+      const prefetchedOutcomes: Array<{ call: PermissionCall; settled: Promise<unknown>; done: boolean }> = [];
       const prefetchGatingHooks = (emitted: (typeof turn.calls)[number]): void => {
         const resolvedName = currentToolName(emitted.name);
         const call = resolvedName !== emitted.name ? { ...emitted, name: resolvedName } : emitted;
         if (structuredOutputActive && call.name === STRUCTURED_OUTPUT_TOOL_NAME) return;
         let permissionCall: PermissionCall;
         let result: Promise<HookDecision>;
+        let entryAbort: AbortController;
+        let evalCtx: EvaluationContext;
         try {
           const gate = resolveGate(call, mcpServerIdentityForCall(call.name));
           if ("refusal" in gate) return;
           permissionCall = gate.permissionCall;
           if (hookRegistry.matching("PreToolUse", permissionCall.toolName).length === 0) return;
-          const evalCtx = makeEvalCtx(prefetchAbort.signal);
+          // Its own abort, so a run dropped alone (a changed policy) stops alone; the round's abort reaches it too.
+          entryAbort = new AbortController();
+          const stop = entryAbort;
+          if (prefetchAbort.signal.aborted) stop.abort();
+          else prefetchAbort.signal.addEventListener("abort", () => stop.abort(), { once: true });
+          evalCtx = makeEvalCtx(stop.signal);
           // evaluate() denies a call that names a Windows device path before stage 1: no hook is started for it either.
           if (namesWindowsDevicePath(permissionCall, evalCtx)) return;
           result = realHookStage.preToolUse(permissionCall, evalCtx);
@@ -11145,8 +11167,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           return; // the call's own walk meets the same error inside its try, and fails that call alone
         }
         // Never an unhandled rejection: a failure is meant for the call's own evaluation, which awaits `result` itself.
-        prefetchedOutcomes.push(result.then(() => undefined, () => undefined));
-        prefetchedPreToolUse.set(call.id, { call: permissionCall, result });
+        const outcome = { call: permissionCall, done: false, settled: result.then(() => undefined, () => undefined).then(() => { outcome.done = true; }) };
+        prefetchedOutcomes.push(outcome);
+        prefetchedPreToolUse.set(call.id, { call: permissionCall, result, policyVersion: evalCtx.policy.version, abort: () => entryAbort.abort() });
       };
       let prefetchedThrough = -1;
       const prefetchSegmentHooks = (from: number): void => {
@@ -11156,18 +11179,21 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         for (; at < turn.calls.length && started < MAX_TOOL_CONCURRENCY; at++) {
           const next = turn.calls[at]!;
           const kind = schedulingForCall(currentToolName(next.name), next.input, bashReadOnlyContext()).kind;
-          if (kind === "serial") break;
-          if (kind === "concurrent") {
-            prefetchGatingHooks(next);
-            started++;
-          }
+          // A serial call and a lane call are both barriers for this scan: the hooks of a call after one start when the
+          // walk reaches that call, after the barrier's own checks, never before.
+          if (kind !== "concurrent") break;
+          prefetchGatingHooks(next);
+          started++;
         }
         prefetchedThrough = at - 1;
       };
       const discardPrefetchedHooks = async (): Promise<void> => {
         turnSignalForPrefetch?.removeEventListener("abort", abortPrefetch);
         prefetchAbort.abort();
-        await Promise.all(prefetchedOutcomes);
+        await settleWithin(prefetchedOutcomes.map((o) => o.settled), PREFETCH_ABORT_GRACE_MS);
+        // A hook still running past the bound finishes detached: its answer is dropped and its composite never kept.
+        for (const o of prefetchedOutcomes) if (!o.done) discardedPrefetchCalls.add(o.call);
+        for (const o of prefetchedPreToolUse.values()) discardedPrefetchCalls.add(o.call);
         prefetchedPreToolUse.clear();
       };
       for (let index = 0; index < turn.calls.length; index++) {

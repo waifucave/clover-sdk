@@ -164,6 +164,27 @@ describe("Read of a file that is not text", () => {
       expect((await runRead({ file_path: p2, offset: 2 }, makeCtx(dir))).output).toBe("日\ufffd\n[1 byte of cut2.txt could not be shown as text]");
     });
 
+    test("the closing line counts only the bytes of the text actually shown: not past a line's 2,000-character cut, not past the 100,000-character cut", async () => {
+      const bad = (n: number, at: number): Buffer => Buffer.from(`${"a".repeat(at)}\xe9${"b".repeat(n - at - 1)}`, "latin1");
+      // A long line with its bad byte at character 2,500: the line is shown to 2,000 and the byte is not.
+      const cutLine = put("longline.txt", Buffer.concat([bad(3000, 2500), Buffer.from("\nnext")]));
+      const hidden = await runRead({ file_path: cutLine }, makeCtx(dir));
+      expect(hidden.output).toContain("[one or more lines exceeded 2000 characters and were truncated]");
+      expect(hidden.output).not.toContain("could not be shown as text");
+      // The same line with the bad byte inside the shown part: counted.
+      const shownLine = put("longline2.txt", Buffer.concat([bad(3000, 100), Buffer.from("\nnext")]));
+      expect((await runRead({ file_path: shownLine }, makeCtx(dir))).output).toMatch(/\n\[1 byte of longline2\.txt could not be shown as text\]$/);
+      // Lines past the 100,000-character cut: 1,200 lines of 99 characters; the bad byte is on line 1,100, which is not shown.
+      const lines = Array.from({ length: 1200 }, (_, i) => (i === 1099 ? "a".repeat(98) + "\xe9" : "a".repeat(99)));
+      const pastCut = put("pastcut.txt", Buffer.from(lines.join("\n"), "latin1"));
+      const out = (await runRead({ file_path: pastCut }, makeCtx(dir))).output!;
+      expect(out.length).toBeLessThan(100_100);
+      expect(out).not.toContain("could not be shown as text");
+      // Moved inside the shown lines (line 500): counted.
+      const inside = put("insidecut.txt", Buffer.from(lines.map((l, i) => (i === 499 ? "a".repeat(98) + "\xe9" : i === 1099 ? "a".repeat(99) : l)).join("\n"), "latin1"));
+      expect((await runRead({ file_path: inside }, makeCtx(dir))).output).toMatch(/\n\[1 byte of insidecut\.txt could not be shown as text\]$/);
+    });
+
     test("the 100,000-character cut never leaves half of a character outside the BMP", async () => {
       // 999 lines of 100 characters, then a line whose emoji starts at the character the cut lands on (index 99,999).
       const lines = Array.from({ length: 999 }, () => "a".repeat(99));

@@ -11,6 +11,8 @@
 //     resource: Winter's `Computer` and `Browser`). A call takes its lane after its own checks and card, and
 //     keeps it until its host work has really stopped -- see `ToolLaneTails`.
 //   - SERIAL (a barrier): it waits for every call in flight to finish, then runs alone.
+// A serial call and a lane call are both BARRIERS for the early start of PreToolUse hooks: the hooks of a call after one
+// start only when the walk reaches that call, never before the barrier's own checks.
 //
 // Concurrent means "provably read-only" -- or, for a host's own in-process tool, "the host vouches its calls
 // cannot interfere" -- and nothing is guessed:

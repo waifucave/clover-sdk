@@ -398,6 +398,8 @@ interface SdkMcpCallRequestPayload {
   server?: string;
   tool?: string;
   arguments?: Record<string, unknown>;
+  /** The call's `_meta`: `"clover/toolUseId"` is the model's id for this call. Handed on as `extra._meta`. */
+  _meta?: Record<string, unknown>;
 }
 /**
  * SDK 0.0.40: runtime-originated subtypes still ANSWERED after the runtime cancelled them. For `sdk_mcp_call`
@@ -425,7 +427,8 @@ function makeSdkMcpCallHandler(mcpServers: Record<string, McpServerConfig>): Con
     try {
       // SDK 0.0.40: the runtime's cancel (`control_cancel_request`, an interrupted turn) aborts the tool's
       // signal; the answer is still sent once the tool returns -- see `ANSWERED_AFTER_CANCEL`.
-      const result = await cfg.instance.callTool(req.tool ?? "", req.arguments ?? {}, ...(handlerCtx !== undefined ? [{ signal: handlerCtx.signal }] : []));
+      const extra = { ...(handlerCtx !== undefined ? { signal: handlerCtx.signal } : {}), ...(req._meta !== undefined && typeof req._meta === "object" ? { _meta: req._meta } : {}) };
+      const result = await cfg.instance.callTool(req.tool ?? "", req.arguments ?? {}, ...(Object.keys(extra).length > 0 ? [extra] : []));
       return { ok: true, payload: result };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

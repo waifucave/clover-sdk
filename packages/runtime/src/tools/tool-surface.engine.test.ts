@@ -63,7 +63,10 @@ async function drive(over: Partial<RuntimeConfig>, script: ProviderTurn[], extra
       const cf = f as ControlRequestFrame;
       if (cf.subtype === "sdk_mcp_call") {
         const payload = cf.payload as Driven["sdkCalls"][number];
-        sdkCalls.push(payload);
+        // `_meta["clover/toolUseId"]` rides on every call (pinned in engine.test.ts and mcp/tool-use-id-meta.test.ts); these
+        // tests are about WHICH server, tool and arguments the host is asked to run.
+        const { _meta: _callMeta, ...forwarded } = payload as typeof payload & { _meta?: unknown };
+        sdkCalls.push(forwarded);
         host.output.write({ type: "control_response", requestId: cf.requestId, ok: true, payload: { content: [{ type: "text", text: `${payload.tool} ran` }] } });
       } else if (cf.subtype === "hook") {
         hookPayloads.push(cf.payload as Record<string, unknown>);
