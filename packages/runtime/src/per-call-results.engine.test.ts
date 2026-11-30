@@ -329,8 +329,9 @@ describe("failures under concurrency", () => {
       },
     });
     expect(executed).toEqual(["a"]);
-    // c never got as far as its checks (no PreToolUse for it).
-    expect(preToolUseFor).toEqual(["a", "b"]);
+    // A round's concurrent calls start their PreToolUse hooks together (a prefetch), so c's hook did fire -- but c's
+    // checks never ran (no card, no permission pipeline) and its answer was dropped: c did not execute.
+    expect(preToolUseFor).toEqual(["a", "b", "c"]);
     const blocks = (roundEntries[0] ?? []) as Array<{ tool_use_id: string; content: unknown }>;
     expect(blocks.map((b) => b.tool_use_id)).toEqual(["a", "b", "c"]);
     expect(String(blocks[1]!.content)).toContain("hook stopped the turn");

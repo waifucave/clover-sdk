@@ -184,6 +184,8 @@ import {
   agentTypeDeniedMessage,
   type PermissionCall,
   type EvaluationContext,
+  type HookStage,
+  type HookDecision,
 } from "./permissions/evaluator.ts";
 // Task 12 (WS-07 §6.6/§10): the real AutoEngine (T6's NO_OPINION_AUTO_ENGINE stub retired here —
 // the one production call site, exactly like T7/T8/T10 retired their own stubs above; every other
@@ -3295,6 +3297,24 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // no production caller supplying it until now.
     ...(config.agentId !== undefined ? { agentID: config.agentId } : {}),
   });
+  // A round's concurrency-safe calls start their PreToolUse hooks TOGETHER (`prefetchGatingHooks`, in the tool round)
+  // instead of one call's hooks after the previous call's. A prefetched run is parked here by tool call id and handed to
+  // the permission pipeline's stage 1 when THAT call's own evaluation reaches it (below), so the pipeline itself -- the
+  // order of its stages, the PermissionRequest hooks and the `canUseTool` prompts, one call at a time in call order -- is
+  // unchanged. It is only taken for the very call it was started for (same id, identity, input, server and agent);
+  // anything else, and every later pass of a stale-policy re-evaluation, runs the hooks afresh as before.
+  const prefetchedPreToolUse = new Map<string, { call: PermissionCall; result: Promise<HookDecision> }>();
+  const gatedHookStage: HookStage = {
+    preToolUse(call, ctx) {
+      const hit = call.toolUseId === undefined ? undefined : prefetchedPreToolUse.get(call.toolUseId);
+      if (hit !== undefined) {
+        prefetchedPreToolUse.delete(call.toolUseId!);
+        if (hit.call.toolName === call.toolName && hit.call.input === call.input && hit.call.mcpServer === call.mcpServer && hit.call.agentId === call.agentId) return hit.result;
+      }
+      return realHookStage.preToolUse(call, ctx);
+    },
+    permissionRequest: (call, ctx, meta) => realHookStage.permissionRequest(call, ctx, meta),
+  };
   // Task 12 (WS-07 §10.4/§10.6-8): T9's PostToolUse-accumulated classifierContext, threaded to the
   // auto engine below. Appended to, never cleared, for the life of this run (reducer.ts's own
   // "accumulate unconditionally" posture) — see the PostToolUse call site further down for where
@@ -3984,7 +4004,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // `autoAllowBashIfSandboxed` on?" -- the three facts the evaluator cannot see, answered here.
       bashRunsSandboxed: bashRunsSandboxed,
       bashSandboxEscape,
-      hookStage: realHookStage,
+      hookStage: gatedHookStage,
       promptStage: realPromptStage,
       autoEngine: realAutoEngine,
       specialChecks: REAL_SPECIAL_CHECKS,
@@ -10357,6 +10377,184 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           ...(prevent !== undefined ? { stop: { hookName, ...(prevent.reason !== undefined ? { reason: prevent.reason } : {}) } } : {}),
         });
       };
+      // The checks that decide whether a call reaches the permission pipeline at all (availability, load-first, "not
+      // offered"), and the PermissionCall it is judged as -- ONE place, so `processCall` and the hook prefetch below
+      // (`prefetchGatingHooks`) can never disagree about which calls are refused and under which identity. Reads only; a
+      // refusal is RETURNED, and `processCall` records it.
+      type GateResolution = { refusal: ContentBlock } | { permissionCall: PermissionCall };
+      const resolveGate = (call: (typeof turn.calls)[number], callMcpServer: McpServerIdentity | undefined): GateResolution => {
+        const refuse = (block: ContentBlock): GateResolution => ({ refusal: block });
+        // Phase 4 Task 3 (MUST 6, WS-09 §8.2/§8.5): the load-first execution-boundary check runs
+        // BEFORE permission evaluation even starts — an unloaded deferred tool is not yet
+        // ELIGIBLE to run at all, independent of whether it would otherwise be allowed, so this
+        // rejection never consumes a canUseTool prompt (WS-09 §8.2's own "load ≠ permission": the
+        // inverse also holds -- loading a tool never authorizes it, and NOT having loaded it is
+        // resolved here, not by the permission pipeline at all). Never executed; the round
+        // continues to the next call.
+        // Phase 4 Task 8 (rider 27): the AVAILABILITY execution-boundary check, structurally
+        // parallel to the load-first check immediately below and for the same reason -- a tool
+        // this session's own configuration EXCLUDES is not eligible to run at all, independent of
+        // whether it would otherwise be permitted, so the rejection must land before the
+        // permission pipeline is ever entered.
+        //
+        // It cannot live only in registry.ts's dispatch adapter (where it also runs, as
+        // defence-in-depth for a non-engine caller): a tool whose own permission class forces an
+        // interactive prompt never REACHES dispatch. `AskUserQuestion` -- the exact tool WS-06
+        // §3.3 declares "not available inside Agent-tool subagents", and the exact case Lane C's
+        // I3 finding was about -- parks on a permission RPC first, and inside a child that RPC is
+        // answered by nobody, so the call hung until the stall watchdog aborted the whole child.
+        // Empirically confirmed while wiring this: with the check only in the adapter, a child
+        // calling AskUserQuestion still stalled. Checking here turns it into an immediate typed
+        // refusal and the child continues normally.
+        const availabilityDescriptor = getRegisteredTool(call.name)?.descriptor;
+        if (availabilityDescriptor !== undefined && !isToolAvailable(availabilityDescriptor, { ...advertisedCfg, mode: policyStateStore.getState().mode })) {
+          return refuse({
+            type: "tool_result",
+            tool_use_id: call.id,
+            content: `'${call.name}' is not available in this session's current configuration (WS-06 §1.5 availability) -- it is registered but excluded here, so it was not executed`,
+            error: true,
+          });
+        }
+        // NEW-5 (residual round): an ALIAS-EXCLUDED name is refused with the reason it was taken
+        // away, not with the load-first hint. The two look identical from the load-first
+        // predicate's side -- a hidden Winter twin is still `deferred: true` at its source, so
+        // `resolveDeferral` says "deferred" and `isDeferredAndUnloaded` says "unloaded" -- but the
+        // hint it produces ("use ToolSearch to select it") is unfollowable: the same exclusion pass
+        // removed the name from ToolSearch's own pool, so the model is sent to a search that can
+        // never return it. Checked HERE, with the availability family, deliberately BEFORE the
+        // load-first boundary: it is an exclusion, not a not-yet-loaded state.
+        //
+        // Ordering is otherwise untouched -- load-first still precedes the permission pipeline
+        // (VERIFIED-CLEAN), and a genuinely deferred-but-loadable tool still gets the hint below.
+        if (isDeferredAndUnloaded(call.name)) {
+          // NEW-5 (residual round): the load-first branch picks its MESSAGE by why the name is
+          // missing. A hidden Winter twin satisfies this predicate for the wrong reason -- it is
+          // still `deferred: true` at its source, so `resolveDeferral` says "deferred" -- but the
+          // hint "use ToolSearch to select it" is unfollowable: the same alias-exclusion pass
+          // removed it from ToolSearch's own pool, so the model is sent to a search that can never
+          // return it. Deciding INSIDE this branch (rather than ahead of it) is what keeps the
+          // change surgical: ordering is untouched, load-first still precedes the permission
+          // pipeline (VERIFIED-CLEAN), and every name that is NOT deferred-and-unloaded -- including
+          // the same twin with Tool Search inactive -- still falls through to the permission
+          // pipeline and gets a real rule denial with its `permission_denied` frame.
+          const excludedReason = aliasExclusionLive(call.name);
+          return refuse(
+            excludedReason !== undefined
+              ? {
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  content: `'${call.name}' is not available in this session: ${excludedReason}. It cannot be loaded with ToolSearch either -- the same exclusion removes it from the searchable pool.`,
+                  error: true,
+                }
+              : {
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  content: `'${call.name}' is a deferred tool that has not been loaded this session yet -- use ${typeof config.hostToolSearch === "string" && config.hostToolSearch !== "" ? `${config.hostToolSearch} to load it` : "ToolSearch to select it"} before calling it (WS-09 §8.5)`,
+                  loadFirst: true,
+                },
+          );
+        }
+        // Task 6 (WS-07 §2, WS-04 §4 ordering rule 5): the permission gate slots HERE — between
+        // this round's tool_use emission (already written/pushed/recorded above) and execution.
+        // Calls in one round evaluate SEQUENTIALLY in call order (this `for` loop's own order); a
+        // deny produces its synthetic tool_result and the loop CONTINUES to the next call — it
+        // does not `break` the round, matching "each-call-independent" semantics (unlike an
+        // interrupt or a thrown executor, which legitimately do stop the round early below).
+        const permissionInput = typeof call.input === "object" && call.input !== null ? (call.input as Record<string, unknown>) : {};
+        // RULING P4-E AMENDED (fix wave, whole-branch C2 + T8-review M6): the hook/permission
+        // identity is alias-aware in BOTH directions -- a rule naming EITHER spelling governs both.
+        //
+        // P4-E's unamended half is untouched: `call.name` still drives registry lookup, execution
+        // and the load-first predicate (the checks above, `executedCall` and `tools.execute` below).
+        // Only the name the permission pipeline and hook matchers are matched AGAINST is resolved
+        // here -- WS-09 §10's "hook and permission matching run on the canonical post-alias
+        // identity" -- and the PRIMARY candidate is still exactly `resolveToolAlias(call.name,
+        // config.toolAliases)`, so a session that configures no aliases and writes no rule against
+        // a canonical twin is byte-identical to before this amendment.
+        //
+        // What changed: the alternates. `resolvePermissionIdentity` walks the single-hop
+        // equivalence set over the EFFECTIVE table (Winter defaults + host) and picks the
+        // STRICTEST identity that anything actually matches -- deny, then ask, then an explicit
+        // hook matcher, then allow. One evaluation, never two (a second `evaluate()` for the twin
+        // would prompt the user twice for an `ask`).
+        //
+        // The probes read the SAME live state the evaluation itself will: `evalCtxForIdentity` is
+        // this call's own `makeEvalCtx()` snapshot (so a mid-flight rule change is handled by
+        // evaluateWithFreshPolicy's existing stale-policy retry, not by a second notion of "live"),
+        // and `hookRegistry.matching` is the identical selector the hook stage runs. Matcher-ABSENT
+        // hook entries are filtered out: WS-08 §2.1 makes them match every occurrence, so counting
+        // them would let one global hook flip the identity of every call in the session.
+        const evalCtxForIdentity = makeEvalCtx();
+        // Fix round 17 (R.3 M-1): these probes run OUTSIDE `evaluate()`'s one `FileRuleCompileError`
+        // catch, so a malformed file rule used to escape here and end the round with
+        // `error_during_execution`. A rule the probe cannot compile is treated as MATCHING: the call
+        // is then evaluated under that identity (the strictest one), and `evaluate()`'s own catch
+        // denies this one call -- claude's per-call boundary (`evaluate()`'s header).
+        const probeRule = (behavior: "deny" | "ask" | "allow") => (candidate: string): boolean => {
+          try {
+            return (
+              findMatchingRuleEntry(evalCtxForIdentity.policy.rules, { toolName: candidate, input: permissionInput, toolUseId: call.id }, behavior, evalCtxForIdentity) !==
+              undefined
+            );
+          } catch (err) {
+            if (err instanceof FileRuleCompileError) return true;
+            // SDK 0.0.79: the same for a path the probe can't read (EACCES/EPERM in a folder the process is kept out
+            // of, a name under a file): treated as matching, so `evaluate()` meets the same error inside its own catch
+            // and denies this one call. It used to end the turn with `error_during_execution`.
+            const code = (err as { code?: unknown } | null)?.code;
+            if (err instanceof Error && typeof code === "string" && /^E[A-Z]+$/.test(code)) return true;
+            throw err;
+          }
+        };
+        // Fix round 19, add-on C: a tool the model was not offered on this request never runs --
+        // see `toolNotOfferedRefusal` -- answered in claude's shape, an `is_error` tool_result.
+        // Placed AFTER the availability check and the load-first boundary, and skipped for a call a
+        // DENY RULE governs (any alias spelling, `probeRule("deny")`): those are refused already, by
+        // Winter's own pinned channels -- the availability refusal (rider 27), the alias-exclusion
+        // reason (NEW-5), and the permission pipeline's rule denial with its `permission_denied`
+        // frame and `result.permission_denials` entry (C2, B-M2, a subagent's excluded tools) -- none
+        // of which executes. What is left is exactly the hole: a tool nothing else refuses that the
+        // model was not offered (a server connected after the request was built).
+        // WS-24: the name this call's server was DECLARED under, when this subagent's own server was
+        // renamed (`EngineOptions.mcpServerRenames`) -- one more identity, governed strictest-of.
+        const declaredIdentity = declaredMcpIdentity(call.name);
+        const notOffered = [...aliasPermissionIdentities(call.name, config.toolAliases, sessionBrand), ...(declaredIdentity !== undefined ? [declaredIdentity] : [])].some(probeRule("deny"))
+          ? undefined
+          : toolNotOfferedRefusal(call.name);
+        if (notOffered !== undefined) {
+          return refuse({ type: "tool_result", tool_use_id: call.id, content: notOffered, is_error: true });
+        }
+        const identityProbes = {
+          deniedByRule: probeRule("deny"),
+          askedByRule: probeRule("ask"),
+          hookScoped: (candidate: string): boolean =>
+            (["PreToolUse", "PermissionRequest"] as const).some((event) => hookRegistry.matching(event, candidate).some((e) => e.matcher !== undefined)),
+          allowedByRule: probeRule("allow"),
+        };
+        const aliasIdentity = resolvePermissionIdentity(call.name, config.toolAliases, identityProbes, sessionBrand);
+        const permissionCall: PermissionCall = {
+          // WS-24: the declared spelling of a renamed server's tool joins the strictest-of choice, in
+          // the alias resolution's own probe order -- deny, ask, an explicit hook matcher, allow.
+          toolName:
+            declaredIdentity === undefined
+              ? aliasIdentity
+              : ([identityProbes.deniedByRule, identityProbes.askedByRule, identityProbes.hookScoped, identityProbes.allowedByRule]
+                  .map((probe) => [aliasIdentity, declaredIdentity].find(probe))
+                  .find((hit) => hit !== undefined) ?? aliasIdentity),
+          input: permissionInput,
+          toolUseId: call.id,
+          // Phase 4 Task 3 (MUST 9): the identical agentID a child engine's own hook stage/audit
+          // already carry (createHookStage/fireObservationalHook above) -- PermissionCall.agentId
+          // existed as a P3-era seam (evaluator.ts's own header) with no production caller
+          // supplying it until now; feeds PromptStageMeta.agentID and the `permission_denied`/
+          // `permission_deferred` stream messages' own `agent_id` field (both already conditional
+          // on this field being set, unchanged since P2/T8).
+          ...(config.agentId !== undefined ? { agentId: config.agentId } : {}),
+          ...(callMcpServer !== undefined ? { mcpServer: callMcpServer } : {}),
+        };
+        return { permissionCall };
+      };
+
       // One call, from its checks to its result: "next" moves the round on, "stop" ends it (an interrupt, a
       // thrown tool, a structured-output end -- the padding below gives every call left a result).
       const processCall = async (
@@ -10440,177 +10638,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // `canUseTool`'s `mcpServer`. Before the `try`, so the catch's PostToolUseFailure has it too.
         const callMcpServer = mcpServerIdentityForCall(call.name);
         try {
-          // Phase 4 Task 3 (MUST 6, WS-09 §8.2/§8.5): the load-first execution-boundary check runs
-          // BEFORE permission evaluation even starts — an unloaded deferred tool is not yet
-          // ELIGIBLE to run at all, independent of whether it would otherwise be allowed, so this
-          // rejection never consumes a canUseTool prompt (WS-09 §8.2's own "load ≠ permission": the
-          // inverse also holds -- loading a tool never authorizes it, and NOT having loaded it is
-          // resolved here, not by the permission pipeline at all). Never executed; the round
-          // continues to the next call.
-          // Phase 4 Task 8 (rider 27): the AVAILABILITY execution-boundary check, structurally
-          // parallel to the load-first check immediately below and for the same reason -- a tool
-          // this session's own configuration EXCLUDES is not eligible to run at all, independent of
-          // whether it would otherwise be permitted, so the rejection must land before the
-          // permission pipeline is ever entered.
-          //
-          // It cannot live only in registry.ts's dispatch adapter (where it also runs, as
-          // defence-in-depth for a non-engine caller): a tool whose own permission class forces an
-          // interactive prompt never REACHES dispatch. `AskUserQuestion` -- the exact tool WS-06
-          // §3.3 declares "not available inside Agent-tool subagents", and the exact case Lane C's
-          // I3 finding was about -- parks on a permission RPC first, and inside a child that RPC is
-          // answered by nobody, so the call hung until the stall watchdog aborted the whole child.
-          // Empirically confirmed while wiring this: with the check only in the adapter, a child
-          // calling AskUserQuestion still stalled. Checking here turns it into an immediate typed
-          // refusal and the child continues normally.
-          const availabilityDescriptor = getRegisteredTool(call.name)?.descriptor;
-          if (availabilityDescriptor !== undefined && !isToolAvailable(availabilityDescriptor, { ...advertisedCfg, mode: policyStateStore.getState().mode })) {
-            record({
-              type: "tool_result",
-              tool_use_id: call.id,
-              content: `'${call.name}' is not available in this session's current configuration (WS-06 §1.5 availability) -- it is registered but excluded here, so it was not executed`,
-              error: true,
-            });
+          const gate = resolveGate(call, callMcpServer);
+          if ("refusal" in gate) {
+            record(gate.refusal);
             return "next";
           }
-          // NEW-5 (residual round): an ALIAS-EXCLUDED name is refused with the reason it was taken
-          // away, not with the load-first hint. The two look identical from the load-first
-          // predicate's side -- a hidden Winter twin is still `deferred: true` at its source, so
-          // `resolveDeferral` says "deferred" and `isDeferredAndUnloaded` says "unloaded" -- but the
-          // hint it produces ("use ToolSearch to select it") is unfollowable: the same exclusion pass
-          // removed the name from ToolSearch's own pool, so the model is sent to a search that can
-          // never return it. Checked HERE, with the availability family, deliberately BEFORE the
-          // load-first boundary: it is an exclusion, not a not-yet-loaded state.
-          //
-          // Ordering is otherwise untouched -- load-first still precedes the permission pipeline
-          // (VERIFIED-CLEAN), and a genuinely deferred-but-loadable tool still gets the hint below.
-          if (isDeferredAndUnloaded(call.name)) {
-            // NEW-5 (residual round): the load-first branch picks its MESSAGE by why the name is
-            // missing. A hidden Winter twin satisfies this predicate for the wrong reason -- it is
-            // still `deferred: true` at its source, so `resolveDeferral` says "deferred" -- but the
-            // hint "use ToolSearch to select it" is unfollowable: the same alias-exclusion pass
-            // removed it from ToolSearch's own pool, so the model is sent to a search that can never
-            // return it. Deciding INSIDE this branch (rather than ahead of it) is what keeps the
-            // change surgical: ordering is untouched, load-first still precedes the permission
-            // pipeline (VERIFIED-CLEAN), and every name that is NOT deferred-and-unloaded -- including
-            // the same twin with Tool Search inactive -- still falls through to the permission
-            // pipeline and gets a real rule denial with its `permission_denied` frame.
-            const excludedReason = aliasExclusionLive(call.name);
-            record(
-              excludedReason !== undefined
-                ? {
-                    type: "tool_result",
-                    tool_use_id: call.id,
-                    content: `'${call.name}' is not available in this session: ${excludedReason}. It cannot be loaded with ToolSearch either -- the same exclusion removes it from the searchable pool.`,
-                    error: true,
-                  }
-                : {
-                    type: "tool_result",
-                    tool_use_id: call.id,
-                    content: `'${call.name}' is a deferred tool that has not been loaded this session yet -- use ${typeof config.hostToolSearch === "string" && config.hostToolSearch !== "" ? `${config.hostToolSearch} to load it` : "ToolSearch to select it"} before calling it (WS-09 §8.5)`,
-                    loadFirst: true,
-                  },
-            );
-            return "next";
-          }
-          // Task 6 (WS-07 §2, WS-04 §4 ordering rule 5): the permission gate slots HERE — between
-          // this round's tool_use emission (already written/pushed/recorded above) and execution.
-          // Calls in one round evaluate SEQUENTIALLY in call order (this `for` loop's own order); a
-          // deny produces its synthetic tool_result and the loop CONTINUES to the next call — it
-          // does not `break` the round, matching "each-call-independent" semantics (unlike an
-          // interrupt or a thrown executor, which legitimately do stop the round early below).
-          const permissionInput = typeof call.input === "object" && call.input !== null ? (call.input as Record<string, unknown>) : {};
-          // RULING P4-E AMENDED (fix wave, whole-branch C2 + T8-review M6): the hook/permission
-          // identity is alias-aware in BOTH directions -- a rule naming EITHER spelling governs both.
-          //
-          // P4-E's unamended half is untouched: `call.name` still drives registry lookup, execution
-          // and the load-first predicate (the checks above, `executedCall` and `tools.execute` below).
-          // Only the name the permission pipeline and hook matchers are matched AGAINST is resolved
-          // here -- WS-09 §10's "hook and permission matching run on the canonical post-alias
-          // identity" -- and the PRIMARY candidate is still exactly `resolveToolAlias(call.name,
-          // config.toolAliases)`, so a session that configures no aliases and writes no rule against
-          // a canonical twin is byte-identical to before this amendment.
-          //
-          // What changed: the alternates. `resolvePermissionIdentity` walks the single-hop
-          // equivalence set over the EFFECTIVE table (Winter defaults + host) and picks the
-          // STRICTEST identity that anything actually matches -- deny, then ask, then an explicit
-          // hook matcher, then allow. One evaluation, never two (a second `evaluate()` for the twin
-          // would prompt the user twice for an `ask`).
-          //
-          // The probes read the SAME live state the evaluation itself will: `evalCtxForIdentity` is
-          // this call's own `makeEvalCtx()` snapshot (so a mid-flight rule change is handled by
-          // evaluateWithFreshPolicy's existing stale-policy retry, not by a second notion of "live"),
-          // and `hookRegistry.matching` is the identical selector the hook stage runs. Matcher-ABSENT
-          // hook entries are filtered out: WS-08 §2.1 makes them match every occurrence, so counting
-          // them would let one global hook flip the identity of every call in the session.
-          const evalCtxForIdentity = makeEvalCtx();
-          // Fix round 17 (R.3 M-1): these probes run OUTSIDE `evaluate()`'s one `FileRuleCompileError`
-          // catch, so a malformed file rule used to escape here and end the round with
-          // `error_during_execution`. A rule the probe cannot compile is treated as MATCHING: the call
-          // is then evaluated under that identity (the strictest one), and `evaluate()`'s own catch
-          // denies this one call -- claude's per-call boundary (`evaluate()`'s header).
-          const probeRule = (behavior: "deny" | "ask" | "allow") => (candidate: string): boolean => {
-            try {
-              return (
-                findMatchingRuleEntry(evalCtxForIdentity.policy.rules, { toolName: candidate, input: permissionInput, toolUseId: call.id }, behavior, evalCtxForIdentity) !==
-                undefined
-              );
-            } catch (err) {
-              if (err instanceof FileRuleCompileError) return true;
-              // SDK 0.0.79: the same for a path the probe can't read (EACCES/EPERM in a folder the process is kept out
-              // of, a name under a file): treated as matching, so `evaluate()` meets the same error inside its own catch
-              // and denies this one call. It used to end the turn with `error_during_execution`.
-              const code = (err as { code?: unknown } | null)?.code;
-              if (err instanceof Error && typeof code === "string" && /^E[A-Z]+$/.test(code)) return true;
-              throw err;
-            }
-          };
-          // Fix round 19, add-on C: a tool the model was not offered on this request never runs --
-          // see `toolNotOfferedRefusal` -- answered in claude's shape, an `is_error` tool_result.
-          // Placed AFTER the availability check and the load-first boundary, and skipped for a call a
-          // DENY RULE governs (any alias spelling, `probeRule("deny")`): those are refused already, by
-          // Winter's own pinned channels -- the availability refusal (rider 27), the alias-exclusion
-          // reason (NEW-5), and the permission pipeline's rule denial with its `permission_denied`
-          // frame and `result.permission_denials` entry (C2, B-M2, a subagent's excluded tools) -- none
-          // of which executes. What is left is exactly the hole: a tool nothing else refuses that the
-          // model was not offered (a server connected after the request was built).
-          // WS-24: the name this call's server was DECLARED under, when this subagent's own server was
-          // renamed (`EngineOptions.mcpServerRenames`) -- one more identity, governed strictest-of.
-          const declaredIdentity = declaredMcpIdentity(call.name);
-          const notOffered = [...aliasPermissionIdentities(call.name, config.toolAliases, sessionBrand), ...(declaredIdentity !== undefined ? [declaredIdentity] : [])].some(probeRule("deny"))
-            ? undefined
-            : toolNotOfferedRefusal(call.name);
-          if (notOffered !== undefined) {
-            record({ type: "tool_result", tool_use_id: call.id, content: notOffered, is_error: true });
-            return "next";
-          }
-          const identityProbes = {
-            deniedByRule: probeRule("deny"),
-            askedByRule: probeRule("ask"),
-            hookScoped: (candidate: string): boolean =>
-              (["PreToolUse", "PermissionRequest"] as const).some((event) => hookRegistry.matching(event, candidate).some((e) => e.matcher !== undefined)),
-            allowedByRule: probeRule("allow"),
-          };
-          const aliasIdentity = resolvePermissionIdentity(call.name, config.toolAliases, identityProbes, sessionBrand);
-          const permissionCall: PermissionCall = {
-            // WS-24: the declared spelling of a renamed server's tool joins the strictest-of choice, in
-            // the alias resolution's own probe order -- deny, ask, an explicit hook matcher, allow.
-            toolName:
-              declaredIdentity === undefined
-                ? aliasIdentity
-                : ([identityProbes.deniedByRule, identityProbes.askedByRule, identityProbes.hookScoped, identityProbes.allowedByRule]
-                    .map((probe) => [aliasIdentity, declaredIdentity].find(probe))
-                    .find((hit) => hit !== undefined) ?? aliasIdentity),
-            input: permissionInput,
-            toolUseId: call.id,
-            // Phase 4 Task 3 (MUST 9): the identical agentID a child engine's own hook stage/audit
-            // already carry (createHookStage/fireObservationalHook above) -- PermissionCall.agentId
-            // existed as a P3-era seam (evaluator.ts's own header) with no production caller
-            // supplying it until now; feeds PromptStageMeta.agentID and the `permission_denied`/
-            // `permission_deferred` stream messages' own `agent_id` field (both already conditional
-            // on this field being set, unchanged since P2/T8).
-            ...(config.agentId !== undefined ? { agentId: config.agentId } : {}),
-            ...(callMcpServer !== undefined ? { mcpServer: callMcpServer } : {}),
-          };
+          const { permissionCall } = gate;
           const decisionRaced = await raceInterrupt(evaluateWithFreshPolicy(permissionCall), interruptSignal);
           if (decisionRaced.kind === "interrupted") {
             interrupted = true;
@@ -11068,6 +11101,65 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         originalCwd: config.cwd,
         sandboxEnabled: sandboxSettingsForSession.enabled !== false && commandSandboxAvailable(sandboxSettingsForSession),
       });
+      // The round's PreToolUse hooks for its concurrency-safe calls, started TOGETHER (see `prefetchedPreToolUse`). A
+      // concurrent call's hooks used to start only after the previous call's hooks AND permission pipeline had finished,
+      // so N calls through a slow hook (a host that does a call's work inside it) took N times as long as one.
+      //
+      // What starts: the hooks of the next run of concurrent calls (at most MAX_TOOL_CONCURRENCY of them), from the call
+      // the walk has reached up to the next SERIAL call. A serial call is a barrier here too: the hooks of a call after
+      // it start only once it has finished, hooks included, so a hook never sees the world before a write that precedes
+      // its call. Lane calls are not prefetched (their hooks stay in the walk, as before). A call is prefetched only when
+      // the walk would send it to the permission pipeline under the identity found now (`resolveGate`): a call that is
+      // refused, or a round cut off at its output limit or already stopped, starts no hook.
+      // What does not change: a call's own hooks run in registered order, inside one `runHooks`; their answer is used by
+      // that call alone; the walk still checks the calls one at a time, in call order -- PermissionRequest hooks and
+      // approval cards included -- and takes the prefetched answer when the call's own turn comes.
+      // A prefetched hook of a call the round then never reaches (a sibling stopped the turn) is aborted and awaited at
+      // the round's end, its answer dropped. The turn's interrupt reaches every prefetched hook through its signal.
+      const prefetchAbort = new AbortController();
+      const prefetchSignal = (): AbortSignal => (currentTurnSignal !== undefined ? AbortSignal.any([currentTurnSignal, prefetchAbort.signal]) : prefetchAbort.signal);
+      const prefetchedOutcomes: Array<Promise<unknown>> = [];
+      const prefetchGatingHooks = (emitted: (typeof turn.calls)[number]): void => {
+        if (process.platform === "win32") return; // evaluate() denies a device path before stage 1 there: no hook for such a call
+        const resolvedName = currentToolName(emitted.name);
+        const call = resolvedName !== emitted.name ? { ...emitted, name: resolvedName } : emitted;
+        if (structuredOutputActive && call.name === STRUCTURED_OUTPUT_TOOL_NAME) return;
+        let permissionCall: PermissionCall;
+        let result: Promise<HookDecision>;
+        try {
+          const gate = resolveGate(call, mcpServerIdentityForCall(call.name));
+          if ("refusal" in gate) return;
+          permissionCall = gate.permissionCall;
+          if (hookRegistry.matching("PreToolUse", permissionCall.toolName).length === 0) return;
+          result = realHookStage.preToolUse(permissionCall, makeEvalCtx(prefetchSignal()));
+        } catch {
+          return; // the call's own walk meets the same error inside its try, and fails that call alone
+        }
+        // Never an unhandled rejection: a failure is meant for the call's own evaluation, which awaits `result` itself.
+        prefetchedOutcomes.push(result.then(() => undefined, () => undefined));
+        prefetchedPreToolUse.set(call.id, { call: permissionCall, result });
+      };
+      let prefetchedThrough = -1;
+      const prefetchSegmentHooks = (from: number): void => {
+        if (from <= prefetchedThrough || truncatedByOutputLimit || currentTurnStop() !== undefined) return;
+        let started = 0;
+        let at = from;
+        for (; at < turn.calls.length && started < MAX_TOOL_CONCURRENCY; at++) {
+          const next = turn.calls[at]!;
+          const kind = schedulingForCall(currentToolName(next.name), next.input, bashReadOnlyContext()).kind;
+          if (kind === "serial") break;
+          if (kind === "concurrent") {
+            prefetchGatingHooks(next);
+            started++;
+          }
+        }
+        prefetchedThrough = at - 1;
+      };
+      const discardPrefetchedHooks = async (): Promise<void> => {
+        prefetchAbort.abort();
+        await Promise.all(prefetchedOutcomes);
+        prefetchedPreToolUse.clear();
+      };
       for (let index = 0; index < turn.calls.length; index++) {
         const emitted = turn.calls[index]!;
         const scheduling = schedulingForCall(currentToolName(emitted.name), emitted.input, bashReadOnlyContext());
@@ -11075,6 +11167,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           await settleConcurrent();
         } else {
           while (inFlight.size >= MAX_TOOL_CONCURRENCY) await Promise.race(inFlight);
+          if (scheduling.kind === "concurrent") prefetchSegmentHooks(index);
         }
         // A call in flight was interrupted or threw, or something failed outside a call: nothing more is
         // started (the padding below answers every call left).
@@ -11129,6 +11222,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // Every call still in flight finishes (an interrupt ends them promptly), and their post-tool effects
       // are applied in call order, before any padding is decided.
       await settleConcurrent();
+      await discardPrefetchedHooks();
 
       if (toolThrowText !== null) {
         // Ruling P1-H: the tool_use/tool_result pairing invariant must hold in ACCUMULATED HISTORY
