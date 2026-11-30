@@ -7,7 +7,7 @@
 // that call alone; an unsafe call is a barrier; permission prompts stay one at a time in call order; a failing hook
 // fails its call alone; an interrupt cancels every hook and call and leaves nothing running.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ControlRequestFrame, RuntimeHooksConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
@@ -62,6 +62,8 @@ interface RunOptions {
   hooks?: RuntimeHooksConfig;
   permissionMode?: "bypassPermissions" | "default";
   onHost?: (host: Host) => void;
+  /** Hook entries a settings file or plugin would declare (a shell command), beside the host's callbacks. */
+  extraHookEntries?: unknown[];
   /** Settles the run when the model's next request is the second (default), or never (an interrupted run). */
   execute?: (call: Executed, opts?: { signal?: AbortSignal }) => Promise<{ output: string }>;
 }
@@ -86,6 +88,7 @@ async function run(calls: Call[], opts: RunOptions = {}) {
         return requests.length === 1 ? { kind: "tool_use", calls } : { kind: "text", text: "done" };
       },
     },
+    ...(opts.extraHookEntries !== undefined ? { extraHookEntries: opts.extraHookEntries as NonNullable<EngineOptions["extraHookEntries"]> } : {}),
     tools: { execute: async (call, o) => (opts.execute ?? (async (c: Executed) => ({ output: `${c.id} result` })))(call as Executed, o) },
     providerIdentity: { providerId: "anthropic", modelKey: "anthropic/claude-sonnet-5-5", family: "anthropic" },
     describeModel: () => ({}),
@@ -267,6 +270,94 @@ describe("PreToolUse hooks of a round's concurrent calls start together", () => 
     });
     expect(executed.sort()).toEqual(["a", "c"]);
     expect(roundEntry?.map((b) => [b.tool_use_id, b.denied === true])).toEqual([["a", false], ["b", true], ["c", false]]);
+  });
+  test("hooks that each take 100 ms run side by side: every one has started before the first has finished", async () => {
+    const started: number[] = [];
+    const finished: number[] = [];
+    const { roundEntry } = await run([read("a"), read("b"), read("c")], {
+      hooks: PRE,
+      onFrame: (f, host) => {
+        const req = toReq(f);
+        if (req === undefined) return;
+        started.push(performance.now());
+        setTimeout(() => {
+          finished.push(performance.now());
+          host.answer(req.requestId, allow);
+        }, 100);
+      },
+    });
+    expect(started).toHaveLength(3);
+    expect(finished).toHaveLength(3);
+    // Compared as timestamps, not against a total: sequential hooks would start the second only after the first finished.
+    expect(Math.max(...started)).toBeLessThan(Math.min(...finished));
+    expect(roundEntry?.map((b) => b.content)).toEqual(["a result", "b result", "c result"]);
+  });
+
+  test("a hook that TIMES OUT (fail-closed) denies its own call alone, while the siblings' hooks were answered at once", async () => {
+    const executed: string[] = [];
+    const { roundEntry } = await run([read("a"), read("b"), read("c")], {
+      hooks: { PreToolUse: [{ hookCount: 1, source: "sdk", failClosed: true, timeoutSec: 1 }] },
+      execute: async (call) => { executed.push(call.id); return { output: `${call.id} result` }; },
+      onFrame: (f, host) => {
+        const req = toReq(f);
+        // b's hook is never answered: the runner's own timer ends it.
+        if (req !== undefined && req.toolUseID !== "b") host.answer(req.requestId, allow);
+      },
+    });
+    expect(executed.sort()).toEqual(["a", "c"]);
+    expect(roundEntry?.map((b) => [b.tool_use_id, b.denied === true])).toEqual([["a", false], ["b", true], ["c", false]]);
+  });
+
+  test("a stop or a throw in the first window of calls starts no hook for the calls of the next window", async () => {
+    const ids = Array.from({ length: MAX_TOOL_CONCURRENCY + 2 }, (_, i) => `r${i}`);
+    const hooked = new Set<string>();
+    const release = new Map<string, () => void>();
+    const gate = (id: string) => new Promise<void>((resolve) => release.set(id, resolve));
+    let running = 0;
+    await run(ids.map(read), {
+      hooks: PRE,
+      onFrame: (f, host) => {
+        const req = toReq(f);
+        if (req === undefined) return;
+        hooked.add(req.toolUseID!);
+        host.answer(req.requestId, allow);
+      },
+      execute: async (call) => {
+        // The first window's calls all run (the cap is reached); r0 then throws and the rest finish.
+        if (++running === MAX_TOOL_CONCURRENCY) void flush().then(flush).then(() => { release.get("r0")!(); setTimeout(() => { for (const r of release.values()) r(); }, 20); });
+        await gate(call.id);
+        if (call.id === "r0") throw new Error("boom-r0");
+        return { output: `${call.id} result` };
+      },
+    });
+    expect([...hooked].sort()).toEqual(ids.slice(0, MAX_TOOL_CONCURRENCY).sort());
+  });
+
+  test("COMMAND hooks (a shell command from settings or a plugin) start together too, and an interrupt kills every one of them", async () => {
+    const pids = join(dir, "pids");
+    // `exec` so the recorded pid is the one the interrupt must take down.
+    const command = `echo $$ >> ${JSON.stringify(pids)}; exec sleep 30`;
+    let interrupted = false;
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const started = performance.now();
+    const { roundEntry } = await run([read("a"), read("b"), read("c")], {
+      extraHookEntries: [{ id: "PreToolUse:user:0:0", event: "PreToolUse", source: "user", command }],
+      onHost: (host) => {
+        interval = setInterval(() => {
+          if (!interrupted && existsSync(pids) && readFileSync(pids, "utf8").trim().split("\n").length === 3) { interrupted = true; host.interrupt(); }
+        }, 5);
+      },
+    });
+    clearInterval(interval);
+    // All three processes were alive at once (nothing answered, so only an overlap puts three pids in the file).
+    const pidList = readFileSync(pids, "utf8").trim().split("\n").map(Number);
+    expect(pidList).toHaveLength(3);
+    expect(roundEntry?.map((b) => [b.tool_use_id, b.interrupted === true])).toEqual([["a", true], ["b", true], ["c", true]]);
+    // The interrupt took the processes down (SIGTERM, then SIGKILL after a short grace), well before their 30 s.
+    const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    for (let n = 0; n < 200 && pidList.some(alive); n++) await new Promise((r) => setTimeout(r, 25));
+    expect(pidList.some(alive)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(25_000);
   });
 });
 

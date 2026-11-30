@@ -186,6 +186,7 @@ import {
   type EvaluationContext,
   type HookStage,
   type HookDecision,
+  namesWindowsDevicePath,
 } from "./permissions/evaluator.ts";
 // Task 12 (WS-07 §6.6/§10): the real AutoEngine (T6's NO_OPINION_AUTO_ENGINE stub retired here —
 // the one production call site, exactly like T7/T8/T10 retired their own stubs above; every other
@@ -10335,8 +10336,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // SDK 0.0.40: READ-ONLY CALLS RUN CONCURRENTLY (claude's scheduler; `tools/concurrency.ts` says which
       // calls are safe). The round still walks its calls in CALL ORDER, and each call's checks -- the hook
       // stop, the output-limit truncation, availability, load-first, the permission pipeline with its
-      // PreToolUse/PermissionRequest hooks and any approval card, the file checkpoint -- still run one at a
-      // time in that order, exactly as before (`processCall` up to `readyToExecute`). What changes is
+      // PermissionRequest hooks and any approval card, the file checkpoint -- still run one at a
+      // time in that order, exactly as before (`processCall` up to `readyToExecute`). The one exception is
+      // the PreToolUse hooks of the concurrent calls: they are STARTED together when the walk reaches the first of
+      // them (`prefetchGatingHooks`, below), and each call's pipeline takes its own answer at its stage 1. What changes is
       // execution: a SAFE call starts executing the moment its own checks pass and the walk moves on to the
       // next call without waiting for it, up to `MAX_TOOL_CONCURRENCY` in flight. So a search that needs no
       // approval runs while a later call's approval card waits for its human, and the cards still come one
@@ -11116,11 +11119,14 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // approval cards included -- and takes the prefetched answer when the call's own turn comes.
       // A prefetched hook of a call the round then never reaches (a sibling stopped the turn) is aborted and awaited at
       // the round's end, its answer dropped. The turn's interrupt reaches every prefetched hook through its signal.
+      // One signal for every prefetched hook: the turn's interrupt aborts it, and so does the round's end (below).
       const prefetchAbort = new AbortController();
-      const prefetchSignal = (): AbortSignal => (currentTurnSignal !== undefined ? AbortSignal.any([currentTurnSignal, prefetchAbort.signal]) : prefetchAbort.signal);
+      const turnSignalForPrefetch = currentTurnSignal;
+      const abortPrefetch = (): void => prefetchAbort.abort();
+      if (turnSignalForPrefetch?.aborted === true) abortPrefetch();
+      else turnSignalForPrefetch?.addEventListener("abort", abortPrefetch, { once: true });
       const prefetchedOutcomes: Array<Promise<unknown>> = [];
       const prefetchGatingHooks = (emitted: (typeof turn.calls)[number]): void => {
-        if (process.platform === "win32") return; // evaluate() denies a device path before stage 1 there: no hook for such a call
         const resolvedName = currentToolName(emitted.name);
         const call = resolvedName !== emitted.name ? { ...emitted, name: resolvedName } : emitted;
         if (structuredOutputActive && call.name === STRUCTURED_OUTPUT_TOOL_NAME) return;
@@ -11131,7 +11137,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           if ("refusal" in gate) return;
           permissionCall = gate.permissionCall;
           if (hookRegistry.matching("PreToolUse", permissionCall.toolName).length === 0) return;
-          result = realHookStage.preToolUse(permissionCall, makeEvalCtx(prefetchSignal()));
+          const evalCtx = makeEvalCtx(prefetchAbort.signal);
+          // evaluate() denies a call that names a Windows device path before stage 1: no hook is started for it either.
+          if (namesWindowsDevicePath(permissionCall, evalCtx)) return;
+          result = realHookStage.preToolUse(permissionCall, evalCtx);
         } catch {
           return; // the call's own walk meets the same error inside its try, and fails that call alone
         }
@@ -11156,6 +11165,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         prefetchedThrough = at - 1;
       };
       const discardPrefetchedHooks = async (): Promise<void> => {
+        turnSignalForPrefetch?.removeEventListener("abort", abortPrefetch);
         prefetchAbort.abort();
         await Promise.all(prefetchedOutcomes);
         prefetchedPreToolUse.clear();
@@ -11167,11 +11177,16 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           await settleConcurrent();
         } else {
           while (inFlight.size >= MAX_TOOL_CONCURRENCY) await Promise.race(inFlight);
-          if (scheduling.kind === "concurrent") prefetchSegmentHooks(index);
         }
         // A call in flight was interrupted or threw, or something failed outside a call: nothing more is
         // started (the padding below answers every call left).
         if (interrupted || toolThrowText !== null || lateFailure !== undefined) break;
+        // The next run of concurrent calls' hooks start now -- after the break above, and with every finished call's
+        // `continue: false` already counted, so a round that has stopped starts no more hooks.
+        if (scheduling.kind === "concurrent") {
+          applyFinishedStops();
+          prefetchSegmentHooks(index);
+        }
         if (scheduling.kind === "serial") {
           try {
             const outcome = await processCall(emitted, index, { concurrent: false });

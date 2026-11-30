@@ -2330,25 +2330,33 @@ async function resolveSandboxEscape(
   return buildRecordFromPromptResult(result, policyVersion, carriedTransform);
 }
 
+/**
+ * Windows: does this call name a raw device path (the volume `\\.\C:`, the NT prefix `\??\`, a Glob/Grep pattern rooted in the device
+ * namespace, a write target of a shell command)? Such a call is denied before any hook runs; the engine asks the same question
+ * before it starts a round's PreToolUse hooks early, so no hook is started for a call this denies. False off Windows.
+ */
+export function namesWindowsDevicePath(call: PermissionCall, ctx: Pick<EvaluationContext, "windows" | "sessionRoot" | "home" | "brand">): boolean {
+  if (!(ctx.windows ?? process.platform === "win32")) return false;
+  const input = (call.input ?? {}) as Record<string, unknown>;
+  const given = input[fileRulePathField(call.toolName)];
+  const searched = call.toolName === "Glob" ? input["pattern"] : call.toolName === "Grep" ? input["glob"] : undefined;
+  const targets = recognizeEditOperation(call, { sessionRoot: ctx.sessionRoot, home: ctx.home, ...(ctx.brand !== undefined ? { brand: ctx.brand } : {}) })?.paths ?? [];
+  // A redirect whose operand starts in the device namespace, read off the raw command too: the shell scanner's own quote and escape rules would eat the backslashes of an unquoted `\\.\C:`.
+  const command = shellCommandOf(call);
+  const rawRedirect = command !== undefined && />>?\s*['"]?(?:[\\/]{2}[?.][\\/]|[\\/]\?\?[\\/])/.test(command);
+  const device = (typeof given === "string" && isRawDevicePath(given.trim()))
+    || (typeof searched === "string" && startsWithDevicePrefix(searched.trim()))
+    || targets.some((t) => typeof t === "string" && isRawDevicePath(t.trim()))
+    || rawRedirect;
+  return device;
+}
+
 export async function evaluate(call: PermissionCall, ctx: EvaluationContext): Promise<PermissionDecisionRecord> {
   // Windows: a tool path that is a raw device (the volume `\\.\C:`, the NT prefix `\??\`) is refused on the RAW input (trimmed as every later step trims it), before
   // `resolveTargetPath` can normalise `\\.\C:` to `\\.\C:\` and the rules judge it as the folder `C:\`. The same for an absolute Glob `pattern` / Grep `glob` rooted in
   // the device namespace and for the write targets a shell command names (a redirect, `tee`, a file operation), as `recognizeEditOperation` extracts them.
-  if (ctx.windows ?? process.platform === "win32") {
-    const input = (call.input ?? {}) as Record<string, unknown>;
-    const given = input[fileRulePathField(call.toolName)];
-    const searched = call.toolName === "Glob" ? input["pattern"] : call.toolName === "Grep" ? input["glob"] : undefined;
-    const targets = recognizeEditOperation(call, { sessionRoot: ctx.sessionRoot, home: ctx.home, ...(ctx.brand !== undefined ? { brand: ctx.brand } : {}) })?.paths ?? [];
-    // A redirect whose operand starts in the device namespace, read off the raw command too: the shell scanner's own quote and escape rules would eat the backslashes of an unquoted `\\.\C:`.
-    const command = shellCommandOf(call);
-    const rawRedirect = command !== undefined && />>?\s*['"]?(?:[\\/]{2}[?.][\\/]|[\\/]\?\?[\\/])/.test(command);
-    const device = (typeof given === "string" && isRawDevicePath(given.trim()))
-      || (typeof searched === "string" && startsWithDevicePrefix(searched.trim()))
-      || targets.some((t) => typeof t === "string" && isRawDevicePath(t.trim()))
-      || rawRedirect;
-    if (device) {
-      return { decision: "deny", mechanism: "crash", policyVersion: ctx.policy.version, message: `The ${call.toolName} call names a network or device path: network and device paths can't be judged by file rules on Windows, so this call is denied.` };
-    }
+  if (namesWindowsDevicePath(call, ctx)) {
+    return { decision: "deny", mechanism: "crash", policyVersion: ctx.policy.version, message: `The ${call.toolName} call names a network or device path: network and device paths can't be judged by file rules on Windows, so this call is denied.` };
   }
   // Fix round 10, item 3: the ONE catch site for a `FileRuleCompileError` -- a malformed file-rule
   // pattern's own compile failure, thrown by `matchFileRulesGrouped` (file-rules.ts) from wherever

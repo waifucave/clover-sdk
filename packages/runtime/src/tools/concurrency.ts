@@ -3,7 +3,9 @@
 // The engine walks a round's calls in call order. Each call is one of:
 //   - CONCURRENT: it runs beside the round's other concurrent and lane calls, up to `MAX_TOOL_CONCURRENCY`
 //     in flight. Started as soon as its own checks (hook stop, availability, permission -- one at a time,
-//     in call order) have passed.
+//     in call order) have passed. The PreToolUse hooks of a run of concurrent calls are the exception to "one at a
+//     time": they start together (engine.ts `prefetchGatingHooks`), up to the next serial call, and each call's
+//     checks then take their own answer in call order. A serial call is a barrier for its hooks too.
 //   - LANE: it runs beside everything else too, but never beside another call of the SAME lane -- a lane's
 //     calls run one at a time across the whole SESSION, subagents included (a host-declared exclusive
 //     resource: Winter's `Computer` and `Browser`). A call takes its lane after its own checks and card, and
