@@ -59,6 +59,10 @@ describe.skipIf(process.platform !== "darwin")("the rule on the real macOS sandb
         return out.trim();
       };
       const conn = (name: string): string => py(`c=socket.socket(socket.AF_UNIX);c.connect('${name}')`);
+      // The hard-link result is repeated on fresh links (20): any `OK` is a hole, never a flake.
+      const again: string[] = [];
+      for (let i = 0; i < 20; i++) { linkSync(join(other, "s.sock"), join(own, `h${i}.sock`)); again.push(await go(conn(`h${i}.sock`))); }
+      expect(again.filter((r) => r !== "ERR EPERM")).toEqual([]);
       const results = { symlink: await go(conn("sym.sock")), hard: await go(conn("hard.sock")), makeHard: await go(py(`os.link('${join(other, "s.sock")}','${join(own, "made.sock")}')`)) };
       console.log(`mq unix-socket link boundary (macOS): ${JSON.stringify(results)} reached=${reached}`);
       await new Promise((r) => setTimeout(r, 200));
