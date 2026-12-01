@@ -511,7 +511,7 @@ describe("path-recheck: an allowed path whose parent the command may write is le
     expect(s).not.toContain("/w/deny/ok");
     expect(s).toContain("--ro-bind /w/held/ok /w/held/ok");
     expect(s).toContain("--ro-bind /h/deny/ok /h/deny/ok");
-    expect(recheck.recheck.map((e) => e.path)).toEqual(["/w/held/ok", "/h/deny/ok"]);
+    expect(recheck.recheck.map((e) => e.path).sort()).toEqual(["/h/deny/ok", "/w/held/ok"]);
     const byFd = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: ["/w/held"], denyRead: ["/w/deny", "/w/held", "/h/deny"], allowRead: ["/w/deny/ok", "/w/held/ok", "/h/deny/ok"], cwd: "/w", fs, openAllowed: open });
     expect(byFd.leftOut).toEqual([]);
     expect(byFd.args.join(" ")).toContain("/w/deny/ok");
