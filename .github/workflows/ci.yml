@@ -212,8 +212,9 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends bubblewrap python3 meson ninja-build gcc pkg-config libcap-dev
       - name: bubblewrap 0.10.0 at /usr/bin/bwrap
         run: |
+          # 0.10.0 predates C23 (its own `typedef ... bool`): built as gnu11, as it was written.
           git clone --quiet --depth 1 --branch v0.10.0 https://github.com/containers/bubblewrap "$RUNNER_TEMP/bwrap-src"
-          meson setup "$RUNNER_TEMP/bwrap-build" "$RUNNER_TEMP/bwrap-src" -Dman=disabled -Dselinux=disabled -Dtests=false -Dbash_completion=disabled -Dzsh_completion=disabled
+          meson setup "$RUNNER_TEMP/bwrap-build" "$RUNNER_TEMP/bwrap-src" -Dman=disabled -Dselinux=disabled -Dtests=false -Dbash_completion=disabled -Dzsh_completion=disabled -Dc_std=gnu11
           ninja -C "$RUNNER_TEMP/bwrap-build"
           sudo install -m 0755 "$RUNNER_TEMP/bwrap-build/bwrap" /usr/bin/bwrap
           /usr/bin/bwrap --version
