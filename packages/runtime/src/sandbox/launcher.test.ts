@@ -170,4 +170,14 @@ describe("a stage named through a link runs at its CHECKED real path", () => {
     expect(c.args).toContain(realpathSync("/bin/sh"));
     expect(c.args).not.toContain(link);
   });
+  test("requireRootOwnedStages: a root-owned program in root-owned folders passes; one the user owns is refused, whatever the writable roots", () => {
+    expect(launcherStageCheck("/bin/sh", [], { rootOwned: true }).problem).toBeUndefined();
+    const d = realpathSync(mkdtempSync(join(tmpdir(), "clover-stage3-")));
+    const mine = join(d, "mine");
+    writeFileSync(mine, "#!/bin/sh\n"); chmodSync(mine, 0o755);
+    if (process.getuid?.() !== 0) {
+      expect(launcherStageCheck(mine, [], { rootOwned: true }).problem).toMatch(/not owned by root/);
+      expect(() => composeLauncher({ launcher: { inner: [{ argv: [mine] }], requireRootOwnedStages: true }, bwrap: BWRAP, bwrapArgsHead: head, shell, firstFd: 5 })).toThrow(/root-owned|not owned by root/);
+    }
+  });
 });

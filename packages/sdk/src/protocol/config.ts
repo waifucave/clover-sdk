@@ -192,6 +192,7 @@ export interface SandboxSettingsConfig {
     bwrap?: string;
     unixSockets?: "host";
     fdsOwned?: boolean;
+    requireRootOwnedStages?: boolean;
   };
 }
 

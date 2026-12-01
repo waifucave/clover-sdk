@@ -47,8 +47,13 @@ export interface SandboxLauncher {
    *  every failure before the spawn. Set by a per-command callback's result (`SandboxFor`), whose descriptors are fresh for
    *  that one command; a session-level launcher keeps them host-owned (the default: false). */
   fdsOwned?: boolean;
+  /** Require every stage to be ROOT-OWNED: the program and every folder up its real path owned by root (off by default; a release build of a host sets it). "Owned by the user, outside THIS
+   *  command's write roots" does not cover a folder ANOTHER session's command may write at the same moment. */
+  requireRootOwnedStages?: boolean;
   /** `"host"`: the runtime's seccomp filter lets a stream or seqpacket Unix socket be made (a datagram socket is still
-   *  refused) and an inner stage decides every `bind` and `connect`. Only with an `inner` stage. Said on the result. */
+   *  refused) and an inner stage decides every `bind` and `connect`. Only with an `inner` stage. Said on the result.
+   *  This TRUSTS THE HOST'S INNER STAGE COMPLETELY: the runtime cannot verify that it traps `bind` and `connect`, or that the command cannot control it (a stage inside the
+   *  sandbox as the command's own user must protect itself from the command: not dumpable, no ptrace by the command). */
   unixSockets?: "host";
 }
 
@@ -120,7 +125,7 @@ export function composeLauncher(input: {
       if (problem !== undefined) throw new SandboxConfigError(`sandbox.launcher.${where}: ${exec} ${problem}: refused, nothing ran`);
       try { exec = realpathSync(exec); } catch { /* a stand-in path in a test */ }
     } else {
-      const checked = launcherStageCheck(exec, input.writableRoots ?? []);
+      const checked = launcherStageCheck(exec, input.writableRoots ?? [], { rootOwned: launcher.requireRootOwnedStages === true });
       if (checked.problem !== undefined) throw new SandboxConfigError(`sandbox.launcher.${where}: ${exec} ${checked.problem}: refused, nothing ran`);
       exec = checked.real;
     }
@@ -178,12 +183,12 @@ export function launcherStageProblem(path: string, writableRoots: readonly strin
 
 /** The same check, returning the real path it checked: that path, and no other resolution of the name, is what the runtime execs (a link in a writable folder
  *  re-pointed between a check and a second resolution cannot get an unchecked program run). */
-export function launcherStageCheck(path: string, writableRoots: readonly string[]): { real: string; problem?: undefined } | { real?: undefined; problem: string } {
-  const problem = stageProblemOf(path, writableRoots);
+export function launcherStageCheck(path: string, writableRoots: readonly string[], opts: { rootOwned?: boolean } = {}): { real: string; problem?: undefined } | { real?: undefined; problem: string } {
+  const problem = stageProblemOf(path, writableRoots, opts.rootOwned === true);
   return problem.problem !== undefined ? { problem: problem.problem } : { real: problem.real };
 }
 
-function stageProblemOf(path: string, writableRoots: readonly string[]): { real: string; problem?: undefined } | { real?: undefined; problem: string } {
+function stageProblemOf(path: string, writableRoots: readonly string[], rootOwned: boolean): { real: string; problem?: undefined } | { real?: undefined; problem: string } {
   let real: string;
   try {
     real = realpathSync(path);
@@ -199,6 +204,7 @@ function stageProblemOf(path: string, writableRoots: readonly string[]): { real:
   const me = process.getuid?.() ?? -1;
   const bad = (p: string, isDir: boolean): string | undefined => {
     const st = statSync(p);
+    if (rootOwned && st.uid !== 0) return `is not owned by root (${p}), and the host requires root-owned stages`;
     if (st.uid !== 0 && st.uid !== me) return `is owned by another user (${p})`;
     if ((st.mode & 0o022) !== 0 && !(isDir && (st.mode & 0o1000) !== 0)) return `can be written by group or other (${p})`;
     return undefined;
