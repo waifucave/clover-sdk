@@ -663,5 +663,25 @@ describe("path-recheck (forced): an allowed folder whose parent the command may 
       forceAllowBindModeForTest(undefined);
     }
   });
+
+  linuxTest("a writable GRANDPARENT (its parent write-denied, in the working folder): left out too, and the rename-aside trick finds nothing mounted", async () => {
+    const w = temp("clover-recheck-gp-");
+    mkdirSync(join(w, "held", "ok"), { recursive: true });
+    writeFileSync(join(w, "held", "ok", "v.txt"), "GPVISIBLE");
+    const held = join(w, "held");
+    const allow = join(held, "ok");
+    const settings: SandboxSettings = { filesystem: { denyRead: [held], denyWrite: [held], allowRead: [allow], allowReadWithin: [held] } };
+    forceAllowBindModeForTest("path-recheck");
+    try {
+      const r = await run(`cat "${allow}/v.txt" 2>/dev/null; echo "inner=$?"; echo end`, w, { settings, denyReadPaths: [held] });
+      expect(r.out).toContain("end");
+      expect(r.out).toMatch(/inner=[1-9]/);
+      expect(r.out).not.toContain("GPVISIBLE");
+      expect(r.allowReadBind).toBe("path-recheck");
+      expect(r.allowReadLeftOut).toEqual([allow]);
+    } finally {
+      forceAllowBindModeForTest(undefined);
+    }
+  });
 });
 

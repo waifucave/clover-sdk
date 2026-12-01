@@ -175,7 +175,8 @@ export function linuxAllowBindMode(bin: string): LinuxAllowBindMode {
   return bwrapHasBindFd(bin) && bwrapDescriptorBindsStayOut(bin) ? "descriptor" : "path-recheck";
 }
 let forcedBindMode: LinuxAllowBindMode | undefined;
-/** Test seam: the mode `linuxAllowBindMode` answers, whatever the bubblewrap (undefined: as probed). */
+/** @internal Test seam, not for hosts: the mode `linuxAllowBindMode` answers, whatever the bubblewrap (undefined: as
+ *  probed). Not exported from the package's entry points. */
 export function forceAllowBindModeForTest(mode: LinuxAllowBindMode | undefined): void {
   forcedBindMode = mode;
 }
@@ -421,13 +422,18 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
       if (k !== "dir" && k !== "file") continue;
       // Writable only in a writable root and under no write deny (a folder both read- and write-denied stays read-only).
       const writable = inRoot(al) && !denyWrite.some((d) => inside(al, d));
-      // Bound by path (no descriptor bind here): an allowed path whose PARENT the command may write (in a write root,
-      // under no write deny) could be swapped for a link between the re-check and the mount. Left out of this shell's
-      // mounts (it stays masked) and named on the result; the file tools and the source reads keep it (each of their
-      // reads is checked when it happens).
+      // Bound by path (no descriptor bind here): an allowed path with ANY ancestor the command may write (in a write
+      // root, under no write deny) could be swapped for a link between the re-check and the mount: its parent directly,
+      // or a writable grandparent renamed aside and the path rebuilt with a link (Linux renames a folder that holds mount
+      // points; the ancestor-rename fence is Seatbelt's). Left out of this shell's mounts (it stays masked) and named on
+      // the result; the file tools and the source reads keep it (each of their reads is checked when it happens).
       if (input.openAllowed !== undefined && input.bindFd === false) {
-        const parent = dirname(al);
-        if (inRoot(parent) && !denyWrite.some((d) => inside(parent, d))) {
+        let writableAncestor = false;
+        for (let a = dirname(al); ; a = dirname(a)) {
+          if (inRoot(a) && !denyWrite.some((d) => inside(a, d))) { writableAncestor = true; break; }
+          if (dirname(a) === a) break;
+        }
+        if (writableAncestor) {
           leftOut.push(al);
           continue;
         }

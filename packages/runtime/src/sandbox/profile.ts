@@ -911,8 +911,9 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   const denyReadRegexRules = (input.denyReadRegexes ?? []).map((r) => `(deny file-read* ${regexClause(r)})`).join("\n");
 
   // `allowRead`: reads re-permitted inside a denied folder (`readAllowsInsideDenies`), emitted right after the read
-  // denies (last match wins), then denied again: every plain deny at or inside an allowed folder (deny inside allow
-  // inside deny: the deepest wins), every firm deny (the host's code protection), every pattern deny. The run folder and
+  // denies (last match wins), the allows and the plain denies inside them interleaved by depth (the deepest rule wins
+  // at every level: a deeper allow beats a shallower nested deny), then every firm deny (the host's code protection)
+  // and every pattern deny, last. The run folder and
   // the provider-state denies come after this block anyway. Case is folded for these tests, as Seatbelt matches: an
   // allow is dropped, or a deny re-emitted, on any case match, which only ever denies more. No allow: nothing here.
   // Only the host's own denies (`hostReadDenyKeys`, case folded as Seatbelt matches) take an allow; every other read
