@@ -4,12 +4,12 @@
 // bubblewrap, still enumerates them as skipped. CI sets WINTER_REQUIRE_LINUX_SANDBOX=1, which turns "no bubblewrap
 // here" into a failure, so a runner that lost it can't turn this file green by skipping.
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, symlinkSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, linkSync, renameSync, lstatSync, mkdirSync, symlinkSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { commandSandboxAvailable, isSandboxAvailable, linuxHostConfinement, linuxSandboxReady, linuxUnheldProtectedPaths, movedAsideNote, runCommand, SandboxUnavailableError } from "./spawn.ts";
-import { findBwrap, bwrapHasDisableUserns } from "./linux-bwrap.ts";
+import { buildBwrapPlan, findBwrap, bwrapHasDisableUserns, openAllowedNoFollow } from "./linux-bwrap.ts";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { buildHostCodePermissionContext, type HostCodePermissionSnapshot } from "../permissions/host-code.ts";
 import type { SandboxSettings } from "./profile.ts";
@@ -397,5 +397,74 @@ describe("a read-denied folder can't be renamed out of the way: the file, the fo
       expect(existsSync(join(x.w, "elsewhere", "d2"))).toBe(false);
     });
   }
+});
+
+describe("an allowed folder swapped for a link after the plan is made (the window before bubblewrap binds it)", () => {
+  /** `w/deny` read-denied, `w/deny/ok` allowed in it, `w/deny/secret` a denied sibling. */
+  function shapedSwap() {
+    const w = temp("clover-swap-lx-");
+    mkdirSync(join(w, "deny", "ok"), { recursive: true });
+    mkdirSync(join(w, "deny", "secret"));
+    writeFileSync(join(w, "deny", "ok", "v.txt"), "SWAPVISIBLE");
+    writeFileSync(join(w, "deny", "secret", "v.txt"), "SWAPSECRET");
+    return { w, deny: join(w, "deny"), ok: join(w, "deny", "ok"), secret: join(w, "deny", "secret") };
+  }
+  /** Plan, then swap `ok` for a link to `secret` (as something else writing its parent would), then start bubblewrap. */
+  function planSwapRun(byFd: boolean) {
+    const x = shapedSwap();
+    const bin = findBwrap()!;
+    const plan = buildBwrapPlan({
+      writableRoots: [], denyWrite: [], denyRead: [x.deny], allowRead: [x.ok], allowNetwork: false, cwd: x.w,
+      disableUserns: bwrapHasDisableUserns(bin), seccomp: false, ...(byFd ? { openAllowed: openAllowedNoFollow } : {}),
+    });
+    renameSync(x.ok, join(x.w, "ok-moved"));
+    symlinkSync(x.secret, x.ok);
+    try {
+      const r = spawnSync(bin, [...plan.args, "--", "/bin/sh", "-c", `cat "${x.ok}/v.txt"; echo end`], { stdio: ["ignore", "pipe", "pipe", ...plan.fds], encoding: "utf8", timeout: 20_000 });
+      return { out: `${r.stdout ?? ""}`, err: `${r.stderr ?? ""}`, fds: plan.fds.length };
+    } finally {
+      for (const f of plan.fds) closeSync(f);
+    }
+  }
+  linuxTest("by descriptor (as the spawn does): the folder the plan opened is mounted, the denied sibling stays unread", () => {
+    const r = planSwapRun(true);
+    expect(r.fds).toBe(1);
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("SWAPVISIBLE");
+    expect(r.out + r.err).not.toContain("SWAPSECRET");
+  });
+  linuxTest("the control: bound by path, the same swap shows the denied sibling (what the descriptor closes)", () => {
+    const r = planSwapRun(false);
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("SWAPSECRET");
+  });
+  linuxTest("the opener refuses a link at the path and a link higher up, and opens the real folder", () => {
+    const x = shapedSwap();
+    const fd = openAllowedNoFollow(x.ok);
+    expect(fd).toBeNumber();
+    closeSync(fd!);
+    symlinkSync(x.secret, join(x.w, "link"));
+    expect(openAllowedNoFollow(join(x.w, "link"))).toBeUndefined();
+    symlinkSync(x.deny, join(x.w, "up"));
+    expect(openAllowedNoFollow(join(x.w, "up", "ok"))).toBeUndefined();
+    expect(openAllowedNoFollow(join(x.w, "absent"))).toBeUndefined();
+  });
+  linuxTest("through runCommand: an allow that is a link (or reached through one) in the denied folder when the command starts re-opens nothing; the file tools agree", async () => {
+    const x = shapedSwap();
+    renameSync(x.ok, join(x.w, "ok-moved"));
+    symlinkSync(x.secret, x.ok);
+    const settings: SandboxSettings = { filesystem: { denyRead: [x.deny], allowRead: [x.ok], allowReadWithin: [x.deny] } };
+    const r = await run(`cat "${x.ok}/v.txt" 2>/dev/null; cat "${x.secret}/v.txt" 2>/dev/null; echo end`, x.w, { settings, denyReadPaths: [x.deny] });
+    expect(r.out).toContain("end");
+    expect(r.out + r.err).not.toContain("SWAPSECRET");
+    expect(hostCodePathAllowed(join(x.ok, "v.txt"), "read", settings, x.w)).toBe(false);
+    // A link higher up, between the denied folder and the allowed path: the same.
+    symlinkSync(x.deny, join(x.deny, "up"));
+    const viaUp: SandboxSettings = { filesystem: { denyRead: [x.deny], allowRead: [join(x.deny, "up", "secret")], allowReadWithin: [x.deny] } };
+    const u = await run(`cat "${x.deny}/up/secret/v.txt" 2>/dev/null; cat "${x.secret}/v.txt" 2>/dev/null; echo end`, x.w, { settings: viaUp, denyReadPaths: [x.deny] });
+    expect(u.out).toContain("end");
+    expect(u.out + u.err).not.toContain("SWAPSECRET");
+    expect(hostCodePathAllowed(join(x.secret, "v.txt"), "read", viaUp, x.w)).toBe(false);
+  });
 });
 

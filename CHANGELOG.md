@@ -4,6 +4,26 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### `allowRead` follow-ups: whose inline sandbox, the Linux bind window, links in a denied folder
+
+- Changed (hosts sending `sandbox.filesystem.allowRead`): the inline `sandbox` (`Options.sandbox`, the "flag" settings
+  tier) counts as the PERSON's unless the host says it built it itself, with the new `Options.sandboxFromHost: true`
+  (`RuntimeConfig.sandboxFromHost`). A front end may pass a person's own `--settings` JSON through as `sandbox`, and
+  the value can't show whose it is; without the mark no allow counts inside any of its read denies (it fails closed:
+  the folder stays wholly unread). A host whose own config sends allows sets `sandboxFromHost: true` to keep 0.0.94's
+  behaviour.
+- Linux: an allowed path is opened when the sandbox's plan is made (no-follow, its real place checked through the
+  descriptor) and bubblewrap binds the descriptor (`--bind-fd` / `--ro-bind-fd`, the child's fds 4 on): a folder
+  swapped for a link between the plan and bubblewrap's start no longer mounts the link's target.
+- Both OSes and the file tools: an allow whose path, as spelled, passes through a link that sits inside a read-denied
+  folder (the allowed path itself, or a folder between the deny and it) re-opens nothing. A link above the denied
+  folder (`/tmp`, `/var`) is the host's spelling and is followed as before.
+- Kept rows on both OSes: with a folder read-denied in a writable folder, and a writable sibling, a sandboxed `mv` of
+  the denied file, of the denied folder, and of its parent is refused and nothing denied becomes readable (on macOS a
+  hard link and a clone too).
+
 ## 0.0.94
 
 ### Reads re-permitted inside a denied folder (`sandbox.filesystem.allowRead`), on both OSes, for the shell and the file tools

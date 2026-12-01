@@ -1047,6 +1047,22 @@ describe("allowRead: reads re-permitted inside a read-denied folder, real sandbo
     console.log(`[allowRead rows, macOS] realpath/pwd -P in the allowed folder: ${tr.out.includes(x.mine) ? "works" : `fails: ${tr.err.trim().slice(0, 200)}`}`);
   });
 
+  t("an allow reached through a link in the denied folder (at the allowed path, or higher up) re-opens nothing: shell and file tools", async () => {
+    const x = shaped();
+    const planted = join(x.denied, "outputs", "planted");
+    symlinkSync(x.other, planted);
+    symlinkSync(join(x.denied, "outputs"), join(x.denied, "up"));
+    const viaUp = join(x.denied, "up", "other");
+    for (const allow of [planted, viaUp]) {
+      const s: SandboxSettings = { filesystem: { denyRead: x.denyReadPaths, allowRead: [allow], allowReadWithin: x.denyReadPaths } };
+      const r = await runOut(`cat ${allow}/theirs.txt; cat ${x.other}/theirs.txt; echo end`, x.cwd, s, x.denyReadPaths);
+      expect(r.out).toContain("end");
+      expect(r.out + r.err).not.toContain("THEIRTEXT");
+      expect(hostCodePathAllowed(join(allow, "theirs.txt"), "read", s, x.cwd)).toBe(false);
+      expect(hostCodePathAllowed(join(x.other, "theirs.txt"), "read", s, x.cwd)).toBe(false);
+    }
+  });
+
   t("the person's deny takes no host allow: their folder, or one both denied, stays unread; the file tools agree", async () => {
     const x = shaped();
     const person: SandboxSettings = { filesystem: { denyRead: x.denyReadPaths, allowRead: [x.mine], allowReadWithin: [] } };

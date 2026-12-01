@@ -1,7 +1,7 @@
 import { isAbsolute, normalize, resolve } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
 import { resolveSymlinkEnds } from "../permissions/paths.ts";
-import { hostReadDenyKeys, placeKey, type SandboxSettings } from "./profile.ts";
+import { allowFreeOfLinksInDenies, hostReadDenyKeys, placeKey, type SandboxSettings } from "./profile.ts";
 
 export const HOST_CODE_PROTECTION_CONTRACT_VERSION = 1;
 export const HOST_CODE_PROTECTION_CAPABILITY = "host-code-path-protection-v1";
@@ -167,6 +167,8 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
     const literalOnly = [...new Set(user)].filter((p) => !userSplit.paths.includes(p)).map((p) => fold(normalize(p)));
     const allowed: string[] = [];
     for (const allow of [...new Set(allows)]) {
+      // Reached through a link inside a denied folder: re-opens nothing (`allowFreeOfLinksInDenies`), as in the sandbox.
+      if (!allowFreeOfLinksInDenies(allow, [...firm, ...userSplit.paths], darwin)) continue;
       const spelled = placeSpellings(allow);
       if (spelled === undefined) continue; // an allow that can't be resolved re-opens nothing
       for (const a of spelled.map(fold)) if (a !== "/" && denies.some((d) => a !== d && under(a, d))) allowed.push(a);

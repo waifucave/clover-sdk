@@ -39,10 +39,15 @@
 //    folders before the run, and at the command's end moves aside what appeared at the rest (`quarantinePlanted`); a
 //    protected file made during a run exists until the run ends.
 //  * A denied path is matched by name, case-sensitively (Seatbelt ignores case; Linux file systems mostly don't).
+//  * Every bind is by path, resolved by bubblewrap when it starts, a moment after the plan read the disk. A path whose
+//    folder something else can write in that moment could be swapped for a link. An allowed path inside a read-denied
+//    folder is the one where that would show a denied place, so it is opened when the plan is made (no-follow, and its
+//    real place checked through the descriptor) and bubblewrap binds the descriptor (`--bind-fd`/`--ro-bind-fd`):
+//    what is mounted is the folder the plan saw, whatever is at that path by then (`openAllowedNoFollow`).
 //
 // Never silent: with no bubblewrap at a system path, a probe that fails, or an architecture the seccomp filter doesn't
 // know, the command is refused (`SandboxUnavailableError`), as on a Mac without sandbox-exec.
-import { existsSync, lstatSync, readdirSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 
@@ -58,6 +63,31 @@ export const LINUX_UNSET_ENV = ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"] a
 
 /** The child's fd the seccomp filter is read from (`--seccomp 3`). */
 export const SECCOMP_FD = 3;
+/** The child's fd of the first allowed path's descriptor (`BwrapPlanInput.openAllowed`); the next ones follow it. */
+export const FIRST_ALLOW_FD = SECCOMP_FD + 1;
+
+/**
+ * Opens an allowed path for bubblewrap to bind by descriptor: no-follow on the last name (a link there is refused), only
+ * a folder or a plain file, and its real place, read back through the descriptor (`/proc/self/fd`), must be `path`
+ * itself (a link swapped in higher up is refused too). Undefined when any of that fails: the allow isn't bound, the
+ * place stays masked (fails closed).
+ */
+export function openAllowedNoFollow(path: string): number | undefined {
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK | constants.O_NOCTTY);
+  } catch {
+    return undefined;
+  }
+  try {
+    const s = fstatSync(fd);
+    if ((s.isDirectory() || s.isFile()) && readlinkSync(`/proc/self/fd/${fd}`) === path) return fd;
+  } catch {
+    // fall through: refused
+  }
+  closeSync(fd);
+  return undefined;
+}
 
 /** The first system path that holds bubblewrap, or undefined. */
 export function findBwrap(exists: (p: string) => boolean = existsSync): string | undefined {
@@ -162,6 +192,11 @@ export interface BwrapPlanInput {
    *  count only (profile.ts `linuxSandboxListsFor`): each bound back after its folder is masked. Omitted or empty: the
    *  plan is exactly as before. */
   allowRead?: readonly string[];
+  /** Opens an allowed path for a bind by descriptor (`openAllowedNoFollow`; the spawn always passes it). Each one opened
+   *  is bound with `--bind-fd`/`--ro-bind-fd` at the child's fd `FIRST_ALLOW_FD + i` and returned in `fds` (in that
+   *  order, the caller hands them to the child and closes them); one that can't be opened isn't bound. Omitted: bound
+   *  by path (the plan's own tests). */
+  openAllowed?: (path: string) => number | undefined;
   allowNetwork: boolean;
   /** Where the command starts. */
   cwd: string;
@@ -184,7 +219,8 @@ const inside = (p: string, root: string): boolean => p === root || p.startsWith(
 
 /** bubblewrap's arguments up to (not including) the command, the folders held for missing denied paths, and the
  *  missing denied paths no folder could be held for (`unheld`: creatable, see the header's residuals). */
-export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: HeldFolder[]; unheld: string[] } {
+export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: HeldFolder[]; unheld: string[]; fds: number[] } {
+  const fds: number[] = [];
   const fs = input.fs ?? realBwrapFs;
   const held: HeldFolder[] = [];
   const roots = [...new Set(input.writableRoots)].filter((r) => fs.kind(r) === "dir");
@@ -279,7 +315,16 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
     const k = fs.kind(al);
     if (k !== "dir" && k !== "file") continue;
     // Writable only in a writable root and under no write deny (a folder both read- and write-denied stays read-only).
-    a.push(inRoot(al) && !denyWrite.some((d) => inside(al, d)) ? "--bind" : "--ro-bind", al, al);
+    const writable = inRoot(al) && !denyWrite.some((d) => inside(al, d));
+    if (input.openAllowed !== undefined) {
+      // By the descriptor opened now: bubblewrap mounts what is here now, never a link swapped in before it starts.
+      const fd = input.openAllowed(al);
+      if (fd === undefined) continue;
+      a.push(writable ? "--bind-fd" : "--ro-bind-fd", String(FIRST_ALLOW_FD + fds.length), al);
+      fds.push(fd);
+    } else {
+      a.push(writable ? "--bind" : "--ro-bind", al, al);
+    }
     writeSide((p) => p !== al && inside(p, al));
     for (const r of roots) {
       if (r === al || !inside(r, al)) continue;
@@ -300,7 +345,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
   for (const v of LINUX_UNSET_ENV) a.push("--unsetenv", v);
   a.push("--chdir", input.cwd);
   if (input.seccomp) a.push("--seccomp", String(SECCOMP_FD));
-  return { args: a, held, unheld };
+  return { args: a, held, unheld, fds };
 }
 
 /** The note a command gets on stderr when it failed to write into a held folder (lane C's `heldFolderNote`). */

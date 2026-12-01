@@ -16,7 +16,8 @@
 // too (WS-12 §5.2 "carries over for the workflow subprocess") even though no caller wires a real
 // workflow worker to it yet in this phase -- WS-11 is a later phase; this ships the tested
 // mechanism now, exactly as T1 shipped `buildAdvertisedSet` before anything called it.
-import { join } from "node:path";
+import { lstatSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 import { WINTER_BRAND, globalConfigFileName, type BrandProfile } from "@waifucave/clover-agent-sdk";
 
 /**
@@ -649,6 +650,29 @@ export function hostReadDenyKeys(denyRead: readonly string[], within: readonly s
   return new Set(within.map((w) => placeKey(w, fold)).filter((k) => !persons.has(k)));
 }
 
+/**
+ * Whether an allow, as spelled, reaches its place through no link that sits inside a read-denied folder (`denied`: the
+ * read denies, any spelling; `fold` as `placeKey`). An allow is canonicalised (its links followed) before it is used, so
+ * a link planted at the allowed path, or between the denied folder and it, would re-open whatever it points to: such an
+ * allow is dropped and re-opens nothing (fails closed). A link above the denied folder (`/tmp`, `/var` on macOS) is the
+ * host's own spelling and is followed as before. One rule for both sandboxes and the file tools.
+ */
+export function allowFreeOfLinksInDenies(allow: string, denied: readonly string[], fold: boolean): boolean {
+  const keys = denied.map((d) => placeKey(d, fold));
+  for (let x = normalize(allow).replace(/\/+$/, "") || "/"; x !== "/" && x !== "."; x = dirname(x)) {
+    let link: boolean;
+    try {
+      link = lstatSync(x).isSymbolicLink();
+    } catch {
+      continue; // not there: nothing to follow
+    }
+    if (!link) continue;
+    const parent = placeKey(dirname(x), fold);
+    if (keys.some((k) => parent === k || k === "/" || parent.startsWith(`${k}/`))) return false;
+  }
+  return true;
+}
+
 /** `allowRead` as the sandbox takes it: plain absolute paths (a relative one against `cwd`), a glob-shaped one left out. */
 export function plainReadAllows(allowRead: readonly string[] | undefined, cwd: string): string[] {
   if (allowRead === undefined || allowRead.length === 0) return [];
@@ -897,7 +921,8 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   const firm = [...new Set([...(input.firmDenyReadPaths ?? []).map(canon), ...(input.denyReadPaths ?? []).filter((d) => !hostKeys.has(placeKey(d, true))).map(canon)])];
   const firmSet = new Set(firm);
   const userReadDenies = (input.denyReadPaths ?? []).map(canon).filter((d) => !firmSet.has(d));
-  const readAllows = readAllowsInsideDenies((input.allowReadPaths ?? []).map(canon), userReadDenies, firm, true);
+  // An allow reached through a link inside a denied folder counts for nothing (`allowFreeOfLinksInDenies`).
+  const readAllows = readAllowsInsideDenies((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...(input.denyReadPaths ?? []), ...firm], true)).map(canon), userReadDenies, firm, true);
   const lower = (s: string) => s.toLowerCase();
   const readAllowBlock = readAllows.length === 0 ? "" : [
     ...readAllows.map((a) => `(allow file-read* (subpath "${sbplString(a)}"))`),
@@ -1355,7 +1380,7 @@ export function linuxSandboxListsFor(
   // deny of any kind (a pattern's match, the run folder, a provider-state file, the host's protection), nor equal to one.
   // A plain user deny inside an allowed folder is masked again after it (`buildBwrapPlan`): the deepest wins.
   const userSet = new Set(userReadDenies);
-  const allowRead = readAllowsInsideDenies((input.allowReadPaths ?? []).map(canon), userReadDenies, [...firmRead])
+  const allowRead = readAllowsInsideDenies((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...denyRead], false)).map(canon), userReadDenies, [...firmRead])
     .filter((a) => [...denyRead].every((e) => !underPath(a, e) || (userSet.has(e) && e !== a)));
   return { writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}) };
 }
