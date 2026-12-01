@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased (for 0.0.94)
+## 0.0.94
 
 ### Reads re-permitted inside a denied folder (`sandbox.filesystem.allowRead`), on both OSes, for the shell and the file tools
 
