@@ -500,18 +500,31 @@ describe("a throw inside buildBwrapPlan after it opened allow descriptors", () =
   });
 });
 
-describe("path-recheck: an allowed path whose parent the command may write is left out of the shell's mounts", () => {
+describe("path-recheck: an allowed path with any ancestor the command may write is left out of the shell's mounts", () => {
   const base = { allowNetwork: false, disableUserns: true, seccomp: true, hidden: [] as string[] };
-  test("its parent in a write root under no write deny: left out (named), never bound; a parent under a write deny, or outside every root, or the descriptor mode: bound", () => {
+  test("the MOSS case: the home in a write root (the working directory its parent), cache/ write-denied, the own run folder allowed in it: left out", () => {
+    const fs = fakeFs(["/u", "/u/.moss", "/u/.moss/cache", "/u/.moss/cache/runs", "/u/.moss/cache/runs/own", "/u/.moss/sdk", "/u/.moss/sdk/projects", "/u/.moss/sdk/projects/k"]);
+    const plan = buildBwrapPlan({ ...base, writableRoots: ["/u"], denyWrite: ["/u/.moss/cache", "/u/.moss/sdk"], denyRead: ["/u/.moss"], allowRead: ["/u/.moss/cache/runs/own", "/u/.moss/sdk/projects/k"], cwd: "/u", fs, openAllowed: () => 5, bindFd: false });
+    expect(plan.leftOut.sort()).toEqual(["/u/.moss/cache/runs/own", "/u/.moss/sdk/projects/k"]);
+    expect(plan.recheck).toEqual([]);
+    // Every ancestor write-denied or outside every root: bound (and re-checked).
+    const held = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: ["/u"], denyRead: ["/u/.moss"], allowRead: ["/u/.moss/cache/runs/own"], cwd: "/w", fs, openAllowed: () => 5, bindFd: false });
+    expect(held.leftOut).toEqual([]);
+    expect(held.recheck.map((e) => e.path)).toEqual(["/u/.moss/cache/runs/own"]);
+  });
+  test("its parent, or a grandparent (its parent write-denied), in a write root under no write deny: left out (named), never bound; outside every root, or the descriptor mode: bound", () => {
     const fs = fakeFs(["/w", "/w/deny", "/w/deny/ok", "/w/held", "/w/held/ok", "/h", "/h/deny", "/h/deny/ok"]);
     const open = () => 5;
     const recheck = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: ["/w/held"], denyRead: ["/w/deny", "/w/held", "/h/deny"], allowRead: ["/w/deny/ok", "/w/held/ok", "/h/deny/ok"], cwd: "/w", fs, openAllowed: open, bindFd: false });
-    expect(recheck.leftOut).toEqual(["/w/deny/ok"]);
+    // `/w/held` is write-denied, but `/w` (its parent) is writable: a concurrent command could rename `/w/held` aside and
+    // rebuild `/w/held/ok` as a link between the re-check and the mount, so it is left out too (the security review of
+    // 0.0.96).
+    expect(recheck.leftOut).toEqual(["/w/deny/ok", "/w/held/ok"]);
     const s = recheck.args.join(" ");
     expect(s).not.toContain("/w/deny/ok");
-    expect(s).toContain("--ro-bind /w/held/ok /w/held/ok");
+    expect(s).not.toContain("--ro-bind /w/held/ok");
     expect(s).toContain("--ro-bind /h/deny/ok /h/deny/ok");
-    expect(recheck.recheck.map((e) => e.path).sort()).toEqual(["/h/deny/ok", "/w/held/ok"]);
+    expect(recheck.recheck.map((e) => e.path).sort()).toEqual(["/h/deny/ok"]);
     const byFd = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: ["/w/held"], denyRead: ["/w/deny", "/w/held", "/h/deny"], allowRead: ["/w/deny/ok", "/w/held/ok", "/h/deny/ok"], cwd: "/w", fs, openAllowed: open });
     expect(byFd.leftOut).toEqual([]);
     expect(byFd.args.join(" ")).toContain("/w/deny/ok");

@@ -4,6 +4,17 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Linux `path-recheck`: an allowed path with ANY writable ancestor is left out of the shell
+
+- In `path-recheck`, an allowed path is now left out of the shell's mounts when any ancestor of it (not only its
+  parent) lies in a write root under no write deny. A writable grandparent let a concurrent command rename the
+  write-denied parent aside and rebuild the path with a link between the re-check and the mount (Linux renames a folder
+  holding mount points). Host note: with the working directory holding a host's home, the home's allowed folders are
+  now all left out in this mode (reported in `allowReadLeftOut`); `descriptor` mode is unchanged.
+- `forceAllowBindModeForTest` is marked internal (it is not exported from any entry point).
+
 ## 0.0.96
 
 ### Linux `path-recheck`: an allowed path whose parent the command can write is left out of the shell
