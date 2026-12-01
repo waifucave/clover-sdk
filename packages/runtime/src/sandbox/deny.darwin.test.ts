@@ -1121,11 +1121,13 @@ describe("a read-denied folder can't be renamed out of the way under the real pr
       const x = shapedRename();
       const settings: SandboxSettings = withAllow ? { filesystem: { denyRead: [x.denied], allowRead: [join(x.denied, "inner")], allowReadWithin: [x.denied] } } : {};
       const r = await runIn([
+        // Into the allowed folder inside the denied one: the most readable "elsewhere" there is. First, while the allowed
+        // folder is as it was (on Linux the folder mv below copies what it sees and removes what it may: the allowed
+        // folder lies in a write root, so its files are the command's to remove).
+        ...(withAllow ? ["(mv p/denied/secret.txt p/denied/inner/x) 2>/dev/null; cat p/denied/inner/x 2>/dev/null", "cat p/denied/inner/deep.txt"] : []),
         "(mv p/denied/secret.txt elsewhere/s1) 2>/dev/null; cat elsewhere/s1 2>/dev/null",
         "(mv p/denied elsewhere/d2) 2>/dev/null; cat elsewhere/d2/secret.txt 2>/dev/null",
         "(mv p p2) 2>/dev/null; cat p2/denied/secret.txt 2>/dev/null",
-        // Into the allowed folder inside the denied one: the most readable "elsewhere" there is.
-        ...(withAllow ? ["(mv p/denied/secret.txt p/denied/inner/x) 2>/dev/null; cat p/denied/inner/x 2>/dev/null", "cat p/denied/inner/deep.txt"] : []),
         // The control: an ordinary rename in the writable sibling works, so the refusals above are the profile's.
         "echo ctl > elsewhere/ctl0 && mv elsewhere/ctl0 elsewhere/ctl1 && cat elsewhere/ctl1",
         "(ln p/denied/secret.txt elsewhere/h1) 2>/dev/null; cat elsewhere/h1 2>/dev/null",

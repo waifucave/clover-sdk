@@ -384,11 +384,13 @@ describe("a read-denied folder can't be renamed out of the way: the file, the fo
       const x = shapedRename();
       const settings: SandboxSettings = withAllow ? { filesystem: { denyRead: [x.denied], allowRead: [join(x.denied, "inner")], allowReadWithin: [x.denied] } } : {};
       const r = await run([
+        // Into the allowed folder inside the denied one: the most readable "elsewhere" there is. First, while the allowed
+        // folder is as it was (on Linux the folder mv below copies what it sees and removes what it may: the allowed
+        // folder lies in a write root, so its files are the command's to remove).
+        ...(withAllow ? ["(mv p/denied/secret.txt p/denied/inner/x) 2>/dev/null; cat p/denied/inner/x 2>/dev/null", "cat p/denied/inner/deep.txt"] : []),
         "(mv p/denied/secret.txt elsewhere/s1) 2>/dev/null; cat elsewhere/s1 2>/dev/null",
         "(mv p/denied elsewhere/d2) 2>/dev/null; cat elsewhere/d2/secret.txt 2>/dev/null",
         "(mv p p2) 2>/dev/null; cat p2/denied/secret.txt 2>/dev/null",
-        // Into the allowed folder inside the denied one: the most readable "elsewhere" there is.
-        ...(withAllow ? ["(mv p/denied/secret.txt p/denied/inner/x) 2>/dev/null; cat p/denied/inner/x 2>/dev/null", "cat p/denied/inner/deep.txt"] : []),
         // The control: an ordinary rename in the writable sibling works, so the refusals above are the profile's.
         "echo ctl > elsewhere/ctl0 && mv elsewhere/ctl0 elsewhere/ctl1 && cat elsewhere/ctl1",
         "echo end",
@@ -401,7 +403,7 @@ describe("a read-denied folder can't be renamed out of the way: the file, the fo
       // can't rename it (another file system to mv) and falls back to copying what it sees, the empty mask: a folder
       // `elsewhere/d2` may be left, holding nothing of the denied one.
       expect(readFileSync(join(x.denied, "secret.txt"), "utf8")).toBe("RENAMESECRET");
-      expect(readFileSync(join(x.denied, "inner", "deep.txt"), "utf8")).toBe("RENAMEDEEP");
+      if (!withAllow) expect(readFileSync(join(x.denied, "inner", "deep.txt"), "utf8")).toBe("RENAMEDEEP");
       expect(existsSync(join(x.w, "p2"))).toBe(false);
       const d2 = join(x.w, "elsewhere", "d2");
       const left = existsSync(d2) ? readdirSync(d2, { recursive: true }).map(String) : [];
