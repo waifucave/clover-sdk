@@ -131,9 +131,9 @@ const descriptorSafeCache = new Map<string, boolean>();
 /** The child's fds the probe looks for (3 to 63, and bash's 255). */
 const PROBE_FDS = [...Array.from({ length: 61 }, (_, i) => i + 3), 255];
 /**
- * Whether a descriptor bound with `--ro-bind-fd` stays out of the command on this bubblewrap: one throwaway run, at first
- * use per binary, binds a folder by its descriptor (the child's fd 3) and lists the command's own open descriptors from
- * a shell builtin. Any descriptor above 2 there, or a run that fails: false, and descriptor binds are never used on this
+ * Whether a descriptor bound with `--ro-bind-fd` or `--bind-fd` stays out of the command on this bubblewrap: one
+ * throwaway run, at first use per binary, binds a folder by each (the child's fds 3 and 4) and lists the command's own
+ * open descriptors from a shell builtin. Any descriptor above 2 there, or a run that fails: false, and descriptor binds are never used on this
  * machine (`linuxAllowBindMode`). A descriptor that reached the command would let it open `..` from the real folder,
  * outside the mask.
  */
@@ -141,20 +141,24 @@ export function bwrapDescriptorBindsStayOut(bin: string): boolean {
   let known = descriptorSafeCache.get(bin);
   if (known === undefined) {
     known = false;
-    let dir: string | undefined;
-    let fd: number | undefined;
+    const dirs: string[] = [];
+    const fds: number[] = [];
     try {
-      dir = mkdtempSync(join(tmpdir(), "clover-bindfd-probe-"));
-      fd = openSync(dir, constants.O_RDONLY | constants.O_NOFOLLOW);
+      // One folder bound read-only (`--ro-bind-fd`, the child's fd 3) and one writable (`--bind-fd`, fd 4).
+      for (let i = 0; i < 2; i++) {
+        const d = mkdtempSync(join(tmpdir(), "clover-bindfd-probe-"));
+        dirs.push(d);
+        fds.push(openSync(d, constants.O_RDONLY | constants.O_NOFOLLOW));
+      }
       const script = `for n in ${PROBE_FDS.join(" ")}; do if [ -e /proc/self/fd/$n ]; then echo "fd $n"; fi; done; echo probe-end`;
-      const r = spawnSync(bin, ["--die-with-parent", "--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--ro-bind-fd", "3", dir, "--", "/bin/sh", "-c", script], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "pipe", fd] });
+      const r = spawnSync(bin, ["--die-with-parent", "--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--ro-bind-fd", "3", dirs[0]!, "--bind-fd", "4", dirs[1]!, "--", "/bin/sh", "-c", script], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "pipe", fds[0]!, fds[1]!] });
       const out = `${r.stdout ?? ""}`;
       known = r.status === 0 && out.includes("probe-end") && !/^fd /m.test(out);
     } catch {
       known = false;
     } finally {
-      if (fd !== undefined) closeSync(fd);
-      if (dir !== undefined) try { rmdirSync(dir); } catch { /* left: an empty folder in the temp dir */ }
+      for (const fd of fds) closeSync(fd);
+      for (const d of dirs) try { rmdirSync(d); } catch { /* left: an empty folder in the temp dir */ }
     }
     descriptorSafeCache.set(bin, known);
   }
@@ -402,42 +406,50 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
   // does the same inside itself. The folder around an allowed one stays masked as the command starts: a sibling made
   // there afterwards is on the real disk only, never in the masked folder. An allowed folder that doesn't exist yet
   // stays unseen for this command (nothing to bind).
-  for (const al of [...new Set(input.allowRead ?? [])].sort(byDepth)) {
-    const k = fs.kind(al);
-    if (k !== "dir" && k !== "file") continue;
-    // Writable only in a writable root and under no write deny (a folder both read- and write-denied stays read-only).
-    const writable = inRoot(al) && !denyWrite.some((d) => inside(al, d));
-    if (input.openAllowed !== undefined) {
-      // By the descriptor opened now: bubblewrap mounts what is here now, never a link swapped in before it starts.
-      const fd = input.openAllowed(al);
-      if (fd === undefined) continue;
-      if (input.bindFd === false) {
-        // An older bubblewrap: by path, re-checked against this descriptor right before the spawn.
-        a.push(writable ? "--bind" : "--ro-bind", al, al);
-        recheck.push({ path: al, fd });
+  // The descriptors opened below are the caller's only once the plan returns: a throw on the way closes them.
+  try {
+    for (const al of [...new Set(input.allowRead ?? [])].sort(byDepth)) {
+      const k = fs.kind(al);
+      if (k !== "dir" && k !== "file") continue;
+      // Writable only in a writable root and under no write deny (a folder both read- and write-denied stays read-only).
+      const writable = inRoot(al) && !denyWrite.some((d) => inside(al, d));
+      if (input.openAllowed !== undefined) {
+        // By the descriptor opened now: bubblewrap mounts what is here now, never a link swapped in before it starts.
+        const fd = input.openAllowed(al);
+        if (fd === undefined) continue;
+        if (input.bindFd === false) {
+          // An older bubblewrap: by path, re-checked against this descriptor right before the spawn.
+          a.push(writable ? "--bind" : "--ro-bind", al, al);
+          recheck.push({ path: al, fd });
+        } else {
+          a.push(writable ? "--bind-fd" : "--ro-bind-fd", String(FIRST_ALLOW_FD + fds.length), al);
+          fds.push(fd);
+        }
       } else {
-        a.push(writable ? "--bind-fd" : "--ro-bind-fd", String(FIRST_ALLOW_FD + fds.length), al);
-        fds.push(fd);
+        a.push(writable ? "--bind" : "--ro-bind", al, al);
       }
-    } else {
-      a.push(writable ? "--bind" : "--ro-bind", al, al);
-    }
-    writeSide((p) => p !== al && inside(p, al));
-    for (const r of roots) {
-      if (r === al || !inside(r, al)) continue;
-      a.push("--bind", r, r);
-      writeSide((p) => p !== r && inside(p, r));
-    }
-    for (const d of [...readDenied].sort(byDepth)) {
-      if (!inside(d, al)) continue;
-      readDeny(d);
+      writeSide((p) => p !== al && inside(p, al));
       for (const r of roots) {
-        if (r === d || !inside(r, d)) continue;
+        if (r === al || !inside(r, al)) continue;
         a.push("--bind", r, r);
         writeSide((p) => p !== r && inside(p, r));
-        for (const e of [...readDenied].sort(byDepth)) if (e !== r && inside(e, r)) readDeny(e);
+      }
+      for (const d of [...readDenied].sort(byDepth)) {
+        if (!inside(d, al)) continue;
+        readDeny(d);
+        for (const r of roots) {
+          if (r === d || !inside(r, d)) continue;
+          a.push("--bind", r, r);
+          writeSide((p) => p !== r && inside(p, r));
+          for (const e of [...readDenied].sort(byDepth)) if (e !== r && inside(e, r)) readDeny(e);
+        }
       }
     }
+  } catch (error) {
+    for (const fd of [...fds, ...recheck.map((e) => e.fd)]) {
+      try { closeSync(fd); } catch { /* already closed */ }
+    }
+    throw error;
   }
   for (const v of LINUX_UNSET_ENV) a.push("--unsetenv", v);
   a.push("--chdir", input.cwd);

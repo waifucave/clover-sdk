@@ -204,3 +204,116 @@ test("a live host policy refresh rebuilds the engine's cached instruction contex
   expect(JSON.stringify(requests[1])).not.toContain("SECRET-BODY");
   expect(JSON.stringify(requests[1])).toContain("ALLOWED-GUIDANCE");
 });
+
+// The host's allowRead (0.0.94) re-opens its own denies for the runtime's source reads too: a host that denies a whole
+// folder holding the run home and allows the run home in it still loads the session's own MCP list, user guidance and
+// skills; a sibling stays refused; without the host's mark (sandboxFromHost) or the allow, nothing re-opens.
+test("source reads honour the host's allowRead inside its own deny: its run home loads, a sibling doesn't; no mark, no allow", () => {
+  const whole = join(root, "hosthome");
+  const runHome = join(whole, "runs", "me");
+  const sibling = join(whole, "runs", "other");
+  const ownMcp = write(join(runHome, ".winter.json"), JSON.stringify({ mcpServers: { own: { command: "/fixture/own" } } }));
+  write(join(runHome, "WINTER.md"), "OWN-GUIDANCE");
+  write(join(sibling, "WINTER.md"), "SIBLING-SECRET");
+  const input = { home: runHome, cwd, gitRoot: null, brand: WINTER_BRAND, sources: ["user" as const] };
+  // The exact own denial (the MCP list) plus the whole folder, with the run home allowed: the own control read passes.
+  const release = installSourceReadRestrictions([ownMcp, whole], cwd, { allowRead: [runHome], allowReadWithin: [whole] });
+  try {
+    expect(loadGlobalConfigMcp(input).user.own).toEqual({ command: "/fixture/own" });
+    expect(readWhole(join(runHome, "WINTER.md"))).toContain("OWN-GUIDANCE");
+    expect(readWhole(join(sibling, "WINTER.md"))).toBeNull();
+    expect(readWhole(ownMcp)).toBeNull(); // the exact own denial still holds for an ordinary source read
+  } finally { release(); }
+  // The allow counts only inside a deny named as the host's own: none named, nothing re-opens.
+  const noWithin = installSourceReadRestrictions([ownMcp, whole], cwd, { allowRead: [runHome], allowReadWithin: [] });
+  try {
+    expect(loadGlobalConfigMcp(input).user).toEqual({});
+    expect(readWhole(join(runHome, "WINTER.md"))).toBeNull();
+  } finally { noWithin(); }
+  // Two restrictions: one re-opens the run home, the other (with no allow) denies it: refused (every one must allow).
+  const a = installSourceReadRestrictions([whole], cwd, { allowRead: [runHome], allowReadWithin: [whole] });
+  const b = installSourceReadRestrictions([join(whole, "runs")], cwd);
+  try {
+    expect(readWhole(join(runHome, "WINTER.md"))).toBeNull();
+  } finally { b(); a(); }
+});
+
+test("through the wiring: the host's allows reach the source reads only with sandboxFromHost; a settings tier's deny of the same folder keeps it shut", async () => {
+  const whole = join(root, "hosthome");
+  const runHome = join(whole, "runs", "me");
+  write(join(runHome, "skills", "own", "SKILL.md"), "---\nname: own\ndescription: OWN-SKILL\n---\nbody");
+  write(join(whole, "runs", "other", "WINTER.md"), "SIBLING-SECRET");
+  const base = { cwd, winterHome: runHome, model: "winter-test/echo", trustedWorkspace: true, sandbox: { filesystem: { denyRead: [whole], allowRead: [runHome] } } };
+  const readable = async (extra: Record<string, unknown>, id: string) => {
+    const wiring = await buildProductionWiring({ config: { ...base, ...extra, sessionId: id } as never, env: { WINTER_HOME: runHome }, winterHome: runHome, provider: { credentials: createMemoryCredentialStore() } });
+    try {
+      return { own: readWhole(join(runHome, "skills", "own", "SKILL.md")) !== null, sibling: readWhole(join(whole, "runs", "other", "WINTER.md")) !== null };
+    } finally { wiring.dispose(); }
+  };
+  expect(await readable({ sandboxFromHost: true }, "src-allow-host")).toEqual({ own: true, sibling: false });
+  expect(await readable({}, "src-allow-unmarked")).toEqual({ own: false, sibling: false });
+  // The person's settings file denies the same folder: it is theirs now, and no host allow re-opens it.
+  write(join(runHome, "settings.json"), JSON.stringify({ sandbox: { filesystem: { denyRead: [whole] } } }));
+  expect(await readable({ sandboxFromHost: true, settingSources: ["user"] }, "src-allow-person")).toEqual({ own: false, sibling: false });
+});
+
+test("source reads: an allow reached through a link inside the denied folder re-opens nothing (PR 102's rule)", () => {
+  const whole = join(root, "hosthome");
+  write(join(whole, "runs", "other", "WINTER.md"), "SIBLING-SECRET");
+  link(join(whole, "planted"), join(whole, "runs", "other")); // a link inside the denied folder, to a sibling
+  link(join(whole, "up"), join(whole, "runs")); // and one higher up, on the way to the allowed folder
+  for (const allow of [join(whole, "planted"), join(whole, "up", "other")]) {
+    const release = installSourceReadRestrictions([whole], cwd, { allowRead: [allow], allowReadWithin: [whole] });
+    try {
+      expect([allow, readWhole(join(allow, "WINTER.md"))]).toEqual([allow, null]);
+      expect([allow, readWhole(join(whole, "runs", "other", "WINTER.md"))]).toEqual([allow, null]);
+    } finally { release(); }
+  }
+});
+
+test("no allow anywhere: skills, settings, instructions and the MCP list load exactly as before, with or without the new parameter", async () => {
+  const own = write(join(home, ".winter.json"), JSON.stringify({ mcpServers: { own: { command: "/fixture/own" } } }));
+  write(join(home, "skills", "ok", "SKILL.md"), "---\nname: ok\ndescription: OK-SKILL\n---\nOK-BODY");
+  write(join(denied, "skills", "no", "SKILL.md"), "---\nname: no\ndescription: NO-SKILL\n---\nNO-BODY");
+  write(join(home, "settings.json"), JSON.stringify({ outputStyle: "learning" }));
+  write(join(denied, "settings.json"), JSON.stringify({ outputStyle: "explanatory" }));
+  write(join(home, "WINTER.md"), "OK-GUIDANCE");
+  write(join(denied, "WINTER.md"), "NO-GUIDANCE");
+  const observe = async () => JSON.stringify({
+    mcp: loadGlobalConfigMcp({ home, cwd, gitRoot: null, brand: WINTER_BRAND, sources: ["user"] }).user,
+    skills: [scanSkillRoot(join(home, "skills"), "user").skills.map((s) => s.name), scanSkillRoot(join(denied, "skills"), "user").skills.map((s) => s.name)],
+    settings: [(await loadSettingsFile(join(home, "settings.json"))).loaded, (await loadSettingsFile(join(denied, "settings.json"))).loaded],
+    instructions: [readWhole(join(home, "WINTER.md")), readWhole(join(denied, "WINTER.md"))],
+  });
+  const seen: string[] = [];
+  for (const allows of [undefined, {}, { allowRead: [] }, { allowRead: [], allowReadWithin: [denied] }]) {
+    const release = installSourceReadRestrictions([own, denied], cwd, allows);
+    try { seen.push(await observe()); } finally { release(); }
+  }
+  expect(new Set(seen).size).toBe(1);
+  expect(seen[0]).toContain("/fixture/own");
+  expect(seen[0]).toContain("OK-GUIDANCE");
+  expect(seen[0]).not.toContain("NO-GUIDANCE");
+});
+
+// The review of #103: the person's Read-rule denies must be in force before the wiring's own source reads (the skill
+// index, the MCP lists), not after them. A rule-denied run home inside a host-allowed folder: its skills and its MCP
+// list are never loaded; without the rule (the control) both are.
+test("through the wiring: a Read rule denying the host-allowed run home keeps its skills and MCP list out of the session", async () => {
+  const whole = join(root, "hosthome");
+  const runHome = join(whole, "runs", "me");
+  write(join(runHome, "skills", "ruled", "SKILL.md"), "---\nname: ruled\ndescription: RULED-SKILL\n---\nRULED-BODY");
+  write(join(runHome, ".winter.json"), JSON.stringify({ mcpServers: { ruled: { command: "/fixture/ruled" } } }));
+  const loaded = async (rules: string[], id: string) => {
+    write(join(runHome, "settings.json"), JSON.stringify({ permissions: { deny: rules } }));
+    const config = { sessionId: id, cwd, winterHome: runHome, model: "winter-test/echo", trustedWorkspace: true, settingSources: ["user"], sandboxFromHost: true, sandbox: { filesystem: { denyRead: [whole], allowRead: [runHome] } } };
+    const wiring = await buildProductionWiring({ config: config as never, env: { WINTER_HOME: runHome }, winterHome: runHome, provider: { credentials: createMemoryCredentialStore() } });
+    try {
+      const names = wiring.childFactoryOptions.skillRuntime.index.names();
+      const mcp = wiring.engineOptions.extraMcpServerSources.some((s) => "ruled" in s.servers);
+      return { skill: names.includes("ruled"), mcp };
+    } finally { wiring.dispose(); }
+  };
+  expect(await loaded([], "src-rule-control")).toEqual({ skill: true, mcp: true });
+  expect(await loaded([`Read(/${runHome}/**)`], "src-rule-denied")).toEqual({ skill: false, mcp: false });
+});

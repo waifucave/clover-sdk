@@ -7,7 +7,14 @@ import { assertHostCodePathAccess, hostCodePathAllowed, hostCodeProtectionGenera
 
 // All source-derived reads share this boundary. There is deliberately no per-path bypass or
 // exemption argument. Runtime control/durable stores use their separate fixed-authority readers.
-const nativeReadPolicies = new Map<object, readonly string[]>();
+/** One installed restriction: its read denies, and the reads re-permitted inside the host's own ones (`allowRead`,
+ *  `allowReadWithin`: the sandbox's precedence, `hostCodePathAllowed`). Each is judged on its own; all must allow. */
+interface NativeReadPolicy {
+  readonly denyRead: readonly string[];
+  readonly allowRead: readonly string[];
+  readonly allowReadWithin: readonly string[];
+}
+const nativeReadPolicies = new Map<object, NativeReadPolicy>();
 // Filesystem provenance is private object identity, never a forgeable JSON field.
 export interface SourceOrigin { readonly requested: string; readonly paths: readonly string[]; readonly canonical: string; }
 const sourceObjects = new WeakMap<object, SourceOrigin>();
@@ -32,15 +39,29 @@ export function sourceObjectAllowed(value: object): boolean {
   return origin === undefined || origin.paths.every(sourcePathAllowed);
 }
 let nativeGeneration = 0;
-export function installSourceReadRestrictions(paths: readonly string[], cwd: string): () => void {
+/** The reads a restriction re-permits inside its own denies: `allowRead`, counting only inside `allowReadWithin` (the host's
+ *  own denies). Omitted: none. */
+export interface SourceReadAllows { readonly allowRead?: readonly string[]; readonly allowReadWithin?: readonly string[] }
+export function installSourceReadRestrictions(paths: readonly string[], cwd: string, allows?: SourceReadAllows): () => void {
   const owner = {};
-  const snapshot = Object.freeze(paths.map(path => isAbsolute(path) ? path : resolve(cwd, path)));
-  nativeReadPolicies.set(owner, snapshot);
+  const abs = (list: readonly string[] | undefined) => Object.freeze((list ?? []).map(path => isAbsolute(path) ? path : resolve(cwd, path)));
+  const allowRead = abs(allows?.allowRead);
+  nativeReadPolicies.set(owner, Object.freeze({ denyRead: abs(paths), allowRead, allowReadWithin: allowRead.length > 0 ? abs(allows?.allowReadWithin) : Object.freeze([]) }));
   nativeGeneration++;
   return () => { if (nativeReadPolicies.delete(owner)) nativeGeneration++; };
 }
 export function sourceReadRestrictionGeneration(): number { return nativeGeneration + hostCodeProtectionGeneration(); }
-export function nativeSourceReadDenyPaths(): readonly string[] { return [...nativeReadPolicies.values()].flat(); }
+export function nativeSourceReadDenyPaths(): readonly string[] { return [...nativeReadPolicies.values()].flatMap(policy => policy.denyRead); }
+/** The installed restrictions, each as the settings the read check takes (`hostCodePathAllowed`), `drop` left out of its
+ *  denies; none installed: one with no denies (the host's code protection alone). */
+export function nativeSourceReadSettings(drop: (denied: string) => boolean = () => false): { filesystem: { denyRead: string[]; allowRead?: string[]; allowReadWithin?: string[] } }[] {
+  const policies = [...nativeReadPolicies.values()];
+  if (policies.length === 0) return [{ filesystem: { denyRead: [] } }];
+  return policies.map(policy => ({ filesystem: {
+    denyRead: policy.denyRead.filter(denied => !drop(denied)),
+    ...(policy.allowRead.length > 0 ? { allowRead: [...policy.allowRead], allowReadWithin: [...policy.allowReadWithin] } : {}),
+  } }));
+}
 
 function sourcePath(path: fs.PathLike | number): string {
   if (typeof path === "number") throw new HostCodeProtectionError("source reads require a path");
@@ -48,14 +69,12 @@ function sourcePath(path: fs.PathLike | number): string {
   return isAbsolute(value) ? value : resolve(value);
 }
 export function sourcePathAllowed(path: string): boolean {
-  return hostCodePathAllowed(sourcePath(path), "read", {
-    filesystem: { denyRead: [...nativeReadPolicies.values()].flat() },
-  });
+  const p = sourcePath(path);
+  return nativeSourceReadSettings().every(settings => hostCodePathAllowed(p, "read", settings));
 }
 export function assertSourceReadAccess(path: fs.PathLike | number): void {
-  assertHostCodePathAccess(sourcePath(path), "read", {
-    filesystem: { denyRead: [...nativeReadPolicies.values()].flat() },
-  });
+  const p = sourcePath(path);
+  for (const settings of nativeSourceReadSettings()) assertHostCodePathAccess(p, "read", settings);
 }
 /** Cached parsed values inherit this exact pre-I/O origin, rather than resolving an alias again. */
 export function readSourceTextWithOrigin(path: string): { text: string; origin: SourceOrigin } {

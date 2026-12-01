@@ -1,4 +1,4 @@
-import { readSourceFileSync, statSourceSync, nativeSourceReadDenyPaths } from "../../sandbox/source-read.ts";
+import { readSourceFileSync, statSourceSync, nativeSourceReadDenyPaths, nativeSourceReadSettings } from "../../sandbox/source-read.ts";
 import { lstatSync, realpathSync, readFileSync } from "node:fs";
 import { assertHostCodePathAccess } from "../../sandbox/host-code-protection.ts";
 // Phase 5 Lane S: the MCP CONFIG LOADERS -- the project `mcp.json` and `Settings.mcpServers`.
@@ -218,8 +218,9 @@ function readOwnGlobalMcpControl(home: string, basename: string): string {
   }
   const check = () => {
     if (!lstatSync(path).isFile() || realpathSync(path) !== join(canonicalHome, basename)) throw new Error("global MCP control must be an own regular file");
-    const broaderDenies = nativeSourceReadDenyPaths().filter(denied => !exactOwnDenial(denied));
-    assertHostCodePathAccess(path, "read", { filesystem: { denyRead: [...broaderDenies] } });
+    // Every other restriction, with the reads it re-permits (a host's `allowRead` inside its own deny of the folder
+    // that holds this run home): the exact own denial alone is set aside.
+    for (const settings of nativeSourceReadSettings(exactOwnDenial)) assertHostCodePathAccess(path, "read", settings);
   };
   check();
   const raw = readFileSync(path, "utf8");

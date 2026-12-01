@@ -24,6 +24,8 @@
 import { runCommandLocally, type RunCommandOptions, type RunCommandResult } from "./sandbox/spawn.ts";
 
 /** The host's command under the sandbox: always local (never a bound broker), always required to be sandboxed. */
+import { findBwrap, linuxAllowBindMode, type LinuxAllowBindMode } from "./sandbox/linux-bwrap.ts";
+
 export function runCommand(opts: Omit<RunCommandOptions, "requireSandboxed" | "dangerouslyDisableSandbox">): Promise<RunCommandResult> {
   return runCommandLocally({ ...opts, requireSandboxed: true });
 }
@@ -42,6 +44,14 @@ export {
   type RunCommandResult,
 } from "./sandbox/spawn.ts";
 export { linuxAllowBindMode, type LinuxAllowBindMode } from "./sandbox/linux-bwrap.ts";
+/** How this machine binds an allowed path inside a read-denied folder (`LinuxAllowBindMode`), with the bubblewrap the
+ *  sandbox would use; undefined off Linux or with none. A host decides from it which allows to send (in `path-recheck`
+ *  an allow whose parent folder a command can write is open to a swap between the check and the mount). */
+export function linuxAllowBindModeHere(): LinuxAllowBindMode | undefined {
+  if (process.platform !== "linux") return undefined;
+  const bin = findBwrap();
+  return bin === undefined ? undefined : linuxAllowBindMode(bin);
+}
 export { buildHostSandboxRunInputs, computeDenyPaths, type HostSandboxRunInputs, type SandboxRunInputs } from "./tools/sandbox-run-inputs.ts";
 export { splitDenyPathsByGlobShape, globDenyEntriesOf, type GlobDenyEntry } from "./permissions/file-rules.ts";
 export type { SandboxSettings, SandboxBrand } from "./sandbox/profile.ts";
