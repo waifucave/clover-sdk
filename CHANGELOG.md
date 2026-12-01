@@ -36,6 +36,12 @@ corresponds to one `chore(release): vX.Y.Z` commit.
   - a host allow re-opens only the host's own plain `denyRead` folders: never one the person set in a settings file
     or a permission rule, and never a folder both denied. A host calling `runCommand` itself names its own denies in
     `filesystem.allowReadWithin` (no list: no allow counts);
+  - whose deny it is goes by the canonical place, never the spelling: links resolved, a trailing separator dropped, and
+    letter case folded on macOS. A person's `/x/`, a linked spelling of `/x`, or (macOS) `/X` makes the host's `/x`
+    the person's too, in the wiring, both sandboxes and the file tools alike;
+  - the deny lists are fixed for a session's life (settings and permission rules are read when the session is wired):
+    a `Read(...)` deny the person adds mid-session is enforced by the permission rules on the file tools and never
+    reaches the sandbox's list, so `allowReadWithin` can't go stale against it;
   - Glob and Grep walk into a denied folder that holds an allowed one, and check each entry as before;
   - Linux: an allowed folder must exist when the command starts (make the session's folders before its commands); one
     that doesn't stays unseen for that command;

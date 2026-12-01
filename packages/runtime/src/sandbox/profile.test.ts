@@ -13,6 +13,8 @@ import {
   SandboxConfigError,
   DEFAULT_SANDBOX_SETTINGS,
   caseFoldSegment,
+  hostReadDenyKeys,
+  placeKey,
   plainReadAllows,
   readAllowsInsideDenies,
   type SeatbeltProfileInput,
@@ -1057,6 +1059,19 @@ describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", (
     const allow = p.indexOf(`(allow file-read* (subpath "${H}/other"))`);
     expect(allow).toBeGreaterThan(-1);
     expect(p.lastIndexOf(`(deny file-read* (subpath "${H}/.moss"))`)).toBeGreaterThan(allow);
+  });
+
+  test("whose deny it is goes by canonical place: the person's other spelling of the host's folder makes it theirs", () => {
+    const before = buildSeatbeltProfile({ ...base, denyReadPaths: [`${H}/.moss`, `${H}/.moss/`] });
+    for (const spelling of [`${H}/.moss/`, `${H}/.MOSS`]) {
+      const p = buildSeatbeltProfile({ ...base, denyReadPaths: [`${H}/.moss`, spelling], allowReadPaths: [`${H}/.moss/me`], allowReadWithin: [`${H}/.moss`] });
+      expect([spelling, p.includes(`(allow file-read* (subpath "${H}/.moss/me"))`)]).toEqual([spelling, false]);
+    }
+    expect(before).not.toContain("(allow file-read* (subpath");
+    expect(hostReadDenyKeys([`${H}/a`, `${H}/a/`], [`${H}/a`], false).size).toBe(0);
+    expect(hostReadDenyKeys([`${H}/a`, `${H}/b`], [`${H}/a`], false)).toEqual(new Set([`${H}/a`]));
+    expect(hostReadDenyKeys([`${H}/A`], [`${H}/a`], true).size).toBe(0);
+    expect(placeKey(`${H}/X/`, true)).toBe(`${H}/x`);
   });
 
   test("the precedence as a function: strictly inside a plain user deny, inside no firm one; case folded when asked", () => {

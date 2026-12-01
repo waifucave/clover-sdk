@@ -1,7 +1,7 @@
 import { isAbsolute, normalize, resolve } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
 import { resolveSymlinkEnds } from "../permissions/paths.ts";
-import type { SandboxSettings } from "./profile.ts";
+import { hostReadDenyKeys, placeKey, type SandboxSettings } from "./profile.ts";
 
 export const HOST_CODE_PROTECTION_CONTRACT_VERSION = 1;
 export const HOST_CODE_PROTECTION_CAPABILITY = "host-code-path-protection-v1";
@@ -151,12 +151,14 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
     // of them. Every other plain deny is the person's (a settings file, their rules): refused under it, as the firm ones,
     // whatever is allowed. A deny's literal spelling as written (a folder whose name holds brackets reads as a glob)
     // denies too, as in the check without allows, but is never a place an allow nests in.
-    const within = new Set((settings?.filesystem?.allowReadWithin ?? []).map((p) => normalize(isAbsolute(p) ? p : resolve(cwd, p))));
+    // Whose deny is decided as the sandbox decides it (`hostReadDenyKeys`): by canonical place, never by spelling.
+    const darwin = process.platform === "darwin";
+    const hostKeys = hostReadDenyKeys(userSplit.paths, (settings?.filesystem?.allowReadWithin ?? []).map((p) => (isAbsolute(p) ? p : resolve(cwd, p))), darwin);
     const denies: string[] = [];
     for (const denied of [...new Set(userSplit.paths)]) {
       const spelled = placeSpellings(denied);
       if (spelled === undefined) return false;
-      if (!within.has(normalize(denied))) {
+      if (!hostKeys.has(placeKey(denied, darwin))) {
         if (spelled.some((root) => candidates.some((c) => under(c, fold(root))))) return false;
         continue;
       }

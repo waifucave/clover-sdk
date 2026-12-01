@@ -631,6 +631,24 @@ export function readAllowsInsideDenies(allows: readonly string[], userDenies: re
     && !firm.some((x) => underPath(f(a), f(x))));
 }
 
+/** The one key two spellings of a place share when deciding whose deny it is (the review of #101): canonical (links
+ *  resolved, a trailing separator dropped), and case folded when `fold` (macOS, where the disk and Seatbelt fold it). */
+export function placeKey(p: string, fold: boolean): string {
+  const c = canon(p).replace(/\/+$/, "") || "/";
+  return fold ? c.toLowerCase() : c;
+}
+
+/**
+ * The keys (`placeKey`) of the read denies that are the HOST's own: on `within` (`allowReadWithin`), and spelled by no
+ * entry of `denyRead` that is not on it. One rule for the wiring, both sandboxes and the file tools, so a person's deny
+ * written another way (a trailing slash, a linked parent, another letter case) is the person's everywhere.
+ */
+export function hostReadDenyKeys(denyRead: readonly string[], within: readonly string[], fold: boolean): Set<string> {
+  const onWithin = new Set(within);
+  const persons = new Set(denyRead.filter((d) => !onWithin.has(d)).map((d) => placeKey(d, fold)));
+  return new Set(within.map((w) => placeKey(w, fold)).filter((k) => !persons.has(k)));
+}
+
 /** `allowRead` as the sandbox takes it: plain absolute paths (a relative one against `cwd`), a glob-shaped one left out. */
 export function plainReadAllows(allowRead: readonly string[] | undefined, cwd: string): string[] {
   if (allowRead === undefined || allowRead.length === 0) return [];
@@ -873,9 +891,10 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // inside deny: the deepest wins), every firm deny (the host's code protection), every pattern deny. The run folder and
   // the provider-state denies come after this block anyway. Case is folded for these tests, as Seatbelt matches: an
   // allow is dropped, or a deny re-emitted, on any case match, which only ever denies more. No allow: nothing here.
-  // Only the host's own denies (`allowReadWithin`) take an allow; every other read deny is firm here (the person's).
-  const within = new Set((input.allowReadWithin ?? []).map(canon));
-  const firm = [...new Set([...(input.firmDenyReadPaths ?? []).map(canon), ...(input.denyReadPaths ?? []).map(canon).filter((d) => !within.has(d))])];
+  // Only the host's own denies (`hostReadDenyKeys`, case folded as Seatbelt matches) take an allow; every other read
+  // deny is firm here (the person's), however it is spelled.
+  const hostKeys = hostReadDenyKeys(input.denyReadPaths ?? [], input.allowReadWithin ?? [], true);
+  const firm = [...new Set([...(input.firmDenyReadPaths ?? []).map(canon), ...(input.denyReadPaths ?? []).filter((d) => !hostKeys.has(placeKey(d, true))).map(canon)])];
   const firmSet = new Set(firm);
   const userReadDenies = (input.denyReadPaths ?? []).map(canon).filter((d) => !firmSet.has(d));
   const readAllows = readAllowsInsideDenies((input.allowReadPaths ?? []).map(canon), userReadDenies, firm, true);
@@ -1240,9 +1259,10 @@ export function linuxSandboxListsFor(
   for (const r of input.denyReadRegexes ?? []) expandUnder(readPrefixes, r, denyRead);
   for (const e of input.denyReadGlobEntries ?? []) expandUnder(distinct([e.fixedPrefix]), e.regex, denyRead);
   // `allowRead`: the user's plain read denies (not the firm ones), for the allows that count (below, once every deny is in).
-  // Only the host's own denies (`allowReadWithin`) take an allow; every other read deny is firm here (the person's).
-  const withinRead = new Set((input.allowReadWithin ?? []).map(canon));
-  const firmRead = new Set([...(input.firmDenyReadPaths ?? []).map(canon), ...(input.denyReadPaths ?? []).map(canon).filter((d) => !withinRead.has(d))]);
+  // Only the host's own denies (`hostReadDenyKeys`) take an allow; every other read deny is firm here (the person's),
+  // however it is spelled.
+  const hostReadKeys = hostReadDenyKeys(input.denyReadPaths ?? [], input.allowReadWithin ?? [], false);
+  const firmRead = new Set([...(input.firmDenyReadPaths ?? []).map(canon), ...(input.denyReadPaths ?? []).filter((d) => !hostReadKeys.has(placeKey(d, false))).map(canon)]);
   const userReadDenies = (input.denyReadPaths ?? []).map(canon).filter((d) => !firmRead.has(d));
 
   // The default write protections at cwd (`buildDefaultWriteProtectionBlock`): plain, and at any depth under cwd.

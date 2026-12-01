@@ -1062,6 +1062,19 @@ describe("allowRead: reads re-permitted inside a read-denied folder, real sandbo
     expect(hostCodePathAllowed(join(x.mine, "own.txt"), "read", around, x.cwd)).toBe(false);
   });
 
+  t("the person's deny written another way (a trailing slash, a linked parent, another letter case) is still theirs: the allow inside reads nothing, shell and file tools alike", async () => {
+    const x = shaped();
+    const home = join(x.denied, "..");
+    const linked = join(proj(), "home");
+    symlinkSync(home, linked);
+    for (const spelling of [`${x.denied}/`, join(linked, ".moss"), x.denied.toUpperCase()]) {
+      const settings: SandboxSettings = { filesystem: { denyRead: [x.denied, spelling], allowRead: [x.mine], allowReadWithin: [x.denied] } };
+      const r = await runOut(`cat ${x.mine}/own.txt; echo end`, x.cwd, settings, [x.denied, spelling]);
+      expect([spelling, r.out.includes("end"), (r.out + r.err).includes("OWNTEXT")]).toEqual([spelling, true, false]);
+      expect([spelling, hostCodePathAllowed(join(x.mine, "own.txt"), "read", settings, x.cwd)]).toEqual([spelling, false]);
+    }
+  });
+
   t("no allow sent: the denied folder is wholly unread, as before", async () => {
     const x = shaped();
     const r = await runOut(`cat ${x.mine}/own.txt; echo end`, x.cwd, { filesystem: { denyRead: x.denyReadPaths } }, x.denyReadPaths);

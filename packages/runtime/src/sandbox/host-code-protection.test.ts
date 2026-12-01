@@ -237,6 +237,17 @@ test("allowRead (0.0.94) through the tools themselves: Read, Glob and Grep see t
     expect([tool, out.includes("a.txt")]).toEqual([tool, true]);
     expect([tool, out.includes("b.txt") || out.includes("needle-other")]).toEqual([tool, false]);
   }
+  // The person's deny of the same folder, written another way (a trailing slash, a linked parent, another letter case
+  // where the disk folds it): theirs, so the allow inside counts for nothing in Read, Glob and Grep.
+  const linked = join(f.dir, "linked"); symlinkSync(f.dir, linked);
+  const spellings = [`${denied}/`, join(linked, ".moss"), ...(process.platform === "darwin" ? [denied.toUpperCase()] : [])];
+  for (const spelling of spellings) {
+    Object.assign(f.ctx, { sandboxSettings: { filesystem: { denyRead: [denied, spelling], allowRead: [mine], allowReadWithin: [denied] } } });
+    expect([spelling, (await f.execute("Read", { file_path: join(mine, "a.txt") })).isError]).toEqual([spelling, true]);
+    for (const [tool, input] of [["Glob", { pattern: "**/*.txt", path: denied }], ["Grep", { pattern: "needle", path: denied }]] as const) {
+      expect([spelling, tool, JSON.stringify((await f.execute(tool, input)).output).includes("a.txt")]).toEqual([spelling, tool, false]);
+    }
+  }
   // No allow: the denied folder is refused whole, as before.
   Object.assign(f.ctx, { sandboxSettings: { filesystem: { denyRead: [denied] } } });
   expect((await f.execute("Read", { file_path: join(mine, "a.txt") })).isError).toBe(true);

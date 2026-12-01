@@ -3,6 +3,7 @@ import { createRuntimeContextChannel, type RuntimeContextChannel } from "./conte
 import { linuxGuidedSessionChannel } from "./guest/linux-session-admission.ts";
 import { assertLinuxSession, type LinuxSessionAdmission } from "./guest/linux-session-admission.ts";
 import { installSourceReadRestrictions } from "./sandbox/source-read.ts";
+import { placeKey } from "./sandbox/profile.ts";
 // Phase 5 Task 8: THE ONE PLACE every P5 lane's implementation is wired into a live session.
 //
 // WHY A SHARED HELPER AND NOT TWO CALL SITES. Winter runs on three transport legs -- the in-memory
@@ -1740,11 +1741,14 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   const hostAllowRead = config.sandbox?.filesystem?.allowRead;
   const allowReadWithin = hostAllowRead !== undefined && hostAllowRead.length > 0
     ? (() => {
+      // By canonical place (`placeKey`, as the sandbox decides it), never by spelling: the person's `/x/`, a linked
+      // spelling or another letter case on macOS is the same folder as the host's `/x`.
+      const fold = process.platform === "darwin";
       const others = new Set<string>([
         ...resolved.perSource.filter((entry) => entry.source !== "flag").flatMap((entry) => (entry.values as Settings).sandbox?.filesystem?.denyRead ?? []),
         ...(ruleSandboxPaths.denyRead ?? []),
-      ]);
-      return (config.sandbox?.filesystem?.denyRead ?? []).filter((d) => !others.has(d));
+      ].map((d) => placeKey(d, fold)));
+      return (config.sandbox?.filesystem?.denyRead ?? []).filter((d) => !others.has(placeKey(d, fold)));
     })()
     : undefined;
   const hasMergedSandboxFilesystem = Object.values(mergedSandboxFilesystem).some((v) => v !== undefined);
