@@ -17,7 +17,7 @@ import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
 import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes } from "./linux-bwrap.ts";
-import { composeLauncher, launcherDidNotStart, type LauncherReport } from "./launcher.ts";
+import { composeLauncher, launcherDidNotStart, ownedLauncherFds, type LauncherReport, type SandboxApplied } from "./launcher.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
   buildSeatbeltProfile,
@@ -324,6 +324,8 @@ async function runBrokeredCommand(opts: RunCommandOptions, bound: NonNullable<Re
 }
 
 export interface RunCommandOptions {
+  /** Set by the shell tools when `opts.settings` is a per-command result of the host (`SandboxFor`): said on the result (`applied`). */
+  sandboxApplied?: "per-command";
   /** Trusted host lifecycle owner; called only for the OS child close event. */
   onProcessClosed?: ()=>void;
   /** Trusted broker only: use parent-owned POSIX read fds instead of Bun eager buffers. */
@@ -521,6 +523,8 @@ export interface RunCommandResult {
   spawnError?: string;
   /** Present when `reportViolations` was honoured and the run failed with denials of its own (`formatSandboxViolations` renders it). */
   sandboxViolations?: SandboxViolationReport;
+  /** Which settings applied to this run: the session's or the host's per-command ones, the launcher stages that ran, and who decided Unix sockets. */
+  applied?: SandboxApplied;
   /** Linux, a host launcher chain ran: how many stages, and who decided the Unix sockets (never silent). */
   launcher?: LauncherReport;
   /** Linux: a `ready` stage of the launcher chain exited 125 without writing its byte: the SANDBOX could not start (nothing
@@ -921,6 +925,19 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
 }
 
 export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCommandResult> {
+  // A launcher whose descriptors the runtime owns (a per-command result): closed once the child has them (`closeOwned`, called right after the
+  // spawn) and, whatever else happens, when this ends (a refusal before the spawn included). Closing twice is harmless: the second finds them gone.
+  const owned = ownedLauncherFds(opts.settings.launcher);
+  let ownedClosed = false;
+  const closeOwned = (): void => { if (ownedClosed) return; ownedClosed = true; for (const fd of owned) { try { closeSync(fd); } catch { /* already closed */ } } };
+  try {
+    return await runCommandLocallyBody(opts, closeOwned);
+  } finally {
+    closeOwned();
+  }
+}
+
+async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => void): Promise<RunCommandResult> {
   const { posture, sandboxOverrideRequested } = resolveExecutionPath({
     settings: opts.settings,
     command: opts.matchCommand ?? opts.command,
@@ -1097,8 +1114,9 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
       endLinuxRun();
       throw error;
     }
-    // The child holds its own copy of the seccomp filter's fd now.
+    // The child holds its own copy of the seccomp filter's fd now (and of the launcher's descriptors the runtime owns).
     for (const f of [...(childFds ?? []), ...allowRecheck.map((e) => e.fd)]) closeSync(f);
+    closeOwned();
     // WS-24: the group is live from here until its leader closes -- mirrored to an embedded session's
     // host, which reaps it if the Worker dies without running the kill doors below (process-groups.ts).
     // Recorded BEFORE `onSpawned`, so no caller can learn the pid ahead of the ledger.
@@ -1233,6 +1251,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
         ...(spawnError !== undefined ? { spawnError } : {}),
         ...(leftBehind !== undefined ? { leftBehind } : {}),
         ...(launcherRun !== undefined ? { launcher: launcherRun.report } : {}),
+        applied: { source: opts.sandboxApplied ?? "session", stages: { outer: launcherRun?.report.outer ?? 0, inner: launcherRun?.report.inner ?? 0 }, unixSockets: launcherRun?.report.unixSockets ?? "blanket" },
         ...(notStarted !== undefined ? { launcherFailed: { stage: notStarted, reason: (launcherFirstLine.split("\n").find((l) => l.trim() !== "") ?? "the launcher exited 125 before the sandbox started").trim().slice(0, 300) } } : {}),
         ...(failedFolders.length > 0 ? { unheldProtectedPaths: failedFolders } : {}),
         ...(quarantined.length > 0 ? { quarantined } : {}),

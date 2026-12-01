@@ -46,6 +46,7 @@ describe.skipIf(!here)("a host launcher chain, on the real sandbox", () => {
     expect(ns.inner).not.toBe(ns.outer); // inside bubblewrap's new pid namespace
     expect(ns.cmd).toBe(ns.inner); // and the command beside it
     expect(r.launcher).toEqual({ outer: 1, inner: 1, unixSockets: "blanket" });
+    expect(r.applied).toEqual({ source: "session", stages: { outer: 1, inner: 1 }, unixSockets: "blanket" });
     expect(r.profile).toContain("outer:");
     expect(r.profile).toContain("inner:");
   });
@@ -142,6 +143,7 @@ describe.skipIf(!here)("a host launcher chain, on the real sandbox", () => {
     const host = { inner: [{ argv: [inner] }], unixSockets: "host" as const };
     const ok = await run(w, py("import socket;socket.socket(socket.AF_UNIX);print('stream-ok')"), host);
     expect(ok.r.launcher?.unixSockets).toBe("host");
+    expect(ok.r.applied).toEqual({ source: "session", stages: { outer: 0, inner: 1 }, unixSockets: "host" });
     expect(ok.out).toContain("stream-ok");
     for (const kind of ["SOCK_DGRAM", "SOCK_RAW"]) {
       expect((await run(w, py(`import socket;socket.socket(socket.AF_UNIX,socket.${kind})`), host)).out).toMatch(/Operation not permitted|PermissionError/);

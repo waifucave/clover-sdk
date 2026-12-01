@@ -27,7 +27,7 @@ import { SandboxConfigError, resolveNetworkPosture, type SandboxBrand } from "..
 import { startTracking, updateTask, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
 import { createMonitorEventRelay } from "../../subagents/notification-queue.ts";
 import { type GlobDenyEntry } from "../../permissions/file-rules.ts";
-import { sandboxRunInputs } from "../sandbox-run-inputs.ts";
+import { sandboxRunInputs, withPerCommandSandbox } from "../sandbox-run-inputs.ts";
 import { adoptLeftBehind } from "./left-behind.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -193,6 +193,9 @@ async function runMonitorCommand(input: MonitorInput & { command: string }, ctx:
     }
   }
 
+  // The host's per-command sandbox, when the session has one (`ctx.sandboxFor`): this command's own settings, or a refusal.
+  const perCommand = await withPerCommandSandbox(ctx, buildMonitorRunCommandOptions(ctx), { command: input.command, background: true });
+  if (!perCommand.ok) return { output: `Error: ${perCommand.reason}`, isError: true };
   const { taskId, outputPath } = createBackgroundTask("monitor");
   let outStream: ReturnType<typeof openTaskOutputStream>;
   try {
@@ -229,7 +232,7 @@ async function runMonitorCommand(input: MonitorInput & { command: string }, ctx:
   startTracking({ taskId, kind: "monitor", outputPath, description: input.description, command: input.command, isBackgrounded: true, ...ownership, emitter });
 
   // Review r1 finding 2: the per-turn signal is dropped (see the options builder's own note).
-  const { signal: _turnSignal, ...monitorRunOptions } = buildMonitorRunCommandOptions(ctx);
+  const { signal: _turnSignal, ...monitorRunOptions } = perCommand.options;
   let completion: ReturnType<typeof runCommand>;
   try {
     completion = runCommand({

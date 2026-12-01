@@ -43,6 +43,10 @@ export interface SandboxLauncher {
    *  bundled one) is another path, and the host should have asked for it first, so a system whose bubblewrap is elsewhere
    *  (a Nix store path) gets no outer stage and keeps its older way. */
   bwrap?: string;
+  /** The stage `fds` of THIS launcher belong to the runtime, which closes them in its own process once the child has them and on
+   *  every failure before the spawn. Set by a per-command callback's result (`SandboxFor`), whose descriptors are fresh for
+   *  that one command; a session-level launcher keeps them host-owned (the default: false). */
+  fdsOwned?: boolean;
   /** `"host"`: the runtime's seccomp filter lets a stream or seqpacket Unix socket be made (a datagram socket is still
    *  refused) and an inner stage decides every `bind` and `connect`. Only with an `inner` stage. Said on the result. */
   unixSockets?: "host";
@@ -189,4 +193,51 @@ export function launcherStageProblem(path: string, writableRoots: readonly strin
     }
   } catch { return "could not be checked"; }
   return undefined;
+}
+
+/** What the runtime tells a per-command callback about the command it is about to spawn. */
+export interface SandboxForCall {
+  toolUseId?: string;
+  command: string;
+  cwd: string;
+  /** A background command (the runtime's own Bash feature). */
+  background: boolean;
+  /** 0 for the first spawn of this tool call, then one more for each spawn of the same call (a retry). */
+  attempt: number;
+}
+
+/**
+ * The host's per-command sandbox (EMBEDDED runtimes only; a host-only function option, never in a settings file or the wire config):
+ * called before each sandboxed spawn of a shell command, foreground, background or a retry, and returns the WHOLE `SandboxSettings`
+ * for that spawn, used INSTEAD of the session's for it alone (fresh launcher descriptors, a per-command deny or grant, ...).
+ * The runtime applies its floors to the result: a result that turns the sandbox off (`enabled: false`, `hostFenced`,
+ * `allowUnsandboxedCommands`, `excludedCommands`) is refused. A callback that throws, or does not answer within `sandboxForTimeoutMs`
+ * (default 10 s), refuses the command with the reason in the tool result: it never runs with the session's settings. The FILE TOOLS
+ * and the permission evaluator keep the SESSION's settings: this callback cannot be used to widen what a Write or Edit may write.
+ */
+export type SandboxFor = (call: SandboxForCall) => Promise<import("./profile.ts").SandboxSettings>;
+
+/** The settings that applied to a run, short enough for a host to log and to explain to the bot (`RunCommandResult.applied`). */
+export interface SandboxApplied {
+  /** `session`: the session's settings; `per-command`: a `SandboxFor` result. */
+  source: "session" | "per-command";
+  /** The launcher stages that ran. */
+  stages: { outer: number; inner: number };
+  /** `host`: an inner stage decided Unix sockets; `roots`: macOS path rule; `blanket`: no Unix socket can be made. */
+  unixSockets: "host" | "roots" | "blanket";
+}
+
+/** Why a per-command result may not be used (it would turn the sandbox off), or undefined. */
+export function perCommandFloorProblem(s: { enabled?: boolean; hostFenced?: boolean; allowUnsandboxedCommands?: boolean; excludedCommands?: string[] }): string | undefined {
+  if (s.enabled === false) return "turns the sandbox off (enabled: false)";
+  if (s.hostFenced === true) return "runs the command under the host's own sandbox as it is (hostFenced)";
+  if (s.allowUnsandboxedCommands === true) return "allows commands outside the sandbox (allowUnsandboxedCommands)";
+  if ((s.excludedCommands ?? []).length > 0) return "names commands to run outside the sandbox (excludedCommands)";
+  return undefined;
+}
+
+/** The descriptors of a launcher the runtime owns (`fdsOwned`), or none. */
+export function ownedLauncherFds(l: SandboxLauncher | undefined): number[] {
+  if (l === undefined || l.fdsOwned !== true) return [];
+  return [...new Set([...(l.outer ?? []), ...(l.inner ?? [])].flatMap((st) => st.fds ?? []))];
 }
