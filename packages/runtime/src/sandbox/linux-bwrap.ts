@@ -53,6 +53,7 @@
 //
 // Never silent: with no bubblewrap at a system path, a probe that fails, or an architecture the seccomp filter doesn't
 // know, the command is refused (`SandboxUnavailableError`), as on a Mac without sandbox-exec.
+import { currentHostWalkStops } from "./host-code-protection.ts";
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -304,7 +305,7 @@ export const realBwrapFs: BwrapFs = {
       return [];
     }
   },
-  mountStops: () => hostMountStops(),
+  mountStops: () => new Set([...hostMountStops(), ...currentHostWalkStops()]),
 };
 
 export interface BwrapPlanInput {
