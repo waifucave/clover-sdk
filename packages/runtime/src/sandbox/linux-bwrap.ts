@@ -171,7 +171,13 @@ export function bwrapDescriptorBindsStayOut(bin: string): boolean {
  *  check and bubblewrap's mount). Said on every Linux run that binds an allow (`RunCommandResult.allowReadBind`). */
 export type LinuxAllowBindMode = "descriptor" | "path-recheck";
 export function linuxAllowBindMode(bin: string): LinuxAllowBindMode {
+  if (forcedBindMode !== undefined) return forcedBindMode;
   return bwrapHasBindFd(bin) && bwrapDescriptorBindsStayOut(bin) ? "descriptor" : "path-recheck";
+}
+let forcedBindMode: LinuxAllowBindMode | undefined;
+/** Test seam: the mode `linuxAllowBindMode` answers, whatever the bubblewrap (undefined: as probed). */
+export function forceAllowBindModeForTest(mode: LinuxAllowBindMode | undefined): void {
+  forcedBindMode = mode;
 }
 
 /**
@@ -313,8 +319,10 @@ const inside = (p: string, root: string): boolean => p === root || p.startsWith(
 
 /** bubblewrap's arguments up to (not including) the command, the folders held for missing denied paths, and the
  *  missing denied paths no folder could be held for (`unheld`: creatable, see the header's residuals). */
-export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: HeldFolder[]; unheld: string[]; fds: number[]; recheck: { path: string; fd: number }[] } {
+export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: HeldFolder[]; unheld: string[]; fds: number[]; recheck: { path: string; fd: number }[]; leftOut: string[] } {
   const fds: number[] = [];
+  /** The allowed paths left out of the shell's mounts in the by-path mode (their parent is writable to the command). */
+  const leftOut: string[] = [];
   const recheck: { path: string; fd: number }[] = [];
   const fs = input.fs ?? realBwrapFs;
   const held: HeldFolder[] = [];
@@ -413,6 +421,17 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
       if (k !== "dir" && k !== "file") continue;
       // Writable only in a writable root and under no write deny (a folder both read- and write-denied stays read-only).
       const writable = inRoot(al) && !denyWrite.some((d) => inside(al, d));
+      // Bound by path (no descriptor bind here): an allowed path whose PARENT the command may write (in a write root,
+      // under no write deny) could be swapped for a link between the re-check and the mount. Left out of this shell's
+      // mounts (it stays masked) and named on the result; the file tools and the source reads keep it (each of their
+      // reads is checked when it happens).
+      if (input.openAllowed !== undefined && input.bindFd === false) {
+        const parent = dirname(al);
+        if (inRoot(parent) && !denyWrite.some((d) => inside(parent, d))) {
+          leftOut.push(al);
+          continue;
+        }
+      }
       if (input.openAllowed !== undefined) {
         // By the descriptor opened now: bubblewrap mounts what is here now, never a link swapped in before it starts.
         const fd = input.openAllowed(al);
@@ -454,7 +473,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
   for (const v of LINUX_UNSET_ENV) a.push("--unsetenv", v);
   a.push("--chdir", input.cwd);
   if (input.seccomp) a.push("--seccomp", String(SECCOMP_FD));
-  return { args: a, held, unheld, fds, recheck };
+  return { args: a, held, unheld, fds, recheck, leftOut };
 }
 
 /** The note a command gets on stderr when it failed to write into a held folder (lane C's `heldFolderNote`). */

@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { commandSandboxAvailable, isSandboxAvailable, linuxHostConfinement, linuxSandboxReady, linuxUnheldProtectedPaths, movedAsideNote, runCommand, SandboxUnavailableError } from "./spawn.ts";
-import { buildBwrapPlan, bwrapDescriptorBindsStayOut, bwrapHasBindFd, findBwrap, bwrapHasDisableUserns, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed } from "./linux-bwrap.ts";
+import { buildBwrapPlan, bwrapDescriptorBindsStayOut, bwrapHasBindFd, findBwrap, bwrapHasDisableUserns, forceAllowBindModeForTest, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed } from "./linux-bwrap.ts";
+import { installSourceReadRestrictions, sourcePathAllowed } from "./source-read.ts";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { buildHostCodePermissionContext, type HostCodePermissionSnapshot } from "../permissions/host-code.ts";
 import type { SandboxSettings } from "./profile.ts";
@@ -629,6 +630,38 @@ describe("an allowed folder swapped for a link after the plan is made (the windo
     expect(u.out).toContain("end");
     expect(u.out + u.err).not.toContain("SWAPSECRET");
     expect(hostCodePathAllowed(join(x.secret, "v.txt"), "read", viaUp, x.w)).toBe(false);
+  });
+});
+
+describe("path-recheck (forced): an allowed folder whose parent the command may write isn't mounted for the shell; the file tools and the source reads still read it", () => {
+  linuxTest("left out of the shell (named on the result), read by Read and the source reads; one whose parent isn't writable is mounted", async () => {
+    const w = temp("clover-recheck-w-");
+    const outside = temp("clover-recheck-o-");
+    // Writable parent: w/deny (in the working folder). Not writable: outside/deny.
+    for (const base of [w, outside]) {
+      mkdirSync(join(base, "deny", "ok"), { recursive: true });
+      writeFileSync(join(base, "deny", "ok", "v.txt"), "RECHECKVISIBLE");
+    }
+    const denies = [join(w, "deny"), join(outside, "deny")];
+    const allows = [join(w, "deny", "ok"), join(outside, "deny", "ok")];
+    const settings: SandboxSettings = { filesystem: { denyRead: denies, allowRead: allows, allowReadWithin: denies } };
+    forceAllowBindModeForTest("path-recheck");
+    try {
+      const r = await run(`cat "${allows[0]}/v.txt" 2>/dev/null; echo "inner=$?"; cat "${allows[1]}/v.txt"; echo end`, w, { settings, denyReadPaths: denies });
+      expect(r.out).toContain("end");
+      expect(r.out).toMatch(/inner=[1-9]/); // left out of the shell
+      expect(r.out).toContain("RECHECKVISIBLE"); // the other one, mounted
+      expect(r.allowReadBind).toBe("path-recheck");
+      expect(r.allowReadLeftOut).toEqual([allows[0]]);
+      // The file tools' check and the source reads keep the allow (each read checked when it happens).
+      expect(hostCodePathAllowed(join(allows[0]!, "v.txt"), "read", settings, w)).toBe(true);
+      const release = installSourceReadRestrictions(denies, w, { allowRead: allows, allowReadWithin: denies });
+      try {
+        expect(sourcePathAllowed(join(allows[0]!, "v.txt"))).toBe(true);
+      } finally { release(); }
+    } finally {
+      forceAllowBindModeForTest(undefined);
+    }
   });
 });
 

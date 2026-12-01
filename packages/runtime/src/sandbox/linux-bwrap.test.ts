@@ -500,3 +500,21 @@ describe("a throw inside buildBwrapPlan after it opened allow descriptors", () =
   });
 });
 
+describe("path-recheck: an allowed path whose parent the command may write is left out of the shell's mounts", () => {
+  const base = { allowNetwork: false, disableUserns: true, seccomp: true, hidden: [] as string[] };
+  test("its parent in a write root under no write deny: left out (named), never bound; a parent under a write deny, or outside every root, or the descriptor mode: bound", () => {
+    const fs = fakeFs(["/w", "/w/deny", "/w/deny/ok", "/w/held", "/w/held/ok", "/h", "/h/deny", "/h/deny/ok"]);
+    const open = () => 5;
+    const recheck = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: ["/w/held"], denyRead: ["/w/deny", "/w/held", "/h/deny"], allowRead: ["/w/deny/ok", "/w/held/ok", "/h/deny/ok"], cwd: "/w", fs, openAllowed: open, bindFd: false });
+    expect(recheck.leftOut).toEqual(["/w/deny/ok"]);
+    const s = recheck.args.join(" ");
+    expect(s).not.toContain("/w/deny/ok");
+    expect(s).toContain("--ro-bind /w/held/ok /w/held/ok");
+    expect(s).toContain("--ro-bind /h/deny/ok /h/deny/ok");
+    expect(recheck.recheck.map((e) => e.path)).toEqual(["/w/held/ok", "/h/deny/ok"]);
+    const byFd = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: ["/w/held"], denyRead: ["/w/deny", "/w/held", "/h/deny"], allowRead: ["/w/deny/ok", "/w/held/ok", "/h/deny/ok"], cwd: "/w", fs, openAllowed: open });
+    expect(byFd.leftOut).toEqual([]);
+    expect(byFd.args.join(" ")).toContain("/w/deny/ok");
+  });
+});
+

@@ -504,6 +504,9 @@ export interface RunCommandResult {
   /** Linux, when an allowed path inside a read-denied folder was bound: how (`descriptor`, or `path-recheck` where this
    *  machine's bubblewrap can't bind a descriptor safely: see `LinuxAllowBindMode`). */
   allowReadBind?: LinuxAllowBindMode;
+  /** Linux, `path-recheck` only: the allowed paths this shell did NOT mount, because the command could write their
+   *  parent (a swap before the mount); they stay unreadable to this command, while the file tools still read them. */
+  allowReadLeftOut?: string[];
   exitCode: number | null;
   timedOut: boolean;
   aborted: boolean;
@@ -880,7 +883,8 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
       }
       return out;
     };
-    if (plan.fds.length + plan.recheck.length > 0) report.allowReadBind = bindMode;
+    if (plan.fds.length + plan.recheck.length + plan.leftOut.length > 0) report.allowReadBind = bindMode;
+    if (plan.leftOut.length > 0) report.allowReadLeftOut = [...plan.leftOut];
     return { file: bin, args, profile: `${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
   } catch (error) {
     for (const a of [...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)]) {
@@ -1195,6 +1199,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
         ...(runReport.unswept.length > 0 ? { unswept: runReport.unswept } : {}),
         ...((runReport.notWritable ?? []).length > 0 ? { notWritable: runReport.notWritable } : {}),
         ...(runReport.allowReadBind !== undefined ? { allowReadBind: runReport.allowReadBind } : {}),
+        ...((runReport.allowReadLeftOut ?? []).length > 0 ? { allowReadLeftOut: runReport.allowReadLeftOut } : {}),
       };
       const monitor = violationMonitor;
       violationMonitor = undefined;

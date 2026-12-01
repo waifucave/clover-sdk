@@ -22,10 +22,9 @@
 // never the engine, the tool registry or anything else with session state -- so a host can import it on its main
 // thread.
 import { runCommandLocally, type RunCommandOptions, type RunCommandResult } from "./sandbox/spawn.ts";
-
-/** The host's command under the sandbox: always local (never a bound broker), always required to be sandboxed. */
 import { findBwrap, linuxAllowBindMode, type LinuxAllowBindMode } from "./sandbox/linux-bwrap.ts";
 
+/** The host's command under the sandbox: always local (never a bound broker), always required to be sandboxed. */
 export function runCommand(opts: Omit<RunCommandOptions, "requireSandboxed" | "dangerouslyDisableSandbox">): Promise<RunCommandResult> {
   return runCommandLocally({ ...opts, requireSandboxed: true });
 }

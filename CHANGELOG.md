@@ -4,6 +4,16 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Linux `path-recheck`: an allowed path whose parent the command can write is left out of the shell
+
+- Linux, in `path-recheck` (a bubblewrap without a safe `--bind-fd`): an allowed path whose PARENT lies in a write root
+  of the command and under no write deny is no longer bound for the shell. The command could swap it for a link between
+  the re-check and the mount. It stays masked for that command and is named on the result
+  (`RunCommandResult.allowReadLeftOut`). The file tools and the runtime's source reads keep the allow: each of their
+  reads is checked when it happens, so there is no window. In `descriptor` mode nothing changes.
+
 ## 0.0.95
 
 ### `allowRead` follow-ups: whose inline sandbox, the Linux bind window, links in a denied folder
