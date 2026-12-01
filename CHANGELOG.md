@@ -21,7 +21,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
   `openat` through `..` on every descriptor they hold, on the runner's bubblewrap and on 0.10.0, the oldest with the
   option). Any throw before the spawn closes them all.
 - For hosts, Linux: how an allowed path is bound is said on every run that binds one, `RunCommandResult.allowReadBind`
-  (also `linuxAllowBindMode(bin)` from `./sandbox`): `descriptor`, or `path-recheck` on a bubblewrap without
+  (also `linuxAllowBindMode(bin)`, and `linuxAllowBindModeHere()` with the sandbox's own bubblewrap, from `./sandbox`): `descriptor`, or `path-recheck` on a bubblewrap without
   `--bind-fd` (before 0.10.0) or one whose first-use probe (a throwaway `--ro-bind-fd` run listing the command's
   descriptors) shows a descriptor reaching the command. In `path-recheck` the path is bound by path and re-checked
   against its descriptor right before the spawn (not a link, the same device and inode), and the command is refused

@@ -14,6 +14,7 @@ import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { buildHostCodePermissionContext, type HostCodePermissionSnapshot } from "../permissions/host-code.ts";
 import type { SandboxSettings } from "./profile.ts";
 import { hostCodePathAllowed } from "./host-code-protection.ts";
+import { linuxAllowBindModeHere } from "../sandbox.ts";
 
 const linux = process.platform === "linux";
 const ready = linux && linuxSandboxReady();
@@ -590,6 +591,11 @@ describe("an allowed folder swapped for a link after the plan is made (the windo
     writeFileSync(fake, '#!/bin/sh\nwhile [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n');
     chmodSync(fake, 0o755);
     expect(bwrapDescriptorBindsStayOut(fake)).toBe(false);
+  });
+  test("linuxAllowBindModeHere: the mode with the sandbox's own bubblewrap on Linux; undefined elsewhere", () => {
+    const bin = findBwrap();
+    expect(linuxAllowBindModeHere()).toBe(process.platform === "linux" && bin !== undefined ? linuxAllowBindMode(bin) : undefined);
+    console.log(`[allowRead bind mode] ${process.platform}: ${String(linuxAllowBindModeHere())}`);
   });
   linuxTest("the runtime's probe: descriptor binds stay out of the command on this bubblewrap, so the mode is descriptor", () => {
     const bin = findBwrap()!;
