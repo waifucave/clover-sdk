@@ -16,7 +16,8 @@ import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
-import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, walkSizes } from "./linux-bwrap.ts";
+import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes } from "./linux-bwrap.ts";
+import { composeLauncher, launcherDidNotStart, type LauncherReport } from "./launcher.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
   buildSeatbeltProfile,
@@ -26,6 +27,7 @@ import {
   type SandboxBrand,
   canonicalizePath,
   resolveNetworkPosture,
+  SandboxConfigError,
   type SandboxSettings,
 } from "./profile.ts";
 import { globDenyEntriesOf, splitDenyPathsByGlobShape, type GlobDenyEntry } from "../permissions/file-rules.ts";
@@ -519,6 +521,11 @@ export interface RunCommandResult {
   spawnError?: string;
   /** Present when `reportViolations` was honoured and the run failed with denials of its own (`formatSandboxViolations` renders it). */
   sandboxViolations?: SandboxViolationReport;
+  /** Linux, a host launcher chain ran: how many stages, and who decided the Unix sockets (never silent). */
+  launcher?: LauncherReport;
+  /** Linux: a `ready` stage of the launcher chain exited 125 without writing its byte: the SANDBOX could not start (nothing
+   *  of the command ran), `reason` being the stage's first line on stderr. The run's `exitCode` is then 125 and is not the command's. */
+  launcherFailed?: { stage: string; reason: string };
   /** Present when the command ended but left processes running (`(cmd) &`, `nohup … &`, and with a holder also setsid
    *  and double forks): the run ends now, and they are the caller's to adopt (a background task). */
   leftBehind?: LeftBehind;
@@ -802,9 +809,12 @@ export function bashCountsAsSandboxed(settings: SandboxSettings, where: Pick<Run
   return true;
 }
 
-function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; quarantineRoot: string | undefined } {
+function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } } {
   const bin = findBwrap();
-  const filter = unixSocketFilter();
+  const launcherSetting = opts.settings.launcher;
+  const hasStages = launcherSetting !== undefined && ((launcherSetting.outer ?? []).length > 0 || (launcherSetting.inner ?? []).length > 0);
+  if (launcherSetting !== undefined && hasStages === false && launcherSetting.unixSockets !== undefined) throw new SandboxConfigError(`sandbox.launcher.unixSockets "host" needs an inner stage to decide the sockets: refused`);
+  const filter = launcherSetting?.unixSockets === "host" ? hostUnixSocketFilter() : unixSocketFilter();
   if (bin === undefined || filter === null) throw new SandboxUnavailableError(sandboxUnavailableMessage());
   const brand = opts.brand ?? WINTER_BRAND;
   const quarantineRoot = opts.winterHome !== undefined ? join(opts.winterHome, "quarantine") : opts.home !== undefined ? join(opts.home, brand.homeDirName, "quarantine") : undefined;
@@ -842,7 +852,17 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-    const args = [...plan.args, "--", "/bin/bash", "-c", opts.command];
+    let file = bin;
+    let args = [...plan.args, "--", "/bin/bash", "-c", opts.command];
+    let launcher: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } | undefined;
+    if (launcherSetting !== undefined && hasStages) {
+      // The host's stages around bubblewrap (`launcher.ts`): the runtime's argv goes through unchanged, and the host's
+      // descriptors follow the runtime's own (the filter's, then the allowed paths').
+      const composed = composeLauncher({ launcher: launcherSetting, bwrap: bin, bwrapArgsHead: plan.args, shell: ["/bin/bash", "-c", opts.command], firstFd: 3 + 1 + plan.fds.length });
+      file = composed.file;
+      args = composed.args;
+      launcher = { stdio: composed.stdio, ready: composed.ready, report: composed.report };
+    }
     // Every held match inside a write root, by its identity now (device, inode) and its parent's: at the command's end an
     // entry at one of these paths under another parent (the rename: a new folder at the old path), or another folder in the
     // same parent, is moved aside, whatever the mounts held; a person's atomic save of a held file is left alone
@@ -891,7 +911,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     };
     if (plan.fds.length + plan.recheck.length + plan.leftOut.length > 0) report.allowReadBind = bindMode;
     if (plan.leftOut.length > 0) report.allowReadLeftOut = [...plan.leftOut];
-    return { file: bin, args, profile: `${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
+    return { file, args, ...(launcher !== undefined ? { launcher } : {}), profile: `${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
   } catch (error) {
     for (const a of [...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)]) {
       try { closeSync(a); } catch { /* already closed */ }
@@ -923,6 +943,8 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
   // Linux, a bubblewrap without `--bind-fd`: the allowed paths bound by path, re-checked right before the spawn.
   let allowRecheck: { path: string; fd: number }[] = [];
   let heldNote = "";
+  // Linux, a host launcher chain (`SandboxSettings.launcher`): its extra descriptors, its ready pipes, what it reports.
+  let launcherRun: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } | undefined;
   // Linux: the protected paths the sandbox couldn't hold, checked at the command's end (B1), and where to move them.
   let unheld: UnheldPath[] = [];
   // Linux: the held matches inside the write roots by their identity at the start (`swappedHeld` at the end).
@@ -956,6 +978,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
         spawnArgs = linux.args;
         profile = linux.profile;
         childFds = linux.childFds;
+        launcherRun = linux.launcher;
         allowRecheck = linux.recheck;
         heldNote = linux.heldNote;
         unheld = linux.unheld;
@@ -1060,7 +1083,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
         ? spawn(holder, ["3", spawnFile, ...spawnArgs], { cwd: opts.cwd, stdio: ["ignore", out, err, "pipe"], detached: true, env: opts.env })
         : spawn(spawnFile, spawnArgs, {
           cwd: opts.cwd,
-          stdio: childFds !== undefined ? ["ignore", out, err, ...childFds] : ["ignore", out, err],
+          stdio: childFds !== undefined ? ["ignore", out, err, ...childFds, ...(launcherRun?.stdio ?? [])] : ["ignore", out, err],
           // Process-group kill (WS-12 §5.2, carried): `detached: true` makes this child its own group
           // leader (setsid), so a negative-pid signal below reaps sandbox-exec + bash + any forked or
           // backgrounded grandchildren -- closing every pipe fd so stream collection unblocks promptly.
@@ -1174,6 +1197,15 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
     }
 
     let spawnError: string | undefined;
+    // A host launcher stage with `ready`: its byte seen on its pipe, and the first line it said on stderr.
+    const readySeen = new Set<string>();
+    let launcherFirstLine = "";
+    for (const r of launcherRun?.ready ?? []) {
+      const pipe = child.stdio[3 + (childFds?.length ?? 0) + r.stdioIndex] as NodeJS.ReadableStream | null | undefined;
+      pipe?.on("data", () => readySeen.add(r.stage));
+      pipe?.on("error", () => {});
+    }
+    if (launcherRun !== undefined && launcherRun.ready.length > 0) child.stderr?.on("data", (d: Buffer) => { if (launcherFirstLine.length < 400) launcherFirstLine += d.toString("utf8", 0, 400); });
     let settled = false;
     const finish = (exitCode: number | null) => {
       if (settled) return;
@@ -1188,6 +1220,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
       // What was moved aside, what couldn't be and what couldn't be swept: data on the result, never on the command's own
       // stderr (a chatty command would push it past the output cap); bash.ts says it in a note outside the cap.
       const quarantined = endLinuxRun();
+      const notStarted = launcherRun === undefined ? undefined : launcherDidNotStart(exitCode, launcherRun.ready.map((r) => r.stage), readySeen);
       const result: RunCommandResult = {
         exitCode,
         timedOut,
@@ -1198,6 +1231,8 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
         ...(profile !== undefined ? { profile } : {}),
         ...(spawnError !== undefined ? { spawnError } : {}),
         ...(leftBehind !== undefined ? { leftBehind } : {}),
+        ...(launcherRun !== undefined ? { launcher: launcherRun.report } : {}),
+        ...(notStarted !== undefined ? { launcherFailed: { stage: notStarted, reason: (launcherFirstLine.split("\n").find((l) => l.trim() !== "") ?? "the launcher exited 125 before the sandbox started").trim().slice(0, 300) } } : {}),
         ...(failedFolders.length > 0 ? { unheldProtectedPaths: failedFolders } : {}),
         ...(quarantined.length > 0 ? { quarantined } : {}),
         ...(quarantineRoot !== undefined && quarantined.length > 0 ? { quarantineRoot } : {}),

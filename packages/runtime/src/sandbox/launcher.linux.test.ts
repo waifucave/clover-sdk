@@ -1,0 +1,67 @@
+// The launcher chain on a real bubblewrap (Linux with a working bwrap only; skipped elsewhere).
+import { describe, expect, test } from "bun:test";
+import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { linuxSandboxReady, runCommand } from "./spawn.ts";
+import type { SandboxSettings } from "./profile.ts";
+
+const here = process.platform === "linux" && linuxSandboxReady();
+const tmp = (): string => realpathSync(mkdtempSync(join(tmpdir(), "clover-launcher-")));
+/** A stage program: runs `body`, then `exec`s what follows its own `--` (the next stage, or bubblewrap, or the shell). */
+function stage(dir: string, name: string, body: string): string {
+  const p = join(dir, name);
+  writeFileSync(p, `#!/bin/sh\n${body}\nwhile [ "$1" != "--" ]; do shift; done; shift\nexec "$@"\n`);
+  chmodSync(p, 0o755);
+  return p;
+}
+async function run(command: string, launcher: SandboxSettings["launcher"], dir: string) {
+  let out = "", err = "";
+  const r = await runCommand({ command, cwd: dir, env: { PATH: "/usr/bin:/bin", HOME: dir, TMPDIR: dir }, timeoutMs: 30_000, settings: { filesystem: { allowWrite: [dir] }, ...(launcher !== undefined ? { launcher } : {}) } as SandboxSettings, writableRoots: [dir], onStdout: (c) => { out += c.toString("utf8"); }, onStderr: (c) => { err += c.toString("utf8"); } });
+  return { r, out, err };
+}
+
+describe.skipIf(!here)("a host launcher chain, on the real sandbox", () => {
+  test("an outer stage runs outside the sandbox, an inner stage inside it, the command last; the result says so", async () => {
+    const dir = tmp();
+    const outer = stage(dir, "outer.sh", `echo "outer-pid-ns:$(readlink /proc/self/ns/pid)" >> ${dir}/log`);
+    const inner = stage(dir, "inner.sh", `echo "inner-pid-ns:$(readlink /proc/self/ns/pid)" >> ${dir}/log`);
+    const { r, out } = await run(`echo ran; cat ${dir}/log | cut -d: -f1`, { outer: [{ argv: [outer] }], inner: [{ argv: [inner] }] }, dir);
+    expect(r.exitCode).toBe(0);
+    expect(out).toContain("ran");
+    expect(out).toContain("outer-pid-ns");
+    expect(out).toContain("inner-pid-ns");
+    expect(r.launcher).toEqual({ outer: 1, inner: 1, unixSockets: "blanket" });
+  });
+  test("a host descriptor reaches an inner stage as {fd:0}; its ready byte is seen, so a command's own exit 125 is the command's", async () => {
+    const dir = tmp();
+    const inner = stage(dir, "inner.sh", `printf x >&"$2"`);
+    const { r } = await run("exit 125", { inner: [{ argv: [inner, "--ready", "{ready}"], ready: true }] }, dir);
+    expect(r.exitCode).toBe(125);
+    expect(r.launcherFailed).toBeUndefined();
+  });
+  test("a stage that exits 125 without its ready byte is the sandbox not starting, with its first stderr line", async () => {
+    const dir = tmp();
+    const p = join(dir, "bad.sh");
+    writeFileSync(p, "#!/bin/sh\necho 'bad: could not set up' >&2\nexit 125\n");
+    chmodSync(p, 0o755);
+    const { r } = await run("echo never", { outer: [{ argv: [p], ready: true }] }, dir);
+    expect(r.exitCode).toBe(125);
+    expect(r.launcherFailed).toEqual({ stage: "outer[0]", reason: "bad: could not set up" });
+  });
+  test("a stage that isn't there refuses the run; nothing runs unsandboxed", async () => {
+    const dir = tmp();
+    await expect(run("echo never", { outer: [{ argv: ["/nonexistent/stage"] }] }, dir)).rejects.toThrow(/not an executable file/);
+  });
+  test('unixSockets "host" lets a stream socket be made in the sandbox and still refuses a datagram one', async () => {
+    const dir = tmp();
+    const inner = stage(dir, "inner.sh", "true");
+    const py = "python3 -c \"import socket;socket.socket(socket.AF_UNIX);print('stream-ok')\"; python3 -c \"import socket;socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)\" 2>&1 | tail -1";
+    const { r, out } = await run(py, { inner: [{ argv: [inner] }], unixSockets: "host" }, dir);
+    expect(r.launcher?.unixSockets).toBe("host");
+    expect(out).toContain("stream-ok");
+    expect(out).toMatch(/Operation not permitted|PermissionError/);
+    const blanket = await run("python3 -c \"import socket;socket.socket(socket.AF_UNIX)\" 2>&1 | tail -1", undefined, dir);
+    expect(blanket.out).toMatch(/Operation not permitted|PermissionError/);
+  });
+});

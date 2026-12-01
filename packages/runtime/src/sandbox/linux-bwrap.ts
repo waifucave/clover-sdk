@@ -255,6 +255,55 @@ export function unixSocketFilter(arch: string = process.arch): Buffer | null {
   return b;
 }
 
+/**
+ * The filter of a run whose Unix sockets a HOST stage decides (`SandboxLauncher.unixSockets: "host"`): like
+ * `unixSocketFilter`, but `socket(AF_UNIX)` of a stream or a seqpacket kind is let through (the stage decides every
+ * `bind` and `connect` on it). A datagram Unix socket stays refused, by `socket()` and by `socketpair()`: a datagram can be
+ * sent to a path with `sendto` and no `connect`, which no stage sees. Another architecture, the x32 bit and
+ * `io_uring_setup` are refused as before; every other call is allowed. Null where the architecture isn't x64 or arm64.
+ */
+export function hostUnixSocketFilter(arch: string = process.arch): Buffer | null {
+  const t = arch === "x64" ? { audit: 0xc000003e, socket: 41, socketpair: 53 } : arch === "arm64" ? { audit: 0xc00000b7, socket: 198, socketpair: 199 } : null;
+  if (t === null) return null;
+  const LD = 0x20, JEQ = 0x15, JGE = 0x35, RET = 0x06, AND = 0x54, ALLOW = 0x7fff0000, EPERM = 0x00050001, IO_URING_SETUP = 425, AF_UNIX = 1, X32 = 0x40000000;
+  const SOCK_STREAM = 1, SOCK_DGRAM = 2, SOCK_SEQPACKET = 5, TYPE_MASK = 0xf; // the low nibble: SOCK_NONBLOCK and SOCK_CLOEXEC are above it
+  const prog: [number, number, number, number][] = [];
+  const at: Record<string, number> = {};
+  const jumps: { i: number; jt: string | number; jf: string | number }[] = [];
+  const emit = (code: number, jt: string | number, jf: string | number, k: number): void => { jumps.push({ i: prog.length, jt, jf }); prog.push([code, 0, 0, k]); };
+  const label = (name: string): void => { at[name] = prog.length; };
+  emit(LD, 0, 0, 4); //                      the architecture
+  emit(JEQ, 0, "deny", t.audit); //          another one: EPERM
+  emit(LD, 0, 0, 0); //                      the call
+  emit(JGE, "deny", 0, X32); //              x32 numbers: EPERM
+  emit(JEQ, "deny", 0, IO_URING_SETUP); //   EPERM
+  emit(JEQ, 0, "pair", t.socket); //         not socket(): on to socketpair()
+  emit(LD, 0, 0, 16); //                     socket(): the domain
+  emit(JEQ, 0, "allow", AF_UNIX); //         not AF_UNIX: allow
+  emit(LD, 0, 0, 24); //                     the type, its low nibble
+  emit(AND, 0, 0, TYPE_MASK);
+  emit(JEQ, "allow", 0, SOCK_STREAM);
+  emit(JEQ, "allow", "deny", SOCK_SEQPACKET); // a stream or a seqpacket socket; anything else (a datagram) EPERM
+  label("pair");
+  emit(LD, 0, 0, 0); //                      the call again
+  emit(JEQ, 0, "allow", t.socketpair); //    not socketpair() either: allow
+  emit(LD, 0, 0, 16); //                     socketpair(): the domain
+  emit(JEQ, 0, "allow", AF_UNIX);
+  emit(LD, 0, 0, 24); //                     the type, its low nibble
+  emit(AND, 0, 0, TYPE_MASK);
+  emit(JEQ, "deny", "allow", SOCK_DGRAM); // a datagram pair: EPERM
+  label("allow"); emit(RET, 0, 0, ALLOW);
+  label("deny"); emit(RET, 0, 0, EPERM);
+  for (const j of jumps) {
+    const off = (x: string | number): number => (typeof x === "number" ? x : at[x]! - (j.i + 1));
+    prog[j.i]![1] = off(j.jt);
+    prog[j.i]![2] = off(j.jf);
+  }
+  const b = Buffer.alloc(prog.length * 8);
+  prog.forEach(([code, jt, jf, k], i) => { b.writeUInt16LE(code, i * 8); b.writeUInt8(jt, i * 8 + 2); b.writeUInt8(jf, i * 8 + 3); b.writeUInt32LE(k >>> 0, i * 8 + 4); });
+  return b;
+}
+
 /** The disk as the plan reads it (a test seam). */
 export interface BwrapFs {
   kind(path: string): "dir" | "file" | "other" | null;
