@@ -1063,6 +1063,24 @@ describe("allowRead: reads re-permitted inside a read-denied folder, real sandbo
     }
   });
 
+  t("allowRead two levels down: an allow inside a deny inside an allow inside a deny reads; the deny between holds; the file tools agree", async () => {
+    const cwd = proj(), h = join(proj(), "h");
+    mkdirSync(join(h, "sdk", "projects", "mine"), { recursive: true });
+    mkdirSync(join(h, "sdk", "projects", "other"));
+    writeFileSync(join(h, "sdk", "x.txt"), "SDKTEXT");
+    writeFileSync(join(h, "sdk", "projects", "mine", "m.txt"), "MINETEXT");
+    writeFileSync(join(h, "sdk", "projects", "other", "o.txt"), "OTHERTEXT");
+    const denyReadPaths = [h, join(h, "sdk", "projects")];
+    const settings: SandboxSettings = { filesystem: { denyRead: denyReadPaths, allowRead: [join(h, "sdk"), join(h, "sdk", "projects", "mine")], allowReadWithin: denyReadPaths } };
+    const r = await runOut(`cat ${h}/sdk/x.txt; cat ${h}/sdk/projects/mine/m.txt; cat ${h}/sdk/projects/other/o.txt; echo end`, cwd, settings, denyReadPaths);
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("SDKTEXT");
+    expect(r.out).toContain("MINETEXT");
+    expect(r.out + r.err).not.toContain("OTHERTEXT");
+    expect(hostCodePathAllowed(join(h, "sdk", "projects", "mine", "m.txt"), "read", settings, cwd)).toBe(true);
+    expect(hostCodePathAllowed(join(h, "sdk", "projects", "other", "o.txt"), "read", settings, cwd)).toBe(false);
+  });
+
   t("the person's deny takes no host allow: their folder, or one both denied, stays unread; the file tools agree", async () => {
     const x = shaped();
     const person: SandboxSettings = { filesystem: { denyRead: x.denyReadPaths, allowRead: [x.mine], allowReadWithin: [] } };
