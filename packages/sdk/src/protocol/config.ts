@@ -191,6 +191,7 @@ export interface SandboxSettingsConfig {
     inner?: { argv: string[]; fds?: number[]; ready?: boolean }[];
     bwrap?: string;
     unixSockets?: "host";
+    fdsOwned?: boolean;
   };
 }
 
