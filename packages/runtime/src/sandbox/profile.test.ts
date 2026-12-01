@@ -13,6 +13,10 @@ import {
   SandboxConfigError,
   DEFAULT_SANDBOX_SETTINGS,
   caseFoldSegment,
+  hostReadDenyKeys,
+  placeKey,
+  plainReadAllows,
+  readAllowsInsideDenies,
   type SeatbeltProfileInput,
 } from "./profile.ts";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
@@ -1017,3 +1021,65 @@ describe("buildWorkflowWorkerSeatbeltProfile", () => {
     expect(() => buildWorkflowWorkerSeatbeltProfile("/does/not/exist/winter-core", { home: undefined })).not.toThrow();
   });
 });
+
+describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", () => {
+  const H = "/nonexistent-allow-h";
+  const base: SeatbeltProfileInput = { cwd: `${H}/w`, allowNetwork: false, home: H, denyReadPaths: [`${H}/.moss`, `${H}/.moss/me/secret`], denyReadRegexes: [`^${H}/\\.moss/(.*/)?keys$`] };
+
+  test("no allow (none, empty, or none inside a deny): the profile is byte-identical to before", () => {
+    const before = buildSeatbeltProfile(base);
+    expect(buildSeatbeltProfile({ ...base, allowReadPaths: [] })).toBe(before);
+    expect(buildSeatbeltProfile({ ...base, allowReadPaths: [`${H}/elsewhere`, `${H}/.moss`] })).toBe(before);
+  });
+
+  test("the allow after the deny it sits in (last match wins); then denied again: a deny inside it, every firm deny, every pattern deny", () => {
+    const p = buildSeatbeltProfile({ ...base, denyReadPaths: [...base.denyReadPaths!, `${H}/firm`], firmDenyReadPaths: [`${H}/firm`], allowReadPaths: [`${H}/.moss/me`, `${H}/firm/x`], allowReadWithin: [`${H}/.moss`, `${H}/.moss/me/secret`, `${H}/firm`] });
+    const deny = p.indexOf(`(deny file-read* (subpath "${H}/.moss"))`);
+    const allow = p.indexOf(`(allow file-read* (subpath "${H}/.moss/me"))`);
+    expect(deny).toBeGreaterThan(-1);
+    expect(allow).toBeGreaterThan(deny);
+    // Never an allow inside a firm deny.
+    expect(p).not.toContain(`(allow file-read* (subpath "${H}/firm/x"))`);
+    // Denied again after the allow: the nested deny (deny inside allow inside deny), the firm one, the pattern.
+    expect(p.lastIndexOf(`(deny file-read* (subpath "${H}/.moss/me/secret"))`)).toBeGreaterThan(allow);
+    expect(p.lastIndexOf(`(deny file-read* (subpath "${H}/firm"))`)).toBeGreaterThan(allow);
+    expect(p.lastIndexOf("keys$")).toBeGreaterThan(allow);
+    // The run folder's deny comes after the block, as before.
+    expect(p.indexOf(`(deny file-read* (subpath "${H}/.winter/run"))`)).toBeGreaterThan(allow);
+  });
+
+  test("the person's deny (not in allowReadWithin) takes no allow: none emitted inside it, and it is denied again after any other", () => {
+    const before = buildSeatbeltProfile(base);
+    // The same folder denied, but not as the host's own: no allow, the profile as before.
+    expect(buildSeatbeltProfile({ ...base, allowReadPaths: [`${H}/.moss/me`] })).toBe(before);
+    expect(buildSeatbeltProfile({ ...base, allowReadPaths: [`${H}/.moss/me`], allowReadWithin: [] })).toBe(before);
+    // A host deny around the person's: the allow inside the person's still counts for nothing.
+    const p = buildSeatbeltProfile({ ...base, denyReadPaths: [`${H}`, `${H}/.moss`], allowReadPaths: [`${H}/.moss/me`, `${H}/other`], allowReadWithin: [`${H}`] });
+    expect(p).not.toContain(`(allow file-read* (subpath "${H}/.moss/me"))`);
+    const allow = p.indexOf(`(allow file-read* (subpath "${H}/other"))`);
+    expect(allow).toBeGreaterThan(-1);
+    expect(p.lastIndexOf(`(deny file-read* (subpath "${H}/.moss"))`)).toBeGreaterThan(allow);
+  });
+
+  test("whose deny it is goes by canonical place: the person's other spelling of the host's folder makes it theirs", () => {
+    const before = buildSeatbeltProfile({ ...base, denyReadPaths: [`${H}/.moss`, `${H}/.moss/`] });
+    for (const spelling of [`${H}/.moss/`, `${H}/.MOSS`]) {
+      const p = buildSeatbeltProfile({ ...base, denyReadPaths: [`${H}/.moss`, spelling], allowReadPaths: [`${H}/.moss/me`], allowReadWithin: [`${H}/.moss`] });
+      expect([spelling, p.includes(`(allow file-read* (subpath "${H}/.moss/me"))`)]).toEqual([spelling, false]);
+    }
+    expect(before).not.toContain("(allow file-read* (subpath");
+    expect(hostReadDenyKeys([`${H}/a`, `${H}/a/`], [`${H}/a`], false).size).toBe(0);
+    expect(hostReadDenyKeys([`${H}/a`, `${H}/b`], [`${H}/a`], false)).toEqual(new Set([`${H}/a`]));
+    expect(hostReadDenyKeys([`${H}/A`], [`${H}/a`], true).size).toBe(0);
+    expect(placeKey(`${H}/X/`, true)).toBe(`${H}/x`);
+  });
+
+  test("the precedence as a function: strictly inside a plain user deny, inside no firm one; case folded when asked", () => {
+    expect(readAllowsInsideDenies(["/d/a", "/d", "/x/a", "/f/a", "/"], ["/d", "/f"], ["/f"])).toEqual(["/d/a"]);
+    expect(readAllowsInsideDenies(["/D/a"], ["/d"], [], true)).toEqual(["/D/a"]);
+    expect(readAllowsInsideDenies(["/F/a"], ["/f"], ["/f"], true)).toEqual([]);
+    expect(plainReadAllows(["/a", "rel", "/g/*", "", "/b[1]"], "/cwd")).toEqual(["/a", "/cwd/rel"]);
+    expect(plainReadAllows(undefined, "/cwd")).toEqual([]);
+  });
+});
+

@@ -2736,6 +2736,23 @@ describe("fix round 10, item C: Edit/Read permission rules contribute to the san
     }
   });
 
+  // The ruling on clover-sdk#101: a host's allowRead re-opens only the host's OWN read denies. allowReadWithin is the
+  // host's config denies minus every one a settings file (or the person's rules) also names.
+  test("allowReadWithin: the host's own read denies only; a folder the person's settings also deny is theirs", async () => {
+    // The person's spellings: the same folder exactly, with a trailing slash, and (macOS) in another letter case.
+    const caseSpelling = process.platform === "darwin" ? ["/CASED"] : [];
+    writeSettings(home, { sandbox: { filesystem: { denyRead: ["/both", "/person", "/slash/", ...caseSpelling] } }, permissions: { deny: ["Read(//rule/**)"] } });
+    const config = (sandbox: unknown, id: string) => ({ sessionId: id, cwd, model: "winter-test/echo", settingSources: ["user"], sandbox } as unknown as RuntimeConfig);
+    const wiring = await buildProductionWiring({ config: config({ filesystem: { denyRead: ["/host", "/both", "/rule", "/slash", ...(caseSpelling.length > 0 ? ["/cased"] : [])], allowRead: ["/host/me", "/both/me"] } }, "s-c-within"), env: {}, winterHome: home });
+    try {
+      const fs = wiring.config.sandbox?.filesystem;
+      expect(fs?.allowReadWithin).toEqual(["/host"]);
+      expect(fs?.denyRead).toEqual(expect.arrayContaining(["/host", "/both", "/person", "/rule"]));
+    } finally {
+      wiring.dispose();
+    }
+  });
+
   test("a Read(...) deny rule contributes its own resolved path to denyRead", async () => {
     writeSettings(home, { permissions: { deny: ["Read(//repo/private/**)"] } });
     const wiring = await buildProductionWiring({

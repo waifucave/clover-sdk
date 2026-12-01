@@ -164,19 +164,17 @@ export interface SandboxSettingsConfig {
   allowUnsandboxedCommands?: boolean;
   // `allowRead` (WS-21 fix round 10, item C): a read re-permit CARVED OUT OF an otherwise-denied
   // region, as the settings key means in Claude Code -- not a broad allow-list the way `allowWrite`
-  // gates the write-default-deny. The type carries it (so it merges correctly, see resolve.ts's own union) but Winter's own
-  // seatbelt profile generator (sandbox/profile.ts's `buildSeatbeltProfile`) has NO "allow-within-
-  // deny" read mechanism to hand it to yet -- reads are already broadly unfenced by design (CLAUDE.md's
-  // own standing rule), so an unenforced `allowRead` FAILS CLOSED (the outer denyRead it would have
-  // carved an exception out of simply stays in full effect), never open. Disclosed WS-21 follow-up:
-  // building the SBPL "allow re-permit after a deny" rule is a separate, larger change.
+  // gates the write-default-deny. Enforced since 0.0.94 inside a plain `denyRead` folder, by the shell's sandbox on
+  // both OSes and by the file tools, the deepest rule winning; the host's alone (a settings file's is dropped). See
+  // sandbox/profile.ts's `SandboxFilesystemSettings.allowRead` for the precedence.
   // `allowGitConfig` (WS-21 fix round 16, item 2): `sandbox.filesystem.allowGitConfig` (default
   // false, as in Claude Code) lets sandboxed commands write `.git/config`, which the default write
   // protection otherwise denies (sandbox/profile.ts's `SeatbeltProfileInput.allowGitConfigWrites`). Must stay in sync
   // with `sandbox/profile.ts`'s own `SandboxFilesystemSettings`, per this interface's own header.
   // `enforceWriteRootsInFileTools` / `allowHardLinkWrites` (0.0.77): the file tools' own write-root check and
   // its hard-link escape; see `sandbox/profile.ts`'s `SandboxFilesystemSettings` for both.
-  filesystem?: { allowWrite?: string[]; denyWrite?: string[]; allowRead?: string[]; denyRead?: string[]; allowGitConfig?: boolean; enforceWriteRootsInFileTools?: boolean; allowHardLinkWrites?: boolean };
+  // `allowReadWithin` (0.0.94): the host's own read denies an allow may sit in; set by the runtime's wiring, never a file.
+  filesystem?: { allowWrite?: string[]; denyWrite?: string[]; allowRead?: string[]; allowReadWithin?: string[]; denyRead?: string[]; allowGitConfig?: boolean; enforceWriteRootsInFileTools?: boolean; allowHardLinkWrites?: boolean };
   network?: { allowedDomains?: string[]; deniedDomains?: string[]; [key: string]: unknown };
   // Clover F8: closes the paths to launchd for a sandboxed command (running launchctl, open and osascript, and the
   // LaunchServices, AppleEvents and job-submission services), so nothing a command starts escapes as launchd's.

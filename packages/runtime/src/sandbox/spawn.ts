@@ -20,6 +20,7 @@ import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, bwrapHasDisableUserns, bwrapWorks, 
 import { spawn, spawnSync } from "node:child_process";
 import {
   buildSeatbeltProfile,
+  plainReadAllows,
   linuxSandboxListsFor,
   type SeatbeltProfileInput,
   type SandboxBrand,
@@ -535,10 +536,11 @@ export async function runCommand(opts: RunCommandOptions): Promise<RunCommandRes
  *  linux-bwrap.ts's plan) and the seccomp filter on the child's fd 3, written to a private file that is gone before the
  *  command starts. */
 /** The Seatbelt profile's input from a command's options, as `linuxSandboxListsFor` takes it. */
-function linuxListsInput(opts: Pick<RunCommandOptions, "cwd" | "writableRoots" | "denyWritePaths" | "denyReadPaths" | "denyWriteRegexes" | "denyReadRegexes" | "denyWriteGlobFixedPrefixes" | "denyReadGlobFixedPrefixes" | "denyReadGlobEntries" | "home" | "winterHome" | "storeHome" | "brand" | "allowGitConfigWrites">, allowNetwork: boolean): SeatbeltProfileInput {
+function linuxListsInput(opts: Pick<RunCommandOptions, "cwd" | "writableRoots" | "denyWritePaths" | "denyReadPaths" | "denyWriteRegexes" | "denyReadRegexes" | "denyWriteGlobFixedPrefixes" | "denyReadGlobFixedPrefixes" | "denyReadGlobEntries" | "home" | "winterHome" | "storeHome" | "brand" | "allowGitConfigWrites"> & Partial<Pick<RunCommandOptions, "settings">>, allowNetwork: boolean): SeatbeltProfileInput {
   const protection = currentHostCodeProtectionPaths();
   const read = splitDenyPathsByGlobShape(protection.denyReadPaths), write = splitDenyPathsByGlobShape(protection.denyWritePaths);
   return {
+    ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths]),
     cwd: opts.cwd,
     ...(opts.writableRoots !== undefined ? { writableRoots: opts.writableRoots } : {}),
     denyWritePaths: [...(opts.denyWritePaths ?? []), ...new Set([...protection.denyWritePaths, ...write.paths])],
@@ -557,6 +559,15 @@ function linuxListsInput(opts: Pick<RunCommandOptions, "cwd" | "writableRoots" |
   };
 }
 
+
+/** `allowRead` for the profile's input (`SeatbeltProfileInput.allowReadPaths`), with the host's code-protection read denies
+ *  as the firm ones no allow re-opens. Nothing when the host sent no allow: the input, and so the sandbox, is as before. */
+function readAllowInput(opts: Pick<RunCommandOptions, "cwd"> & Partial<Pick<RunCommandOptions, "settings">>, protectionReadPaths: readonly string[]): Pick<SeatbeltProfileInput, "allowReadPaths" | "firmDenyReadPaths" | "allowReadWithin"> {
+  const allows = plainReadAllows(opts.settings?.filesystem?.allowRead, opts.cwd);
+  if (allows.length === 0) return {};
+  // The host's own denies only (`allowReadWithin`); none: no allow counts (fails closed).
+  return { allowReadPaths: allows, firmDenyReadPaths: [...protectionReadPaths], allowReadWithin: plainReadAllows(opts.settings?.filesystem?.allowReadWithin, opts.cwd) };
+}
 
 /** How many moved-aside paths the note names one by one; the rest are counted. */
 export const MOVED_ASIDE_NOTE_CAP = 20;
@@ -931,6 +942,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
       const protection = currentHostCodeProtectionPaths();
       const read = splitDenyPathsByGlobShape(protection.denyReadPaths), write = splitDenyPathsByGlobShape(protection.denyWritePaths);
       profile = buildSeatbeltProfile({
+        ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths]),
         cwd: opts.cwd,
         ...(opts.writableRoots !== undefined ? { writableRoots: opts.writableRoots } : {}),
         denyWritePaths: [...(opts.denyWritePaths ?? []), ...new Set([...protection.denyWritePaths, ...write.paths])],

@@ -3,6 +3,7 @@ import { createRuntimeContextChannel, type RuntimeContextChannel } from "./conte
 import { linuxGuidedSessionChannel } from "./guest/linux-session-admission.ts";
 import { assertLinuxSession, type LinuxSessionAdmission } from "./guest/linux-session-admission.ts";
 import { installSourceReadRestrictions } from "./sandbox/source-read.ts";
+import { placeKey } from "./sandbox/profile.ts";
 // Phase 5 Task 8: THE ONE PLACE every P5 lane's implementation is wired into a live session.
 //
 // WHY A SHARED HELPER AND NOT TWO CALL SITES. Winter runs on three transport legs -- the in-memory
@@ -1733,6 +1734,23 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     allowRead: effective.sandbox?.filesystem?.allowRead,
     denyRead: unionStrings(effective.sandbox?.filesystem?.denyRead, ruleSandboxPaths.denyRead),
   };
+  // `allowRead` re-opens only the host's OWN read denies (the controller's ruling on clover-sdk#101): the plain denies
+  // the host set in its config, minus every one the person also set (a settings file of any tier, their permission
+  // rules, the managed policy). A folder denied by both is the person's, and no allow counts inside it. Computed only
+  // when the host sends an allow; whatever `allowReadWithin` the host's config carried itself is replaced by this.
+  const hostAllowRead = config.sandbox?.filesystem?.allowRead;
+  const allowReadWithin = hostAllowRead !== undefined && hostAllowRead.length > 0
+    ? (() => {
+      // By canonical place (`placeKey`, as the sandbox decides it), never by spelling: the person's `/x/`, a linked
+      // spelling or another letter case on macOS is the same folder as the host's `/x`.
+      const fold = process.platform === "darwin";
+      const others = new Set<string>([
+        ...resolved.perSource.filter((entry) => entry.source !== "flag").flatMap((entry) => (entry.values as Settings).sandbox?.filesystem?.denyRead ?? []),
+        ...(ruleSandboxPaths.denyRead ?? []),
+      ].map((d) => placeKey(d, fold)));
+      return (config.sandbox?.filesystem?.denyRead ?? []).filter((d) => !others.has(placeKey(d, fold)));
+    })()
+    : undefined;
   const hasMergedSandboxFilesystem = Object.values(mergedSandboxFilesystem).some((v) => v !== undefined);
   const mergedSandbox =
     effective.sandbox !== undefined || hasMergedSandboxFilesystem
@@ -1746,6 +1764,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
                   ...(mergedSandboxFilesystem.denyWrite !== undefined ? { denyWrite: mergedSandboxFilesystem.denyWrite } : {}),
                   ...(mergedSandboxFilesystem.allowRead !== undefined ? { allowRead: mergedSandboxFilesystem.allowRead } : {}),
                   ...(mergedSandboxFilesystem.denyRead !== undefined ? { denyRead: mergedSandboxFilesystem.denyRead } : {}),
+                  ...(allowReadWithin !== undefined ? { allowReadWithin } : {}),
                 },
               }
             : {}),
@@ -1767,8 +1786,8 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     // Edit/Read permission-rule-derived paths (`deriveSandboxPathsFromRules`, above) -- replaces the
     // host's raw, unmerged value here, which is what makes `engine.ts`'s `config.sandbox ??
     // DEFAULT_SANDBOX_SETTINGS` see settings.json's and the rule set's contribution at all.
-    // `allowRead` is carried through unenforced (disclosed gap, `Settings.sandbox`'s own doc
-    // comment) -- there is no rule-derived contribution for it (claude's own `Read(...)` allow rule
+    // `allowRead` is carried through (the host's alone; enforced since 0.0.94, see
+    // `SandboxFilesystemSettings.allowRead`) -- there is no rule-derived contribution for it (claude's own `Read(...)` allow rule
     // has no sandbox-config mapping in the controller's own ruling; only `Edit` allow/deny and
     // `Read` deny do). Omitted (not set to `undefined`, `exactOptionalPropertyTypes`) exactly when
     // neither the host, any settings tier, nor any rule ever contributed one, which resolves the

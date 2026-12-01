@@ -191,3 +191,66 @@ test("a denied place that can't be resolved still denies itself, its subtree and
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("allowRead (0.0.94) in the file tools' check: the deepest rule wins; the host's protection and every pattern deny always win; no allow = as before", () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "winter-allow-read-"))); roots.push(dir);
+  const denied = join(dir, ".moss"), mine = join(denied, "me"), other = join(denied, "other"), protectedDir = join(mine, "protected");
+  for (const p of [mine, other, join(mine, "secret"), protectedDir, join(mine, "keys")]) mkdirSync(p, { recursive: true });
+  for (const f of [join(mine, "a.txt"), join(other, "b.txt"), join(mine, "secret", "k"), join(protectedDir, "p.txt"), join(mine, "keys", "x")]) writeFileSync(f, "x");
+  const settings = { filesystem: { denyRead: [denied, join(mine, "secret"), `${denied}/**/keys/**`], allowRead: [mine], allowReadWithin: [denied, join(mine, "secret")] } };
+  const ok = (p: string, s: typeof settings | { filesystem: Record<string, unknown> } = settings) => hostCodePathAllowed(p, "read", s as never, dir);
+  expect(ok(join(mine, "a.txt"))).toBe(true);
+  expect(ok(join(other, "b.txt"))).toBe(false);
+  expect(ok(join(mine, "secret", "k"))).toBe(false); // deny inside allow inside deny
+  expect(ok(join(mine, "keys", "x"))).toBe(false); // a pattern deny wins
+  expect(ok(join(denied, "later", "c.txt"))).toBe(false); // a sibling (made or not)
+  // An allow equal to the deny, or outside every deny, re-opens nothing.
+  expect(ok(join(other, "b.txt"), { filesystem: { denyRead: [denied], allowRead: [denied], allowReadWithin: [denied] } })).toBe(false);
+  expect(ok(join(other, "b.txt"), { filesystem: { denyRead: [denied], allowRead: [dir], allowReadWithin: [denied] } })).toBe(false);
+  // A relative allow resolves against the working folder.
+  expect(ok(join(mine, "a.txt"), { filesystem: { denyRead: [denied], allowRead: [".moss/me"], allowReadWithin: [denied] } })).toBe(true);
+  // The person's deny (not the host's own): no allow counts inside it, nor inside one a host deny encloses.
+  expect(ok(join(mine, "a.txt"), { filesystem: { denyRead: [denied], allowRead: [mine] } })).toBe(false);
+  expect(ok(join(mine, "a.txt"), { filesystem: { denyRead: [denied], allowRead: [mine], allowReadWithin: [] } })).toBe(false);
+  expect(ok(join(mine, "a.txt"), { filesystem: { denyRead: [dir, denied], allowRead: [mine], allowReadWithin: [dir] } })).toBe(false);
+  // The host's code protection wins over any allow.
+  const lease = installHostCodeProtection({ revision: 1, denyReadPaths: [protectedDir], denyWritePaths: [] }); leases.push(lease);
+  expect(ok(join(protectedDir, "p.txt"))).toBe(false);
+  expect(ok(join(mine, "a.txt"))).toBe(true);
+  // No allow: the same answers as the check always gave.
+  expect(ok(join(mine, "a.txt"), { filesystem: { denyRead: [denied] } })).toBe(false);
+  // Writes never look at allowRead.
+  expect(hostCodePathAllowed(join(mine, "a.txt"), "write", { filesystem: { denyWrite: [denied], allowRead: [mine] } } as never, dir)).toBe(false);
+});
+
+test("allowRead (0.0.94) through the tools themselves: Read, Glob and Grep see the allowed folder inside a denied one, never its sibling", async () => {
+  const f = fixture();
+  const denied = join(f.dir, ".moss"), mine = join(denied, "me"), other = join(denied, "other");
+  mkdirSync(mine, { recursive: true }); mkdirSync(other, { recursive: true });
+  writeFileSync(join(mine, "a.txt"), "needle-mine"); writeFileSync(join(other, "b.txt"), "needle-other");
+  Object.assign(f.ctx, { sandboxSettings: { filesystem: { denyRead: [denied], allowRead: [mine], allowReadWithin: [denied] } } });
+  expect((await f.execute("Read", { file_path: join(mine, "a.txt") })).output).toContain("needle-mine");
+  expect((await f.execute("Read", { file_path: join(other, "b.txt") })).isError).toBe(true);
+  for (const [tool, input] of [["Glob", { pattern: "**/*.txt", path: denied }], ["Grep", { pattern: "needle", path: denied }]] as const) {
+    const r = await f.execute(tool, input);
+    const out = JSON.stringify(r.output);
+    expect([tool, out.includes("a.txt")]).toEqual([tool, true]);
+    expect([tool, out.includes("b.txt") || out.includes("needle-other")]).toEqual([tool, false]);
+  }
+  // The person's deny of the same folder, written another way (a trailing slash, a linked parent, another letter case
+  // where the disk folds it): theirs, so the allow inside counts for nothing in Read, Glob and Grep.
+  const linked = join(f.dir, "linked"); symlinkSync(f.dir, linked);
+  const spellings = [`${denied}/`, join(linked, ".moss"), ...(process.platform === "darwin" ? [denied.toUpperCase()] : [])];
+  for (const spelling of spellings) {
+    Object.assign(f.ctx, { sandboxSettings: { filesystem: { denyRead: [denied, spelling], allowRead: [mine], allowReadWithin: [denied] } } });
+    expect([spelling, (await f.execute("Read", { file_path: join(mine, "a.txt") })).isError]).toEqual([spelling, true]);
+    for (const [tool, input] of [["Glob", { pattern: "**/*.txt", path: denied }], ["Grep", { pattern: "needle", path: denied }]] as const) {
+      expect([spelling, tool, JSON.stringify((await f.execute(tool, input)).output).includes("a.txt")]).toEqual([spelling, tool, false]);
+    }
+  }
+  // No allow: the denied folder is refused whole, as before.
+  Object.assign(f.ctx, { sandboxSettings: { filesystem: { denyRead: [denied] } } });
+  expect((await f.execute("Read", { file_path: join(mine, "a.txt") })).isError).toBe(true);
+  expect(JSON.stringify((await f.execute("Glob", { pattern: "**/*.txt", path: denied })).output)).not.toContain("a.txt");
+});
+

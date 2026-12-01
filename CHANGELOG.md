@@ -4,6 +4,53 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased (for 0.0.94)
+
+### Reads re-permitted inside a denied folder (`sandbox.filesystem.allowRead`), on both OSes, for the shell and the file tools
+
+- New: the host's `config.sandbox.filesystem.allowRead` is enforced. An allowed path re-opens reads INSIDE a plain
+  `denyRead` folder: the shell's sandbox (macOS Seatbelt, Linux bubblewrap) and the file tools (Read, Glob, Grep and
+  the source readers, through `hostCodePathAllowed`) give the same answer.
+- The precedence, one rule on every backend:
+  - an allow counts only strictly inside a plain `denyRead` folder the HOST set in its own config
+    (`filesystem.allowReadWithin`, computed by the runtime's wiring); elsewhere (outside every deny, equal to a deny,
+    or inside a deny the person set) it does nothing, so it never widens what was readable;
+  - a deny the person set (any settings file, their permission rules, the managed policy) is never re-opened by a
+    host allow, wherever it sits; a folder denied by both the host and the person is the person's;
+  - the deepest rule wins: a plain `denyRead` at or inside an allowed folder closes that part again (deny inside allow
+    inside deny);
+  - an allow never re-opens a pattern (glob-shaped) deny, the host's code protection (`installHostCodeProtection`), the
+    run folder or the provider-state files, wherever they sit;
+  - plain absolute paths only (a relative one resolves against the session's working folder; a glob-shaped allow is
+    ignored); writes are untouched.
+- macOS: the allows are emitted right after the read denies (last match wins), then the nested plain denies, the
+  host's protected paths and every pattern deny are emitted again.
+- Linux: the denied folder is masked when the command starts and each allowed folder is bound back from the disk
+  (writable when it lies in a writable root, read-only otherwise), with what lies inside it (its write protections,
+  writable roots, nested read denies) mounted again after it. A folder made later beside an allowed one is not in the
+  masked folder, so it stays unseen; new files inside the allowed folder are seen.
+- For hosts:
+  - nothing changes unless `config.sandbox.filesystem.allowRead` is set: with no allow (or none inside a deny), the
+    Seatbelt profile and the bubblewrap arguments are byte-identical to 0.0.93;
+  - a settings FILE's `allowRead` is still dropped (`tightenOnlySandbox`): only the host's own config re-opens;
+  - a host allow re-opens only the host's own plain `denyRead` folders: never one the person set in a settings file
+    or a permission rule, and never a folder both denied. A host calling `runCommand` itself names its own denies in
+    `filesystem.allowReadWithin` (no list: no allow counts);
+  - whose deny it is goes by the canonical place, never the spelling: links resolved, a trailing separator dropped, and
+    letter case folded on macOS. A person's `/x/`, a linked spelling of `/x`, or (macOS) `/X` makes the host's `/x`
+    the person's too, in the wiring, both sandboxes and the file tools alike;
+  - the deny lists are fixed for a session's life (settings and permission rules are read when the session is wired):
+    a `Read(...)` deny the person adds mid-session is enforced by the permission rules on the file tools and never
+    reaches the sandbox's list, so `allowReadWithin` can't go stale against it;
+  - Glob and Grep walk into a denied folder that holds an allowed one, and check each entry as before;
+  - Linux: an allowed folder must exist when the command starts (make the session's folders before its commands); one
+    that doesn't stays unseen for that command;
+  - a hard link the host makes inside an allowed folder reads its file through it (a path rule and a mount can't tell
+    the two apart); a sandboxed command can't make one to a file it can't read;
+  - a host that today lists a denied folder's names one by one to keep a session's own folder readable (or rewrites a
+    whole-folder deny as every-name-but-mine patterns) can deny the folder and allow the session's own: a folder made
+    there after a command started is then covered on both OSes.
+
 ## 0.0.93
 
 ### A round's concurrent calls no longer wait on each other's hooks; the call id reaches MCP servers; Read says when a file isn't text

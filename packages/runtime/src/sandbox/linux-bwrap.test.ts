@@ -369,3 +369,80 @@ describe("linuxSandboxListsFor (the Seatbelt profile's policy as paths)", () => 
     expect(lists.denyWrite).toContain("/nonexistent-w/.git/hooks");
   });
 });
+
+describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", () => {
+  const base = { allowNetwork: false, disableUserns: true, seccomp: true, hidden: [] as string[] };
+
+  test("no allow: the plan is exactly as before, bit for bit", () => {
+    const fs = fakeFs(["/w", "/h", "/h/.moss", "/h/.moss/outputs", "/h/.moss/outputs/me"]);
+    const input = { ...base, writableRoots: ["/w"], denyWrite: ["/w/.git/hooks"], denyRead: ["/h/.moss"], cwd: "/w", fs };
+    const before = buildBwrapPlan(input);
+    expect(buildBwrapPlan({ ...input, allowRead: [] })).toEqual(before);
+  });
+
+  test("the denied folder masked, then the allowed one bound back from the disk (read-only outside a write root), after every read deny", () => {
+    const fs = fakeFs(["/w", "/h", "/h/.moss", "/h/.moss/outputs", "/h/.moss/outputs/me", "/h/.moss/outputs/other"]);
+    const { args } = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: [], denyRead: ["/h/.moss"], allowRead: ["/h/.moss/outputs/me"], cwd: "/w", fs });
+    const s = args.join(" ");
+    expect(s).toContain("--tmpfs /h/.moss");
+    expect(s).toContain("--ro-bind /h/.moss/outputs/me /h/.moss/outputs/me");
+    expect(s.indexOf("--ro-bind /h/.moss/outputs/me")).toBeGreaterThan(s.indexOf("--tmpfs /h/.moss"));
+    // The sibling is never bound: it stays inside the masked folder (made later or not).
+    expect(s).not.toContain("/h/.moss/outputs/other");
+  });
+
+  test("inside a write root the allowed folder is bound writable, and its write side held again inside it", () => {
+    const fs = fakeFs(["/h", "/h/.moss", "/h/.moss/outputs", "/h/.moss/outputs/me", "/h/.moss/outputs/me/.git"]);
+    const { args } = buildBwrapPlan({ ...base, writableRoots: ["/h"], denyWrite: ["/h/.moss/outputs/me/.git"], denyRead: ["/h/.moss"], allowRead: ["/h/.moss/outputs/me"], cwd: "/h", fs });
+    const s = args.join(" ");
+    const bound = s.lastIndexOf("--bind /h/.moss/outputs/me /h/.moss/outputs/me");
+    expect(bound).toBeGreaterThan(s.indexOf("--tmpfs /h/.moss"));
+    // Its .git read-only again, after it is bound.
+    expect(s.lastIndexOf("--ro-bind /h/.moss/outputs/me/.git /h/.moss/outputs/me/.git")).toBeGreaterThan(bound);
+  });
+
+  test("an allowed folder under a write deny is bound read-only, even inside a write root", () => {
+    const fs = fakeFs(["/h", "/h/.moss", "/h/.moss/me"]);
+    const { args } = buildBwrapPlan({ ...base, writableRoots: ["/h"], denyWrite: ["/h/.moss"], denyRead: ["/h/.moss"], allowRead: ["/h/.moss/me"], cwd: "/h", fs });
+    const s = args.join(" ");
+    expect(s.lastIndexOf("--ro-bind /h/.moss/me /h/.moss/me")).toBeGreaterThan(s.indexOf("--tmpfs /h/.moss"));
+    expect(s).not.toContain("--bind /h/.moss/me /h/.moss/me");
+  });
+
+  test("a read deny inside the allowed folder wins: masked again after the allow (deny inside allow inside deny)", () => {
+    const fs = fakeFs(["/w", "/h", "/h/.moss", "/h/.moss/me", "/h/.moss/me/secret"]);
+    const { args } = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: [], denyRead: ["/h/.moss", "/h/.moss/me/secret"], allowRead: ["/h/.moss/me"], cwd: "/w", fs });
+    const s = args.join(" ");
+    expect(s.lastIndexOf("--tmpfs /h/.moss/me/secret")).toBeGreaterThan(s.indexOf("--ro-bind /h/.moss/me /h/.moss/me"));
+  });
+
+  test("an allowed folder that doesn't exist when the command starts isn't bound: it stays unseen", () => {
+    const fs = fakeFs(["/w", "/h", "/h/.moss"]);
+    const { args } = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: [], denyRead: ["/h/.moss"], allowRead: ["/h/.moss/me"], cwd: "/w", fs });
+    expect(args.join(" ")).not.toContain("/h/.moss/me");
+  });
+
+  test("the allows that count: strictly inside a user's plain read deny; never inside the run folder, a pattern's match or a firm deny", () => {
+    const lists = linuxSandboxListsFor({
+      cwd: "/nonexistent-w", allowNetwork: false, home: "/nonexistent-h",
+      denyReadPaths: ["/nonexistent-h/.moss", "/nonexistent-h/.winter", "/nonexistent-h/firm", "/nonexistent-h/person"], firmDenyReadPaths: ["/nonexistent-h/firm"],
+      allowReadWithin: ["/nonexistent-h/.moss", "/nonexistent-h/.winter", "/nonexistent-h/firm"],
+      denyReadRegexes: ["^/nonexistent-h/\\.moss/(.*/)?keys$"], denyReadGlobFixedPrefixes: ["/nonexistent-h/.moss"],
+      allowReadPaths: [
+        "/nonexistent-h/.moss/outputs/me", // counts
+        "/nonexistent-h/.moss", // equal to the deny: no
+        "/nonexistent-w/elsewhere", // in no deny: no
+        "/nonexistent-h/firm/inside", // inside a firm deny: no
+        "/nonexistent-h/.winter/run/x", // inside the run folder: no
+        "/nonexistent-h/.moss/keys/x", // inside a pattern's match: no
+        "/nonexistent-h/.winter/ok", // counts
+        "/nonexistent-h/person/x", // inside the person's deny (not the host's own): no
+      ],
+    }, (_prefix, regexes) => regexes.map((re) => (re.test("/nonexistent-h/.moss/keys") ? ["/nonexistent-h/.moss/keys"] : [])));
+    expect(lists.denyRead).toContain("/nonexistent-h/.moss/keys");
+    expect(lists.allowRead).toEqual(["/nonexistent-h/.moss/outputs/me", "/nonexistent-h/.winter/ok"]);
+    // No allow sent: no field at all.
+    expect("allowRead" in linuxSandboxListsFor({ cwd: "/nonexistent-w", allowNetwork: false, denyReadPaths: ["/nonexistent-h/.moss"] }, (_p, r) => r.map(() => []))).toBe(false);
+  });
+});
+
