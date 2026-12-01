@@ -885,9 +885,32 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // outputStyle, ...), nothing to do with `apiKeyHelper`, so filtering afterward cannot mask a
   // regression that guard exists to catch.
   const effective = applyHostManagedSettingsFilter(resolved.effective, hostManaged) as Settings;
+  const settingsRules = buildSettingsRuleSeed(resolved, {
+    // NEW-3: the two conditions `PolicyStateStore`'s bypass gate throws on, so the seed never hands
+    // the engine a mode the engine will refuse. Passed rather than re-derived inside the seed
+    // builder, which sees only settings.
+    allowDangerouslySkipPermissions: config.allowDangerouslySkipPermissions === true,
+    disableBypassPermissionsMode: config.permissions?.disableBypassPermissionsMode === true,
+    // Fix round 11 ("important" item): the two roots a `/`-anchored rule's own settings-source tier
+    // can resolve to (the `sourceDir` computation's own header, above) -- cwd for every tier except
+    // user, this `home` for user.
+    cwd: config.cwd,
+    home: winterHome,
+  });
+  // The Read/Edit rules' sandbox paths (see where `mergedSandboxFilesystem` takes them), derived here, before the first
+  // source read of the settings' own tiers (skills, MCP lists): the person's rule denies must be in force for those.
+  const ruleSandboxPaths = deriveSandboxPathsFromRules(settingsRules.entries, { cwd: config.cwd, home: homedir() });
   // The merged denies (the host's and every settings tier's); the host's allows count only inside its own (a deny a
-  // settings tier also names is the person's). The person's permission-rule denies are installed below, once known.
-  restrictReads(effective.sandbox?.filesystem?.denyRead, hostSourceReadAllows(config, hostOwnReadDenies(config, resolved.perSource, [])));
+  // settings tier or a permission rule also names is the person's). The person's rule denies that lie in a folder the
+  // host's allows could re-open are a restriction of their own (no allows), so an allow never re-opens, for the
+  // runtime's own reads, a place the person denied by rule (which the host's deny alone covered before).
+  const sourceWithin = hostOwnReadDenies(config, resolved.perSource, ruleSandboxPaths.denyRead ?? []);
+  restrictReads(effective.sandbox?.filesystem?.denyRead, hostSourceReadAllows(config, sourceWithin));
+  if (hostSourceReadAllows(config, sourceWithin) !== undefined) {
+    const fold = process.platform === "darwin";
+    const hostKeys = sourceWithin.map((d) => placeKey(d, fold));
+    restrictReads((ruleSandboxPaths.denyRead ?? []).filter((d) => { const k = placeKey(d, fold); return hostKeys.some((h) => k === h || h === "/" || k.startsWith(`${h}/`)); }));
+  }
 
   // NEW-1 (residual round): THE TIER `error` CHANNEL HAD NO PRODUCTION CONSUMER.
   //
@@ -1677,18 +1700,6 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     }
   }
 
-  const settingsRules = buildSettingsRuleSeed(resolved, {
-    // NEW-3: the two conditions `PolicyStateStore`'s bypass gate throws on, so the seed never hands
-    // the engine a mode the engine will refuse. Passed rather than re-derived inside the seed
-    // builder, which sees only settings.
-    allowDangerouslySkipPermissions: config.allowDangerouslySkipPermissions === true,
-    disableBypassPermissionsMode: config.permissions?.disableBypassPermissionsMode === true,
-    // Fix round 11 ("important" item): the two roots a `/`-anchored rule's own settings-source tier
-    // can resolve to (the `sourceDir` computation's own header, above) -- cwd for every tier except
-    // user, this `home` for user.
-    cwd: config.cwd,
-    home: winterHome,
-  });
   for (const warning of settingsRules.warnings) warnings.push(warning);
 
   // WS-21 §3.4.4 step 4 / §6.3 item 6 (F17, F20): apply claude's per-tier settings `env` filter
@@ -1751,7 +1762,6 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // `winterHome` is the per-run folder, so the old value fenced `<run folder>/.aws` and left `~/.aws`
   // open. A `/`-anchored rule's user-tier root is a separate value -- `buildSettingsRuleSeed`'s
   // `sourceDir`, which is `winterHome` for the user tier -- and is unchanged.
-  const ruleSandboxPaths = deriveSandboxPathsFromRules(settingsRules.entries, { cwd: config.cwd, home: homedir() });
   // Clover #74's review (the ruling): a settings file only tightens the sandbox, so an `Edit` ALLOW rule (a file's
   // permission rule) no longer widens the writable roots; its deny rules still add denies. Only the host's own
   // `config.sandbox` may add a writable root.
@@ -1773,14 +1783,6 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   const allowReadWithin = hostAllowRead !== undefined && hostAllowRead.length > 0
     ? hostOwnReadDenies(config, resolved.perSource, ruleSandboxPaths.denyRead ?? [])
     : undefined;
-  // For the source reads: the person's permission-rule denies that lie in a folder the host's allows could re-open are
-  // a restriction of their own (no allows), so an allow never re-opens, for the runtime's own reads, a place the person
-  // denied by rule (which the host's deny alone covered before).
-  if (allowReadWithin !== undefined && allowReadWithin.length > 0) {
-    const fold = process.platform === "darwin";
-    const hostKeys = allowReadWithin.map((d) => placeKey(d, fold));
-    restrictReads((ruleSandboxPaths.denyRead ?? []).filter((d) => { const k = placeKey(d, fold); return hostKeys.some((h) => k === h || h === "/" || k.startsWith(`${h}/`)); }));
-  }
   const hasMergedSandboxFilesystem = Object.values(mergedSandboxFilesystem).some((v) => v !== undefined);
   const mergedSandbox =
     effective.sandbox !== undefined || hasMergedSandboxFilesystem

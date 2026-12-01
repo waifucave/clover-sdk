@@ -295,3 +295,25 @@ test("no allow anywhere: skills, settings, instructions and the MCP list load ex
   expect(seen[0]).toContain("OK-GUIDANCE");
   expect(seen[0]).not.toContain("NO-GUIDANCE");
 });
+
+// The review of #103: the person's Read-rule denies must be in force before the wiring's own source reads (the skill
+// index, the MCP lists), not after them. A rule-denied run home inside a host-allowed folder: its skills and its MCP
+// list are never loaded; without the rule (the control) both are.
+test("through the wiring: a Read rule denying the host-allowed run home keeps its skills and MCP list out of the session", async () => {
+  const whole = join(root, "hosthome");
+  const runHome = join(whole, "runs", "me");
+  write(join(runHome, "skills", "ruled", "SKILL.md"), "---\nname: ruled\ndescription: RULED-SKILL\n---\nRULED-BODY");
+  write(join(runHome, ".winter.json"), JSON.stringify({ mcpServers: { ruled: { command: "/fixture/ruled" } } }));
+  const loaded = async (rules: string[], id: string) => {
+    write(join(runHome, "settings.json"), JSON.stringify({ permissions: { deny: rules } }));
+    const config = { sessionId: id, cwd, winterHome: runHome, model: "winter-test/echo", trustedWorkspace: true, settingSources: ["user"], sandboxFromHost: true, sandbox: { filesystem: { denyRead: [whole], allowRead: [runHome] } } };
+    const wiring = await buildProductionWiring({ config: config as never, env: { WINTER_HOME: runHome }, winterHome: runHome, provider: { credentials: createMemoryCredentialStore() } });
+    try {
+      const names = (wiring.engineOptions as unknown as { skillRuntime: { index: { names(): string[] } } }).skillRuntime.index.names();
+      const mcp = wiring.engineOptions.extraMcpServerSources.some((s) => "ruled" in s.servers);
+      return { skill: names.includes("ruled"), mcp };
+    } finally { wiring.dispose(); }
+  };
+  expect(await loaded([], "src-rule-control")).toEqual({ skill: true, mcp: true });
+  expect(await loaded([`Read(/${runHome}/**)`], "src-rule-denied")).toEqual({ skill: false, mcp: false });
+});
