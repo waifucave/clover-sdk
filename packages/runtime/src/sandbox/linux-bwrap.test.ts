@@ -2,7 +2,7 @@
 // arguments a policy becomes, the seccomp filter's bytes, and the paths the Seatbelt profile's policy maps to. The
 // real runs are linux-bwrap.linux.test.ts.
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, FIRST_ALLOW_FD, expandPatterns, expandPatternsChecked, findBwrap, perCommandExpander, LINUX_UNSET_ENV, SECCOMP_FD, unixSocketFilter, type BwrapFs } from "./linux-bwrap.ts";
@@ -477,6 +477,26 @@ describe("allowRead bound by a descriptor opened when the plan is made (the swap
     const plan = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: [], denyRead: ["/h/.moss"], cwd: "/w", fs, openAllowed: () => { asked++; return 9; } });
     expect(plan.fds).toEqual([]);
     expect(asked).toBe(0);
+  });
+});
+
+describe("a throw inside buildBwrapPlan after it opened allow descriptors", () => {
+  test("closes every descriptor it opened (bound or kept for the re-check) and rethrows", () => {
+    for (const bindFd of [true, false]) {
+      const base = fakeFs(["/w", "/h", "/h/.moss", "/h/.moss/a", "/h/.moss/b", "/h/.moss/b/c"]);
+      // The disk fails on the deeper allow, after the shallower one was opened.
+      const fs: BwrapFs = { list: base.list, kind: (p) => { if (p === "/h/.moss/b/c") throw new Error("EIO"); return base.kind(p); } };
+      const opened: number[] = [];
+      const open = () => { const fd = openSync("/dev/null", "r"); opened.push(fd); return fd; };
+      expect(() => buildBwrapPlan({ allowNetwork: false, disableUserns: true, seccomp: true, hidden: [], writableRoots: ["/w"], denyWrite: [], denyRead: ["/h/.moss"], allowRead: ["/h/.moss/a", "/h/.moss/b/c"], cwd: "/w", fs, openAllowed: open, bindFd })).toThrow("EIO");
+      expect(opened.length).toBe(1);
+      for (const fd of opened) {
+        let closed = false;
+        try { fstatSync(fd); } catch { closed = true; }
+        if (!closed) closeSync(fd);
+        expect([bindFd, closed]).toEqual([bindFd, true]);
+      }
+    }
   });
 });
 

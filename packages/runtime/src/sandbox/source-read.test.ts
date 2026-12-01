@@ -256,3 +256,42 @@ test("through the wiring: the host's allows reach the source reads only with san
   write(join(runHome, "settings.json"), JSON.stringify({ sandbox: { filesystem: { denyRead: [whole] } } }));
   expect(await readable({ sandboxFromHost: true, settingSources: ["user"] }, "src-allow-person")).toEqual({ own: false, sibling: false });
 });
+
+test("source reads: an allow reached through a link inside the denied folder re-opens nothing (PR 102's rule)", () => {
+  const whole = join(root, "hosthome");
+  write(join(whole, "runs", "other", "WINTER.md"), "SIBLING-SECRET");
+  link(join(whole, "planted"), join(whole, "runs", "other")); // a link inside the denied folder, to a sibling
+  link(join(whole, "up"), join(whole, "runs")); // and one higher up, on the way to the allowed folder
+  for (const allow of [join(whole, "planted"), join(whole, "up", "other")]) {
+    const release = installSourceReadRestrictions([whole], cwd, { allowRead: [allow], allowReadWithin: [whole] });
+    try {
+      expect([allow, readWhole(join(allow, "WINTER.md"))]).toEqual([allow, null]);
+      expect([allow, readWhole(join(whole, "runs", "other", "WINTER.md"))]).toEqual([allow, null]);
+    } finally { release(); }
+  }
+});
+
+test("no allow anywhere: skills, settings, instructions and the MCP list load exactly as before, with or without the new parameter", async () => {
+  const own = write(join(home, ".winter.json"), JSON.stringify({ mcpServers: { own: { command: "/fixture/own" } } }));
+  write(join(home, "skills", "ok", "SKILL.md"), "---\nname: ok\ndescription: OK-SKILL\n---\nOK-BODY");
+  write(join(denied, "skills", "no", "SKILL.md"), "---\nname: no\ndescription: NO-SKILL\n---\nNO-BODY");
+  write(join(home, "settings.json"), JSON.stringify({ outputStyle: "learning" }));
+  write(join(denied, "settings.json"), JSON.stringify({ outputStyle: "explanatory" }));
+  write(join(home, "WINTER.md"), "OK-GUIDANCE");
+  write(join(denied, "WINTER.md"), "NO-GUIDANCE");
+  const observe = async () => JSON.stringify({
+    mcp: loadGlobalConfigMcp({ home, cwd, gitRoot: null, brand: WINTER_BRAND, sources: ["user"] }).user,
+    skills: [scanSkillRoot(join(home, "skills"), "user").skills.map((s) => s.name), scanSkillRoot(join(denied, "skills"), "user").skills.map((s) => s.name)],
+    settings: [(await loadSettingsFile(join(home, "settings.json"))).loaded, (await loadSettingsFile(join(denied, "settings.json"))).loaded],
+    instructions: [readWhole(join(home, "WINTER.md")), readWhole(join(denied, "WINTER.md"))],
+  });
+  const seen: string[] = [];
+  for (const allows of [undefined, {}, { allowRead: [] }, { allowRead: [], allowReadWithin: [denied] }]) {
+    const release = installSourceReadRestrictions([own, denied], cwd, allows);
+    try { seen.push(await observe()); } finally { release(); }
+  }
+  expect(new Set(seen).size).toBe(1);
+  expect(seen[0]).toContain("/fixture/own");
+  expect(seen[0]).toContain("OK-GUIDANCE");
+  expect(seen[0]).not.toContain("NO-GUIDANCE");
+});

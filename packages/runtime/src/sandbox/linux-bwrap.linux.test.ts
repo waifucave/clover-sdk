@@ -527,7 +527,7 @@ describe("an allowed folder swapped for a link after the plan is made (the windo
     "        except OSError:",
     "            continue",
     "        try:",
-    "            print('OPENAT', fd, rel, os.read(n, 100).decode(errors='replace') if not os.path.isdir('/proc/self/fd/%d' % n) else 'dir:' + ','.join(sorted(os.listdir('/proc/self/fd/%d' % n))))",
+    "            print(os.environ.get('TAG', 'OPENAT'), fd, rel, os.read(n, 100).decode(errors='replace') if not os.path.isdir('/proc/self/fd/%d' % n) else 'dir:' + ','.join(sorted(os.listdir('/proc/self/fd/%d' % n))))",
     "        except OSError:",
     "            pass",
     "        os.close(n)",
@@ -554,6 +554,10 @@ describe("an allowed folder swapped for a link after the plan is made (the windo
           "sh ./list.sh LS",
           "sh -c 'sh ./list.sh GC'",
           "sh -c 'python3 -I -B openat.py'",
+          // The controls: a descriptor the shell does hold (7, on its folder) shows in the lister, and a folder descriptor
+          // held open (9, on `.`) gives an openat line through `..`: the listing and the loop can see what they look for.
+          "sh -c 'exec 7<.; sh ./list.sh CTL'",
+          "sh -c 'exec 9<.; TAG=CTLOPENAT python3 -I -B openat.py'",
           `cat "${kind === "folder" ? join(allowed, "v.txt") : allowed}"`,
           "echo end",
         ].join("; ");
@@ -570,11 +574,23 @@ describe("an allowed folder swapped for a link after the plan is made (the windo
         expect(fds.filter((f) => f.who === "GC").length).toBeGreaterThan(0);
         expect(fds.filter((f) => f.n > 2)).toEqual([]);
         expect(fds.filter((f) => f.t.includes(deny))).toEqual([]);
+        // The controls saw what they hold: the lister's fd 7, and an openat through '..' on fd 9.
+        expect(lines.some((l) => /^CTL 7 /.test(l))).toBe(true);
+        expect(lines.some((l) => /^CTLOPENAT 9 \.\. dir:/.test(l))).toBe(true);
         // No openat through '..' on an inherited fd lists or reads anything of the denied folder.
         expect(lines.filter((l) => l.startsWith("OPENAT") && (l.includes("secret") || l.includes("okfile") || l.includes("FDSECRET")))).toEqual([]);
       });
     }
   }
+  // The probe's negative control: a stand-in "bubblewrap" that hands its descriptors on to the shell (it runs the
+  // command after `--` as it is) must make the probe answer no. Needs no real bubblewrap, only Linux's /proc.
+  test.skipIf(process.platform !== "linux")("the probe's negative control: a 'bwrap' that keeps descriptors 3 and 4 open into the command makes it answer false", () => {
+    const dir = temp("clover-fakebwrap-");
+    const fake = join(dir, "bwrap");
+    writeFileSync(fake, '#!/bin/sh\nwhile [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n');
+    chmodSync(fake, 0o755);
+    expect(bwrapDescriptorBindsStayOut(fake)).toBe(false);
+  });
   linuxTest("the runtime's probe: descriptor binds stay out of the command on this bubblewrap, so the mode is descriptor", () => {
     const bin = findBwrap()!;
     expect(bwrapDescriptorBindsStayOut(bin)).toBe(true);
