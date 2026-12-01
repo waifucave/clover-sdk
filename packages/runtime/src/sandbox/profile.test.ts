@@ -3,10 +3,11 @@
 // against a live sandbox-exec is deny.darwin.test.ts's job; this file proves the STRING the builder
 // emits has the right shape and ordering, on every platform CI runs on.
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  allowFreeOfLinksInDenies,
   buildSeatbeltProfile,
   buildWorkflowWorkerSeatbeltProfile,
   resolveNetworkPosture,
@@ -1080,6 +1081,32 @@ describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", (
     expect(readAllowsInsideDenies(["/F/a"], ["/f"], ["/f"], true)).toEqual([]);
     expect(plainReadAllows(["/a", "rel", "/g/*", "", "/b[1]"], "/cwd")).toEqual(["/a", "/cwd/rel"]);
     expect(plainReadAllows(undefined, "/cwd")).toEqual([]);
+  });
+});
+
+describe("allowRead: an allow reached through a link inside a denied folder counts for nothing (allowFreeOfLinksInDenies)", () => {
+  test("a link at the allowed path or between the deny and it drops the allow; a link above the deny, or none, keeps it", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "clover-allowlink-")));
+    try {
+      const deny = join(root, "deny");
+      mkdirSync(join(deny, "a", "me"), { recursive: true });
+      mkdirSync(join(deny, "other"));
+      symlinkSync(join(deny, "other"), join(deny, "a", "planted"));
+      symlinkSync(join(deny, "a"), join(deny, "up"));
+      symlinkSync(root, join(root, "above"));
+      for (const fold of [false, true]) {
+        expect(allowFreeOfLinksInDenies(join(deny, "a", "me"), [deny], fold)).toBe(true);
+        expect(allowFreeOfLinksInDenies(join(deny, "a", "planted"), [deny], fold)).toBe(false);
+        expect(allowFreeOfLinksInDenies(join(deny, "up", "me"), [deny], fold)).toBe(false);
+        expect(allowFreeOfLinksInDenies(join(root, "above", "deny", "a", "me"), [deny], fold)).toBe(true);
+        expect(allowFreeOfLinksInDenies(join(root, "above", "deny", "a", "planted"), [join(root, "above", "deny")], fold)).toBe(false);
+        expect(allowFreeOfLinksInDenies(join(deny, "a", "missing"), [deny], fold)).toBe(true);
+      }
+      // A link outside every deny is the host's own spelling.
+      expect(allowFreeOfLinksInDenies(join(deny, "a", "planted"), [join(root, "elsewhere")], false)).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

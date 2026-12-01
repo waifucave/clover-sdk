@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, expandPatterns, expandPatternsChecked, findBwrap, perCommandExpander, LINUX_UNSET_ENV, SECCOMP_FD, unixSocketFilter, type BwrapFs } from "./linux-bwrap.ts";
+import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, FIRST_ALLOW_FD, expandPatterns, expandPatternsChecked, findBwrap, perCommandExpander, LINUX_UNSET_ENV, SECCOMP_FD, unixSocketFilter, type BwrapFs } from "./linux-bwrap.ts";
 import { linuxSandboxListsFor, regexAnchorDir } from "./profile.ts";
 
 /** A disk from a list of folders and files. */
@@ -443,6 +443,40 @@ describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", (
     expect(lists.allowRead).toEqual(["/nonexistent-h/.moss/outputs/me", "/nonexistent-h/.winter/ok"]);
     // No allow sent: no field at all.
     expect("allowRead" in linuxSandboxListsFor({ cwd: "/nonexistent-w", allowNetwork: false, denyReadPaths: ["/nonexistent-h/.moss"] }, (_p, r) => r.map(() => []))).toBe(false);
+  });
+});
+
+describe("allowRead bound by a descriptor opened when the plan is made (the swap window)", () => {
+  const base = { allowNetwork: false, disableUserns: true, seccomp: true, hidden: [] as string[] };
+  test("each allowed path opened is bound with --ro-bind-fd/--bind-fd at the child's fd from FIRST_ALLOW_FD, never by path; the fds come back in that order", () => {
+    const fs = fakeFs(["/w", "/h", "/h/.moss", "/h/.moss/a", "/h/.moss/b", "/w/.moss", "/w/.moss/c"]);
+    const opened: string[] = [];
+    const plan = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: [], denyRead: ["/h/.moss", "/w/.moss"], allowRead: ["/h/.moss/a", "/h/.moss/b", "/w/.moss/c"], cwd: "/w", fs, openAllowed: (p) => { opened.push(p); return 100 + opened.length; } });
+    const s = plan.args.join(" ");
+    expect(opened).toEqual(["/h/.moss/a", "/h/.moss/b", "/w/.moss/c"]);
+    expect(plan.fds).toEqual([101, 102, 103]);
+    expect(FIRST_ALLOW_FD).toBe(SECCOMP_FD + 1);
+    expect(s).toContain(`--ro-bind-fd ${FIRST_ALLOW_FD} /h/.moss/a`);
+    expect(s).toContain(`--ro-bind-fd ${FIRST_ALLOW_FD + 1} /h/.moss/b`);
+    expect(s).toContain(`--bind-fd ${FIRST_ALLOW_FD + 2} /w/.moss/c`); // in a write root: writable
+    expect(s).not.toContain("--ro-bind /h/.moss/a");
+    expect(s).not.toContain("--bind /w/.moss/c");
+    expect(s.indexOf(`--ro-bind-fd ${FIRST_ALLOW_FD}`)).toBeGreaterThan(s.indexOf("--tmpfs /h/.moss"));
+  });
+  test("an allowed path that can't be opened (a link, gone, elsewhere) isn't bound and takes no fd number: it stays masked", () => {
+    const fs = fakeFs(["/w", "/h", "/h/.moss", "/h/.moss/a", "/h/.moss/b"]);
+    const plan = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: [], denyRead: ["/h/.moss"], allowRead: ["/h/.moss/a", "/h/.moss/b"], cwd: "/w", fs, openAllowed: (p) => (p === "/h/.moss/a" ? undefined : 7) });
+    const s = plan.args.join(" ");
+    expect(plan.fds).toEqual([7]);
+    expect(s).not.toContain("/h/.moss/a");
+    expect(s).toContain(`--ro-bind-fd ${FIRST_ALLOW_FD} /h/.moss/b`);
+  });
+  test("no allow: no fds, and the opener is never asked", () => {
+    const fs = fakeFs(["/w", "/h", "/h/.moss"]);
+    let asked = 0;
+    const plan = buildBwrapPlan({ ...base, writableRoots: ["/w"], denyWrite: [], denyRead: ["/h/.moss"], cwd: "/w", fs, openAllowed: () => { asked++; return 9; } });
+    expect(plan.fds).toEqual([]);
+    expect(asked).toBe(0);
   });
 });
 

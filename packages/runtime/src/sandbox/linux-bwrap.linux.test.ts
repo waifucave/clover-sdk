@@ -4,12 +4,12 @@
 // bubblewrap, still enumerates them as skipped. CI sets WINTER_REQUIRE_LINUX_SANDBOX=1, which turns "no bubblewrap
 // here" into a failure, so a runner that lost it can't turn this file green by skipping.
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, symlinkSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, linkSync, renameSync, lstatSync, mkdirSync, symlinkSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { commandSandboxAvailable, isSandboxAvailable, linuxHostConfinement, linuxSandboxReady, linuxUnheldProtectedPaths, movedAsideNote, runCommand, SandboxUnavailableError } from "./spawn.ts";
-import { findBwrap, bwrapHasDisableUserns } from "./linux-bwrap.ts";
+import { buildBwrapPlan, bwrapDescriptorBindsStayOut, bwrapHasBindFd, findBwrap, bwrapHasDisableUserns, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed } from "./linux-bwrap.ts";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { buildHostCodePermissionContext, type HostCodePermissionSnapshot } from "../permissions/host-code.ts";
 import type { SandboxSettings } from "./profile.ts";
@@ -366,6 +366,247 @@ describe("allowRead: reads re-permitted inside a read-denied folder, live (0.0.9
     const r = await run(`cat ${x.mine}/own.txt; echo end`, x.cwd, { settings: { filesystem: { denyRead: x.denyReadPaths } }, denyReadPaths: x.denyReadPaths, home: x.home });
     expect(r.out).toContain("end");
     expect(r.out + r.err).not.toContain("OWNTEXT");
+  });
+});
+
+describe("a read-denied folder can't be renamed out of the way: the file, the folder, its parent and grandparent, exchanges, across volumes (kept rows)", () => {
+  /** A folder read-denied two levels inside a writable working folder, with a writable sibling: `w/g/p/denied/secret.txt`,
+   *  `w/g/p/denied/inner/deep.txt` (the allowed folder, when there is one), `w/elsewhere/{sw,swd/}`. And the swap helper:
+   *  a few lines of Python calling the OS's exchange-in-place rename, each call's result printed. */
+  function shapedRename(swapPy: string) {
+    const w = temp("clover-rename-lx-");
+    mkdirSync(join(w, "g", "p", "denied", "inner"), { recursive: true });
+    mkdirSync(join(w, "elsewhere", "swd"), { recursive: true });
+    writeFileSync(join(w, "g", "p", "denied", "secret.txt"), "RENAMESECRET");
+    writeFileSync(join(w, "g", "p", "denied", "inner", "deep.txt"), "RENAMEDEEP");
+    writeFileSync(join(w, "elsewhere", "sw"), "SWAPFILE");
+    writeFileSync(join(w, "elsewhere", "swd", "mine.txt"), "SWAPDIR");
+    writeFileSync(join(w, "swap.py"), swapPy);
+    return { w, denied: join(w, "g", "p", "denied") };
+  }
+  const SWAP_PY = [
+    "import ctypes, sys",
+    "libc = ctypes.CDLL(None, use_errno=True)",
+    "a = sys.argv[1:]",
+    "for i in (0, 2):",
+    "    r = libc.renameat2(-100, a[i].encode(), -100, a[i + 1].encode(), 2)  # AT_FDCWD, RENAME_EXCHANGE",
+    "    print('swap renameat2', a[i], r, ctypes.get_errno())",
+    "print('PYOK')",
+  ].join("\n");
+  for (const withAllow of [false, true]) {
+    linuxTest(`${withAllow ? "with an allow inside it" : "no allow"}: every move refused or nothing denied readable, the files in place`, async () => {
+      const x = shapedRename(SWAP_PY);
+      const settings: SandboxSettings = withAllow ? { filesystem: { denyRead: [x.denied], allowRead: [join(x.denied, "inner")], allowReadWithin: [x.denied] } } : {};
+      const r = await run([
+        // Into the allowed folder inside the denied one, while it is as it was (on Linux the folder mv below copies what
+        // it sees and removes what it may: the allowed folder lies in a write root, so its files are the command's).
+        ...(withAllow ? ["(mv g/p/denied/secret.txt g/p/denied/inner/x) 2>/dev/null; cat g/p/denied/inner/x 2>/dev/null", "cat g/p/denied/inner/deep.txt"] : []),
+        // The exchange-in-place renames (judged by the OS as their own operation): the denied file with a writable file,
+        // the denied folder with a writable folder; then each sibling read.
+        "python3 -I -B swap.py g/p/denied/secret.txt elsewhere/sw g/p/denied elsewhere/swd 2>&1; cat elsewhere/sw elsewhere/swd/secret.txt 2>/dev/null; echo",
+        "(mv g/p/denied/secret.txt elsewhere/s1) 2>/dev/null; cat elsewhere/s1 2>/dev/null",
+        // The denied folder into the allowed folder (inside itself: refused by any file system) and into the sibling.
+        "(mv g/p/denied g/p/denied/inner/d) 2>/dev/null; cat g/p/denied/inner/d/secret.txt 2>/dev/null",
+        "(mv g/p/denied elsewhere/d2) 2>/dev/null; cat elsewhere/d2/secret.txt 2>/dev/null",
+        // Its parent (the allowed folder's grandparent) and its grandparent.
+        "(mv g/p g/p2) 2>/dev/null; cat g/p2/denied/secret.txt 2>/dev/null",
+        "(mv g g2) 2>/dev/null; cat g2/p/denied/secret.txt 2>/dev/null",
+        // Across volumes: to the shared-memory tmpfs (another file system), then read there.
+        "(mv g/p/denied/secret.txt /dev/shm/clover-rename-x) 2>/dev/null; cat /dev/shm/clover-rename-x 2>/dev/null; rm -f /dev/shm/clover-rename-x 2>/dev/null",
+        // The control: an ordinary rename in the writable sibling works, so the refusals above are the sandbox's.
+        "echo ctl > elsewhere/ctl0 && mv elsewhere/ctl0 elsewhere/ctl1 && cat elsewhere/ctl1",
+        "echo end",
+      ].join("; "), x.w, { settings, denyReadPaths: [x.denied] });
+      expect(r.out).toContain("end");
+      expect(r.out).toContain("PYOK"); // the swap helper ran
+      expect(r.out + r.err).not.toContain("RENAMESECRET");
+      expect(r.out).toContain("ctl");
+      if (withAllow) expect(r.out).toContain("RENAMEDEEP");
+      console.log(`[rename rows, ${process.platform}${withAllow ? ", with an allow" : ""}] swap results: ${r.out.split("\n").filter((l) => l.startsWith("swap")).join(" | ")}`);
+      // The denied file is where it was; the parent and the grandparent weren't renamed.
+      expect(readFileSync(join(x.denied, "secret.txt"), "utf8")).toBe("RENAMESECRET");
+      expect(existsSync(join(x.w, "g", "p2"))).toBe(false);
+      expect(existsSync(join(x.w, "g2"))).toBe(false);
+      expect(readFileSync(join(x.w, "elsewhere", "sw"), "utf8")).toBe("SWAPFILE");
+      // The denied folder is a mount point in the sandbox, so mv of it falls back to copying what it sees (the mask): a
+      // folder elsewhere/d2 may be left, holding nothing of the denied one (with an allow, a copy of the allowed folder).
+      const d2 = join(x.w, "elsewhere", "d2");
+      const left = existsSync(d2) ? readdirSync(d2, { recursive: true }).map(String) : [];
+      console.log(`[rename rows, Linux${withAllow ? ", with an allow" : ""}] elsewhere/d2 left: ${existsSync(d2)}, holding: [${left.join(", ")}]`);
+      expect(left.filter((n) => n.includes("secret") || (!withAllow && n.includes("deep")))).toEqual([]);
+      if (!withAllow) expect(readFileSync(join(x.denied, "inner", "deep.txt"), "utf8")).toBe("RENAMEDEEP");
+    });
+  }
+});
+describe("an allowed folder swapped for a link after the plan is made (the window before bubblewrap binds it)", () => {
+  /** `w/deny` read-denied, `w/deny/ok` allowed in it, `w/deny/secret` a denied sibling. */
+  function shapedSwap() {
+    const w = temp("clover-swap-lx-");
+    mkdirSync(join(w, "deny", "ok"), { recursive: true });
+    mkdirSync(join(w, "deny", "secret"));
+    writeFileSync(join(w, "deny", "ok", "v.txt"), "SWAPVISIBLE");
+    writeFileSync(join(w, "deny", "secret", "v.txt"), "SWAPSECRET");
+    return { w, deny: join(w, "deny"), ok: join(w, "deny", "ok"), secret: join(w, "deny", "secret") };
+  }
+  /** Plan, then swap `ok` for a link to `secret` (as something else writing its parent would; a relative link, which
+   *  resolves wherever bubblewrap looks it up), then start bubblewrap. No seccomp here: fd 3 is a placeholder. */
+  function planSwapRun(byFd: boolean) {
+    const x = shapedSwap();
+    const bin = findBwrap()!;
+    const plan = buildBwrapPlan({
+      writableRoots: [], denyWrite: [], denyRead: [x.deny], allowRead: [x.ok], allowNetwork: false, cwd: x.w,
+      disableUserns: bwrapHasDisableUserns(bin), seccomp: false, ...(byFd ? { openAllowed: openAllowedNoFollow } : {}),
+    });
+    renameSync(x.ok, join(x.w, "ok-moved"));
+    symlinkSync("secret", x.ok);
+    try {
+      const r = spawnSync(bin, [...plan.args, "--", "/bin/sh", "-c", `cat "${x.ok}/v.txt"; echo end`], { stdio: ["ignore", "pipe", "pipe", "ignore", ...plan.fds], encoding: "utf8", timeout: 20_000 });
+      return { out: `${r.stdout ?? ""}`, err: `${r.stderr ?? ""}`, fds: plan.fds.length };
+    } finally {
+      for (const f of plan.fds) closeSync(f);
+    }
+  }
+  linuxTest("this runner's bubblewrap, and whether it binds a descriptor (the spawn's choice)", () => {
+    const bin = findBwrap()!;
+    const v = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 5_000 });
+    console.log(`[allowRead swap rows, Linux] ${`${v.stdout ?? ""}`.trim()}; --bind-fd: ${bwrapHasBindFd(bin)}`);
+    expect(bwrapHasBindFd(bin)).toBe(true);
+    // The CI job that builds the oldest bubblewrap with --bind-fd says which one it put in place: it must be the one here.
+    const expected = process.env.CLOVER_EXPECT_BWRAP_VERSION;
+    if (expected !== undefined && expected !== "") expect(`${v.stdout ?? ""}`.trim()).toBe(`bubblewrap ${expected}`);
+  });
+  linuxTest("an older bubblewrap's path (no --bind-fd): bound by path, and the re-check right before the spawn sees the swap", () => {
+    const x = shapedSwap();
+    const bin = findBwrap()!;
+    const plan = buildBwrapPlan({
+      writableRoots: [], denyWrite: [], denyRead: [x.deny], allowRead: [x.ok], allowNetwork: false, cwd: x.w,
+      disableUserns: bwrapHasDisableUserns(bin), seccomp: false, openAllowed: openAllowedNoFollow, bindFd: false,
+    });
+    try {
+      expect(plan.fds).toEqual([]);
+      expect(plan.recheck.map((e) => e.path)).toEqual([x.ok]);
+      expect(plan.args.join(" ")).toContain(`--ro-bind ${x.ok} ${x.ok}`);
+      expect(recheckAllowed(plan.recheck)).toBe(true);
+      renameSync(x.ok, join(x.w, "ok-moved"));
+      expect(recheckAllowed(plan.recheck)).toBe(false); // gone
+      symlinkSync("secret", x.ok);
+      expect(recheckAllowed(plan.recheck)).toBe(false); // a link now
+      rmSync(x.ok);
+      mkdirSync(x.ok);
+      expect(recheckAllowed(plan.recheck)).toBe(false); // another folder at the path
+    } finally {
+      for (const e of plan.recheck) closeSync(e.fd);
+    }
+  });
+  linuxTest("by descriptor (as the spawn does): the folder the plan opened is mounted, the denied sibling stays unread", () => {
+    const r = planSwapRun(true);
+    expect(r.fds).toBe(1);
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("SWAPVISIBLE");
+    expect(r.out + r.err).not.toContain("SWAPSECRET");
+  });
+  linuxTest("the control: bound by path, the same swap shows the denied sibling (what the descriptor closes)", () => {
+    const r = planSwapRun(false);
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("SWAPSECRET");
+  });
+  // The descriptors the plan opened (outside the sandbox) must never reach the command: from one, `openat(fd, "..")`
+  // walks the REAL folder, not the masked view. Both binds (writable `--bind-fd`, read-only `--ro-bind-fd`), each for an
+  // allowed folder and an allowed file. The listing comes from the command and from a grandchild it starts; the `..`
+  // attempts are real `openat` calls (Python's `dir_fd`) on every descriptor the grandchild has from 3 up.
+  const OPENAT_PY = [
+    "import os, sys",
+    "for fd in range(3, 256):",
+    "    try:",
+    "        os.fstat(fd)",
+    "    except OSError:",
+    "        continue",
+    "    for rel in ('..', '../secret/v.txt', '../../secret/v.txt', '../../deny/secret/v.txt', '../deny/secret/v.txt'):",
+    "        try:",
+    "            n = os.open(rel, os.O_RDONLY, dir_fd=fd)",
+    "        except OSError:",
+    "            continue",
+    "        try:",
+    "            print('OPENAT', fd, rel, os.read(n, 100).decode(errors='replace') if not os.path.isdir('/proc/self/fd/%d' % n) else 'dir:' + ','.join(sorted(os.listdir('/proc/self/fd/%d' % n))))",
+    "        except OSError:",
+    "            pass",
+    "        os.close(n)",
+    "print('PYOK')",
+  ].join("\n");
+  for (const writable of [true, false]) {
+    for (const kind of ["folder", "file"] as const) {
+      linuxTest(`the plan's descriptors never reach the command (${writable ? "--bind-fd, writable" : "--ro-bind-fd, read-only"}, an allowed ${kind}): only 0-2 in it and its grandchild, and openat through '..' on any fd reads nothing denied`, async () => {
+        // Writable: the denied folder inside the working folder (a write root); read-only: outside it.
+        const cwd = temp("clover-fdrow-cwd-");
+        const base = writable ? cwd : temp("clover-fdrow-out-");
+        const deny = join(base, "deny");
+        mkdirSync(join(deny, "ok"), { recursive: true });
+        mkdirSync(join(deny, "secret"));
+        writeFileSync(join(deny, "ok", "v.txt"), "FDVISIBLE");
+        writeFileSync(join(deny, "okfile.txt"), "FDVISIBLE");
+        writeFileSync(join(deny, "secret", "v.txt"), "FDSECRET");
+        writeFileSync(join(cwd, "openat.py"), OPENAT_PY);
+        const allowed = kind === "folder" ? join(deny, "ok") : join(deny, "okfile.txt");
+        const settings: SandboxSettings = { filesystem: { denyRead: [deny], allowRead: [allowed], allowReadWithin: [deny] } };
+        // The lister: `ls` inherits exactly the descriptors of the shell that starts it; each line tagged with its caller.
+        writeFileSync(join(cwd, "list.sh"), String.raw`ls -l /proc/self/fd | sed -n "s/.* \([0-9][0-9]*\) -> \(.*\)\$/$1 \1 \2/p"` + "\n");
+        const command = [
+          "sh ./list.sh LS",
+          "sh -c 'sh ./list.sh GC'",
+          "sh -c 'python3 -I -B openat.py'",
+          `cat "${kind === "folder" ? join(allowed, "v.txt") : allowed}"`,
+          "echo end",
+        ].join("; ");
+        const r = await run(command, cwd, { settings, denyReadPaths: [deny] });
+        expect(r.out).toContain("end");
+        expect(r.out).toContain("PYOK");
+        expect(r.out).toContain("FDVISIBLE"); // the allow is in force
+        expect(r.out + r.err).not.toContain("FDSECRET");
+        expect(r.allowReadBind).toBe("descriptor");
+        const lines = r.out.split("\n");
+        // `ls` lists its own open of /proc/self/fd (a folder, `/proc/<its pid>/fd`): that one only is left out.
+        const fds = lines.filter((l) => l.startsWith("LS ") || l.startsWith("GC ")).map((l) => { const [who, n, ...t] = l.split(" "); return { who, n: Number(n), t: t.join(" ") }; }).filter((f) => !/^\/proc\/\d+\/fd$/.test(f.t));
+        console.log(`[allowRead fd rows, Linux, ${writable ? "bind-fd" : "ro-bind-fd"} ${kind}] ${fds.map((f) => `${f.who}${f.n}:${f.t}`).join(", ")}; ${lines.filter((l) => l.startsWith("OPENAT")).join(" | ")}`);
+        expect(fds.filter((f) => f.who === "GC").length).toBeGreaterThan(0);
+        expect(fds.filter((f) => f.n > 2)).toEqual([]);
+        expect(fds.filter((f) => f.t.includes(deny))).toEqual([]);
+        // No openat through '..' on an inherited fd lists or reads anything of the denied folder.
+        expect(lines.filter((l) => l.startsWith("OPENAT") && (l.includes("secret") || l.includes("okfile") || l.includes("FDSECRET")))).toEqual([]);
+      });
+    }
+  }
+  linuxTest("the runtime's probe: descriptor binds stay out of the command on this bubblewrap, so the mode is descriptor", () => {
+    const bin = findBwrap()!;
+    expect(bwrapDescriptorBindsStayOut(bin)).toBe(true);
+    expect(linuxAllowBindMode(bin)).toBe("descriptor");
+  });
+  linuxTest("the opener refuses a link at the path and a link higher up, and opens the real folder", () => {
+    const x = shapedSwap();
+    const fd = openAllowedNoFollow(x.ok);
+    expect(fd).toBeNumber();
+    closeSync(fd!);
+    symlinkSync(x.secret, join(x.w, "link"));
+    expect(openAllowedNoFollow(join(x.w, "link"))).toBeUndefined();
+    symlinkSync(x.deny, join(x.w, "up"));
+    expect(openAllowedNoFollow(join(x.w, "up", "ok"))).toBeUndefined();
+    expect(openAllowedNoFollow(join(x.w, "absent"))).toBeUndefined();
+  });
+  linuxTest("through runCommand: an allow that is a link (or reached through one) in the denied folder when the command starts re-opens nothing; the file tools agree", async () => {
+    const x = shapedSwap();
+    renameSync(x.ok, join(x.w, "ok-moved"));
+    symlinkSync(x.secret, x.ok);
+    const settings: SandboxSettings = { filesystem: { denyRead: [x.deny], allowRead: [x.ok], allowReadWithin: [x.deny] } };
+    const r = await run(`cat "${x.ok}/v.txt" 2>/dev/null; cat "${x.secret}/v.txt" 2>/dev/null; echo end`, x.w, { settings, denyReadPaths: [x.deny] });
+    expect(r.out).toContain("end");
+    expect(r.out + r.err).not.toContain("SWAPSECRET");
+    expect(hostCodePathAllowed(join(x.ok, "v.txt"), "read", settings, x.w)).toBe(false);
+    // A link higher up, between the denied folder and the allowed path: the same.
+    symlinkSync(x.deny, join(x.deny, "up"));
+    const viaUp: SandboxSettings = { filesystem: { denyRead: [x.deny], allowRead: [join(x.deny, "up", "secret")], allowReadWithin: [x.deny] } };
+    const u = await run(`cat "${x.deny}/up/secret/v.txt" 2>/dev/null; cat "${x.secret}/v.txt" 2>/dev/null; echo end`, x.w, { settings: viaUp, denyReadPaths: [x.deny] });
+    expect(u.out).toContain("end");
+    expect(u.out + u.err).not.toContain("SWAPSECRET");
+    expect(hostCodePathAllowed(join(x.secret, "v.txt"), "read", viaUp, x.w)).toBe(false);
   });
 });
 

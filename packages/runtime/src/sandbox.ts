@@ -41,6 +41,7 @@ export {
   type RunCommandOptions,
   type RunCommandResult,
 } from "./sandbox/spawn.ts";
+export { linuxAllowBindMode, type LinuxAllowBindMode } from "./sandbox/linux-bwrap.ts";
 export { buildHostSandboxRunInputs, computeDenyPaths, type HostSandboxRunInputs, type SandboxRunInputs } from "./tools/sandbox-run-inputs.ts";
 export { splitDenyPathsByGlobShape, globDenyEntriesOf, type GlobDenyEntry } from "./permissions/file-rules.ts";
 export type { SandboxSettings, SandboxBrand } from "./sandbox/profile.ts";

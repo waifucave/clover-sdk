@@ -4,6 +4,43 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### `allowRead` follow-ups: whose inline sandbox, the Linux bind window, links in a denied folder
+
+- Changed (hosts sending `sandbox.filesystem.allowRead`): the inline `sandbox` (`Options.sandbox`, the "flag" settings
+  tier) counts as the PERSON's unless the host says it built it itself, with the new `Options.sandboxFromHost: true`
+  (`RuntimeConfig.sandboxFromHost`). A front end may pass a person's own `--settings` JSON through as `sandbox`, and
+  the value can't show whose it is; without the mark no allow counts inside any of its read denies (it fails closed:
+  the folder stays wholly unread). A host whose own config sends allows sets `sandboxFromHost: true` to keep 0.0.94's
+  behaviour.
+- Linux: an allowed path is opened when the sandbox's plan is made (no-follow, its real place checked through the
+  descriptor) and bubblewrap binds the descriptor (`--bind-fd` / `--ro-bind-fd`, the child's fds 4 on): a folder
+  swapped for a link between the plan and bubblewrap's start no longer mounts the link's target. The descriptors never
+  reach the command (bubblewrap closes them before it starts; a live row checks the command and a grandchild, and
+  `openat` through `..` on every descriptor they hold, on the runner's bubblewrap and on 0.10.0, the oldest with the
+  option). Any throw before the spawn closes them all.
+- For hosts, Linux: how an allowed path is bound is said on every run that binds one, `RunCommandResult.allowReadBind`
+  (also `linuxAllowBindMode(bin)` from `./sandbox`): `descriptor`, or `path-recheck` on a bubblewrap without
+  `--bind-fd` (before 0.10.0) or one whose first-use probe (a throwaway `--ro-bind-fd` run listing the command's
+  descriptors) shows a descriptor reaching the command. In `path-recheck` the path is bound by path and re-checked
+  against its descriptor right before the spawn (not a link, the same device and inode), and the command is refused
+  if it changed. Its remaining window: something that can write the allowed path's PARENT folder between that check
+  and bubblewrap's mount could swap it for a link to a denied place. A host where anything else can write there should
+  not send allows on a machine in `path-recheck`. Other binds (a writable root bound back inside a read-denied folder)
+  are still by path, unless the root is also an allowed path.
+- Note: a folder inside a read-denied one that the host reaches through its own link no longer takes an allow; name
+  the real folder.
+- Both OSes and the file tools: an allow whose path, as spelled, passes through a link that sits inside a read-denied
+  folder (the allowed path itself, or a folder between the deny and it) re-opens nothing. A link above the denied
+  folder (`/tmp`, `/var`) is the host's spelling and is followed as before.
+- Kept rows on both OSes: with a folder read-denied two levels inside a writable folder, and a writable sibling, a
+  sandboxed `mv` of the denied file, of the denied folder (to the sibling, and into the allowed folder), of its parent
+  and of its grandparent, the exchange-in-place renames (macOS `renamex_np` with `RENAME_SWAP` and `exchangedata`,
+  Linux `renameat2` with `RENAME_EXCHANGE`) of the denied file and folder with writable ones, and on Linux a move to
+  another file system: each is refused or leaves nothing denied readable, the files in place (on macOS a hard link and
+  a clone too).
+
 ## 0.0.94
 
 ### Reads re-permitted inside a denied folder (`sandbox.filesystem.allowRead`), on both OSes, for the shell and the file tools

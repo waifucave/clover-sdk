@@ -1073,6 +1073,7 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     // Task 8 (P3 close-out, "Settings threading" MUST): same pure-passthrough convention as every
     // field above.
     ...(options.sandbox !== undefined ? { sandbox: options.sandbox } : {}),
+    ...(options.sandboxFromHost !== undefined ? { sandboxFromHost: options.sandboxFromHost } : {}),
     ...(options.outputsDir !== undefined ? { outputsDir: options.outputsDir } : {}),
     // Part B item 1 (fix wave, P3 close-out): same pure-passthrough convention as every field above.
     ...(options.capabilities !== undefined ? { capabilities: options.capabilities } : {}),

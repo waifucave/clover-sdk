@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
-import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, unixSocketFilter, walkSizes } from "./linux-bwrap.ts";
+import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, unixSocketFilter, walkSizes } from "./linux-bwrap.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
   buildSeatbeltProfile,
@@ -501,6 +501,9 @@ export interface RunCommandResult {
   unswept?: { root: string; why: string }[];
   /** Linux: the write roots this command could not write, their walk unfinished (`notWritableLine` words it). */
   notWritable?: string[];
+  /** Linux, when an allowed path inside a read-denied folder was bound: how (`descriptor`, or `path-recheck` where this
+   *  machine's bubblewrap can't bind a descriptor safely: see `LinuxAllowBindMode`). */
+  allowReadBind?: LinuxAllowBindMode;
   exitCode: number | null;
   timedOut: boolean;
   aborted: boolean;
@@ -790,7 +793,7 @@ export function bashCountsAsSandboxed(settings: SandboxSettings, where: Pick<Run
   return true;
 }
 
-function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; seccompFd: number; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; quarantineRoot: string | undefined } {
+function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; quarantineRoot: string | undefined } {
   const bin = findBwrap();
   const filter = unixSocketFilter();
   if (bin === undefined || filter === null) throw new SandboxUnavailableError(sandboxUnavailableMessage());
@@ -813,64 +816,78 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   // there and exited 0 anyway would otherwise lose the write unseen.
   report.notWritable = (lists.notHeld ?? []).map((n) => n.root);
   const { failed, made } = ensureProtectedFolders(lists.ensureFolders, canonicalizePath(opts.cwd));
-  const plan = buildBwrapPlan({ ...lists, cwd: opts.cwd, allowNetwork, disableUserns: bwrapHasDisableUserns(bin), seccomp: true });
-  const dir = mkdtempSync(join(tmpdir(), "clover-seccomp-"));
-  let fd: number;
+  // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,
+  // where this machine can't (`linuxAllowBindMode`), by path and re-checked right before the spawn. The mode is said on
+  // the result when an allow is bound.
+  const bindMode = (lists.allowRead ?? []).length > 0 ? linuxAllowBindMode(bin) : "descriptor";
+  const plan = buildBwrapPlan({ ...lists, cwd: opts.cwd, allowNetwork, disableUserns: bwrapHasDisableUserns(bin), seccomp: true, openAllowed: openAllowedNoFollow, bindFd: bindMode === "descriptor" });
+  // The plan's descriptors (and the seccomp one) are this process's until the spawn takes them: a throw anywhere before
+  // the return closes them all, so none is left open in the engine.
+  let fd: number | undefined;
   try {
-    const file = join(dir, "filter");
-    writeFileSync(file, filter, { mode: 0o600 });
-    fd = openSync(file, "r");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  const args = [...plan.args, "--", "/bin/bash", "-c", opts.command];
-  // Every held match inside a write root, by its identity now (device, inode) and its parent's: at the command's end an
-  // entry at one of these paths under another parent (the rename: a new folder at the old path), or another folder in the
-  // same parent, is moved aside, whatever the mounts held; a person's atomic save of a held file is left alone
-  // (`linux-runs.ts` `swappedHeld`).
-  const inRoot = (p: string) => lists.writableRoots.some((r) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`));
-  const held: HeldPath[] = [];
-  for (const d of lists.denyWrite) {
-    if (!inRoot(d)) continue;
-    const h = heldPathOf(d);
-    if (h !== undefined) held.push(h); // not there: an unheld path, checked as one
-  }
-  // A match the command made itself (a new repository's `.git`, a `.husky` in a new folder): a pattern is expanded against
-  // the disk at the start, so no mount covers it. OPT-IN PER CALL (`sweepRoots`, default none: a post-hoc sweep can't
-  // tell the command's new files from the person's, so it is asked for only where the scope is a folder a command was
-  // just handed): at the end those roots are swept for the same patterns (`sweepNewMatches`) and every match that wasn't
-  // there at the start is moved aside whole, walked down from its root (never through a link), never deleted.
-  const startHeld = new Set(held.map((h) => h.path));
-  // What is swept: each asked root that lies in a writable root, and each KEPT writable root that lies inside an asked
-  // one (an asked folder whose own walk didn't finish is dropped this run, read-only, but a root inside it the command
-  // could still write is swept). An asked root that is neither writable nor holds a kept root needs no sweep: nothing
-  // in it was writable, and it is on the result as not writable already.
-  const under = (p: string, r: string) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`);
-  const asked = (opts.sweepRoots ?? []).map((r) => canonicalizePath(r));
-  const sweep = [...new Set([
-    ...asked.filter((r) => lists.writableRoots.some((w) => under(r, w))),
-    ...lists.writableRoots.filter((w) => asked.some((r) => under(w, r))),
-  ])];
-  const rescan = sweep.length === 0 ? undefined : (): UnheldPath[] => {
-    const found = new Set<string>();
-    const expand = sweepExpander(sweep, report.unswept, { writeRoots: lists.writableRoots });
-    // The folders opened for the sweep get their old modes back after the end's moves (linux-runs.ts finishRun).
-    report.afterMoves = expand.restore;
-    const again = linuxSandboxListsFor(linuxListsInput(opts, allowNetwork), (prefix, regexes) => expand(prefix, regexes));
-    const rootOf = (p: string) => sweep.filter((r) => p !== r && p.startsWith(r.endsWith("/") ? r : `${r}/`)).sort((x, y) => y.length - x.length)[0];
-    const out: UnheldPath[] = [];
-    for (const d of again.denyWrite) {
-      if (startHeld.has(d) || found.has(d) || !lexists(d)) continue;
-      const root = rootOf(d);
-      if (root === undefined) continue;
-      // Exactly what the host's deny patterns match, whole: a host that denies every `.git` gets a new repository moved
-      // aside (as its macOS sandbox refuses making one), a host that denies only `.git/hooks` gets only the hooks.
-      found.add(d);
-      out.push({ path: d, anchor: root });
+    const dir = mkdtempSync(join(tmpdir(), "clover-seccomp-"));
+    try {
+      const file = join(dir, "filter");
+      writeFileSync(file, filter, { mode: 0o600 });
+      fd = openSync(file, "r");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
-    return out;
-  };
-  return { file: bin, args, profile: `${bin} ${plan.args.join(" ")}`, seccompFd: fd, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
+    const args = [...plan.args, "--", "/bin/bash", "-c", opts.command];
+    // Every held match inside a write root, by its identity now (device, inode) and its parent's: at the command's end an
+    // entry at one of these paths under another parent (the rename: a new folder at the old path), or another folder in the
+    // same parent, is moved aside, whatever the mounts held; a person's atomic save of a held file is left alone
+    // (`linux-runs.ts` `swappedHeld`).
+    const inRoot = (p: string) => lists.writableRoots.some((r) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`));
+    const held: HeldPath[] = [];
+    for (const d of lists.denyWrite) {
+      if (!inRoot(d)) continue;
+      const h = heldPathOf(d);
+      if (h !== undefined) held.push(h); // not there: an unheld path, checked as one
+    }
+    // A match the command made itself (a new repository's `.git`, a `.husky` in a new folder): a pattern is expanded against
+    // the disk at the start, so no mount covers it. OPT-IN PER CALL (`sweepRoots`, default none: a post-hoc sweep can't
+    // tell the command's new files from the person's, so it is asked for only where the scope is a folder a command was
+    // just handed): at the end those roots are swept for the same patterns (`sweepNewMatches`) and every match that wasn't
+    // there at the start is moved aside whole, walked down from its root (never through a link), never deleted.
+    const startHeld = new Set(held.map((h) => h.path));
+    // What is swept: each asked root that lies in a writable root, and each KEPT writable root that lies inside an asked
+    // one (an asked folder whose own walk didn't finish is dropped this run, read-only, but a root inside it the command
+    // could still write is swept). An asked root that is neither writable nor holds a kept root needs no sweep: nothing
+    // in it was writable, and it is on the result as not writable already.
+    const under = (p: string, r: string) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`);
+    const asked = (opts.sweepRoots ?? []).map((r) => canonicalizePath(r));
+    const sweep = [...new Set([
+      ...asked.filter((r) => lists.writableRoots.some((w) => under(r, w))),
+      ...lists.writableRoots.filter((w) => asked.some((r) => under(w, r))),
+    ])];
+    const rescan = sweep.length === 0 ? undefined : (): UnheldPath[] => {
+      const found = new Set<string>();
+      const expand = sweepExpander(sweep, report.unswept, { writeRoots: lists.writableRoots });
+      // The folders opened for the sweep get their old modes back after the end's moves (linux-runs.ts finishRun).
+      report.afterMoves = expand.restore;
+      const again = linuxSandboxListsFor(linuxListsInput(opts, allowNetwork), (prefix, regexes) => expand(prefix, regexes));
+      const rootOf = (p: string) => sweep.filter((r) => p !== r && p.startsWith(r.endsWith("/") ? r : `${r}/`)).sort((x, y) => y.length - x.length)[0];
+      const out: UnheldPath[] = [];
+      for (const d of again.denyWrite) {
+        if (startHeld.has(d) || found.has(d) || !lexists(d)) continue;
+        const root = rootOf(d);
+        if (root === undefined) continue;
+        // Exactly what the host's deny patterns match, whole: a host that denies every `.git` gets a new repository moved
+        // aside (as its macOS sandbox refuses making one), a host that denies only `.git/hooks` gets only the hooks.
+        found.add(d);
+        out.push({ path: d, anchor: root });
+      }
+      return out;
+    };
+    if (plan.fds.length + plan.recheck.length > 0) report.allowReadBind = bindMode;
+    return { file: bin, args, profile: `${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
+  } catch (error) {
+    for (const a of [...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)]) {
+      try { closeSync(a); } catch { /* already closed */ }
+    }
+    throw error;
+  }
 }
 
 export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCommandResult> {
@@ -891,7 +908,10 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
   let spawnProfile: string | undefined;
   let violationTag: string | undefined;
   // Linux: the seccomp filter's fd (the child's fd 3) and the note for a write refused in a held folder.
-  let seccompFd: number | undefined;
+  // ...then the allowed paths' descriptors, the child's fds 4 on (`FIRST_ALLOW_FD`).
+  let childFds: number[] | undefined;
+  // Linux, a bubblewrap without `--bind-fd`: the allowed paths bound by path, re-checked right before the spawn.
+  let allowRecheck: { path: string; fd: number }[] = [];
   let heldNote = "";
   // Linux: the protected paths the sandbox couldn't hold, checked at the command's end (B1), and where to move them.
   let unheld: UnheldPath[] = [];
@@ -925,7 +945,8 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
         spawnFile = linux.file;
         spawnArgs = linux.args;
         profile = linux.profile;
-        seccompFd = linux.seccompFd;
+        childFds = linux.childFds;
+        allowRecheck = linux.recheck;
         heldNote = linux.heldNote;
         unheld = linux.unheld;
         heldPaths = linux.held;
@@ -988,7 +1009,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
     // The host floors are Seatbelt profiles: macOS only.
     if (process.platform !== "darwin" || !isSandboxAvailable()) {
       // Nothing started: the Linux plan's seccomp descriptor is let go (held entries keep no handle).
-      if (seccompFd !== undefined) closeSync(seccompFd);
+      for (const f of [...(childFds ?? []), ...allowRecheck.map((e) => e.fd)]) closeSync(f);
       throw new SandboxUnavailableError("mandatory host control floor unavailable");
     }
     const profiles = [hostFloor, opts.mandatoryFloor && hasMandatoryFloor(opts.mandatoryFloor) ? buildMandatoryFloorProfile(opts.mandatoryFloor) : undefined].filter((value): value is string => value !== undefined);
@@ -1021,13 +1042,15 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
   return new Promise<RunCommandResult>((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
+      // A bubblewrap without `--bind-fd`: each allowed path must still be what the plan opened, right now (`recheckAllowed`).
+      if (allowRecheck.length > 0 && !recheckAllowed(allowRecheck)) throw new SandboxUnavailableError("an allowed folder changed before the sandbox started (it is a link now, or another folder): refused, nothing ran");
       const out = hostOutput?.stdoutFd ?? "pipe";
       const err = hostOutput?.stderrFd ?? "pipe";
       child = holder !== undefined
         ? spawn(holder, ["3", spawnFile, ...spawnArgs], { cwd: opts.cwd, stdio: ["ignore", out, err, "pipe"], detached: true, env: opts.env })
         : spawn(spawnFile, spawnArgs, {
           cwd: opts.cwd,
-          stdio: seccompFd !== undefined ? ["ignore", out, err, seccompFd] : ["ignore", out, err],
+          stdio: childFds !== undefined ? ["ignore", out, err, ...childFds] : ["ignore", out, err],
           // Process-group kill (WS-12 §5.2, carried): `detached: true` makes this child its own group
           // leader (setsid), so a negative-pid signal below reaps sandbox-exec + bash + any forked or
           // backgrounded grandchildren -- closing every pipe fd so stream collection unblocks promptly.
@@ -1036,12 +1059,12 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
         });
     } catch (error) {
       violationMonitor?.stop(); // never leave a stream behind a command that did not start
-      if (seccompFd !== undefined) closeSync(seccompFd);
+      for (const f of [...(childFds ?? []), ...allowRecheck.map((e) => e.fd)]) closeSync(f);
       endLinuxRun();
       throw error;
     }
     // The child holds its own copy of the seccomp filter's fd now.
-    if (seccompFd !== undefined) closeSync(seccompFd);
+    for (const f of [...(childFds ?? []), ...allowRecheck.map((e) => e.fd)]) closeSync(f);
     // WS-24: the group is live from here until its leader closes -- mirrored to an embedded session's
     // host, which reaps it if the Worker dies without running the kill doors below (process-groups.ts).
     // Recorded BEFORE `onSpawned`, so no caller can learn the pid ahead of the ledger.
@@ -1171,6 +1194,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
         ...(runReport.notMoved.length > 0 ? { notMoved: runReport.notMoved } : {}),
         ...(runReport.unswept.length > 0 ? { unswept: runReport.unswept } : {}),
         ...((runReport.notWritable ?? []).length > 0 ? { notWritable: runReport.notWritable } : {}),
+        ...(runReport.allowReadBind !== undefined ? { allowReadBind: runReport.allowReadBind } : {}),
       };
       const monitor = violationMonitor;
       violationMonitor = undefined;

@@ -485,6 +485,11 @@ export interface Options {
   // already shipped against (sandbox on, network denied, no exclusions) — byte-identical to every
   // session before this field existed.
   sandbox?: SandboxSettingsConfig;
+  // 0.0.95: `true` says the host built `sandbox` itself (its own policy, not a person's settings passed through, such as
+  // a CLI's `--settings` JSON). Only then are its plain `denyRead` folders the HOST's, which `sandbox.filesystem.allowRead`
+  // may re-open inside. Absent or false: the inline sandbox counts as the person's, like a settings file, and no allow
+  // counts inside any of its denies. The runtime can't tell the two apart from the value, so the host says so here.
+  sandboxFromHost?: boolean;
   // Task 8 (P3 close-out, "Settings threading" MUST; WS-12 §5.3): a Winter product extension (the
   // `$OUTDIR` export + extra writable root), not a CC-pinned field. Pure passthrough; this package
   // never creates or validates the directory -- the host creates it. Absent means no OUTDIR export

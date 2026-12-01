@@ -2742,7 +2742,7 @@ describe("fix round 10, item C: Edit/Read permission rules contribute to the san
     // The person's spellings: the same folder exactly, with a trailing slash, and (macOS) in another letter case.
     const caseSpelling = process.platform === "darwin" ? ["/CASED"] : [];
     writeSettings(home, { sandbox: { filesystem: { denyRead: ["/both", "/person", "/slash/", ...caseSpelling] } }, permissions: { deny: ["Read(//rule/**)"] } });
-    const config = (sandbox: unknown, id: string) => ({ sessionId: id, cwd, model: "winter-test/echo", settingSources: ["user"], sandbox } as unknown as RuntimeConfig);
+    const config = (sandbox: unknown, id: string) => ({ sessionId: id, cwd, model: "winter-test/echo", settingSources: ["user"], sandbox, sandboxFromHost: true } as unknown as RuntimeConfig);
     const wiring = await buildProductionWiring({ config: config({ filesystem: { denyRead: ["/host", "/both", "/rule", "/slash", ...(caseSpelling.length > 0 ? ["/cased"] : [])], allowRead: ["/host/me", "/both/me"] } }, "s-c-within"), env: {}, winterHome: home });
     try {
       const fs = wiring.config.sandbox?.filesystem;
@@ -2752,6 +2752,24 @@ describe("fix round 10, item C: Edit/Read permission rules contribute to the san
       wiring.dispose();
     }
   });
+
+  // Whose is the inline sandbox (the "flag" tier)? A front end may pass a person's own `--settings` JSON through as
+  // `config.sandbox`; only the host's explicit `sandboxFromHost: true` makes its denies the host's.
+  for (const mark of [undefined, false, true] as const) {
+    test(`allowReadWithin: the inline sandbox with sandboxFromHost ${String(mark)} -- ${mark === true ? "its denies are the host's" : "its denies are the person's, no allow counts"}`, async () => {
+      writeSettings(home, {});
+      const config = { sessionId: `s-c-flag-${String(mark)}`, cwd, model: "winter-test/echo", settingSources: ["user"], sandbox: { filesystem: { denyRead: ["/inline"], allowRead: ["/inline/me"] } }, ...(mark !== undefined ? { sandboxFromHost: mark } : {}) } as unknown as RuntimeConfig;
+      const wiring = await buildProductionWiring({ config, env: {}, winterHome: home });
+      try {
+        const fs = wiring.config.sandbox?.filesystem;
+        expect(fs?.allowReadWithin).toEqual(mark === true ? ["/inline"] : []);
+        expect(fs?.denyRead).toEqual(["/inline"]);
+        expect(fs?.allowRead).toEqual(["/inline/me"]);
+      } finally {
+        wiring.dispose();
+      }
+    });
+  }
 
   test("a Read(...) deny rule contributes its own resolved path to denyRead", async () => {
     writeSettings(home, { permissions: { deny: ["Read(//repo/private/**)"] } });

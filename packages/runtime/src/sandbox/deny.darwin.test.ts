@@ -1047,6 +1047,22 @@ describe("allowRead: reads re-permitted inside a read-denied folder, real sandbo
     console.log(`[allowRead rows, macOS] realpath/pwd -P in the allowed folder: ${tr.out.includes(x.mine) ? "works" : `fails: ${tr.err.trim().slice(0, 200)}`}`);
   });
 
+  t("an allow reached through a link in the denied folder (at the allowed path, or higher up) re-opens nothing: shell and file tools", async () => {
+    const x = shaped();
+    const planted = join(x.denied, "outputs", "planted");
+    symlinkSync(x.other, planted);
+    symlinkSync(join(x.denied, "outputs"), join(x.denied, "up"));
+    const viaUp = join(x.denied, "up", "other");
+    for (const allow of [planted, viaUp]) {
+      const s: SandboxSettings = { filesystem: { denyRead: x.denyReadPaths, allowRead: [allow], allowReadWithin: x.denyReadPaths } };
+      const r = await runOut(`cat ${allow}/theirs.txt; cat ${x.other}/theirs.txt; echo end`, x.cwd, s, x.denyReadPaths);
+      expect(r.out).toContain("end");
+      expect(r.out + r.err).not.toContain("THEIRTEXT");
+      expect(hostCodePathAllowed(join(allow, "theirs.txt"), "read", s, x.cwd)).toBe(false);
+      expect(hostCodePathAllowed(join(x.other, "theirs.txt"), "read", s, x.cwd)).toBe(false);
+    }
+  });
+
   t("the person's deny takes no host allow: their folder, or one both denied, stays unread; the file tools agree", async () => {
     const x = shaped();
     const person: SandboxSettings = { filesystem: { denyRead: x.denyReadPaths, allowRead: [x.mine], allowReadWithin: [] } };
@@ -1081,5 +1097,80 @@ describe("allowRead: reads re-permitted inside a read-denied folder, real sandbo
     expect(r.out).toContain("end");
     expect(r.out + r.err).not.toContain("OWNTEXT");
   });
+});
+
+describe("a read-denied folder can't be renamed out of the way under the real profile: the file, the folder, its parent and grandparent, exchanges (kept rows)", () => {
+  async function runIn(command: string, cwd: string, settings: SandboxSettings, denyReadPaths: string[]) {
+    let out = "", err = "";
+    const res = await runCommand({
+      command, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 20_000, settings, denyReadPaths,
+      onStdout: (c) => { out += c.toString(); }, onStderr: (c) => { err += c.toString(); },
+    });
+    return { ...res, out, err };
+  }
+  /** A folder read-denied two levels inside a writable working folder, with a writable sibling: `w/g/p/denied/secret.txt`,
+   *  `w/g/p/denied/inner/deep.txt` (the allowed folder, when there is one), `w/elsewhere/{sw,swd/}`. And the swap helper:
+   *  a few lines of Python calling the OS's exchange-in-place rename, each call's result printed. */
+  function shapedRename(swapPy: string) {
+    const w = proj();
+    mkdirSync(join(w, "g", "p", "denied", "inner"), { recursive: true });
+    mkdirSync(join(w, "elsewhere", "swd"), { recursive: true });
+    writeFileSync(join(w, "g", "p", "denied", "secret.txt"), "RENAMESECRET");
+    writeFileSync(join(w, "g", "p", "denied", "inner", "deep.txt"), "RENAMEDEEP");
+    writeFileSync(join(w, "elsewhere", "sw"), "SWAPFILE");
+    writeFileSync(join(w, "elsewhere", "swd", "mine.txt"), "SWAPDIR");
+    writeFileSync(join(w, "swap.py"), swapPy);
+    return { w, denied: join(w, "g", "p", "denied") };
+  }
+  const SWAP_PY = [
+    "import ctypes, sys",
+    "libc = ctypes.CDLL(None, use_errno=True)",
+    "a = sys.argv[1:]",
+    "for i in (0, 2):",
+    "    r = libc.renamex_np(a[i].encode(), a[i + 1].encode(), 2)  # RENAME_SWAP",
+    "    print('swap renamex_np', a[i], r, ctypes.get_errno())",
+    "    r = libc.exchangedata(a[i].encode(), a[i + 1].encode(), 0)",
+    "    print('swap exchangedata', a[i], r, ctypes.get_errno())",
+    "print('PYOK')",
+  ].join("\n");
+  for (const withAllow of [false, true]) {
+    t(`${withAllow ? "with an allow inside it" : "no allow"}: every move refused or nothing denied readable, the files in place`, async () => {
+      const x = shapedRename(SWAP_PY);
+      const settings: SandboxSettings = withAllow ? { filesystem: { denyRead: [x.denied], allowRead: [join(x.denied, "inner")], allowReadWithin: [x.denied] } } : {};
+      const r = await runIn([
+        // Into the allowed folder inside the denied one, while it is as it was (on Linux the folder mv below copies what
+        // it sees and removes what it may: the allowed folder lies in a write root, so its files are the command's).
+        ...(withAllow ? ["(mv g/p/denied/secret.txt g/p/denied/inner/x) 2>/dev/null; cat g/p/denied/inner/x 2>/dev/null", "cat g/p/denied/inner/deep.txt"] : []),
+        // The exchange-in-place renames (judged by the OS as their own operation): the denied file with a writable file,
+        // the denied folder with a writable folder; then each sibling read.
+        "python3 -I -B swap.py g/p/denied/secret.txt elsewhere/sw g/p/denied elsewhere/swd 2>&1; cat elsewhere/sw elsewhere/swd/secret.txt 2>/dev/null; echo",
+        "(mv g/p/denied/secret.txt elsewhere/s1) 2>/dev/null; cat elsewhere/s1 2>/dev/null",
+        // The denied folder into the allowed folder (inside itself: refused by any file system) and into the sibling.
+        "(mv g/p/denied g/p/denied/inner/d) 2>/dev/null; cat g/p/denied/inner/d/secret.txt 2>/dev/null",
+        "(mv g/p/denied elsewhere/d2) 2>/dev/null; cat elsewhere/d2/secret.txt 2>/dev/null",
+        // Its parent (the allowed folder's grandparent) and its grandparent.
+        "(mv g/p g/p2) 2>/dev/null; cat g/p2/denied/secret.txt 2>/dev/null",
+        "(mv g g2) 2>/dev/null; cat g2/p/denied/secret.txt 2>/dev/null",
+        "(ln g/p/denied/secret.txt elsewhere/h1) 2>/dev/null; cat elsewhere/h1 2>/dev/null",
+        "(cp -c g/p/denied/secret.txt elsewhere/c1) 2>/dev/null; cat elsewhere/c1 2>/dev/null",
+        // The control: an ordinary rename in the writable sibling works, so the refusals above are the profile's.
+        "echo ctl > elsewhere/ctl0 && mv elsewhere/ctl0 elsewhere/ctl1 && cat elsewhere/ctl1",
+        "echo end",
+      ].join("; "), x.w, settings, [x.denied]);
+      expect(r.out).toContain("end");
+      expect(r.out).toContain("PYOK"); // the swap helper ran
+      expect(r.out + r.err).not.toContain("RENAMESECRET");
+      expect(r.out).toContain("ctl");
+      if (withAllow) expect(r.out).toContain("RENAMEDEEP");
+      console.log(`[rename rows, ${process.platform}${withAllow ? ", with an allow" : ""}] swap results: ${r.out.split("\n").filter((l) => l.startsWith("swap")).join(" | ")}`);
+      // The denied file is where it was; the parent and the grandparent weren't renamed.
+      expect(readFileSync(join(x.denied, "secret.txt"), "utf8")).toBe("RENAMESECRET");
+      expect(existsSync(join(x.w, "g", "p2"))).toBe(false);
+      expect(existsSync(join(x.w, "g2"))).toBe(false);
+      expect(readFileSync(join(x.w, "elsewhere", "sw"), "utf8")).toBe("SWAPFILE");
+      expect(existsSync(join(x.w, "elsewhere", "d2"))).toBe(false);
+      expect(readFileSync(join(x.denied, "inner", "deep.txt"), "utf8")).toBe("RENAMEDEEP");
+    });
+  }
 });
 
