@@ -29,6 +29,11 @@ corresponds to one `chore(release): vX.Y.Z` commit.
   and bubblewrap's mount could swap it for a link to a denied place. A host where anything else can write there should
   not send allows on a machine in `path-recheck`. Other binds (a writable root bound back inside a read-denied folder)
   are still by path, unless the root is also an allowed path.
+- The runtime's own source reads (its skills, settings, instructions, plugin views, its own MCP list) honour the host's
+  `allowRead` inside its own denies, as the shell and the file tools do (0.0.94 checked them against `denyRead` alone,
+  so a host that denied a folder whole and allowed the run home in it broke the session's own loading). The same
+  precedence: only with `sandboxFromHost`, only inside the host's own denies, never inside a settings tier's deny or a
+  person's permission-rule deny (installed as a restriction of their own).
 - Note: a folder inside a read-denied one that the host reaches through its own link no longer takes an allow; name
   the real folder.
 - Both OSes and the file tools: an allow whose path, as spelled, passes through a link that sits inside a read-denied

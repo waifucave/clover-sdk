@@ -204,3 +204,55 @@ test("a live host policy refresh rebuilds the engine's cached instruction contex
   expect(JSON.stringify(requests[1])).not.toContain("SECRET-BODY");
   expect(JSON.stringify(requests[1])).toContain("ALLOWED-GUIDANCE");
 });
+
+// The host's allowRead (0.0.94) re-opens its own denies for the runtime's source reads too: a host that denies a whole
+// folder holding the run home and allows the run home in it still loads the session's own MCP list, user guidance and
+// skills; a sibling stays refused; without the host's mark (sandboxFromHost) or the allow, nothing re-opens.
+test("source reads honour the host's allowRead inside its own deny: its run home loads, a sibling doesn't; no mark, no allow", () => {
+  const whole = join(root, "hosthome");
+  const runHome = join(whole, "runs", "me");
+  const sibling = join(whole, "runs", "other");
+  const ownMcp = write(join(runHome, ".winter.json"), JSON.stringify({ mcpServers: { own: { command: "/fixture/own" } } }));
+  write(join(runHome, "WINTER.md"), "OWN-GUIDANCE");
+  write(join(sibling, "WINTER.md"), "SIBLING-SECRET");
+  const input = { home: runHome, cwd, gitRoot: null, brand: WINTER_BRAND, sources: ["user" as const] };
+  // The exact own denial (the MCP list) plus the whole folder, with the run home allowed: the own control read passes.
+  const release = installSourceReadRestrictions([ownMcp, whole], cwd, { allowRead: [runHome], allowReadWithin: [whole] });
+  try {
+    expect(loadGlobalConfigMcp(input).user.own).toEqual({ command: "/fixture/own" });
+    expect(readWhole(join(runHome, "WINTER.md"))).toContain("OWN-GUIDANCE");
+    expect(readWhole(join(sibling, "WINTER.md"))).toBeNull();
+    expect(readWhole(ownMcp)).toBeNull(); // the exact own denial still holds for an ordinary source read
+  } finally { release(); }
+  // The allow counts only inside a deny named as the host's own: none named, nothing re-opens.
+  const noWithin = installSourceReadRestrictions([ownMcp, whole], cwd, { allowRead: [runHome], allowReadWithin: [] });
+  try {
+    expect(loadGlobalConfigMcp(input).user).toEqual({});
+    expect(readWhole(join(runHome, "WINTER.md"))).toBeNull();
+  } finally { noWithin(); }
+  // Two restrictions: one re-opens the run home, the other (with no allow) denies it: refused (every one must allow).
+  const a = installSourceReadRestrictions([whole], cwd, { allowRead: [runHome], allowReadWithin: [whole] });
+  const b = installSourceReadRestrictions([join(whole, "runs")], cwd);
+  try {
+    expect(readWhole(join(runHome, "WINTER.md"))).toBeNull();
+  } finally { b(); a(); }
+});
+
+test("through the wiring: the host's allows reach the source reads only with sandboxFromHost; a settings tier's deny of the same folder keeps it shut", async () => {
+  const whole = join(root, "hosthome");
+  const runHome = join(whole, "runs", "me");
+  write(join(runHome, "skills", "own", "SKILL.md"), "---\nname: own\ndescription: OWN-SKILL\n---\nbody");
+  write(join(whole, "runs", "other", "WINTER.md"), "SIBLING-SECRET");
+  const base = { cwd, winterHome: runHome, model: "winter-test/echo", trustedWorkspace: true, sandbox: { filesystem: { denyRead: [whole], allowRead: [runHome] } } };
+  const readable = async (extra: Record<string, unknown>, id: string) => {
+    const wiring = await buildProductionWiring({ config: { ...base, ...extra, sessionId: id } as never, env: { WINTER_HOME: runHome }, winterHome: runHome, provider: { credentials: createMemoryCredentialStore() } });
+    try {
+      return { own: readWhole(join(runHome, "skills", "own", "SKILL.md")) !== null, sibling: readWhole(join(whole, "runs", "other", "WINTER.md")) !== null };
+    } finally { wiring.dispose(); }
+  };
+  expect(await readable({ sandboxFromHost: true }, "src-allow-host")).toEqual({ own: true, sibling: false });
+  expect(await readable({}, "src-allow-unmarked")).toEqual({ own: false, sibling: false });
+  // The person's settings file denies the same folder: it is theirs now, and no host allow re-opens it.
+  write(join(runHome, "settings.json"), JSON.stringify({ sandbox: { filesystem: { denyRead: [whole] } } }));
+  expect(await readable({ sandboxFromHost: true, settingSources: ["user"] }, "src-allow-person")).toEqual({ own: false, sibling: false });
+});
