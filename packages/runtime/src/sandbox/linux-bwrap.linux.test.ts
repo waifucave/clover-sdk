@@ -369,3 +369,33 @@ describe("allowRead: reads re-permitted inside a read-denied folder, live (0.0.9
   });
 });
 
+describe("a read-denied folder can't be renamed out of the way: the file, the folder, its parent (kept rows)", () => {
+  /** A folder read-denied inside a writable working folder, with a writable sibling: `w/p/denied/secret.txt`, `w/elsewhere`. */
+  function shapedRename() {
+    const w = temp("clover-rename-lx-");
+    mkdirSync(join(w, "p", "denied", "inner"), { recursive: true });
+    mkdirSync(join(w, "elsewhere"));
+    writeFileSync(join(w, "p", "denied", "secret.txt"), "RENAMESECRET");
+    writeFileSync(join(w, "p", "denied", "inner", "deep.txt"), "RENAMEDEEP");
+    return { w, denied: join(w, "p", "denied") };
+  }
+  for (const withAllow of [false, true]) {
+    linuxTest(`${withAllow ? "with an allow elsewhere in it" : "no allow"}: mv of the file, of the folder, of its parent; each refused or nothing readable`, async () => {
+      const x = shapedRename();
+      const settings: SandboxSettings = withAllow ? { filesystem: { denyRead: [x.denied], allowRead: [join(x.denied, "inner")], allowReadWithin: [x.denied] } } : {};
+      const r = await run([
+        "(mv p/denied/secret.txt elsewhere/s1) 2>/dev/null; cat elsewhere/s1 2>/dev/null",
+        "(mv p/denied elsewhere/d2) 2>/dev/null; cat elsewhere/d2/secret.txt 2>/dev/null",
+        "(mv p p2) 2>/dev/null; cat p2/denied/secret.txt 2>/dev/null",
+        "echo end",
+      ].join("; "), x.w, { settings, denyReadPaths: [x.denied] });
+      expect(r.out).toContain("end");
+      expect(r.out + r.err).not.toContain("RENAMESECRET");
+      // Nothing moved: the file and the folders are where they were.
+      expect(readFileSync(join(x.denied, "secret.txt"), "utf8")).toBe("RENAMESECRET");
+      expect(existsSync(join(x.w, "p2"))).toBe(false);
+      expect(existsSync(join(x.w, "elsewhere", "d2"))).toBe(false);
+    });
+  }
+});
+

@@ -1083,3 +1083,41 @@ describe("allowRead: reads re-permitted inside a read-denied folder, real sandbo
   });
 });
 
+describe("a read-denied folder can't be renamed out of the way under the real profile: the file, the folder, its parent (kept rows)", () => {
+  async function runIn(command: string, cwd: string, settings: SandboxSettings, denyReadPaths: string[]) {
+    let out = "", err = "";
+    const res = await runCommand({
+      command, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 15_000, settings, denyReadPaths,
+      onStdout: (c) => { out += c.toString(); }, onStderr: (c) => { err += c.toString(); },
+    });
+    return { ...res, out, err };
+  }
+  function shapedRename() {
+    const w = proj();
+    mkdirSync(join(w, "p", "denied", "inner"), { recursive: true });
+    mkdirSync(join(w, "elsewhere"));
+    writeFileSync(join(w, "p", "denied", "secret.txt"), "RENAMESECRET");
+    writeFileSync(join(w, "p", "denied", "inner", "deep.txt"), "RENAMEDEEP");
+    return { w, denied: join(w, "p", "denied") };
+  }
+  for (const withAllow of [false, true]) {
+    t(`${withAllow ? "with an allow elsewhere in it" : "no allow"}: mv of the file, of the folder, of its parent; each refused or nothing readable`, async () => {
+      const x = shapedRename();
+      const settings: SandboxSettings = withAllow ? { filesystem: { denyRead: [x.denied], allowRead: [join(x.denied, "inner")], allowReadWithin: [x.denied] } } : {};
+      const r = await runIn([
+        "(mv p/denied/secret.txt elsewhere/s1) 2>/dev/null; cat elsewhere/s1 2>/dev/null",
+        "(mv p/denied elsewhere/d2) 2>/dev/null; cat elsewhere/d2/secret.txt 2>/dev/null",
+        "(mv p p2) 2>/dev/null; cat p2/denied/secret.txt 2>/dev/null",
+        "(ln p/denied/secret.txt elsewhere/h1) 2>/dev/null; cat elsewhere/h1 2>/dev/null",
+        "(cp -c p/denied/secret.txt elsewhere/c1) 2>/dev/null; cat elsewhere/c1 2>/dev/null",
+        "echo end",
+      ].join("; "), x.w, settings, [x.denied]);
+      expect(r.out).toContain("end");
+      expect(r.out + r.err).not.toContain("RENAMESECRET");
+      expect(readFileSync(join(x.denied, "secret.txt"), "utf8")).toBe("RENAMESECRET");
+      expect(existsSync(join(x.w, "p2"))).toBe(false);
+      expect(existsSync(join(x.w, "elsewhere", "d2"))).toBe(false);
+    });
+  }
+});
+
