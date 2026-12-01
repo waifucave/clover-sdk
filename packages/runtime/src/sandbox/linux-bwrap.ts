@@ -53,7 +53,8 @@
 //
 // Never silent: with no bubblewrap at a system path, a probe that fails, or an architecture the seccomp filter doesn't
 // know, the command is refused (`SandboxUnavailableError`), as on a Mac without sandbox-exec.
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readlinkSync, rmdirSync } from "node:fs";
+import { currentHostWalkStops } from "./host-code-protection.ts";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
@@ -258,6 +259,49 @@ export function unixSocketFilter(arch: string = process.arch): Buffer | null {
 export interface BwrapFs {
   kind(path: string): "dir" | "file" | "other" | null;
   list(dir: string): string[];
+  /** The mount points the walks never enter (`HOST_MOUNT_FSTYPE`), read once per walk; none when absent. */
+  mountStops?(): ReadonlySet<string>;
+}
+
+/** The file-system type a host's own file server mounts as (FUSE's `subtype=host-mount`): another computer's files
+ *  served live, whose every change the server's far end judges. The pattern walks never enter one: over a slow or
+ *  stalled link a walk would run out its budget (dropping the root it sits in) or block in a read, and nothing in it is
+ *  a local file a deny pattern holds. Matched by the mount table's own type, never by a name: a folder a command makes
+ *  under the same path is an ordinary folder and is walked as any other. */
+export const HOST_MOUNT_FSTYPE = "fuse.host-mount";
+
+/** Whether `path` is a stop or lies under one (a literal compare). */
+export function underWalkStop(path: string, stops: ReadonlySet<string>): boolean {
+  for (const s of stops) if (path === s || path.startsWith(s.endsWith("/") ? s : `${s}/`)) return true;
+  return false;
+}
+
+/** Whether a walk from `prefix` would start in a stop: by its spelling, and by its real path (a prefix reached through a
+ *  link into a mount). The real path is asked only when the spelling isn't in one; resolving it may touch the mount's
+ *  root through that link once, which the host's file server answers within its own deadline. */
+export function startsInWalkStop(prefix: string, stops: ReadonlySet<string>): boolean {
+  if (stops.size === 0) return false;
+  if (underWalkStop(prefix, stops)) return true;
+  try { return underWalkStop(realpathSync(prefix), stops); } catch { return false; }
+}
+
+/** The mount points of `HOST_MOUNT_FSTYPE` in this process's mount table (`/proc/self/mountinfo`: field 5 the mount
+ *  point, octal-escaped, the type after the ` - `). Empty where there is none, or no table. */
+export function hostMountStops(table?: string): Set<string> {
+  let text = table;
+  if (text === undefined) {
+    try { text = readFileSync("/proc/self/mountinfo", "utf8"); } catch { return new Set(); }
+  }
+  const out = new Set<string>();
+  for (const line of text.split("\n")) {
+    const dash = line.indexOf(" - ");
+    if (dash < 0) continue;
+    const fields = line.slice(0, dash).split(" ");
+    const type = line.slice(dash + 3).split(" ")[0];
+    if (type !== HOST_MOUNT_FSTYPE || fields[4] === undefined) continue;
+    out.add(fields[4].replace(/\\([0-7]{3})/g, (_m, o: string) => String.fromCharCode(parseInt(o, 8))));
+  }
+  return out;
 }
 
 export const realBwrapFs: BwrapFs = {
@@ -276,6 +320,7 @@ export const realBwrapFs: BwrapFs = {
       return [];
     }
   },
+  mountStops: () => new Set([...hostMountStops(), ...currentHostWalkStops()]),
 };
 
 export interface BwrapPlanInput {
@@ -518,6 +563,8 @@ export interface WalkHint { first?: boolean; remaining?: number }
  *  one giant folder early in the order can't starve the small ones after it: the giant is what drops. */
 export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: number; maxMs: number }; now?: () => number; sizes?: Map<string, number> } = {}): (prefix: string, regexes: readonly RegExp[], hint?: WalkHint) => { found: string[][]; complete: boolean; visited: number } {
   const b = o.budget ?? PATTERN_WALK_PER_COMMAND;
+  // The walk stops, read once for the whole command (the mount table, the host's stops), not once per prefix.
+  let stops: ReadonlySet<string> | undefined;
   const now = o.now ?? Date.now;
   const sizes = o.sizes ?? walkSizes;
   // The clock starts at the first walk, not when the expander is made: what the caller does before walking (gathering
@@ -532,7 +579,8 @@ export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: num
     const whole = hint.first === true || (known !== undefined && known <= left);
     const share = whole ? 1 : Math.max(1, hint.remaining ?? 1);
     const perPrefix = Math.min(200_000, Math.ceil(left / share));
-    const r = expandPatternsChecked(prefix, regexes, { ...(o.fs ? { fs: o.fs } : {}), now, maxVisited: perPrefix, maxSkippedVisited: perPrefix, maxMs: Math.min(10_000, ms / share) });
+    stops ??= (o.fs ?? realBwrapFs).mountStops?.() ?? new Set<string>();
+    const r = expandPatternsChecked(prefix, regexes, { ...(o.fs ? { fs: o.fs } : {}), stops, now, maxVisited: perPrefix, maxSkippedVisited: perPrefix, maxMs: Math.min(10_000, ms / share) });
     left -= r.visited;
     sizes.delete(prefix);
     sizes.set(prefix, r.complete ? r.visited : Math.max(r.visited + 1, known ?? 0));
@@ -546,7 +594,7 @@ export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: num
  *  (`linuxSandboxListsFor` leaves such a root out of the writable ones). The skipped folders (`node_modules`) are walked
  *  too, for the patterns only and within a budget of their own (`maxSkippedVisited`): a package installed from git
  *  keeps its `.git` there. */
-export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[], o: { fs?: BwrapFs; maxVisited?: number; maxDepth?: number; skip?: ReadonlySet<string>; maxSkippedVisited?: number; maxSkippedDepth?: number; maxMs?: number; now?: () => number } = {}): { found: string[][]; complete: boolean; visited: number } {
+export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[], o: { fs?: BwrapFs; stops?: ReadonlySet<string>; maxVisited?: number; maxDepth?: number; skip?: ReadonlySet<string>; maxSkippedVisited?: number; maxSkippedDepth?: number; maxMs?: number; now?: () => number } = {}): { found: string[][]; complete: boolean; visited: number } {
   const fs = o.fs ?? realBwrapFs;
   // 200,000 entries per prefix (a home's top folder, as MOSS hands them; most fit), with a time cap: a walk past either
   // fails closed. A host that checks a root before handing it (MOSS's `linuxHoldProblem`) uses the same numbers or
@@ -560,6 +608,11 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
   let visited = 0;
   let skippedVisited = 0;
   let complete = true;
+  // A host's live mount of another computer's files is never entered (`HOST_MOUNT_FSTYPE`, the host's `walkStops`);
+  // checked by path before anything under it is read, so a stalled server never holds the walk. A mount point whose own
+  // name would match a pattern is skipped before the match too: nothing of a mount is in the lists (its far end judges
+  // every change there).
+  const stops = o.stops ?? fs.mountStops?.() ?? new Set<string>();
   // Inside a skipped folder (node_modules) the depth is counted on its own, from that folder (pnpm's `.pnpm/<pkg>/
   // node_modules/<dep>` trees nest far past 16): a deep package tree never drops the project around it, and past this
   // limit the walk fails closed as anywhere.
@@ -580,6 +633,7 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
           matched = true;
         }
       });
+      if (stops.has(p)) continue;
       if (!matched && fs.kind(p) === "dir") {
         if (skippedDepth !== undefined) walk(p, depth, skippedDepth + 1);
         else if (skip.has(name)) walk(p, depth, 0);
@@ -588,6 +642,8 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
       if (!complete) return;
     }
   };
+  // A walk that would START in a mount (a write root handed out inside one, or reached through a link into one): none.
+  if (startsInWalkStop(prefix, stops)) return { found: out, complete: true, visited: 0 };
   if (fs.kind(prefix) === "dir") walk(prefix, 0, undefined);
   return { found: out, complete, visited: visited + skippedVisited };
 }

@@ -1,6 +1,13 @@
 import { readdirSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative as pathRelative, resolve } from "node:path";
-import { currentHostCodeProtectionPaths, hostCodePathAllowed } from "../sandbox/host-code-protection.ts";
+import { currentHostCodeProtectionPaths, currentHostWalkStops, hostCodePathAllowed } from "../sandbox/host-code-protection.ts";
+import { hostMountStops } from "../sandbox/linux-bwrap.ts";
+
+/** Whether `path` is a walk stop or lies under one. */
+function underStop(path: string, stops: ReadonlySet<string>): boolean {
+  for (const s of stops) if (path === s || path.startsWith(s.endsWith("/") ? s : `${s}/`)) return true;
+  return false;
+}
 
 const permissionFailure = (error: unknown): boolean => typeof error === "object" && error !== null && ["EPERM", "EACCES"].includes((error as { code?: string }).code ?? "");
 function readableMetadata(path: string): boolean {
@@ -21,12 +28,16 @@ function fallbackStart(pattern: string, root: string): string {
  * with directory-local errors so a protected sibling cannot hide allowed shared results.
  * Never follows a directory symlink, matching the native followSymlinks:false contract. */
 export async function scanReadableFiles(pattern: string, root: string, dot: boolean, extraReadCheck?: (path: string) => boolean, descendCheck?: (dir: string) => boolean): Promise<string[]> {
-  const allowed = (path: string) => hostCodePathAllowed(path, "read") && (extraReadCheck?.(path) ?? true);
+  // A host's live mount (`walkStops`, and on Linux the mount table's `fuse.host-mount`) is never entered, nor anything
+  // under it read: a stalled link would hold this process. A scan rooted in one finds nothing here (the host routes
+  // such a search to the computer that holds the files).
+  const stops = new Set([...currentHostWalkStops(), ...(process.platform === "linux" ? hostMountStops() : [])]);
+  const allowed = (path: string) => !underStop(path, stops) && hostCodePathAllowed(path, "read") && (extraReadCheck?.(path) ?? true);
   // A denied folder that holds a read-allowed place (`allowRead`) is walked on; each entry is still asked `allowed`.
-  const descend = (dir: string) => allowed(dir) || (hostCodePathAllowed(dir, "read") && descendCheck?.(dir) === true);
+  const descend = (dir: string) => !underStop(dir, stops) && (allowed(dir) || (hostCodePathAllowed(dir, "read") && descendCheck?.(dir) === true));
   const glob = new Bun.Glob(pattern);
   const found = new Set<string>();
-  if (!extraReadCheck && currentHostCodeProtectionPaths().denyReadPaths.length === 0) try {
+  if (!extraReadCheck && stops.size === 0 && currentHostCodeProtectionPaths().denyReadPaths.length === 0) try {
     for await (const path of glob.scan({ cwd: root, onlyFiles: true, dot, followSymlinks: false })) found.add(isAbsolute(path) ? resolve(path) : resolve(root, path));
     return [...found].filter(readableMetadata);
   } catch (error) {

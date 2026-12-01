@@ -20,6 +20,10 @@ export interface HostCodeProtection {
   revision: number;
   denyReadPaths: readonly string[];
   denyWritePaths: readonly string[];
+  /** Folders no walk of the runtime enters (the pattern walks, Glob and Grep): a host's live mounts of another
+   *  computer's files, whose far end judges every change; a walk into one could stall on the link. Literal paths, as
+   *  the host's mount points are while they are live. Omitted: none. */
+  walkStops?: readonly string[];
 }
 export class HostCodeProtectionError extends Error {
   readonly code = "host_code_path_denied";
@@ -34,7 +38,10 @@ export function copyHostCodeProtection(value: HostCodeProtection): Readonly<Host
     for (const regex of splitDenyPathsByGlobShape(paths).regexes) new RegExp(regex);
     return Object.freeze([...new Set(paths)]);
   };
-  return Object.freeze({ revision: value.revision, denyReadPaths: copy(value.denyReadPaths), denyWritePaths: copy(value.denyWritePaths) });
+  return Object.freeze({
+    revision: value.revision, denyReadPaths: copy(value.denyReadPaths), denyWritePaths: copy(value.denyWritePaths),
+    ...(value.walkStops === undefined ? {} : { walkStops: copy(value.walkStops) }),
+  });
 }
 const owners = new Map<object, Readonly<HostCodeProtection>>();
 let generation = 0;
@@ -58,6 +65,10 @@ export function installHostCodeProtection(value: HostCodeProtection): HostCodePr
     },
     close() { if (owners.delete(owner)) generation++; },
   });
+}
+/** The folders no walk enters now: every host's `walkStops`. */
+export function currentHostWalkStops(): Set<string> {
+  return new Set([...owners.values()].flatMap((value) => [...(value.walkStops ?? [])]));
 }
 export function currentHostCodeProtectionPaths(): Pick<HostCodeProtection, "denyReadPaths" | "denyWritePaths"> {
   return { denyReadPaths: [...new Set([...owners.values()].flatMap(value => [...value.denyReadPaths]))], denyWritePaths: [...new Set([...owners.values()].flatMap(value => [...value.denyWritePaths]))] };
