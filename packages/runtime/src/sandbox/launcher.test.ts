@@ -11,7 +11,7 @@ const run = (launcher: Parameters<typeof composeLauncher>[0]["launcher"], extra:
 
 describe("the host's launcher chain", () => {
   test("outer stages come first, each followed by `--`, then bubblewrap's own argv unchanged", () => {
-    const c = run({ outer: [{ argv: ["/usr/lib/moss/mount", "--mount", "/m"] }, { argv: ["/usr/lib/moss/second"] }] });
+    const c = run({ outer: [{ argv: ["/usr/lib/moss/mount", "--mount", "/m"] }, { argv: ["/usr/lib/moss/second"] }], bwrap: BWRAP });
     expect(c.file).toBe("/usr/lib/moss/mount");
     expect(c.args).toEqual(["--mount", "/m", "--", "/usr/lib/moss/second", "--", BWRAP, ...head, "--", ...shell]);
     expect(c.report).toEqual({ outer: 2, inner: 0, unixSockets: "blanket" });
@@ -23,13 +23,14 @@ describe("the host's launcher chain", () => {
     expect(c.report).toEqual({ outer: 0, inner: 1, unixSockets: "host" });
   });
   test("both: outer, bubblewrap, inner, shell", () => {
-    const c = run({ outer: [{ argv: ["/o"] }], inner: [{ argv: ["/i"] }] });
+    const c = run({ outer: [{ argv: ["/o"] }], inner: [{ argv: ["/i"] }], bwrap: BWRAP });
     expect([c.file, ...c.args]).toEqual(["/o", "--", BWRAP, ...head, "--", "/i", "--", ...shell]);
   });
   test("host descriptors are numbered after the runtime's own, in order, through {fd:K}; a ready pipe is {ready}", () => {
     const c = run({
       outer: [{ argv: ["/o", "--link-fd", "{fd:0}", "--token-fd", "{fd:1}"], fds: [30, 31], ready: true }],
       inner: [{ argv: ["/i", "--notes-fd", "{fd:0}", "--ready-fd", "{ready}"], fds: [40], ready: true }],
+      bwrap: BWRAP,
     });
     // firstFd 5: outer fds are 5 and 6, its ready pipe 7; the inner fd 8, its ready pipe 9.
     expect(c.args.slice(0, 4)).toEqual(["--link-fd", "5", "--token-fd", "6"]);
@@ -39,15 +40,22 @@ describe("the host's launcher chain", () => {
     expect(c.ready).toEqual([{ stdioIndex: 2, stage: "outer[0]" }, { stdioIndex: 4, stage: "inner[0]" }]);
   });
   test("refused, never run plain: a stage that isn't an executable absolute path, a token it doesn't have, host sockets with no inner stage", () => {
-    expect(() => run({ outer: [{ argv: ["relative/prog"] }] })).toThrow(SandboxConfigError);
-    expect(() => run({ outer: [{ argv: [] }] })).toThrow(SandboxConfigError);
-    expect(() => run({ outer: [{ argv: ["/o\0x"] }] })).toThrow(SandboxConfigError);
-    expect(() => run({ outer: [{ argv: ["/gone"] }] }, { canExec: () => false })).toThrow(/not an executable file/);
-    expect(() => run({ outer: [{ argv: ["/o", "{fd:0}"] }] })).toThrow(/descriptor the stage doesn't have/);
-    expect(() => run({ outer: [{ argv: ["/o", "{ready}"] }] })).toThrow(/without ready/);
-    expect(() => run({ outer: [{ argv: ["/o"], fds: [-1] }] })).toThrow(SandboxConfigError);
+    expect(() => run({ outer: [{ argv: ["relative/prog"] }], bwrap: BWRAP })).toThrow(SandboxConfigError);
+    expect(() => run({ outer: [{ argv: [] }], bwrap: BWRAP })).toThrow(SandboxConfigError);
+    expect(() => run({ outer: [{ argv: ["/o\0x"] }], bwrap: BWRAP })).toThrow(SandboxConfigError);
+    expect(() => run({ outer: [{ argv: ["/gone"] }], bwrap: BWRAP }, { canExec: () => false })).toThrow(/not an executable file/);
+    expect(() => run({ outer: [{ argv: ["/o", "{fd:0}"] }], bwrap: BWRAP })).toThrow(/descriptor the stage doesn't have/);
+    expect(() => run({ outer: [{ argv: ["/o", "{ready}"] }], bwrap: BWRAP })).toThrow(/without ready/);
+    expect(() => run({ outer: [{ argv: ["/o"], fds: [-1] }], bwrap: BWRAP })).toThrow(SandboxConfigError);
     expect(() => run({ outer: [{ argv: ["/o"] }], unixSockets: "host" })).toThrow(/needs an inner stage/);
     expect(() => run({ unixSockets: "other" as never })).toThrow(SandboxConfigError);
+  });
+  test("an outer stage grants its leave by path: the host must name bubblewrap's path, and the runtime's own must be exactly that", () => {
+    expect(() => run({ outer: [{ argv: ["/o"] }] })).toThrow(/needs the bubblewrap path/);
+    expect(() => run({ outer: [{ argv: ["/o"] }], bwrap: "/usr/local/bin/bwrap" })).toThrow(/expects bubblewrap at \/usr\/local\/bin\/bwrap and the runtime found it at \/usr\/bin\/bwrap/);
+    expect(() => run({ outer: [{ argv: ["/o"] }], bwrap: "/bin/bwrap" })).toThrow(/refused/); // another spelling of the same file is not the same path
+    expect(run({ outer: [{ argv: ["/o"] }], bwrap: BWRAP }).file).toBe("/o");
+    expect(run({ inner: [{ argv: ["/i"] }] }).file).toBe(BWRAP); // inner stages never need it
   });
   test("exit 125 is the sandbox not starting only when a ready stage never wrote its byte", () => {
     expect(launcherDidNotStart(125, ["outer[0]"], new Set())).toBe("outer[0]");

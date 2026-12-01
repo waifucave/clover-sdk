@@ -28,10 +28,19 @@ export interface SandboxLauncher {
   outer?: SandboxLauncherStage[];
   /** Run in order inside bubblewrap, after its `--`: `bwrap <argv> -- inner[0] … -- inner[1] … -- /bin/bash -c <command>`. */
   inner?: SandboxLauncherStage[];
+  /** The bubblewrap path the host expects (what its outer stage will exec: it grants that path, and only that path,
+   *  the leave to make a user namespace). REQUIRED with an `outer` stage: the run is refused when the runtime's own bubblewrap
+   *  (`findBwrap`: the first of /usr/bin/bwrap, /bin/bwrap, /usr/local/bin/bwrap that exists; never a PATH search, never a
+   *  bundled one) is another path, and the host should have asked for it first, so a system whose bubblewrap is elsewhere
+   *  (a Nix store path) gets no outer stage and keeps its older way. */
+  bwrap?: string;
   /** `"host"`: the runtime's seccomp filter lets a stream or seqpacket Unix socket be made (a datagram socket is still
    *  refused) and an inner stage decides every `bind` and `connect`. Only with an `inner` stage. Said on the result. */
   unixSockets?: "host";
 }
+
+/** The bubblewrap path a run would use (a host that wants an outer stage reads it first and passes it as `launcher.bwrap`). */
+export { findBwrap as launcherBwrapPath } from "./linux-bwrap.ts";
 
 /** What a run reports of its launcher (`RunCommandResult.launcher`). */
 export interface LauncherReport {
@@ -78,6 +87,10 @@ export function composeLauncher(input: {
   const outer = launcher.outer ?? [], inner = launcher.inner ?? [];
   if (launcher.unixSockets !== undefined && launcher.unixSockets !== "host") throw new SandboxConfigError(`sandbox.launcher.unixSockets: only "host" is known`);
   if (launcher.unixSockets === "host" && inner.length === 0) throw new SandboxConfigError(`sandbox.launcher.unixSockets "host" needs an inner stage to decide the sockets: refused`);
+  if (outer.length > 0) {
+    if (launcher.bwrap === undefined) throw new SandboxConfigError(`sandbox.launcher.bwrap: an outer stage needs the bubblewrap path it will exec (the runtime found ${input.bwrap}): refused`);
+    if (launcher.bwrap !== input.bwrap) throw new SandboxConfigError(`sandbox.launcher.bwrap: the host expects bubblewrap at ${launcher.bwrap} and the runtime found it at ${input.bwrap}: refused, nothing ran`);
+  }
   const canExec = input.canExec ?? ((p: string) => { try { accessSync(p, fsConstants.X_OK); return statSync(p).isFile(); } catch { return false; } });
   const stdio: (number | "pipe")[] = [];
   const ready: ComposedLauncher["ready"] = [];

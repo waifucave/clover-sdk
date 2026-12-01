@@ -4,8 +4,10 @@ import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { linuxSandboxReady, runCommand } from "./spawn.ts";
+import { launcherBwrapPath } from "./launcher.ts";
 import type { SandboxSettings } from "./profile.ts";
 
+const BW = launcherBwrapPath() as string;
 const here = process.platform === "linux" && linuxSandboxReady();
 const tmp = (): string => realpathSync(mkdtempSync(join(tmpdir(), "clover-launcher-")));
 /** A stage program: runs `body`, then `exec`s what follows its own `--` (the next stage, or bubblewrap, or the shell). */
@@ -26,7 +28,7 @@ describe.skipIf(!here)("a host launcher chain, on the real sandbox", () => {
     const dir = tmp();
     const outer = stage(dir, "outer.sh", `echo "outer-pid-ns:$(readlink /proc/self/ns/pid)" >> ${dir}/log`);
     const inner = stage(dir, "inner.sh", `echo "inner-pid-ns:$(readlink /proc/self/ns/pid)" >> ${dir}/log`);
-    const { r, out } = await run(`echo ran; cat ${dir}/log | cut -d: -f1`, { outer: [{ argv: [outer] }], inner: [{ argv: [inner] }] }, dir);
+    const { r, out } = await run(`echo ran; cat ${dir}/log | cut -d: -f1`, { outer: [{ argv: [outer] }], inner: [{ argv: [inner] }], bwrap: BW }, dir);
     expect(r.exitCode).toBe(0);
     expect(out).toContain("ran");
     expect(out).toContain("outer-pid-ns");
@@ -45,13 +47,31 @@ describe.skipIf(!here)("a host launcher chain, on the real sandbox", () => {
     const p = join(dir, "bad.sh");
     writeFileSync(p, "#!/bin/sh\necho 'bad: could not set up' >&2\nexit 125\n");
     chmodSync(p, 0o755);
-    const { r } = await run("echo never", { outer: [{ argv: [p], ready: true }] }, dir);
+    const { r } = await run("echo never", { outer: [{ argv: [p], ready: true }], bwrap: BW }, dir);
     expect(r.exitCode).toBe(125);
     expect(r.launcherFailed).toEqual({ stage: "outer[0]", reason: "bad: could not set up" });
   });
+  test("a stage that forks instead of exec'ing (a mount launcher stays bubblewrap's parent): its ready byte comes from the child, the exit code passes through, and a timeout ends everything", async () => {
+    const dir = tmp();
+    const p = join(dir, "parent.sh");
+    // The parent stays alive, forks a child that writes the ready byte and execs the rest, and exits with the child's status.
+    writeFileSync(p, `#!/bin/sh\nready=$2; shift 2; shift\n( printf x >&$ready; exec "$@" ) &\nwait $!\nexit $?\n`);
+    chmodSync(p, 0o755);
+    const stageFor = { argv: [p, "--ready", "{ready}"], ready: true };
+    const ok = await run("echo forked-ok", { outer: [stageFor], bwrap: BW }, dir);
+    expect(ok.out).toContain("forked-ok");
+    expect(ok.r.exitCode).toBe(0);
+    expect(ok.r.launcherFailed).toBeUndefined();
+    expect((await run("exit 7", { outer: [stageFor], bwrap: BW }, dir)).r.exitCode).toBe(7);
+    expect((await run("exit 125", { outer: [stageFor], bwrap: BW }, dir)).r.launcherFailed).toBeUndefined(); // its byte was seen: the command's own 125
+    const t0 = Date.now();
+    const slow = await runCommand({ command: "sleep 60", cwd: dir, env: { PATH: "/usr/bin:/bin", HOME: dir, TMPDIR: dir }, timeoutMs: 1500, settings: { launcher: { outer: [stageFor], bwrap: BW } } as never, writableRoots: [dir] });
+    expect(slow.timedOut).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(20_000); // the whole group was ended, not just the first program
+  });
   test("a stage that isn't there refuses the run; nothing runs unsandboxed", async () => {
     const dir = tmp();
-    await expect(run("echo never", { outer: [{ argv: ["/nonexistent/stage"] }] }, dir)).rejects.toThrow(/not an executable file/);
+    await expect(run("echo never", { outer: [{ argv: ["/nonexistent/stage"] }], bwrap: BW }, dir)).rejects.toThrow(/not an executable file/);
   });
   test('unixSockets "host" lets a stream socket be made in the sandbox and still refuses a datagram one', async () => {
     const dir = tmp();
