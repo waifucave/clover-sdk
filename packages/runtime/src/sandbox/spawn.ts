@@ -813,7 +813,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   const bin = findBwrap();
   const launcherSetting = opts.settings.launcher;
   const hasStages = launcherSetting !== undefined && ((launcherSetting.outer ?? []).length > 0 || (launcherSetting.inner ?? []).length > 0);
-  if (launcherSetting !== undefined && hasStages === false && launcherSetting.unixSockets !== undefined) throw new SandboxConfigError(`sandbox.launcher.unixSockets "host" needs an inner stage to decide the sockets: refused`);
+  if (launcherSetting !== undefined && hasStages === false && launcherSetting.unixSockets !== undefined) throw new SandboxConfigError(`sandbox.launcher.unixSockets ${JSON.stringify(launcherSetting.unixSockets)} needs an inner stage to decide the sockets: refused`);
   const filter = launcherSetting?.unixSockets === "host" ? hostUnixSocketFilter() : unixSocketFilter();
   if (bin === undefined || filter === null) throw new SandboxUnavailableError(sandboxUnavailableMessage());
   const brand = opts.brand ?? WINTER_BRAND;
@@ -858,7 +858,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     if (launcherSetting !== undefined && hasStages) {
       // The host's stages around bubblewrap (`launcher.ts`): the runtime's argv goes through unchanged, and the host's
       // descriptors follow the runtime's own (the filter's, then the allowed paths').
-      const composed = composeLauncher({ launcher: launcherSetting, bwrap: bin, bwrapArgsHead: plan.args, shell: ["/bin/bash", "-c", opts.command], firstFd: 3 + 1 + plan.fds.length });
+      const composed = composeLauncher({ launcher: launcherSetting, bwrap: bin, bwrapArgsHead: plan.args, shell: ["/bin/bash", "-c", opts.command], firstFd: 3 + 1 + plan.fds.length, writableRoots: lists.writableRoots });
       file = composed.file;
       args = composed.args;
       launcher = { stdio: composed.stdio, ready: composed.ready, report: composed.report };
@@ -911,7 +911,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     };
     if (plan.fds.length + plan.recheck.length + plan.leftOut.length > 0) report.allowReadBind = bindMode;
     if (plan.leftOut.length > 0) report.allowReadLeftOut = [...plan.leftOut];
-    return { file, args, ...(launcher !== undefined ? { launcher } : {}), profile: `${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
+    return { file, args, ...(launcher !== undefined ? { launcher } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
   } catch (error) {
     for (const a of [...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)]) {
       try { closeSync(a); } catch { /* already closed */ }
@@ -967,6 +967,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
     const allowNetwork = resolveNetworkPosture(opts.settings.network); // throws SandboxConfigError on a domain-list config -- propagates to the caller uncaught, by design (§2/§12)
     if (process.platform === "linux") {
       if (opts.settings.hostFenced === true) {
+        if (opts.settings.launcher !== undefined && ((opts.settings.launcher.outer ?? []).length > 0 || (opts.settings.launcher.inner ?? []).length > 0 || opts.settings.launcher.unixSockets !== undefined)) throw new SandboxConfigError("sandbox.launcher: not with hostFenced, which runs the command as it is under the host's own sandbox and never reaches bubblewrap: refused");
         // The host's own sandbox holds this process (verified above, `linuxHostConfinement`): the command runs under it
         // as it is (`SandboxSettings.hostFenced`).
         spawnFile = "/bin/bash";

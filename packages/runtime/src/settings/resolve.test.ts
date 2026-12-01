@@ -630,6 +630,20 @@ describe("a settings file's sandbox only tightens (#74's review)", () => {
     expect(r.perSource.find((e) => e.source === "local")?.error).toContain("sandbox.filesystem.allowGitConfig");
   });
 
+  test("a settings FILE can never set the launcher or the Unix socket roots (every tier); the host's own config.sandbox keeps them", async () => {
+    const launcher = { inner: [{ argv: ["/x"] }], unixSockets: "host" };
+    writeUser({ sandbox: { launcher, unixSocketRoots: ["/"] } });
+    writeProject({ sandbox: { launcher } });
+    writeLocal({ sandbox: { launcher, unixSocketRoots: ["/"] } });
+    const r = await resolve();
+    expect(r.effective["sandbox"]).toBeUndefined();
+    for (const source of ["user", "project", "local"]) expect(r.perSource.find((e) => e.source === source)?.error).toContain("sandbox.launcher");
+    // The host's: it reaches the effective settings whole.
+    const host = await resolve({ inline: { sandbox: { launcher, unixSocketRoots: ["/r"] } } });
+    expect((host.effective["sandbox"] as Record<string, unknown>)["launcher"]).toEqual(launcher);
+    expect((host.effective["sandbox"] as Record<string, unknown>)["unixSocketRoots"]).toEqual(["/r"]);
+  });
+
   test("0.0.77: a file may turn the file tools' write roots on, never off, and can't allow hard links; the host can do both", async () => {
     writeUser({ sandbox: { filesystem: { enforceWriteRootsInFileTools: true, allowHardLinkWrites: true } } });
     writeLocal({ sandbox: { filesystem: { enforceWriteRootsInFileTools: false } } });

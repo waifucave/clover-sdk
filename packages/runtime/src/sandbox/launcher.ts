@@ -4,25 +4,30 @@
 // argv. What a stage does is the host's (a mount made before the sandbox, a supervisor deciding socket calls): this
 // module only chains, passes descriptors and checks that it can. Fail closed: a stage that isn't there refuses the run,
 // never a plain bubblewrap.
-import { accessSync, constants as fsConstants, statSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { accessSync, constants as fsConstants, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute } from "node:path";
 import { SandboxConfigError } from "./profile.ts";
 
 /** One program in a launcher chain. */
 export interface SandboxLauncherStage {
-  /** The program (an absolute path) and its arguments. `{fd:K}` is replaced by the child's number for `fds[K]`, and
-   *  `{ready}` by the child's number for this stage's ready pipe (`ready: true`). The runtime puts `--` behind it. */
+  /** The program (an absolute path) and its arguments. `{fd:K}` is replaced, wherever it stands in an argument, by the child's
+   *  number for `fds[K]`, and `{ready}` by the child's number for this stage's ready pipe (`ready: true`); these two tokens
+   *  are always substituted (there is no escape: a host that needs the literal text passes it another way). The runtime
+   *  puts `--` behind the argv, and a stage splits there: an argument that is exactly `--` is therefore REFUSED. The program
+   *  must not be where the command could replace it, or others could (`launcherStageProblem`). */
   argv: string[];
   /** Descriptors the HOST owns and closes: each is passed to the child at a number after the runtime's own, and stays
-   *  open through the chain. THE STAGE'S DUTY, not the runtime's: the runtime does not mark them close-on-exec after the
-   *  stage, and bubblewrap does not close them, so a descriptor a stage leaves inheritable is visible in `/proc/self/fd` of
-   *  the COMMAND. A stage that doesn't want the command to hold one sets close-on-exec on it before it execs the next
-   *  program (lane FS's mount launcher does for its link and token descriptors). The runtime guarantees only that it
-   *  passes nothing but the runtime's own descriptors (the seccomp filter, the allowed paths') and the ones named here. */
+   *  open through the chain. TWO LOCKS. (1) The stage's HARD DUTY: it closes, or sets close-on-exec on, its own descriptors
+   *  and its ready descriptor before it execs the next program (lane FS's mount launcher does for its link and token). (2) The
+   *  runtime's own: it knows every launcher descriptor number, and the shell that finally runs the command closes them all
+   *  (`exec N>&- …`, first, in the same shell) before the command's first word, whatever the stages did, so the COMMAND never
+   *  holds one. An inner stage that wants to hand a descriptor to the command must not name it in `fds`. */
   fds?: number[];
   /** The runtime opens a pipe and passes its write end ({ready}); the stage writes one byte just before its last exec.
-   *  An exit code 125 with no byte from a ready stage means the SANDBOX could not start (the stage's first stderr line is
-   *  the reason), and not the command's own exit 125. */
+   *  A run that ends with ANY exit code and no byte from a ready stage means the SANDBOX could not start (the stage's first
+   *  stderr line is the reason): the stage writes its byte immediately before its last exec, so no byte is a stage that
+   *  failed, a stage bubblewrap could not exec (an inner stage under a masked or read-denied folder exits 1 there) or one
+   *  that was killed. A command's own exit code, 125 included, is never taken for it when the byte was seen. */
   ready?: boolean;
 }
 
@@ -70,6 +75,7 @@ const TOKEN = /\{(fd:(\d+)|ready)\}/g;
 function checkStage(s: SandboxLauncherStage, where: string): void {
   if (typeof s !== "object" || s === null || !Array.isArray(s.argv) || s.argv.length === 0) throw new SandboxConfigError(`sandbox.launcher.${where}: argv must be a non-empty array`);
   for (const a of s.argv) if (typeof a !== "string" || a.includes("\0")) throw new SandboxConfigError(`sandbox.launcher.${where}: argv has a non-string or a NUL`);
+  if (s.argv.slice(1).includes("--")) throw new SandboxConfigError(`sandbox.launcher.${where}: an argument is "--", where a stage splits: refused`);
   if (!isAbsolute(s.argv[0]!)) throw new SandboxConfigError(`sandbox.launcher.${where}: the program must be an absolute path (${s.argv[0]})`);
   for (const fd of s.fds ?? []) if (!Number.isInteger(fd) || fd < 0) throw new SandboxConfigError(`sandbox.launcher.${where}: fds holds a bad descriptor`);
 }
@@ -83,9 +89,12 @@ export function composeLauncher(input: {
   launcher: SandboxLauncher;
   bwrap: string;
   bwrapArgsHead: string[];
+  /** `/bin/bash -c <command>`: its command text gets the closing of every launcher descriptor put in front of it. */
   shell: string[];
   firstFd: number;
-  canExec?: (path: string) => boolean;
+  /** The command's writable roots: no stage may be inside one (`launcherStageProblem`). */
+  writableRoots?: readonly string[];
+  canExec?: (path: string) => string | undefined;
 }): ComposedLauncher {
   const { launcher } = input;
   const outer = launcher.outer ?? [], inner = launcher.inner ?? [];
@@ -95,13 +104,14 @@ export function composeLauncher(input: {
     if (launcher.bwrap === undefined) throw new SandboxConfigError(`sandbox.launcher.bwrap: an outer stage needs the bubblewrap path it will exec (the runtime found ${input.bwrap}): refused`);
     if (launcher.bwrap !== input.bwrap) throw new SandboxConfigError(`sandbox.launcher.bwrap: the host expects bubblewrap at ${launcher.bwrap} and the runtime found it at ${input.bwrap}: refused, nothing ran`);
   }
-  const canExec = input.canExec ?? ((p: string) => { try { accessSync(p, fsConstants.X_OK); return statSync(p).isFile(); } catch { return false; } });
+  const problemOf = input.canExec ?? ((p: string) => launcherStageProblem(p, input.writableRoots ?? []));
   const stdio: (number | "pipe")[] = [];
   const ready: ComposedLauncher["ready"] = [];
   let next = input.firstFd;
   const place = (stage: SandboxLauncherStage, where: string): string[] => {
     checkStage(stage, where);
-    if (!canExec(stage.argv[0]!)) throw new SandboxConfigError(`sandbox.launcher.${where}: ${stage.argv[0]} is not an executable file here: refused, nothing ran`);
+    const problem = problemOf(stage.argv[0]!);
+    if (problem !== undefined) throw new SandboxConfigError(`sandbox.launcher.${where}: ${stage.argv[0]} ${problem}: refused, nothing ran`);
     const fdNumbers = (stage.fds ?? []).map((fd) => { stdio.push(fd); return next++; });
     let readyNumber: number | undefined;
     if (stage.ready === true) { readyNumber = next++; ready.push({ stdioIndex: stdio.length, stage: where }); stdio.push("pipe"); }
@@ -118,7 +128,10 @@ export function composeLauncher(input: {
   const outerArgv = outer.map((s, i) => place(s, `outer[${i}]`));
   const innerArgv = inner.map((s, i) => place(s, `inner[${i}]`));
   const chain = (list: string[][], tail: string[]): string[] => [...list.flatMap((a) => [...a, "--"]), ...tail];
-  const bwrapArgv = [input.bwrap, ...input.bwrapArgsHead, "--", ...chain(innerArgv, input.shell)];
+  // The command never holds a launcher descriptor: the shell closes each one first (a closing redirection is a no-op on one that is already closed).
+  const closing = stdio.map((_, i) => `${input.firstFd + i}>&-`);
+  const shell = closing.length === 0 || input.shell.length < 3 ? input.shell : [...input.shell.slice(0, -1), `exec ${closing.join(" ")}\n${input.shell[input.shell.length - 1]}`];
+  const bwrapArgv = [input.bwrap, ...input.bwrapArgsHead, "--", ...chain(innerArgv, shell)];
   const all = chain(outerArgv, bwrapArgv);
   return {
     file: all[0]!,
@@ -129,8 +142,51 @@ export function composeLauncher(input: {
   };
 }
 
-/** Whether a failed run is the SANDBOX not starting: exit 125 and a ready stage that never wrote its byte. */
+/** The first ready stage that never wrote its byte, when the run ended with an exit code: the SANDBOX did not start. */
 export function launcherDidNotStart(exitCode: number | null, readyStages: readonly string[], seen: ReadonlySet<string>): string | undefined {
-  if (exitCode !== 125) return undefined;
+  if (exitCode === null) return undefined;
   return readyStages.find((s) => !seen.has(s));
+}
+
+/**
+ * Why a program may not be a launcher stage, or undefined. A stage runs before the command's own sandbox (an outer one: with
+ * the user's whole reach) or supervises it (an inner one), so the command must not be able to replace it, nor anyone else.
+ * Checked: the file's REAL path (every link followed) is an executable regular file; it lies inside none of the command's
+ * writable roots (a root inside the stage's folder chain too: the command could replace a folder above it); the file is not
+ * writable by group or other, and neither is any folder in its real chain up to `/` (a sticky folder such as `/tmp` is the
+ * one allowed exception: others can't rename what isn't theirs); and the file and each folder is owned by root or by the
+ * user running this process. A development build run from the home gets none of this (its program is in a folder the home's
+ * write roots hold), and the host says so plainly instead of running without; an AppImage's mounted program (read-only,
+ * under `/tmp/.mount_*`, owned by the user) passes.
+ */
+export function launcherStageProblem(path: string, writableRoots: readonly string[]): string | undefined {
+  let real: string;
+  try {
+    real = realpathSync(path);
+    accessSync(real, fsConstants.X_OK);
+    if (!statSync(real).isFile()) return "is not a regular file";
+  } catch { return "is not an executable file here"; }
+  const under = (p: string, root: string): boolean => p === root || p.startsWith(root.endsWith("/") ? root : `${root}/`);
+  for (const w of writableRoots) {
+    let rw = w;
+    try { rw = realpathSync(w); } catch { /* a root that is not there holds nothing */ }
+    if (under(real, rw) || under(rw, real)) return `is inside a folder the command can write (${rw})`;
+  }
+  const me = process.getuid?.() ?? -1;
+  const bad = (p: string, isDir: boolean): string | undefined => {
+    const st = statSync(p);
+    if (st.uid !== 0 && st.uid !== me) return `is owned by another user (${p})`;
+    if ((st.mode & 0o022) !== 0 && !(isDir && (st.mode & 0o1000) !== 0)) return `can be written by group or other (${p})`;
+    return undefined;
+  };
+  try {
+    const own = bad(real, false);
+    if (own !== undefined) return own;
+    for (let d = dirname(real); ; d = dirname(d)) {
+      const why = bad(d, true);
+      if (why !== undefined) return why;
+      if (d === "/" || dirname(d) === d) break;
+    }
+  } catch { return "could not be checked"; }
+  return undefined;
 }

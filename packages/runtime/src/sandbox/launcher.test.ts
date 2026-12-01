@@ -1,13 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { hostUnixSocketFilter, unixSocketFilter } from "./linux-bwrap.ts";
-import { composeLauncher, launcherDidNotStart } from "./launcher.ts";
+import { composeLauncher, launcherDidNotStart, launcherStageProblem } from "./launcher.ts";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { SandboxConfigError } from "./profile.ts";
 
 const BWRAP = "/usr/bin/bwrap";
 const head = ["--ro-bind", "/", "/", "--seccomp", "3"];
 const shell = ["/bin/bash", "-c", "echo hi"];
-const run = (launcher: Parameters<typeof composeLauncher>[0]["launcher"], extra: { canExec?: (p: string) => boolean } = {}) =>
-  composeLauncher({ launcher, bwrap: BWRAP, bwrapArgsHead: head, shell, firstFd: 5, canExec: extra.canExec ?? (() => true) });
+const run = (launcher: Parameters<typeof composeLauncher>[0]["launcher"], extra: { canExec?: (p: string) => string | undefined } = {}) =>
+  composeLauncher({ launcher, bwrap: BWRAP, bwrapArgsHead: head, shell, firstFd: 5, canExec: extra.canExec ?? (() => undefined) });
 
 describe("the host's launcher chain", () => {
   test("outer stages come first, each followed by `--`, then bubblewrap's own argv unchanged", () => {
@@ -19,7 +22,7 @@ describe("the host's launcher chain", () => {
   test("inner stages sit after bubblewrap's `--` and before the shell, and nothing of the runtime's goes between them", () => {
     const c = run({ inner: [{ argv: ["/opt/moss/shim", "--roots", "[]"] }], unixSockets: "host" });
     expect(c.file).toBe(BWRAP);
-    expect(c.args).toEqual([...head, "--", "/opt/moss/shim", "--roots", "[]", "--", ...shell]);
+    expect(c.args).toEqual([...head, "--", "/opt/moss/shim", "--roots", "[]", "--", ...shell]); // no host descriptor: the shell's text is untouched
     expect(c.report).toEqual({ outer: 0, inner: 1, unixSockets: "host" });
   });
   test("both: outer, bubblewrap, inner, shell", () => {
@@ -37,17 +40,21 @@ describe("the host's launcher chain", () => {
     expect(c.args).toContain("8");
     expect(c.args).toContain("9");
     expect(c.stdio).toEqual([30, 31, "pipe", 40, "pipe"]);
+    // The command's shell closes every launcher descriptor first, whatever the stages did.
+    expect(c.args[c.args.length - 1]).toBe("exec 5>&- 6>&- 7>&- 8>&- 9>&-\necho hi");
+    expect(c.args.slice(-3, -1)).toEqual(["/bin/bash", "-c"]);
     expect(c.ready).toEqual([{ stdioIndex: 2, stage: "outer[0]" }, { stdioIndex: 4, stage: "inner[0]" }]);
   });
   test("refused, never run plain: a stage that isn't an executable absolute path, a token it doesn't have, host sockets with no inner stage", () => {
     expect(() => run({ outer: [{ argv: ["relative/prog"] }], bwrap: BWRAP })).toThrow(SandboxConfigError);
     expect(() => run({ outer: [{ argv: [] }], bwrap: BWRAP })).toThrow(SandboxConfigError);
     expect(() => run({ outer: [{ argv: ["/o\0x"] }], bwrap: BWRAP })).toThrow(SandboxConfigError);
-    expect(() => run({ outer: [{ argv: ["/gone"] }], bwrap: BWRAP }, { canExec: () => false })).toThrow(/not an executable file/);
+    expect(() => run({ outer: [{ argv: ["/gone"] }], bwrap: BWRAP }, { canExec: () => "is not an executable file here" })).toThrow(/not an executable file/);
     expect(() => run({ outer: [{ argv: ["/o", "{fd:0}"] }], bwrap: BWRAP })).toThrow(/descriptor the stage doesn't have/);
     expect(() => run({ outer: [{ argv: ["/o", "{ready}"] }], bwrap: BWRAP })).toThrow(/without ready/);
     expect(() => run({ outer: [{ argv: ["/o"], fds: [-1] }], bwrap: BWRAP })).toThrow(SandboxConfigError);
     expect(() => run({ outer: [{ argv: ["/o"] }], unixSockets: "host" })).toThrow(/needs an inner stage/);
+    expect(() => run({ inner: [{ argv: ["/i", "--", "x"] }] })).toThrow(/an argument is "--"/);
     expect(() => run({ unixSockets: "other" as never })).toThrow(SandboxConfigError);
   });
   test("an outer stage grants its leave by path: the host must name bubblewrap's path, and the runtime's own must be exactly that", () => {
@@ -57,12 +64,37 @@ describe("the host's launcher chain", () => {
     expect(run({ outer: [{ argv: ["/o"] }], bwrap: BWRAP }).file).toBe("/o");
     expect(run({ inner: [{ argv: ["/i"] }] }).file).toBe(BWRAP); // inner stages never need it
   });
-  test("exit 125 is the sandbox not starting only when a ready stage never wrote its byte", () => {
+  test("a ready stage that never wrote its byte is the sandbox not starting, whatever the exit code (an inner stage bubblewrap cannot exec exits 1)", () => {
     expect(launcherDidNotStart(125, ["outer[0]"], new Set())).toBe("outer[0]");
-    expect(launcherDidNotStart(125, ["outer[0]"], new Set(["outer[0]"]))).toBeUndefined();
+    expect(launcherDidNotStart(1, ["inner[0]"], new Set(["outer[0]"]))).toBe("inner[0]");
+    expect(launcherDidNotStart(125, ["outer[0]"], new Set(["outer[0]"]))).toBeUndefined(); // its byte was seen: the command's own 125
     expect(launcherDidNotStart(125, [], new Set())).toBeUndefined();
-    expect(launcherDidNotStart(1, ["outer[0]"], new Set())).toBeUndefined();
     expect(launcherDidNotStart(null, ["outer[0]"], new Set())).toBeUndefined();
+  });
+});
+
+describe("which programs may be a launcher stage", () => {
+  const tmpd = (): string => realpathSync(mkdtempSync(join(tmpdir(), "clover-stage-")));
+  const prog = (dir: string, name = "stage", mode = 0o755): string => { const p = join(dir, name); writeFileSync(p, "#!/bin/sh\n"); chmodSync(p, mode); return p; };
+  test("a program the command could replace, or anyone could, is refused; one outside every writable root and closed to group and other passes", () => {
+    const d = tmpd(), work = join(d, "work"), stages = join(d, "stages");
+    mkdirSync(work); mkdirSync(stages); chmodSync(d, 0o755); chmodSync(stages, 0o755);
+    const ok = prog(stages);
+    expect(launcherStageProblem(ok, [work])).toBeUndefined();
+    expect(launcherStageProblem(prog(work), [work])).toMatch(/inside a folder the command can write/);
+    expect(launcherStageProblem(ok, [d])).toMatch(/inside a folder the command can write/); // a root above it
+    expect(launcherStageProblem(ok, [join(stages, "sub")])).toBeUndefined();
+    expect(launcherStageProblem(prog(stages, "gw", 0o775), [work])).toMatch(/written by group or other/);
+    const link = join(work, "link"); symlinkSync(ok, link);
+    expect(launcherStageProblem(link, [work])).toBeUndefined(); // judged by the real path: a link in a root to a safe file is safe
+    const swap = join(stages, "swap"); symlinkSync(join(work, "x"), swap); writeFileSync(join(work, "x"), "#!/bin/sh\n"); chmodSync(join(work, "x"), 0o755);
+    expect(launcherStageProblem(swap, [work])).toMatch(/inside a folder the command can write/); // a link out of the stage folder into a root
+    chmodSync(stages, 0o777);
+    expect(launcherStageProblem(ok, [work])).toMatch(/written by group or other/); // a folder in its chain others can write
+    chmodSync(stages, 0o755);
+    expect(launcherStageProblem(join(stages, "nope"), [work])).toMatch(/not an executable file/);
+    expect(launcherStageProblem(stages, [work])).toMatch(/not a regular file/);
+    expect(launcherStageProblem(prog(stages, "noexec", 0o644), [work])).toMatch(/not an executable/);
   });
 });
 
@@ -88,9 +120,10 @@ describe("the filter of a run whose Unix sockets a host stage decides", () => {
     for (const type of [1, 1 | 0x800 | 0x80000, 5, 5 | 0x80000]) expect(verdict(f, { nr: 41, arch: X64, args: [1, type] })).toBe(ALLOW);
     for (const type of [2, 2 | 0x80000, 3]) expect(verdict(f, { nr: 41, arch: X64, args: [1, type] })).toBe(EPERM);
     expect(verdict(f, { nr: 41, arch: X64, args: [2, 2] })).toBe(ALLOW); // UDP over IP
-    expect(verdict(f, { nr: 53, arch: X64, args: [1, 2] })).toBe(EPERM);
-    expect(verdict(f, { nr: 53, arch: X64, args: [1, 2 | 0x80000] })).toBe(EPERM);
+    for (const type of [2, 2 | 0x80000, 3, 3 | 0x80000, 4, 6, 10]) expect([type, verdict(f, { nr: 53, arch: X64, args: [1, type] })]).toEqual([type, EPERM]); // datagram, RAW (the kernel makes it a datagram), the rest
+    for (const type of [3, 3 | 0x80000, 4, 2]) expect([type, verdict(f, { nr: 41, arch: X64, args: [1, type] })]).toEqual([type, EPERM]);
     expect(verdict(f, { nr: 53, arch: X64, args: [1, 1] })).toBe(ALLOW);
+    expect(verdict(f, { nr: 53, arch: X64, args: [1, 5 | 0x800] })).toBe(ALLOW);
     expect(verdict(f, { nr: 53, arch: X64, args: [2, 2] })).toBe(ALLOW);
     expect(verdict(f, { nr: 425, arch: X64 })).toBe(EPERM);
     expect(verdict(f, { nr: 41 | 0x40000000, arch: X64 })).toBe(EPERM);
@@ -103,7 +136,12 @@ describe("the filter of a run whose Unix sockets a host stage decides", () => {
     expect(verdict(g, { nr: 198, arch: A64, args: [1, 2] })).toBe(EPERM);
     expect(verdict(g, { nr: 199, arch: A64, args: [1, 2] })).toBe(EPERM);
     expect(hostUnixSocketFilter("ia32")).toBeNull();
-    expect(unixSocketFilter("x64")!.length).toBe(80);
-    expect(verdict(unixSocketFilter("x64")!, { nr: 41, arch: X64, args: [1, 1] })).toBe(EPERM);
+    const b = unixSocketFilter("x64")!;
+    for (const type of [1, 2, 3, 5]) expect(verdict(b, { nr: 41, arch: X64, args: [1, type] })).toBe(EPERM); // any AF_UNIX socket()
+    expect(verdict(b, { nr: 41, arch: X64, args: [2, 1] })).toBe(ALLOW);
+    // socketpair: stream and seqpacket pairs only; datagram and RAW pairs refused, here too
+    for (const type of [2, 3, 4]) expect(verdict(b, { nr: 53, arch: X64, args: [1, type] })).toBe(EPERM);
+    for (const type of [1, 5, 1 | 0x80000]) expect(verdict(b, { nr: 53, arch: X64, args: [1, type] })).toBe(ALLOW);
+    expect(verdict(b, { nr: 53, arch: X64, args: [2, 2] })).toBe(ALLOW);
   });
 });

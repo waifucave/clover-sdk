@@ -226,47 +226,19 @@ export function resetBwrapProbesForTest(): void {
 /**
  * The seccomp filter every command runs under (classic BPF, `struct sock_filter[]`), lane C's (`fence/seccomp.ts`):
  * `socket(AF_UNIX, …)` and `io_uring_setup` fail with EPERM, and so does every call of another architecture (a 32-bit
- * binary's) or with the x32 bit, so no Unix socket on the disk can be reached. `socketpair` stays, for pipes between
- * the command's own processes. Null where the architecture isn't x64 or arm64: the command is then refused.
+ * binary's) or with the x32 bit, so no Unix socket on the disk can be reached. `socketpair(AF_UNIX, …)` stays only for a
+ * stream or a seqpacket pair (pipes between the command's own processes): an ALLOW-LIST of those two kinds, so a datagram
+ * pair, and a raw one (the kernel turns SOCK_RAW on AF_UNIX into a datagram socket), get EPERM; a datagram socket can be sent
+ * to any path with `sendto`, connected or not. Null where the architecture isn't x64 or arm64: the command is then refused.
+ *
+ * With `host` (`SandboxLauncher.unixSockets: "host"`, an inner stage decides every `bind` and `connect`): the same, except
+ * `socket(AF_UNIX)` of a stream or a seqpacket kind is let through too. Datagram and raw sockets stay refused by both calls.
  */
-export function unixSocketFilter(arch: string = process.arch): Buffer | null {
-  const t = arch === "x64" ? { audit: 0xc000003e, socket: 41 } : arch === "arm64" ? { audit: 0xc00000b7, socket: 198 } : null;
-  if (t === null) return null;
-  const LD = 0x20, JEQ = 0x15, JGE = 0x35, RET = 0x06, ALLOW = 0x7fff0000, EPERM = 0x00050001, IO_URING_SETUP = 425, AF_UNIX = 1, X32 = 0x40000000;
-  const prog: [number, number, number, number][] = [
-    [LD, 0, 0, 4], //               0: the architecture
-    [JEQ, 0, 7, t.audit], //        1: another one: EPERM (9)
-    [LD, 0, 0, 0], //               2: the call
-    [JGE, 5, 0, X32], //            3: x32 numbers: EPERM (9)
-    [JEQ, 4, 0, IO_URING_SETUP], // 4: EPERM (9)
-    [JEQ, 0, 2, t.socket], //       5: not socket(): allow (8)
-    [LD, 0, 0, 16], //              6: its first argument, the domain (low 32 bits)
-    [JEQ, 1, 0, AF_UNIX], //        7: AF_UNIX: EPERM (9), else allow (8)
-    [RET, 0, 0, ALLOW], //          8
-    [RET, 0, 0, EPERM], //          9
-  ];
-  const b = Buffer.alloc(prog.length * 8);
-  prog.forEach(([code, jt, jf, k], i) => {
-    b.writeUInt16LE(code, i * 8);
-    b.writeUInt8(jt, i * 8 + 2);
-    b.writeUInt8(jf, i * 8 + 3);
-    b.writeUInt32LE(k >>> 0, i * 8 + 4);
-  });
-  return b;
-}
-
-/**
- * The filter of a run whose Unix sockets a HOST stage decides (`SandboxLauncher.unixSockets: "host"`): like
- * `unixSocketFilter`, but `socket(AF_UNIX)` of a stream or a seqpacket kind is let through (the stage decides every
- * `bind` and `connect` on it). A datagram Unix socket stays refused, by `socket()` and by `socketpair()`: a datagram can be
- * sent to a path with `sendto` and no `connect`, which no stage sees. Another architecture, the x32 bit and
- * `io_uring_setup` are refused as before; every other call is allowed. Null where the architecture isn't x64 or arm64.
- */
-export function hostUnixSocketFilter(arch: string = process.arch): Buffer | null {
+export function unixSocketFilter(arch: string = process.arch, o: { host?: boolean } = {}): Buffer | null {
   const t = arch === "x64" ? { audit: 0xc000003e, socket: 41, socketpair: 53 } : arch === "arm64" ? { audit: 0xc00000b7, socket: 198, socketpair: 199 } : null;
   if (t === null) return null;
   const LD = 0x20, JEQ = 0x15, JGE = 0x35, RET = 0x06, AND = 0x54, ALLOW = 0x7fff0000, EPERM = 0x00050001, IO_URING_SETUP = 425, AF_UNIX = 1, X32 = 0x40000000;
-  const SOCK_STREAM = 1, SOCK_DGRAM = 2, SOCK_SEQPACKET = 5, TYPE_MASK = 0xf; // the low nibble: SOCK_NONBLOCK and SOCK_CLOEXEC are above it
+  const SOCK_STREAM = 1, SOCK_SEQPACKET = 5, TYPE_MASK = 0xf; // the low nibble: SOCK_NONBLOCK and SOCK_CLOEXEC are above it
   const prog: [number, number, number, number][] = [];
   const at: Record<string, number> = {};
   const jumps: { i: number; jt: string | number; jf: string | number }[] = [];
@@ -280,18 +252,23 @@ export function hostUnixSocketFilter(arch: string = process.arch): Buffer | null
   emit(JEQ, 0, "pair", t.socket); //         not socket(): on to socketpair()
   emit(LD, 0, 0, 16); //                     socket(): the domain
   emit(JEQ, 0, "allow", AF_UNIX); //         not AF_UNIX: allow
-  emit(LD, 0, 0, 24); //                     the type, its low nibble
-  emit(AND, 0, 0, TYPE_MASK);
-  emit(JEQ, "allow", 0, SOCK_STREAM);
-  emit(JEQ, "allow", "deny", SOCK_SEQPACKET); // a stream or a seqpacket socket; anything else (a datagram) EPERM
+  if (o.host === true) {
+    emit(LD, 0, 0, 24); //                   the type, its low nibble
+    emit(AND, 0, 0, TYPE_MASK);
+    emit(JEQ, "allow", 0, SOCK_STREAM);
+    emit(JEQ, "allow", "deny", SOCK_SEQPACKET); // a stream or a seqpacket socket; anything else EPERM
+  } else {
+    emit(JEQ, "deny", "deny", AF_UNIX); //   AF_UNIX: EPERM (a no-op test kept so both forms share their labels)
+  }
   label("pair");
-  emit(LD, 0, 0, 0); //                      the call again
+  emit(LD, 0, 0, 0); //                      the call again (the accumulator may hold an argument)
   emit(JEQ, 0, "allow", t.socketpair); //    not socketpair() either: allow
   emit(LD, 0, 0, 16); //                     socketpair(): the domain
   emit(JEQ, 0, "allow", AF_UNIX);
   emit(LD, 0, 0, 24); //                     the type, its low nibble
   emit(AND, 0, 0, TYPE_MASK);
-  emit(JEQ, "deny", "allow", SOCK_DGRAM); // a datagram pair: EPERM
+  emit(JEQ, "allow", 0, SOCK_STREAM);
+  emit(JEQ, "allow", "deny", SOCK_SEQPACKET); // a stream or a seqpacket pair; a datagram or raw one EPERM
   label("allow"); emit(RET, 0, 0, ALLOW);
   label("deny"); emit(RET, 0, 0, EPERM);
   for (const j of jumps) {
@@ -302,6 +279,11 @@ export function hostUnixSocketFilter(arch: string = process.arch): Buffer | null
   const b = Buffer.alloc(prog.length * 8);
   prog.forEach(([code, jt, jf, k], i) => { b.writeUInt16LE(code, i * 8); b.writeUInt8(jt, i * 8 + 2); b.writeUInt8(jf, i * 8 + 3); b.writeUInt32LE(k >>> 0, i * 8 + 4); });
   return b;
+}
+
+/** The filter of a run whose Unix sockets a HOST stage decides: `unixSocketFilter` with `host`. */
+export function hostUnixSocketFilter(arch: string = process.arch): Buffer | null {
+  return unixSocketFilter(arch, { host: true });
 }
 
 /** The disk as the plan reads it (a test seam). */
