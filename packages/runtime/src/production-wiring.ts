@@ -1738,9 +1738,13 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // the host set in its config, minus every one the person also set (a settings file of any tier, their permission
   // rules, the managed policy). A folder denied by both is the person's, and no allow counts inside it. Computed only
   // when the host sends an allow; whatever `allowReadWithin` the host's config carried itself is replaced by this.
+  //
+  // The inline `config.sandbox` (the "flag" tier) is the host's only when the host says so (`config.sandboxFromHost`):
+  // a front end may pass a person's own `--settings` JSON through as `sandbox`, and the value alone can't show whose it
+  // is. Without the mark every deny in it counts as the person's, so no allow counts anywhere (an empty list).
   const hostAllowRead = config.sandbox?.filesystem?.allowRead;
   const allowReadWithin = hostAllowRead !== undefined && hostAllowRead.length > 0
-    ? (() => {
+    ? config.sandboxFromHost !== true ? [] : (() => {
       // By canonical place (`placeKey`, as the sandbox decides it), never by spelling: the person's `/x/`, a linked
       // spelling or another letter case on macOS is the same folder as the host's `/x`.
       const fold = process.platform === "darwin";

@@ -711,6 +711,9 @@ export interface RuntimeConfig {
   // identical; a present value threads through ToolExecutionContext.sandboxSettings into Bash/
   // Monitor's real executors instead of that hardcoded module constant.
   sandbox?: SandboxSettingsConfig;
+  // 0.0.95: Options.sandboxFromHost's wire mirror (see options.ts): the inline sandbox is the host's own, so its read
+  // denies are the ones `allowRead` may re-open inside. Absent: they count as the person's.
+  sandboxFromHost?: boolean;
   // Task 8 (P3 close-out, "Settings threading" MUST; WS-12 §5.3): a Winter product extension, not a
   // CC-pinned field -- the session's own configured "outputs" directory. Pure passthrough (like
   // `additionalDirectories`): this package creates nothing and validates nothing about the path; the
