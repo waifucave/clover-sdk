@@ -5,7 +5,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { currentHostWalkStops, installHostCodeProtection, type HostCodeProtectionLease } from "../sandbox/host-code-protection.ts";
-import { expandPatternsChecked, realBwrapFs } from "../sandbox/linux-bwrap.ts";
+import { symlinkSync } from "node:fs";
+import { expandPatternsChecked, perCommandExpander, realBwrapFs, type BwrapFs } from "../sandbox/linux-bwrap.ts";
+import { sweepExpander } from "../sandbox/spawn.ts";
 import { scanReadableFiles } from "./safe-glob-scan.ts";
 
 let lease: HostCodeProtectionLease | undefined;
@@ -41,6 +43,42 @@ describe("walk stops", () => {
     expect(expandPatternsChecked(root, [hooks], { fs: realBwrapFs }).found[0]).toEqual([join(root, "home", "Studio", ".git", "hooks")]);
     lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: [join(root, "home", "Studio")] });
     expect(expandPatternsChecked(root, [hooks], { fs: realBwrapFs })).toMatchObject({ found: [[]], complete: true });
+  });
+
+  test("a walk that would START in a stop, by its spelling or through a link, walks nothing and stays complete", () => {
+    const root = tree();
+    const hooks = /\/\.git\/hooks(\/.*)?$/;
+    const stop = join(root, "home", "Studio");
+    symlinkSync(stop, join(root, "via"));
+    const stops = new Set([stop]);
+    expect(expandPatternsChecked(stop, [hooks], { fs: realBwrapFs, stops })).toMatchObject({ found: [[]], complete: true, visited: 0 });
+    expect(expandPatternsChecked(join(stop, ".git"), [hooks], { fs: realBwrapFs, stops })).toMatchObject({ found: [[]], complete: true, visited: 0 });
+    expect(expandPatternsChecked(join(root, "via"), [hooks], { fs: realBwrapFs, stops })).toMatchObject({ found: [[]], complete: true, visited: 0 });
+  });
+
+  test("perCommandExpander reads the stops once per command, not per prefix", () => {
+    const root = tree();
+    let reads = 0;
+    const fs: BwrapFs = { ...realBwrapFs, mountStops: () => (reads++, new Set([join(root, "home", "Studio")])) };
+    const e = perCommandExpander({ fs });
+    e(join(root, "src"), [/x/]);
+    e(join(root, "home"), [/x/]);
+    e(root, [/x/]);
+    expect(reads).toBe(1);
+  });
+
+  test("the end-of-run sweep never enters a stop, nor starts from one: nothing there is found, read or opened", () => {
+    const root = tree();
+    const stop = join(root, "home", "Studio");
+    const hooks = /\/\.git\/hooks(\/.*)?$/;
+    const unswept: { root: string; why: string }[] = [];
+    // Without the stop the sweep finds the hook folder there (it would treat it as the command's and move it).
+    expect(sweepExpander([root], unswept, { stops: new Set() })(root, [hooks]).found[0]).toEqual([join(stop, ".git", "hooks")]);
+    const swept = sweepExpander([root], unswept, { stops: new Set([stop]) });
+    expect(swept(root, [hooks]).found[0]).toEqual([]);
+    expect(sweepExpander([stop], unswept, { stops: new Set([stop]) })(stop, [hooks]).found[0]).toEqual([]);
+    expect(sweepExpander([join(stop, ".git")], unswept, { stops: new Set([stop]) })(join(stop, ".git"), [hooks]).found[0]).toEqual([]);
+    expect(unswept).toEqual([]);
   });
 
   test("a stop is a literal absolute path, validated as the other lists", () => {

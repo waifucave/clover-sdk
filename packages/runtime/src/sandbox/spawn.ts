@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
-import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, unixSocketFilter, walkSizes } from "./linux-bwrap.ts";
+import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, walkSizes } from "./linux-bwrap.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
   buildSeatbeltProfile,
@@ -613,8 +613,12 @@ export function movedAsideNote(paths: readonly string[], quarantineRoot: string 
  * owns it (`chmod 111 sub` after `git init sub`) and else counted unread, and every root with something unread is said in
  * `unswept` (the root and why). Links are never followed (`kind` is by lstat).
  */
-export function sweepExpander(roots: readonly string[], unswept: { root: string; why: string }[], o: { budget?: { maxVisited: number; maxMs: number }; now?: () => number; writeRoots?: readonly string[] } = {}): ((prefix: string, regexes: readonly RegExp[]) => { found: string[][]; complete: boolean }) & { restore: () => void } {
+export function sweepExpander(roots: readonly string[], unswept: { root: string; why: string }[], o: { budget?: { maxVisited: number; maxMs: number }; now?: () => number; writeRoots?: readonly string[]; stops?: ReadonlySet<string> } = {}): ((prefix: string, regexes: readonly RegExp[]) => { found: string[][]; complete: boolean }) & { restore: () => void } {
   const b = o.budget ?? PATTERN_WALK_PER_COMMAND;
+  // A host's live mount (the mount table's `fuse.host-mount`, the host's `walkStops`) is never swept, as the start walk
+  // never enters it: nothing there was held at the start, so nothing there is the command's to move, and no folder
+  // there is opened or chmodded. Read once per sweep; checked by path before any lstat, read or push.
+  const stops = o.stops ?? realBwrapFs.mountStops?.() ?? new Set<string>();
   const writeRoots = o.writeRoots ?? roots;
   const now = o.now ?? Date.now;
   let until: number | undefined;
@@ -680,7 +684,8 @@ export function sweepExpander(roots: readonly string[], unswept: { root: string;
     // `/**/x`) is skipped: every pattern is also asked under each write root (`linuxSandboxListsFor`), which finds it.
     const under = (p: string, r: string) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`);
     const inside = (p: string) => roots.some((r) => under(p, r));
-    const stack: string[] = inside(prefix) ? [prefix] : writeRoots.some((w) => under(prefix, w)) ? roots.filter((r) => under(r, prefix)) : [];
+    const stack: string[] = (inside(prefix) ? [prefix] : writeRoots.some((w) => under(prefix, w)) ? roots.filter((r) => under(r, prefix)) : [])
+      .filter((d) => !startsInWalkStop(d, stops));
     while (stack.length > 0) {
       const dir = stack.pop()!;
       if (left <= 0 || now() > until) {
@@ -693,6 +698,7 @@ export function sweepExpander(roots: readonly string[], unswept: { root: string;
       for (const name of names) {
         left--;
         const p = join(dir, name);
+        if (stops.has(p)) continue;
         let matched = false;
         regexes.forEach((re, i) => { if (re.test(p)) { out[i]!.push(p); matched = true; } });
         if (matched) continue;
