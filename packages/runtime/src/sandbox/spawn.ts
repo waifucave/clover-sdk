@@ -1027,6 +1027,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         denyReadGlobFixedPrefixes: [...(opts.denyReadGlobFixedPrefixes ?? []), ...read.globFixedPrefixes],
         denyReadGlobEntries: [...(opts.denyReadGlobEntries ?? []), ...globDenyEntriesOf(protection.denyReadPaths)],
         allowNetwork,
+        ...(opts.settings.unixSocketRoots !== undefined && opts.settings.unixSocketRoots.length > 0 ? { unixSocketRoots: opts.settings.unixSocketRoots.map((r) => canonicalizePath(r)) } : {}),
         ...(darwinUserTempDir !== null ? { darwinUserTempDir } : {}),
         ...(opts.home !== undefined ? { home: opts.home } : {}),
         // Phase 5 fix wave, I1: the RESOLVED winter root, so the run/backups denies land where a
