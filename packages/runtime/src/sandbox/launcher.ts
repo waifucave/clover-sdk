@@ -108,20 +108,26 @@ export function composeLauncher(input: {
     if (launcher.bwrap === undefined) throw new SandboxConfigError(`sandbox.launcher.bwrap: an outer stage needs the bubblewrap path it will exec (the runtime found ${input.bwrap}): refused`);
     if (launcher.bwrap !== input.bwrap) throw new SandboxConfigError(`sandbox.launcher.bwrap: the host expects bubblewrap at ${launcher.bwrap} and the runtime found it at ${input.bwrap}: refused, nothing ran`);
   }
-  const problemOf = input.canExec ?? ((p: string) => launcherStageProblem(p, input.writableRoots ?? []));
   const stdio: (number | "pipe")[] = [];
   const ready: ComposedLauncher["ready"] = [];
   let next = input.firstFd;
   const place = (stage: SandboxLauncherStage, where: string): string[] => {
     checkStage(stage, where);
-    const problem = problemOf(stage.argv[0]!);
-    if (problem !== undefined) throw new SandboxConfigError(`sandbox.launcher.${where}: ${stage.argv[0]} ${problem}: refused, nothing ran`);
+    // The check resolves the name ONCE and the runtime execs exactly the path it checked.
+    let exec = stage.argv[0]!;
+    if (input.canExec !== undefined) {
+      const problem = input.canExec(exec);
+      if (problem !== undefined) throw new SandboxConfigError(`sandbox.launcher.${where}: ${exec} ${problem}: refused, nothing ran`);
+      try { exec = realpathSync(exec); } catch { /* a stand-in path in a test */ }
+    } else {
+      const checked = launcherStageCheck(exec, input.writableRoots ?? []);
+      if (checked.problem !== undefined) throw new SandboxConfigError(`sandbox.launcher.${where}: ${exec} ${checked.problem}: refused, nothing ran`);
+      exec = checked.real;
+    }
     const fdNumbers = (stage.fds ?? []).map((fd) => { stdio.push(fd); return next++; });
     let readyNumber: number | undefined;
     if (stage.ready === true) { readyNumber = next++; ready.push({ stdioIndex: stdio.length, stage: where }); stdio.push("pipe"); }
     // The CHECKED real path is what runs: a stage named through a link is checked at its target, so the target is what is exec'd (a link repointed after the check changes nothing).
-    let exec = stage.argv[0]!;
-    try { exec = realpathSync(exec); } catch { /* a stand-in path in a test, or gone: the check above refused it */ }
     return [exec, ...stage.argv.slice(1)].map((a) => a.replace(TOKEN, (_m, whole: string, k: string | undefined) => {
       if (whole === "ready") {
         if (readyNumber === undefined) throw new SandboxConfigError(`sandbox.launcher.${where}: {ready} without ready: true`);
@@ -167,17 +173,28 @@ export function launcherDidNotStart(exitCode: number | null, readyStages: readon
  * under `/tmp/.mount_*`, owned by the user) passes.
  */
 export function launcherStageProblem(path: string, writableRoots: readonly string[]): string | undefined {
+  return launcherStageCheck(path, writableRoots).problem;
+}
+
+/** The same check, returning the real path it checked: that path, and no other resolution of the name, is what the runtime execs (a link in a writable folder
+ *  re-pointed between a check and a second resolution cannot get an unchecked program run). */
+export function launcherStageCheck(path: string, writableRoots: readonly string[]): { real: string; problem?: undefined } | { real?: undefined; problem: string } {
+  const problem = stageProblemOf(path, writableRoots);
+  return problem.problem !== undefined ? { problem: problem.problem } : { real: problem.real };
+}
+
+function stageProblemOf(path: string, writableRoots: readonly string[]): { real: string; problem?: undefined } | { real?: undefined; problem: string } {
   let real: string;
   try {
     real = realpathSync(path);
     accessSync(real, fsConstants.X_OK);
-    if (!statSync(real).isFile()) return "is not a regular file";
-  } catch { return "is not an executable file here"; }
+    if (!statSync(real).isFile()) return { problem: "is not a regular file" };
+  } catch { return { problem: "is not an executable file here" }; }
   const under = (p: string, root: string): boolean => p === root || p.startsWith(root.endsWith("/") ? root : `${root}/`);
   for (const w of writableRoots) {
     let rw = w;
     try { rw = realpathSync(w); } catch { /* a root that is not there holds nothing */ }
-    if (under(real, rw) || under(rw, real)) return `is inside a folder the command can write (${rw})`;
+    if (under(real, rw) || under(rw, real)) return { problem: `is inside a folder the command can write (${rw})` };
   }
   const me = process.getuid?.() ?? -1;
   const bad = (p: string, isDir: boolean): string | undefined => {
@@ -188,14 +205,14 @@ export function launcherStageProblem(path: string, writableRoots: readonly strin
   };
   try {
     const own = bad(real, false);
-    if (own !== undefined) return own;
+    if (own !== undefined) return { problem: own };
     for (let d = dirname(real); ; d = dirname(d)) {
       const why = bad(d, true);
-      if (why !== undefined) return why;
+      if (why !== undefined) return { problem: why };
       if (d === "/" || dirname(d) === d) break;
     }
-  } catch { return "could not be checked"; }
-  return undefined;
+  } catch { return { problem: "could not be checked" }; }
+  return { real };
 }
 
 /** What the runtime tells a per-command callback about the command it is about to spawn. */

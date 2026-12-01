@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { hostUnixSocketFilter, unixSocketFilter } from "./linux-bwrap.ts";
-import { composeLauncher, launcherDidNotStart, launcherStageProblem } from "./launcher.ts";
+import { composeLauncher, launcherDidNotStart, launcherStageCheck, launcherStageProblem } from "./launcher.ts";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -157,5 +157,17 @@ describe("a stage named through a link runs at its CHECKED real path", () => {
     expect(c.args).toContain(real);
     expect(c.args).not.toContain(link);
     expect(c.args).not.toContain(other);
+  });
+  test("the check returns the real path it checked, and composing without a stand-in checker execs that path (one resolution)", () => {
+    const d = realpathSync(mkdtempSync(join(tmpdir(), "clover-stage2-")));
+    const link = join(d, "sh-link");
+    symlinkSync("/bin/sh", link);
+    const checked = launcherStageCheck(link, []);
+    expect(checked).toEqual({ real: realpathSync("/bin/sh") });
+    expect(launcherStageCheck(link, [d]).problem).toBeUndefined(); // the link's folder is a writable root, the program it leads to is not inside it
+    expect(launcherStageCheck(join(d, "missing"), []).problem).toMatch(/not an executable/);
+    const c = composeLauncher({ launcher: { inner: [{ argv: [link] }] }, bwrap: BWRAP, bwrapArgsHead: head, shell, firstFd: 5, writableRoots: [d] });
+    expect(c.args).toContain(realpathSync("/bin/sh"));
+    expect(c.args).not.toContain(link);
   });
 });
