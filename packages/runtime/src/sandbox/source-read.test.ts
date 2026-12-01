@@ -309,7 +309,7 @@ test("through the wiring: a Read rule denying the host-allowed run home keeps it
     const config = { sessionId: id, cwd, winterHome: runHome, model: "winter-test/echo", trustedWorkspace: true, settingSources: ["user"], sandboxFromHost: true, sandbox: { filesystem: { denyRead: [whole], allowRead: [runHome] } } };
     const wiring = await buildProductionWiring({ config: config as never, env: { WINTER_HOME: runHome }, winterHome: runHome, provider: { credentials: createMemoryCredentialStore() } });
     try {
-      const names = (wiring.engineOptions as unknown as { skillRuntime: { index: { names(): string[] } } }).skillRuntime.index.names();
+      const names = wiring.childFactoryOptions.skillRuntime.index.names();
       const mcp = wiring.engineOptions.extraMcpServerSources.some((s) => "ruled" in s.servers);
       return { skill: names.includes("ruled"), mcp };
     } finally { wiring.dispose(); }
