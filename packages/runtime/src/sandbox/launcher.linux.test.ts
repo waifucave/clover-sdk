@@ -69,6 +69,29 @@ describe.skipIf(!here)("a host launcher chain, on the real sandbox", () => {
     expect(slow.timedOut).toBe(true);
     expect(Date.now() - t0).toBeLessThan(20_000); // the whole group was ended, not just the first program
   });
+  test("a host descriptor handed to an outer stage is never in the command unless the stage left it inheritable (its duty: close-on-exec)", async () => {
+    const dir = tmp();
+    const py = Bun.spawnSync(["python3", "-c", "print(1)"]).exitCode === 0;
+    if (!py) return;
+    const secret = join(dir, "secret");
+    writeFileSync(secret, "TOKEN");
+    const { openSync, closeSync } = await import("node:fs");
+    const closing = join(dir, "closing.py"), leaving = join(dir, "leaving.py");
+    const body = (close: boolean): string => `#!/usr/bin/python3\nimport os,sys\nfd=int(sys.argv[1])\n${close ? "os.set_inheritable(fd, False)\n" : ""}i=sys.argv.index('--')\nos.execv(sys.argv[i+1], sys.argv[i+1:])\n`;
+    writeFileSync(closing, body(true)); writeFileSync(leaving, body(false));
+    chmodSync(closing, 0o755); chmodSync(leaving, 0o755);
+    const fds = async (stagePath: string): Promise<string> => {
+      const fd = openSync(secret, "r");
+      try {
+        const { out } = await run("for f in /proc/$$/fd/*; do readlink $f; done | grep -c '/secret$' || true", { outer: [{ argv: [stagePath, "{fd:0}"], fds: [fd] }], bwrap: BW }, dir);
+        return out.trim();
+      } finally { closeSync(fd); }
+    };
+    // The command's own descriptors point at no host file: the one the stage closed is not among them.
+    expect(await fds(closing)).toBe("0");
+    // The control: a stage that does not close it leaves it in the command.
+    expect(Number(await fds(leaving))).toBeGreaterThan(0);
+  });
   test("a stage that isn't there refuses the run; nothing runs unsandboxed", async () => {
     const dir = tmp();
     await expect(run("echo never", { outer: [{ argv: ["/nonexistent/stage"] }], bwrap: BW }, dir)).rejects.toThrow(/not an executable file/);

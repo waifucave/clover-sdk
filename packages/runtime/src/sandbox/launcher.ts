@@ -14,7 +14,11 @@ export interface SandboxLauncherStage {
    *  `{ready}` by the child's number for this stage's ready pipe (`ready: true`). The runtime puts `--` behind it. */
   argv: string[];
   /** Descriptors the HOST owns and closes: each is passed to the child at a number after the runtime's own, and stays
-   *  open through the chain (a stage that wants one gone sets close-on-exec itself). */
+   *  open through the chain. THE STAGE'S DUTY, not the runtime's: the runtime does not mark them close-on-exec after the
+   *  stage, and bubblewrap does not close them, so a descriptor a stage leaves inheritable is visible in `/proc/self/fd` of
+   *  the COMMAND. A stage that doesn't want the command to hold one sets close-on-exec on it before it execs the next
+   *  program (lane FS's mount launcher does for its link and token descriptors). The runtime guarantees only that it
+   *  passes nothing but the runtime's own descriptors (the seccomp filter, the allowed paths') and the ones named here. */
   fds?: number[];
   /** The runtime opens a pipe and passes its write end ({ready}); the stage writes one byte just before its last exec.
    *  An exit code 125 with no byte from a ready stage means the SANDBOX could not start (the stage's first stderr line is
