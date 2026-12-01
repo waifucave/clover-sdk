@@ -924,9 +924,17 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // An allow reached through a link inside a denied folder counts for nothing (`allowFreeOfLinksInDenies`).
   const readAllows = readAllowsInsideDenies((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...(input.denyReadPaths ?? []), ...firm], true)).map(canon), userReadDenies, firm, true);
   const lower = (s: string) => s.toLowerCase();
+  // The allows and the plain denies inside them, interleaved shallowest first (last match wins, so the deepest rule
+  // wins at every level): a deny inside an allow inside a deny inside an allow (`sdk` allowed, `sdk/projects` denied,
+  // the session's own key allowed) keeps its deepest allow, as the Linux plan and the file tools' check decide it. At
+  // one depth, the allow first: a deny at the allow's own depth wins. Then every firm and pattern deny, last.
+  const depth = (p: string) => p.split("/").length;
+  const nestedDenies = [...new Set(userReadDenies.filter((d) => readAllows.some((a) => underPath(lower(d), lower(a)))))];
+  const layered = [...readAllows.map((p) => ({ p, allow: true })), ...nestedDenies.map((p) => ({ p, allow: false }))]
+    .sort((x, y) => depth(x.p) - depth(y.p) || (x.allow === y.allow ? 0 : x.allow ? -1 : 1));
   const readAllowBlock = readAllows.length === 0 ? "" : [
-    ...readAllows.map((a) => `(allow file-read* (subpath "${sbplString(a)}"))`),
-    ...[...new Set([...userReadDenies.filter((d) => readAllows.some((a) => underPath(lower(d), lower(a)))), ...firm])].map((d) => `(deny file-read* (subpath "${sbplString(d)}"))`),
+    ...layered.map(({ p, allow }) => `(${allow ? "allow" : "deny"} file-read* (subpath "${sbplString(p)}"))`),
+    ...[...new Set(firm)].map((d) => `(deny file-read* (subpath "${sbplString(d)}"))`),
     ...(input.denyReadRegexes ?? []).map((r) => `(deny file-read* ${regexClause(r)})`),
   ].join("\n");
 

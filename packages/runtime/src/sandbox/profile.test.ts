@@ -1049,6 +1049,16 @@ describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", (
     expect(p.indexOf(`(deny file-read* (subpath "${H}/.winter/run"))`)).toBeGreaterThan(allow);
   });
 
+  test("allowRead two levels down (allow inside deny inside allow inside deny): interleaved by depth, so the deepest allow wins", () => {
+    const p = buildSeatbeltProfile({ ...base, denyReadPaths: [`${H}/h`, `${H}/h/sdk/projects`], allowReadPaths: [`${H}/h/sdk`, `${H}/h/sdk/projects/mine`], allowReadWithin: [`${H}/h`, `${H}/h/sdk/projects`] });
+    const allowSdk = p.indexOf(`(allow file-read* (subpath "${H}/h/sdk"))`);
+    const denyProjects = p.lastIndexOf(`(deny file-read* (subpath "${H}/h/sdk/projects"))`);
+    const allowMine = p.lastIndexOf(`(allow file-read* (subpath "${H}/h/sdk/projects/mine"))`);
+    expect(allowSdk).toBeGreaterThan(-1);
+    expect(denyProjects).toBeGreaterThan(allowSdk);
+    expect(allowMine).toBeGreaterThan(denyProjects);
+  });
+
   test("the person's deny (not in allowReadWithin) takes no allow: none emitted inside it, and it is denied again after any other", () => {
     const before = buildSeatbeltProfile(base);
     // The same folder denied, but not as the host's own: no allow, the profile as before.

@@ -652,7 +652,7 @@ describe("path-recheck (forced): an allowed folder whose parent the command may 
       expect(r.out).toMatch(/inner=[1-9]/); // left out of the shell
       expect(r.out).toContain("RECHECKVISIBLE"); // the other one, mounted
       expect(r.allowReadBind).toBe("path-recheck");
-      expect(r.allowReadLeftOut).toEqual([allows[0]]);
+      expect(r.allowReadLeftOut).toEqual([allows[0]!]);
       // The file tools' check and the source reads keep the allow (each read checked when it happens).
       expect(hostCodePathAllowed(join(allows[0]!, "v.txt"), "read", settings, w)).toBe(true);
       const release = installSourceReadRestrictions(denies, w, { allowRead: allows, allowReadWithin: denies });

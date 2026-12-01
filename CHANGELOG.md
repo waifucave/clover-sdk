@@ -13,6 +13,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
   the re-check and the mount. It stays masked for that command and is named on the result
   (`RunCommandResult.allowReadLeftOut`). The file tools and the runtime's source reads keep the allow: each of their
   reads is checked when it happens, so there is no window. In `descriptor` mode nothing changes.
+- macOS: `allowRead` two levels down (an allow inside a deny inside an allow inside a deny: a folder allowed, a folder
+  in it denied, a folder in that allowed) now reads. The allows and the plain denies inside them are emitted
+  interleaved by depth, so the deepest rule wins at every level, as on Linux and in the file tools. Before, every allow
+  came first and the nested denies after, so the deepest allow lost.
 
 ## 0.0.95
 
