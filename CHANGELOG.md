@@ -16,7 +16,12 @@ corresponds to one `chore(release): vX.Y.Z` commit.
   behaviour.
 - Linux: an allowed path is opened when the sandbox's plan is made (no-follow, its real place checked through the
   descriptor) and bubblewrap binds the descriptor (`--bind-fd` / `--ro-bind-fd`, the child's fds 4 on): a folder
-  swapped for a link between the plan and bubblewrap's start no longer mounts the link's target.
+  swapped for a link between the plan and bubblewrap's start no longer mounts the link's target. A bubblewrap without
+  `--bind-fd` (before 0.5.0) binds by path and re-checks each allowed path against its descriptor right before the
+  spawn, refusing the command if it changed (left: the moment between that check and the mount). Other binds (a
+  writable root bound back inside a read-denied folder) are still by path, unless the root is also an allowed path.
+- Note: a folder inside a read-denied one that the host reaches through its own link no longer takes an allow; name
+  the real folder.
 - Both OSes and the file tools: an allow whose path, as spelled, passes through a link that sits inside a read-denied
   folder (the allowed path itself, or a folder between the deny and it) re-opens nothing. A link above the denied
   folder (`/tmp`, `/var`) is the host's spelling and is followed as before.

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { commandSandboxAvailable, isSandboxAvailable, linuxHostConfinement, linuxSandboxReady, linuxUnheldProtectedPaths, movedAsideNote, runCommand, SandboxUnavailableError } from "./spawn.ts";
-import { buildBwrapPlan, findBwrap, bwrapHasDisableUserns, openAllowedNoFollow } from "./linux-bwrap.ts";
+import { buildBwrapPlan, bwrapHasBindFd, findBwrap, bwrapHasDisableUserns, openAllowedNoFollow, recheckAllowed } from "./linux-bwrap.ts";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { buildHostCodePermissionContext, type HostCodePermissionSnapshot } from "../permissions/host-code.ts";
 import type { SandboxSettings } from "./profile.ts";
@@ -387,14 +387,27 @@ describe("a read-denied folder can't be renamed out of the way: the file, the fo
         "(mv p/denied/secret.txt elsewhere/s1) 2>/dev/null; cat elsewhere/s1 2>/dev/null",
         "(mv p/denied elsewhere/d2) 2>/dev/null; cat elsewhere/d2/secret.txt 2>/dev/null",
         "(mv p p2) 2>/dev/null; cat p2/denied/secret.txt 2>/dev/null",
+        // Into the allowed folder inside the denied one: the most readable "elsewhere" there is.
+        ...(withAllow ? ["(mv p/denied/secret.txt p/denied/inner/x) 2>/dev/null; cat p/denied/inner/x 2>/dev/null", "cat p/denied/inner/deep.txt"] : []),
+        // The control: an ordinary rename in the writable sibling works, so the refusals above are the profile's.
+        "echo ctl > elsewhere/ctl0 && mv elsewhere/ctl0 elsewhere/ctl1 && cat elsewhere/ctl1",
         "echo end",
       ].join("; "), x.w, { settings, denyReadPaths: [x.denied] });
       expect(r.out).toContain("end");
       expect(r.out + r.err).not.toContain("RENAMESECRET");
-      // Nothing moved: the file and the folders are where they were.
+      expect(r.out).toContain("ctl");
+      if (withAllow) expect(r.out).toContain("RENAMEDEEP");
+      // The file and the folders are where they were. The denied folder is a mount point in the sandbox, so `mv` of it
+      // can't rename it (another file system to mv) and falls back to copying what it sees, the empty mask: a folder
+      // `elsewhere/d2` may be left, holding nothing of the denied one.
       expect(readFileSync(join(x.denied, "secret.txt"), "utf8")).toBe("RENAMESECRET");
+      expect(readFileSync(join(x.denied, "inner", "deep.txt"), "utf8")).toBe("RENAMEDEEP");
       expect(existsSync(join(x.w, "p2"))).toBe(false);
-      expect(existsSync(join(x.w, "elsewhere", "d2"))).toBe(false);
+      const d2 = join(x.w, "elsewhere", "d2");
+      const left = existsSync(d2) ? readdirSync(d2, { recursive: true }).map(String) : [];
+      console.log(`[rename rows, Linux${withAllow ? ", with an allow" : ""}] elsewhere/d2 left: ${existsSync(d2)}, holding: [${left.join(", ")}]`);
+      // (With an allow, the allowed folder inside it is readable anyway: a copy of it is no leak.)
+      expect(left.filter((n) => n.includes("secret") || (!withAllow && n.includes("deep")))).toEqual([]);
     });
   }
 });
@@ -409,7 +422,8 @@ describe("an allowed folder swapped for a link after the plan is made (the windo
     writeFileSync(join(w, "deny", "secret", "v.txt"), "SWAPSECRET");
     return { w, deny: join(w, "deny"), ok: join(w, "deny", "ok"), secret: join(w, "deny", "secret") };
   }
-  /** Plan, then swap `ok` for a link to `secret` (as something else writing its parent would), then start bubblewrap. */
+  /** Plan, then swap `ok` for a link to `secret` (as something else writing its parent would; a relative link, which
+   *  resolves wherever bubblewrap looks it up), then start bubblewrap. No seccomp here: fd 3 is a placeholder. */
   function planSwapRun(byFd: boolean) {
     const x = shapedSwap();
     const bin = findBwrap()!;
@@ -418,14 +432,43 @@ describe("an allowed folder swapped for a link after the plan is made (the windo
       disableUserns: bwrapHasDisableUserns(bin), seccomp: false, ...(byFd ? { openAllowed: openAllowedNoFollow } : {}),
     });
     renameSync(x.ok, join(x.w, "ok-moved"));
-    symlinkSync(x.secret, x.ok);
+    symlinkSync("secret", x.ok);
     try {
-      const r = spawnSync(bin, [...plan.args, "--", "/bin/sh", "-c", `cat "${x.ok}/v.txt"; echo end`], { stdio: ["ignore", "pipe", "pipe", ...plan.fds], encoding: "utf8", timeout: 20_000 });
+      const r = spawnSync(bin, [...plan.args, "--", "/bin/sh", "-c", `cat "${x.ok}/v.txt"; echo end`], { stdio: ["ignore", "pipe", "pipe", "ignore", ...plan.fds], encoding: "utf8", timeout: 20_000 });
       return { out: `${r.stdout ?? ""}`, err: `${r.stderr ?? ""}`, fds: plan.fds.length };
     } finally {
       for (const f of plan.fds) closeSync(f);
     }
   }
+  linuxTest("this runner's bubblewrap, and whether it binds a descriptor (the spawn's choice)", () => {
+    const bin = findBwrap()!;
+    const v = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 5_000 });
+    console.log(`[allowRead swap rows, Linux] ${`${v.stdout ?? ""}`.trim()}; --bind-fd: ${bwrapHasBindFd(bin)}`);
+    expect(bwrapHasBindFd(bin)).toBe(true);
+  });
+  linuxTest("an older bubblewrap's path (no --bind-fd): bound by path, and the re-check right before the spawn sees the swap", () => {
+    const x = shapedSwap();
+    const bin = findBwrap()!;
+    const plan = buildBwrapPlan({
+      writableRoots: [], denyWrite: [], denyRead: [x.deny], allowRead: [x.ok], allowNetwork: false, cwd: x.w,
+      disableUserns: bwrapHasDisableUserns(bin), seccomp: false, openAllowed: openAllowedNoFollow, bindFd: false,
+    });
+    try {
+      expect(plan.fds).toEqual([]);
+      expect(plan.recheck.map((e) => e.path)).toEqual([x.ok]);
+      expect(plan.args.join(" ")).toContain(`--ro-bind ${x.ok} ${x.ok}`);
+      expect(recheckAllowed(plan.recheck)).toBe(true);
+      renameSync(x.ok, join(x.w, "ok-moved"));
+      expect(recheckAllowed(plan.recheck)).toBe(false); // gone
+      symlinkSync("secret", x.ok);
+      expect(recheckAllowed(plan.recheck)).toBe(false); // a link now
+      rmSync(x.ok);
+      mkdirSync(x.ok);
+      expect(recheckAllowed(plan.recheck)).toBe(false); // another folder at the path
+    } finally {
+      for (const e of plan.recheck) closeSync(e.fd);
+    }
+  });
   linuxTest("by descriptor (as the spawn does): the folder the plan opened is mounted, the denied sibling stays unread", () => {
     const r = planSwapRun(true);
     expect(r.fds).toBe(1);

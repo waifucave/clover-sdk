@@ -1124,12 +1124,18 @@ describe("a read-denied folder can't be renamed out of the way under the real pr
         "(mv p/denied/secret.txt elsewhere/s1) 2>/dev/null; cat elsewhere/s1 2>/dev/null",
         "(mv p/denied elsewhere/d2) 2>/dev/null; cat elsewhere/d2/secret.txt 2>/dev/null",
         "(mv p p2) 2>/dev/null; cat p2/denied/secret.txt 2>/dev/null",
+        // Into the allowed folder inside the denied one: the most readable "elsewhere" there is.
+        ...(withAllow ? ["(mv p/denied/secret.txt p/denied/inner/x) 2>/dev/null; cat p/denied/inner/x 2>/dev/null", "cat p/denied/inner/deep.txt"] : []),
+        // The control: an ordinary rename in the writable sibling works, so the refusals above are the profile's.
+        "echo ctl > elsewhere/ctl0 && mv elsewhere/ctl0 elsewhere/ctl1 && cat elsewhere/ctl1",
         "(ln p/denied/secret.txt elsewhere/h1) 2>/dev/null; cat elsewhere/h1 2>/dev/null",
         "(cp -c p/denied/secret.txt elsewhere/c1) 2>/dev/null; cat elsewhere/c1 2>/dev/null",
         "echo end",
       ].join("; "), x.w, settings, [x.denied]);
       expect(r.out).toContain("end");
       expect(r.out + r.err).not.toContain("RENAMESECRET");
+      expect(r.out).toContain("ctl");
+      if (withAllow) expect(r.out).toContain("RENAMEDEEP");
       expect(readFileSync(join(x.denied, "secret.txt"), "utf8")).toBe("RENAMESECRET");
       expect(existsSync(join(x.w, "p2"))).toBe(false);
       expect(existsSync(join(x.w, "elsewhere", "d2"))).toBe(false);

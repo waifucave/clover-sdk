@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
-import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, openAllowedNoFollow, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, unixSocketFilter, walkSizes } from "./linux-bwrap.ts";
+import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, bwrapHasBindFd, openAllowedNoFollow, recheckAllowed, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, unixSocketFilter, walkSizes } from "./linux-bwrap.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
   buildSeatbeltProfile,
@@ -790,7 +790,7 @@ export function bashCountsAsSandboxed(settings: SandboxSettings, where: Pick<Run
   return true;
 }
 
-function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; quarantineRoot: string | undefined } {
+function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; quarantineRoot: string | undefined } {
   const bin = findBwrap();
   const filter = unixSocketFilter();
   if (bin === undefined || filter === null) throw new SandboxUnavailableError(sandboxUnavailableMessage());
@@ -814,7 +814,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   report.notWritable = (lists.notHeld ?? []).map((n) => n.root);
   const { failed, made } = ensureProtectedFolders(lists.ensureFolders, canonicalizePath(opts.cwd));
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`).
-  const plan = buildBwrapPlan({ ...lists, cwd: opts.cwd, allowNetwork, disableUserns: bwrapHasDisableUserns(bin), seccomp: true, openAllowed: openAllowedNoFollow });
+  const plan = buildBwrapPlan({ ...lists, cwd: opts.cwd, allowNetwork, disableUserns: bwrapHasDisableUserns(bin), seccomp: true, openAllowed: openAllowedNoFollow, bindFd: bwrapHasBindFd(bin) });
   const dir = mkdtempSync(join(tmpdir(), "clover-seccomp-"));
   let fd: number;
   try {
@@ -822,7 +822,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     writeFileSync(file, filter, { mode: 0o600 });
     fd = openSync(file, "r");
   } catch (error) {
-    for (const a of plan.fds) closeSync(a);
+    for (const a of [...plan.fds, ...plan.recheck.map((e) => e.fd)]) closeSync(a);
     throw error;
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -874,7 +874,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     }
     return out;
   };
-  return { file: bin, args, profile: `${bin} ${plan.args.join(" ")}`, childFds: [fd, ...plan.fds], heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
+  return { file: bin, args, profile: `${bin} ${plan.args.join(" ")}`, childFds: [fd, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
 }
 
 export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCommandResult> {
@@ -897,6 +897,8 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
   // Linux: the seccomp filter's fd (the child's fd 3) and the note for a write refused in a held folder.
   // ...then the allowed paths' descriptors, the child's fds 4 on (`FIRST_ALLOW_FD`).
   let childFds: number[] | undefined;
+  // Linux, a bubblewrap without `--bind-fd`: the allowed paths bound by path, re-checked right before the spawn.
+  let allowRecheck: { path: string; fd: number }[] = [];
   let heldNote = "";
   // Linux: the protected paths the sandbox couldn't hold, checked at the command's end (B1), and where to move them.
   let unheld: UnheldPath[] = [];
@@ -931,6 +933,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
         spawnArgs = linux.args;
         profile = linux.profile;
         childFds = linux.childFds;
+        allowRecheck = linux.recheck;
         heldNote = linux.heldNote;
         unheld = linux.unheld;
         heldPaths = linux.held;
@@ -993,7 +996,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
     // The host floors are Seatbelt profiles: macOS only.
     if (process.platform !== "darwin" || !isSandboxAvailable()) {
       // Nothing started: the Linux plan's seccomp descriptor is let go (held entries keep no handle).
-      for (const f of childFds ?? []) closeSync(f);
+      for (const f of [...(childFds ?? []), ...allowRecheck.map((e) => e.fd)]) closeSync(f);
       throw new SandboxUnavailableError("mandatory host control floor unavailable");
     }
     const profiles = [hostFloor, opts.mandatoryFloor && hasMandatoryFloor(opts.mandatoryFloor) ? buildMandatoryFloorProfile(opts.mandatoryFloor) : undefined].filter((value): value is string => value !== undefined);
@@ -1026,6 +1029,8 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
   return new Promise<RunCommandResult>((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
+      // A bubblewrap without `--bind-fd`: each allowed path must still be what the plan opened, right now (`recheckAllowed`).
+      if (allowRecheck.length > 0 && !recheckAllowed(allowRecheck)) throw new SandboxUnavailableError("an allowed folder changed before the sandbox started (it is a link now, or another folder): refused, nothing ran");
       const out = hostOutput?.stdoutFd ?? "pipe";
       const err = hostOutput?.stderrFd ?? "pipe";
       child = holder !== undefined
@@ -1041,12 +1046,12 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
         });
     } catch (error) {
       violationMonitor?.stop(); // never leave a stream behind a command that did not start
-      for (const f of childFds ?? []) closeSync(f);
+      for (const f of [...(childFds ?? []), ...allowRecheck.map((e) => e.fd)]) closeSync(f);
       endLinuxRun();
       throw error;
     }
     // The child holds its own copy of the seccomp filter's fd now.
-    for (const f of childFds ?? []) closeSync(f);
+    for (const f of [...(childFds ?? []), ...allowRecheck.map((e) => e.fd)]) closeSync(f);
     // WS-24: the group is live from here until its leader closes -- mirrored to an embedded session's
     // host, which reaps it if the Worker dies without running the kill doors below (process-groups.ts).
     // Recorded BEFORE `onSpawned`, so no caller can learn the pid ahead of the ledger.

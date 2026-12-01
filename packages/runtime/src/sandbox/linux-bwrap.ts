@@ -43,7 +43,11 @@
 //    folder something else can write in that moment could be swapped for a link. An allowed path inside a read-denied
 //    folder is the one where that would show a denied place, so it is opened when the plan is made (no-follow, and its
 //    real place checked through the descriptor) and bubblewrap binds the descriptor (`--bind-fd`/`--ro-bind-fd`):
-//    what is mounted is the folder the plan saw, whatever is at that path by then (`openAllowedNoFollow`).
+//    what is mounted is the folder the plan saw, whatever is at that path by then (`openAllowedNoFollow`). A
+//    bubblewrap older than 0.5.0 has no descriptor bind: there the path is bound and re-checked against the descriptor
+//    right before the spawn (`recheckAllowed`), which leaves only the moment between that check and the mount. Every
+//    other bind (a writable root, the write side) is still by path: a writable root inside a read-denied folder, bound
+//    back from the disk, has the same window unless it is also an allowed path (then the descriptor bind lands over it).
 //
 // Never silent: with no bubblewrap at a system path, a probe that fails, or an architecture the seccomp filter doesn't
 // know, the command is refused (`SandboxUnavailableError`), as on a Mac without sandbox-exec.
@@ -106,6 +110,40 @@ export function bwrapHasDisableUserns(bin: string): boolean {
   return known;
 }
 
+const bindFdCache = new Map<string, boolean>();
+/** Whether this bubblewrap binds a descriptor (`--bind-fd`/`--ro-bind-fd`, 0.5.0 and later), from its `--help`, once per
+ *  binary. Without it an allowed path is bound by path and re-checked right before the spawn (`recheckAllowed`). */
+export function bwrapHasBindFd(bin: string): boolean {
+  let known = bindFdCache.get(bin);
+  if (known === undefined) {
+    const r = spawnSync(bin, ["--help"], { encoding: "utf8", timeout: 5_000 });
+    const help = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+    known = help.includes("--bind-fd") && help.includes("--ro-bind-fd");
+    bindFdCache.set(bin, known);
+  }
+  return known;
+}
+
+/**
+ * The re-check for a bubblewrap without `--bind-fd`, run right before the spawn: each allowed path bound by path must
+ * still be the very folder or file the plan opened (not a link now, the same device and inode as its descriptor, its
+ * real place still the path). False when any has changed: the command is refused. Narrows the window to the moment
+ * between this check and bubblewrap's own mount; the descriptor bind closes it.
+ */
+export function recheckAllowed(entries: readonly { path: string; fd: number }[]): boolean {
+  for (const { path, fd } of entries) {
+    try {
+      const l = lstatSync(path);
+      if (l.isSymbolicLink()) return false;
+      const f = fstatSync(fd);
+      if (l.dev !== f.dev || l.ino !== f.ino || readlinkSync(`/proc/self/fd/${fd}`) !== path) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
 const workingCache = new Map<string, boolean>();
 /** Whether bubblewrap can start a sandbox here at all (user namespaces allowed, its AppArmor profile in place):
  *  a probe that runs `true` in the base shape, once per binary. */
@@ -122,6 +160,7 @@ export function bwrapWorks(bin: string): boolean {
 /** Test seam: forgets what the probes found. */
 export function resetBwrapProbesForTest(): void {
   disableUsernsCache.clear();
+  bindFdCache.clear();
   workingCache.clear();
 }
 
@@ -197,6 +236,9 @@ export interface BwrapPlanInput {
    *  order, the caller hands them to the child and closes them); one that can't be opened isn't bound. Omitted: bound
    *  by path (the plan's own tests). */
   openAllowed?: (path: string) => number | undefined;
+  /** With `openAllowed`: false when this bubblewrap has no `--bind-fd` (`bwrapHasBindFd`). Each opened path is then
+   *  bound by path and its descriptor returned in `recheck`, for `recheckAllowed` right before the spawn. Default true. */
+  bindFd?: boolean;
   allowNetwork: boolean;
   /** Where the command starts. */
   cwd: string;
@@ -219,8 +261,9 @@ const inside = (p: string, root: string): boolean => p === root || p.startsWith(
 
 /** bubblewrap's arguments up to (not including) the command, the folders held for missing denied paths, and the
  *  missing denied paths no folder could be held for (`unheld`: creatable, see the header's residuals). */
-export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: HeldFolder[]; unheld: string[]; fds: number[] } {
+export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: HeldFolder[]; unheld: string[]; fds: number[]; recheck: { path: string; fd: number }[] } {
   const fds: number[] = [];
+  const recheck: { path: string; fd: number }[] = [];
   const fs = input.fs ?? realBwrapFs;
   const held: HeldFolder[] = [];
   const roots = [...new Set(input.writableRoots)].filter((r) => fs.kind(r) === "dir");
@@ -320,8 +363,14 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
       // By the descriptor opened now: bubblewrap mounts what is here now, never a link swapped in before it starts.
       const fd = input.openAllowed(al);
       if (fd === undefined) continue;
-      a.push(writable ? "--bind-fd" : "--ro-bind-fd", String(FIRST_ALLOW_FD + fds.length), al);
-      fds.push(fd);
+      if (input.bindFd === false) {
+        // An older bubblewrap: by path, re-checked against this descriptor right before the spawn.
+        a.push(writable ? "--bind" : "--ro-bind", al, al);
+        recheck.push({ path: al, fd });
+      } else {
+        a.push(writable ? "--bind-fd" : "--ro-bind-fd", String(FIRST_ALLOW_FD + fds.length), al);
+        fds.push(fd);
+      }
     } else {
       a.push(writable ? "--bind" : "--ro-bind", al, al);
     }
@@ -345,7 +394,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
   for (const v of LINUX_UNSET_ENV) a.push("--unsetenv", v);
   a.push("--chdir", input.cwd);
   if (input.seccomp) a.push("--seccomp", String(SECCOMP_FD));
-  return { args: a, held, unheld, fds };
+  return { args: a, held, unheld, fds, recheck };
 }
 
 /** The note a command gets on stderr when it failed to write into a held folder (lane C's `heldFolderNote`). */
