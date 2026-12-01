@@ -278,7 +278,7 @@ describe("allowRead: reads re-permitted inside a read-denied folder, live (0.0.9
     writeFileSync(join(mine, "own.txt"), "OWNTEXT");
     writeFileSync(join(other, "theirs.txt"), "THEIRTEXT");
     writeFileSync(join(mine, "secret", "key"), "NESTEDKEY");
-    const settings: SandboxSettings = { filesystem: { denyRead: [denied, join(mine, "secret")], allowRead: [mine] } };
+    const settings: SandboxSettings = { filesystem: { denyRead: [denied, join(mine, "secret")], allowRead: [mine], allowReadWithin: [denied, join(mine, "secret")] } };
     return { cwd, home, denied, mine, other, settings, denyReadPaths: [denied, join(mine, "secret")] };
   }
 
@@ -322,7 +322,7 @@ describe("allowRead: reads re-permitted inside a read-denied folder, live (0.0.9
     expect(existsSync(join(x.other, "theirs.txt"))).toBe(true);
     expect(hostCodePathAllowed(join(x.mine, "link", "theirs.txt"), "read", x.settings, x.cwd)).toBe(false);
     // An allow spelled with '..' is the same allow.
-    const dotted: SandboxSettings = { filesystem: { denyRead: x.denyReadPaths, allowRead: [join(x.denied, "outputs", "other", "..", "me")] } };
+    const dotted: SandboxSettings = { filesystem: { denyRead: x.denyReadPaths, allowRead: [join(x.denied, "outputs", "other", "..", "me")], allowReadWithin: x.denyReadPaths } };
     const d = await run(`cat ${x.mine}/own.txt; echo end`, x.cwd, { settings: dotted, denyReadPaths: x.denyReadPaths, home: x.home });
     expect(d.out).toContain("OWNTEXT");
     // The residual, recorded: a hard link the HOST made inside the allowed folder reads its file (a mount, like a path rule, can't tell).
@@ -330,6 +330,22 @@ describe("allowRead: reads re-permitted inside a read-denied folder, live (0.0.9
     console.log(`[allowRead rows, linux] host-made hard link readable: ${h.out.includes("THEIRTEXT")}`);
     const t = await run(`cd ${x.mine} && realpath . && pwd -P && ls >/dev/null && echo resolved`, x.cwd, { settings: x.settings, denyReadPaths: x.denyReadPaths, home: x.home });
     console.log(`[allowRead rows, linux] realpath/pwd -P in the allowed folder: ${t.out.includes("resolved") ? "works" : `fails: ${t.err.trim().slice(0, 200)}`}`);
+  });
+
+  linuxTest("the person's deny takes no host allow: their folder, or one both denied, stays unread; the file tools agree", async () => {
+    const x = shaped();
+    // The same deny, not the host's own (from the person's settings, or from both: the wiring leaves it out of allowReadWithin).
+    const person: SandboxSettings = { filesystem: { denyRead: x.denyReadPaths, allowRead: [x.mine], allowReadWithin: [] } };
+    const r = await run(`cat ${x.mine}/own.txt; echo end`, x.cwd, { settings: person, denyReadPaths: x.denyReadPaths, home: x.home });
+    expect(r.out).toContain("end");
+    expect(r.out + r.err).not.toContain("OWNTEXT");
+    expect(hostCodePathAllowed(join(x.mine, "own.txt"), "read", person, x.cwd)).toBe(false);
+    // A host deny around the person's: the allow inside the person's still reads nothing.
+    const around: SandboxSettings = { filesystem: { denyRead: [x.home, ...x.denyReadPaths], allowRead: [x.mine], allowReadWithin: [x.home] } };
+    const a = await run(`cat ${x.mine}/own.txt; echo end`, x.cwd, { settings: around, denyReadPaths: [x.home, ...x.denyReadPaths], home: x.home });
+    expect(a.out).toContain("end");
+    expect(a.out + a.err).not.toContain("OWNTEXT");
+    expect(hostCodePathAllowed(join(x.mine, "own.txt"), "read", around, x.cwd)).toBe(false);
   });
 
   linuxTest("no allow sent: the denied folder is wholly unread, as before", async () => {

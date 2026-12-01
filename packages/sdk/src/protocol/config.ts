@@ -173,7 +173,8 @@ export interface SandboxSettingsConfig {
   // with `sandbox/profile.ts`'s own `SandboxFilesystemSettings`, per this interface's own header.
   // `enforceWriteRootsInFileTools` / `allowHardLinkWrites` (0.0.77): the file tools' own write-root check and
   // its hard-link escape; see `sandbox/profile.ts`'s `SandboxFilesystemSettings` for both.
-  filesystem?: { allowWrite?: string[]; denyWrite?: string[]; allowRead?: string[]; denyRead?: string[]; allowGitConfig?: boolean; enforceWriteRootsInFileTools?: boolean; allowHardLinkWrites?: boolean };
+  // `allowReadWithin` (0.0.94): the host's own read denies an allow may sit in; set by the runtime's wiring, never a file.
+  filesystem?: { allowWrite?: string[]; denyWrite?: string[]; allowRead?: string[]; allowReadWithin?: string[]; denyRead?: string[]; allowGitConfig?: boolean; enforceWriteRootsInFileTools?: boolean; allowHardLinkWrites?: boolean };
   network?: { allowedDomains?: string[]; deniedDomains?: string[]; [key: string]: unknown };
   // Clover F8: closes the paths to launchd for a sandboxed command (running launchctl, open and osascript, and the
   // LaunchServices, AppleEvents and job-submission services), so nothing a command starts escapes as launchd's.

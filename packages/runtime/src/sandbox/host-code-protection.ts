@@ -147,13 +147,19 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
       if (spelled.some((root) => candidates.some((c) => under(c, fold(root))))) return false;
     }
     for (const source of [...firmSplit.regexes, ...userSplit.regexes]) if (candidates.some((value) => new RegExp(source, process.platform === "darwin" ? "i" : "").test(value))) return false;
-    // The plain user denies, each by its spellings; an allow counts only strictly inside one of them. A deny's literal
-    // spelling as written (a folder whose name holds brackets reads as a glob) denies too, as in the check without
-    // allows, but is never a place an allow nests in.
+    // The plain denies the HOST set (`allowReadWithin`), each by its spellings: an allow counts only strictly inside one
+    // of them. Every other plain deny is the person's (a settings file, their rules): refused under it, as the firm ones,
+    // whatever is allowed. A deny's literal spelling as written (a folder whose name holds brackets reads as a glob)
+    // denies too, as in the check without allows, but is never a place an allow nests in.
+    const within = new Set((settings?.filesystem?.allowReadWithin ?? []).map((p) => normalize(isAbsolute(p) ? p : resolve(cwd, p))));
     const denies: string[] = [];
     for (const denied of [...new Set(userSplit.paths)]) {
       const spelled = placeSpellings(denied);
       if (spelled === undefined) return false;
+      if (!within.has(normalize(denied))) {
+        if (spelled.some((root) => candidates.some((c) => under(c, fold(root))))) return false;
+        continue;
+      }
       denies.push(...spelled.map(fold));
     }
     const literalOnly = [...new Set(user)].filter((p) => !userSplit.paths.includes(p)).map((p) => fold(normalize(p)));

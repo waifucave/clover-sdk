@@ -1031,7 +1031,7 @@ describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", (
   });
 
   test("the allow after the deny it sits in (last match wins); then denied again: a deny inside it, every firm deny, every pattern deny", () => {
-    const p = buildSeatbeltProfile({ ...base, denyReadPaths: [...base.denyReadPaths!, `${H}/firm`], firmDenyReadPaths: [`${H}/firm`], allowReadPaths: [`${H}/.moss/me`, `${H}/firm/x`] });
+    const p = buildSeatbeltProfile({ ...base, denyReadPaths: [...base.denyReadPaths!, `${H}/firm`], firmDenyReadPaths: [`${H}/firm`], allowReadPaths: [`${H}/.moss/me`, `${H}/firm/x`], allowReadWithin: [`${H}/.moss`, `${H}/.moss/me/secret`, `${H}/firm`] });
     const deny = p.indexOf(`(deny file-read* (subpath "${H}/.moss"))`);
     const allow = p.indexOf(`(allow file-read* (subpath "${H}/.moss/me"))`);
     expect(deny).toBeGreaterThan(-1);
@@ -1044,6 +1044,19 @@ describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", (
     expect(p.lastIndexOf("keys$")).toBeGreaterThan(allow);
     // The run folder's deny comes after the block, as before.
     expect(p.indexOf(`(deny file-read* (subpath "${H}/.winter/run"))`)).toBeGreaterThan(allow);
+  });
+
+  test("the person's deny (not in allowReadWithin) takes no allow: none emitted inside it, and it is denied again after any other", () => {
+    const before = buildSeatbeltProfile(base);
+    // The same folder denied, but not as the host's own: no allow, the profile as before.
+    expect(buildSeatbeltProfile({ ...base, allowReadPaths: [`${H}/.moss/me`] })).toBe(before);
+    expect(buildSeatbeltProfile({ ...base, allowReadPaths: [`${H}/.moss/me`], allowReadWithin: [] })).toBe(before);
+    // A host deny around the person's: the allow inside the person's still counts for nothing.
+    const p = buildSeatbeltProfile({ ...base, denyReadPaths: [`${H}`, `${H}/.moss`], allowReadPaths: [`${H}/.moss/me`, `${H}/other`], allowReadWithin: [`${H}`] });
+    expect(p).not.toContain(`(allow file-read* (subpath "${H}/.moss/me"))`);
+    const allow = p.indexOf(`(allow file-read* (subpath "${H}/other"))`);
+    expect(allow).toBeGreaterThan(-1);
+    expect(p.lastIndexOf(`(deny file-read* (subpath "${H}/.moss"))`)).toBeGreaterThan(allow);
   });
 
   test("the precedence as a function: strictly inside a plain user deny, inside no firm one; case folded when asked", () => {

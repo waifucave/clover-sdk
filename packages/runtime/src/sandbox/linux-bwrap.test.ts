@@ -425,7 +425,8 @@ describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", (
   test("the allows that count: strictly inside a user's plain read deny; never inside the run folder, a pattern's match or a firm deny", () => {
     const lists = linuxSandboxListsFor({
       cwd: "/nonexistent-w", allowNetwork: false, home: "/nonexistent-h",
-      denyReadPaths: ["/nonexistent-h/.moss", "/nonexistent-h/.winter", "/nonexistent-h/firm"], firmDenyReadPaths: ["/nonexistent-h/firm"],
+      denyReadPaths: ["/nonexistent-h/.moss", "/nonexistent-h/.winter", "/nonexistent-h/firm", "/nonexistent-h/person"], firmDenyReadPaths: ["/nonexistent-h/firm"],
+      allowReadWithin: ["/nonexistent-h/.moss", "/nonexistent-h/.winter", "/nonexistent-h/firm"],
       denyReadRegexes: ["^/nonexistent-h/\\.moss/(.*/)?keys$"], denyReadGlobFixedPrefixes: ["/nonexistent-h/.moss"],
       allowReadPaths: [
         "/nonexistent-h/.moss/outputs/me", // counts
@@ -435,6 +436,7 @@ describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", (
         "/nonexistent-h/.winter/run/x", // inside the run folder: no
         "/nonexistent-h/.moss/keys/x", // inside a pattern's match: no
         "/nonexistent-h/.winter/ok", // counts
+        "/nonexistent-h/person/x", // inside the person's deny (not the host's own): no
       ],
     }, (_prefix, regexes) => regexes.map((re) => (re.test("/nonexistent-h/.moss/keys") ? ["/nonexistent-h/.moss/keys"] : [])));
     expect(lists.denyRead).toContain("/nonexistent-h/.moss/keys");

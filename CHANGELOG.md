@@ -12,8 +12,11 @@ corresponds to one `chore(release): vX.Y.Z` commit.
   `denyRead` folder: the shell's sandbox (macOS Seatbelt, Linux bubblewrap) and the file tools (Read, Glob, Grep and
   the source readers, through `hostCodePathAllowed`) give the same answer.
 - The precedence, one rule on every backend:
-  - an allow counts only strictly inside a plain `denyRead` folder; elsewhere (outside every deny, or equal to a deny)
-    it does nothing, so it never widens what was readable;
+  - an allow counts only strictly inside a plain `denyRead` folder the HOST set in its own config
+    (`filesystem.allowReadWithin`, computed by the runtime's wiring); elsewhere (outside every deny, equal to a deny,
+    or inside a deny the person set) it does nothing, so it never widens what was readable;
+  - a deny the person set (any settings file, their permission rules, the managed policy) is never re-opened by a
+    host allow, wherever it sits; a folder denied by both the host and the person is the person's;
   - the deepest rule wins: a plain `denyRead` at or inside an allowed folder closes that part again (deny inside allow
     inside deny);
   - an allow never re-opens a pattern (glob-shaped) deny, the host's code protection (`installHostCodeProtection`), the
@@ -30,11 +33,14 @@ corresponds to one `chore(release): vX.Y.Z` commit.
   - nothing changes unless `config.sandbox.filesystem.allowRead` is set: with no allow (or none inside a deny), the
     Seatbelt profile and the bubblewrap arguments are byte-identical to 0.0.93;
   - a settings FILE's `allowRead` is still dropped (`tightenOnlySandbox`): only the host's own config re-opens;
-  - a host allow re-opens any plain `denyRead` it sits inside, a user's own from a settings file included (not a
-    pattern one, not the host's code protection): send allows only for places the session may read;
+  - a host allow re-opens only the host's own plain `denyRead` folders: never one the person set in a settings file
+    or a permission rule, and never a folder both denied. A host calling `runCommand` itself names its own denies in
+    `filesystem.allowReadWithin` (no list: no allow counts);
   - Glob and Grep walk into a denied folder that holds an allowed one, and check each entry as before;
-  - Linux: an allowed folder must exist when the command starts (make it first); one that doesn't stays unseen for
-    that command;
+  - Linux: an allowed folder must exist when the command starts (make the session's folders before its commands); one
+    that doesn't stays unseen for that command;
+  - a hard link the host makes inside an allowed folder reads its file through it (a path rule and a mount can't tell
+    the two apart); a sandboxed command can't make one to a file it can't read;
   - a host that today lists a denied folder's names one by one to keep a session's own folder readable (or rewrites a
     whole-folder deny as every-name-but-mine patterns) can deny the folder and allow the session's own: a folder made
     there after a command started is then covered on both OSes.

@@ -562,9 +562,11 @@ function linuxListsInput(opts: Pick<RunCommandOptions, "cwd" | "writableRoots" |
 
 /** `allowRead` for the profile's input (`SeatbeltProfileInput.allowReadPaths`), with the host's code-protection read denies
  *  as the firm ones no allow re-opens. Nothing when the host sent no allow: the input, and so the sandbox, is as before. */
-function readAllowInput(opts: Pick<RunCommandOptions, "cwd"> & Partial<Pick<RunCommandOptions, "settings">>, protectionReadPaths: readonly string[]): Pick<SeatbeltProfileInput, "allowReadPaths" | "firmDenyReadPaths"> {
+function readAllowInput(opts: Pick<RunCommandOptions, "cwd"> & Partial<Pick<RunCommandOptions, "settings">>, protectionReadPaths: readonly string[]): Pick<SeatbeltProfileInput, "allowReadPaths" | "firmDenyReadPaths" | "allowReadWithin"> {
   const allows = plainReadAllows(opts.settings?.filesystem?.allowRead, opts.cwd);
-  return allows.length === 0 ? {} : { allowReadPaths: allows, firmDenyReadPaths: [...protectionReadPaths] };
+  if (allows.length === 0) return {};
+  // The host's own denies only (`allowReadWithin`); none: no allow counts (fails closed).
+  return { allowReadPaths: allows, firmDenyReadPaths: [...protectionReadPaths], allowReadWithin: plainReadAllows(opts.settings?.filesystem?.allowReadWithin, opts.cwd) };
 }
 
 /** How many moved-aside paths the note names one by one; the rest are counted. */

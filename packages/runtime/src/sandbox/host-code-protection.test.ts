@@ -197,7 +197,7 @@ test("allowRead (0.0.94) in the file tools' check: the deepest rule wins; the ho
   const denied = join(dir, ".moss"), mine = join(denied, "me"), other = join(denied, "other"), protectedDir = join(mine, "protected");
   for (const p of [mine, other, join(mine, "secret"), protectedDir, join(mine, "keys")]) mkdirSync(p, { recursive: true });
   for (const f of [join(mine, "a.txt"), join(other, "b.txt"), join(mine, "secret", "k"), join(protectedDir, "p.txt"), join(mine, "keys", "x")]) writeFileSync(f, "x");
-  const settings = { filesystem: { denyRead: [denied, join(mine, "secret"), `${denied}/**/keys/**`], allowRead: [mine] } };
+  const settings = { filesystem: { denyRead: [denied, join(mine, "secret"), `${denied}/**/keys/**`], allowRead: [mine], allowReadWithin: [denied, join(mine, "secret")] } };
   const ok = (p: string, s: typeof settings | { filesystem: Record<string, unknown> } = settings) => hostCodePathAllowed(p, "read", s as never, dir);
   expect(ok(join(mine, "a.txt"))).toBe(true);
   expect(ok(join(other, "b.txt"))).toBe(false);
@@ -205,10 +205,14 @@ test("allowRead (0.0.94) in the file tools' check: the deepest rule wins; the ho
   expect(ok(join(mine, "keys", "x"))).toBe(false); // a pattern deny wins
   expect(ok(join(denied, "later", "c.txt"))).toBe(false); // a sibling (made or not)
   // An allow equal to the deny, or outside every deny, re-opens nothing.
-  expect(ok(join(other, "b.txt"), { filesystem: { denyRead: [denied], allowRead: [denied] } })).toBe(false);
-  expect(ok(join(other, "b.txt"), { filesystem: { denyRead: [denied], allowRead: [dir] } })).toBe(false);
+  expect(ok(join(other, "b.txt"), { filesystem: { denyRead: [denied], allowRead: [denied], allowReadWithin: [denied] } })).toBe(false);
+  expect(ok(join(other, "b.txt"), { filesystem: { denyRead: [denied], allowRead: [dir], allowReadWithin: [denied] } })).toBe(false);
   // A relative allow resolves against the working folder.
-  expect(ok(join(mine, "a.txt"), { filesystem: { denyRead: [denied], allowRead: [".moss/me"] } })).toBe(true);
+  expect(ok(join(mine, "a.txt"), { filesystem: { denyRead: [denied], allowRead: [".moss/me"], allowReadWithin: [denied] } })).toBe(true);
+  // The person's deny (not the host's own): no allow counts inside it, nor inside one a host deny encloses.
+  expect(ok(join(mine, "a.txt"), { filesystem: { denyRead: [denied], allowRead: [mine] } })).toBe(false);
+  expect(ok(join(mine, "a.txt"), { filesystem: { denyRead: [denied], allowRead: [mine], allowReadWithin: [] } })).toBe(false);
+  expect(ok(join(mine, "a.txt"), { filesystem: { denyRead: [dir, denied], allowRead: [mine], allowReadWithin: [dir] } })).toBe(false);
   // The host's code protection wins over any allow.
   const lease = installHostCodeProtection({ revision: 1, denyReadPaths: [protectedDir], denyWritePaths: [] }); leases.push(lease);
   expect(ok(join(protectedDir, "p.txt"))).toBe(false);
@@ -224,7 +228,7 @@ test("allowRead (0.0.94) through the tools themselves: Read, Glob and Grep see t
   const denied = join(f.dir, ".moss"), mine = join(denied, "me"), other = join(denied, "other");
   mkdirSync(mine, { recursive: true }); mkdirSync(other, { recursive: true });
   writeFileSync(join(mine, "a.txt"), "needle-mine"); writeFileSync(join(other, "b.txt"), "needle-other");
-  Object.assign(f.ctx, { sandboxSettings: { filesystem: { denyRead: [denied], allowRead: [mine] } } });
+  Object.assign(f.ctx, { sandboxSettings: { filesystem: { denyRead: [denied], allowRead: [mine], allowReadWithin: [denied] } } });
   expect((await f.execute("Read", { file_path: join(mine, "a.txt") })).output).toContain("needle-mine");
   expect((await f.execute("Read", { file_path: join(other, "b.txt") })).isError).toBe(true);
   for (const [tool, input] of [["Glob", { pattern: "**/*.txt", path: denied }], ["Grep", { pattern: "needle", path: denied }]] as const) {

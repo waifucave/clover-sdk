@@ -1733,6 +1733,20 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     allowRead: effective.sandbox?.filesystem?.allowRead,
     denyRead: unionStrings(effective.sandbox?.filesystem?.denyRead, ruleSandboxPaths.denyRead),
   };
+  // `allowRead` re-opens only the host's OWN read denies (the controller's ruling on clover-sdk#101): the plain denies
+  // the host set in its config, minus every one the person also set (a settings file of any tier, their permission
+  // rules, the managed policy). A folder denied by both is the person's, and no allow counts inside it. Computed only
+  // when the host sends an allow; whatever `allowReadWithin` the host's config carried itself is replaced by this.
+  const hostAllowRead = config.sandbox?.filesystem?.allowRead;
+  const allowReadWithin = hostAllowRead !== undefined && hostAllowRead.length > 0
+    ? (() => {
+      const others = new Set<string>([
+        ...resolved.perSource.filter((entry) => entry.source !== "flag").flatMap((entry) => (entry.values as Settings).sandbox?.filesystem?.denyRead ?? []),
+        ...(ruleSandboxPaths.denyRead ?? []),
+      ]);
+      return (config.sandbox?.filesystem?.denyRead ?? []).filter((d) => !others.has(d));
+    })()
+    : undefined;
   const hasMergedSandboxFilesystem = Object.values(mergedSandboxFilesystem).some((v) => v !== undefined);
   const mergedSandbox =
     effective.sandbox !== undefined || hasMergedSandboxFilesystem
@@ -1746,6 +1760,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
                   ...(mergedSandboxFilesystem.denyWrite !== undefined ? { denyWrite: mergedSandboxFilesystem.denyWrite } : {}),
                   ...(mergedSandboxFilesystem.allowRead !== undefined ? { allowRead: mergedSandboxFilesystem.allowRead } : {}),
                   ...(mergedSandboxFilesystem.denyRead !== undefined ? { denyRead: mergedSandboxFilesystem.denyRead } : {}),
+                  ...(allowReadWithin !== undefined ? { allowReadWithin } : {}),
                 },
               }
             : {}),

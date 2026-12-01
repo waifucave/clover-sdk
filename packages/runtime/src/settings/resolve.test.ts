@@ -251,6 +251,15 @@ describe("SV-11: sandbox.filesystem union across all four arrays and tiers, incl
     expect(r.perSource.find((e) => e.source === "local")?.error).toContain("sandbox.filesystem.allowWrite");
   });
 
+  test("allowReadWithin from a settings file is dropped: only the runtime's own wiring sets it (clover-sdk#101)", async () => {
+    writeUser({ sandbox: { filesystem: { denyRead: ["/d"], allowReadWithin: ["/d"] } } });
+    const r = await resolve();
+    const fs = (r.effective["sandbox"] as { filesystem: { allowReadWithin?: string[]; denyRead?: string[] } }).filesystem;
+    expect(fs.allowReadWithin).toBeUndefined();
+    expect(fs.denyRead).toEqual(["/d"]);
+    expect(r.perSource.find((e) => e.source === "user")?.error).toContain("sandbox.filesystem.allowReadWithin");
+  });
+
   test("a non-sandbox key elsewhere in the file is unaffected -- the union touches only sandbox.filesystem.denyWrite/denyRead", async () => {
     writeProject({ sandbox: { enabled: true, filesystem: { denyWrite: ["a"] } }, apiKeyHelper: "project-helper" });
     writeLocal({ sandbox: { filesystem: { denyWrite: ["b"] } } });

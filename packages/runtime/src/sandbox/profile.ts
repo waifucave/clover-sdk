@@ -40,8 +40,8 @@ export interface SandboxFilesystemSettings {
    * session's working folder; a glob-shaped one is ignored). The host's alone: a settings file's `allowRead` is dropped
    * (`tightenOnlySandbox`). Honoured by the shell's sandbox on both OSes (Seatbelt, bubblewrap) and by the file tools
    * (`hostCodePathAllowed`), with one precedence (`readAllowsInsideDenies`):
-   *   - an allow counts only strictly inside a plain `denyRead` folder; anywhere else it does nothing (it never widens
-   *     what was readable);
+   *   - an allow counts only strictly inside a plain `denyRead` folder the host set itself (`allowReadWithin`); anywhere
+   *     else, a deny the person set included, it does nothing (it never widens what was readable);
    *   - the deepest rule wins: a plain `denyRead` inside an allowed folder closes its part again (deny inside allow
    *     inside deny);
    *   - an allow never re-opens a pattern (glob-shaped) deny, the host's code protection, the run folder or the
@@ -52,6 +52,14 @@ export interface SandboxFilesystemSettings {
    * command starts stays unseen for that command (the host makes it first).
    */
   allowRead?: string[];
+  /**
+   * The plain `denyRead` folders the HOST set itself, inside which `allowRead` counts (0.0.94, the ruling on #101):
+   * an allow never re-opens a deny the person set (a settings file, their permission rules, the managed policy). Set by
+   * the runtime's own wiring (`production-wiring.ts`: the host's config denies minus every one a settings source also
+   * names); a settings file can't set it (`tightenOnlySandbox` drops it). Absent: no allow counts anywhere (fails
+   * closed); a host calling `runCommand` itself passes the denies that are its own.
+   */
+  allowReadWithin?: string[];
   denyRead?: string[];
   /**
    * Fix round 16, item 2: `sandbox.filesystem.allowGitConfig` in settings.json (default false) -- when
@@ -643,8 +651,12 @@ export interface SeatbeltProfileInput {
   /** WS-12 §5.3: filesystem.denyRead, layered AFTER the read-allow block (last-match-wins). */
   denyReadPaths?: string[];
   /** `SandboxFilesystemSettings.allowRead`, canonical or not (canonicalized here): reads re-permitted inside a plain
-   *  `denyReadPaths` folder (`readAllowsInsideDenies`). Omitted or empty: the profile is byte-identical to before. */
+   *  `denyReadPaths` folder the host set (`allowReadWithin`; `readAllowsInsideDenies`). Omitted or empty: the profile is
+   *  byte-identical to before. */
   allowReadPaths?: string[];
+  /** `SandboxFilesystemSettings.allowReadWithin`: the `denyReadPaths` entries an allow may sit in. Every other read deny
+   *  is the person's (or firm): no allow counts inside it, and it is denied again after the allows. */
+  allowReadWithin?: string[];
   /** The `denyReadPaths` entries no allow ever re-opens (the host's code protection): an allow inside one is dropped,
    *  and each is denied again after the allows. */
   firmDenyReadPaths?: string[];
@@ -861,7 +873,9 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // inside deny: the deepest wins), every firm deny (the host's code protection), every pattern deny. The run folder and
   // the provider-state denies come after this block anyway. Case is folded for these tests, as Seatbelt matches: an
   // allow is dropped, or a deny re-emitted, on any case match, which only ever denies more. No allow: nothing here.
-  const firm = (input.firmDenyReadPaths ?? []).map(canon);
+  // Only the host's own denies (`allowReadWithin`) take an allow; every other read deny is firm here (the person's).
+  const within = new Set((input.allowReadWithin ?? []).map(canon));
+  const firm = [...new Set([...(input.firmDenyReadPaths ?? []).map(canon), ...(input.denyReadPaths ?? []).map(canon).filter((d) => !within.has(d))])];
   const firmSet = new Set(firm);
   const userReadDenies = (input.denyReadPaths ?? []).map(canon).filter((d) => !firmSet.has(d));
   const readAllows = readAllowsInsideDenies((input.allowReadPaths ?? []).map(canon), userReadDenies, firm, true);
@@ -1226,7 +1240,9 @@ export function linuxSandboxListsFor(
   for (const r of input.denyReadRegexes ?? []) expandUnder(readPrefixes, r, denyRead);
   for (const e of input.denyReadGlobEntries ?? []) expandUnder(distinct([e.fixedPrefix]), e.regex, denyRead);
   // `allowRead`: the user's plain read denies (not the firm ones), for the allows that count (below, once every deny is in).
-  const firmRead = new Set((input.firmDenyReadPaths ?? []).map(canon));
+  // Only the host's own denies (`allowReadWithin`) take an allow; every other read deny is firm here (the person's).
+  const withinRead = new Set((input.allowReadWithin ?? []).map(canon));
+  const firmRead = new Set([...(input.firmDenyReadPaths ?? []).map(canon), ...(input.denyReadPaths ?? []).map(canon).filter((d) => !withinRead.has(d))]);
   const userReadDenies = (input.denyReadPaths ?? []).map(canon).filter((d) => !firmRead.has(d));
 
   // The default write protections at cwd (`buildDefaultWriteProtectionBlock`): plain, and at any depth under cwd.
