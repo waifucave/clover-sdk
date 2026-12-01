@@ -483,6 +483,32 @@ describe("an allowed folder swapped for a link after the plan is made (the windo
     expect(r.out).toContain("end");
     expect(r.out).toContain("SWAPSECRET");
   });
+  linuxTest("the descriptors the plan opened never reach the command: it holds only 0-2 (and no folder handle), and `..` through any fd it has reads nothing denied", async () => {
+    const x = shapedSwap();
+    const settings: SandboxSettings = { filesystem: { denyRead: [x.deny], allowRead: [x.ok], allowReadWithin: [x.deny] } };
+    // The shell's own descriptors, from builtins only (a glob or a command substitution would add one of its own while
+    // it runs): for each fd 0-63 the shell has, whether it is a folder and, from `ls` (a child, which reads the shell's
+    // table while the shell only waits), what it points to; then a read of the denied sibling through `..` on each.
+    const command = [
+      "ls -l /proc/$$/fd | sed -n 's/.* \\([0-9][0-9]*\\) -> \\(.*\\)$/LS \\1 \\2/p'",
+      "for n in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 255; do if [ -e /proc/$$/fd/$n ]; then if [ -d /proc/$$/fd/$n ]; then echo \"FD $n dir\"; else echo \"FD $n other\"; fi; cat \"/proc/$$/fd/$n/../secret/v.txt\" \"/proc/$$/fd/$n/../../deny/secret/v.txt\" 2>/dev/null; fi; done",
+      `cat "${x.ok}/v.txt"`,
+      "echo end",
+    ].join("; ");
+    const r = await run(command, x.w, { settings, denyReadPaths: [x.deny] });
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("SWAPVISIBLE"); // the allow is in force: the folder was bound by its descriptor
+    expect(r.out + r.err).not.toContain("SWAPSECRET");
+    const lines = r.out.split("\n");
+    const fds = lines.filter((l) => l.startsWith("FD ")).map((l) => { const [, n, k] = l.split(" "); return { n: Number(n), k }; });
+    const targets = lines.filter((l) => l.startsWith("LS ")).map((l) => l.slice(3));
+    console.log(`[allowRead fd rows, Linux] the command's descriptors: ${fds.map((f) => `${f.n}:${f.k}`).join(", ")}; ls: ${targets.join(", ")}`);
+    expect(fds.map((f) => f.n)).toContain(1);
+    // No folder handle at all, nothing above 2, and none pointing into the denied folder or at the allowed one's real place.
+    expect(fds.filter((f) => f.k === "dir")).toEqual([]);
+    expect(fds.filter((f) => f.n > 2).map((f) => f.n)).toEqual([]);
+    expect(targets.filter((t) => t.includes(x.deny) || t.includes(join(x.w, "ok-moved")))).toEqual([]);
+  });
   linuxTest("the opener refuses a link at the path and a link higher up, and opens the real folder", () => {
     const x = shapedSwap();
     const fd = openAllowedNoFollow(x.ok);

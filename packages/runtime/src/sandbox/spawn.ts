@@ -815,66 +815,72 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   const { failed, made } = ensureProtectedFolders(lists.ensureFolders, canonicalizePath(opts.cwd));
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`).
   const plan = buildBwrapPlan({ ...lists, cwd: opts.cwd, allowNetwork, disableUserns: bwrapHasDisableUserns(bin), seccomp: true, openAllowed: openAllowedNoFollow, bindFd: bwrapHasBindFd(bin) });
-  const dir = mkdtempSync(join(tmpdir(), "clover-seccomp-"));
-  let fd: number;
+  // The plan's descriptors (and the seccomp one) are this process's until the spawn takes them: a throw anywhere before
+  // the return closes them all, so none is left open in the engine.
+  let fd: number | undefined;
   try {
-    const file = join(dir, "filter");
-    writeFileSync(file, filter, { mode: 0o600 });
-    fd = openSync(file, "r");
-  } catch (error) {
-    for (const a of [...plan.fds, ...plan.recheck.map((e) => e.fd)]) closeSync(a);
-    throw error;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  const args = [...plan.args, "--", "/bin/bash", "-c", opts.command];
-  // Every held match inside a write root, by its identity now (device, inode) and its parent's: at the command's end an
-  // entry at one of these paths under another parent (the rename: a new folder at the old path), or another folder in the
-  // same parent, is moved aside, whatever the mounts held; a person's atomic save of a held file is left alone
-  // (`linux-runs.ts` `swappedHeld`).
-  const inRoot = (p: string) => lists.writableRoots.some((r) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`));
-  const held: HeldPath[] = [];
-  for (const d of lists.denyWrite) {
-    if (!inRoot(d)) continue;
-    const h = heldPathOf(d);
-    if (h !== undefined) held.push(h); // not there: an unheld path, checked as one
-  }
-  // A match the command made itself (a new repository's `.git`, a `.husky` in a new folder): a pattern is expanded against
-  // the disk at the start, so no mount covers it. OPT-IN PER CALL (`sweepRoots`, default none: a post-hoc sweep can't
-  // tell the command's new files from the person's, so it is asked for only where the scope is a folder a command was
-  // just handed): at the end those roots are swept for the same patterns (`sweepNewMatches`) and every match that wasn't
-  // there at the start is moved aside whole, walked down from its root (never through a link), never deleted.
-  const startHeld = new Set(held.map((h) => h.path));
-  // What is swept: each asked root that lies in a writable root, and each KEPT writable root that lies inside an asked
-  // one (an asked folder whose own walk didn't finish is dropped this run, read-only, but a root inside it the command
-  // could still write is swept). An asked root that is neither writable nor holds a kept root needs no sweep: nothing
-  // in it was writable, and it is on the result as not writable already.
-  const under = (p: string, r: string) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`);
-  const asked = (opts.sweepRoots ?? []).map((r) => canonicalizePath(r));
-  const sweep = [...new Set([
-    ...asked.filter((r) => lists.writableRoots.some((w) => under(r, w))),
-    ...lists.writableRoots.filter((w) => asked.some((r) => under(w, r))),
-  ])];
-  const rescan = sweep.length === 0 ? undefined : (): UnheldPath[] => {
-    const found = new Set<string>();
-    const expand = sweepExpander(sweep, report.unswept, { writeRoots: lists.writableRoots });
-    // The folders opened for the sweep get their old modes back after the end's moves (linux-runs.ts finishRun).
-    report.afterMoves = expand.restore;
-    const again = linuxSandboxListsFor(linuxListsInput(opts, allowNetwork), (prefix, regexes) => expand(prefix, regexes));
-    const rootOf = (p: string) => sweep.filter((r) => p !== r && p.startsWith(r.endsWith("/") ? r : `${r}/`)).sort((x, y) => y.length - x.length)[0];
-    const out: UnheldPath[] = [];
-    for (const d of again.denyWrite) {
-      if (startHeld.has(d) || found.has(d) || !lexists(d)) continue;
-      const root = rootOf(d);
-      if (root === undefined) continue;
-      // Exactly what the host's deny patterns match, whole: a host that denies every `.git` gets a new repository moved
-      // aside (as its macOS sandbox refuses making one), a host that denies only `.git/hooks` gets only the hooks.
-      found.add(d);
-      out.push({ path: d, anchor: root });
+    const dir = mkdtempSync(join(tmpdir(), "clover-seccomp-"));
+    try {
+      const file = join(dir, "filter");
+      writeFileSync(file, filter, { mode: 0o600 });
+      fd = openSync(file, "r");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
-    return out;
-  };
-  return { file: bin, args, profile: `${bin} ${plan.args.join(" ")}`, childFds: [fd, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
+    const args = [...plan.args, "--", "/bin/bash", "-c", opts.command];
+    // Every held match inside a write root, by its identity now (device, inode) and its parent's: at the command's end an
+    // entry at one of these paths under another parent (the rename: a new folder at the old path), or another folder in the
+    // same parent, is moved aside, whatever the mounts held; a person's atomic save of a held file is left alone
+    // (`linux-runs.ts` `swappedHeld`).
+    const inRoot = (p: string) => lists.writableRoots.some((r) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`));
+    const held: HeldPath[] = [];
+    for (const d of lists.denyWrite) {
+      if (!inRoot(d)) continue;
+      const h = heldPathOf(d);
+      if (h !== undefined) held.push(h); // not there: an unheld path, checked as one
+    }
+    // A match the command made itself (a new repository's `.git`, a `.husky` in a new folder): a pattern is expanded against
+    // the disk at the start, so no mount covers it. OPT-IN PER CALL (`sweepRoots`, default none: a post-hoc sweep can't
+    // tell the command's new files from the person's, so it is asked for only where the scope is a folder a command was
+    // just handed): at the end those roots are swept for the same patterns (`sweepNewMatches`) and every match that wasn't
+    // there at the start is moved aside whole, walked down from its root (never through a link), never deleted.
+    const startHeld = new Set(held.map((h) => h.path));
+    // What is swept: each asked root that lies in a writable root, and each KEPT writable root that lies inside an asked
+    // one (an asked folder whose own walk didn't finish is dropped this run, read-only, but a root inside it the command
+    // could still write is swept). An asked root that is neither writable nor holds a kept root needs no sweep: nothing
+    // in it was writable, and it is on the result as not writable already.
+    const under = (p: string, r: string) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`);
+    const asked = (opts.sweepRoots ?? []).map((r) => canonicalizePath(r));
+    const sweep = [...new Set([
+      ...asked.filter((r) => lists.writableRoots.some((w) => under(r, w))),
+      ...lists.writableRoots.filter((w) => asked.some((r) => under(w, r))),
+    ])];
+    const rescan = sweep.length === 0 ? undefined : (): UnheldPath[] => {
+      const found = new Set<string>();
+      const expand = sweepExpander(sweep, report.unswept, { writeRoots: lists.writableRoots });
+      // The folders opened for the sweep get their old modes back after the end's moves (linux-runs.ts finishRun).
+      report.afterMoves = expand.restore;
+      const again = linuxSandboxListsFor(linuxListsInput(opts, allowNetwork), (prefix, regexes) => expand(prefix, regexes));
+      const rootOf = (p: string) => sweep.filter((r) => p !== r && p.startsWith(r.endsWith("/") ? r : `${r}/`)).sort((x, y) => y.length - x.length)[0];
+      const out: UnheldPath[] = [];
+      for (const d of again.denyWrite) {
+        if (startHeld.has(d) || found.has(d) || !lexists(d)) continue;
+        const root = rootOf(d);
+        if (root === undefined) continue;
+        // Exactly what the host's deny patterns match, whole: a host that denies every `.git` gets a new repository moved
+        // aside (as its macOS sandbox refuses making one), a host that denies only `.git/hooks` gets only the hooks.
+        found.add(d);
+        out.push({ path: d, anchor: root });
+      }
+      return out;
+    };
+    return { file: bin, args, profile: `${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
+  } catch (error) {
+    for (const a of [...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)]) {
+      try { closeSync(a); } catch { /* already closed */ }
+    }
+    throw error;
+  }
 }
 
 export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCommandResult> {
