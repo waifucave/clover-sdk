@@ -145,3 +145,17 @@ describe("the filter of a run whose Unix sockets a host stage decides", () => {
     expect(verdict(b, { nr: 53, arch: X64, args: [2, 2] })).toBe(ALLOW);
   });
 });
+
+describe("a stage named through a link runs at its CHECKED real path", () => {
+  test("the argv carries the target the check saw, so a link repointed after the check changes nothing", () => {
+    const d = realpathSync(mkdtempSync(join(tmpdir(), "clover-stage-")));
+    const real = join(d, "real-stage"), other = join(d, "other-stage"), link = join(d, "link-stage");
+    writeFileSync(real, "#!/bin/sh\n"); writeFileSync(other, "#!/bin/sh\n"); chmodSync(real, 0o755); chmodSync(other, 0o755);
+    symlinkSync(real, link);
+    const c = run({ inner: [{ argv: [link, "--x"] }] });
+    symlinkSync(other, join(d, "tmp-link")); // (the repoint: the composed argv was built before it and names the real file)
+    expect(c.args).toContain(real);
+    expect(c.args).not.toContain(link);
+    expect(c.args).not.toContain(other);
+  });
+});

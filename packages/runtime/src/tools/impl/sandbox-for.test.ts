@@ -7,7 +7,8 @@ import "./bash.ts";
 import { getRegisteredTool } from "../registry.ts";
 import type { ToolExecutionContext } from "../registry.ts";
 import { createSessionReadState } from "../read-state.ts";
-import { perCommandSandbox, computeWritableRoots } from "../sandbox-run-inputs.ts";
+import { perCommandSandbox, computeWritableRoots, withPerCommandSandbox } from "../sandbox-run-inputs.ts";
+import { installHostCodeProcessClient, requireHostCodeProcessBroker, type HostCodeProcessClient } from "../../sandbox/host-code-process.ts";
 import type { SandboxSettings } from "../../sandbox/profile.ts";
 import type { SandboxFor } from "../../sandbox/launcher.ts";
 
@@ -71,6 +72,45 @@ describe("perCommandSandbox: what the runtime does with the host's answer", () =
   });
 });
 
+describe("a per-command run never runs unsandboxed, and never behind the host Code broker", () => {
+  test("the model's dangerouslyDisableSandbox is dropped and an omitted allowUnsandboxedCommands is false; an explicit true is refused", async () => {
+    const ctx = fakeCtx({ sandboxSettings: { allowUnsandboxedCommands: false }, sandboxFor: async () => ({ filesystem: { allowWrite: [] } }) as SandboxSettings });
+    const r = await withPerCommandSandbox(ctx, { dangerouslyDisableSandbox: true, command: "x" }, { command: "x", background: false, dangerouslyDisableSandbox: true });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.perCommand).toBe(true);
+      expect("dangerouslyDisableSandbox" in r.options).toBe(false);
+      expect((r.options as unknown as { settings: SandboxSettings }).settings.allowUnsandboxedCommands).toBe(false);
+    }
+    const explicit = await withPerCommandSandbox({ ...ctx, sandboxFor: async () => ({ allowUnsandboxedCommands: true }) as SandboxSettings }, {}, { command: "x", background: false, dangerouslyDisableSandbox: true });
+    expect(explicit.ok).toBe(false);
+  });
+  test("with a host Code broker bound or required the command is refused and the callback is never asked (no descriptors made)", async () => {
+    let asked = 0;
+    const ctx = fakeCtx({ sandboxFor: async () => { asked++; return {} as SandboxSettings; } });
+    const restore = installHostCodeProcessClient({ client: {} as HostCodeProcessClient, generationId: "g" });
+    try { expect(await perCommandSandbox(ctx, { command: "x", background: false })).toMatchObject({ ok: false }); } finally { restore(); }
+    const release = requireHostCodeProcessBroker();
+    try { expect((await perCommandSandbox(ctx, { command: "x", background: false }) as { reason: string }).reason).toMatch(/broker/); } finally { release(); }
+    expect(asked).toBe(0);
+  });
+  test("release() closes the owned descriptors once, even when called twice", async () => {
+    const d = dir();
+    const fd = openSync(join(d, "f"), "w");
+    const ctx = fakeCtx({ sandboxFor: async () => ({ launcher: { fdsOwned: true, inner: [{ argv: ["/x"], fds: [fd] }] } }) as SandboxSettings });
+    const r = await withPerCommandSandbox(ctx, {}, { command: "x", background: true });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(isOpen(fd)).toBe(true);
+    r.release();
+    expect(isOpen(fd)).toBe(false);
+    const again = openSync(join(d, "g"), "w"); // the same number may be reused: a second release must not close it
+    r.release();
+    expect(isOpen(again)).toBe(true);
+    closeSync(again);
+  });
+});
+
 const t = test.skipIf(process.platform !== "darwin");
 describe("the Bash tool with a per-command sandbox (macOS seatbelt; Linux's rows are launcher.linux.test.ts)", () => {
   const bash = (input: unknown, ctx: ToolExecutionContext) => getRegisteredTool("Bash")!.executor!.execute(input, ctx);
@@ -90,5 +130,14 @@ describe("the Bash tool with a per-command sandbox (macOS seatbelt; Linux's rows
     expect(String(r.output)).toContain("the command was not run");
     expect(existsSync(join(granted, "never"))).toBe(false);
     mkdirSync(join(granted, "keep"), { recursive: true });
+  });
+  t("the model's override never turns a per-command run unsandboxed, whether the host's result omits allowUnsandboxedCommands or not", async () => {
+    const granted = dir(), outside = dir();
+    // (A session that allows the override decides it itself, before the host is asked: only a session that forbids it reaches the callback.)
+    for (const session of [{ allowUnsandboxedCommands: false }] as SandboxSettings[]) {
+      const ctx = fakeCtx({ sandboxSettings: session, sandboxFor: async () => ({ filesystem: { allowWrite: [granted] } }) as SandboxSettings });
+      await bash({ command: `touch ${outside}/escaped`, description: "x", dangerouslyDisableSandbox: true }, ctx);
+      expect(existsSync(join(outside, "escaped"))).toBe(false);
+    }
   });
 });

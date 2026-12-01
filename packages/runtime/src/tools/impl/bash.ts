@@ -587,18 +587,21 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   // moment later by an unobservable rejected promise (runCommand is `async`, so a synchronous
   // throw inside it becomes a REJECTED PROMISE, not something this caller can inspect before its
   // own `await`/`.then` -- see spawn.ts's own header on why it is declared `async` at all).
-  const decision = resolveExecutionPath({
+  const decision: ReturnType<typeof resolveExecutionPath> = perCommand.perCommand ? { posture: "sandboxed", sandboxOverrideRequested: false } as ReturnType<typeof resolveExecutionPath> : resolveExecutionPath({
     settings: ctx.sandboxSettings,
     command: input.command,
     ...(input.dangerouslyDisableSandbox !== undefined ? { dangerouslyDisableSandbox: input.dangerouslyDisableSandbox } : {}),
   });
+  // The settings THIS spawn runs with (the host's per-command ones when it has them), and the descriptors it owns are let go on every return before the spawn.
   if (decision.posture === "sandboxed") {
-    if (!commandSandboxAvailable(ctx.sandboxSettings)) {
+    if (!commandSandboxAvailable(perCommand.settings)) {
+      perCommand.release();
       return { output: `Error: ${sandboxUnavailableMessage()}`, isError: true };
     }
     try {
-      resolveNetworkPosture(ctx.sandboxSettings.network);
+      resolveNetworkPosture(perCommand.settings.network);
     } catch (err) {
+      perCommand.release();
       return { output: `Error: ${(err as Error).message}`, isError: true };
     }
   }
@@ -609,6 +612,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   try {
     outStream = openTaskOutputStream(outputPath);
   } catch (err) {
+    perCommand.release();
     return { output: `Error: ${(err as Error).message}`, isError: true };
   }
 

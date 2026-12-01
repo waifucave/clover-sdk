@@ -177,9 +177,13 @@ async function runMonitorCommand(input: MonitorInput & { command: string }, ctx:
   // Same pre-flight-before-committing pattern as bash.ts's own runBackground -- see that function's
   // header comment for why (runCommand is `async`, so a pre-spawn throw becomes an unobservable
   // rejected promise by the time this caller could otherwise inspect it).
-  const decision = resolveExecutionPath({ settings: ctx.sandboxSettings, command: input.command });
+  // The host's per-command sandbox, when the session has one (`ctx.sandboxFor`): this command's own settings, or a refusal.
+  const perCommand = await withPerCommandSandbox(ctx, buildMonitorRunCommandOptions(ctx), { command: input.command, background: true });
+  if (!perCommand.ok) return { output: `Error: ${perCommand.reason}`, isError: true };
+  const decision = perCommand.perCommand ? { posture: "sandboxed" as const } : resolveExecutionPath({ settings: ctx.sandboxSettings, command: input.command });
   if (decision.posture === "sandboxed") {
-    if (!commandSandboxAvailable(ctx.sandboxSettings)) {
+    if (!commandSandboxAvailable(perCommand.settings)) {
+      perCommand.release();
       return {
         // The macOS wording is kept as it was (without the "refusing" tail); Linux names bubblewrap.
         output: process.platform === "linux" ? `Error: Monitor: ${sandboxUnavailableMessage()}` : "Error: Monitor: sandbox is required by the effective configuration but /usr/bin/sandbox-exec is unavailable on this host (WS-12 §3)",
@@ -187,20 +191,19 @@ async function runMonitorCommand(input: MonitorInput & { command: string }, ctx:
       };
     }
     try {
-      resolveNetworkPosture(ctx.sandboxSettings.network);
+      resolveNetworkPosture(perCommand.settings.network);
     } catch (err) {
+      perCommand.release();
       return { output: `Error: ${(err as Error).message}`, isError: true };
     }
   }
 
-  // The host's per-command sandbox, when the session has one (`ctx.sandboxFor`): this command's own settings, or a refusal.
-  const perCommand = await withPerCommandSandbox(ctx, buildMonitorRunCommandOptions(ctx), { command: input.command, background: true });
-  if (!perCommand.ok) return { output: `Error: ${perCommand.reason}`, isError: true };
   const { taskId, outputPath } = createBackgroundTask("monitor");
   let outStream: ReturnType<typeof openTaskOutputStream>;
   try {
     outStream = openTaskOutputStream(outputPath); // 0.0.77: once, through the no-follow writer (background-tasks.ts)
   } catch (err) {
+    perCommand.release();
     return { output: `Error: ${(err as Error).message}`, isError: true };
   }
   const effectiveTimeout = input.persistent ? PERSISTENT_STAND_IN_TIMEOUT_MS : input.timeout_ms;

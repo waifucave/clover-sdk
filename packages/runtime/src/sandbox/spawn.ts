@@ -17,7 +17,7 @@ import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
 import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes } from "./linux-bwrap.ts";
-import { composeLauncher, launcherDidNotStart, ownedLauncherFds, type LauncherReport, type SandboxApplied } from "./launcher.ts";
+import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, type LauncherReport, type SandboxApplied } from "./launcher.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
   buildSeatbeltProfile,
@@ -527,8 +527,8 @@ export interface RunCommandResult {
   applied?: SandboxApplied;
   /** Linux, a host launcher chain ran: how many stages, and who decided the Unix sockets (never silent). */
   launcher?: LauncherReport;
-  /** Linux: a `ready` stage of the launcher chain exited 125 without writing its byte: the SANDBOX could not start (nothing
-   *  of the command ran), `reason` being the stage's first line on stderr. The run's `exitCode` is then 125 and is not the command's. */
+  /** Linux: a `ready` stage of the launcher chain ended without writing its byte (whatever its exit code): the SANDBOX could not start (nothing
+   *  of the command ran), `reason` being the stage's first line on stderr. The run's `exitCode` is then the stage's and is not the command's. */
   launcherFailed?: { stage: string; reason: string };
   /** Present when the command ended but left processes running (`(cmd) &`, `nohup … &`, and with a holder also setsid
    *  and double forks): the run ends now, and they are the caller's to adopt (a background task). */
@@ -543,6 +543,10 @@ export interface RunCommandResult {
 // happens before that `return` statement is ever reached.
 export async function runCommand(opts: RunCommandOptions): Promise<RunCommandResult> {
   const bound = currentHostCodeProcessClient();
+  if (bound || hostCodeProcessBrokerRequired()) {
+    // The broker runs with ITS canonical settings: a per-command launcher (descriptors the runtime owns) cannot reach it, so it is refused, not dropped.
+    if (opts.settings.launcher?.fdsOwned === true) { closeOwnedLauncherFds(opts.settings.launcher); throw new SandboxUnavailableError("a per-command sandbox cannot run through the host Code broker: refused"); }
+  }
   if (bound) return runBrokeredCommand(opts, bound);
   if (hostCodeProcessBrokerRequired()) throw new SandboxUnavailableError("required host Code broker unavailable; no local execution fallback");
   return runCommandLocally(opts);
@@ -926,10 +930,8 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
 
 export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCommandResult> {
   // A launcher whose descriptors the runtime owns (a per-command result): closed once the child has them (`closeOwned`, called right after the
-  // spawn) and, whatever else happens, when this ends (a refusal before the spawn included). Closing twice is harmless: the second finds them gone.
-  const owned = ownedLauncherFds(opts.settings.launcher);
-  let ownedClosed = false;
-  const closeOwned = (): void => { if (ownedClosed) return; ownedClosed = true; for (const fd of owned) { try { closeSync(fd); } catch { /* already closed */ } } };
+  // spawn) and, whatever else happens, when this ends (a refusal before the spawn included). Closing is once-only (`closeOwnedLauncherFds`).
+  const closeOwned = (): void => closeOwnedLauncherFds(opts.settings.launcher);
   try {
     return await runCommandLocallyBody(opts, closeOwned);
   } finally {
@@ -1252,7 +1254,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...(leftBehind !== undefined ? { leftBehind } : {}),
         ...(launcherRun !== undefined ? { launcher: launcherRun.report } : {}),
         applied: { source: opts.sandboxApplied ?? "session", stages: { outer: launcherRun?.report.outer ?? 0, inner: launcherRun?.report.inner ?? 0 }, unixSockets: launcherRun?.report.unixSockets ?? "blanket" },
-        ...(notStarted !== undefined ? { launcherFailed: { stage: notStarted, reason: (launcherFirstLine.split("\n").find((l) => l.trim() !== "") ?? "the launcher exited 125 before the sandbox started").trim().slice(0, 300) } } : {}),
+        ...(notStarted !== undefined ? { launcherFailed: { stage: notStarted, reason: (launcherFirstLine.split("\n").find((l) => l.trim() !== "") ?? "a launcher stage ended before the sandbox started").trim().slice(0, 300) } } : {}),
         ...(failedFolders.length > 0 ? { unheldProtectedPaths: failedFolders } : {}),
         ...(quarantined.length > 0 ? { quarantined } : {}),
         ...(quarantineRoot !== undefined && quarantined.length > 0 ? { quarantineRoot } : {}),

@@ -4,7 +4,7 @@
 // argv. What a stage does is the host's (a mount made before the sandbox, a supervisor deciding socket calls): this
 // module only chains, passes descriptors and checks that it can. Fail closed: a stage that isn't there refuses the run,
 // never a plain bubblewrap.
-import { accessSync, constants as fsConstants, realpathSync, statSync } from "node:fs";
+import { accessSync, closeSync, constants as fsConstants, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
 import { SandboxConfigError } from "./profile.ts";
 
@@ -119,7 +119,10 @@ export function composeLauncher(input: {
     const fdNumbers = (stage.fds ?? []).map((fd) => { stdio.push(fd); return next++; });
     let readyNumber: number | undefined;
     if (stage.ready === true) { readyNumber = next++; ready.push({ stdioIndex: stdio.length, stage: where }); stdio.push("pipe"); }
-    return stage.argv.map((a) => a.replace(TOKEN, (_m, whole: string, k: string | undefined) => {
+    // The CHECKED real path is what runs: a stage named through a link is checked at its target, so the target is what is exec'd (a link repointed after the check changes nothing).
+    let exec = stage.argv[0]!;
+    try { exec = realpathSync(exec); } catch { /* a stand-in path in a test, or gone: the check above refused it */ }
+    return [exec, ...stage.argv.slice(1)].map((a) => a.replace(TOKEN, (_m, whole: string, k: string | undefined) => {
       if (whole === "ready") {
         if (readyNumber === undefined) throw new SandboxConfigError(`sandbox.launcher.${where}: {ready} without ready: true`);
         return String(readyNumber);
@@ -207,11 +210,17 @@ export interface SandboxForCall {
 }
 
 /**
+ * UNTRUSTED INPUT: everything `sandboxFor` receives comes from the model or its provider: the command text, the cwd the model moves with `cd`,
+ * `background`, `attempt`, and `toolUseId` (which the provider chooses). A host must never key authority on any of them (not on `toolUseId`
+ * to find a pre-approved grant, not on a path in the command), only on its own state.
+ *
  * The host's per-command sandbox (EMBEDDED runtimes only; a host-only function option, never in a settings file or the wire config):
  * called before each sandboxed spawn of a shell command, foreground, background or a retry, and returns the WHOLE `SandboxSettings`
  * for that spawn, used INSTEAD of the session's for it alone (fresh launcher descriptors, a per-command deny or grant, ...).
  * The runtime applies its floors to the result: a result that turns the sandbox off (`enabled: false`, `hostFenced`,
- * `allowUnsandboxedCommands`, `excludedCommands`) is refused. A callback that throws, or does not answer within `sandboxForTimeoutMs`
+ * `allowUnsandboxedCommands`, `excludedCommands`) is refused, an omitted `allowUnsandboxedCommands` is `false`, and a per-command run NEVER honours the model's
+ * `dangerouslyDisableSandbox`. With a host Code process broker bound the command is refused too (the broker runs with its own settings; passing per-command
+ * settings through it is a later piece). A callback that throws, or does not answer within `sandboxForTimeoutMs`
  * (default 10 s), refuses the command with the reason in the tool result: it never runs with the session's settings. The FILE TOOLS
  * and the permission evaluator keep the SESSION's settings: this callback cannot be used to widen what a Write or Edit may write.
  */
@@ -234,6 +243,14 @@ export function perCommandFloorProblem(s: { enabled?: boolean; hostFenced?: bool
   if (s.allowUnsandboxedCommands === true) return "allows commands outside the sandbox (allowUnsandboxedCommands)";
   if ((s.excludedCommands ?? []).length > 0) return "names commands to run outside the sandbox (excludedCommands)";
   return undefined;
+}
+
+const closedLaunchers = new WeakSet<object>();
+/** Closes the descriptors of a launcher the runtime owns (`fdsOwned`), ONCE: a second call (a failure path after the spawn path, or the other way round) closes nothing, so a number reused by something else is never closed by mistake. */
+export function closeOwnedLauncherFds(l: SandboxLauncher | undefined): void {
+  if (l === undefined || l.fdsOwned !== true || closedLaunchers.has(l)) return;
+  closedLaunchers.add(l);
+  for (const fd of ownedLauncherFds(l)) { try { closeSync(fd); } catch { /* already closed */ } }
 }
 
 /** The descriptors of a launcher the runtime owns (`fdsOwned`), or none. */
