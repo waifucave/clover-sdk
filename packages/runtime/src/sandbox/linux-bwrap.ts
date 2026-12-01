@@ -268,7 +268,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
     }
   }
   // Reads re-permitted inside a masked folder (`allowRead`), shallowest first, after every read deny: each existing one
-  // is bound back from the real disk (writable when it lies in a writable root, read-only otherwise), which mounts its
+  // is bound back from the real disk (writable when it lies in a writable root under no write deny, read-only otherwise), which mounts its
   // real tree over whatever was mounted inside it before. So what lies inside it is mounted again AFTER it, as for a
   // writable root above: the write side, any writable root (bound back writable), and every read deny at or inside it,
   // with the roots a deny there hides bound back (the deepest rule wins). A deeper allow comes later in the order and
@@ -278,7 +278,8 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
   for (const al of [...new Set(input.allowRead ?? [])].sort(byDepth)) {
     const k = fs.kind(al);
     if (k !== "dir" && k !== "file") continue;
-    a.push(inRoot(al) ? "--bind" : "--ro-bind", al, al);
+    // Writable only in a writable root and under no write deny (a folder both read- and write-denied stays read-only).
+    a.push(inRoot(al) && !denyWrite.some((d) => inside(al, d)) ? "--bind" : "--ro-bind", al, al);
     writeSide((p) => p !== al && inside(p, al));
     for (const r of roots) {
       if (r === al || !inside(r, al)) continue;

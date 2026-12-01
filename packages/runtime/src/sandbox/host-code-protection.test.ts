@@ -219,3 +219,23 @@ test("allowRead (0.0.94) in the file tools' check: the deepest rule wins; the ho
   expect(hostCodePathAllowed(join(mine, "a.txt"), "write", { filesystem: { denyWrite: [denied], allowRead: [mine] } } as never, dir)).toBe(false);
 });
 
+test("allowRead (0.0.94) through the tools themselves: Read, Glob and Grep see the allowed folder inside a denied one, never its sibling", async () => {
+  const f = fixture();
+  const denied = join(f.dir, ".moss"), mine = join(denied, "me"), other = join(denied, "other");
+  mkdirSync(mine, { recursive: true }); mkdirSync(other, { recursive: true });
+  writeFileSync(join(mine, "a.txt"), "needle-mine"); writeFileSync(join(other, "b.txt"), "needle-other");
+  Object.assign(f.ctx, { sandboxSettings: { filesystem: { denyRead: [denied], allowRead: [mine] } } });
+  expect((await f.execute("Read", { file_path: join(mine, "a.txt") })).output).toContain("needle-mine");
+  expect((await f.execute("Read", { file_path: join(other, "b.txt") })).isError).toBe(true);
+  for (const [tool, input] of [["Glob", { pattern: "**/*.txt", path: denied }], ["Grep", { pattern: "needle", path: denied }]] as const) {
+    const r = await f.execute(tool, input);
+    const out = JSON.stringify(r.output);
+    expect([tool, out.includes("a.txt")]).toEqual([tool, true]);
+    expect([tool, out.includes("b.txt") || out.includes("needle-other")]).toEqual([tool, false]);
+  }
+  // No allow: the denied folder is refused whole, as before.
+  Object.assign(f.ctx, { sandboxSettings: { filesystem: { denyRead: [denied] } } });
+  expect((await f.execute("Read", { file_path: join(mine, "a.txt") })).isError).toBe(true);
+  expect(JSON.stringify((await f.execute("Glob", { pattern: "**/*.txt", path: denied })).output)).not.toContain("a.txt");
+});
+

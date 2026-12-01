@@ -30,6 +30,9 @@ corresponds to one `chore(release): vX.Y.Z` commit.
   - nothing changes unless `config.sandbox.filesystem.allowRead` is set: with no allow (or none inside a deny), the
     Seatbelt profile and the bubblewrap arguments are byte-identical to 0.0.93;
   - a settings FILE's `allowRead` is still dropped (`tightenOnlySandbox`): only the host's own config re-opens;
+  - a host allow re-opens any plain `denyRead` it sits inside, a user's own from a settings file included (not a
+    pattern one, not the host's code protection): send allows only for places the session may read;
+  - Glob and Grep walk into a denied folder that holds an allowed one, and check each entry as before;
   - Linux: an allowed folder must exist when the command starts (make it first); one that doesn't stays unseen for
     that command;
   - a host that today lists a denied folder's names one by one to keep a session's own folder readable (or rewrites a

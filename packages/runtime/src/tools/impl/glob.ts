@@ -1,5 +1,5 @@
 import { guestToolUnsupported } from "../../guest/file-session.ts";
-import { hostCodePathAllowed } from "../../sandbox/host-code-protection.ts";
+import { hostCodePathAllowed, readAllowBelow } from "../../sandbox/host-code-protection.ts";
 // WS-06 §3.1 "Glob" -- the real executor (Phase 3, Lane A / Task 4). Registers over the stub
 // descriptors/glob.ts already put in the registry.
 //
@@ -64,7 +64,7 @@ const MAX_PATHS = 100;
 // the pattern itself looked absolute -- the same test Norma's own `combine()` applies.
 async function scan(pattern: string, scanRoot: string, ctx: ToolExecutionContext): Promise<string[]> {
   const extra = ctx.sandboxSettings?.filesystem?.denyRead?.length ? (path: string) => hostCodePathAllowed(path, "read", ctx.sandboxSettings, ctx.cwd) : undefined;
-  return scanReadableFiles(pattern, scanRoot, true, extra);
+  return scanReadableFiles(pattern, scanRoot, true, extra, extra === undefined ? undefined : (dir) => readAllowBelow(dir, ctx.sandboxSettings, ctx.cwd));
 }
 
 async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
@@ -79,7 +79,8 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
 
   // Fix round 10, item B: trim FIRST, as claude does -- see write.ts's identical comment.
   const scanRoot = input.path !== undefined ? resolve(ctx.cwd, input.path.trim()) : ctx.cwd;
-  if (!hostCodePathAllowed(scanRoot, "read", ctx.sandboxSettings, ctx.cwd)) return { output: "Error: protected host path access refused", isError: true };
+  // A denied folder that holds a read-allowed place (`allowRead`) is searched: each entry is checked on its own.
+  if (!hostCodePathAllowed(scanRoot, "read", ctx.sandboxSettings, ctx.cwd) && !(hostCodePathAllowed(scanRoot, "read") && readAllowBelow(scanRoot, ctx.sandboxSettings, ctx.cwd))) return { output: "Error: protected host path access refused", isError: true };
   try {
     const rootStat = statSync(scanRoot);
     if (!rootStat.isDirectory()) {

@@ -10,7 +10,7 @@
 // background tasks) -- those are bash.test.ts's job; this file's only concern is "does the fence
 // itself hold."
 import { describe, test, expect } from "bun:test";
-import { mkdtempSync, mkdirSync, realpathSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, realpathSync, existsSync, linkSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -1025,6 +1025,26 @@ describe("allowRead: reads re-permitted inside a read-denied folder, real sandbo
     expect(r.out + r.err).not.toContain("LATETEXT");
     expect(r.out).toContain("NEWTEXT");
     expect(hostCodePathAllowed(join(late, "x.txt"), "read", x.settings, x.cwd)).toBe(false);
+  });
+
+  t("boundary rows: a link to the sibling, the sibling renamed in, an allow spelled with '..', a hard link the host made, tools that resolve the folder", async () => {
+    const x = shaped();
+    symlinkSync(x.other, join(x.mine, "link"));
+    linkSync(join(x.other, "theirs.txt"), join(x.mine, "hard.txt"));
+    const home = join(x.denied, "..");
+    // The home as the working folder: the denied folder lies in a write root.
+    const r = await runOut(`cat ${x.mine}/link/theirs.txt; (mv ${x.other} ${x.mine}/moved) 2>/dev/null; cat ${x.mine}/moved/theirs.txt; echo end`, home, x.settings, x.denyReadPaths);
+    expect(r.out).toContain("end");
+    expect(r.out).not.toContain("THEIRTEXT");
+    expect(existsSync(join(x.other, "theirs.txt"))).toBe(true);
+    expect(hostCodePathAllowed(join(x.mine, "link", "theirs.txt"), "read", x.settings, x.cwd)).toBe(false);
+    const dotted: SandboxSettings = { filesystem: { denyRead: x.denyReadPaths, allowRead: [join(x.denied, "outputs", "other", "..", "me")] } };
+    const d = await runOut(`cat ${x.mine}/own.txt; echo end`, x.cwd, dotted, x.denyReadPaths);
+    expect(d.out).toContain("OWNTEXT");
+    const h = await runOut(`cat ${x.mine}/hard.txt; echo end`, x.cwd, x.settings, x.denyReadPaths);
+    console.log(`[allowRead rows, macOS] host-made hard link readable: ${h.out.includes("THEIRTEXT")}`);
+    const tr = await runOut(`cd ${x.mine} && realpath . && pwd -P && ls >/dev/null && git status >/dev/null 2>&1; echo resolved`, x.cwd, x.settings, x.denyReadPaths);
+    console.log(`[allowRead rows, macOS] realpath/pwd -P in the allowed folder: ${tr.out.includes(x.mine) ? "works" : `fails: ${tr.err.trim().slice(0, 200)}`}`);
   });
 
   t("no allow sent: the denied folder is wholly unread, as before", async () => {

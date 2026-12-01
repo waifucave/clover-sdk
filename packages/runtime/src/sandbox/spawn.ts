@@ -540,7 +540,7 @@ function linuxListsInput(opts: Pick<RunCommandOptions, "cwd" | "writableRoots" |
   const protection = currentHostCodeProtectionPaths();
   const read = splitDenyPathsByGlobShape(protection.denyReadPaths), write = splitDenyPathsByGlobShape(protection.denyWritePaths);
   return {
-    ...readAllowInput(opts, protection.denyReadPaths),
+    ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths]),
     cwd: opts.cwd,
     ...(opts.writableRoots !== undefined ? { writableRoots: opts.writableRoots } : {}),
     denyWritePaths: [...(opts.denyWritePaths ?? []), ...new Set([...protection.denyWritePaths, ...write.paths])],
@@ -940,7 +940,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
       const protection = currentHostCodeProtectionPaths();
       const read = splitDenyPathsByGlobShape(protection.denyReadPaths), write = splitDenyPathsByGlobShape(protection.denyWritePaths);
       profile = buildSeatbeltProfile({
-        ...readAllowInput(opts, protection.denyReadPaths),
+        ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths]),
         cwd: opts.cwd,
         ...(opts.writableRoots !== undefined ? { writableRoots: opts.writableRoots } : {}),
         denyWritePaths: [...(opts.denyWritePaths ?? []), ...new Set([...protection.denyWritePaths, ...write.paths])],

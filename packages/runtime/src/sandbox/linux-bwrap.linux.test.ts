@@ -4,7 +4,7 @@
 // bubblewrap, still enumerates them as skipped. CI sets WINTER_REQUIRE_LINUX_SANDBOX=1, which turns "no bubblewrap
 // here" into a failure, so a runner that lost it can't turn this file green by skipping.
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, lstatSync, mkdirSync, symlinkSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, symlinkSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -309,6 +309,27 @@ describe("allowRead: reads re-permitted inside a read-denied folder, live (0.0.9
     expect(r.out).not.toContain("late");
     expect(r.out).toContain("NEWTEXT");
     expect(hostCodePathAllowed(join(late, "x.txt"), "read", x.settings, x.cwd)).toBe(false);
+  });
+
+  linuxTest("boundary rows: a link to the sibling, the sibling renamed in, an allow spelled with '..', a hard link the host made, tools that resolve the folder", async () => {
+    const x = shaped();
+    symlinkSync(x.other, join(x.mine, "link"));
+    linkSync(join(x.other, "theirs.txt"), join(x.mine, "hard.txt"));
+    // The home as the working folder: the denied folder lies in a write root.
+    const r = await run(`cat ${x.mine}/link/theirs.txt; (mv ${x.other} ${x.mine}/moved) 2>/dev/null; cat ${x.mine}/moved/theirs.txt; echo end`, x.home, { settings: x.settings, denyReadPaths: x.denyReadPaths, home: x.home });
+    expect(r.out).toContain("end");
+    expect(r.out).not.toContain("THEIRTEXT"); // the link and the rename read nothing
+    expect(existsSync(join(x.other, "theirs.txt"))).toBe(true);
+    expect(hostCodePathAllowed(join(x.mine, "link", "theirs.txt"), "read", x.settings, x.cwd)).toBe(false);
+    // An allow spelled with '..' is the same allow.
+    const dotted: SandboxSettings = { filesystem: { denyRead: x.denyReadPaths, allowRead: [join(x.denied, "outputs", "other", "..", "me")] } };
+    const d = await run(`cat ${x.mine}/own.txt; echo end`, x.cwd, { settings: dotted, denyReadPaths: x.denyReadPaths, home: x.home });
+    expect(d.out).toContain("OWNTEXT");
+    // The residual, recorded: a hard link the HOST made inside the allowed folder reads its file (a mount, like a path rule, can't tell).
+    const h = await run(`cat ${x.mine}/hard.txt; echo end`, x.cwd, { settings: x.settings, denyReadPaths: x.denyReadPaths, home: x.home });
+    console.log(`[allowRead rows, linux] host-made hard link readable: ${h.out.includes("THEIRTEXT")}`);
+    const t = await run(`cd ${x.mine} && realpath . && pwd -P && ls >/dev/null && echo resolved`, x.cwd, { settings: x.settings, denyReadPaths: x.denyReadPaths, home: x.home });
+    console.log(`[allowRead rows, linux] realpath/pwd -P in the allowed folder: ${t.out.includes("resolved") ? "works" : `fails: ${t.err.trim().slice(0, 200)}`}`);
   });
 
   linuxTest("no allow sent: the denied folder is wholly unread, as before", async () => {

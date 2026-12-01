@@ -147,13 +147,16 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
       if (spelled.some((root) => candidates.some((c) => under(c, fold(root))))) return false;
     }
     for (const source of [...firmSplit.regexes, ...userSplit.regexes]) if (candidates.some((value) => new RegExp(source, process.platform === "darwin" ? "i" : "").test(value))) return false;
-    // The plain user denies, each by its spellings; an allow counts only strictly inside one of them.
+    // The plain user denies, each by its spellings; an allow counts only strictly inside one of them. A deny's literal
+    // spelling as written (a folder whose name holds brackets reads as a glob) denies too, as in the check without
+    // allows, but is never a place an allow nests in.
     const denies: string[] = [];
     for (const denied of [...new Set(userSplit.paths)]) {
       const spelled = placeSpellings(denied);
       if (spelled === undefined) return false;
       denies.push(...spelled.map(fold));
     }
+    const literalOnly = [...new Set(user)].filter((p) => !userSplit.paths.includes(p)).map((p) => fold(normalize(p)));
     const allowed: string[] = [];
     for (const allow of [...new Set(allows)]) {
       const spelled = placeSpellings(allow);
@@ -161,6 +164,7 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
       for (const a of spelled.map(fold)) if (a !== "/" && denies.some((d) => a !== d && under(a, d))) allowed.push(a);
     }
     for (const c of candidates) {
+      if (literalOnly.some((d) => under(c, d))) return false;
       const deepestDeny = Math.max(-1, ...denies.filter((d) => under(c, d)).map((d) => d.length));
       if (deepestDeny < 0) continue;
       const deepestAllow = Math.max(-1, ...allowed.filter((a) => under(c, a)).map((a) => a.length));
@@ -168,6 +172,16 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
     }
     return true;
   } catch { return false; }
+}
+
+/** Whether a read-allowed place lies strictly below `dir` (`SandboxFilesystemSettings.allowRead`): a folder walk (Glob,
+ *  Grep) goes on into a denied folder that holds one, and asks the read check of each entry as ever. */
+export function readAllowBelow(dir: string, settings?: SandboxSettings, cwd = "/"): boolean {
+  const allows = (settings?.filesystem?.allowRead ?? []).filter((p) => typeof p === "string" && p.length > 0 && !/[*?[\]{}]/.test(p)).map((p) => (isAbsolute(p) ? p : resolve(cwd, p)));
+  if (allows.length === 0 || !isAbsolute(dir)) return false;
+  const fold = (value: string) => process.platform === "darwin" ? value.toLowerCase() : value;
+  const d = fold(normalize(dir));
+  return allows.some((a) => (placeSpellings(a) ?? []).some((s) => { const f = fold(s); return f !== d && (d === "/" || f.startsWith(d + "/")); }));
 }
 
 export function assertHostCodePathAccess(path: string, access: "read" | "write", settings?: SandboxSettings, cwd?: string): void {

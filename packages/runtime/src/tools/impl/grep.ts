@@ -1,5 +1,5 @@
 import { guestToolUnsupported } from "../../guest/file-session.ts";
-import { hostCodePathAllowed } from "../../sandbox/host-code-protection.ts";
+import { hostCodePathAllowed, readAllowBelow } from "../../sandbox/host-code-protection.ts";
 // WS-06 §3.1 "Grep" -- the real executor (Phase 3, Lane A / Task 4). Registers over the stub
 // descriptors/grep.ts already put in the registry.
 //
@@ -334,7 +334,7 @@ async function discoverCandidateFiles(searchRoot: string, globPattern: string, c
   const rules = await loadGitignoreRules(searchRoot, ctx);
   const out: string[] = [];
   const extra = ctx.sandboxSettings?.filesystem?.denyRead?.length ? (path: string) => hostCodePathAllowed(path, "read", ctx.sandboxSettings, ctx.cwd) : undefined;
-  for (const p of await scanReadableFiles(globPattern, searchRoot, false, extra)) {
+  for (const p of await scanReadableFiles(globPattern, searchRoot, false, extra, extra === undefined ? undefined : (dir) => readAllowBelow(dir, ctx.sandboxSettings, ctx.cwd))) {
     // Same absolute-yield quirk as Glob's own scan() (see glob.ts's header): join only a RELATIVE
     // match onto searchRoot. Either way, the gitignore matcher needs a path relative to searchRoot
     // (every compiled rule is anchored that way) -- computed via `relative()` from the final
@@ -488,7 +488,8 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
 
   // Fix round 10, item B: trim FIRST, as claude does -- see write.ts's identical comment.
   const scanRoot = input.path !== undefined ? resolve(ctx.cwd, input.path.trim()) : ctx.cwd;
-  if (!hostCodePathAllowed(scanRoot, "read", ctx.sandboxSettings, ctx.cwd)) return { output: "Error: protected host path access refused", isError: true };
+  // A denied folder that holds a read-allowed place (`allowRead`) is searched: each entry is checked on its own.
+  if (!hostCodePathAllowed(scanRoot, "read", ctx.sandboxSettings, ctx.cwd) && !(hostCodePathAllowed(scanRoot, "read") && readAllowBelow(scanRoot, ctx.sandboxSettings, ctx.cwd))) return { output: "Error: protected host path access refused", isError: true };
   let candidateFiles: string[];
   try {
     const st = statSync(scanRoot);

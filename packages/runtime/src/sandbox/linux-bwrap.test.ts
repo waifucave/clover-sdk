@@ -395,10 +395,18 @@ describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", (
     const fs = fakeFs(["/h", "/h/.moss", "/h/.moss/outputs", "/h/.moss/outputs/me", "/h/.moss/outputs/me/.git"]);
     const { args } = buildBwrapPlan({ ...base, writableRoots: ["/h"], denyWrite: ["/h/.moss/outputs/me/.git"], denyRead: ["/h/.moss"], allowRead: ["/h/.moss/outputs/me"], cwd: "/h", fs });
     const s = args.join(" ");
-    const bound = s.indexOf("--bind /h/.moss/outputs/me /h/.moss/outputs/me");
+    const bound = s.lastIndexOf("--bind /h/.moss/outputs/me /h/.moss/outputs/me");
     expect(bound).toBeGreaterThan(s.indexOf("--tmpfs /h/.moss"));
     // Its .git read-only again, after it is bound.
     expect(s.lastIndexOf("--ro-bind /h/.moss/outputs/me/.git /h/.moss/outputs/me/.git")).toBeGreaterThan(bound);
+  });
+
+  test("an allowed folder under a write deny is bound read-only, even inside a write root", () => {
+    const fs = fakeFs(["/h", "/h/.moss", "/h/.moss/me"]);
+    const { args } = buildBwrapPlan({ ...base, writableRoots: ["/h"], denyWrite: ["/h/.moss"], denyRead: ["/h/.moss"], allowRead: ["/h/.moss/me"], cwd: "/h", fs });
+    const s = args.join(" ");
+    expect(s.lastIndexOf("--ro-bind /h/.moss/me /h/.moss/me")).toBeGreaterThan(s.indexOf("--tmpfs /h/.moss"));
+    expect(s).not.toContain("--bind /h/.moss/me /h/.moss/me");
   });
 
   test("a read deny inside the allowed folder wins: masked again after the allow (deny inside allow inside deny)", () => {
