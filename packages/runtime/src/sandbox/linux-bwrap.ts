@@ -53,7 +53,7 @@
 //
 // Never silent: with no bubblewrap at a system path, a probe that fails, or an architecture the seccomp filter doesn't
 // know, the command is refused (`SandboxUnavailableError`), as on a Mac without sandbox-exec.
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readlinkSync, rmdirSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
@@ -258,6 +258,34 @@ export function unixSocketFilter(arch: string = process.arch): Buffer | null {
 export interface BwrapFs {
   kind(path: string): "dir" | "file" | "other" | null;
   list(dir: string): string[];
+  /** The mount points the walks never enter (`HOST_MOUNT_FSTYPE`), read once per walk; none when absent. */
+  mountStops?(): ReadonlySet<string>;
+}
+
+/** The file-system type a host's own file server mounts as (FUSE's `subtype=host-mount`): another computer's files
+ *  served live, whose every change the server's far end judges. The pattern walks never enter one: over a slow or
+ *  stalled link a walk would run out its budget (dropping the root it sits in) or block in a read, and nothing in it is
+ *  a local file a deny pattern holds. Matched by the mount table's own type, never by a name: a folder a command makes
+ *  under the same path is an ordinary folder and is walked as any other. */
+export const HOST_MOUNT_FSTYPE = "fuse.host-mount";
+
+/** The mount points of `HOST_MOUNT_FSTYPE` in this process's mount table (`/proc/self/mountinfo`: field 5 the mount
+ *  point, octal-escaped, the type after the ` - `). Empty where there is none, or no table. */
+export function hostMountStops(table?: string): Set<string> {
+  let text = table;
+  if (text === undefined) {
+    try { text = readFileSync("/proc/self/mountinfo", "utf8"); } catch { return new Set(); }
+  }
+  const out = new Set<string>();
+  for (const line of text.split("\n")) {
+    const dash = line.indexOf(" - ");
+    if (dash < 0) continue;
+    const fields = line.slice(0, dash).split(" ");
+    const type = line.slice(dash + 3).split(" ")[0];
+    if (type !== HOST_MOUNT_FSTYPE || fields[4] === undefined) continue;
+    out.add(fields[4].replace(/\\([0-7]{3})/g, (_m, o: string) => String.fromCharCode(parseInt(o, 8))));
+  }
+  return out;
 }
 
 export const realBwrapFs: BwrapFs = {
@@ -276,6 +304,7 @@ export const realBwrapFs: BwrapFs = {
       return [];
     }
   },
+  mountStops: () => hostMountStops(),
 };
 
 export interface BwrapPlanInput {
@@ -560,6 +589,9 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
   let visited = 0;
   let skippedVisited = 0;
   let complete = true;
+  // A host's live mount of another computer's files is never entered (`HOST_MOUNT_FSTYPE`); checked by path before
+  // anything under it is read, so a stalled server never holds the walk.
+  const stops = fs.mountStops?.() ?? new Set<string>();
   // Inside a skipped folder (node_modules) the depth is counted on its own, from that folder (pnpm's `.pnpm/<pkg>/
   // node_modules/<dep>` trees nest far past 16): a deep package tree never drops the project around it, and past this
   // limit the walk fails closed as anywhere.
@@ -580,6 +612,7 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
           matched = true;
         }
       });
+      if (stops.has(p)) continue;
       if (!matched && fs.kind(p) === "dir") {
         if (skippedDepth !== undefined) walk(p, depth, skippedDepth + 1);
         else if (skip.has(name)) walk(p, depth, 0);
@@ -588,6 +621,6 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
       if (!complete) return;
     }
   };
-  if (fs.kind(prefix) === "dir") walk(prefix, 0, undefined);
+  if (!stops.has(prefix) && fs.kind(prefix) === "dir") walk(prefix, 0, undefined);
   return { found: out, complete, visited: visited + skippedVisited };
 }

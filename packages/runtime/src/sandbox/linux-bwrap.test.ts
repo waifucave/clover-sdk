@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, FIRST_ALLOW_FD, expandPatterns, expandPatternsChecked, findBwrap, perCommandExpander, LINUX_UNSET_ENV, SECCOMP_FD, unixSocketFilter, type BwrapFs } from "./linux-bwrap.ts";
+import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, FIRST_ALLOW_FD, expandPatterns, expandPatternsChecked, findBwrap, hostMountStops, perCommandExpander, LINUX_UNSET_ENV, SECCOMP_FD, unixSocketFilter, type BwrapFs } from "./linux-bwrap.ts";
 import { linuxSandboxListsFor, regexAnchorDir } from "./profile.ts";
 
 /** A disk from a list of folders and files. */
@@ -147,6 +147,26 @@ describe("expandPatterns", () => {
     expect(expandPatternsChecked("/r", [hooks], { fs, maxVisited: 1 }).complete).toBe(false);
     expect(expandPatternsChecked("/r", [hooks], { fs, maxDepth: 1 }).complete).toBe(false);
     expect(expandPatternsChecked("/r", [hooks], { fs, maxSkippedVisited: 1 }).complete).toBe(false);
+  });
+
+  test("a host's live mount (fuse.host-mount) is never entered nor stat'd, and the walk stays complete; a folder of the same name that isn't one is walked", () => {
+    const base = fakeFs(["/r", "/r/home", "/r/home/Studio", "/r/home/Studio/.git", "/r/home/Studio/.git/hooks"]);
+    const touched: string[] = [];
+    const fs: BwrapFs = { kind: (p) => (touched.push(p), base.kind(p)), list: (d) => (touched.push(d), base.list(d)), mountStops: () => new Set(["/r/home/Studio"]) };
+    const hooks = /\/\.git\/hooks(\/.*)?$/;
+    expect(expandPatternsChecked("/r", [hooks], { fs })).toMatchObject({ found: [[]], complete: true });
+    expect(touched.filter((p) => p.startsWith("/r/home/Studio"))).toEqual([]);
+    expect(expandPatternsChecked("/r", [hooks], { fs: base })).toMatchObject({ found: [["/r/home/Studio/.git/hooks"]], complete: true });
+  });
+
+  test("the mount table: only fuse.host-mount mount points, octal escapes undone", () => {
+    const table = [
+      "36 35 98:0 / /mnt1 rw,noatime master:1 - ext3 /dev/root rw,errors=continue",
+      "40 35 0:45 / /home/u/.host/scratch/b/home/Studio rw,nosuid,nodev - fuse.host-mount host-mount rw,user_id=1000",
+      "41 35 0:46 / /home/u/with\\040space/home/X rw - fuse.host-mount host-mount rw",
+      "42 35 0:47 / /home/u/sshfs rw - fuse.sshfs u@h: rw",
+    ].join("\n");
+    expect([...hostMountStops(table)]).toEqual(["/home/u/.host/scratch/b/home/Studio", "/home/u/with space/home/X"]);
   });
 });
 
