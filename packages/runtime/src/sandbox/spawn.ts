@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
-import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, bwrapHasBindFd, openAllowedNoFollow, recheckAllowed, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, unixSocketFilter, walkSizes } from "./linux-bwrap.ts";
+import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, unixSocketFilter, walkSizes } from "./linux-bwrap.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
   buildSeatbeltProfile,
@@ -501,6 +501,9 @@ export interface RunCommandResult {
   unswept?: { root: string; why: string }[];
   /** Linux: the write roots this command could not write, their walk unfinished (`notWritableLine` words it). */
   notWritable?: string[];
+  /** Linux, when an allowed path inside a read-denied folder was bound: how (`descriptor`, or `path-recheck` where this
+   *  machine's bubblewrap can't bind a descriptor safely: see `LinuxAllowBindMode`). */
+  allowReadBind?: LinuxAllowBindMode;
   exitCode: number | null;
   timedOut: boolean;
   aborted: boolean;
@@ -813,8 +816,11 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   // there and exited 0 anyway would otherwise lose the write unseen.
   report.notWritable = (lists.notHeld ?? []).map((n) => n.root);
   const { failed, made } = ensureProtectedFolders(lists.ensureFolders, canonicalizePath(opts.cwd));
-  // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`).
-  const plan = buildBwrapPlan({ ...lists, cwd: opts.cwd, allowNetwork, disableUserns: bwrapHasDisableUserns(bin), seccomp: true, openAllowed: openAllowedNoFollow, bindFd: bwrapHasBindFd(bin) });
+  // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,
+  // where this machine can't (`linuxAllowBindMode`), by path and re-checked right before the spawn. The mode is said on
+  // the result when an allow is bound.
+  const bindMode = (lists.allowRead ?? []).length > 0 ? linuxAllowBindMode(bin) : "descriptor";
+  const plan = buildBwrapPlan({ ...lists, cwd: opts.cwd, allowNetwork, disableUserns: bwrapHasDisableUserns(bin), seccomp: true, openAllowed: openAllowedNoFollow, bindFd: bindMode === "descriptor" });
   // The plan's descriptors (and the seccomp one) are this process's until the spawn takes them: a throw anywhere before
   // the return closes them all, so none is left open in the engine.
   let fd: number | undefined;
@@ -874,6 +880,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
       }
       return out;
     };
+    if (plan.fds.length + plan.recheck.length > 0) report.allowReadBind = bindMode;
     return { file: bin, args, profile: `${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
   } catch (error) {
     for (const a of [...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)]) {
@@ -1187,6 +1194,7 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
         ...(runReport.notMoved.length > 0 ? { notMoved: runReport.notMoved } : {}),
         ...(runReport.unswept.length > 0 ? { unswept: runReport.unswept } : {}),
         ...((runReport.notWritable ?? []).length > 0 ? { notWritable: runReport.notWritable } : {}),
+        ...(runReport.allowReadBind !== undefined ? { allowReadBind: runReport.allowReadBind } : {}),
       };
       const monitor = violationMonitor;
       violationMonitor = undefined;

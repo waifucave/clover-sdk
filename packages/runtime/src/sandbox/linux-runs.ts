@@ -86,6 +86,8 @@ export interface RunReport {
   unswept: { root: string; why: string }[];
   /** The write roots this command's sandbox didn't hold writable (their walk couldn't finish). */
   notWritable?: string[];
+  /** How the allowed paths were bound (`LinuxAllowBindMode`), when any was. */
+  allowReadBind?: "descriptor" | "path-recheck";
   /** Run once after the end's moves (the sweep puts back the modes of the folders it opened). Not data. */
   afterMoves?: () => void;
 }

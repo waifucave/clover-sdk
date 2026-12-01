@@ -44,14 +44,17 @@
 //    folder is the one where that would show a denied place, so it is opened when the plan is made (no-follow, and its
 //    real place checked through the descriptor) and bubblewrap binds the descriptor (`--bind-fd`/`--ro-bind-fd`):
 //    what is mounted is the folder the plan saw, whatever is at that path by then (`openAllowedNoFollow`). A
-//    bubblewrap older than 0.5.0 has no descriptor bind: there the path is bound and re-checked against the descriptor
-//    right before the spawn (`recheckAllowed`), which leaves only the moment between that check and the mount. Every
+//    bubblewrap older than 0.10.0 has no descriptor bind, and one whose probe shows a descriptor reaching the command
+//    isn't trusted with them (`bwrapDescriptorBindsStayOut`): there the path is bound and re-checked against the
+//    descriptor right before the spawn (`recheckAllowed`), which leaves only the moment between that check and the
+//    mount. The mode in force is said on the run's result (`allowReadBind`). Every
 //    other bind (a writable root, the write side) is still by path: a writable root inside a read-denied folder, bound
 //    back from the disk, has the same window unless it is also an allowed path (then the descriptor bind lands over it).
 //
 // Never silent: with no bubblewrap at a system path, a probe that fails, or an architecture the seccomp filter doesn't
 // know, the command is refused (`SandboxUnavailableError`), as on a Mac without sandbox-exec.
-import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readlinkSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readlinkSync, rmdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 
@@ -111,7 +114,7 @@ export function bwrapHasDisableUserns(bin: string): boolean {
 }
 
 const bindFdCache = new Map<string, boolean>();
-/** Whether this bubblewrap binds a descriptor (`--bind-fd`/`--ro-bind-fd`, 0.5.0 and later), from its `--help`, once per
+/** Whether this bubblewrap binds a descriptor (`--bind-fd`/`--ro-bind-fd`, 0.10.0 and later), from its `--help`, once per
  *  binary. Without it an allowed path is bound by path and re-checked right before the spawn (`recheckAllowed`). */
 export function bwrapHasBindFd(bin: string): boolean {
   let known = bindFdCache.get(bin);
@@ -122,6 +125,49 @@ export function bwrapHasBindFd(bin: string): boolean {
     bindFdCache.set(bin, known);
   }
   return known;
+}
+
+const descriptorSafeCache = new Map<string, boolean>();
+/** The child's fds the probe looks for (3 to 63, and bash's 255). */
+const PROBE_FDS = [...Array.from({ length: 61 }, (_, i) => i + 3), 255];
+/**
+ * Whether a descriptor bound with `--ro-bind-fd` stays out of the command on this bubblewrap: one throwaway run, at first
+ * use per binary, binds a folder by its descriptor (the child's fd 3) and lists the command's own open descriptors from
+ * a shell builtin. Any descriptor above 2 there, or a run that fails: false, and descriptor binds are never used on this
+ * machine (`linuxAllowBindMode`). A descriptor that reached the command would let it open `..` from the real folder,
+ * outside the mask.
+ */
+export function bwrapDescriptorBindsStayOut(bin: string): boolean {
+  let known = descriptorSafeCache.get(bin);
+  if (known === undefined) {
+    known = false;
+    let dir: string | undefined;
+    let fd: number | undefined;
+    try {
+      dir = mkdtempSync(join(tmpdir(), "clover-bindfd-probe-"));
+      fd = openSync(dir, constants.O_RDONLY | constants.O_NOFOLLOW);
+      const script = `for n in ${PROBE_FDS.join(" ")}; do if [ -e /proc/self/fd/$n ]; then echo "fd $n"; fi; done; echo probe-end`;
+      const r = spawnSync(bin, ["--die-with-parent", "--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--ro-bind-fd", "3", dir, "--", "/bin/sh", "-c", script], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "pipe", fd] });
+      const out = `${r.stdout ?? ""}`;
+      known = r.status === 0 && out.includes("probe-end") && !/^fd /m.test(out);
+    } catch {
+      known = false;
+    } finally {
+      if (fd !== undefined) closeSync(fd);
+      if (dir !== undefined) try { rmdirSync(dir); } catch { /* left: an empty folder in the temp dir */ }
+    }
+    descriptorSafeCache.set(bin, known);
+  }
+  return known;
+}
+
+/** How an allowed path inside a read-denied folder is bound on this machine: `descriptor` (`--bind-fd`, the bubblewrap
+ *  has it and its probe showed no descriptor reaching the command) or `path-recheck` (bound by path, re-checked against
+ *  the descriptor right before the spawn: open only to something that can write the allowed path's parent between that
+ *  check and bubblewrap's mount). Said on every Linux run that binds an allow (`RunCommandResult.allowReadBind`). */
+export type LinuxAllowBindMode = "descriptor" | "path-recheck";
+export function linuxAllowBindMode(bin: string): LinuxAllowBindMode {
+  return bwrapHasBindFd(bin) && bwrapDescriptorBindsStayOut(bin) ? "descriptor" : "path-recheck";
 }
 
 /**
@@ -161,6 +207,7 @@ export function bwrapWorks(bin: string): boolean {
 export function resetBwrapProbesForTest(): void {
   disableUsernsCache.clear();
   bindFdCache.clear();
+  descriptorSafeCache.clear();
   workingCache.clear();
 }
 
@@ -236,7 +283,8 @@ export interface BwrapPlanInput {
    *  order, the caller hands them to the child and closes them); one that can't be opened isn't bound. Omitted: bound
    *  by path (the plan's own tests). */
   openAllowed?: (path: string) => number | undefined;
-  /** With `openAllowed`: false when this bubblewrap has no `--bind-fd` (`bwrapHasBindFd`). Each opened path is then
+  /** With `openAllowed`: false when this machine binds by path (`linuxAllowBindMode`: no `--bind-fd`, or a probe that
+   *  showed a descriptor reaching the command). Each opened path is then
    *  bound by path and its descriptor returned in `recheck`, for `recheckAllowed` right before the spawn. Default true. */
   bindFd?: boolean;
   allowNetwork: boolean;
