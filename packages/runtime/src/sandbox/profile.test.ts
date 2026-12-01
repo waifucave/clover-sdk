@@ -1059,6 +1059,16 @@ describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", (
     expect(allowMine).toBeGreaterThan(denyProjects);
   });
 
+  test("a firm deny (the host's code protection, the runtime's floor) still beats an allow at any depth: emitted after every layered rule", () => {
+    const firmDeep = `${H}/h/sdk/projects/mine/secret`;
+    const p = buildSeatbeltProfile({ ...base, denyReadPaths: [`${H}/h`, `${H}/h/sdk/projects`, firmDeep], firmDenyReadPaths: [firmDeep], allowReadPaths: [`${H}/h/sdk`, `${H}/h/sdk/projects/mine`, `${firmDeep}/inner`], allowReadWithin: [`${H}/h`, `${H}/h/sdk/projects`] });
+    const allowMine = p.lastIndexOf(`(allow file-read* (subpath "${H}/h/sdk/projects/mine"))`);
+    expect(allowMine).toBeGreaterThan(-1);
+    expect(p.lastIndexOf(`(deny file-read* (subpath "${firmDeep}"))`)).toBeGreaterThan(allowMine);
+    // No allow inside the firm deny, however deep.
+    expect(p).not.toContain(`(allow file-read* (subpath "${firmDeep}/inner"))`);
+  });
+
   test("the person's deny (not in allowReadWithin) takes no allow: none emitted inside it, and it is denied again after any other", () => {
     const before = buildSeatbeltProfile(base);
     // The same folder denied, but not as the host's own: no allow, the profile as before.
