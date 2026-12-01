@@ -11,7 +11,7 @@ import type { HostOutputTransport } from "./host-output.ts";
 // MECHANISM (this file + profile.ts) independent of either tool's own contract (output capping,
 // background-task registration, WS message framing, ...).
 import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
@@ -928,6 +928,25 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   }
 }
 
+/**
+ * The Unix socket roots a macOS run may use (`SandboxSettings.unixSocketRoots`), canonicalized, or a refusal: each must lie INSIDE one of the command's own write roots (a socket folder
+ * the command could not write is a socket folder a host got wrong), and never the home folder, a folder above it, or `/` (a host that passes `~` would open every agent socket in the
+ * home: gpg's, an ssh agent's).
+ */
+export function checkedUnixSocketRoots(roots: readonly string[], writableRoots: readonly string[], homes: readonly (string | undefined)[]): string[] {
+  const under = (p: string, root: string): boolean => p === root || p.startsWith(root.endsWith("/") ? root : `${root}/`);
+  const writable = writableRoots.map((w) => canonicalizePath(w));
+  const home = homes.filter((h): h is string => h !== undefined && h !== "").map((h) => canonicalizePath(h));
+  return roots.map((r) => {
+    if (!r.startsWith("/") || r.includes("\0")) throw new SandboxConfigError(`sandbox.unixSocketRoots: ${JSON.stringify(r)} is not an absolute path: refused`);
+    const c = canonicalizePath(r);
+    if (c === "/") throw new SandboxConfigError(`sandbox.unixSocketRoots: "/" would open every Unix socket on the computer: refused`);
+    for (const h of home) if (under(h, c)) throw new SandboxConfigError(`sandbox.unixSocketRoots: ${c} is the home folder or a folder above it, which would open every agent socket in the home: refused`);
+    if (!writable.some((w) => under(c, w))) throw new SandboxConfigError(`sandbox.unixSocketRoots: ${c} is not inside one of the command's own write roots: refused`);
+    return c;
+  });
+}
+
 export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCommandResult> {
   // A launcher whose descriptors the runtime owns (a per-command result): closed once the child has them (`closeOwned`, called right after the
   // spawn) and, whatever else happens, when this ends (a refusal before the spawn included). Closing is once-only (`closeOwnedLauncherFds`).
@@ -1027,7 +1046,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         denyReadGlobFixedPrefixes: [...(opts.denyReadGlobFixedPrefixes ?? []), ...read.globFixedPrefixes],
         denyReadGlobEntries: [...(opts.denyReadGlobEntries ?? []), ...globDenyEntriesOf(protection.denyReadPaths)],
         allowNetwork,
-        ...(opts.settings.unixSocketRoots !== undefined && opts.settings.unixSocketRoots.length > 0 ? { unixSocketRoots: opts.settings.unixSocketRoots.map((r) => canonicalizePath(r)) } : {}),
+        ...(opts.settings.unixSocketRoots !== undefined && opts.settings.unixSocketRoots.length > 0 ? { unixSocketRoots: checkedUnixSocketRoots(opts.settings.unixSocketRoots, opts.writableRoots ?? [], [opts.home, homedir()]) } : {}),
         ...(darwinUserTempDir !== null ? { darwinUserTempDir } : {}),
         ...(opts.home !== undefined ? { home: opts.home } : {}),
         // Phase 5 fix wave, I1: the RESOLVED winter root, so the run/backups denies land where a

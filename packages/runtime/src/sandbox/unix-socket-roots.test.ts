@@ -1,10 +1,11 @@
 // macOS: Unix sockets by path (`SandboxSettings.unixSocketRoots`): the profile text everywhere, the real sandbox on a Mac.
 import { describe, expect, test } from "bun:test";
-import { linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { buildSeatbeltProfile, type SandboxSettings } from "./profile.ts";
-import { runCommand } from "./spawn.ts";
+import { checkedUnixSocketRoots, runCommand } from "./spawn.ts";
+import { homedir } from "node:os";
 
 describe("the Seatbelt profile's Unix socket rule", () => {
   test("after (deny network*): bind, inbound and outbound by subpath for each root; none for no root, '/', a relative path or a network-allowed run", () => {
@@ -59,10 +60,20 @@ describe.skipIf(process.platform !== "darwin")("the rule on the real macOS sandb
         return out.trim();
       };
       const conn = (name: string): string => py(`c=socket.socket(socket.AF_UNIX);c.connect('${name}')`);
-      // The hard-link result is repeated on fresh links (20): any `OK` is a hole, never a flake.
+      // The hard-link result under BOTH lookup orders, repeated on fresh links (20 each): which name the kernel reports for a file with several names can depend on its name cache, and
+      // Seatbelt matches a vnode's path. Any `OK` is a hole, never a flake.
       const again: string[] = [];
-      for (let i = 0; i < 20; i++) { linkSync(join(other, "s.sock"), join(own, `h${i}.sock`)); again.push(await go(conn(`h${i}.sock`))); }
-      expect(again.filter((r) => r !== "ERR EPERM")).toEqual([]);
+      for (let i = 0; i < 20; i++) {
+        // (a) the socket looked up through its OUTSIDE name first (from outside, then from inside the sandbox), then the connect through the link in the root.
+        linkSync(join(other, "s.sock"), join(own, `a${i}.sock`));
+        statSync(join(other, "s.sock"));
+        again.push(`a${i}:` + await go(py(`os.stat('${join(other, "s.sock")}')\nc=socket.socket(socket.AF_UNIX);c.connect('a${i}.sock')`)));
+        // (b) the link's name touched first, then the connect.
+        linkSync(join(other, "s.sock"), join(own, `b${i}.sock`));
+        statSync(join(own, `b${i}.sock`));
+        again.push(`b${i}:` + await go(py(`os.stat('b${i}.sock')\nc=socket.socket(socket.AF_UNIX);c.connect('b${i}.sock')`)));
+      }
+      expect(again.filter((r) => !r.endsWith(":ERR EPERM"))).toEqual([]);
       const results = { symlink: await go(conn("sym.sock")), hard: await go(conn("hard.sock")), makeHard: await go(py(`os.link('${join(other, "s.sock")}','${join(own, "made.sock")}')`)) };
       console.log(`mq unix-socket link boundary (macOS): ${JSON.stringify(results)} reached=${reached}`);
       await new Promise((r) => setTimeout(r, 200));
@@ -71,5 +82,31 @@ describe.skipIf(process.platform !== "darwin")("the rule on the real macOS sandb
       expect(results.makeHard).toMatch(/^ERR (EPERM|EACCES)$/);
       expect(reached).toBe(0);
     } finally { server.close(); rmSync(base, { recursive: true, force: true }); }
+  });
+});
+
+describe("unixSocketRoots must lie inside the command's own write roots and never open the home", () => {
+  test("refused: outside every write root, the home, a folder above it, '/', a relative path; accepted: a folder inside a write root", () => {
+    const base = realpathSync(mkdtempSync("/tmp/clover-ur-"));
+    const own = join(base, "own"); mkdirSync(own);
+    try {
+      expect(checkedUnixSocketRoots([own], [base], ["/nonexistent-home"])).toEqual([own]);
+      expect(checkedUnixSocketRoots([base], [base], [undefined])).toEqual([base]);
+      expect(() => checkedUnixSocketRoots([own], [join(base, "else")], [])).toThrow(/not inside one of the command's own write roots/);
+      expect(() => checkedUnixSocketRoots([homedir()], [homedir()], [homedir()])).toThrow(/home folder or a folder above it/);
+      expect(() => checkedUnixSocketRoots([join(homedir(), "..")], ["/"], [homedir()])).toThrow(/home folder or a folder above/);
+      expect(() => checkedUnixSocketRoots(["/"], ["/"], [])).toThrow(/every Unix socket/);
+      expect(() => checkedUnixSocketRoots(["rel/own"], [base], [])).toThrow(/not an absolute path/);
+      expect(() => checkedUnixSocketRoots([own], [], [])).toThrow(/write roots/);
+    } finally { rmSync(base, { recursive: true, force: true }); }
+  });
+  test.skipIf(process.platform !== "darwin")("the real run refuses a root that is not inside its write roots, with the reason, and runs nothing", async () => {
+    const base = realpathSync(mkdtempSync("/tmp/clover-ur2-"));
+    const outside = realpathSync(mkdtempSync("/tmp/clover-ur3-"));
+    try {
+      const marker = join(base, "ran");
+      await expect(runCommand({ command: `touch '${marker}'`, cwd: base, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, timeoutMs: 10_000, settings: { filesystem: { allowWrite: [base] }, unixSocketRoots: [outside] } as SandboxSettings, writableRoots: [base] })).rejects.toThrow(/not inside one of the command's own write roots/);
+      expect(existsSync(marker)).toBe(false);
+    } finally { rmSync(base, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
   });
 });
