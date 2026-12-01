@@ -158,6 +158,10 @@ export interface BwrapPlanInput {
   denyWrite: readonly string[];
   /** Paths no command may read, canonical; missing ones need nothing. */
   denyRead: readonly string[];
+  /** Reads re-permitted inside a read-denied folder (`SandboxFilesystemSettings.allowRead`), canonical, the ones that
+   *  count only (profile.ts `linuxSandboxListsFor`): each bound back after its folder is masked. Omitted or empty: the
+   *  plan is exactly as before. */
+  allowRead?: readonly string[];
   allowNetwork: boolean;
   /** Where the command starts. */
   cwd: string;
@@ -261,6 +265,35 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
       a.push("--bind", r, r);
       writeSide((p) => p !== r && inside(p, r));
       for (const e of [...readDenied].sort(byDepth)) if (e !== r && inside(e, r)) readDeny(e);
+    }
+  }
+  // Reads re-permitted inside a masked folder (`allowRead`), shallowest first, after every read deny: each existing one
+  // is bound back from the real disk (writable when it lies in a writable root, read-only otherwise), which mounts its
+  // real tree over whatever was mounted inside it before. So what lies inside it is mounted again AFTER it, as for a
+  // writable root above: the write side, any writable root (bound back writable), and every read deny at or inside it,
+  // with the roots a deny there hides bound back (the deepest rule wins). A deeper allow comes later in the order and
+  // does the same inside itself. The folder around an allowed one stays masked as the command starts: a sibling made
+  // there afterwards is on the real disk only, never in the masked folder. An allowed folder that doesn't exist yet
+  // stays unseen for this command (nothing to bind).
+  for (const al of [...new Set(input.allowRead ?? [])].sort(byDepth)) {
+    const k = fs.kind(al);
+    if (k !== "dir" && k !== "file") continue;
+    a.push(inRoot(al) ? "--bind" : "--ro-bind", al, al);
+    writeSide((p) => p !== al && inside(p, al));
+    for (const r of roots) {
+      if (r === al || !inside(r, al)) continue;
+      a.push("--bind", r, r);
+      writeSide((p) => p !== r && inside(p, r));
+    }
+    for (const d of [...readDenied].sort(byDepth)) {
+      if (!inside(d, al)) continue;
+      readDeny(d);
+      for (const r of roots) {
+        if (r === d || !inside(r, d)) continue;
+        a.push("--bind", r, r);
+        writeSide((p) => p !== r && inside(p, r));
+        for (const e of [...readDenied].sort(byDepth)) if (e !== r && inside(e, r)) readDeny(e);
+      }
     }
   }
   for (const v of LINUX_UNSET_ENV) a.push("--unsetenv", v);

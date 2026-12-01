@@ -13,6 +13,7 @@ import { findBwrap, bwrapHasDisableUserns } from "./linux-bwrap.ts";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { buildHostCodePermissionContext, type HostCodePermissionSnapshot } from "../permissions/host-code.ts";
 import type { SandboxSettings } from "./profile.ts";
+import { hostCodePathAllowed } from "./host-code-protection.ts";
 
 const linux = process.platform === "linux";
 const ready = linux && linuxSandboxReady();
@@ -265,3 +266,56 @@ describe("the per-command walk's cost, live (#95's review)", () => {
     expect(existsSync(join(cwd, "repo", ".git", "hooks", "pre-commit"))).toBe(false);
   }, 300_000);
 });
+
+describe("allowRead: reads re-permitted inside a read-denied folder, live (0.0.94)", () => {
+  /** A MOSS-like home: a denied folder holding this session's own folder, another session's, and a secret inside its own. */
+  function shaped() {
+    const cwd = temp("clover-allow-lx-cwd-"), home = temp("clover-allow-lx-home-");
+    const denied = join(home, ".moss"), mine = join(denied, "outputs", "me"), other = join(denied, "outputs", "other");
+    mkdirSync(mine, { recursive: true });
+    mkdirSync(other, { recursive: true });
+    mkdirSync(join(mine, "secret"));
+    writeFileSync(join(mine, "own.txt"), "OWNTEXT");
+    writeFileSync(join(other, "theirs.txt"), "THEIRTEXT");
+    writeFileSync(join(mine, "secret", "key"), "NESTEDKEY");
+    const settings: SandboxSettings = { filesystem: { denyRead: [denied, join(mine, "secret")], allowRead: [mine] } };
+    return { cwd, home, denied, mine, other, settings, denyReadPaths: [denied, join(mine, "secret")] };
+  }
+
+  linuxTest("the session's own folder reads; another's doesn't; a deny inside the allowed folder wins; the file tools agree", async () => {
+    const x = shaped();
+    const r = await run(`cat ${x.mine}/own.txt; cat ${x.other}/theirs.txt; cat ${x.mine}/secret/key; ls ${x.denied}/outputs; echo end`, x.cwd, { settings: x.settings, denyReadPaths: x.denyReadPaths, home: x.home });
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("OWNTEXT");
+    for (const s of ["THEIRTEXT", "NESTEDKEY"]) expect(r.out + r.err).not.toContain(s);
+    expect(r.out).not.toContain("other");
+    // The file tools' check gives the same answers.
+    expect(hostCodePathAllowed(join(x.mine, "own.txt"), "read", x.settings, x.cwd)).toBe(true);
+    expect(hostCodePathAllowed(join(x.other, "theirs.txt"), "read", x.settings, x.cwd)).toBe(false);
+    expect(hostCodePathAllowed(join(x.mine, "secret", "key"), "read", x.settings, x.cwd)).toBe(false);
+  });
+
+  linuxTest("a sibling made after the command started stays unseen; the allowed folder's own new file is seen", async () => {
+    const x = shaped();
+    const late = join(x.denied, "outputs", "late");
+    const running = run(`sleep 2; cat ${late}/x.txt; cat ${x.mine}/new.txt; ls ${x.denied}/outputs; echo end`, x.cwd, { settings: x.settings, denyReadPaths: x.denyReadPaths, home: x.home });
+    await new Promise((r) => setTimeout(r, 700));
+    mkdirSync(late);
+    writeFileSync(join(late, "x.txt"), "LATETEXT");
+    writeFileSync(join(x.mine, "new.txt"), "NEWTEXT");
+    const r = await running;
+    expect(r.out).toContain("end");
+    expect(r.out + r.err).not.toContain("LATETEXT");
+    expect(r.out).not.toContain("late");
+    expect(r.out).toContain("NEWTEXT");
+    expect(hostCodePathAllowed(join(late, "x.txt"), "read", x.settings, x.cwd)).toBe(false);
+  });
+
+  linuxTest("no allow sent: the denied folder is wholly unread, as before", async () => {
+    const x = shaped();
+    const r = await run(`cat ${x.mine}/own.txt; echo end`, x.cwd, { settings: { filesystem: { denyRead: x.denyReadPaths } }, denyReadPaths: x.denyReadPaths, home: x.home });
+    expect(r.out).toContain("end");
+    expect(r.out + r.err).not.toContain("OWNTEXT");
+  });
+});
+

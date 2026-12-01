@@ -1767,8 +1767,8 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     // Edit/Read permission-rule-derived paths (`deriveSandboxPathsFromRules`, above) -- replaces the
     // host's raw, unmerged value here, which is what makes `engine.ts`'s `config.sandbox ??
     // DEFAULT_SANDBOX_SETTINGS` see settings.json's and the rule set's contribution at all.
-    // `allowRead` is carried through unenforced (disclosed gap, `Settings.sandbox`'s own doc
-    // comment) -- there is no rule-derived contribution for it (claude's own `Read(...)` allow rule
+    // `allowRead` is carried through (the host's alone; enforced since 0.0.94, see
+    // `SandboxFilesystemSettings.allowRead`) -- there is no rule-derived contribution for it (claude's own `Read(...)` allow rule
     // has no sandbox-config mapping in the controller's own ruling; only `Edit` allow/deny and
     // `Read` deny do). Omitted (not set to `undefined`, `exactOptionalPropertyTypes`) exactly when
     // neither the host, any settings tier, nor any rule ever contributed one, which resolves the

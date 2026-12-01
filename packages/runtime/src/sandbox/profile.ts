@@ -35,11 +35,22 @@ import { ancestorDirectoriesOf, recursiveGlobToSbplRegexSource, type GlobDenyEnt
 export interface SandboxFilesystemSettings {
   allowWrite?: string[];
   denyWrite?: string[];
-  // `allowRead` (WS-21 fix round 10, item C): carried for structural parity with `SandboxSettingsConfig`
-  // (protocol/config.ts, whose own header requires the two stay in sync) -- NOT YET consumed by
-  // `buildSeatbeltProfile` below, which has no "allow re-permit within an otherwise-denied read
-  // region" SBPL mechanism at all. See that type's own doc comment for the full disclosed-gap
-  // rationale (fails closed: an unenforced allowRead simply leaves the outer denyRead in effect).
+  /**
+   * Reads re-permitted INSIDE a denied folder (0.0.94): plain absolute paths (a relative one resolves against the
+   * session's working folder; a glob-shaped one is ignored). The host's alone: a settings file's `allowRead` is dropped
+   * (`tightenOnlySandbox`). Honoured by the shell's sandbox on both OSes (Seatbelt, bubblewrap) and by the file tools
+   * (`hostCodePathAllowed`), with one precedence (`readAllowsInsideDenies`):
+   *   - an allow counts only strictly inside a plain `denyRead` folder; anywhere else it does nothing (it never widens
+   *     what was readable);
+   *   - the deepest rule wins: a plain `denyRead` inside an allowed folder closes its part again (deny inside allow
+   *     inside deny);
+   *   - an allow never re-opens a pattern (glob-shaped) deny, the host's code protection, the run folder or the
+   *     provider-state files, wherever they sit;
+   *   - writes are untouched.
+   * Linux: the denied folder is masked when the command starts and the allowed folders are bound back into it, so a
+   * folder made there later (a sibling of an allowed one) stays unseen; an allowed folder that doesn't exist when the
+   * command starts stays unseen for that command (the host makes it first).
+   */
   allowRead?: string[];
   denyRead?: string[];
   /**
@@ -594,6 +605,31 @@ function buildCaseVariantRootFence(caseSensitiveRoots: readonly string[]): strin
 }
 
 // ---------------------------------------------------------------------------------------------
+// Reads re-permitted inside a denied folder (`SandboxFilesystemSettings.allowRead`)
+// ---------------------------------------------------------------------------------------------
+
+const underPath = (p: string, root: string): boolean => p === root || p.startsWith(root === "/" ? "/" : `${root}/`);
+
+/**
+ * The allows that count (canonical paths in, the same out): each strictly inside one of `userDenies` (the plain
+ * `denyRead` folders) and inside none of `firm` (denies no allow re-opens). `fold`: compare ignoring case (Seatbelt
+ * matches that way). The deepest rule wins beyond that: what to deny again inside each is the caller's
+ * (`buildSeatbeltProfile`, `buildBwrapPlan`).
+ */
+export function readAllowsInsideDenies(allows: readonly string[], userDenies: readonly string[], firm: readonly string[], fold = false): string[] {
+  const f = (s: string) => (fold ? s.toLowerCase() : s);
+  return [...new Set(allows)].filter((a) => a !== "/"
+    && userDenies.some((d) => f(a) !== f(d) && underPath(f(a), f(d)))
+    && !firm.some((x) => underPath(f(a), f(x))));
+}
+
+/** `allowRead` as the sandbox takes it: plain absolute paths (a relative one against `cwd`), a glob-shaped one left out. */
+export function plainReadAllows(allowRead: readonly string[] | undefined, cwd: string): string[] {
+  if (allowRead === undefined || allowRead.length === 0) return [];
+  return allowRead.filter((p) => typeof p === "string" && p.length > 0 && !/[*?[\]{}]/.test(p)).map((p) => (p.startsWith("/") ? p : join(cwd, p)));
+}
+
+// ---------------------------------------------------------------------------------------------
 // buildSeatbeltProfile
 // ---------------------------------------------------------------------------------------------
 
@@ -606,6 +642,12 @@ export interface SeatbeltProfileInput {
   denyWritePaths?: string[];
   /** WS-12 §5.3: filesystem.denyRead, layered AFTER the read-allow block (last-match-wins). */
   denyReadPaths?: string[];
+  /** `SandboxFilesystemSettings.allowRead`, canonical or not (canonicalized here): reads re-permitted inside a plain
+   *  `denyReadPaths` folder (`readAllowsInsideDenies`). Omitted or empty: the profile is byte-identical to before. */
+  allowReadPaths?: string[];
+  /** The `denyReadPaths` entries no allow ever re-opens (the host's code protection): an allow inside one is dropped,
+   *  and each is denied again after the allows. */
+  firmDenyReadPaths?: string[];
   /**
    * Fix round 11: glob-shaped deny entries, PRE-CONVERTED by the caller to SBPL regex SOURCE TEXT
    * (`permissions/file-rules.ts`'s `globToSbplRegexSource`/`recursiveGlobToSbplRegexSource`/
@@ -814,6 +856,22 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   const denyWriteRegexRules = (input.denyWriteRegexes ?? []).map((r) => `(deny ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} ${regexClause(r)})`).join("\n");
   const denyReadRegexRules = (input.denyReadRegexes ?? []).map((r) => `(deny file-read* ${regexClause(r)})`).join("\n");
 
+  // `allowRead`: reads re-permitted inside a denied folder (`readAllowsInsideDenies`), emitted right after the read
+  // denies (last match wins), then denied again: every plain deny at or inside an allowed folder (deny inside allow
+  // inside deny: the deepest wins), every firm deny (the host's code protection), every pattern deny. The run folder and
+  // the provider-state denies come after this block anyway. Case is folded for these tests, as Seatbelt matches: an
+  // allow is dropped, or a deny re-emitted, on any case match, which only ever denies more. No allow: nothing here.
+  const firm = (input.firmDenyReadPaths ?? []).map(canon);
+  const firmSet = new Set(firm);
+  const userReadDenies = (input.denyReadPaths ?? []).map(canon).filter((d) => !firmSet.has(d));
+  const readAllows = readAllowsInsideDenies((input.allowReadPaths ?? []).map(canon), userReadDenies, firm, true);
+  const lower = (s: string) => s.toLowerCase();
+  const readAllowBlock = readAllows.length === 0 ? "" : [
+    ...readAllows.map((a) => `(allow file-read* (subpath "${sbplString(a)}"))`),
+    ...[...new Set([...userReadDenies.filter((d) => readAllows.some((a) => underPath(lower(d), lower(a)))), ...firm])].map((d) => `(deny file-read* (subpath "${sbplString(d)}"))`),
+    ...(input.denyReadRegexes ?? []).map((r) => `(deny file-read* ${regexClause(r)})`),
+  ].join("\n");
+
   // Fix round 12: the ancestor-rename fence. For EVERY write-denied path (plain OR glob-shaped) and
   // EVERY read-denied path, additionally deny `file-write-unlink`/`file-write-create` on the denied path
   // itself (or a glob's own fixed prefix) and on every ANCESTOR directory of it -- so a sandboxed
@@ -963,7 +1021,7 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
 ${machRules})
 (allow file-read*)
 ${denyReadRules}
-${denyReadRegexRules}
+${denyReadRegexRules}${readAllowBlock === "" ? "" : `\n${readAllowBlock}`}
 ${denyReadAncestorRenameBlock}
 ${denyReadWritePermitBlock}
 ${denyRunDirRule}
@@ -1117,7 +1175,7 @@ export function linuxSandboxListsFor(
   expand: (prefix: string, regexes: readonly RegExp[], hint?: { first?: boolean; remaining?: number }) => string[][] | { found: string[][]; complete: boolean },
   /** `sizeOf`: an earlier walk's entry count for a prefix (linux-bwrap.ts `walkSizes`), to walk the small ones first. */
   o: { sizeOf?: (prefix: string) => number | undefined } = {},
-): { writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[] } {
+): { writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[]; allowRead?: string[] } {
   const brand = input.brand ?? WINTER_BRAND;
   const durableRoot = input.storeHome ?? input.winterHome;
   const roots = [...new Set([input.cwd, ...(input.writableRoots ?? [])].map(canon))];
@@ -1167,6 +1225,9 @@ export function linuxSandboxListsFor(
   const readPrefixes = distinct([...(input.denyReadGlobFixedPrefixes ?? []), ...roots]);
   for (const r of input.denyReadRegexes ?? []) expandUnder(readPrefixes, r, denyRead);
   for (const e of input.denyReadGlobEntries ?? []) expandUnder(distinct([e.fixedPrefix]), e.regex, denyRead);
+  // `allowRead`: the user's plain read denies (not the firm ones), for the allows that count (below, once every deny is in).
+  const firmRead = new Set((input.firmDenyReadPaths ?? []).map(canon));
+  const userReadDenies = (input.denyReadPaths ?? []).map(canon).filter((d) => !firmRead.has(d));
 
   // The default write protections at cwd (`buildDefaultWriteProtectionBlock`): plain, and at any depth under cwd.
   const proj = brand.projectDirName;
@@ -1254,5 +1315,11 @@ export function linuxSandboxListsFor(
   const bookkeeping = runsBase === undefined ? [] : [join(runsBase, "quarantine"), join(runsBase, "sandbox-runs")];
   for (const b of bookkeeping) denyWrite.add(b);
   const ensureFolders = [...new Set([...roots.map((r) => join(r, proj)), ...(inHome ? [] : DEFAULT_PROTECTED_DIRS.map((rel) => join(cwd, rel))), join(cwd, ".git", "hooks"), ...bookkeeping])];
-  return { writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...(notHeld.length > 0 ? { notHeld } : {}) };
+  // The allows that count (`readAllowsInsideDenies`): strictly inside a user's plain read deny, and inside no other read
+  // deny of any kind (a pattern's match, the run folder, a provider-state file, the host's protection), nor equal to one.
+  // A plain user deny inside an allowed folder is masked again after it (`buildBwrapPlan`): the deepest wins.
+  const userSet = new Set(userReadDenies);
+  const allowRead = readAllowsInsideDenies((input.allowReadPaths ?? []).map(canon), userReadDenies, [...firmRead])
+    .filter((a) => [...denyRead].every((e) => !underPath(a, e) || (userSet.has(e) && e !== a)));
+  return { writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}) };
 }

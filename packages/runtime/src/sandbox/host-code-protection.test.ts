@@ -191,3 +191,31 @@ test("a denied place that can't be resolved still denies itself, its subtree and
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("allowRead (0.0.94) in the file tools' check: the deepest rule wins; the host's protection and every pattern deny always win; no allow = as before", () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "winter-allow-read-"))); roots.push(dir);
+  const denied = join(dir, ".moss"), mine = join(denied, "me"), other = join(denied, "other"), protectedDir = join(mine, "protected");
+  for (const p of [mine, other, join(mine, "secret"), protectedDir, join(mine, "keys")]) mkdirSync(p, { recursive: true });
+  for (const f of [join(mine, "a.txt"), join(other, "b.txt"), join(mine, "secret", "k"), join(protectedDir, "p.txt"), join(mine, "keys", "x")]) writeFileSync(f, "x");
+  const settings = { filesystem: { denyRead: [denied, join(mine, "secret"), `${denied}/**/keys/**`], allowRead: [mine] } };
+  const ok = (p: string, s: typeof settings | { filesystem: Record<string, unknown> } = settings) => hostCodePathAllowed(p, "read", s as never, dir);
+  expect(ok(join(mine, "a.txt"))).toBe(true);
+  expect(ok(join(other, "b.txt"))).toBe(false);
+  expect(ok(join(mine, "secret", "k"))).toBe(false); // deny inside allow inside deny
+  expect(ok(join(mine, "keys", "x"))).toBe(false); // a pattern deny wins
+  expect(ok(join(denied, "later", "c.txt"))).toBe(false); // a sibling (made or not)
+  // An allow equal to the deny, or outside every deny, re-opens nothing.
+  expect(ok(join(other, "b.txt"), { filesystem: { denyRead: [denied], allowRead: [denied] } })).toBe(false);
+  expect(ok(join(other, "b.txt"), { filesystem: { denyRead: [denied], allowRead: [dir] } })).toBe(false);
+  // A relative allow resolves against the working folder.
+  expect(ok(join(mine, "a.txt"), { filesystem: { denyRead: [denied], allowRead: [".moss/me"] } })).toBe(true);
+  // The host's code protection wins over any allow.
+  const lease = installHostCodeProtection({ revision: 1, denyReadPaths: [protectedDir], denyWritePaths: [] }); leases.push(lease);
+  expect(ok(join(protectedDir, "p.txt"))).toBe(false);
+  expect(ok(join(mine, "a.txt"))).toBe(true);
+  // No allow: the same answers as the check always gave.
+  expect(ok(join(mine, "a.txt"), { filesystem: { denyRead: [denied] } })).toBe(false);
+  // Writes never look at allowRead.
+  expect(hostCodePathAllowed(join(mine, "a.txt"), "write", { filesystem: { denyWrite: [denied], allowRead: [mine] } } as never, dir)).toBe(false);
+});
+

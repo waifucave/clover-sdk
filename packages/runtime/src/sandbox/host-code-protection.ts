@@ -69,6 +69,10 @@ export function currentHostCodeProtectionPaths(): Pick<HostCodeProtection, "deny
 /** The errors a denied place's resolution may meet and still deny by its literal spelling (`hostCodePathAllowed`). */
 const UNRESOLVABLE_DENY_CODES: ReadonlySet<string> = new Set(["EPERM", "EACCES", "ENOTDIR", "ELOOP"]);
 export function hostCodePathAllowed(path: string, access: "read" | "write", settings?: SandboxSettings, cwd = "/"): boolean {
+  // Reads re-permitted inside a denied folder (`SandboxFilesystemSettings.allowRead`): their own check, below. None sent
+  // (or a write): exactly the check as before.
+  const allows = access === "read" ? (settings?.filesystem?.allowRead ?? []).filter((p) => typeof p === "string" && p.length > 0 && !/[*?[\]{}]/.test(p)).map((p) => (isAbsolute(p) ? p : resolve(cwd, p))) : [];
+  if (allows.length > 0) return readAllowedWithAllows(path, settings, cwd, allows);
   const active = currentHostCodeProtectionPaths();
   const paths = [...active[access === "read" ? "denyReadPaths" : "denyWritePaths"], ...(settings?.filesystem?.[access === "read" ? "denyRead" : "denyWrite"] ?? []).map(path => isAbsolute(path) ? path : resolve(cwd, path))];
   if (!paths.length) return true;
@@ -103,6 +107,69 @@ export function hostCodePathAllowed(path: string, access: "read" | "write", sett
     return true;
   } catch { return false; }
 }
+/** The spellings a denied (or allowed) place is matched by: as written, and its resolved ends. Undefined: it can't be
+ *  resolved for a reason other than the ones that still deny by spelling (fail closed). */
+function placeSpellings(place: string): string[] | undefined {
+  let roots: { target?: string; chainTarget?: string | undefined };
+  try {
+    roots = resolveSymlinkEnds(place);
+  } catch (err) {
+    if (!UNRESOLVABLE_DENY_CODES.has((err as { code?: unknown } | null)?.code as string)) return undefined;
+    roots = {};
+  }
+  return [place, roots.target, roots.chainTarget].filter((value): value is string => value !== undefined);
+}
+
+/**
+ * The read check with `allowRead` (the sandbox's precedence, profile.ts `SandboxFilesystemSettings.allowRead`): the host's
+ * code protection and every pattern deny refuse as before, whatever is allowed; under the plain `denyRead` folders the
+ * deepest rule wins: a path is readable there only when an allow that lies strictly inside one of them holds it deeper
+ * than every plain deny that holds it (a deny at the allow's own depth, or inside it, wins). Every spelling of the path
+ * (as given, its link's target, the chain's end) must pass.
+ */
+function readAllowedWithAllows(path: string, settings: SandboxSettings | undefined, cwd: string, allows: readonly string[]): boolean {
+  const fold = (value: string) => process.platform === "darwin" ? value.toLowerCase() : value;
+  const under = (p: string, root: string) => p === root || root === "/" || p.startsWith(root + "/");
+  const firm = currentHostCodeProtectionPaths().denyReadPaths;
+  const user = (settings?.filesystem?.denyRead ?? []).map((p) => (isAbsolute(p) ? p : resolve(cwd, p)));
+  // No deny at all: nothing to re-open, as the check without allows answers.
+  if (firm.length === 0 && user.length === 0) return true;
+  try {
+    if (!isAbsolute(path) || /[\0\r\n]/.test(path)) return false;
+    const ends = resolveSymlinkEnds(normalize(path));
+    if (ends.chainTarget === undefined) return false;
+    const candidates = [normalize(path), ends.target, ends.chainTarget].map(fold);
+    const firmSplit = splitDenyPathsByGlobShape(firm), userSplit = splitDenyPathsByGlobShape(user);
+    // The firm denies and every pattern: as the check without allows.
+    for (const denied of [...new Set([...firm, ...firmSplit.paths])]) {
+      const spelled = placeSpellings(denied);
+      if (spelled === undefined) return false;
+      if (spelled.some((root) => candidates.some((c) => under(c, fold(root))))) return false;
+    }
+    for (const source of [...firmSplit.regexes, ...userSplit.regexes]) if (candidates.some((value) => new RegExp(source, process.platform === "darwin" ? "i" : "").test(value))) return false;
+    // The plain user denies, each by its spellings; an allow counts only strictly inside one of them.
+    const denies: string[] = [];
+    for (const denied of [...new Set(userSplit.paths)]) {
+      const spelled = placeSpellings(denied);
+      if (spelled === undefined) return false;
+      denies.push(...spelled.map(fold));
+    }
+    const allowed: string[] = [];
+    for (const allow of [...new Set(allows)]) {
+      const spelled = placeSpellings(allow);
+      if (spelled === undefined) continue; // an allow that can't be resolved re-opens nothing
+      for (const a of spelled.map(fold)) if (a !== "/" && denies.some((d) => a !== d && under(a, d))) allowed.push(a);
+    }
+    for (const c of candidates) {
+      const deepestDeny = Math.max(-1, ...denies.filter((d) => under(c, d)).map((d) => d.length));
+      if (deepestDeny < 0) continue;
+      const deepestAllow = Math.max(-1, ...allowed.filter((a) => under(c, a)).map((a) => a.length));
+      if (deepestAllow <= deepestDeny) return false;
+    }
+    return true;
+  } catch { return false; }
+}
+
 export function assertHostCodePathAccess(path: string, access: "read" | "write", settings?: SandboxSettings, cwd?: string): void {
   if (!hostCodePathAllowed(path, access, settings, cwd)) throw new HostCodeProtectionError("protected host path access refused");
 }

@@ -22,6 +22,8 @@ import { buildMonitorRunCommandOptions } from "../tools/impl/monitor.ts";
 import type { ToolExecutionContext } from "../tools/registry.ts";
 import { buildWorkflowWorkerSeatbeltProfile } from "./profile.ts";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
+import { hostCodePathAllowed } from "./host-code-protection.ts";
+import type { SandboxSettings } from "./profile.ts";
 
 function proj(): string {
   return realpathSync(mkdtempSync(join(tmpdir(), "winter-deny-")));
@@ -975,3 +977,61 @@ describe("a working directory with `\"`, `\\`, parentheses, `;`, spaces or unico
     expect(res.exitCode).toBe(0);
   });
 });
+
+describe("allowRead: reads re-permitted inside a read-denied folder, real sandbox-exec (0.0.94)", () => {
+  async function runOut(command: string, cwd: string, settings: SandboxSettings, denyReadPaths: string[]) {
+    let out = "", err = "";
+    const res = await runCommand({
+      command, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 15_000, settings, denyReadPaths,
+      onStdout: (c) => { out += c.toString(); }, onStderr: (c) => { err += c.toString(); },
+    });
+    return { ...res, out, err };
+  }
+  function shaped() {
+    const cwd = proj(), home = proj();
+    const denied = join(home, ".moss"), mine = join(denied, "outputs", "me"), other = join(denied, "outputs", "other");
+    mkdirSync(mine, { recursive: true });
+    mkdirSync(other, { recursive: true });
+    mkdirSync(join(mine, "secret"));
+    writeFileSync(join(mine, "own.txt"), "OWNTEXT");
+    writeFileSync(join(other, "theirs.txt"), "THEIRTEXT");
+    writeFileSync(join(mine, "secret", "key"), "NESTEDKEY");
+    const denyReadPaths = [denied, join(mine, "secret")];
+    const settings: SandboxSettings = { filesystem: { denyRead: denyReadPaths, allowRead: [mine] } };
+    return { cwd, denied, mine, other, settings, denyReadPaths };
+  }
+
+  t("the session's own folder reads; another's doesn't; a deny inside the allowed folder wins; the file tools agree", async () => {
+    const x = shaped();
+    const r = await runOut(`cat ${x.mine}/own.txt; cat ${x.other}/theirs.txt; cat ${x.mine}/secret/key; echo end`, x.cwd, x.settings, x.denyReadPaths);
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("OWNTEXT");
+    for (const s of ["THEIRTEXT", "NESTEDKEY"]) expect(r.out + r.err).not.toContain(s);
+    expect(hostCodePathAllowed(join(x.mine, "own.txt"), "read", x.settings, x.cwd)).toBe(true);
+    expect(hostCodePathAllowed(join(x.other, "theirs.txt"), "read", x.settings, x.cwd)).toBe(false);
+    expect(hostCodePathAllowed(join(x.mine, "secret", "key"), "read", x.settings, x.cwd)).toBe(false);
+  });
+
+  t("a sibling made after the command started is not readable; the allowed folder's own new file is", async () => {
+    const x = shaped();
+    const late = join(x.denied, "outputs", "late");
+    const running = runOut(`sleep 2; cat ${late}/x.txt; cat ${x.mine}/new.txt; echo end`, x.cwd, x.settings, x.denyReadPaths);
+    await new Promise((r) => setTimeout(r, 700));
+    mkdirSync(late);
+    writeFileSync(join(late, "x.txt"), "LATETEXT");
+    writeFileSync(join(x.mine, "new.txt"), "NEWTEXT");
+    const r = await running;
+    expect(r.out).toContain("end");
+    expect(r.out + r.err).not.toContain("LATETEXT");
+    expect(r.out).toContain("NEWTEXT");
+    expect(hostCodePathAllowed(join(late, "x.txt"), "read", x.settings, x.cwd)).toBe(false);
+  });
+
+  t("no allow sent: the denied folder is wholly unread, as before", async () => {
+    const x = shaped();
+    const r = await runOut(`cat ${x.mine}/own.txt; echo end`, x.cwd, { filesystem: { denyRead: x.denyReadPaths } }, x.denyReadPaths);
+    expect(r.out).toContain("end");
+    expect(r.out + r.err).not.toContain("OWNTEXT");
+  });
+});
+

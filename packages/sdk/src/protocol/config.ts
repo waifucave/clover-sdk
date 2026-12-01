@@ -164,12 +164,9 @@ export interface SandboxSettingsConfig {
   allowUnsandboxedCommands?: boolean;
   // `allowRead` (WS-21 fix round 10, item C): a read re-permit CARVED OUT OF an otherwise-denied
   // region, as the settings key means in Claude Code -- not a broad allow-list the way `allowWrite`
-  // gates the write-default-deny. The type carries it (so it merges correctly, see resolve.ts's own union) but Winter's own
-  // seatbelt profile generator (sandbox/profile.ts's `buildSeatbeltProfile`) has NO "allow-within-
-  // deny" read mechanism to hand it to yet -- reads are already broadly unfenced by design (CLAUDE.md's
-  // own standing rule), so an unenforced `allowRead` FAILS CLOSED (the outer denyRead it would have
-  // carved an exception out of simply stays in full effect), never open. Disclosed WS-21 follow-up:
-  // building the SBPL "allow re-permit after a deny" rule is a separate, larger change.
+  // gates the write-default-deny. Enforced since 0.0.94 inside a plain `denyRead` folder, by the shell's sandbox on
+  // both OSes and by the file tools, the deepest rule winning; the host's alone (a settings file's is dropped). See
+  // sandbox/profile.ts's `SandboxFilesystemSettings.allowRead` for the precedence.
   // `allowGitConfig` (WS-21 fix round 16, item 2): `sandbox.filesystem.allowGitConfig` (default
   // false, as in Claude Code) lets sandboxed commands write `.git/config`, which the default write
   // protection otherwise denies (sandbox/profile.ts's `SeatbeltProfileInput.allowGitConfigWrites`). Must stay in sync

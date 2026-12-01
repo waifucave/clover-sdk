@@ -123,9 +123,9 @@ export interface Settings {
    * -- the controller's round-10 ruling reverses this: Claude Code accumulates allowWrite entries
    * from every source rather than letting one replace another, so Winter unions the widening array
    * too. `allowRead` (also new this round) is the settings key for re-permitting reads inside a
-   * denied region -- carried and unioned identically for merge-parity, though `packages/runtime/src/sandbox/profile.ts`'s own
-   * `buildSeatbeltProfile` does not yet enforce it (a disclosed, fails-CLOSED gap: see that file's
-   * own `SandboxFilesystemSettings.allowRead` doc comment).
+   * denied region -- carried and unioned identically for merge-parity; a settings FILE's is dropped
+   * (`tightenOnlySandbox`), the host's is enforced since 0.0.94 (see `packages/runtime/src/sandbox/profile.ts`'s
+   * `SandboxFilesystemSettings.allowRead`).
    */
   sandbox?: SandboxSettingsConfig;
   hooks?: SettingsHooksConfig;
