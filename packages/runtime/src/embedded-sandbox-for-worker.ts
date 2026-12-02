@@ -8,7 +8,8 @@
 //   * an answer for an id the Worker gave up on (the session cancelled or ending) has its owned descriptors closed here,
 //     once, and its spawn ended;
 //   * every answer taken is acknowledged (`sandbox-for-taken`): from then on its descriptors are the Worker's (the
-//     runtime's `fdsOwned` rule closes them), and the host closes none it sees taken while the Worker lives;
+//     runtime's `fdsOwned` rule closes them), and the host never closes a taken answer's, not even when the Worker dies.
+//     So `taken` is posted BEFORE this Worker closes anything of that answer;
 //   * the end of each answered spawn is posted once (`sandbox-for-ended`), keyed by the host-made id, never by the model's.
 import type { EmbeddedWorkerMessage } from "./embedded-protocol.ts";
 import { closeOwnedLauncherFds, onPerCommandEnd, type SandboxFor, type SandboxForCall } from "./sandbox/launcher.ts";

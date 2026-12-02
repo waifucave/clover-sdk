@@ -289,9 +289,16 @@ export function derivePerCommand(derived: object, original: object): void {
 /** `fn` with the host's end hook on each answer it gives: `ended(answer)` once that answer's spawn is over. */
 export function withSandboxForEnded(fn: SandboxFor, ended?: (settings: import("./profile.ts").SandboxSettings) => void): SandboxFor {
   if (ended === undefined) return fn;
+  // The end is keyed by the host's object, so each command needs its own: one object for two commands would end both on
+  // the first one's end. A reused object is refused (the command is not run); its descriptors stay with the first command.
+  const given = new WeakSet<object>();
   return async (call) => {
     const s = await fn(call);
-    if (s !== null && typeof s === "object") onPerCommandEnd(s, () => ended(s));
+    if (s !== null && typeof s === "object") {
+      if (given.has(s)) throw new Error("the host returned the same settings object it gave another command; each command needs its own");
+      given.add(s);
+      onPerCommandEnd(s, () => ended(s));
+    }
     return s;
   };
 }

@@ -5,9 +5,16 @@
 // identity (device and inode) of each descriptor the answer hands over, until that answer's spawn is over:
 //   * `sandbox-for-ended {id}` from that Worker: the host's `sandboxForEnded(settings)` is called once, and the record goes
 //     (the Worker's runtime closed the descriptors: `fdsOwned`);
-//   * the Worker is gone with answers open (terminated, crashed, exited): each still-open answer's descriptors are closed
-//     HERE, but only where the number still names the very file the host handed over (a number the Worker already
-//     closed and the process reused for something else is left alone), and its `sandboxForEnded` is called.
+//   * `sandbox-for-taken {id}` from that Worker: from then on the answer's descriptors are the WORKER's (its runtime closes
+//     them right after the spawn), and the host NEVER closes them, whatever happens later. The Worker posts `taken` before
+//     it closes anything, and one Worker's messages arrive in order, so an answer the host has not seen taken is still
+//     the host's to close;
+//   * the Worker is gone with answers open (terminated, crashed, exited): each answer NOT taken has its descriptors closed
+//     HERE (and, as a second guard, only where the number still names the very file handed over: device and inode), and
+//     every open answer's `sandboxForEnded` is called. A taken answer's descriptors are never touched: a number the
+//     Worker closed may already name another session's descriptor, even the same file reopened.
+//     Accepted cost: a Worker that dies in the few milliseconds between `taken` and its own post-spawn close leaks
+//     those descriptors (until the process ends), rather than risk closing a descriptor that is someone else's now.
 // Only the Worker this ledger belongs to can post to it (its own `onmessage`); an id it never asked, or one already
 // answered or ended, is ignored.
 import { closeSync, fstatSync } from "node:fs";
@@ -18,7 +25,7 @@ import type { SandboxFor, SandboxForCall } from "./sandbox/launcher.ts";
 export const HOST_SANDBOX_FOR_IN_FLIGHT_MAX = 64;
 
 interface Held { fd: number; dev: number; ino: number }
-interface Answer { settings: SandboxSettings; held: Held[] }
+interface Answer { settings: SandboxSettings; held: Held[]; taken: boolean }
 
 function ownedFds(s: SandboxSettings): number[] {
   const l = s.launcher;
@@ -40,7 +47,7 @@ function closeIfSame(h: Held): void {
 export interface HostSandboxForLedger {
   /** A `sandbox-for-request` from this Worker. `answer` posts the reply (false: it could not be posted). */
   request(message: { id: unknown; call: unknown }, answer: (reply: { id: number; settings?: SandboxSettings; error?: string }) => boolean): void;
-  /** A `sandbox-for-taken` from this Worker (kept for the record; closing on the Worker's end is identity-checked either way). */
+  /** A `sandbox-for-taken` from this Worker: the answer's descriptors are the Worker's from now on; the host never closes them. */
   taken(message: { id: unknown }): void;
   /** A `sandbox-for-ended` from this Worker. */
   ended(message: { id: unknown }): void;
@@ -78,7 +85,7 @@ export function hostSandboxForLedger(fn: SandboxFor, ended?: (settings: SandboxS
       pending.then((settings) => {
         inFlight--;
         if (settings === null || typeof settings !== "object") { answer({ id, error: "the host's per-command sandbox returned nothing" }); return; }
-        const a: Answer = { settings, held: ownedFds(settings).flatMap((fd) => { const h = identityOf(fd); return h === undefined ? [] : [h]; }) };
+        const a: Answer = { settings, held: ownedFds(settings).flatMap((fd) => { const h = identityOf(fd); return h === undefined ? [] : [h]; }), taken: false };
         // The Worker went while the host was deciding: nothing will take it.
         if (gone) { finish(a, true); return; }
         open.set(id, a);
@@ -93,7 +100,10 @@ export function hostSandboxForLedger(fn: SandboxFor, ended?: (settings: SandboxS
         answer({ id, error: `the host's per-command sandbox failed: ${err instanceof Error ? err.message : String(err)}`.slice(0, 500) });
       });
     },
-    taken() { /* nothing to do: closing on the Worker's end is identity-checked whether or not it was taken */ },
+    taken(message) {
+      const a = typeof message.id === "number" ? open.get(message.id) : undefined;
+      if (a !== undefined) a.taken = true; // the Worker's now: the host never closes these
+    },
     ended(message) {
       const id = message.id;
       if (typeof id !== "number") return;
@@ -105,7 +115,7 @@ export function hostSandboxForLedger(fn: SandboxFor, ended?: (settings: SandboxS
     workerGone() {
       if (gone) return;
       gone = true;
-      for (const [id, a] of open) { open.delete(id); finish(a, true); }
+      for (const [id, a] of open) { open.delete(id); finish(a, !a.taken); }
     },
   };
 }

@@ -6,7 +6,7 @@
 // under the real Seatbelt; Linux: a real outer stage with a ready byte), and a session-level launcher reaching a Worker's
 // spawn too.
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { query, WINTER_BRAND, type SdkMessage } from "@waifucave/clover-agent-sdk";
@@ -20,6 +20,9 @@ import { isSandboxAvailable, linuxSandboxReady } from "./sandbox/spawn.ts";
 import { createSessionReadState } from "./tools/read-state.ts";
 import type { ToolExecutionContext } from "./tools/registry.ts";
 import { perCommandSandbox } from "./tools/sandbox-run-inputs.ts";
+import "./tools/impl/bash.ts";
+import { getRegisteredTool } from "./tools/registry.ts";
+import { perCommandEnded, withSandboxForEnded } from "./sandbox/launcher.ts";
 
 const WORKER_ENTRY = join(import.meta.dir, "embedded-worker.ts");
 const TEMP: string[] = [];
@@ -130,29 +133,45 @@ describe("the bridge: the same rules as in-process, the descriptors closed exact
     expect(ended.length).toBe(1);
   });
 
-  test("a Worker terminated with answers open: the host closes what it handed over, only where the number still names that file", async () => {
+  test("a Worker terminated after it TOOK an answer: the host never closes it, even with the SAME file reopened onto the same number", async () => {
     const ended: SandboxSettings[] = [];
-    const a = handOver(), b = handOver();
-    const answers = [ownedLauncher(a), ownedLauncher(b)];
-    const ledger = hostSandboxForLedger(async () => answers.shift()!, (s) => ended.push(s));
-    const sent: number[] = [];
-    ledger.request({ id: 1, call: { command: "x" } }, (r) => { sent.push(r.id); return true; });
-    ledger.request({ id: 2, call: { command: "y" } }, (r) => { sent.push(r.id); return true; });
+    const file = join(temp("same"), "held");
+    writeFileSync(file, "held");
+    const a = openSync(file, "r");
+    const ledger = hostSandboxForLedger(async () => ownedLauncher(a), (s) => ended.push(s));
+    ledger.request({ id: 1, call: { command: "x" } }, () => true);
     await Bun.sleep(10);
-    expect(sent).toEqual([1, 2]);
-    // The Worker's runtime closed `b` after its spawn, and the process gave the number to another file meanwhile.
-    closeSync(b);
-    const other = join(temp("reuse"), "other");
-    writeFileSync(other, "someone else's");
-    const reused = openSync(other, "r");
+    ledger.taken({ id: 1 });
+    // The Worker's runtime closed `a` right after its spawn; another session opens the very same file and gets the same number.
+    closeSync(a);
+    const reopened = openSync(file, "r");
     try {
+      expect(reopened).toBe(a);
+      ledger.workerGone(); // the session is killed while its command still runs
+      expect(isOpen(reopened)).toBe(true);
+      const buf = Buffer.alloc(4);
+      expect(readSync(reopened, buf, 0, 4, 0)).toBe(4); // still usable
+      expect(buf.toString()).toBe("held");
+      expect(ended.length).toBe(1);
       ledger.workerGone();
-      expect(isOpen(a)).toBe(false); // still the handed-over file: closed by the host
-      if (reused === b) expect(isOpen(reused)).toBe(true); // the same number, another file: left alone
-      expect(ended.length).toBe(2);
-      ledger.workerGone();
-      expect(ended.length).toBe(2);
-    } finally { if (isOpen(reused)) closeSync(reused); }
+      expect(ended.length).toBe(1);
+    } finally { if (isOpen(reopened)) closeSync(reopened); }
+  });
+
+  test("a Worker terminated before it took an answer: the host closes exactly what it handed over, nothing else", async () => {
+    const ended: SandboxSettings[] = [];
+    const before = openFds();
+    const b = handOver();
+    const bystander = handOver();
+    const ledger = hostSandboxForLedger(async () => ownedLauncher(b), (s) => ended.push(s));
+    ledger.request({ id: 1, call: { command: "x" } }, () => true);
+    await Bun.sleep(10);
+    ledger.workerGone();
+    expect(isOpen(b)).toBe(false);
+    expect(isOpen(bystander)).toBe(true);
+    expect(ended.length).toBe(1);
+    closeSync(bystander);
+    expect(openFds()).toBe(before);
   });
 
   test("the channel's own rules: an id the Worker never asked, a second answer, a repeated request id: ignored", async () => {
@@ -170,6 +189,35 @@ describe("the bridge: the same rules as in-process, the descriptors closed exact
     ledger.request({ id: -3, call: {} }, () => true);
     await Bun.sleep(5);
     expect(calls).toBe(1);
+  });
+});
+
+describe("the end of a spawn, in process", () => {
+  test("a host that returns ONE settings object for two commands: the second is refused with a plain reason, the first still ends once", async () => {
+    const ended: SandboxSettings[] = [];
+    const shared = { filesystem: { allowWrite: [] } } as unknown as SandboxSettings;
+    const fn = withSandboxForEnded(async () => shared, (s) => ended.push(s));
+    const first = await perCommandSandbox(fakeCtx({ sandboxFor: fn }), { command: "true", background: false });
+    expect(first?.ok).toBe(true);
+    const second = await perCommandSandbox(fakeCtx({ sandboxFor: fn }), { command: "true", background: false });
+    expect(second).toEqual({ ok: false, reason: expect.stringContaining("returned the same settings object") });
+    perCommandEnded((first as { settings: SandboxSettings }).settings);
+    expect(ended).toEqual([shared]);
+  });
+
+  test("Bash: a throw after the host's answer and before the spawn still ends the spawn and closes its descriptors", async () => {
+    const fd = handOver();
+    const ended: SandboxSettings[] = [];
+    let answered = false;
+    const ctx = fakeCtx({ sandboxFor: withSandboxForEnded(async () => { answered = true; return { filesystem: { allowWrite: [] }, launcher: { outer: [{ argv: ["/bin/true"], fds: [fd] }], fdsOwned: true } } as unknown as SandboxSettings; }, (s) => ended.push(s)) });
+    // `tempDir` after the answer: read once when the answer's inputs are drawn (perCommandSandbox spreads the context), then
+    // by Bash's foreground set-up (its cwd capture file), which throws here: the stretch between the answer and `runCommand`.
+    const tempDir = ctx.tempDir;
+    let readsAfter = 0;
+    Object.defineProperty(ctx, "tempDir", { get() { if (answered && ++readsAfter >= 2) throw new Error("set-up failed"); return tempDir; } });
+    await expect(getRegisteredTool("Bash")!.executor!.execute({ command: "echo never", description: "x" }, ctx)).rejects.toThrow("set-up failed");
+    expect(isOpen(fd)).toBe(false);
+    expect(ended.length).toBe(1);
   });
 });
 
@@ -206,6 +254,7 @@ describe.skipIf(!(process.platform === "darwin" && isSandboxAvailable()))("the r
     const r = await bashInWorker({ cwd, command, sandboxFor: async () => { const s = { filesystem: { denyRead: [secret] } } as SandboxSettings; given.push(s); return s; }, ended: (s) => ended.push(s) });
     expect(r.result, JSON.stringify(r)).not.toContain("TOKEN-SBBRIDGE");
     expect(r.result).not.toMatch(/cat=0/);
+    expect(r.result, JSON.stringify(r)).toMatch(/cat=[1-9]/); // the command RAN (a refused run would hold no `cat=` at all)
     expect(given.length).toBe(1);
     expect(ended).toEqual(given);
     expect(ended[0]).toBe(given[0]!);
