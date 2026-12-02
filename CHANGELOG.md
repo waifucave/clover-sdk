@@ -14,6 +14,19 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Windows: a path whose drive is mapped to a share back onto this computer (an administrative share such as `C$`, or a share on `localhost`, a loopback address or this machine's own name) is refused by the file tools, as such a path named directly is; a drive mapped to another computer's share is judged by the path as given (its drive), as before. A stream of a file (`a.txt:s`, `a.txt::$DATA`) is judged as that file.
 - Windows: a file rule whose spelling can't be placed where its author meant it (a `//` rule with no drive; a drive anywhere but straight after `//`, as in `/C:/…`, `C:\…` or `C:/…`) is named once, in a `system`/`informational` message with `level: "warning"`: the session's rules when it starts, and a rule added during the session once it is in force. Only rules that are consulted are named (Read, Edit, Glob, Grep; a Write(...) or NotebookEdit(...) rule never is).
 
+### Linux: write roots bound as checked; served roots and the partial read mask, tightened
+
+- Each ordinary write root, and each bind-back of one, is bound by a descriptor opened without following a link when the plan is drawn (`--bind-fd`; on a bubblewrap that can't, by path, re-checked against that descriptor right before the spawn): what the lists were drawn for is what is mounted. A root that can't be opened so (a symbolic link now, or gone) refuses the run (`BwrapRootChangedError`). A served root stays bound by path (what serves it is mounted over the point after the plan).
+- A host's walk stop that lies under a host's own mount (`fuse.host-mount`) serves without a check; one at or above a home (the person's, the runtime's own) serves nothing and is not looked at (`stop-holds-a-home`).
+- `RunCommandResult.deniesInServedRoots` (`{ read, write }`) names the caller's own denies at or inside a served root (plain paths, and patterns whose folder lies there), which this sandbox does not apply there.
+- The partial read mask: a folder is never listed past what a walk may still read and classify; the clock is asked after each listing; classifying is bounded for the whole command (`UNWALKED_CLASSIFY_PER_COMMAND`, 4,096); masks are capped at 1,024 per command (`UNWALKED_MASKS_PER_COMMAND`), past which a walk's folders go under their nearest common parents. A pattern's match, or a folder masked only for a walk, that lies inside another read deny with no allowed path around it is left to that deny: not mounted on its own, so its name never shows as a mount point. A host reads `UnfinishedReadWalk.masked`, never the entry's presence: `masked: []` means nothing was hidden for reads.
+- The start report (`RunCommandStartReport`, now exported) given to `onSpawned` is carried through the host Code broker's start reply (`HostCodeProcessStartReply.startReport`, the SDK's `HostCodeProcessStartReport`), kept by the runtime only in its own shape.
+
+### macOS
+
+- Inside a root re-opened with `allowWriteWithin`, the places that keep a write deny written through a link where it is (each written level, each link hop, the folders that hold them) are kept in place too.
+- LIMIT (stated): for a host's hand-built regex, the real folder it resolves to, and the folders above that real folder that hold no link on the way, have no rename fence of their own; the links on the way to it and the folders that hold them do.
+
 ## 0.0.103
 
 ### macOS: a deny pattern on a folder reached through a link holds by the link's path and by the real path
