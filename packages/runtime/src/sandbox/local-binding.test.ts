@@ -211,25 +211,22 @@ describe.skipIf(!onMac)("macOS: the real sandbox", () => {
 const BW = process.platform === "linux" ? launcherBwrapPath() : undefined;
 const NSENTER = ["/usr/bin/nsenter", "/bin/nsenter"].find((p) => existsSync(p));
 
-/** What a host (MOSS) does for a session: one bubblewrap holding a user + network namespace pair, and descriptors for both. */
+/** What a host (MOSS) does for a session: one bubblewrap holding a user + network namespace pair, and descriptors for both. The holder's
+ *  command is a shell that writes its own pid (no pid namespace: the host's pid) and then waits, so the host opens /proc/<pid>/ns/{user,net}. */
 interface Holder { userFd: number; netFd: number; ns: string; stop: () => void }
 async function holder(): Promise<Holder> {
-  // The holder says "ready" on fd 4 once bubblewrap has set the namespace up (loopback included) and started its command.
-  const child = nodeSpawn(BW!, ["--die-with-parent", "--unshare-user", "--unshare-net", "--info-fd", "3", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/sh", "-c", "echo ready >&4; exec /bin/sleep 600"], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
-  let info = "", ready = "";
-  child.stdio[3]!.on("data", (d: Buffer) => { info += d.toString("utf8"); });
-  child.stdio[4]!.on("data", (d: Buffer) => { ready += d.toString("utf8"); });
+  const dir = mkdtempSync(join(base, "holder-"));
+  const child = nodeSpawn(BW!, ["--die-with-parent", "--unshare-user", "--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", dir, dir, "--", "/bin/sh", "-c", `echo $$ > "${dir}/pid.tmp" && mv "${dir}/pid.tmp" "${dir}/ready" && exec /bin/sleep 600`], { stdio: ["ignore", "ignore", "pipe"] });
   let errText = "";
   child.stderr!.on("data", (d: Buffer) => { errText += d.toString("utf8"); });
   const t0 = Date.now();
   let pid = 0;
   while (Date.now() - t0 < 15_000) {
-    const m = /"child-pid"\s*:\s*(\d+)/.exec(info);
-    if (m !== null && ready.includes("ready")) { pid = Number(m[1]); break; }
-    if (child.exitCode !== null) throw new Error(`the holder ended: ${errText}`);
+    if (existsSync(join(dir, "ready"))) { pid = Number(readFileSync(join(dir, "ready"), "utf8").trim()); break; }
+    if (child.exitCode !== null) throw new Error(`the holder ended (${child.exitCode}): ${errText}`);
     await new Promise((r) => setTimeout(r, 25));
   }
-  if (pid === 0) throw new Error(`no holder pid: ${info} ${errText}`);
+  if (!(pid > 0)) throw new Error(`no holder pid: ${errText}`);
   const userFd = openSync(`/proc/${pid}/ns/user`, "r"), netFd = openSync(`/proc/${pid}/ns/net`, "r");
   const ns = readlinkSync(`/proc/${pid}/ns/net`);
   return { userFd, netFd, ns, stop: () => { closeSync(userFd); closeSync(netFd); child.kill("SIGKILL"); } };
