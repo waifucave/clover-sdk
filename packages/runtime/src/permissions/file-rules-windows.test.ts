@@ -10,7 +10,14 @@ import {
   isNetworkOrDevicePath,
   isOutsideIgnoreRoot,
   matchFileRulesGrouped,
+  fileRuleRootAnchor,
+  windowsDriveForm,
   windowsLongForm,
+  windowsFileRulePlacementNotice,
+  windowsFileRulePlacementNotices,
+  windowsRootPattern,
+  windowsShareIsLocal,
+  withoutWindowsStreams,
   type FileRuleCandidate,
 } from "./file-rules.ts";
 
@@ -129,5 +136,231 @@ describe("matchFileRulesGrouped on Windows", () => {
       // and the 8.3 spelling of the temp folder (when it has one) is still inside the root it names
       expect(matchFileRulesGrouped(one("*.json"), join(require("node:os").tmpdir(), base.slice(base.indexOf("rules-junction-")), "root", "x.json"), opts, "denyAsk")).not.toBeNull();
     } finally { rm(base, { recursive: true, force: true }); }
+  });
+});
+
+// A filesystem-root rule (`//`) names a drive on Windows: matched in the rules' POSIX form (`/c/Users/x/...`), however the rule spells the drive and its separators.
+describe("a filesystem-root rule on Windows (`//`): every spelling of the drive holds, by every spelling of the path", () => {
+  const opts = { cwd: "C:\\Users\\x\\proj", home: "C:\\Users\\x", windows: true, canonical: (p: string) => p };
+  const one = (pattern: string): FileRuleCandidate<{ pattern: string }>[] => [{ entry: { pattern }, pattern }];
+  const paths = ["C:\\Users\\x\\notes\\diary.txt", "c:\\users\\X\\NOTES\\diary.txt", "C:/Users/x/notes/diary.txt", "\\\\?\\C:\\Users\\x\\notes\\diary.txt"];
+  for (const pattern of ["//C:/Users/x/notes/**", "//C:\\Users\\x\\notes\\**", "//c/Users/x/notes/**", "//c:/users/X/Notes/**", "//C:\\Users\\x\\notes\\*.txt", "//C:/Users/x/notes/*.txt"]) {
+    test(`${pattern} holds the file by each spelling of its path, and nothing on another drive or beside it`, () => {
+      for (const path of paths) expect([pattern, path, matchFileRulesGrouped(one(pattern), path, opts, "denyAsk") !== null]).toEqual([pattern, path, true]);
+      for (const path of ["D:\\Users\\x\\notes\\diary.txt", "C:\\Users\\x\\notes2\\diary.txt", "C:\\Users\\y\\notes\\diary.txt"]) expect([pattern, path, matchFileRulesGrouped(one(pattern), path, opts, "denyAsk")]).toEqual([pattern, path, null]);
+    });
+  }
+  test("the runtime's own floors as the engine writes them, through the rule grammar, hold on Windows (a `//` anchor, forward slashes, escapes kept)", async () => {
+    const { buildBaselineDenyRules } = await import("../engine.ts");
+    for (const [home, file] of [["C:\\Users\\x\\.moss", "C:\\Users\\x\\.moss\\run\\a.json"], ["D:\\a [b]\\h", "D:\\a [b]\\h\\run\\a.json"], ["D:\\a [b]\\h ", "D:\\a [b]\\h \\run\\a.json"], ["D:\\h  ", "D:\\h  \\run\\a.json"]] as const) {
+      expect(fileRuleRootAnchor(home).startsWith("//")).toBe(true);
+      const reads = buildBaselineDenyRules(home).filter((e) => e.rule.toolName === "Read" && e.rule.specifier?.kind === "pattern").map((e) => ({ entry: e, pattern: (e.rule.specifier as { source: string }).source }));
+      expect([home, matchFileRulesGrouped(reads, file, opts, "denyAsk") !== null]).toEqual([home, true]);
+      expect([home, matchFileRulesGrouped(reads, file.replace("\\run\\", "\\open\\"), opts, "denyAsk")]).toEqual([home, null]);
+    }
+    expect(fileRuleRootAnchor("C:\\Users\\x\\.moss")).toBe("//C:/Users/x/.moss");
+    // A POSIX-style home: off Windows the text as before; on Windows it resolves onto the current drive.
+    if (process.platform === "win32") expect(fileRuleRootAnchor("/home/x/.moss")).toMatch(/^\/\/[A-Za-z]:\/home\/x\/\.moss$/);
+    else expect(fileRuleRootAnchor("/home/x/.moss")).toBe("//home/x/.moss");
+    // A hand-written rule with forward slashes keeps its escapes; one written with backslashes only reads every backslash as a separator.
+    expect(windowsRootPattern("/C:/a/\\[b\\]/x")).toBe("/c/a/\\[b\\]/x");
+    expect(windowsRootPattern("/C:\\Users\\x\\notes2\\*.txt")).toBe("/c/Users/x/notes2/*.txt");
+    // A pasted mixed spelling: a backslash is an escape only before `[` or `]` or in a trailing whitespace run; a separator everywhere else.
+    expect(windowsRootPattern("/C:/Users/me\\#private/**")).toBe("/c/Users/me/#private/**");
+    expect(windowsRootPattern("/C:/Users/me\\!x/**")).toBe("/c/Users/me/!x/**");
+    expect(windowsRootPattern("/C:/a/b\\ c/x")).toBe("/c/a/b/ c/x");
+    expect(windowsRootPattern("/C:/a/b\\ \\ ")).toBe("/c/a/b\\ \\ ");
+    // A whitespace run that ends a name, followed by more of the path (a floor appends `/run` after its home): still escapes.
+    expect(windowsRootPattern("/D:/a \\[b\\]/h\\ /run/**")).toBe("/d/a \\[b\\]/h\\ /run/**");
+    expect(matchFileRulesGrouped(one("//C:/Users/me\\#private/**"), "C:\\Users\\me\\#private\\a.txt", opts, "denyAsk")).not.toBeNull();
+  });
+  test("the runtime's own floors (`escapeFileRulePathSegment`'s doubled backslashes, an escaped bracket) hold on Windows", () => {
+    expect(windowsRootPattern("/C:\\\\Users\\\\x\\\\.moss/run/**")).toBe("/c/Users/x/.moss/run/**");
+    expect(windowsRootPattern("/C:\\\\a\\\\\\[b\\]/x")).toBe("/c/a/\\[b\\]/x");
+    expect(matchFileRulesGrouped(one("//C:\\\\Users\\\\x\\\\.moss/run/**"), "C:\\Users\\x\\.moss\\run\\a", opts, "denyAsk")).not.toBeNull();
+    expect(matchFileRulesGrouped(one("//C:\\\\a\\\\\\[b\\]/x"), "C:\\a\\[b]\\x", opts, "denyAsk")).not.toBeNull();
+  });
+  test("the drive form of a path", () => {
+    expect(windowsDriveForm("C:\\Users\\x\\a.txt")).toBe("c/Users/x/a.txt");
+    expect(windowsDriveForm("C:/")).toBe("c");
+    expect(windowsDriveForm("\\\\server\\share")).toBeUndefined();
+  });
+  test("a root rule with NO drive (the macOS spelling): a deny or ask holds on EVERY drive, an allow on the current drive only", () => {
+    const at = (drive: string) => ({ ...opts, currentDrive: drive });
+    for (const path of ["C:\\Users\\x\\notes\\diary.txt", "D:\\Users\\x\\notes\\diary.txt", "c:/users/X/NOTES/diary.txt"]) {
+      expect([path, matchFileRulesGrouped(one("//Users/x/notes/**"), path, at("C"), "denyAsk") !== null]).toEqual([path, true]);
+    }
+    expect(matchFileRulesGrouped(one("//Users/x/notes/**"), "C:\\Users\\x\\other\\a.txt", at("C"), "denyAsk")).toBeNull();
+    expect(matchFileRulesGrouped(one("//Users/x/notes/**"), "C:\\Users\\x\\notes\\a.txt", at("C"), "allow")).not.toBeNull();
+    expect(matchFileRulesGrouped(one("//Users/x/notes/**"), "D:\\Users\\x\\notes\\a.txt", at("C"), "allow")).toBeNull();
+    // A one-letter first folder with no colon reads as a drive, and for a deny it is also tried drive-less (what it matched before).
+    expect(matchFileRulesGrouped(one("//c/Users/x/**"), "C:\\Users\\x\\a", at("D"), "denyAsk")).not.toBeNull();
+    expect(matchFileRulesGrouped(one("//a/b/**"), "C:\\a\\b\\f", at("C"), "denyAsk")).not.toBeNull();
+    expect(matchFileRulesGrouped(one("//a/b/**"), "C:\\a\\b\\f", at("C"), "allow")).toBeNull();
+  });
+  test("a drive mapped to a share BACK ONTO THIS COMPUTER (an administrative share, a loopback or own name) is refused, whatever the rule", () => {
+    for (const share of ["\\\\localhost\\C$", "\\\\127.0.0.1\\data", "\\\\fileserver\\D$", `\\\\${require("node:os").hostname()}\\data`]) {
+      const toShare = (p: string) => p.replace(/^Z:/i, share);
+      for (const pattern of ["//C:/Users/x/**", "~/notes/**", "*.txt"]) {
+        expect(() => matchFileRulesGrouped(one(pattern), "Z:\\Users\\x\\notes\\a.txt", { ...opts, canonical: toShare }, "denyAsk")).toThrow(WindowsPathNotJudgeable);
+      }
+    }
+    expect(windowsShareIsLocal("\\\\thispc.corp.example\\data\\a", ["THISPC.corp.example"])).toBe(true);
+    expect(windowsShareIsLocal("\\\\?\\UNC\\localhost\\data\\a", [])).toBe(true);
+  });
+  test("a drive mapped to ANOTHER computer's share is judged by the path as given (`z/...`): the person's rules match it, an open file there reads", () => {
+    const toShare = (p: string) => p.replace(/^Z:/i, "\\\\fileserver\\team");
+    const o = { ...opts, canonical: toShare, currentDrive: "C" };
+    expect(windowsShareIsLocal("\\\\fileserver\\team\\a", ["THISPC"])).toBe(false);
+    expect(matchFileRulesGrouped(one("//Z:/proj/secret/**"), "Z:\\proj\\secret\\a.txt", o, "denyAsk")).not.toBeNull();
+    expect(matchFileRulesGrouped(one("//Z:/proj/secret/**"), "Z:\\proj\\open\\a.txt", o, "denyAsk")).toBeNull();
+    expect(matchFileRulesGrouped(one("//z/proj/**"), "Z:\\proj\\open\\a.txt", o, "allow")).not.toBeNull();
+    expect(matchFileRulesGrouped(one("**/.env"), "Z:\\proj\\.env", { ...o, cwd: "Z:\\proj" }, "denyAsk")).not.toBeNull();
+  });
+  test("a glob in the drive's place (`//*/Users/x/**`): a deny holds on every drive", () => {
+    for (const path of ["C:\\Users\\x\\a", "D:\\Users\\x\\a", "c:/users/X/a"]) expect([path, matchFileRulesGrouped(one("//*/Users/x/**"), path, opts, "denyAsk") !== null]).toEqual([path, true]);
+    expect(matchFileRulesGrouped(one("//*/Users/x/**"), "C:\\Users\\y\\a", opts, "denyAsk")).toBeNull();
+    expect(windowsFileRulePlacementNotice("//*/Users/x/**")).toContain("without naming a drive");
+  });
+  test("a stream of a ruled-out file (`a.txt:s`, `a.txt::$DATA`, `a.txt:s:$DATA`) is that file", () => {
+    for (const path of ["C:\\Users\\x\\notes\\a.txt:s", "C:\\Users\\x\\notes\\a.txt::$DATA", "C:\\Users\\x\\notes\\a.txt:s:$DATA"]) {
+      for (const pattern of ["~/notes/a.txt", "//C:/Users/x/notes/a.txt", "//c/Users/x/notes/a.txt", "~/notes/*.txt"]) expect([path, pattern, matchFileRulesGrouped(one(pattern), path, opts, "denyAsk") !== null]).toEqual([path, pattern, true]);
+    }
+    expect(withoutWindowsStreams("C:\\a\\b.txt:s:$DATA")).toBe("C:\\a\\b.txt");
+    expect(withoutWindowsStreams("C:\\a\\b.txt")).toBe("C:\\a\\b.txt");
+  });
+  test("a spelling the matcher can't place where its author meant it is named (a warning when the session starts)", () => {
+    expect(windowsFileRulePlacementNotice("//Users/x/**")).toContain("without naming a drive");
+    for (const p of ["/C:/Users/x/**", "C:\\Users\\x\\**", "C:/Users/x/**", "~/C:/x"]) expect([p, windowsFileRulePlacementNotice(p)?.includes("does not follow //")]).toEqual([p, true]);
+    for (const p of ["//C:/Users/x/**", "//C:\\Users\\x", "//c/Users/x/**", "~/notes/**", "**/.env", "notes/a.txt"]) expect([p, windowsFileRulePlacementNotice(p)]).toEqual([p, undefined]);
+    const lines = windowsFileRulePlacementNotices([
+      { rule: { toolName: "Read", specifier: { kind: "pattern", source: "//Users/x/**" } }, behavior: "deny" },
+      { rule: { toolName: "Edit", specifier: { kind: "pattern", source: "C:/x/**" } }, behavior: "deny" },
+      { rule: { toolName: "Read", specifier: { kind: "pattern", source: "//C:/x/**" } }, behavior: "deny" },
+      { rule: { toolName: "Bash", specifier: { kind: "pattern", source: "//Users/x" } }, behavior: "deny" },
+      { rule: { toolName: "Write", specifier: { kind: "pattern", source: "//Users/x/**" } }, behavior: "deny" },
+    ]);
+    expect(lines).toEqual([
+      "The deny rule Read(//Users/x/**) may not hold where it was meant to: " + windowsFileRulePlacementNotice("//Users/x/**") + ".",
+      "The deny rule Edit(C:/x/**) may not hold where it was meant to: " + windowsFileRulePlacementNotice("C:/x/**") + ".",
+    ]);
+  });
+  test("off Windows nothing of this applies: `//` is the root `/` as before", () => {
+    expect(matchFileRulesGrouped(one("//tmp/x/**"), "/tmp/x/a", { cwd: "/w", home: "/h", windows: false }, "denyAsk")).not.toBeNull();
+  });
+});
+
+// On the Windows runner: the person's rules through the real evaluator, as the file tools ask it (Read and Edit calls, Grep's and Glob's per-file probe).
+describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rules through the evaluator: Read, Edit, Grep and Glob", () => {
+  test("`~/notes/**`, `//<drive>/…/notes2/**` in three spellings, `~/notes3/*.txt` and `**/.env`: each ruled-out file refused by every tool, by its path in another case and with forward slashes; the open ones pass", async () => {
+    const { mkdtempSync, mkdirSync, realpathSync: rp, rmSync: rm, writeFileSync: wf } = require("node:fs");
+    const { tmpdir } = require("node:os");
+    const ev = await import("./evaluator.ts");
+    const { emptyRuleSet, sourceRule } = await import("./ruleset.ts");
+    const home: string = rp.native(mkdtempSync(join(tmpdir(), "rules-win-")));
+    try {
+      for (const [rel, text] of [["notes\\diary.txt", "S"], ["notes2\\a.txt", "S"], ["notes2b\\a.txt", "S"], ["notes2c\\a.txt", "S"], ["notes3\\a.txt", "S"], ["notes3\\b.md", "O"], ["proj\\deep\\.env", "S"], ["open\\ok.txt", "O"]] as const) {
+        mkdirSync(join(home, rel, ".."), { recursive: true });
+        wf(join(home, rel), text);
+      }
+      const fwd = home.replace(/\\/g, "/");
+      const rules = ["~/notes/**", `//${fwd}/notes2/**`, `//${home}\\notes2b\\**`, `//${fwd.replace(/^([A-Za-z]):/, (_m: string, d: string) => d.toLowerCase())}/notes2c/**`, "~/notes3/*.txt", "**/.env"];
+      const ctx = {
+        policy: { mode: "bypassPermissions", rules: { ...emptyRuleSet(), entries: rules.map((r) => sourceRule({ toolName: "Read", ruleContent: r }, "deny", "managed")) }, version: 1 },
+        cwd: join(home, "proj"), sessionRoot: join(home, "proj"), home, trustedWorkspace: false, sessionBypassEnabled: true,
+        hookStage: ev.NO_OPINION_HOOK_STAGE, promptStage: ev.NO_OPINION_PROMPT_STAGE, autoEngine: ev.NO_OPINION_AUTO_ENGINE, specialChecks: ev.REAL_SPECIAL_CHECKS, requiresInteraction: () => false,
+      } as never;
+      const spellings = (p: string) => [p, p.toUpperCase(), p.replace(/\\/g, "/")];
+      const verdicts: string[] = [];
+      for (const [rel, denied] of [["notes\\diary.txt", true], ["notes2\\a.txt", true], ["notes2b\\a.txt", true], ["notes2c\\a.txt", true], ["notes3\\a.txt", true], ["notes3\\b.md", false], ["proj\\deep\\.env", true], ["open\\ok.txt", false]] as const) {
+        for (const p of spellings(join(home, rel))) {
+          const read = (await ev.evaluate({ toolName: "Read", input: { file_path: p } }, ctx)).decision;
+          const edit = (await ev.evaluate({ toolName: "Edit", input: { file_path: p, old_string: "S", new_string: "T" } }, ctx)).decision;
+          const probe = ev.probeReadAccess(p, ctx);
+          verdicts.push(`${rel}${p === join(home, rel) ? "" : p.includes("/") ? " (slashes)" : " (CASE)"}: Read=${read} Edit=${edit} Grep/Glob=${probe}`);
+          expect([rel, p, read === "deny", edit === "deny", probe === "deny"]).toEqual([rel, p, denied, denied, denied]);
+        }
+      }
+      console.log(`file-rules-windows [evaluator]: ${verdicts.join(" | ")}`);
+    } finally { rm(home, { recursive: true, force: true }); }
+  });
+  test("a floor under a non-default home, a drive-less root deny, a `subst` drive onto a ruled-out folder, and a stream of a ruled-out file: each refused", async () => {
+    const { mkdtempSync, mkdirSync, realpathSync: rp, rmSync: rm, writeFileSync: wf, existsSync } = require("node:fs");
+    const { tmpdir } = require("node:os");
+    const { spawnSync } = require("node:child_process");
+    const ev = await import("./evaluator.ts");
+    const { emptyRuleSet, sourceRule } = await import("./ruleset.ts");
+    const { buildBaselineDenyRules } = await import("../engine.ts");
+    const home: string = rp.native(mkdtempSync(join(tmpdir(), "rules-win2-")));
+    const runtimeHome = join(home, ".moss");
+    let drive: string | undefined;
+    try {
+      for (const rel of [".moss\\run\\x.json", "secrets\\a.txt", "notes\\diary.txt", "notes4\\a.txt", "open\\ok.txt"]) {
+        mkdirSync(join(home, rel, ".."), { recursive: true });
+        wf(join(home, rel), "S");
+      }
+      const driveless = `//${home.replace(/^[A-Za-z]:/, "").replace(/\\/g, "/")}/secrets/**`;
+      const rules = [driveless, "~/notes/**", "~/notes4/a.txt"].map((r) => sourceRule({ toolName: "Read", ruleContent: r }, "deny", "managed"));
+      const ctx = {
+        policy: { mode: "bypassPermissions", rules: { ...emptyRuleSet(), entries: [...buildBaselineDenyRules(runtimeHome), ...rules] }, version: 1 },
+        cwd: join(home, "open"), sessionRoot: join(home, "open"), home, trustedWorkspace: false, sessionBypassEnabled: true,
+        hookStage: ev.NO_OPINION_HOOK_STAGE, promptStage: ev.NO_OPINION_PROMPT_STAGE, autoEngine: ev.NO_OPINION_AUTO_ENGINE, specialChecks: ev.REAL_SPECIAL_CHECKS, requiresInteraction: () => false,
+      } as never;
+      // A free drive letter, `subst` onto the ruled-out folder.
+      for (const letter of "QRSTUVWXY") if (!existsSync(`${letter}:\\`)) { drive = letter; break; }
+      const substOk = drive !== undefined && spawnSync("subst", [`${drive}:`, join(home, "notes")]).status === 0;
+      const cases: [string, string][] = [
+        ["floor under a non-default home", join(runtimeHome, "run", "x.json")],
+        ["drive-less root deny", join(home, "secrets", "a.txt")],
+        ["stream a.txt:s", `${join(home, "notes4", "a.txt")}:s`],
+        ["stream a.txt::$DATA", `${join(home, "notes4", "a.txt")}::$DATA`],
+        ...(substOk ? [["subst drive", `${drive}:\\diary.txt`] as [string, string]] : []),
+      ];
+      const said: string[] = [`subst made=${substOk}`];
+      // Every case is run and said before the row fails: one run tells everything.
+      const wrong: string[] = [];
+      for (const [label, p] of cases) {
+        const read = (await ev.evaluate({ toolName: "Read", input: { file_path: p } }, ctx)).decision;
+        const probe = ev.probeReadAccess(p, ctx);
+        said.push(`${label}: Read=${read} Grep/Glob=${probe}`);
+        if (read !== "deny" || probe !== "deny") wrong.push(label);
+      }
+      // A runtime home whose name ends in a space (made through the `\\?\` form, which keeps it): its floor holds, when the runner can make such a folder.
+      const spaced = join(home, "rt ");
+      let spacedMade = false;
+      try {
+        mkdirSync(`\\\\?\\${spaced}\\run`, { recursive: true });
+        wf(`\\\\?\\${spaced}\\run\\x.json`, "S");
+        spacedMade = existsSync(`\\\\?\\${spaced}\\run\\x.json`);
+      } catch { spacedMade = false; }
+      if (spacedMade) {
+        const spacedCtx = { ...(ctx as object), policy: { ...(ctx as { policy: object }).policy, rules: { ...emptyRuleSet(), entries: buildBaselineDenyRules(spaced) } } } as never;
+        const r = (await ev.evaluate({ toolName: "Read", input: { file_path: join(spaced, "run", "x.json") } }, spacedCtx)).decision;
+        said.push(`floor under a home ending in a space: Read=${r}`);
+        if (r !== "deny") wrong.push("floor under a home ending in a space");
+      } else said.push("a home ending in a space: not made on this runner");
+      // A drive mapped back onto this computer (`net use` to its own administrative share): refused, when the runner can make the mapping.
+      let netDrive: string | undefined;
+      for (const letter of "PONMLK") if (!existsSync(`${letter}:\\`)) { netDrive = letter; break; }
+      const adminShare = `\\\\localhost\\${home.slice(0, 1)}$`;
+      const mapped = netDrive !== undefined && spawnSync("net", ["use", `${netDrive}:`, adminShare], { encoding: "utf8" }).status === 0;
+      try {
+        if (mapped) {
+          const viaShare = `${netDrive}:${home.slice(2)}\\open\\ok.txt`;
+          const r = (await ev.evaluate({ toolName: "Read", input: { file_path: viaShare } }, ctx)).decision;
+          said.push(`a drive mapped to ${adminShare}: Read=${r}`);
+          if (r !== "deny") wrong.push("a drive mapped to this computer's own share");
+        } else said.push("a drive mapped to this computer's own share: not made on this runner");
+      } finally { if (mapped) spawnSync("net", ["use", `${netDrive}:`, "/delete", "/y"]); }
+      const open = (await ev.evaluate({ toolName: "Read", input: { file_path: join(home, "open", "ok.txt") } }, ctx)).decision;
+      said.push(`open file: Read=${open}`);
+      if (open === "deny") wrong.push("the open file");
+      console.log(`file-rules-windows [floors, drive-less, subst, streams]: ${said.join(" | ")}`);
+      expect(wrong).toEqual([]);
+      expect(substOk).toBe(true);
+    } finally {
+      if (drive !== undefined) spawnSync("subst", [`${drive}:`, "/d"]);
+      rm(home, { recursive: true, force: true });
+    }
   });
 });

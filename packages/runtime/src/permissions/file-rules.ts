@@ -23,8 +23,8 @@
 // Deliberately not done here:
 //   - no caching: every call builds its `ignore()` instances afresh (correctness first; memoising
 //     would not change any result);
-//   - no Windows path handling (UNC paths, drive letters, separator normalisation): this runtime
-//     targets macOS only;
+//   - Windows paths are handled in `matchFileRulesGrouped` only (a drive's `//` rules in one POSIX form, `path.relative`'s shapes, the canonical spelling,
+//     network and device paths refused);
 //   - symlinks are handled by the callers, which match the link, its real target and its full
 //     symlink chain (`evaluator.ts`, `paths.ts`).
 //
@@ -33,7 +33,8 @@
 // an audit message cites, never the allow/deny/ask verdict, which depends on whether SOME rule in
 // the group matched.
 import { realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, normalize, relative, win32 } from "node:path";
+import { hostname } from "node:os";
+import { dirname, isAbsolute, join, normalize, relative, resolve, win32 } from "node:path";
 import ignoreFactory from "ignore";
 import { resolveRealTarget } from "./paths.ts";
 
@@ -92,7 +93,8 @@ export interface FileRuleAnchor {
 /**
  * Resolves a pattern's anchor spelling to the root it is relative to and the pattern text relative
  * to that root:
- *   - `//x`  -> root `/`, pattern `/x` (one slash dropped, the leading `/` KEPT);
+ *   - `//x`  -> root `/`, pattern `/x` (one slash dropped, the leading `/` KEPT); on Windows the root of every drive: the pattern names the drive,
+ *               `//C:/Users/x/**`, `//C:\Users\x\**` or `//c/Users/x/**` (all one rule; `matchFileRulesGrouped` matches it in the POSIX form `/c/Users/x/**`);
  *   - `~/x`  -> root `home`, pattern `/x` (the `~` dropped, the leading `/` KEPT);
  *   - `/x`   -> root `sourceDir` (the directory of the settings file the rule came from), pattern
  *               `/x` unchanged; with no `sourceDir` -- a rule from Options, canUseTool or a plugin --
@@ -623,36 +625,73 @@ export function isNetworkOrDevicePath(path: string): boolean {
  * only fails then, on first use, never when it is added). The message names the group's root:
  * `a file-rule pattern under <JSON-quoted root> failed to compile`, with the package's error as `cause`.
  */
-export function matchFileRulesGrouped<TEntry>(candidates: readonly FileRuleCandidate<TEntry>[], path: string, opts: { cwd: string; home: string; windows?: boolean; canonical?: (path: string) => string }, behavior: "allow" | "denyAsk"): TEntry | null {
+export function matchFileRulesGrouped<TEntry>(candidates: readonly FileRuleCandidate<TEntry>[], path: string, opts: { cwd: string; home: string; windows?: boolean; canonical?: (path: string) => string; currentDrive?: string }, behavior: "allow" | "denyAsk"): TEntry | null {
   const isAllow = behavior === "allow";
+  const windows = opts.windows ?? process.platform === "win32";
   // Insertion order of a Map is the order each root first appears.
   const groups = new Map<string, { matcher: ReturnType<typeof ignoreFactory>; entryByPattern: Map<string, TEntry> }>();
+  const add = (key: string, compiled: string, entry: TEntry): void => {
+    let group = groups.get(key);
+    if (group === undefined) {
+      group = { matcher: ignoreFactory({ ignorecase: true }), entryByPattern: new Map() };
+      groups.set(key, group);
+    }
+    group.matcher.add(compiled);
+    group.entryByPattern.set(compiled, entry); // a later candidate with the same text wins
+  };
   for (const candidate of candidates) {
     const anchor = resolveFileRuleAnchor(candidate.pattern, { home: opts.home, sourceDir: candidate.sourceDir });
     if (anchor.root === INERT_ANCHOR) continue;
     const root = anchor.root ?? opts.cwd;
-    const compiled = unanchorTrailingDoubleStar(normalizeFileRulePattern(anchor.relativePattern), isAllow);
-    let group = groups.get(root);
-    if (group === undefined) {
-      group = { matcher: ignoreFactory({ ignorecase: true }), entryByPattern: new Map() };
-      groups.set(root, group);
+    if (windows && anchor.root === "/") {
+      // Windows: a filesystem-root rule (`//`) names a drive, matched in one POSIX form, `/c/Users/x/...` (the drive letter as a folder), however the rule spells
+      // it (`windowsRootPattern`): the DRIVE group, the path put in the same form below (`windowsDriveForm`). A rule that names no drive (`//Users/x/...`, the
+      // macOS spelling) is matched against the path with its drive dropped (`DRIVELESS`): a deny or ask on ANY drive, an allow on the current drive only (the
+      // drive `/` stood for before, never wider). A first folder of one letter with no colon (`//c/...`) reads as a drive; for a deny or ask it is ALSO tried
+      // drive-less, so no deny holds less than it did. Every deny or ask with no explicit drive is tried in both groups.
+      const explicitDrive = /^\/[A-Za-z]:(?:[\\/]|$)/.test(anchor.relativePattern);
+      const form = windowsRootPattern(anchor.relativePattern);
+      const oneLetter = /^\/[A-Za-z](?:\/|$)/.test(form);
+      const compiled = unanchorTrailingDoubleStar(normalizeFileRulePattern(form), isAllow);
+      // A deny or ask that names no explicit drive is matched in the drive group too (a glob in the drive's place, `//*/Users/x/**`): matching more is the safe side.
+      if (explicitDrive || oneLetter || !isAllow) add(WINDOWS_DRIVE_GROUP, compiled, candidate.entry);
+      if (!explicitDrive && (!oneLetter || !isAllow)) add(WINDOWS_DRIVELESS_GROUP, compiled, candidate.entry);
+      continue;
     }
-    group.matcher.add(compiled);
-    group.entryByPattern.set(compiled, candidate.entry); // a later candidate with the same text wins
+    add(root, unanchorTrailingDoubleStar(normalizeFileRulePattern(anchor.relativePattern), isAllow), candidate.entry);
   }
 
-  const windows = opts.windows ?? process.platform === "win32";
   // Windows: a network or device path can't be judged by a rule's folder: the call is denied (never skipped, which would let it through).
   if (windows && isNetworkOrDevicePath(path)) throw new WindowsPathNotJudgeable();
-  const target = windows ? windowsLongForm(path) : path;
-  const canonical = opts.canonical ?? ((p: string) => canonicalWindowsPath(p));
+  // Windows: a name with a stream (`a.txt:s`, `a.txt::$DATA`) is the file `a.txt`: each name is matched up to its first colon after the drive.
+  const target = windows ? withoutWindowsStreams(windowsLongForm(path)) : path;
+  const canonicalOf = opts.canonical ?? ((p: string) => canonicalWindowsPath(p));
+  // The path's canonical form, once. One that is a network path because its drive is mapped to a share: a share BACK ONTO THIS COMPUTER (`windowsShareIsLocal`:
+  // an administrative `X$` share, or one on this machine's own name or a loopback address) or a device path is refused like such a path given directly; any
+  // other share is judged by the path as given (its drive form, `z/...`), as before.
+  let canonicalTarget: string | undefined;
+  const canonicalTargetOf = (): string => {
+    if (canonicalTarget === undefined) {
+      const real = withoutWindowsStreams(canonicalOf(target));
+      if (isNetworkOrDevicePath(real)) {
+        if (windowsShareIsLocal(real)) throw new WindowsPathNotJudgeable();
+        canonicalTarget = target;
+      } else canonicalTarget = real;
+    }
+    return canonicalTarget;
+  };
+  const currentDrive = (opts.currentDrive ?? (/^([A-Za-z]):/.exec(process.cwd())?.[1] ?? "")).toLowerCase();
   for (const [root, group] of groups) {
     // The path as it was given, and (Windows) in the disk's one spelling too (long names, real case, links followed): a group applies, and each
     // inside form is matched, when EITHER is inside it. The given form keeps a link inside the root as the evaluator checks it (a deny on
     // `.claude/**` still holds when `.claude` is a junction); the canonical one names an 8.3 spelling of the same folder inside the root it names.
-    const rels = windows
-      ? [win32.relative(root, target), win32.relative(canonical(root), canonical(target))]
-      : [relative(root, target)];
+    let rels: string[];
+    if (windows && (root === WINDOWS_DRIVE_GROUP || root === WINDOWS_DRIVELESS_GROUP)) {
+      const forms = [windowsDriveForm(target), windowsDriveForm(canonicalTargetOf())].filter((r): r is string => r !== undefined);
+      rels = root === WINDOWS_DRIVE_GROUP ? forms : forms.filter((f) => !isAllow || f.split("/")[0] === currentDrive).map((f) => f.split("/").slice(1).join("/")).filter((f) => f !== "");
+    } else {
+      rels = windows ? [win32.relative(root, target), win32.relative(canonicalOf(root), canonicalTargetOf())] : [relative(root, target)];
+    }
     for (const rel of new Set(rels)) {
       if (isOutsideIgnoreRoot(rel, windows)) continue;
       let result: { ignored: boolean; rule?: { pattern: string } | undefined };
@@ -667,6 +706,98 @@ export function matchFileRulesGrouped<TEntry>(candidates: readonly FileRuleCandi
     }
   }
   return null;
+}
+
+/** Windows: whether a network path names this computer's own files (a share back onto it): an administrative share (`\\\\<host>\\C$`), a share on a loopback
+ *  address or `localhost`, or on this machine's own name; a device path (`\\\\.\\…`, `\\\\?\\Volume{…}`) too. `ownNames`: this machine's names (default `os.hostname()`,
+ *  with and without its domain). */
+export function windowsShareIsLocal(path: string, ownNames: readonly string[] = ownHostNames()): boolean {
+  const unc = windowsLongForm(path).replace(/\//g, "\\");
+  const m = /^\\\\([^\\]+)\\([^\\]+)/.exec(unc);
+  if (m === null) return true;
+  const host = m[1]!.toLowerCase().replace(/^\[|\]$/g, ""), share = m[2]!;
+  if (host === "." || host === "?") return true;
+  if (/^[A-Za-z]\$$/.test(share) || share.toLowerCase() === "admin$") return true;
+  if (host === "localhost" || host === "::1" || host === "0:0:0:0:0:0:0:1" || /^127\./.test(host) || host === "0.0.0.0" || /^0--1\.ipv6-literal\.net$/.test(host)) return true;
+  return ownNames.some((n) => n.toLowerCase() === host || n.toLowerCase().split(".")[0] === host);
+}
+function ownHostNames(): string[] {
+  try { const h = hostname(); return [h, h.split(".")[0]!]; } catch { return []; }
+}
+
+/** The Windows filesystem-root groups' keys (never a real root: a NUL can't be in a path). */
+const WINDOWS_DRIVE_GROUP = "\0windows-drive";
+const WINDOWS_DRIVELESS_GROUP = "\0windows-driveless";
+
+/** Windows: a path with each name cut at its first colon after the drive (`C:\\a\\b.txt:s:$DATA` -> `C:\\a\\b.txt`): a colon in a Windows name is a stream. */
+export function withoutWindowsStreams(path: string): string {
+  const drive = /^[A-Za-z]:/.exec(path)?.[0] ?? "";
+  const rest = path.slice(drive.length);
+  return rest.includes(":") ? drive + rest.split(/([\\/])/).map((part) => (part === "\\" || part === "/" ? part : part.split(":")[0]!)).join("") : path;
+}
+
+/** Windows: one line per file rule of a tool whose rules are consulted (Read, Edit, and Glob and Grep for their own calls; a Write(...) or NotebookEdit(...)
+ *  rule never is) whose spelling can't be placed where its author meant it
+ *  (`windowsFileRulePlacementNotice`), naming the rule and why. */
+export function windowsFileRulePlacementNotices(entries: readonly { rule: { toolName: string; specifier?: { kind: string; source?: string } }; behavior: string }[]): string[] {
+  const out: string[] = [];
+  for (const e of entries) {
+    if (!["Read", "Edit", "Glob", "Grep"].includes(e.rule.toolName) || e.rule.specifier?.kind !== "pattern" || e.rule.specifier.source === undefined) continue;
+    const why = windowsFileRulePlacementNotice(e.rule.specifier.source);
+    if (why !== undefined) out.push(`The ${e.behavior} rule ${e.rule.toolName}(${e.rule.specifier.source}) may not hold where it was meant to: ${why}.`);
+  }
+  return out;
+}
+
+/** Windows: why a file rule's spelling can't be placed where its author meant it, or undefined. A rule anchored at the filesystem root with no drive
+ *  (`//Users/x/…`: a deny holds on every drive, an allow on the current one only), or a drive anywhere but straight after `//` (`/C:/…` is relative to the
+ *  settings file's folder, `C:\\…` and `C:/…` to the working folder): the runtime says so once a session starts (a warning). */
+export function windowsFileRulePlacementNotice(pattern: string): string | undefined {
+  if (pattern.startsWith("//")) {
+    const rest = pattern.slice(1);
+    if (/^\/[A-Za-z]:(?:[\\/]|$)/.test(rest) || /^\/[A-Za-z](?:\/|$)/.test(rest)) return undefined;
+    return "it starts at the filesystem root (//) without naming a drive as C: or c: just after it: on Windows a deny or ask is matched with its first folder taken as the drive and also with the drive left out (every drive), and an allow with the drive left out on the current drive only; name the drive (//C:/… or //c/…)";
+  }
+  if (/^(?:\/|~[\\/]|\.[\\/])?[A-Za-z]:(?:[\\/]|$)/.test(pattern)) return "it names a drive that does not follow //, so it is read relative to a folder, not as that drive: write it as //C:/…";
+  return undefined;
+}
+
+/** Windows: a filesystem-root rule's pattern (what follows `//`, with its leading `/`) in the rules' POSIX form, the drive `X:` first becoming the folder `x`:
+ *  `/C:\\Users\\x\\**`, `/C:/Users/x/**` and `/c/Users/x/**` all become `/c/Users/x/**`. A backslash is a separator, with two exceptions: in a pattern that
+ *  uses forward slashes after its drive, a backslash before `[` or `]`, or before each character of a trailing whitespace run, escapes it (the escapes
+ *  `escapeFileRulePathSegment` writes; no Windows name holds a `\\`); everywhere else it is a separator (`//C:/Users/me\\#private/**` names that folder). */
+export function windowsRootPattern(pattern: string): string {
+  const slashStyle = pattern.slice(1).includes("/");
+  let out = "";
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]!;
+    if (ch !== "\\") { out += ch; continue; }
+    const next = pattern[i + 1];
+    if (next === "\\") { out += "/"; i++; continue; }
+    // An escape only where the runtime writes one (`escapeFileRulePathSegment`): before `[` or `]`, and before each character of a whitespace run that ends a
+    // name (followed by `/` or the end: a floor appends `/run` after its home's escaped trailing space).
+    if (slashStyle && next !== undefined && (/[[\]]/.test(next) || (/\s/.test(next) && /^(?:\\\s)*(?:\/|$)/.test(pattern.slice(i))))) { out += ch + next; i++; continue; }
+    out += "/";
+  }
+  const drive = /^\/([A-Za-z]):(?=\/|$)/.exec(out);
+  return drive === null ? out : `/${drive[1]!.toLowerCase()}${out.slice(drive[0].length)}`;
+}
+
+/** A real folder as the start of a `//`-anchored rule (the runtime's own floors): `//` and the path with every glob character escaped
+ *  (`escapeFileRulePathSegment`). A Windows drive path is written with forward slashes (`//C:/Users/x/...`): its own backslashes would otherwise be read
+ *  as escapes, and a lone `/` before the drive would make the rule relative to a settings folder, which a rule of the runtime's own has none of (inert). */
+export function fileRuleRootAnchor(path: string): string {
+  const real = /^[A-Za-z]:[\\/]/.test(path) ? win32.resolve(path) : resolve(path);
+  return /^[A-Za-z]:[\\/]/.test(real) ? `//${escapeFileRulePathSegment(real.replace(/\\/g, "/"))}` : `/${escapeFileRulePathSegment(real)}`;
+}
+
+/** Windows: a drive path in the rules' POSIX form, relative to the filesystem root: `C:\Users\x\a.txt` -> `c/Users/x/a.txt`. Undefined for a path with no drive
+ *  (a network or device path is refused before this). */
+export function windowsDriveForm(path: string): string | undefined {
+  const m = /^([A-Za-z]):(?:[\\/]+(.*))?$/.exec(path);
+  if (m === null) return undefined;
+  const rest = (m[2] ?? "").replace(/[\\/]+/g, "/").replace(/\/+$/, "");
+  return rest === "" ? m[1]!.toLowerCase() : `${m[1]!.toLowerCase()}/${rest}`;
 }
 
 /** A Windows path in its one canonical spelling: the long names (an 8.3 `RUNNER~1` expanded) and the real case, from the nearest existing parent's real path

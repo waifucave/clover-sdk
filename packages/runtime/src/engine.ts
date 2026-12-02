@@ -165,7 +165,7 @@ import { computeChildPolicy } from "./permissions/auto/inheritance.ts";
 import { currentToolName as resolveCurrentToolName, inheritDefinitionTools } from "./tools/current-tool-name.ts";
 import { PolicyStateStore, WinterPermissionError, assertKnownPermissionMode, isPermissionMode, BUBBLE_PERMISSION_MODE } from "./permissions/policy-state.ts";
 import { emptyRuleSet, buildSdkSourcedEntries, sourceRule, type SourcedRuleEntry } from "./permissions/ruleset.ts";
-import { escapeFileRulePathSegment, FileRuleCompileError } from "./permissions/file-rules.ts";
+import { escapeFileRulePathSegment, FileRuleCompileError, fileRuleRootAnchor, windowsFileRulePlacementNotices } from "./permissions/file-rules.ts";
 import { createBridgePromptStage } from "./permissions/prompt-stage.ts";
 import {
   evaluate,
@@ -2299,7 +2299,7 @@ export function buildBaselineDenyRules(resolvedWinterHome?: string, brand?: Pick
     // this floor protects the literal directory even when its own name happens to contain one of
     // them, rather than misreading part of the path as pattern grammar. `?` is deliberately left raw
     // -- escapeFileRulePathSegment's own header has the full reasoning.
-    const root = `/${escapeFileRulePathSegment(resolve(resolvedWinterHome))}`;
+    const root = fileRuleRootAnchor(resolvedWinterHome);
     for (const dir of ["run"]) {
       for (const tool of ["Read", "Glob", "Grep"]) {
         absolute.push(sourceRule({ toolName: tool, ruleContent: `${root}/${dir}` }, "deny", "managed"));
@@ -2319,7 +2319,7 @@ export function buildBaselineDenyRules(resolvedWinterHome?: string, brand?: Pick
   const durableRoot = resolvedStoreHome ?? resolvedWinterHome;
   if (durableRoot !== undefined && resolve(durableRoot) !== defaultHome) {
     // Fix round 4 (I-G): see the `root` anchor's own identical comment just above.
-    const durableRootAnchor = `/${escapeFileRulePathSegment(resolve(durableRoot))}`;
+    const durableRootAnchor = fileRuleRootAnchor(durableRoot);
     for (const dir of ["projects", "file-history"]) {
       for (const tool of ["Write", "Edit", "NotebookEdit"]) {
         absolute.push(sourceRule({ toolName: tool, ruleContent: `${durableRootAnchor}/${dir}` }, "deny", "managed"));
@@ -6204,8 +6204,24 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       },
     };
   };
+  // Windows: each file rule whose spelling the matcher can't place where its author meant it (`windowsFileRulePlacementNotice`), said once, as a warning a
+  // host can show (the same `informational` message a hook's notice uses): the session's rules right after its first init, and a rule added later once it is
+  // in force. Nothing on other systems.
+  let ruleNoticesStarted = false;
+  const ruleNoticesSaid = new Set<string>();
+  const sayRuleNotices = (): void => {
+    if (!ruleNoticesStarted || process.platform !== "win32") return;
+    for (const content of windowsFileRulePlacementNotices(policyStateStore.getState().rules.entries)) {
+      if (ruleNoticesSaid.has(content)) continue;
+      ruleNoticesSaid.add(content);
+      output.write({ type: "data", message: { type: "system", subtype: "informational", content, level: "warning", uuid: randomUUID(), session_id: config.sessionId } } as Parameters<typeof output.write>[0]);
+    }
+  };
   const writeSdkInit = (): void => {
     output.write({ type: "data", ...buildSdkInitMessage() } as Parameters<typeof output.write>[0]);
+    if (ruleNoticesStarted) return;
+    ruleNoticesStarted = true;
+    sayRuleNotices();
   };
   // `writeSdkInit()` runs once the first-turn MCP wait has settled (WS-24): see below the pump.
 
@@ -10927,6 +10943,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
                   continue;
                 }
                 cancelPendingApprovalsOnModeSwitch(previousMode, policyStateStore.getState().mode);
+                sayRuleNotices();
                 // Phase ruling 2: "applies session-effective immediately AND appends to the
                 // permission journal" — the live application above and the durability journal below
                 // are two independent effects of the SAME update, not a fallback chain; journaling
