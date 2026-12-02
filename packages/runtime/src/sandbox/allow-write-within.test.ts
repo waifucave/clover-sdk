@@ -37,7 +37,7 @@ describe("writeReopens: the one rule", () => {
   test("a root strictly inside a named plain deny is re-opened; one that equals the deny, or whose deny is not named, is not (the first is reported, the second left as before)", () => {
     const r = writeReopens({ roots: [open, denied, other], denyWrite: [denied], within: [denied], fold });
     expect(r.reopened).toEqual([{ root: open, within: denied }]);
-    expect(r.notReopened).toEqual([{ path: denied, reason: "it is the denied path itself" }]);
+    expect(r.notReopened).toEqual([{ path: denied, reason: expect.any(String), code: "denied-path-itself" }]);
     expect(writeReopens({ roots: [open], denyWrite: [denied], within: [], fold })).toEqual({ reopened: [], notReopened: [] });
   });
   test("the deepest plain deny decides: a nested deny that is not named closes the root again, one named opens it", () => {
@@ -46,8 +46,8 @@ describe("writeReopens: the one rule", () => {
     expect(writeReopens({ roots: [deep], denyWrite: [denied, inner], within: [denied, inner], fold }).reopened).toEqual([{ root: deep, within: inner }]);
   });
   test("a protected path around it, a pattern deny that matches it, and a link inside the denied folder each refuse it, with the reason", () => {
-    expect(writeReopens({ roots: [open], denyWrite: [denied], within: [denied], firm: [denied + "/open"], fold }).notReopened[0]?.reason).toBe("it is inside a protected path");
-    expect(writeReopens({ roots: [open], denyWrite: [denied], within: [denied], regexes: ["/open$"], fold }).notReopened[0]?.reason).toBe("a pattern deny matches it");
+    expect(writeReopens({ roots: [open], denyWrite: [denied], within: [denied], firm: [denied + "/open"], fold }).notReopened[0]?.code).toBe("protected");
+    expect(writeReopens({ roots: [open], denyWrite: [denied], within: [denied], regexes: ["/open$"], fold }).notReopened[0]?.code).toBe("pattern");
     const real = mk(base, "real-target"), viaLink = join(denied, "link");
     symlinkSync(real, viaLink);
     expect(writeReopens({ roots: [join(viaLink, "x")], denyWrite: [denied], within: [denied], fold }).reopened).toEqual([]);
@@ -106,7 +106,7 @@ describe.skipIf(!(seatbelt || bwrap))("on the real sandbox", () => {
     const w = world();
     const eq = await run(w, { filesystem: { allowWrite: [w.denied], denyWrite: [w.denied], allowWriteWithin: [w.denied] } } as SandboxSettings, `echo x > ${w.denied}/new.txt`);
     expect(eq.exitCode).not.toBe(0);
-    expect((eq as { writeNotReopened?: unknown }).writeNotReopened).toEqual([{ path: w.denied, reason: "it is the denied path itself" }]);
+    expect((eq as { writeNotReopened?: unknown }).writeNotReopened).toEqual([{ path: w.denied, reason: expect.any(String), code: "denied-path-itself" }]);
   }, 120_000);
 });
 
@@ -154,13 +154,39 @@ describe("who can set it", () => {
   });
 });
 
+describe("a person's deny EQUAL to a named host deny: closed, code `floor`, at every site that judges it", () => {
+  // Dropping the `floor` argument of `writeReopens` at ANY one of these sites (real wiring + the run, a per-command answer + the run, the file tools) fails a row here.
+  const run = async (settings: SandboxSettings, cwd: string): Promise<{ writeNotReopened?: { code: string }[] }> =>
+    runCommand({ ...sandboxRunInputs(fakeCtx(settings, { cwd })), command: "true", timeoutMs: 20_000 } as never) as never;
+  test("through the real wiring: the run reports `floor`, and the file tools refuse the write", async () => {
+    const home = temp("h"), cwd = temp("c"), area = temp("a"), denied = mk(area, "denied"), open = mk(denied, "open");
+    mkdirSync(join(cwd, WINTER_BRAND.projectDirName), { recursive: true });
+    writeFileSync(join(cwd, WINTER_BRAND.projectDirName, "settings.json"), JSON.stringify({ sandbox: { filesystem: { denyWrite: [denied] } } }));
+    const w = await buildProductionWiring({ config: { sessionId: "s", cwd, model: "winter-test/echo", winterHome: home, settingSources: ["project"], sandboxFromHost: true, sandbox: { filesystem: { allowWrite: [open], denyWrite: [denied], allowWriteWithin: [denied] } } } as never, env: {}, winterHome: home });
+    try {
+      const merged = w.config.sandbox as SandboxSettings;
+      expect(hostCodePathAllowed(join(open, "x"), "write", merged, cwd, [cwd, open])).toBe(false);
+      if (seatbelt || bwrap) expect((await run(merged, cwd)).writeNotReopened?.map((n) => n.code)).toEqual(["floor"]);
+    } finally { w.dispose(); }
+  }, 60_000);
+  test("through a per-command answer: the run reports `floor`, and the file tools refuse the write", async () => {
+    const area = temp("pc"), cwd = temp("pcc"), denied = mk(area, "denied"), open = mk(denied, "open");
+    const session = attachPersonFloor({} as SandboxSettings, { denyRead: [], denyWrite: [denied] });
+    const got = await perCommandSandbox(fakeCtx(session, { cwd, sandboxFor: async () => ({ filesystem: { allowWrite: [open], denyWrite: [denied], allowWriteWithin: [denied] } }) as SandboxSettings }), { command: "x", background: false });
+    expect(got?.ok).toBe(true);
+    if (!got?.ok) return;
+    expect(hostCodePathAllowed(join(open, "x"), "write", got.settings as SandboxSettings, cwd, [cwd, open])).toBe(false);
+    if (seatbelt || bwrap) expect((await run(got.settings as SandboxSettings, cwd)).writeNotReopened?.map((n) => n.code)).toEqual(["floor"]);
+  }, 60_000);
+});
+
 describe("a person's deny AROUND the host's is never re-opened", () => {
   const base = temp("around");
   const proj = mk(base, "proj"), sub = mk(proj, "sub"), out = mk(sub, "out");
   test("pure rule: every deny holding the root must be named; the person's broader one keeps it closed and is reported", () => {
     const r = writeReopens({ roots: [out], denyWrite: [proj, sub], within: [sub], fold });
     expect(r.reopened).toEqual([]);
-    expect(r.notReopened).toEqual([{ path: out, reason: expect.stringContaining("a deny around it is not named") }]);
+    expect(r.notReopened).toEqual([{ path: out, reason: expect.any(String), code: "unnamed-deny" }]);
     // Both named (the host's own two denies): re-opened.
     expect(writeReopens({ roots: [out], denyWrite: [proj, sub], within: [proj, sub], fold }).reopened).toEqual([{ root: out, within: sub }]);
   });
@@ -169,9 +195,9 @@ describe("a person's deny AROUND the host's is never re-opened", () => {
     expect(insideOrEqualAny(proj, [sub], fold)).toBe(false);
     const r = writeReopens({ roots: [out], denyWrite: [proj, sub], within: [proj, sub], floor: [proj], fold });
     expect(r.reopened).toEqual([]);
-    expect(r.notReopened).toEqual([{ path: out, reason: expect.stringContaining("the person's or the policy's settings also deny") }]);
+    expect(r.notReopened).toEqual([{ path: out, reason: expect.any(String), code: "floor" }]);
     // The host names ONLY a deny the person also set: still reported (it asked).
-    expect(writeReopens({ roots: [join(proj, "x")], denyWrite: [proj], within: [proj], floor: [proj], fold }).notReopened[0]?.reason).toContain("the person's or the policy's settings also deny");
+    expect(writeReopens({ roots: [join(proj, "x")], denyWrite: [proj], within: [proj], floor: [proj], fold }).notReopened[0]?.code).toBe("floor");
     const f = { denyRead: [], denyWrite: [proj] };
     const m = mergeAnswerWithFloor({ filesystem: { allowWriteWithin: [proj, sub] } } as SandboxSettings, f);
     expect((m.filesystem as { allowWriteWithin?: string[] }).allowWriteWithin).toEqual([proj, sub]);
@@ -222,7 +248,7 @@ describe("the link check looks at the root as given", () => {
     symlinkSync(real, join(d, "alias"));
     const r = writeReopens({ roots: [join(d, "alias")], denyWrite: [d], within: [d], fold });
     expect(r.reopened).toEqual([]);
-    expect(r.notReopened[0]?.reason).toBe("it is reached through a link inside the denied folder");
+    expect(r.notReopened[0]?.code).toBe("link");
   });
 });
 
@@ -263,9 +289,9 @@ describe("the host is told why a root stayed closed", () => {
     const denied = mk(w, "denied"), open = mk(denied, "open");
     const mkctx = (floor: string[], roots: string[]) => fakeCtx(attachPersonFloor({ filesystem: { allowWrite: roots, denyWrite: [denied], allowWriteWithin: [denied] } } as SandboxSettings, { denyRead: [], denyWrite: floor }), { cwd });
     const person = await runCommand({ ...sandboxRunInputs(mkctx([denied], [open])), command: "true", timeoutMs: 20_000 } as never);
-    expect((person as { writeNotReopened?: { reason: string }[] }).writeNotReopened?.[0]?.reason).toContain("the person's or the policy's settings also deny");
+    expect((person as { writeNotReopened?: { code: string }[] }).writeNotReopened?.[0]?.code).toBe("floor");
     const missing = join(denied, "later");
     const gone = await runCommand({ ...sandboxRunInputs(mkctx([], [missing])), command: "true", timeoutMs: 20_000 } as never);
-    expect((gone as { writeNotReopened?: unknown }).writeNotReopened).toEqual([{ path: missing, reason: "it does not exist when the command starts" }]);
+    expect((gone as { writeNotReopened?: unknown }).writeNotReopened).toEqual([{ path: missing, reason: expect.any(String), code: "missing" }]);
   }, 120_000);
 });

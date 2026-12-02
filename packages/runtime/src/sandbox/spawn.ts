@@ -31,6 +31,7 @@ import {
   resolveNetworkPosture,
   SandboxConfigError,
   type SandboxSettings,
+  type WriteNotReopenedCode,
 } from "./profile.ts";
 import { globDenyEntriesOf, splitDenyPathsByGlobShape, type GlobDenyEntry } from "../permissions/file-rules.ts";
 import { currentHostCodeProtectionPaths, hardLinkedDeniedFiles, hardLinkedDenyNote } from "./host-code-protection.ts";
@@ -514,7 +515,7 @@ export interface RunCommandResult {
   /** Linux: the write roots this command could not write, their walk unfinished (`notWritableLine` words it). */
   notWritable?: string[];
   /** The write roots named inside a plain deny of `allowWriteWithin` that were NOT re-opened, each with the reason (`writeReopens`): the host is told, never left to assume they are writable. */
-  writeNotReopened?: { path: string; reason: string }[];
+  writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[];
   /** Linux, when an allowed path inside a read-denied folder was bound: how (`descriptor`, or `path-recheck` where this
    *  machine's bubblewrap can't bind a descriptor safely: see `LinuxAllowBindMode`). */
   allowReadBind?: LinuxAllowBindMode;

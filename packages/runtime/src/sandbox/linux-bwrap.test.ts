@@ -581,7 +581,7 @@ describe("allowWriteWithin: the plan (the real runs are CI's)", () => {
     expect(ok.writeNotReopened).toBeUndefined();
     const eq = lists([denied]);
     expect(eq.reopened).toBeUndefined();
-    expect(eq.writeNotReopened).toEqual([{ path: denied, reason: "it is the denied path itself" }]);
+    expect(eq.writeNotReopened).toEqual([{ path: denied, reason: expect.any(String), code: "denied-path-itself" }]);
     expect(eq.writableRoots).not.toContain(denied);
     rmSync(base2, { recursive: true, force: true });
   });

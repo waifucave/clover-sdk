@@ -70,6 +70,7 @@ export interface SandboxFilesystemSettings {
    *   - the re-opened folder's CONTENTS are writable, never its own directory entry: it can't be renamed, removed or replaced, nor can its parents up to the denied path, nor any sibling, nor a new name beside it in
    *     the denied folder; a name made in the denied folder during the command stays refused (Linux: the denied folder is read-only and only the allowed folder is bound back writable);
    *   - an allow never re-opens a pattern deny, a protected path, a held name or the runtime's own carve-outs (settings, rules files); every plain deny around the root must be named, and one the person or the policy set (the session's floor) keeps it closed.
+   *   - a root that stays closed is reported (`RunCommandResult.writeNotReopened`, `{ path, reason, code }`) with a `code` a host matches on: `denied-path-itself`, `floor`, `unnamed-deny`, `protected`, `pattern`, `link`, `missing` (`WriteNotReopenedCode`).
    *   - the runtime's default protections (`.git/config`, `.git/hooks`, shell start-up files, `.mcp.json`) are anchored at the working folder, so a re-opened root outside it has none of them, as for any write root outside the working folder: the machine that holds that folder judges changes to its own run-later places.
    */
   allowWriteWithin?: string[];
@@ -701,11 +702,16 @@ export function allowFreeOfLinksInDenies(allow: string, denied: readonly string[
   return true;
 }
 
+/** Why a root `allowWriteWithin` named stayed closed, for a host to match on (the text beside it is for people and may change):
+ *  `denied-path-itself` the root is the denied path; `floor` a deny the person, a rule or the policy set also holds it; `unnamed-deny` a deny around it is not named in `allowWriteWithin`;
+ *  `protected` it is inside a protected path; `pattern` a pattern deny matches it; `link` it is reached through a link inside the denied folder; `missing` it does not exist when the command starts. */
+export type WriteNotReopenedCode = "denied-path-itself" | "floor" | "unnamed-deny" | "protected" | "pattern" | "link" | "missing";
+
 export interface WriteReopenResult {
   /** The write roots re-opened, each with the plain deny it sits in (canonical). */
   reopened: { root: string; within: string }[];
   /** The roots that sit inside a plain write deny and were NOT re-opened, with why: the host is told, never left to assume they are writable. */
-  notReopened: { path: string; reason: string }[];
+  notReopened: { path: string; reason: string; code: WriteNotReopenedCode }[];
 }
 
 /**
@@ -731,18 +737,18 @@ export function writeReopens(i: { roots: readonly string[]; denyWrite: readonly 
     if (holding.length === 0) continue; // not under a plain deny: an ordinary write root
     if (!holding.some((d) => asked.has(placeKey(d, i.fold)))) continue; // the host did not ask: the root is as it was before this field (no report)
     const deepest = holding.reduce((a, b) => (b.length > a.length ? b : a));
-    if (f(deepest) === f(raw)) { notReopened.push({ path: raw, reason: "it is the denied path itself" }); continue; }
+    if (f(deepest) === f(raw)) { notReopened.push({ path: raw, reason: "it is the denied path itself", code: "denied-path-itself" }); continue; }
     // EVERY deny around it must be named by the host and not be the person's or the policy's: any other keeps the root closed, and the host is told which.
     const unnamed = holding.filter((d) => !named.has(placeKey(d, i.fold)));
     if (unnamed.length > 0) {
       const theirs = unnamed.find((d) => floorKeys.has(placeKey(d, i.fold)));
-      notReopened.push({ path: raw, reason: theirs !== undefined ? `the person's or the policy's settings also deny ${theirs}` : `a deny around it is not named in allowWriteWithin (${unnamed[0]})` });
+      notReopened.push({ path: raw, reason: theirs !== undefined ? `the person's or the policy's settings also deny ${theirs}` : `a deny around it is not named in allowWriteWithin (${unnamed[0]})`, code: theirs !== undefined ? "floor" : "unnamed-deny" });
       continue;
     }
-    if (firm.some((x) => underPath(f(raw), f(x)))) { notReopened.push({ path: raw, reason: "it is inside a protected path" }); continue; }
-    if ((i.regexes ?? []).some((r) => { try { return new RegExp(r, i.fold ? "is" : "s").test(raw); } catch { return true; } })) { notReopened.push({ path: raw, reason: "a pattern deny matches it" }); continue; }
-    if (!allowFreeOfLinksInDenies(asGiven, holding, i.fold)) { notReopened.push({ path: raw, reason: "it is reached through a link inside the denied folder" }); continue; }
-    if (!existsAsDirectory(raw)) { notReopened.push({ path: raw, reason: "it does not exist when the command starts" }); continue; }
+    if (firm.some((x) => underPath(f(raw), f(x)))) { notReopened.push({ path: raw, reason: "it is inside a protected path", code: "protected" }); continue; }
+    if ((i.regexes ?? []).some((r) => { try { return new RegExp(r, i.fold ? "is" : "s").test(raw); } catch { return true; } })) { notReopened.push({ path: raw, reason: "a pattern deny matches it", code: "pattern" }); continue; }
+    if (!allowFreeOfLinksInDenies(asGiven, holding, i.fold)) { notReopened.push({ path: raw, reason: "it is reached through a link inside the denied folder", code: "link" }); continue; }
+    if (!existsAsDirectory(raw)) { notReopened.push({ path: raw, reason: "it does not exist when the command starts", code: "missing" }); continue; }
     reopened.push({ root: raw, within: deepest });
   }
   return { reopened, notReopened };
@@ -1357,7 +1363,7 @@ export function linuxSandboxListsFor(
   expand: (prefix: string, regexes: readonly RegExp[], hint?: { first?: boolean; remaining?: number }) => string[][] | { found: string[][]; complete: boolean },
   /** `sizeOf`: an earlier walk's entry count for a prefix (linux-bwrap.ts `walkSizes`), to walk the small ones first. */
   o: { sizeOf?: (prefix: string) => number | undefined } = {},
-): { writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[]; allowRead?: string[]; reopened?: string[]; writeNotReopened?: { path: string; reason: string }[] } {
+): { writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[]; allowRead?: string[]; reopened?: string[]; writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[] } {
   const brand = input.brand ?? WINTER_BRAND;
   const durableRoot = input.storeHome ?? input.winterHome;
   const allRoots = [...new Set([input.cwd, ...(input.writableRoots ?? [])].map(canon))];
