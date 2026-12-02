@@ -4,6 +4,13 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Windows: a file rule anchored at the filesystem root (`//`) holds
+
+- SECURITY FIX (Windows). What was not enforced: a Read or Edit rule written with the filesystem-root anchor and a drive (`Read(//C:/Users/x/notes/**)`, `Read(//C:\Users\x\notes\**)`, `Read(//c/Users/x/notes/**)`) matched nothing on Windows, so the file tools (Read, Edit, Write, NotebookEdit, and Grep's and Glob's results) were not held to it. The matcher compared the rule's drive spelling with a path made relative to `/`, which on Windows drops the drive. This also covered the runtime's own floors written that way for a home that is not the default one (`<home>/run`, `<home>/projects`, `<home>/file-history` and the provider-state files, when a host sets `WINTER_HOME` or a store home). Rules written from the home (`~/…`) or relative to the working folder (`**/.env`, `notes/**`) were not affected. Since every version that ran on Windows, through 0.0.103. What a person should know: on Windows, an absolute file rule did not restrict the agent's file tools.
+- Now on Windows a `//` rule names a drive and is matched in one form, the drive as the first folder: `//C:/Users/x/…`, `//C:\Users\x\…` and `//c/Users/x/…` are the same rule, in any letter case, against the path in any letter case and with either separator. A `//` rule with no drive (`//Users/x/…`) names no drive and matches nothing on Windows. Elsewhere nothing changes.
+
 ## 0.0.103
 
 ### macOS: a deny pattern on a folder reached through a link holds by the link's path and by the real path
