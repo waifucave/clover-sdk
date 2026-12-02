@@ -282,6 +282,12 @@ test("the note names a literal denied file that has other names only when the co
   expect(note).toContain(many);
   expect(note).not.toContain(one);
   expect(note.endsWith("\n")).toBe(true);
+  // A denied path is named only as a whole path: a longer name that starts with it is another file.
+  expect(hardLinkedDenyNote([many], `cat ${many}c`)).toBe("");
+  expect(hardLinkedDenyNote([many], `cat ${many}.bak`)).toBe("");
+  expect(hardLinkedDenyNote([many], `cat '${many}'`)).toContain(many);
+  expect(hardLinkedDenyNote([many], `cat ${many}; ls`)).toContain(many);
+  expect(hardLinkedDenyNote([many], `cat ${many}c ${many}`)).toContain(many);
 });
 
 test("a scan over many files with several names stats the denied files once, not once per file", () => {
@@ -300,6 +306,7 @@ test("a scan over many files with several names stats the denied files once, not
     for (const p of files) expect(hostCodePathAllowed(p, "read", settings)).toBe(true);
     const calls = spy.mock.calls.length;
     console.log(`stats for ${N} multiply-linked files with 21 literal denies: ${calls}`);
+    expect(calls).toBeGreaterThanOrEqual(N); // the spy intercepts: the target's own stat is counted
     expect(calls).toBeLessThan(N * 4); // a few per file (the target's own), never N x denies
   } finally { spy.mockRestore(); }
 });
