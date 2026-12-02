@@ -15,6 +15,14 @@ afterAll(() => { for (const d of TEMP.splice(0)) rmSync(d, { recursive: true, fo
 const temp = (l: string): string => { const d = realpathSync(mkdtempSync(join(tmpdir(), `clover-dpw-${l}-`))); TEMP.push(d); return d; };
 const seatbelt = process.platform === "darwin" && isSandboxAvailable();
 const bwrap = process.platform === "linux" && linuxSandboxReady();
+// CLOVER_REQUIRE_SANDBOX=1 (CI's sandbox jobs): a real-sandbox row below runs, and fails, where it would otherwise skip for want of the sandbox.
+const required = process.env.CLOVER_REQUIRE_SANDBOX === "1";
+const skipReal = !(seatbelt || bwrap) && !required;
+const skipBwrap = !bwrap && !(required && process.platform === "linux");
+test("a real sandbox is present for the rows below (their absence is said here; CLOVER_REQUIRE_SANDBOX=1 makes it a failure)", () => {
+  if (!(seatbelt || bwrap)) console.warn("deny-pattern-walk: NO real sandbox on this machine: the real-sandbox rows below are SKIPPED");
+  expect(seatbelt || bwrap || !required).toBe(true);
+});
 /** MOSS's escape for a literal in a hand-built regex (host-storage-fence.ts). */
 const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -231,7 +239,7 @@ async function run(label: string, x: ReturnType<typeof scratch>, command: string
   return { ...(res as object), out, err } as { out: string; err: string; denyPatternsNotWalkedEverywhere?: string[] };
 }
 
-describe.skipIf(!(seatbelt || bwrap))("on the real sandbox", () => {
+describe.skipIf(skipReal)("on the real sandbox", () => {
   test("MOSS's hand-built read deny, the regex alone, outside every writable root: neither bot's secret reads, the other folders do", async () => {
     const x = scratch();
     const q = (p: string) => `'${p}'`;
@@ -248,7 +256,7 @@ describe.skipIf(!(seatbelt || bwrap))("on the real sandbox", () => {
     expect(r.out).toContain("OTHERWROTE");
     expect(r.out).not.toContain("HOMEWROTE");
   }, 60_000);
-  test.skipIf(!bwrap)("bubblewrap, production's glob on a linked folder: a bot's secret does not read, by the link or by the real path", async () => {
+  test.skipIf(skipBwrap)("bubblewrap, production's glob on a linked folder: a bot's secret does not read, by the link or by the real path", async () => {
     const x = linkedScratch();
     const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${x.linked}/*/home`] } } } as never);
     const r = await run("linked base", x as never, `cat '${join(x.linked, "s1", "home", "secret.txt")}'; cat '${join(x.real, "s2", "home", "secret.txt")}'; cat '${join(x.linked, "s1", "other", "free.txt")}'; echo end`, d);
@@ -256,7 +264,7 @@ describe.skipIf(!(seatbelt || bwrap))("on the real sandbox", () => {
     expect(r.out).toContain("FREE-s1");
     expect(r.out + r.err).not.toContain("SECRET-");
   }, 60_000);
-  test.skipIf(!bwrap)("a `/`-anchored pattern is named on the run's result", async () => {
+  test.skipIf(skipBwrap)("a `/`-anchored pattern is named on the run's result", async () => {
     const x = scratch();
     const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: ["/**/secret.txt"] } } } as never);
     const r = await run("root-anchored", x, "echo end", d, [x.top]);
