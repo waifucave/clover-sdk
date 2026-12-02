@@ -3,7 +3,7 @@
 // enforced, not silently unmasked outside the writable roots. A regex that names no folder is refused (typed); one anchored at `/` is the documented residual, reported; a read
 // walk that can't finish masks its folder whole for reads in that command, reported, never refused.
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { computeDenyPaths } from "../tools/sandbox-run-inputs.ts";
@@ -330,17 +330,20 @@ describe.skipIf(skipReal)("on the real sandbox", () => {
       expect((r.unfinishedReadWalks ?? []).map((u) => u.folder)).toContain(x.top);
     } finally { setPatternWalkBudgetForTest(undefined); }
   }, 60_000);
-  test.skipIf(skipBwrap)("bubblewrap, a read walk that can't finish INSIDE a writable root: the folder is hidden whole from reads and the root is not writable this run; named on the result", async () => {
+  test.skipIf(skipBwrap)("bubblewrap, a read walk that can't finish INSIDE a writable root: the folder is hidden whole from reads and nothing reaches the root on disk this run; named on the result", async () => {
     const x = scratch();
     const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${x.top}/h*/**/secret.txt`] } } } as never);
     setPatternWalkBudgetForTest({ maxVisited: 3, maxMs: 3_000 });
     try {
       const r = await run("unfinished in a root", x, `cat '${join(x.base, "s1", "home", "secret.txt")}'; cat '${join(x.base, "s1", "other", "free.txt")}'; echo X > '${join(x.top, "w.txt")}' 2>/dev/null && echo WROTE; echo end`, d, [x.top]);
-      console.log(`deny-pattern-walk [unfinished in a root]: secret read=${(r.out + r.err).includes("SECRET-")} inside the folder read=${r.out.includes("FREE-s1")} root wrote=${r.out.includes("WROTE")} masked whole=${JSON.stringify((r.unfinishedReadWalks ?? []).map((u) => u.folder.replace(x.top, "<top>")))}`);
+      // The hidden folder is an empty in-memory folder for the command: a write there lands in it and is gone at the end, never on the disk.
+      const onDisk = existsSync(join(x.top, "w.txt"));
+      console.log(`deny-pattern-walk [unfinished in a root]: secret read=${(r.out + r.err).includes("SECRET-")} inside the folder read=${r.out.includes("FREE-s1")} root written on disk=${onDisk} not writable=${JSON.stringify((r.notWritable ?? []).map((p) => p.replace(x.top, "<top>")))} masked whole=${JSON.stringify((r.unfinishedReadWalks ?? []).map((u) => u.folder.replace(x.top, "<top>")))}`);
       expect(r.out).toContain("end");
       expect(r.out + r.err).not.toContain("SECRET-");
       expect(r.out).not.toContain("FREE-s1");
-      expect(r.out).not.toContain("WROTE");
+      expect(onDisk).toBe(false);
+      expect(r.notWritable ?? []).toContain(x.top);
       expect((r.unfinishedReadWalks ?? []).length).toBeGreaterThan(0);
     } finally { setPatternWalkBudgetForTest(undefined); }
   }, 60_000);
