@@ -8,7 +8,8 @@ import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { buildProductionWiring } from "../production-wiring.ts";
 import { hostCodePathAllowed } from "./host-code-protection.ts";
 import { attachPersonFloor } from "./person-floor.ts";
-import { writeReopens, type SandboxSettings } from "./profile.ts";
+import { writeReopens, insideOrEqualAny, type SandboxSettings } from "./profile.ts";
+import { mergeAnswerWithFloor } from "./person-floor.ts";
 import { isSandboxAvailable, linuxSandboxReady, runCommand } from "./spawn.ts";
 import { createSessionReadState } from "../tools/read-state.ts";
 import type { ToolExecutionContext } from "../tools/registry.ts";
@@ -55,6 +56,10 @@ describe("writeReopens: the one rule", () => {
 
 const seatbelt = process.platform === "darwin" && isSandboxAvailable();
 const bwrap = process.platform === "linux" && linuxSandboxReady();
+test("a real sandbox is present for the rows below (their absence is said here; CLOVER_REQUIRE_SANDBOX=1 makes it a failure)", () => {
+  if (!(seatbelt || bwrap)) console.warn("allow-write-within: NO real sandbox on this machine: the real-sandbox rows below are SKIPPED");
+  expect(seatbelt || bwrap || process.env.CLOVER_REQUIRE_SANDBOX !== "1").toBe(true);
+});
 describe.skipIf(!(seatbelt || bwrap))("on the real sandbox", () => {
   function world() {
     const area = temp("w"), cwd = temp("wcwd");
@@ -146,5 +151,75 @@ describe("who can set it", () => {
     const person = await ask({ filesystem: { allowWrite: [join(personDeny, "x")], denyWrite: [personDeny], allowWriteWithin: [personDeny] } } as SandboxSettings);
     expect(person?.ok).toBe(true);
     if (person?.ok) expect((person.settings.filesystem as { allowWriteWithin?: string[] }).allowWriteWithin).toEqual([]);
+  });
+});
+
+describe("a person's deny AROUND the host's is never re-opened", () => {
+  const base = temp("around");
+  const proj = mk(base, "proj"), sub = mk(proj, "sub"), out = mk(sub, "out");
+  test("pure rule: every deny holding the root must be named; the person's broader one keeps it closed and is reported", () => {
+    const r = writeReopens({ roots: [out], denyWrite: [proj, sub], within: [sub], fold });
+    expect(r.reopened).toEqual([]);
+    expect(r.notReopened).toEqual([{ path: out, reason: expect.stringContaining("a deny around it is not named") }]);
+    // Both named (the host's own two denies): re-opened.
+    expect(writeReopens({ roots: [out], denyWrite: [proj, sub], within: [proj, sub], fold }).reopened).toEqual([{ root: out, within: sub }]);
+  });
+  test("structural guards: an entry equal to, inside or containing... only equal-or-inside a floor deny is dropped", () => {
+    expect(insideOrEqualAny(sub, [proj], fold)).toBe(true);
+    expect(insideOrEqualAny(proj, [sub], fold)).toBe(false);
+    const f = { denyRead: [], denyWrite: [proj] };
+    const m = mergeAnswerWithFloor({ filesystem: { allowWriteWithin: [proj, sub, join(base, "other")] } } as SandboxSettings, f);
+    expect((m.filesystem as { allowWriteWithin?: string[] }).allowWriteWithin).toEqual([join(base, "other")]);
+    // per field: equal, containing (kept: the answer's broader entry is not inside the person's deny), contained (dropped)
+    const m2 = mergeAnswerWithFloor({ filesystem: { allowWriteWithin: [base] } } as SandboxSettings, f);
+    expect((m2.filesystem as { allowWriteWithin?: string[] }).allowWriteWithin).toEqual([base]);
+  });
+  test("the file tools: the person's broader deny keeps a write under the host's re-opened-looking root refused", () => {
+    const s = { filesystem: { allowWrite: [out], denyWrite: [proj, sub], allowWriteWithin: [sub] } } as SandboxSettings;
+    expect(hostCodePathAllowed(join(out, "x.txt"), "write", s, base)).toBe(false);
+    const both = { filesystem: { allowWrite: [out], denyWrite: [proj, sub], allowWriteWithin: [proj, sub] } } as SandboxSettings;
+    expect(hostCodePathAllowed(join(out, "x.txt"), "write", both, base)).toBe(true);
+    // A root the shell has (a bounded root, the temp folder) that the settings' allowWrite lacks: the same answer for the file tools.
+    const bounded = { filesystem: { denyWrite: [sub], allowWriteWithin: [sub] } } as SandboxSettings;
+    expect(hostCodePathAllowed(join(out, "x.txt"), "write", bounded, base)).toBe(false);
+    expect(hostCodePathAllowed(join(out, "x.txt"), "write", bounded, base, [out])).toBe(true);
+  });
+  const seat = process.platform === "darwin" && isSandboxAvailable();
+  const bw = process.platform === "linux" && linuxSandboxReady();
+  test.skipIf(!(seat || bw))("real sandbox, through the per-command path with the floor: the person's deny around the host's holds, the host's own two denies re-open", async () => {
+    const w = temp("rs"), cwd = temp("rscwd");
+    const p = mk(w, "proj"), sb = mk(p, "sub"), o = mk(sb, "out");
+    const session = attachPersonFloor({} as SandboxSettings, { denyRead: [], denyWrite: [p] });
+    const ask = async (a: SandboxSettings, command: string) => {
+      const r = await perCommandSandbox(fakeCtx(session, { cwd, sandboxFor: async () => a }), { command, background: false });
+      if (!r?.ok) throw new Error(`refused ${JSON.stringify(r)}`);
+      return runCommand({ ...r.inputs, command, timeoutMs: 20_000 } as never);
+    };
+    const answer = { filesystem: { allowWrite: [o], denyWrite: [sb], allowWriteWithin: [sb] } } as SandboxSettings;
+    expect((await ask(answer, `echo x > ${o}/f.txt`)).exitCode).not.toBe(0);
+    expect(existsSync(join(o, "f.txt"))).toBe(false);
+  }, 120_000);
+});
+
+describe.skipIf(!seatbelt)("Seatbelt: two points, and a point inside a point, in any order", () => {
+  test("a point B (denied D2) inside the point A (denied D): B stays open whatever order the roots come in", async () => {
+    const w = temp("nest"), cwd = temp("nestcwd");
+    const d = mk(w, "d"), a = mk(d, "a"), d2 = mk(a, "d2"), b = mk(d2, "b"), c = mk(w, "c"), d3 = mk(c, "d3"), e = mk(d3, "e");
+    for (const roots of [[a, b, e], [e, b, a]]) {
+      const ctx = fakeCtx(attachPersonFloor({ filesystem: { allowWrite: roots, denyWrite: [d, d2, d3], allowWriteWithin: [d, d2, d3] } } as SandboxSettings, { denyRead: [], denyWrite: [] }), { cwd });
+      const go = (c2: string) => runCommand({ ...sandboxRunInputs(ctx), command: c2, timeoutMs: 20_000 } as never);
+      expect((await go(`echo x > ${a}/ok.txt && echo x > ${b}/ok.txt && echo x > ${e}/ok.txt`)).exitCode).toBe(0);
+      expect((await go(`echo x > ${d2}/no.txt`)).exitCode).not.toBe(0);
+    }
+  }, 120_000);
+});
+
+describe("the link check looks at the root as given", () => {
+  test("a root named through a link inside the denied folder is refused, with the reason", () => {
+    const w = temp("lk"), d = mk(w, "d"), real = mk(d, "real");
+    symlinkSync(real, join(d, "alias"));
+    const r = writeReopens({ roots: [join(d, "alias")], denyWrite: [d], within: [d], fold });
+    expect(r.reopened).toEqual([]);
+    expect(r.notReopened[0]?.reason).toBe("it is reached through a link inside the denied folder");
   });
 });

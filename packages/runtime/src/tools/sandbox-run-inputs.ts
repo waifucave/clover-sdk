@@ -61,7 +61,7 @@ export function processHolderOf(ctx: Pick<ToolExecutionContext, "brand">): strin
  * the outputs dir when configured, and `filesystem.allowWrite` (WS-12 §12 Q5: additive, never a
  * replacement).
  */
-export function computeWritableRoots(ctx: ToolExecutionContext): string[] {
+export function computeWritableRoots(ctx: Pick<ToolExecutionContext, "tempDir" | "session" | "outDir" | "sandboxSettings">): string[] {
   return [ctx.tempDir, ...ctx.session.getBoundedRoots(), ...(ctx.outDir !== undefined ? [ctx.outDir] : []), ...(ctx.sandboxSettings.filesystem?.allowWrite ?? [])];
 }
 

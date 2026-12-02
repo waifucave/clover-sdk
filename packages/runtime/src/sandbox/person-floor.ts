@@ -22,7 +22,7 @@
 //   filesystem.allowHardLinkWrites the answer's (host only).
 //   network.deniedDomains          UNION. network.allowedDomains: when the floor names an allow list, the answer's is cut to it (none: the floor's); a floor's list can't be widened.
 //   launcher, unixSocketRoots, unixSocketRootsAllowMovesIn   the answer's (host only; no file or policy can set them).
-import { placeKey } from "./profile.ts";
+import { insideOrEqualAny, placeKey } from "./profile.ts";
 import type { SandboxSettings } from "./profile.ts";
 
 export const PERSON_FLOOR: unique symbol = Symbol.for("clover.sandbox.personFloor") as never;
@@ -59,7 +59,8 @@ export function mergeAnswerWithFloor<T extends SandboxSettings>(answer: T, floor
   const fs = answer.filesystem ?? {};
   const denyRead = union(fs.denyRead, floor.denyRead), denyWrite = union(fs.denyWrite, floor.denyWrite);
   const allowReadWithin = notFloor(fs.allowReadWithin);
-  const allowWriteWithin = notFloor((fs as { allowWriteWithin?: string[] }).allowWriteWithin);
+  // A write `within` entry that is inside or equal to ANY floor deny (read or write) is dropped: a person's deny, or one inside it, is not the host's to re-open.
+  const allowWriteWithin = (fs as { allowWriteWithin?: string[] }).allowWriteWithin?.filter((p) => !insideOrEqualAny(p, [...floor.denyWrite, ...floor.denyRead], fold));
   const filesystem = {
     ...fs,
     ...(denyRead.length > 0 ? { denyRead } : {}),

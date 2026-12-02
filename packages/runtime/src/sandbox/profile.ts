@@ -719,18 +719,30 @@ export function writeReopens(i: { roots: readonly string[]; denyWrite: readonly 
   const denies = [...new Set(i.denyWrite.map(canon))];
   const named = new Set(i.within.map((w) => placeKey(w, i.fold)));
   const firm = (i.firm ?? []).map(canon);
-  for (const raw of [...new Set(i.roots.map(canon))]) {
+  // The link check looks at each root AS GIVEN (a canonical path has no link left to find), keyed by its canonical form.
+  const given = new Map<string, string>();
+  for (const r of i.roots) if (!given.has(canon(r))) given.set(canon(r), r);
+  for (const [raw, asGiven] of given) {
     const holding = denies.filter((d) => underPath(f(raw), f(d)));
     if (holding.length === 0) continue; // not under a plain deny: an ordinary write root
     const deepest = holding.reduce((a, b) => (b.length > a.length ? b : a));
     if (f(deepest) === f(raw)) { notReopened.push({ path: raw, reason: "it is the denied path itself" }); continue; }
-    if (!named.has(placeKey(deepest, i.fold))) continue; // the host did not ask: the root is as it was before this field (no report)
+    // EVERY deny around it must be named by the host: a broader deny that is not (a person's, a rule's, a policy's, or the host's own unnamed one) keeps the root closed.
+    const unnamed = holding.filter((d) => !named.has(placeKey(d, i.fold)));
+    if (!holding.some((d) => named.has(placeKey(d, i.fold)))) continue; // the host did not ask: the root is as it was before this field (no report)
+    if (unnamed.length > 0) { notReopened.push({ path: raw, reason: `a deny around it is not named in allowWriteWithin (${unnamed[0]})` }); continue; }
     if (firm.some((x) => underPath(f(raw), f(x)))) { notReopened.push({ path: raw, reason: "it is inside a protected path" }); continue; }
     if ((i.regexes ?? []).some((r) => { try { return new RegExp(r, i.fold ? "is" : "s").test(raw); } catch { return true; } })) { notReopened.push({ path: raw, reason: "a pattern deny matches it" }); continue; }
-    if (!allowFreeOfLinksInDenies(raw, holding, i.fold)) { notReopened.push({ path: raw, reason: "it is reached through a link inside the denied folder" }); continue; }
+    if (!allowFreeOfLinksInDenies(asGiven, holding, i.fold)) { notReopened.push({ path: raw, reason: "it is reached through a link inside the denied folder" }); continue; }
     reopened.push({ root: raw, within: deepest });
   }
   return { reopened, notReopened };
+}
+
+/** Whether `place` is equal to or inside one of `denies` (by canonical place): the structural test for "this entry sits in a deny the person set". */
+export function insideOrEqualAny(place: string, denies: readonly string[], fold: boolean): boolean {
+  const k = placeKey(place, fold);
+  return denies.some((d) => { const dk = placeKey(d, fold); return k === dk || dk === "/" || k.startsWith(`${dk}/`); });
 }
 
 /** `allowRead` as the sandbox takes it: plain absolute paths (a relative one against `cwd`), a glob-shaped one left out. */
@@ -977,7 +989,7 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // `allowWriteWithin`: a write root inside a plain deny the host named is re-opened (its contents), the deny nested inside it re-applied, its own entry kept (no unlink, no rename). The regex denies below come
   // after (and the ancestor-rename fence, which also denies creating anywhere under a plain deny, goes first), so a pattern deny always wins: they are written again after the block; one rule for both sandboxes (`writeReopens`).
   const reopens = writeReopens({ roots: [input.cwd, ...(input.writableRoots ?? [])], denyWrite: input.denyWritePaths ?? [], within: input.allowWriteWithin ?? [], firm: input.firmDenyWritePaths ?? [], regexes: input.denyWriteRegexes ?? [], fold: true });
-  const writeReopenBlock = reopens.reopened.map(({ root }) => {
+  const writeReopenBlock = [...reopens.reopened].sort((x, y) => x.root.split("/").length - y.root.split("/").length || (x.root < y.root ? -1 : 1)).map(({ root }) => {
     const nested = (input.denyWritePaths ?? []).map(canon).filter((d) => d !== root && d.toLowerCase().startsWith(`${root.toLowerCase()}/`));
     return [`(allow ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} (subpath "${sbplString(root)}"))`, ...nested.map((d) => `(deny ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} (subpath "${sbplString(d)}"))`), `(deny file-write-unlink file-write-create (literal "${sbplString(root)}"))`].join("\n");
   }).join("\n");
