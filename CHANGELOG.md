@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.100
+
+### macOS: `unixSocketRoots` refuses a run where a socket could be moved in
+
+- `SandboxSettings.unixSocketRoots` (macOS) now keeps a command away from sockets it cannot MOVE in: Seatbelt judges a socket by the current path of its file, so a command that can rename or link a socket from another folder it can write into a root reaches it there (measured: 300 of 300). `runCommand` therefore refuses a run, with `SandboxConfigError`, unless every place the profile lets the command write outside the roots (the cwd, each write root, the per-user temp folder's direct children) is on another disk than every socket root. Each socket root must also be the mount point of its own volume (a root nested in a volume is refused: a socket bound elsewhere on that disk could be moved in). The check runs at each spawn: a host must watch the volume and stop that session's commands that use socket roots if it is detached while they run. A host that accepts the limit sets the new `unixSocketRootsAllowMovesIn: true` (host-only, like the roots); a run that has it and socket roots says so in `RunCommandResult.unixSocketMovesInAccepted`. Breaking for a host that passed roots on macOS: add the flag, or put the socket folder on its own disk image.
+
 ## 0.0.99
 
 ### The per-command sandbox reaches an embedded Worker, and Unix socket roots on macOS

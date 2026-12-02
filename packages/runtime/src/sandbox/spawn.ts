@@ -10,7 +10,7 @@ import type { HostOutputTransport } from "./host-output.ts";
 // "run a shell command under whatever fence the effective config selects" -- keeping the sandbox
 // MECHANISM (this file + profile.ts) independent of either tool's own contract (output capping,
 // background-task registration, WS message framing, ...).
-import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, statSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
@@ -274,6 +274,8 @@ export function resolveExecutionPath(input: ResolveExecutionPathInput): Executio
 // ---------------------------------------------------------------------------------------------
 
 
+// The host Code broker never carries `unixSocketRoots`: its start request has no settings field (the broker builds its profile in the host's own process with ITS canonical settings), so a command run
+// through it has no Unix socket roots at all, and the checks below (`checkSocketRootDevices`, `checkSocketRootsAreVolumes`) have nothing to guard there.
 async function runBrokeredCommand(opts: RunCommandOptions, bound: NonNullable<ReturnType<typeof currentHostCodeProcessClient>>): Promise<RunCommandResult> {
   if (!opts.hostCodeScope?.toolUseId) throw new SandboxUnavailableError("host Code execution requires an authenticated active tool call");
   if (opts.signal?.aborted) throw new SandboxUnavailableError("host Code execution cancelled before admission");
@@ -495,6 +497,8 @@ function groupAlive(pgid: number): boolean {
 export interface RunCommandResult {
   /** Linux: the protected folders this command's sandbox couldn't hold (missing, and they couldn't be made). */
   unheldProtectedPaths?: string[];
+  /** macOS: the host set `unixSocketRootsAllowMovesIn` on a run that has socket roots, so the roots only keep a command from sockets it can't MOVE in (told here, on every such run). */
+  unixSocketMovesInAccepted?: true;
   /** Linux: the protected paths the command made and that were moved aside at its end. */
   quarantined?: string[];
   /** Linux: where `quarantined` went. */
@@ -947,6 +951,52 @@ export function checkedUnixSocketRoots(roots: readonly string[], writableRoots: 
   });
 }
 
+/**
+ * macOS: where a socket root's protection ends. Seatbelt judges a socket by the CURRENT path of its file, so a command that can RENAME or LINK a socket from anywhere it can write into a
+ * socket root makes it reachable there (measured: 300 of 300). The rule therefore holds only when no such move is possible: every place the profile lets the command write (the cwd, each write
+ * root, and the per-user temp folder's direct children; the `/dev` entries allow data writes only, no create or unlink) that lies OUTSIDE the socket roots is on ANOTHER device than every
+ * socket root (`rename` and `link` fail across devices: EXDEV). Otherwise the run is refused, unless the host says `unixSocketRootsAllowMovesIn: true` and so accepts the limit (the rule then
+ * only keeps a command from sockets it can't move in). A place that does not exist yet is judged by its nearest existing folder.
+ */
+export function checkSocketRootDevices(roots: readonly string[], places: readonly (string | null | undefined)[], allowMovesIn: boolean): void {
+  if (allowMovesIn || roots.length === 0) return;
+  const under = (p: string, root: string): boolean => p === root || p.startsWith(root.endsWith("/") ? root : `${root}/`);
+  const deviceOf = (path: string): bigint => {
+    let p = path;
+    for (let i = 0; i < 64; i++) {
+      try { return statSync(p, { bigint: true }).dev; } catch { const up = dirname(p); if (up === p) break; p = up; }
+    }
+    return -1n;
+  };
+  const rootDevices = new Set(roots.map(deviceOf));
+  for (const raw of places) {
+    if (raw === null || raw === undefined || raw === "") continue;
+    const place = canonicalizePath(raw);
+    if (roots.some((r) => under(place, r))) continue;
+    const d = deviceOf(place);
+    if (d === -1n || rootDevices.has(d) || rootDevices.has(-1n)) {
+      throw new SandboxConfigError(`sandbox.unixSocketRoots: ${place} is writable by the command and lies on the same disk as a socket folder, so a command could move or link a socket of another place into the folder: refused (a host that accepts that limit says unixSocketRootsAllowMovesIn: true)`);
+    }
+  }
+}
+
+/**
+ * macOS: each socket root must be the ROOT OF ITS OWN VOLUME (`dev(root) !== dev(dirname(root))`, i.e. the mount point itself), unless the host accepts moves in. A root nested in a volume
+ * (`W/img/socks` with the disk image mounted at `W/img`) passes the place check when `W` is on another disk, yet `W/img/other` is writable on the root's own device and a socket bound
+ * there could be renamed into `socks` without crossing a device. With the root as the mount point everything writable on its device is inside the root.
+ *
+ * The check runs at each spawn. If the volume is detached while a command runs, the mount point becomes a plain folder on the boot volume and a move-in works for the rest of that command:
+ * the HOST must watch the volume and stop that session's commands that use socket roots (Seatbelt has no device filter to pin it).
+ */
+export function checkSocketRootsAreVolumes(roots: readonly string[], allowMovesIn: boolean): void {
+  if (allowMovesIn) return;
+  for (const r of roots) {
+    let own = false;
+    try { own = statSync(r, { bigint: true }).dev !== statSync(dirname(r), { bigint: true }).dev; } catch { own = false; }
+    if (!own) throw new SandboxConfigError(`sandbox.unixSocketRoots: ${r} is not the root of its own volume (the mount point itself): a socket bound elsewhere on its disk could be moved into it: refused (a host that accepts that limit says unixSocketRootsAllowMovesIn: true)`);
+  }
+}
+
 export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCommandResult> {
   // A launcher whose descriptors the runtime owns (a per-command result): closed once the child has them (`closeOwned`, called right after the
   // spawn) and, whatever else happens, when this ends (a refusal before the spawn included). Closing is once-only (`closeOwnedLauncherFds`).
@@ -983,6 +1033,8 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   // Linux, a bubblewrap without `--bind-fd`: the allowed paths bound by path, re-checked right before the spawn.
   let allowRecheck: { path: string; fd: number }[] = [];
   let heldNote = "";
+  // The run's network is open: socket roots are moot then (told nothing about moves in).
+  let networkOpen = false;
   // Linux, a host launcher chain (`SandboxSettings.launcher`): its extra descriptors, its ready pipes, what it reports.
   let launcherRun: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } | undefined;
   // Linux: the protected paths the sandbox couldn't hold, checked at the command's end (B1), and where to move them.
@@ -1005,6 +1057,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       if (!confined.ok) throw new SandboxUnavailableError(`the host says this process is already sandboxed (hostFenced), but it isn't: ${confined.reason} -- refusing to run unsandboxed`);
     } else if (!commandSandboxAvailable(opts.settings, opts.sandboxExecPath)) throw new SandboxUnavailableError(sandboxUnavailableMessage());
     const allowNetwork = resolveNetworkPosture(opts.settings.network); // throws SandboxConfigError on a domain-list config -- propagates to the caller uncaught, by design (§2/§12)
+    networkOpen = allowNetwork;
     if (process.platform === "linux") {
       if (opts.settings.hostFenced === true) {
         if (opts.settings.launcher !== undefined && ((opts.settings.launcher.outer ?? []).length > 0 || (opts.settings.launcher.inner ?? []).length > 0 || opts.settings.launcher.unixSockets !== undefined)) throw new SandboxConfigError("sandbox.launcher: not with hostFenced, which runs the command as it is under the host's own sandbox and never reaches bubblewrap: refused");
@@ -1048,7 +1101,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         denyReadGlobFixedPrefixes: [...(opts.denyReadGlobFixedPrefixes ?? []), ...read.globFixedPrefixes],
         denyReadGlobEntries: [...(opts.denyReadGlobEntries ?? []), ...globDenyEntriesOf(protection.denyReadPaths)],
         allowNetwork,
-        ...(opts.settings.unixSocketRoots !== undefined && opts.settings.unixSocketRoots.length > 0 ? { unixSocketRoots: checkedUnixSocketRoots(opts.settings.unixSocketRoots, opts.writableRoots ?? [], [opts.home, homedir()]) } : {}),
+        ...(opts.settings.unixSocketRoots !== undefined && opts.settings.unixSocketRoots.length > 0 ? { unixSocketRoots: ((c) => { checkSocketRootDevices(c, [opts.cwd, ...(opts.writableRoots ?? []), darwinUserTempDir], opts.settings.unixSocketRootsAllowMovesIn === true); checkSocketRootsAreVolumes(c, opts.settings.unixSocketRootsAllowMovesIn === true); return c; })(checkedUnixSocketRoots(opts.settings.unixSocketRoots, opts.writableRoots ?? [], [opts.home, homedir()])) } : {}),
         ...(darwinUserTempDir !== null ? { darwinUserTempDir } : {}),
         ...(opts.home !== undefined ? { home: opts.home } : {}),
         // Phase 5 fix wave, I1: the RESOLVED winter root, so the run/backups denies land where a
@@ -1278,6 +1331,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         applied: { source: opts.sandboxApplied ?? "session", stages: { outer: launcherRun?.report.outer ?? 0, inner: launcherRun?.report.inner ?? 0 }, unixSockets: launcherRun?.report.unixSockets ?? (process.platform === "darwin" && (opts.settings.unixSocketRoots ?? []).length > 0 ? "roots" : "blanket") },
         ...(notStarted !== undefined ? { launcherFailed: { stage: notStarted, reason: (launcherFirstLine.split("\n").find((l) => l.trim() !== "") ?? "a launcher stage ended before the sandbox started").trim().slice(0, 300) } } : {}),
         ...(failedFolders.length > 0 ? { unheldProtectedPaths: failedFolders } : {}),
+        ...(process.platform === "darwin" && opts.settings.unixSocketRootsAllowMovesIn === true && (opts.settings.unixSocketRoots?.length ?? 0) > 0 && !networkOpen ? { unixSocketMovesInAccepted: true as const } : {}),
         ...(quarantined.length > 0 ? { quarantined } : {}),
         ...(quarantineRoot !== undefined && quarantined.length > 0 ? { quarantineRoot } : {}),
         ...(runReport.notMoved.length > 0 ? { notMoved: runReport.notMoved } : {}),

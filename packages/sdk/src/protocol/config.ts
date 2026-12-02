@@ -196,6 +196,8 @@ export interface SandboxSettingsConfig {
   };
   // macOS: folders inside which a sandboxed command may make and connect to Unix sockets (the host's alone; a settings file's is dropped). Mirrors `sandbox/profile.ts`.
   unixSocketRoots?: string[];
+  // macOS: accept that the roots only keep a command from sockets it can't move in (see `sandbox/profile.ts`); without it a run is refused unless every other place it can write is on another disk.
+  unixSocketRootsAllowMovesIn?: boolean;
 }
 
 // --- Phase 4 Task 2 (WS-09 derived-shapes item (a)/(d)): MCP server config + AgentDefinition -------
