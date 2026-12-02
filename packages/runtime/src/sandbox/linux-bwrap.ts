@@ -509,9 +509,12 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
   // writable; Seatbelt's write re-permit does the same), and a bind-back mounts the root's real tree over everything
   // mounted inside it before: so the write side inside that root, and the read denies inside it, are mounted again
   // AFTER it (a held entry in a root under a read-denied folder stays read-only, a secret in it stays unread).
+  // Each masked folder is an empty in-memory folder; it is made read-only once everything inside it is mounted (`--remount-ro`, last), so a write there
+  // FAILS rather than landing in memory and vanishing at the end (that mount only: what is bound back inside it keeps its own).
+  const masked = new Set<string>();
   const readDeny = (d: string): void => {
     const k = fs.kind(d);
-    if (k === "dir") a.push("--tmpfs", d);
+    if (k === "dir") { a.push("--tmpfs", d); masked.add(d); }
     else a.push("--ro-bind", "/dev/null", d);
   };
   for (const d of [...readDenied].sort(byDepth)) {
@@ -592,6 +595,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
     }
     throw error;
   }
+  for (const d of masked) a.push("--remount-ro", d);
   for (const v of LINUX_UNSET_ENV) a.push("--unsetenv", v);
   a.push("--chdir", input.cwd);
   if (input.seccomp) a.push("--seccomp", String(SECCOMP_FD));

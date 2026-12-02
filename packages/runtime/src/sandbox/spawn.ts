@@ -368,7 +368,7 @@ export interface RunCommandOptions {
    * `run_in_background` callers (tools/impl/bash.ts) need this to register the task BEFORE
    * awaiting the eventual result; a foreground caller simply omits it.
    */
-  onSpawned?: (info: { pid: number; stopOwnedProcess?: () => void; pauseOutput?: () => void; resumeOutput?: () => void }) => void;
+  onSpawned?: (info: { pid: number; stopOwnedProcess?: () => void; pauseOutput?: () => void; resumeOutput?: () => void; /** Linux: what the sandbox decided at the start (the write roots it could not hold, the folders it hid from reads), for a caller that reports before the end (a background command's start note). */ startReport?: { notWritable?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[] } }) => void;
   maxStreamedBytes?: number;
   settings: SandboxSettings;
   dangerouslyDisableSandbox?: boolean;
@@ -1305,7 +1305,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       // PID/group is no longer authority to signal anything during that drain.
       stopAll();
     };
-    if (child.pid !== undefined) opts.onSpawned?.({ pid: child.pid, stopOwnedProcess: () => stopAll(), pauseOutput() { if(hostOutput)hostOutput.pause();else{child.stdout!.pause(); child.stderr!.pause();} }, resumeOutput() { if(hostOutput)hostOutput.resume();else{child.stdout!.resume(); child.stderr!.resume();} } });
+    if (child.pid !== undefined) opts.onSpawned?.({ pid: child.pid, startReport: { ...((runReport.notWritable ?? []).length > 0 ? { notWritable: [...runReport.notWritable!] } : {}), ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: [...runReport.unfinishedReadWalks!] } : {}) }, stopOwnedProcess: () => stopAll(), pauseOutput() { if(hostOutput)hostOutput.pause();else{child.stdout!.pause(); child.stderr!.pause();} }, resumeOutput() { if(hostOutput)hostOutput.resume();else{child.stdout!.resume(); child.stderr!.resume();} } });
     const onChunk = (chunk: Buffer, forward: ((c: Buffer) => void) | undefined) => {
       if (leftBehind !== undefined) return leftBehind.feed(chunk);
       if (streamKilled) return;

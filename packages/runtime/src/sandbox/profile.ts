@@ -201,15 +201,12 @@ export class SandboxConfigError extends Error {
   readonly code?: SandboxConfigErrorCode;
   /** The patterns the refusal is about, as the caller passed them. */
   readonly patterns?: string[];
-  /** The folder the refusal is about, when there is one. */
-  readonly folder?: string;
-  constructor(message: string, detail?: { code: SandboxConfigErrorCode; patterns: string[]; folder?: string }) {
+  constructor(message: string, detail?: { code: SandboxConfigErrorCode; patterns: string[] }) {
     super(message);
     this.name = "SandboxConfigError";
     if (detail !== undefined) {
       this.code = detail.code;
       this.patterns = [...detail.patterns];
-      if (detail.folder !== undefined) this.folder = detail.folder;
     }
   }
 }

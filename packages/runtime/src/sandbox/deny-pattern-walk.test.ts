@@ -65,7 +65,7 @@ describe("the walk finds a caller's pattern under the folder its regex names (ev
       let read: unknown;
       try { lists({ cwd: x.cwd, denyReadRegexes: [source] }); } catch (e) { read = e; }
       expect(read).toBeInstanceOf(SandboxConfigError);
-      expect([(read as SandboxConfigError).code, (read as SandboxConfigError).patterns, (read as SandboxConfigError).folder]).toEqual(["unwalkable-read-pattern", [source], undefined]);
+      expect([(read as SandboxConfigError).code, (read as SandboxConfigError).patterns]).toEqual(["unwalkable-read-pattern", [source]]);
       expect((read as Error).message).toContain(JSON.stringify(source));
       expect((read as Error).message).toContain("denyReadGlobEntries");
       const w = lists({ cwd: x.cwd, writableRoots: [x.cwd, x.top], denyWriteRegexes: [source] });
@@ -321,8 +321,11 @@ describe.skipIf(skipReal)("on the real sandbox", () => {
     const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${x.top}/h*/**/secret.txt`] } } } as never);
     setPatternWalkBudgetForTest({ maxVisited: 3, maxMs: 3_000 });
     try {
-      const r = await run("unfinished outside", x, `cat '${join(x.base, "s1", "home", "secret.txt")}'; cat '${join(x.base, "s1", "other", "free.txt")}'; cat '${beside}'; echo end`, d);
-      console.log(`deny-pattern-walk [unfinished outside]: secret read=${(r.out + r.err).includes("SECRET-")} inside the folder read=${r.out.includes("FREE-s1")} beside read=${r.out.includes("BESIDE")} masked whole=${JSON.stringify((r.unfinishedReadWalks ?? []).map((u) => u.folder.replace(x.top, "<top>")))}`);
+      // What the sandbox decided at the start reaches `onSpawned` (a background command's start note says it).
+      let atStart: { unfinishedReadWalks?: { folder: string }[] } | undefined;
+      const r = await run("unfinished outside", x, `cat '${join(x.base, "s1", "home", "secret.txt")}'; cat '${join(x.base, "s1", "other", "free.txt")}'; cat '${beside}'; echo end`, { ...d, onSpawned: (i: { startReport?: typeof atStart }) => { atStart = i.startReport; } });
+      console.log(`deny-pattern-walk [unfinished outside]: secret read=${(r.out + r.err).includes("SECRET-")} inside the folder read=${r.out.includes("FREE-s1")} beside read=${r.out.includes("BESIDE")} masked whole=${JSON.stringify((r.unfinishedReadWalks ?? []).map((u) => u.folder.replace(x.top, "<top>")))} at the start=${JSON.stringify((atStart?.unfinishedReadWalks ?? []).map((u) => u.folder.replace(x.top, "<top>")))}`);
+      expect((atStart?.unfinishedReadWalks ?? []).map((u) => u.folder)).toContain(x.top);
       expect(r.out).toContain("end");
       expect(r.out).toContain("BESIDE");
       expect(r.out + r.err).not.toContain("SECRET-");
@@ -343,9 +346,22 @@ describe.skipIf(skipReal)("on the real sandbox", () => {
       expect(r.out + r.err).not.toContain("SECRET-");
       expect(r.out).not.toContain("FREE-s1");
       expect(onDisk).toBe(false);
+      // The hidden folder is read-only too: the command's own write there fails (it no longer lands in memory and vanishes).
+      expect(r.out).not.toContain("WROTE");
       expect(r.notWritable ?? []).toContain(x.top);
       expect((r.unfinishedReadWalks ?? []).length).toBeGreaterThan(0);
     } finally { setPatternWalkBudgetForTest(undefined); }
+  }, 60_000);
+  test.skipIf(skipBwrap)("bubblewrap, a masked folder is read-only: a write into a read-denied folder inside a writable root fails, beside it writes, and nothing reaches the disk", async () => {
+    const x = scratch();
+    const denied = join(x.top, "denied");
+    mkdirSync(denied);
+    const r = await run("masked write", x, `echo X > '${join(denied, "w.txt")}' 2>/dev/null && echo MASKWROTE; echo X > '${join(x.top, "ok.txt")}' && echo BESIDEWROTE; echo end`, { denyReadPaths: [denied] }, [x.top]);
+    console.log(`deny-pattern-walk [masked write]: into the masked folder wrote=${r.out.includes("MASKWROTE")} beside wrote=${r.out.includes("BESIDEWROTE")} on disk=${existsSync(join(denied, "w.txt"))}`);
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("BESIDEWROTE");
+    expect(r.out).not.toContain("MASKWROTE");
+    expect(existsSync(join(denied, "w.txt"))).toBe(false);
   }, 60_000);
   test.skipIf(skipBwrap)("a `/`-anchored pattern is named on the run's result", async () => {
     const x = scratch();
