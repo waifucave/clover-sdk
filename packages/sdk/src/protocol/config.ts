@@ -184,6 +184,16 @@ export interface SandboxSettingsConfig {
   // with no user namespaces), so a sandboxed command runs as it is, under the host's, instead of in one of its own,
   // which couldn't start inside it. Set only by a host that does wrap. Mirrors `sandbox/profile.ts`'s own field.
   hostFenced?: boolean;
+  // Linux: the host's launcher chain around bubblewrap (stages run before it and inside it) and, with `unixSockets: "host"`, the host's
+  // decision on the command's Unix sockets. Set only by a host (a settings FILE's is dropped). Mirrors `sandbox/launcher.ts`'s own types.
+  launcher?: {
+    outer?: { argv: string[]; fds?: number[]; ready?: boolean }[];
+    inner?: { argv: string[]; fds?: number[]; ready?: boolean }[];
+    bwrap?: string;
+    unixSockets?: "host";
+    fdsOwned?: boolean;
+    requireRootOwnedStages?: boolean;
+  };
 }
 
 // --- Phase 4 Task 2 (WS-09 derived-shapes item (a)/(d)): MCP server config + AgentDefinition -------

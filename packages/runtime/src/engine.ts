@@ -1568,6 +1568,10 @@ export interface SessionPersistence {
 }
 
 export interface EngineOptions {
+  /** The host's per-command sandbox (`SandboxFor`, sandbox/launcher.ts): embedded hosts only; never parsed from config/env/frames. */
+  sandboxFor?: import("./sandbox/launcher.ts").SandboxFor;
+  /** How long `sandboxFor` may take before a command is refused (default 10 s). */
+  sandboxForTimeoutMs?: number;
   /** Held-input journal for a guest host-query run (N2 extensions 4.5). Never parsed from config/env/frames; a subagent never gets one. */
   heldInputs?: HeldInputSupport;
   /** Private native Linux invocation capability; never parsed from config/env/frames. */
@@ -4976,6 +4980,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       readState: createSessionReadState({ cwd: config.cwd }),
       getTempDir: () => resolveSessionTempPaths().root,
       sandboxSettings: config.sandbox ?? DEFAULT_SANDBOX_SETTINGS,
+      ...(opts.sandboxFor !== undefined ? { sandboxFor: opts.sandboxFor, ...(opts.sandboxForTimeoutMs !== undefined ? { sandboxForTimeoutMs: opts.sandboxForTimeoutMs } : {}) } : {}),
       // P7a (D19): every tool executor that names a Winter-owned surface (the project dot-dir a
       // worktree/cron file lives under, the seatbelt's own fences) reads it from here.
       brand: sessionBrand,

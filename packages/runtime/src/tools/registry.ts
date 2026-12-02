@@ -375,6 +375,10 @@ export interface ToolExecutionContext {
   // registry ever builds carries a real, resolved value, never `undefined`, so a real executor
   // (bash.ts, monitor.ts) never needs its own fallback-to-default branch.
   sandboxSettings: SandboxSettings;
+  /** The host's per-command sandbox (embedded runtimes only, `SandboxFor`): the shell tools call it before each sandboxed spawn. */
+  sandboxFor?: import("../sandbox/launcher.ts").SandboxFor;
+  /** How long it may take before the command is refused (default 10 s). */
+  sandboxForTimeoutMs?: number;
   /**
    * Phase 6 Task 3 (R6-6, P4 carry): the engine's per-turn abort signal.
    *
@@ -1834,6 +1838,8 @@ export interface RegistryToolExecutorDeps {
   // Task 8 (P3 close-out, "Settings threading" MUST): resolved ONCE per run by engine.ts (config.
   // sandbox ?? DEFAULT_SANDBOX_SETTINGS) -- see ToolExecutionContext.sandboxSettings's own comment.
   sandboxSettings: SandboxSettings;
+  sandboxFor?: import("../sandbox/launcher.ts").SandboxFor;
+  sandboxForTimeoutMs?: number;
   outDir?: string;
   // Phase 4 Task 3: mirrors ToolExecutionContext's own three fields exactly -- see that interface's
   // own comments for the full rationale. `insideSubagent`/`isolationPinnedCwd` default `false` when
@@ -1940,6 +1946,7 @@ export function buildRegistryToolExecutor(deps: RegistryToolExecutorDeps): Engin
         },
         session: deps.session,
         sandboxSettings: deps.sandboxSettings,
+        ...(deps.sandboxFor !== undefined ? { sandboxFor: deps.sandboxFor, ...(deps.sandboxForTimeoutMs !== undefined ? { sandboxForTimeoutMs: deps.sandboxForTimeoutMs } : {}) } : {}),
         ...(deps.outDir !== undefined ? { outDir: deps.outDir } : {}),
         insideSubagent: deps.insideSubagent === true,
         isolationPinnedCwd: deps.isolationPinnedCwd === true,

@@ -21,17 +21,14 @@ function fakeFs(dirs: readonly string[], files: readonly string[] = []): BwrapFs
 const pairs = (args: readonly string[], flag: string): string[] => args.flatMap((a, i) => (a === flag ? [args[i + 1]!] : []));
 
 describe("unixSocketFilter (lane C's filter)", () => {
-  test("ten instructions for x64 and arm64, each architecture's audit value and socket number; none elsewhere", () => {
+  test("each architecture's audit value and call numbers, the arch/x32/io_uring refusals first and the verdicts last; none elsewhere", () => {
     const x64 = unixSocketFilter("x64")!, arm = unixSocketFilter("arm64")!;
-    expect(x64.length).toBe(80);
-    expect(arm.length).toBe(80);
     expect(x64.readUInt32LE(8 + 4)).toBe(0xc000003e);
     expect(arm.readUInt32LE(8 + 4)).toBe(0xc00000b7);
     expect(x64.readUInt32LE(5 * 8 + 4)).toBe(41);
     expect(arm.readUInt32LE(5 * 8 + 4)).toBe(198);
-    // The last two: allow, then EPERM.
-    expect(x64.readUInt32LE(8 * 8 + 4)).toBe(0x7fff0000);
-    expect(x64.readUInt32LE(9 * 8 + 4)).toBe(0x00050001);
+    expect(x64.readUInt32LE(x64.length - 8 + 4)).toBe(0x00050001); // the last: EPERM
+    expect(x64.readUInt32LE(x64.length - 16 + 4)).toBe(0x7fff0000); // before it: allow
     expect(unixSocketFilter("ia32")).toBeNull();
   });
 });

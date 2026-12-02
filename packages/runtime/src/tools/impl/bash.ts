@@ -29,7 +29,7 @@ import { createBackgroundTask, openTaskOutputStream } from "../background-tasks.
 import { writeNewFileUnder } from "../no-follow-write.ts";
 import { splitCompound, extractRedirectTargets, leadingWord, dequoteShellWord } from "../../permissions/grammar.ts";
 import { type GlobDenyEntry } from "../../permissions/file-rules.ts";
-import { buildSandboxChildEnv, computeDenyPaths as sharedComputeDenyPaths, computeWritableRoots as sharedComputeWritableRoots, sandboxRunInputs } from "../sandbox-run-inputs.ts";
+import { buildSandboxChildEnv, computeDenyPaths as sharedComputeDenyPaths, computeWritableRoots as sharedComputeWritableRoots, sandboxRunInputs, withPerCommandSandbox } from "../sandbox-run-inputs.ts";
 import { emptyPathSet, type ExtractedPaths } from "../paths-seam.ts";
 import { buildPwdCaptureScript } from "../bash-pwd-capture.ts";
 import {
@@ -406,7 +406,10 @@ function formatForegroundResult(parts: {
 // Foreground execution
 // ---------------------------------------------------------------------------------------------
 async function runForeground(input: BashInput, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
-  const runOptions = buildRunCommandOptions(input, ctx);
+  // The host's per-command sandbox, when the session has one (`ctx.sandboxFor`): this command's own settings, or a refusal.
+  const perCommand = await withPerCommandSandbox(ctx, buildRunCommandOptions(input, ctx), { command: input.command, background: false, ...(input.dangerouslyDisableSandbox !== undefined ? { dangerouslyDisableSandbox: input.dangerouslyDisableSandbox } : {}) });
+  if (!perCommand.ok) return { output: `Error: ${perCommand.reason}`, isError: true };
+  const runOptions = perCommand.options;
   const timeoutMs = resolveTimeout(input.timeout);
   const pwdFile = join(ctx.tempDir, `.bash-cwd-${randomUUID()}`);
 
@@ -573,7 +576,9 @@ function summarizeCommand(command: string, max = 80): string {
 async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
   // Review r1 finding 2: the per-turn signal is dropped for a BACKGROUND run (see
   // `buildRunCommandOptions`' own `signal` note) -- a turn interrupt must not kill it.
-  const { signal: _turnSignal, ...runOptions } = buildRunCommandOptions(input, ctx);
+  const perCommand = await withPerCommandSandbox(ctx, buildRunCommandOptions(input, ctx), { command: input.command, background: true, ...(input.dangerouslyDisableSandbox !== undefined ? { dangerouslyDisableSandbox: input.dangerouslyDisableSandbox } : {}) });
+  if (!perCommand.ok) return { output: `Error: ${perCommand.reason}`, isError: true };
+  const { signal: _turnSignal, ...runOptions } = perCommand.options;
   const timeoutMs = resolveTimeout(input.timeout);
 
   // Pre-flight the SAME checks runCommand performs internally, synchronously, BEFORE creating the
@@ -582,18 +587,21 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   // moment later by an unobservable rejected promise (runCommand is `async`, so a synchronous
   // throw inside it becomes a REJECTED PROMISE, not something this caller can inspect before its
   // own `await`/`.then` -- see spawn.ts's own header on why it is declared `async` at all).
-  const decision = resolveExecutionPath({
+  const decision: ReturnType<typeof resolveExecutionPath> = perCommand.perCommand ? { posture: "sandboxed", sandboxOverrideRequested: false } as ReturnType<typeof resolveExecutionPath> : resolveExecutionPath({
     settings: ctx.sandboxSettings,
     command: input.command,
     ...(input.dangerouslyDisableSandbox !== undefined ? { dangerouslyDisableSandbox: input.dangerouslyDisableSandbox } : {}),
   });
+  // The settings THIS spawn runs with (the host's per-command ones when it has them), and the descriptors it owns are let go on every return before the spawn.
   if (decision.posture === "sandboxed") {
-    if (!commandSandboxAvailable(ctx.sandboxSettings)) {
+    if (!commandSandboxAvailable(perCommand.settings)) {
+      perCommand.release();
       return { output: `Error: ${sandboxUnavailableMessage()}`, isError: true };
     }
     try {
-      resolveNetworkPosture(ctx.sandboxSettings.network);
+      resolveNetworkPosture(perCommand.settings.network);
     } catch (err) {
+      perCommand.release();
       return { output: `Error: ${(err as Error).message}`, isError: true };
     }
   }
@@ -604,6 +612,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   try {
     outStream = openTaskOutputStream(outputPath);
   } catch (err) {
+    perCommand.release();
     return { output: `Error: ${(err as Error).message}`, isError: true };
   }
 

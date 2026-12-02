@@ -101,6 +101,8 @@ export interface SandboxNetworkSettings {
   [key: string]: unknown;
 }
 
+import type { SandboxLauncher } from "./launcher.ts";
+
 export interface SandboxSettings {
   enabled?: boolean;
   autoAllowBashIfSandboxed?: boolean;
@@ -115,6 +117,10 @@ export interface SandboxSettings {
    *  host's (a sandbox of its own couldn't start inside it: no user namespaces there). Set only by a host that wraps
    *  (Clover's fence, lane C); never a way out, since the host's sandbox holds. Ignored on macOS. */
   hostFenced?: boolean;
+  /** Linux: programs the HOST runs in front of bubblewrap (`outer`) and inside it before the shell (`inner`), and whether an
+   *  inner one decides the command's Unix sockets (`unixSockets: "host"`). See `SandboxLauncher`. Set only by a host;
+   *  never a way out: the sandbox still holds, and a stage that can't start refuses the run. Ignored on macOS. */
+  launcher?: SandboxLauncher;
 }
 
 /**
