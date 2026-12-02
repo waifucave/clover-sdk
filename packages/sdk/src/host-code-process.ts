@@ -22,7 +22,13 @@ export interface HostCodeProcessPollReply {
   handle: HostCodeProcessHandle; events: readonly HostCodeProcessEvent[];
   exit?: { code: number | null; signal: string | null; timedOut: boolean; aborted: boolean; streamKilled: boolean };
 }
-export interface HostCodeProcessStartReply { handle: HostCodeProcessHandle; posture: "sandboxed" | "config-disabled" | "excluded" | "override-requested" }
+export interface HostCodeProcessStartReply {
+  handle: HostCodeProcessHandle; posture: "sandboxed" | "config-disabled" | "excluded" | "override-requested";
+  /** Linux: what the host's sandbox decided at the command's start (the runtime's `RunCommandStartReport`): the write roots it could not hold, and the folders it hid from
+   *  reads because a read deny's walk did not reach them. Absent when there is nothing to say. */
+  startReport?: HostCodeProcessStartReport;
+}
+export interface HostCodeProcessStartReport { notWritable?: readonly string[]; unfinishedReadWalks?: readonly { folder: string; patterns: readonly string[]; masked: readonly string[]; by?: readonly ("entries" | "depth" | "time")[]; collapsed?: readonly string[] }[] }
 export interface HostCodeProcessWrite { handle: HostCodeProcessHandle; dataBase64?: string; end?: true }
 export interface HostCodeProcessSignal { handle: HostCodeProcessHandle; signal: "SIGTERM" | "SIGKILL" }
 export interface HostCodeProcessRelease {

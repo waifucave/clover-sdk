@@ -7,12 +7,13 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { computeDenyPaths } from "../tools/sandbox-run-inputs.ts";
-import { collapseUnwalked, expandPatternsChecked, perCommandExpander, setPatternWalkBudgetForTest, UNWALKED_MASKS_PER_WALK, type BwrapFs } from "./linux-bwrap.ts";
+import { collapseUnwalked, expandPatternsChecked, perCommandExpander, realBwrapFs, setPatternWalkBudgetForTest, UNWALKED_MASKS_PER_COMMAND, UNWALKED_MASKS_PER_WALK, type BwrapFs } from "./linux-bwrap.ts";
 import { linuxSandboxListsFor, type SandboxSettings, type SeatbeltProfileInput } from "./profile.ts";
 import { linuxSandboxReady, maskedForReadsLine, MASKED_FOR_READS_NOTE_CAP, runCommand } from "./spawn.ts";
 
 const TEMP: string[] = [];
 afterAll(() => { for (const d of TEMP.splice(0)) rmSync(d, { recursive: true, force: true }); });
+const mk = (...p: string[]): string => { mkdirSync(join(...p), { recursive: true }); return join(...p); };
 const temp = (l: string): string => { const d = realpathSync(mkdtempSync(join(tmpdir(), `clover-urw-${l}-`))); TEMP.push(d); return d; };
 const bwrap = process.platform === "linux" && linuxSandboxReady();
 // CLOVER_REQUIRE_SANDBOX=1 (CI's sandbox jobs): the bubblewrap rows run, and fail, on Linux where they would otherwise skip for want of the sandbox.
@@ -284,5 +285,96 @@ describe.skipIf(skipBwrap)("on real bubblewrap: a command's own folder when a re
     expect(r.read).toEqual(["top"]);
     expect(r.raw.find((u) => u.folder === q)!.masked).toEqual([join(q, "sub")]);
     expect(existsSync(join(p, "w.txt"))).toBe(false);
+  }, 60_000);
+});
+
+describe("the bounds around the masks and the walk", () => {
+  type Lists = Parameters<typeof linuxSandboxListsFor>[0];
+  test("a folder with more names than a walk may still read and classify is never listed past that: it is left unwalked whole, and the walk stops", () => {
+    const d = temp("many");
+    for (let i = 0; i < 3_000; i++) writeFileSync(join(d, `f${pad(i)}`), "x");
+    const lens: number[] = [];
+    const fs: BwrapFs = { ...realBwrapFs, list: (dir, max) => { const r = realBwrapFs.list(dir, max); lens.push(r.length); return r; }, mountStops: () => new Set() };
+    const r = expandPatternsChecked(d, [env], { fs, maxVisited: 10, maxClassify: 100, maxMs: 60_000 });
+    expect(r).toMatchObject({ complete: false, unwalked: [d], short: ["entries"] });
+    expect(lens).toEqual([111]);
+  });
+  test("the clock is asked after a folder is listed: a slow listing ends the walk there, its names classified", () => {
+    const base = fakeFs(["/c", "/c/a", "/c/b"], ["/c/a/1", "/c/.env"]);
+    let t = 0;
+    const fs: BwrapFs = { ...base, list: (dir, max) => { t += 2_000; return base.list(dir, max); } };
+    const r = expandPatternsChecked("/c", [env], { fs, maxMs: 1_500, now: () => t });
+    expect(r).toMatchObject({ complete: false, short: ["time"], unwalked: ["/c/a", "/c/b"], found: [["/c/.env"]], visited: 0 });
+  });
+  test("the classifying is bounded for the whole command, apart from the entries walked", () => {
+    const dirs = ["/a", "/b", ...Array.from({ length: 30 }, (_, i) => `/a/d${pad(i)}`), ...Array.from({ length: 30 }, (_, i) => `/b/d${pad(i)}`)];
+    const e = perCommandExpander({ fs: fakeFs(dirs), budget: { maxVisited: 2, maxMs: 60_000 }, sizes: new Map() });
+    const a = e("/a", [env], { first: true });
+    expect(a.classified).toBeGreaterThan(0);
+    expect(a.unwalked!.length).toBe(30);
+  });
+  test("past `UNWALKED_MASKS_PER_COMMAND` for all walks together, a walk's folders go under their parents, at the least the walk's own folder whole; the working folder's walk keeps its own", () => {
+    const top = temp("cap");
+    const cwd = mk(top, "w"), b = mk(top, "b"), c = mk(top, "c");
+    const many = (p: string, n: number, g: number) => Array.from({ length: n }, (_, i) => join(p, `g${i % g}`, `x${pad(i)}`));
+    // The working folder's walk: 600 folders, kept one by one; the next: 600 in 6 groups, put under their groups to fit what is left (424); the last: nothing left, whole.
+    const fake = ((p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: false, unwalked: p === cwd ? many(cwd, 600, 600) : p === b ? many(b, 600, 6) : many(c, 600, 3), short: ["entries"] })) as never;
+    const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: ["/**/.env"] } } } as never);
+    const l = linuxSandboxListsFor({ allowNetwork: false, cwd, writableRoots: [cwd, b, c], ...d } as unknown as Lists, fake);
+    const of = (f: string) => l.unfinishedReadWalks!.find((u) => u.folder === f)!;
+    expect(UNWALKED_MASKS_PER_COMMAND).toBe(1_024);
+    expect(of(cwd).masked.length).toBe(600);
+    expect(of(b).masked.length).toBeLessThanOrEqual(424);
+    expect(of(b).collapsed!.length).toBeGreaterThan(0);
+    const total = l.unfinishedReadWalks!.reduce((n, u) => n + u.masked.length, 0);
+    expect(total).toBeLessThanOrEqual(1_024);
+    // A walk reached with no masks left is masked whole: one more past the cap.
+    const full = ((p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: false, unwalked: p === cwd ? many(cwd, 1_024, 1_024) : many(p, 600, 3), short: ["entries"] })) as never;
+    const l2 = linuxSandboxListsFor({ allowNetwork: false, cwd, writableRoots: [cwd, b, c], ...d } as unknown as Lists, full);
+    expect(l2.unfinishedReadWalks!.find((u) => u.folder === cwd)!.masked.length).toBe(1_024);
+    for (const f of [b, c]) expect(l2.unfinishedReadWalks!.find((u) => u.folder === f)).toMatchObject({ masked: [f], collapsed: [f] });
+  });
+  test("a folder masked only for the walk, inside a person's plain read deny, is not mounted on its own (its name never shows), unless an allowed path holds it", () => {
+    const h = temp("plain");
+    const secret = mk(h, "secret"), inner = mk(secret, "inner"), pub = mk(secret, "pub");
+    mk(pub, "deep");
+    const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: ["/**/.env", secret] } } } as never);
+    const fake = ((p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: false, unwalked: [inner, join(pub, "deep"), mk(h, "open")], short: ["entries"] })) as never;
+    const l = linuxSandboxListsFor({ allowNetwork: false, cwd: h, writableRoots: [h], ...d, allowReadWithin: [secret], allowReadPaths: [pub] } as unknown as Lists, fake);
+    const w = l.unfinishedReadWalks!.find((u) => u.folder === h)!;
+    expect(w.masked).toEqual([join(pub, "deep"), join(h, "open")]);
+    expect(l.denyRead).not.toContain(inner);
+    expect(l.denyRead).toContain(secret);
+    expect(l.denyRead).toContain(join(pub, "deep"));
+  });
+});
+
+describe.skipIf(skipBwrap)("on real bubblewrap: the bounds", () => {
+  test("a folder inside a person's plain read deny that the walk did not reach shows no mount point of its own; a write root bound back inside a masked folder is written", async () => {
+    const h = temp("bw");
+    // Sorted first, the person's denied folder is where the home's walk runs out: the folders in it it did not reach are hidden by that deny already.
+    const secret = mk(h, "a-secret");
+    for (let i = 0; i < 400; i++) mk(secret, `s${pad(i)}`);
+    const root = mk(h, "zz", "work");
+    for (let i = 0; i < 400; i++) mk(h, "aa", `a${pad(i)}`);
+    // A bounded pattern at the home (walked at the home to its depth, whole); the person's plain deny on the folder.
+    const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${h}/*/*/.env`, secret] } } } as never);
+    setPatternWalkBudgetForTest({ maxVisited: 100, maxMs: 60_000 });
+    let out = "";
+    try {
+      // The working folder is `root` (walked whole, first); the home's walk runs out before `zz`, so `zz` is masked and `root` is bound back inside it.
+      const res = await runCommand({ command: `grep -cF '${secret}/' /proc/self/mountinfo; echo X > '${join(root, "w.txt")}' && echo ROOTWROTE; echo end`, cwd: root, env: { ...process.env, TMPDIR: root }, timeoutMs: 30_000,
+        settings: {} as SandboxSettings, writableRoots: [root], ...d,
+        onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: () => {} } as never) as { unfinishedReadWalks?: { folder: string; masked: string[] }[]; notWritable?: string[] };
+      const lines = out.trim().split("\n");
+      const masked = (res.unfinishedReadWalks ?? []).flatMap((u) => u.masked);
+      console.log(`unfinished-read-walk [bounds]: mount points inside the denied folder=${lines[0]} masked inside it=${masked.filter((m) => m.startsWith(`${secret}/`)).length} zz masked=${masked.includes(join(h, "zz"))} root written=${out.includes("ROOTWROTE")} on disk=${existsSync(join(root, "w.txt"))} notWritable=${JSON.stringify(res.notWritable ?? [])}`);
+      expect(out).toContain("end");
+      expect(lines[0]).toBe("0");
+      expect(masked.filter((m) => m.startsWith(`${secret}/`))).toEqual([]);
+      expect(masked).toContain(join(h, "zz"));
+      expect(out).toContain("ROOTWROTE");
+      expect(existsSync(join(root, "w.txt"))).toBe(true);
+    } finally { setPatternWalkBudgetForTest(undefined); }
   }, 60_000);
 });

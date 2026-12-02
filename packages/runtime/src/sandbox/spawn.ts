@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
-import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, mountTablePoints, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes } from "./linux-bwrap.ts";
+import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, mountTablePoints, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes, type WalkShortfall } from "./linux-bwrap.ts";
 import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, perCommandEnded, type LauncherReport, type SandboxApplied } from "./launcher.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -279,6 +279,28 @@ export function resolveExecutionPath(input: ResolveExecutionPathInput): Executio
 // ---------------------------------------------------------------------------------------------
 
 
+/** Linux: what the sandbox decided at a command's start, for a caller that reports before the end (`onSpawned`): the write roots it could not hold (`notWritable`) and the
+ *  folders it hid from reads (`unfinishedReadWalks`). The same as the end result's fields of those names. */
+export interface RunCommandStartReport { notWritable?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[] }
+
+/** The host Code broker's start report, kept only in the shape the runtime makes (strings and the walk entries' fields): anything else is dropped, never trusted as a field. */
+function startReportOf(r: unknown): RunCommandStartReport | undefined {
+  if (r === null || typeof r !== "object") return undefined;
+  const strings = (v: unknown): string[] | undefined => (Array.isArray(v) && v.length <= 100_000 && v.every((x) => typeof x === "string") ? [...v] : undefined);
+  const o = r as Record<string, unknown>;
+  const notWritable = strings(o.notWritable);
+  const walks = Array.isArray(o.unfinishedReadWalks) ? o.unfinishedReadWalks.flatMap((w): UnfinishedReadWalk[] => {
+    if (w === null || typeof w !== "object") return [];
+    const e = w as Record<string, unknown>;
+    const patterns = strings(e.patterns), masked = strings(e.masked), collapsed = e.collapsed === undefined ? undefined : strings(e.collapsed);
+    const by = e.by === undefined ? undefined : (Array.isArray(e.by) && e.by.every((x) => x === "entries" || x === "depth" || x === "time") ? [...e.by] as WalkShortfall[] : null);
+    if (typeof e.folder !== "string" || patterns === undefined || masked === undefined || by === null || (e.collapsed !== undefined && collapsed === undefined)) return [];
+    return [{ folder: e.folder, patterns, masked, ...(by !== undefined ? { by } : {}), ...(collapsed !== undefined ? { collapsed } : {}) }];
+  }) : [];
+  const out: RunCommandStartReport = { ...(notWritable !== undefined && notWritable.length > 0 ? { notWritable } : {}), ...(walks.length > 0 ? { unfinishedReadWalks: walks } : {}) };
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 // The host Code broker never carries `unixSocketRoots`: its start request has no settings field (the broker builds its profile in the host's own process with ITS canonical settings), so a command run
 // through it has no Unix socket roots at all, and the checks below (`checkSocketRootDevices`, `checkSocketRootsAreVolumes`) have nothing to guard there.
 async function runBrokeredCommand(opts: RunCommandOptions, bound: NonNullable<ReturnType<typeof currentHostCodeProcessClient>>): Promise<RunCommandResult> {
@@ -295,7 +317,8 @@ async function runBrokeredCommand(opts: RunCommandOptions, bound: NonNullable<Re
     if (!["sandboxed", "config-disabled", "excluded", "override-requested"].includes(started.posture)) throw new SandboxUnavailableError("host Code broker returned invalid posture");
     if (opts.signal?.aborted) onAbort();
     const ownedHandle = handle;
-    opts.onSpawned?.({ pid: ownedHandle.pid, stopOwnedProcess() {
+    const startReport = startReportOf(started.startReport);
+    opts.onSpawned?.({ pid: ownedHandle.pid, ...(startReport !== undefined ? { startReport } : {}), stopOwnedProcess() {
       // The stable host handle, never the display PID, is signal authority. Completed/released
       // commands cannot re-signal even if their PID has since been reused.
       if (!released) void bound.client.signal(ownedHandle, "SIGKILL").catch(() => {});
@@ -368,7 +391,7 @@ export interface RunCommandOptions {
    * `run_in_background` callers (tools/impl/bash.ts) need this to register the task BEFORE
    * awaiting the eventual result; a foreground caller simply omits it.
    */
-  onSpawned?: (info: { pid: number; stopOwnedProcess?: () => void; pauseOutput?: () => void; resumeOutput?: () => void; /** Linux: what the sandbox decided at the start (the write roots it could not hold, the folders it hid from reads), for a caller that reports before the end (a background command's start note). */ startReport?: { notWritable?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[] } }) => void;
+  onSpawned?: (info: { pid: number; stopOwnedProcess?: () => void; pauseOutput?: () => void; resumeOutput?: () => void; /** Linux: what the sandbox decided at the start (`RunCommandStartReport`), for a caller that reports before the end (a background command's start note); a command run through the host Code broker gets the host's. */ startReport?: RunCommandStartReport }) => void;
   maxStreamedBytes?: number;
   settings: SandboxSettings;
   dangerouslyDisableSandbox?: boolean;

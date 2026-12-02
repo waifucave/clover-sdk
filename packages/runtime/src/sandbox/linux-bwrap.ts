@@ -54,7 +54,7 @@
 // Never silent: with no bubblewrap at a system path, a probe that fails, or an architecture the seccomp filter doesn't
 // know, the command is refused (`SandboxUnavailableError`), as on a Mac without sandbox-exec.
 import { currentHostWalkStops } from "./host-code-protection.ts";
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, opendirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
@@ -289,7 +289,8 @@ export function hostUnixSocketFilter(arch: string = process.arch): Buffer | null
 /** The disk as the plan reads it (a test seam). */
 export interface BwrapFs {
   kind(path: string): "dir" | "file" | "other" | null;
-  list(dir: string): string[];
+  /** The names in `dir`; with `max`, at most `max + 1` of them (one more than `max` says there are more: the rest is never read). */
+  list(dir: string, max?: number): string[];
   /** The mount points the walks never enter (`HOST_MOUNT_FSTYPE`), read once per walk; none when absent. */
   mountStops?(): ReadonlySet<string>;
 }
@@ -377,12 +378,26 @@ export const realBwrapFs: BwrapFs = {
       return null;
     }
   },
-  list(dir) {
-    try {
-      return readdirSync(dir);
-    } catch {
-      return [];
+  list(dir, max) {
+    if (max === undefined) {
+      try {
+        return readdirSync(dir);
+      } catch {
+        return [];
+      }
     }
+    // Read one entry at a time and stop past `max`: a folder of millions of names is never read whole.
+    const out: string[] = [];
+    let d: ReturnType<typeof opendirSync> | undefined;
+    try {
+      d = opendirSync(dir, { bufferSize: 256 });
+      for (let e = d.readSync(); e !== null && out.length <= max; e = d.readSync()) out.push(e.name);
+    } catch {
+      return out;
+    } finally {
+      try { d?.closeSync(); } catch { /* closed */ }
+    }
+    return out;
   },
   mountStops: () => denyWalkStops(),
 };
@@ -654,16 +669,22 @@ export interface WalkResult {
   short?: WalkShortfall[];
   /** The folders among `unwalked` put in place of their unwalked children because there were too many to name one by one (each one hides what the walk did read inside it). */
   collapsed?: string[];
-  /** How many entries were classified by an lstat each without being counted as walked (`UNWALKED_CLASSIFY_PER_WALK`). */
+  /** How many entries were classified by an lstat each, apart from the entries walked (`UNWALKED_CLASSIFY_PER_WALK`, `UNWALKED_CLASSIFY_PER_COMMAND`). */
   classified?: number;
 }
 
 /** At most this many folders a walk did not enter are named (and masked) one by one; past it the nearest common parents are (`collapseUnwalked`). Each is one mount in the
  *  command's bubblewrap (two with `--remount-ro`), passed on its argument list. */
 export const UNWALKED_MASKS_PER_WALK = 512;
-/** At most this many entries of a folder whose listing a walk did not finish are classified (a match, a folder, a file) by one lstat each; past it that folder is left unwalked
- *  whole. A prefix reached with the command's allowance spent is classified the same way, its own top level only, within `UNWALKED_FLOOR_PER_COMMAND` for all such prefixes. */
+/** At most this many such folders for all the walks of one command together (`linuxSandboxListsFor`): about 180 bytes of bubblewrap arguments each, so a command with
+ *  many unfinished walks still starts. Past it, a walk's folders are put under their nearest common parents, at the least its own folder whole. */
+export const UNWALKED_MASKS_PER_COMMAND = 1_024;
+/** At most this many entries of the folders whose listing a walk did not finish are classified (a match, a folder, a file) by one lstat each, in one walk
+ *  (`expandPatternsChecked`'s default) and in one command's walks together (`perCommandExpander`); past it such a folder is left unwalked whole. A prefix reached with the
+ *  command's allowance spent is classified the same way, its own top level only, within `UNWALKED_FLOOR_PER_COMMAND` for all such prefixes. A folder with more names than a
+ *  walk may still read and classify is never listed past that (`BwrapFs.list`'s `max`): it is left unwalked whole. */
 export const UNWALKED_CLASSIFY_PER_WALK = 4_096;
+export const UNWALKED_CLASSIFY_PER_COMMAND = 4_096;
 export const UNWALKED_FLOOR_PER_COMMAND = 4_096;
 
 /** An expander for one command: each prefix walked with its own limits (`expandPatternsChecked`) but never past what
@@ -683,6 +704,9 @@ export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: num
   let until: number | undefined;
   let left = b.maxVisited;
   let floorLeft = UNWALKED_FLOOR_PER_COMMAND;
+  // The entries classified from the listings the walks did not finish (one lstat each), for the whole command, apart from the entries walked: a fair share of the walk
+  // never pays for another prefix's classifying.
+  let classifyLeft = UNWALKED_CLASSIFY_PER_COMMAND;
   return (prefix, regexes, hint = {}) => {
     until ??= now() + b.maxMs;
     const ms = until - now();
@@ -699,8 +723,9 @@ export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: num
     const whole = hint.first === true || (known !== undefined && known <= left);
     const share = whole ? 1 : Math.max(1, hint.remaining ?? 1);
     const perPrefix = Math.min(200_000, Math.ceil(left / share));
-    const r = expandPatternsChecked(prefix, regexes, { ...(o.fs ? { fs: o.fs } : {}), stops, now, maxVisited: perPrefix, maxSkippedVisited: perPrefix, maxMs: Math.min(10_000, ms / share), ...(hint.levels !== undefined ? { levels: hint.levels } : {}) });
+    const r = expandPatternsChecked(prefix, regexes, { ...(o.fs ? { fs: o.fs } : {}), stops, now, maxVisited: perPrefix, maxSkippedVisited: perPrefix, maxMs: Math.min(10_000, ms / share), maxClassify: classifyLeft, ...(hint.levels !== undefined ? { levels: hint.levels } : {}) });
     left -= r.visited;
+    classifyLeft -= r.classified ?? 0;
     sizes.delete(prefix);
     sizes.set(prefix, r.complete ? r.visited : Math.max(r.visited + 1, known ?? 0));
     while (sizes.size > WALK_SIZES_MAX) sizes.delete(sizes.keys().next().value!);
@@ -830,7 +855,24 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
     if (inSkipped ? it.skippedDepth! > maxSkippedDepth : it.depth > maxDepth) { unwalked.push(it.dir); short.add("depth"); continue; }
     // The time cap at each folder read too (the review's nit): one slow read is never followed by a thousand more.
     if (now() - started > maxMs) { stopped = true; short.add("time"); unwalked.push(it.dir); continue; }
-    const names = [...fs.list(it.dir)].sort();
+    // At most what this walk may still read here plus what it may still classify: a folder with more names than that could never be finished or classified, so it is
+    // left unwalked whole and the walk stops (the names past that are never read, nor sorted).
+    const cap = Math.max(0, inSkipped ? maxSkipped - skippedVisited : maxVisited - visited) + classifyLeft;
+    const listed = fs.list(it.dir, cap);
+    if (listed.length > cap) {
+      if (inSkipped) { skippedOut = true; skippedVisited = maxSkipped; } else { stopped = true; visited = Math.max(visited, maxVisited); }
+      short.add("entries");
+      unwalked.push(it.dir);
+      continue;
+    }
+    const names = listed.sort();
+    // The clock after the listing too: a slow read of one folder is not followed by its names' reads.
+    if (now() - started > maxMs) {
+      stopped = true;
+      short.add("time");
+      rest(it.dir, names, 0, it.level);
+      continue;
+    }
     for (let i = 0; i < names.length; i++) {
       if (inSkipped ? ++skippedVisited > maxSkipped : ++visited > maxVisited) {
         if (inSkipped) skippedOut = true;

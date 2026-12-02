@@ -44,6 +44,7 @@ import {
   notWritableLine,
   maskedForReadsLine,
   type RunCommandResult,
+  type RunCommandStartReport,
 } from "../../sandbox/spawn.ts";
 import { adoptLeftBehind, leftBehindNote } from "./left-behind.ts";
 import { SandboxConfigError, canonicalizePath, resolveNetworkPosture, type SandboxBrand } from "../../sandbox/profile.ts";
@@ -657,7 +658,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   startTracking({ taskId, kind: "bash", outputPath, description, command: input.command, isBackgrounded: true, ...ownership, emitter });
 
   // What the sandbox decided at the start (`onSpawned`, which fires before `runCommand` returns): said in the start note.
-  let startReport: { notWritable?: string[]; unfinishedReadWalks?: { folder: string }[] } | undefined;
+  let startReport: RunCommandStartReport | undefined;
   const completion = runCommand({
     ...runOptions,
     command: input.command,

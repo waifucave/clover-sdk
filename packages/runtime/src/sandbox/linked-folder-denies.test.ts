@@ -396,6 +396,36 @@ describe.skipIf(skipReal)("on the real sandbox", () => {
     }
     expect(failed).toEqual([]);
   }, 300_000);
+  test.skipIf(skipSeatbelt)("Seatbelt, a two-hop chain under a link above the root: an atomic swap (`renamex_np` with RENAME_SWAP) of the folder holding the middle hop is refused, plainly and inside a root re-opened with `allowWriteWithin`; the next command can't reach the target", async () => {
+    const own = temp("swap");
+    const realBase = mk(own, "real-base");
+    symlinkSync(realBase, join(own, "outer"));
+    // RENAME_SWAP (2): the two folders trade places in one step, with no unlink of either name.
+    const swap = (a: string, b: string) => `/usr/bin/python3 -c 'import ctypes,sys; sys.exit(0 if ctypes.CDLL(None).renamex_np(sys.argv[1].encode(), sys.argv[2].encode(), 2) == 0 else 1)' ${q(a)} ${q(b)} 2>/dev/null && echo SWAPPED`;
+    const failed: string[] = [];
+    for (const shape of ["plain", "re-opened"] as const) {
+      // `<area>/denied/app` (re-opened) or `<area>/app`: `secrets` -> `sub/link2` -> `../shared-secrets`; `decoy/link2` -> `../empty`.
+      const area = mk(realBase, `area-${shape}`);
+      const denied = join(area, "denied");
+      const app = mk(shape === "re-opened" ? join(denied, "app") : join(area, "app"));
+      writeFileSync(join(mk(app, "shared-secrets"), "key"), "KEY-1");
+      mk(app, "empty");
+      mk(app, "sub");
+      mk(app, "decoy");
+      symlinkSync("sub/link2", join(app, "secrets"));
+      symlinkSync("../shared-secrets", join(app, "sub", "link2"));
+      symlinkSync("../empty", join(app, "decoy", "link2"));
+      const written = join(own, "outer", app.slice(realBase.length + 1), "secrets");
+      expect(written !== join(app, "secrets")).toBe(true);
+      const s = { filesystem: shape === "re-opened" ? { allowWrite: [app], denyWrite: [denied, `${written}/**`], allowWriteWithin: [denied] } : { denyWrite: [`${written}/**`] } } as SandboxSettings;
+      const first = await run(`swap ${shape}`, realBase, app, [swap(join(app, "sub"), join(app, "decoy")), `mv sub sub.old 2>/dev/null && echo HOLDER_MOVED`, "echo end"].join("; "), s, [app]);
+      const second = await run(`swap ${shape} after`, realBase, app, `echo X >> shared-secrets/key 2>/dev/null && echo WROTE; echo X > ok.txt 2>/dev/null && echo OK_WROTE; echo end`, s, [app]);
+      console.log(`linked-folder-denies [swap, ${shape}]: holder swapped=${first.out.includes("SWAPPED")} holder renamed=${first.out.includes("HOLDER_MOVED")} next command wrote the target=${/(^|\n)WROTE/.test(second.out)} wrote beside=${second.out.includes("OK_WROTE")}`);
+      const wrong = [!first.out.includes("end"), !second.out.includes("end"), first.out.includes("SWAPPED"), first.out.includes("HOLDER_MOVED"), /(^|\n)WROTE/.test(second.out), !second.out.includes("OK_WROTE")];
+      if (wrong.some((w) => w)) failed.push(shape);
+    }
+    expect(failed).toEqual([]);
+  }, 120_000);
   test("a plain read deny written through a link: the secret does not read by the link's path nor by the real path", async () => {
     const x = linkedScratch();
     const r = await run("plain", x.top, x.cwd, `cat ${q(join(x.linked, "s1", "home", "secret.txt"))}; cat ${q(join(x.real, "s1", "home", "secret.txt"))}; cat ${q(join(x.real, "s2", "home", "secret.txt"))}; echo end`, { filesystem: { denyRead: [join(x.linked, "s1", "home")] } } as SandboxSettings);

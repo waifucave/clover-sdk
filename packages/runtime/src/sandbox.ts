@@ -42,6 +42,7 @@ export {
   SandboxUnavailableError,
   type RunCommandOptions,
   type RunCommandResult,
+  type RunCommandStartReport,
 } from "./sandbox/spawn.ts";
 export { linuxAllowBindMode, type LinuxAllowBindMode, type WalkShortfall } from "./sandbox/linux-bwrap.ts";
 /** How this machine binds an allowed path inside a read-denied folder (`LinuxAllowBindMode`), with the bubblewrap the
