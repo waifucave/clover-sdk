@@ -48,6 +48,7 @@ import {
 } from "../../sandbox/spawn.ts";
 import { adoptLeftBehind, leftBehindNote } from "./left-behind.ts";
 import { SandboxConfigError, canonicalizePath, resolveNetworkPosture, type SandboxBrand } from "../../sandbox/profile.ts";
+import { WriteRootChangedError } from "../../sandbox/linux-bwrap.ts";
 import { formatSandboxViolations } from "../../sandbox/violations.ts";
 import { startTracking, updateTask, removeTask, emitTaskNotification, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
 
@@ -517,7 +518,7 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
     });
   } catch (err) {
     clearTimeout(registerTimer);
-    if (err instanceof SandboxUnavailableError || err instanceof SandboxConfigError) {
+    if (err instanceof SandboxUnavailableError || err instanceof SandboxConfigError || err instanceof WriteRootChangedError) {
       return { output: `Error: ${(err as Error).message}`, isError: true };
     }
     throw err;

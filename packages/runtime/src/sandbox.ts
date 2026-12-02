@@ -44,7 +44,7 @@ export {
   type RunCommandResult,
   type RunCommandStartReport,
 } from "./sandbox/spawn.ts";
-export { linuxAllowBindMode, type LinuxAllowBindMode, type WalkShortfall } from "./sandbox/linux-bwrap.ts";
+export { linuxAllowBindMode, WriteRootChangedError, type LinuxAllowBindMode, type WalkShortfall } from "./sandbox/linux-bwrap.ts";
 /** How this machine binds an allowed path inside a read-denied folder (`LinuxAllowBindMode`), with the bubblewrap the
  *  sandbox would use; undefined off Linux or with none. A host decides from it which allows to send (in `path-recheck`
  *  an allow whose parent folder a command can write is open to a swap between the check and the mount). */

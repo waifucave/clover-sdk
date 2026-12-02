@@ -100,6 +100,8 @@ export interface RunReport {
   unfinishedReadWalks?: UnfinishedReadWalk[];
   /** How the allowed paths were bound (`LinuxAllowBindMode`), when any was. */
   allowReadBind?: "descriptor" | "path-recheck";
+  /** How the write roots were bound (`RunCommandResult.writeRootBind`). */
+  writeRootBind?: "descriptor" | "path-recheck" | "mixed";
   /** The allowed paths left out of the shell's mounts in `path-recheck` (their parent writable to the command). */
   allowReadLeftOut?: string[];
   /** Run once after the end's moves (the sweep puts back the modes of the folders it opened). Not data. */

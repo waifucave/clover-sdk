@@ -23,6 +23,7 @@ import "../descriptors/monitor.ts";
 import { replaceExecutor, type ToolExecutor, type ToolExecutionContext, type ToolResultPayload } from "../registry.ts";
 import { createBackgroundTask, openTaskOutputStream } from "../background-tasks.ts";
 import { runCommand, resolveExecutionPath, commandSandboxAvailable, sandboxUnavailableMessage, SandboxUnavailableError } from "../../sandbox/spawn.ts";
+import { WriteRootChangedError } from "../../sandbox/linux-bwrap.ts";
 import { SandboxConfigError, resolveNetworkPosture, type SandboxBrand } from "../../sandbox/profile.ts";
 import { startTracking, updateTask, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
 import { createMonitorEventRelay } from "../../subagents/notification-queue.ts";
@@ -260,7 +261,7 @@ async function runMonitorCommand(input: MonitorInput & { command: string }, ctx:
     });
   } catch (err) {
     outStream.end();
-    if (err instanceof SandboxUnavailableError || err instanceof SandboxConfigError) {
+    if (err instanceof SandboxUnavailableError || err instanceof SandboxConfigError || err instanceof WriteRootChangedError) {
       return { output: `Error: ${(err as Error).message}`, isError: true };
     }
     throw err;

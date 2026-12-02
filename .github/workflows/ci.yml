@@ -239,6 +239,31 @@ jobs:
           WINTER_REQUIRE_LINUX_SANDBOX: "1"
           CLOVER_EXPECT_BWRAP_VERSION: "0.10.0"
 
+  bwrap-stock-without-bind-fd:
+    # The bubblewrap most Linux systems have (Ubuntu 24.04's own 0.9.0, Debian 12's 0.8.0) has no `--bind-fd`: the runtime must bind every write root (and
+    # every allow) by path there and re-check it right before the spawn. This job runs the real-bubblewrap rows on stock Ubuntu 24.04's package, and fails if
+    # that package ever gains the option (the job would then prove nothing).
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "1.4.2" }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - run: pnpm install
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends bubblewrap python3
+      - name: the stock bubblewrap has no --bind-fd
+        run: |
+          bwrap --version
+          if bwrap --help 2>&1 | grep -q -- '--bind-fd'; then echo "this runner's stock bubblewrap has --bind-fd: the job proves nothing"; exit 1; fi
+      # A `bun test` step builds the packages first (release-gates.test.ts F1).
+      - run: bun run build:packages
+      - name: the real-bubblewrap rows on a bubblewrap without --bind-fd
+        run: bun test packages/runtime/src/sandbox/served-roots.test.ts packages/runtime/src/sandbox/unfinished-read-walk.test.ts packages/runtime/src/sandbox/deny-pattern-walk.test.ts packages/runtime/src/sandbox/allow-read-glob-within.test.ts packages/runtime/src/sandbox/linux-protected.test.ts packages/runtime/src/sandbox/spawn.test.ts packages/runtime/src/embedded-sandbox-for.test.ts
+        env:
+          WINTER_REQUIRE_LINUX_SANDBOX: "1"
+          CLOVER_REQUIRE_SANDBOX: "1"
+
   pack-smoke:
     # P7a Lane C, Step 3 (WS-02 §9 item 3): proves a consumer can actually INSTALL and IMPORT what
     # release-pack.ts packs -- runs on every push (unlike release.yml, which fires only on a `v*` tag
