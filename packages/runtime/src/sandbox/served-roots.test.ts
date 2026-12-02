@@ -2,14 +2,14 @@
 // and draws no hold, bind, mask or walk inside it; the root itself stays bound writable, and every other root keeps its holds. On real bubblewrap the mount is stood in for by
 // an outer launcher stage that mounts an empty in-memory folder over the root in its own namespace, as a mount launcher does, then runs the runtime's bubblewrap.
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installHostCodeProtection } from "./host-code-protection.ts";
-import { buildBwrapPlan, findBwrap, perCommandExpander, setPatternWalkBudgetForTest } from "./linux-bwrap.ts";
+import { WriteRootChangedError, buildBwrapPlan, forceAllowBindModeForTest, findBwrap, perCommandExpander, setPatternWalkBudgetForTest } from "./linux-bwrap.ts";
 import { computeDenyPaths } from "../tools/sandbox-run-inputs.ts";
 import { linuxSandboxListsFor, type SandboxSettings, type SeatbeltProfileInput } from "./profile.ts";
-import { linuxSandboxReady, runCommand, servedWriteRoots, servedWriteRootsChecked } from "./spawn.ts";
+import { linuxSandboxReady, runCommand, servedWriteRoots, servedWriteRootsChecked, setMountTableForTest } from "./spawn.ts";
 
 const TEMP: string[] = [];
 afterAll(() => { for (const d of TEMP.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -114,6 +114,26 @@ describe("which roots are served from elsewhere", () => {
   });
 });
 
+describe("stops that cannot be a mount point, and stops under one", () => {
+  test("a stop at or above a home (the person's, the runtime's own) serves nothing and is not looked at; one below it is judged as any other", () => {
+    const x = layout();
+    const missing = join(x.cwd, "nowhere");
+    const homeUnder = join(missing, "person");
+    expect(servedWriteRootsChecked([join(homeUnder, "p")], new Set([missing]), { table: "", homes: [homeUnder] })).toEqual({ served: [], refused: [{ root: join(homeUnder, "p"), stop: missing, why: "stop-holds-a-home" }] });
+    const checks = new Map<string, string>();
+    servedWriteRootsChecked([x.home], new Set([x.home]), { table: tableOf(x.home), homes: [x.home], checks: checks as never });
+    expect([...checks]).toEqual([]);
+    expect(servedWriteRoots([x.point], new Set([x.point]), { table: "", homes: [x.home] })).toEqual([x.point]);
+  });
+  test("a stop that lies UNDER a host's own mount serves without any check", () => {
+    const x = layout();
+    const under = join(x.point, "never-made", "deeper");
+    const checks = new Map<string, string>();
+    expect(servedWriteRoots([join(under, "r")], new Set([under]), { table: tableOf(x.point), checks: checks as never })).toEqual([join(under, "r")]);
+    expect([...checks]).toEqual([]);
+  });
+});
+
 describe("a link at or below a stop serves nothing", () => {
   test("a stop that is itself a symbolic link serves nothing: neither the link nor its target is served, and both are named", () => {
     const x = layout();
@@ -167,6 +187,53 @@ describe("the lists: nothing created, held, masked or walked in a served root", 
     expect(walk!.masked.filter(under)).toEqual([]);
     expect(l.denyRead.filter(under)).toEqual([]);
     expect(l.writableRoots).toContain(x.point);
+  });
+  test("the caller's own denies at or inside a served root are named (plain paths and patterns there), never the runtime's own", () => {
+    const x = layout();
+    const rx = `^${x.point.replace(/[.^$+{}()|\\[\]*?]/g, "\\$&")}/[^/]+/x(/|$)`;
+    const l = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.point, x.plain], servedRoots: [x.point],
+      denyReadPaths: [join(x.point, "secret"), join(x.plain, "kept")], denyWritePaths: [join(x.point, "keep")], denyReadRegexes: [rx] } as unknown as SeatbeltProfileInput,
+      ((_p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: true })) as never);
+    expect(l.deniesInServedRoots).toEqual({ read: [join(x.point, "secret"), rx], write: [join(x.point, "keep")] });
+    const none = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.point], servedRoots: [x.point] } as unknown as SeatbeltProfileInput, ((_p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: true })) as never);
+    expect(none.deniesInServedRoots).toBeUndefined();
+  });
+  test("the bubblewrap plan binds each ordinary root by a descriptor opened ONCE without following links (a bind-back hands the same one again); a served root by path; on a bubblewrap that can't (`bindFd` false) or a root whose place can't be read back, by path and re-checked; a changed root refuses the plan, every descriptor closed", () => {
+    const x = layout();
+    const opened: string[] = [];
+    const base = { cwd: x.cwd, allowNetwork: false, disableUserns: false, seccomp: false, denyWrite: [], ensureFolders: [] };
+    const open = (log: string[], first: number) => (p: string) => { log.push(p); return { fd: first + log.length, confirmed: true }; };
+    const plan = buildBwrapPlan({ ...base, writableRoots: [x.plain, x.point], denyRead: [], servedRoots: [x.point], openRoot: open(opened, 50) } as never);
+    expect(opened).toEqual([x.plain]);
+    expect([plan.fds, plan.rootBind, plan.allowBinds]).toEqual([[51], "descriptor", 0]);
+    const s = plan.args.join(" ");
+    expect(s).toContain(`--bind-fd 4 ${x.plain}`);
+    expect(s).toContain(`--bind ${x.point} ${x.point}`);
+    expect(s).not.toContain(`--bind ${x.plain} ${x.plain}`);
+    // A bubblewrap that can't bind a descriptor safely (the mode the spawn probes): no root by descriptor, each by path and re-checked.
+    const old = buildBwrapPlan({ ...base, writableRoots: [x.plain, x.cwd], denyRead: [], openRoot: (p: string) => ({ fd: p === x.plain ? 60 : 61, confirmed: true }), bindFd: false } as never);
+    expect(old.args.join(" ")).not.toContain("--bind-fd");
+    expect([old.recheck, old.fds, old.rootBind]).toEqual([[{ path: x.plain, fd: 60, root: true }, { path: x.cwd, fd: 61, root: true }], [], "path-recheck"]);
+    // A root whose real place can't be read back as its path: by path, re-checked by its identity.
+    const unconfirmed = buildBwrapPlan({ ...base, writableRoots: [x.plain], denyRead: [], openRoot: () => ({ fd: 62, confirmed: false }) } as never);
+    expect([unconfirmed.recheck, unconfirmed.rootBind]).toEqual([[{ path: x.plain, fd: 62, root: true, identityOnly: true }], "path-recheck"]);
+    // A bind-back inside a masked folder: the root opened once, its descriptor handed again.
+    const inner = join(x.home, "inner");
+    mkdirSync(inner);
+    const back: string[] = [];
+    const masked = buildBwrapPlan({ ...base, writableRoots: [inner], denyRead: [x.home], openRoot: open(back, 70) } as never);
+    expect(back).toEqual([inner]);
+    expect(masked.fds).toEqual([71, 71]);
+    expect(masked.args.join(" ")).toContain(`--bind-fd 5 ${inner}`);
+    // A root gone, or another folder than the lists were drawn for: refused with the one type, every descriptor this plan opened closed.
+    for (const shape of ["gone", "another folder"] as const) {
+      const fd = openSync(x.plain, "r");
+      const ids = new Map([[inner, { dev: -1, ino: -1 }]]);
+      expect(() => buildBwrapPlan({ ...base, writableRoots: [x.plain, inner], denyRead: [], openRoot: (p: string) => (p === inner ? (shape === "gone" ? undefined : { fd: openSync(inner, "r"), confirmed: true }) : { fd, confirmed: true }), ...(shape === "another folder" ? { rootIds: ids } : {}) } as never)).toThrow(WriteRootChangedError);
+      let closed = false;
+      try { fstatSync(fd); } catch { closed = true; }
+      expect([shape, closed]).toEqual([shape, true]);
+    }
   });
   test("the bubblewrap plan names the served root only to bind it writable", () => {
     const x = layout();
@@ -260,6 +327,48 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
       expect(masked.length).toBeGreaterThan(0);
     } finally { setPatternWalkBudgetForTest(undefined); lease.close(); }
   }, 60_000);
+  test("a walk skips a served root: a home whose read walk runs out around a host's mount (its point full of files, seen as one in the mount table) masks nothing in it, and the served files read", async () => {
+    const x = mountHome(true);
+    const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: ["/**/.env"] } } } as never);
+    const lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: [x.point] });
+    setPatternWalkBudgetForTest({ maxVisited: 300, maxMs: 60_000 });
+    setMountTableForTest(tableOf(x.point));
+    let out = "";
+    try {
+      const res = await runCommand({ command: `cat '${join(x.point, "z", "f.txt")}'; ls '${x.point}' | wc -l; echo X > '${join(x.point, "w.txt")}' && echo POINTWROTE; cat '${join(x.home, ".env")}' 2>/dev/null; echo end`, cwd: x.home, env: { ...process.env, TMPDIR: x.cwd }, timeoutMs: 30_000,
+        settings: {} as SandboxSettings, writableRoots: [x.home, x.point], ...d, onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: () => {} } as never) as { unfinishedReadWalks?: { folder: string; masked: string[] }[]; notWritable?: string[] };
+      const masked = (res.unfinishedReadWalks ?? []).flatMap((u) => u.masked);
+      const inPoint = masked.filter((m) => m === x.point || m.startsWith(`${x.point}/`));
+      console.log(`served-roots [walk skips a served root]: served file read=${out.includes("SERVED-FILE")} wrote through the served root=${out.includes("POINTWROTE")} home secret read=${out.includes("SECRET-home")} masked in the served root=${inPoint.length} masked elsewhere=${masked.length - inPoint.length} served root writable=${!(res.notWritable ?? []).includes(x.point)} end=${out.includes("end")}`);
+      expect(out).toContain("end");
+      expect(out).toContain("SERVED-FILE");
+      expect(out).toContain("POINTWROTE");
+      expect(out).not.toContain("SECRET-home");
+      expect(inPoint).toEqual([]);
+      expect(masked.length).toBeGreaterThan(0);
+    } finally { setPatternWalkBudgetForTest(undefined); setMountTableForTest(undefined); lease.close(); }
+  }, 60_000);
+  test("this runner's bubblewrap: the mode its write roots are bound in, unforced and with no read allow, is the probed one", async () => {
+    const x = layout();
+    const { linuxAllowBindMode, bwrapHasBindFd } = require("./linux-bwrap.ts");
+    let out = "";
+    const res = await runCommand({ command: `echo X > '${join(x.plain, "w.txt")}' && echo WROTE; echo end`, cwd: x.cwd, env: { ...process.env, TMPDIR: x.cwd }, timeoutMs: 30_000,
+      settings: {} as SandboxSettings, writableRoots: [x.plain], onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: () => {} } as never) as { writeRootBind?: string };
+    const probed = linuxAllowBindMode(findBwrap()!);
+    console.log(`served-roots [roots, unforced]: --bind-fd=${bwrapHasBindFd(findBwrap()!)} probed=${probed} writeRootBind=${res.writeRootBind} wrote=${out.includes("WROTE")}`);
+    expect([res.writeRootBind, out.includes("WROTE")]).toEqual([probed, true]);
+  }, 60_000);
+  test("the bind mode forced to by-path (a bubblewrap without a safe `--bind-fd`), NO read allow: every root bound by path and re-checked, the command writes its roots", async () => {
+    const x = layout();
+    forceAllowBindModeForTest("path-recheck");
+    let out = "";
+    try {
+      const res = await runCommand({ command: `echo X > '${join(x.plain, "w.txt")}' && echo PLAINWROTE; echo X > '${join(x.cwd, "c.txt")}' && echo CWDWROTE; echo end`, cwd: x.cwd, env: { ...process.env, TMPDIR: x.cwd }, timeoutMs: 30_000,
+        settings: {} as SandboxSettings, writableRoots: [x.plain], onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: () => {} } as never) as { writeRootBind?: string; allowReadBind?: string };
+      console.log(`served-roots [roots by path]: writeRootBind=${res.writeRootBind} allowReadBind=${res.allowReadBind} plain wrote=${out.includes("PLAINWROTE")} cwd wrote=${out.includes("CWDWROTE")} end=${out.includes("end")}`);
+      expect([res.writeRootBind, res.allowReadBind, out.includes("PLAINWROTE"), out.includes("CWDWROTE")]).toEqual(["path-recheck", undefined, true, true]);
+    } finally { forceAllowBindModeForTest(undefined); }
+  }, 60_000);
   /** A command under a lease naming `stops`, with the given roots; what it printed and the result. */
   async function plainRun(cwd: string, roots: string[], stops: string[], command: string) {
     const lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: stops });
@@ -267,7 +376,7 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
     try {
       const res = await runCommand({ command, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 30_000, settings: {} as SandboxSettings, writableRoots: roots,
         onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: (c: Buffer) => { err += c.toString(); } } as never) as { servedRootsRefused?: { root: string; why: string }[] };
-      return { out, err, refused: res.servedRootsRefused ?? [] };
+      return { out, err, refused: res.servedRootsRefused ?? [], writeRootBind: (res as { writeRootBind?: string }).writeRootBind };
     } finally { lease.close(); }
   }
   test("THE LINKED PARENT on real bubblewrap: a stop named through a link to an ancestor of an ordinary root serves nothing: the root keeps its project-folder hold, its `.bashrc` protection and a read deny inside it; the refusal is named", async () => {
@@ -302,7 +411,7 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
     const stop = join(x.home, "Linked");
     symlinkSync(target, stop);
     const r = await plainRun(x.cwd, [stop], [stop], `echo X > '${join(target, ".winter", "settings.json")}' 2>/dev/null && echo HOLDWROTE; echo X > '${join(target, "ok.txt")}' && echo TARGETWROTE; echo end`);
-    console.log(`served-roots [link at the stop]: target hold wrote=${r.out.includes("HOLDWROTE")} target wrote=${r.out.includes("TARGETWROTE")} refused=${JSON.stringify(r.refused.map((f) => f.why))}`);
+    console.log(`served-roots [link at the stop]: target hold wrote=${r.out.includes("HOLDWROTE")} target wrote=${r.out.includes("TARGETWROTE")} refused=${JSON.stringify(r.refused.map((f) => f.why))} writeRootBind=${r.writeRootBind}`);
     expect(r.out).toContain("end");
     expect(r.out).toContain("TARGETWROTE");
     expect(r.out).not.toContain("HOLDWROTE");
@@ -312,7 +421,7 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
     const x = layout();
     writeFileSync(join(x.home, ".bashrc"), "# rc\n");
     const r = await plainRun(x.home, [x.home], [x.point], `echo X > '${join(x.home, ".winter", "settings.json")}' 2>/dev/null && echo HOLDWROTE; echo X >> '${join(x.home, ".bashrc")}' 2>/dev/null && echo RCWROTE; echo X > '${join(x.home, "ok.txt")}' && echo HOMEWROTE; echo end`);
-    console.log(`served-roots [root holding a stop]: hold wrote=${r.out.includes("HOLDWROTE")} .bashrc wrote=${r.out.includes("RCWROTE")} home wrote=${r.out.includes("HOMEWROTE")}`);
+    console.log(`served-roots [root holding a stop]: hold wrote=${r.out.includes("HOLDWROTE")} .bashrc wrote=${r.out.includes("RCWROTE")} home wrote=${r.out.includes("HOMEWROTE")} writeRootBind=${r.writeRootBind}`);
     expect(r.out).toContain("end");
     expect(r.out).toContain("HOMEWROTE");
     expect(r.out).not.toContain("HOLDWROTE");

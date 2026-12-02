@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
-import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, mountTablePoints, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes } from "./linux-bwrap.ts";
+import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, openRootNoFollow, WriteRootChangedError, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, mountTablePoints, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes, type WalkShortfall } from "./linux-bwrap.ts";
 import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, perCommandEnded, type LauncherReport, type SandboxApplied } from "./launcher.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -279,6 +279,28 @@ export function resolveExecutionPath(input: ResolveExecutionPathInput): Executio
 // ---------------------------------------------------------------------------------------------
 
 
+/** Linux: what the sandbox decided at a command's start, for a caller that reports before the end (`onSpawned`): the write roots it could not hold (`notWritable`) and the
+ *  folders it hid from reads (`unfinishedReadWalks`). The same as the end result's fields of those names. */
+export interface RunCommandStartReport { notWritable?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[] }
+
+/** The host Code broker's start report, kept only in the shape the runtime makes (strings and the walk entries' fields): anything else is dropped, never trusted as a field. */
+function startReportOf(r: unknown): RunCommandStartReport | undefined {
+  if (r === null || typeof r !== "object") return undefined;
+  const strings = (v: unknown): string[] | undefined => (Array.isArray(v) && v.length <= 100_000 && v.every((x) => typeof x === "string") ? [...v] : undefined);
+  const o = r as Record<string, unknown>;
+  const notWritable = strings(o.notWritable);
+  const walks = Array.isArray(o.unfinishedReadWalks) ? o.unfinishedReadWalks.flatMap((w): UnfinishedReadWalk[] => {
+    if (w === null || typeof w !== "object") return [];
+    const e = w as Record<string, unknown>;
+    const patterns = strings(e.patterns), masked = strings(e.masked), collapsed = e.collapsed === undefined ? undefined : strings(e.collapsed);
+    const by = e.by === undefined ? undefined : (Array.isArray(e.by) && e.by.every((x) => x === "entries" || x === "depth" || x === "time") ? [...e.by] as WalkShortfall[] : null);
+    if (typeof e.folder !== "string" || patterns === undefined || masked === undefined || by === null || (e.collapsed !== undefined && collapsed === undefined)) return [];
+    return [{ folder: e.folder, patterns, masked, ...(by !== undefined ? { by } : {}), ...(collapsed !== undefined ? { collapsed } : {}) }];
+  }) : [];
+  const out: RunCommandStartReport = { ...(notWritable !== undefined && notWritable.length > 0 ? { notWritable } : {}), ...(walks.length > 0 ? { unfinishedReadWalks: walks } : {}) };
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 // The host Code broker never carries `unixSocketRoots`: its start request has no settings field (the broker builds its profile in the host's own process with ITS canonical settings), so a command run
 // through it has no Unix socket roots at all, and the checks below (`checkSocketRootDevices`, `checkSocketRootsAreVolumes`) have nothing to guard there.
 async function runBrokeredCommand(opts: RunCommandOptions, bound: NonNullable<ReturnType<typeof currentHostCodeProcessClient>>): Promise<RunCommandResult> {
@@ -295,7 +317,8 @@ async function runBrokeredCommand(opts: RunCommandOptions, bound: NonNullable<Re
     if (!["sandboxed", "config-disabled", "excluded", "override-requested"].includes(started.posture)) throw new SandboxUnavailableError("host Code broker returned invalid posture");
     if (opts.signal?.aborted) onAbort();
     const ownedHandle = handle;
-    opts.onSpawned?.({ pid: ownedHandle.pid, stopOwnedProcess() {
+    const startReport = startReportOf(started.startReport);
+    opts.onSpawned?.({ pid: ownedHandle.pid, ...(startReport !== undefined ? { startReport } : {}), stopOwnedProcess() {
       // The stable host handle, never the display PID, is signal authority. Completed/released
       // commands cannot re-signal even if their PID has since been reused.
       if (!released) void bound.client.signal(ownedHandle, "SIGKILL").catch(() => {});
@@ -368,7 +391,7 @@ export interface RunCommandOptions {
    * `run_in_background` callers (tools/impl/bash.ts) need this to register the task BEFORE
    * awaiting the eventual result; a foreground caller simply omits it.
    */
-  onSpawned?: (info: { pid: number; stopOwnedProcess?: () => void; pauseOutput?: () => void; resumeOutput?: () => void; /** Linux: what the sandbox decided at the start (the write roots it could not hold, the folders it hid from reads), for a caller that reports before the end (a background command's start note). */ startReport?: { notWritable?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[] } }) => void;
+  onSpawned?: (info: { pid: number; stopOwnedProcess?: () => void; pauseOutput?: () => void; resumeOutput?: () => void; /** Linux: what the sandbox decided at the start (`RunCommandStartReport`), for a caller that reports before the end (a background command's start note); a command run through the host Code broker gets the host's. */ startReport?: RunCommandStartReport }) => void;
   maxStreamedBytes?: number;
   settings: SandboxSettings;
   dangerouslyDisableSandbox?: boolean;
@@ -526,6 +549,9 @@ export interface RunCommandResult {
   /** Linux: the write roots that named a host's walk stop but are NOT served from elsewhere (`servedWriteRootsChecked`): the stop is a symbolic link, or the root's real path
    *  does not lie under it. Each kept every protection of an ordinary root. */
   servedRootsRefused?: ServedRootRefused[];
+  /** Linux: the caller's own denies at or inside a served root (its plain paths, and the patterns whose folder lies there), which this command's sandbox did not apply
+   *  there: the serving computer applies its own rules to what it serves; the file tools still judge these. Absent when there were none. */
+  deniesInServedRoots?: { read: string[]; write: string[] };
   /** Linux: the folders whose walk for a read deny pattern could not finish within the command's allowance (`PATTERN_WALK_PER_COMMAND`), each with the read patterns asked
    *  there: the part each walk did not reach (`masked`: the folders it did not enter) was masked for reads in this command; what it walked stays readable (fails closed for
    *  the unreached part only; the run is not refused). A write root at or inside such a folder was not writable either (`notWritable`). Bash says so in its note
@@ -534,6 +560,9 @@ export interface RunCommandResult {
   /** Linux, when an allowed path inside a read-denied folder was bound: how (`descriptor`, or `path-recheck` where this
    *  machine's bubblewrap can't bind a descriptor safely: see `LinuxAllowBindMode`). */
   allowReadBind?: LinuxAllowBindMode;
+  /** Linux: how this command's write roots were bound (`descriptor`: each by a descriptor opened when the plan was drawn; `path-recheck`: by path, re-checked
+   *  right before the spawn, on a bubblewrap that can't bind a descriptor safely or a file system where a root's place can't be read back; `mixed`). */
+  writeRootBind?: "descriptor" | "path-recheck" | "mixed";
   /** Linux, `path-recheck` only: the allowed paths this shell did NOT mount, because the command could write their
    *  parent (a swap before the mount); they stay unreadable to this command, while the file tools still read them. */
   allowReadLeftOut?: string[];
@@ -597,11 +626,18 @@ export function servedWriteRoots(roots: readonly string[], stops?: ReadonlySet<s
  *  folder on this computer (`stop-not-empty`; `stop-not-a-folder` when it is missing or not a folder); or the root's real path does not lie at or under the stop
  *  (`real-path-outside-the-stop`: a link below the stop points elsewhere); or the stop is a mount point of any type but a host's own (`stop-is-another-mount`: a separate
  *  `/home`, a subvolume, an in-memory folder, a network share). */
-export interface ServedRootRefused { root: string; stop: string; why: "stop-is-a-link" | "stop-through-a-link" | "stop-not-empty" | "stop-not-a-folder" | "stop-is-another-mount" | "real-path-outside-the-stop" }
+export interface ServedRootRefused { root: string; stop: string; why: "stop-is-a-link" | "stop-through-a-link" | "stop-not-empty" | "stop-not-a-folder" | "stop-is-another-mount" | "stop-holds-a-home" | "real-path-outside-the-stop" }
 
 /** What `servedWriteRootsChecked` reads: `table`, this process's mount table as text (default `/proc/self/mountinfo`, read once per call); `checks`, the verdicts on the
  *  host's stops already drawn in this spawn (the call runs up to three times per spawn: one map for them all). */
-export interface ServedStopOptions { table?: string; checks?: Map<string, ServedRootRefused["why"] | "ok"> }
+export interface ServedStopOptions { table?: string; checks?: Map<string, ServedRootRefused["why"] | "ok">; /** The homes no stop may hold (the person's, the runtime's own): a stop at or above one serves nothing (`stop-holds-a-home`). */ homes?: readonly (string | undefined)[] }
+
+let mountTableForTest: string | undefined;
+/** @internal Test seam, not for hosts: the mount table `servedWriteRootsChecked` reads when its caller passes none (undefined: `/proc/self/mountinfo`), so a real spawn can
+ *  see a stop as a host's own mount without one. Not exported from the package's entry points. */
+export function setMountTableForTest(table: string | undefined): void {
+  mountTableForTest = table;
+}
 
 /** `servedWriteRoots`, and the roots that named a stop but are not served, with why. A stop this process's mount table lists as a host's own mount (`fuse.host-mount`)
  *  serves, and nothing of it is looked at (a stalled server never holds the spawn). A host-named stop the table lists with ANY OTHER type serves nothing and is not looked
@@ -613,7 +649,7 @@ export interface ServedStopOptions { table?: string; checks?: Map<string, Served
  *  protection and is named. Refused or not, a stop keeps its other meaning: no deny walk enters it where the mount table shows a mount (`denyWalkStops`). */
 export function servedWriteRootsChecked(roots: readonly string[], stops?: ReadonlySet<string>, o: ServedStopOptions = {}): { served: string[]; refused: ServedRootRefused[] } {
   const named = stops ?? currentHostWalkStops();
-  let table = o.table;
+  let table = o.table ?? mountTableForTest;
   if (table === undefined && (named.size > 0 || stops === undefined)) {
     try { table = readFileSync("/proc/self/mountinfo", "utf8"); } catch { table = ""; }
   }
@@ -640,9 +676,14 @@ export function servedWriteRootsChecked(roots: readonly string[], stops?: Readon
     return v;
   };
   const at = (p: string, s: string): boolean => p === s || p.startsWith(s === "/" ? "/" : `${s}/`);
+  // The homes, by their spelling and their real path: a stop at or above one serves nothing, whatever it is (no stat of the stop).
+  const homes = [...new Set((o.homes ?? []).filter((h): h is string => h !== undefined && h.length > 0).flatMap((h) => [h, canonicalizePath(h)]))];
+  const holdsAHome = (s: string): boolean => homes.some((h) => at(h, s));
+  // Under a host's own mount: a mount point already serves what lies under it, nothing of it is looked at.
+  const underHostMount = (s: string): boolean => [...hostMounts].some((m) => at(s, m));
   // Each stop: a mount point (no checks), or a host's stop with its verdict; a refused one also by its own real path, so a root it would have served is named.
   const candidates = [
-    ...[...named].map((s) => (hostMounts.has(s) ? { s, why: "ok" as const, forms: [s] } : points.has(s) ? { s, why: "stop-is-another-mount" as const, forms: [s] } : (() => { const why = verdict(s); return { s, why, forms: why === "ok" ? [s] : [...new Set([s, canonicalizePath(s)])] }; })())),
+    ...[...named].map((s) => (holdsAHome(s) ? { s, why: "stop-holds-a-home" as const, forms: [s] } : underHostMount(s) ? { s, why: "ok" as const, forms: [s] } : points.has(s) ? { s, why: "stop-is-another-mount" as const, forms: [s] } : (() => { const why = verdict(s); return { s, why, forms: why === "ok" ? [s] : [...new Set([s, canonicalizePath(s)])] }; })())),
     ...[...mounted].filter((s) => !named.has(s)).map((s) => ({ s, why: "ok" as const, forms: [s] })),
   ];
   const served = new Set<string>();
@@ -669,7 +710,7 @@ export function servedWriteRootsChecked(roots: readonly string[], stops?: Readon
 function linuxListsInput(opts: Pick<RunCommandOptions, "cwd" | "writableRoots" | "denyWritePaths" | "denyReadPaths" | "denyWriteRegexes" | "denyReadRegexes" | "denyWriteGlobFixedPrefixes" | "denyReadGlobFixedPrefixes" | "denyReadGlobEntries" | "home" | "winterHome" | "storeHome" | "brand" | "allowGitConfigWrites"> & Partial<Pick<RunCommandOptions, "settings">>, allowNetwork: boolean, refusedOut?: ServedRootRefused[], stopChecks?: ServedStopOptions["checks"]): SeatbeltProfileInput {
   const protection = currentHostCodeProtectionPaths();
   const read = splitDenyPathsByGlobShape(protection.denyReadPaths), write = splitDenyPathsByGlobShape(protection.denyWritePaths);
-  const checked = servedWriteRootsChecked([opts.cwd, ...(opts.writableRoots ?? [])], undefined, stopChecks !== undefined ? { checks: stopChecks } : {});
+  const checked = servedWriteRootsChecked([opts.cwd, ...(opts.writableRoots ?? [])], undefined, { ...(stopChecks !== undefined ? { checks: stopChecks } : {}), homes: [opts.home ?? homedir(), opts.winterHome, opts.storeHome] });
   const served = checked.served;
   if (refusedOut !== undefined) refusedOut.push(...checked.refused);
   return {
@@ -955,7 +996,7 @@ export function bashCountsAsSandboxed(settings: SandboxSettings, where: Pick<Run
   return true;
 }
 
-function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } } {
+function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } } {
   const bin = findBwrap();
   const launcherSetting = opts.settings.launcher;
   const hasStages = launcherSetting !== undefined && ((launcherSetting.outer ?? []).length > 0 || (launcherSetting.inner ?? []).length > 0);
@@ -983,6 +1024,12 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   if (servedRefused.length > 0) report.servedRootsRefused = servedRefused;
   // A root served from elsewhere is a stop for every walk too (one from a folder above it never enters it).
   const servedStops = new Set(listsInput.servedRoots ?? []);
+  // Each write root's device and inode as the lists are drawn for it: the folder bound later must be this one (`WriteRootChangedError`).
+  const rootIds = new Map<string, { dev: number; ino: number }>();
+  for (const r of [opts.cwd, ...(opts.writableRoots ?? [])]) {
+    const c = canonicalizePath(r);
+    try { const st = lstatSync(c); if (st.isDirectory()) rootIds.set(c, { dev: st.dev, ino: st.ino }); } catch { /* not there: nothing to bind */ }
+  }
   const lists = linuxSandboxListsFor(listsInput, perCommandExpander({ extraStops: servedStops }), { sizeOf: (p) => walkSizes.get(p) });
   // A root whose walk couldn't finish isn't writable this run (fails closed). Said on the result (`notWritable`) for every
   // command, whatever its exit, and by Bash in its note outside the output cap (`notWritableLine`): a command that wrote
@@ -991,12 +1038,15 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   if ((lists.writeNotReopened ?? []).length > 0) report.writeNotReopened = lists.writeNotReopened!;
   if ((lists.denyPatternsNotWalkedEverywhere ?? []).length > 0) report.denyPatternsNotWalkedEverywhere = lists.denyPatternsNotWalkedEverywhere!;
   if ((lists.unfinishedReadWalks ?? []).length > 0) report.unfinishedReadWalks = lists.unfinishedReadWalks!;
+  if (lists.deniesInServedRoots !== undefined) report.deniesInServedRoots = lists.deniesInServedRoots;
   const { failed, made } = ensureProtectedFolders(lists.ensureFolders, canonicalizePath(opts.cwd));
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,
   // where this machine can't (`linuxAllowBindMode`), by path and re-checked right before the spawn. The mode is said on
   // the result when an allow is bound.
-  const bindMode = (lists.allowRead ?? []).length > 0 ? linuxAllowBindMode(bin) : "descriptor";
-  const plan = buildBwrapPlan({ ...lists, cwd: opts.cwd, allowNetwork, disableUserns: bwrapHasDisableUserns(bin), seccomp: true, openAllowed: openAllowedNoFollow, bindFd: bindMode === "descriptor" });
+  // The mode is this bubblewrap's, probed once per binary (`linuxAllowBindMode`: `--bind-fd` known, and a descriptor handed over for a bind stays out of the
+  // command), for the write roots as for the allows: every command binds its roots.
+  const bindMode = linuxAllowBindMode(bin);
+  const plan = buildBwrapPlan({ ...lists, ...((listsInput.servedRoots ?? []).length > 0 ? { servedRoots: listsInput.servedRoots! } : {}), cwd: opts.cwd, allowNetwork, disableUserns: bwrapHasDisableUserns(bin), seccomp: true, openAllowed: openAllowedNoFollow, openRoot: openRootNoFollow, rootIds, bindFd: bindMode === "descriptor" });
   // The plan's descriptors (and the seccomp one) are this process's until the spawn takes them: a throw anywhere before
   // the return closes them all, so none is left open in the engine.
   let fd: number | undefined;
@@ -1066,11 +1116,12 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
       }
       return out;
     };
-    if (plan.fds.length + plan.recheck.length + plan.leftOut.length > 0) report.allowReadBind = bindMode;
+    if (plan.allowBinds > 0) report.allowReadBind = bindMode;
+    if (plan.rootBind !== undefined) report.writeRootBind = plan.rootBind;
     if (plan.leftOut.length > 0) report.allowReadLeftOut = [...plan.leftOut];
     return { file, args, ...(launcher !== undefined ? { launcher } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
   } catch (error) {
-    for (const a of [...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)]) {
+    for (const a of new Set([...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)])) {
       try { closeSync(a); } catch { /* already closed */ }
     }
     throw error;
@@ -1176,7 +1227,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   // ...then the allowed paths' descriptors, the child's fds 4 on (`FIRST_ALLOW_FD`).
   let childFds: number[] | undefined;
   // Linux, a bubblewrap without `--bind-fd`: the allowed paths bound by path, re-checked right before the spawn.
-  let allowRecheck: { path: string; fd: number }[] = [];
+  let allowRecheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[] = [];
   let heldNote = "";
   let refusedNote: ((violationLines: readonly string[]) => string) | undefined;
   // The run's network is open: socket roots are moot then (told nothing about moves in).
@@ -1298,7 +1349,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
     // The host floors are Seatbelt profiles: macOS only.
     if (process.platform !== "darwin" || !isSandboxAvailable()) {
       // Nothing started: the Linux plan's seccomp descriptor is let go (held entries keep no handle).
-      for (const f of [...(childFds ?? []), ...allowRecheck.map((e) => e.fd)]) closeSync(f);
+      for (const f of new Set([...(childFds ?? []), ...allowRecheck.map((e) => e.fd)])) closeSync(f);
       throw new SandboxUnavailableError("mandatory host control floor unavailable");
     }
     const profiles = [hostFloor, opts.mandatoryFloor && hasMandatoryFloor(opts.mandatoryFloor) ? buildMandatoryFloorProfile(opts.mandatoryFloor) : undefined].filter((value): value is string => value !== undefined);
@@ -1332,7 +1383,11 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
     let child: ReturnType<typeof spawn>;
     try {
       // A bubblewrap without `--bind-fd`: each allowed path must still be what the plan opened, right now (`recheckAllowed`).
-      if (allowRecheck.length > 0 && !recheckAllowed(allowRecheck)) throw new SandboxUnavailableError("an allowed folder changed before the sandbox started (it is a link now, or another folder): refused, nothing ran");
+      // A changed write root is the one refusal every path gives (`WriteRootChangedError`); a changed allowed path keeps its own.
+      const rootsRecheck = allowRecheck.filter((e) => e.root === true), allowsRecheck = allowRecheck.filter((e) => e.root !== true);
+      const changedRoots = rootsRecheck.filter((e) => !recheckAllowed([e])).map((e) => e.path);
+      if (changedRoots.length > 0) throw new WriteRootChangedError(changedRoots);
+      if (allowsRecheck.length > 0 && !recheckAllowed(allowsRecheck)) throw new SandboxUnavailableError("an allowed folder changed before the sandbox started (it is a link now, or another folder): refused, nothing ran");
       const out = hostOutput?.stdoutFd ?? "pipe";
       const err = hostOutput?.stderrFd ?? "pipe";
       child = holder !== undefined
@@ -1348,12 +1403,12 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         });
     } catch (error) {
       violationMonitor?.stop(); // never leave a stream behind a command that did not start
-      for (const f of [...(childFds ?? []), ...allowRecheck.map((e) => e.fd)]) closeSync(f);
+      for (const f of new Set([...(childFds ?? []), ...allowRecheck.map((e) => e.fd)])) closeSync(f);
       endLinuxRun();
       throw error;
     }
     // The child holds its own copy of the seccomp filter's fd now (and of the launcher's descriptors the runtime owns).
-    for (const f of [...(childFds ?? []), ...allowRecheck.map((e) => e.fd)]) closeSync(f);
+    for (const f of new Set([...(childFds ?? []), ...allowRecheck.map((e) => e.fd)])) closeSync(f);
     closeOwned();
     // WS-24: the group is live from here until its leader closes -- mirrored to an embedded session's
     // host, which reaps it if the Worker dies without running the kill doors below (process-groups.ts).
@@ -1501,9 +1556,11 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...((runReport.notWritable ?? []).length > 0 ? { notWritable: runReport.notWritable } : {}),
         ...((runReport.writeNotReopened ?? []).length > 0 ? { writeNotReopened: runReport.writeNotReopened } : {}),
         ...((runReport.servedRootsRefused ?? []).length > 0 ? { servedRootsRefused: runReport.servedRootsRefused } : {}),
+        ...(runReport.deniesInServedRoots !== undefined ? { deniesInServedRoots: runReport.deniesInServedRoots } : {}),
         ...((runReport.denyPatternsNotWalkedEverywhere ?? []).length > 0 ? { denyPatternsNotWalkedEverywhere: runReport.denyPatternsNotWalkedEverywhere } : {}),
         ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: runReport.unfinishedReadWalks } : {}),
         ...(runReport.allowReadBind !== undefined ? { allowReadBind: runReport.allowReadBind } : {}),
+        ...(runReport.writeRootBind !== undefined ? { writeRootBind: runReport.writeRootBind } : {}),
         ...((runReport.allowReadLeftOut ?? []).length > 0 ? { allowReadLeftOut: runReport.allowReadLeftOut } : {}),
       };
       const monitor = violationMonitor;

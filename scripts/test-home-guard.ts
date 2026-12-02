@@ -31,3 +31,11 @@ if (process.env[HOME_VAR] === undefined || process.env[HOME_VAR] === "") {
 // test spawns does NOT inherit this: it installs the brand its own config names, or is refused, which
 // is the production behaviour the fail-closed tests exercise.
 installBrand(WINTER_BRAND);
+
+// The bubblewrap CI jobs (ci.yml): `CLOVER_FORCE_BIND_MODE=path-recheck` runs every real-bubblewrap row with the write roots and the allows bound by path and
+// re-checked, whatever this bubblewrap's probe answers. Loaded only when set, so no other run imports the sandbox here.
+if (process.env.CLOVER_FORCE_BIND_MODE === "path-recheck" || process.env.CLOVER_FORCE_BIND_MODE === "descriptor") {
+  const { forceAllowBindModeForTest } = await import("../packages/runtime/src/sandbox/linux-bwrap.ts");
+  forceAllowBindModeForTest(process.env.CLOVER_FORCE_BIND_MODE);
+  console.log(`[test preload] bind mode forced to ${process.env.CLOVER_FORCE_BIND_MODE}`);
+}

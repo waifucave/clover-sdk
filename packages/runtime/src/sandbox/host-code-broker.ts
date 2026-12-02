@@ -2,7 +2,7 @@ import type { HostOutputTransportFactory, HostOutputTransport } from "./host-out
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { HOST_CODE_PROCESS_SUBTYPES, buildMandatoryFloorProfile, hasMandatoryFloor, type HostCodeDrainEvidence, type HostCodeProcessRegistration, type HostCodeProcessStart, type HostCodeProcessScope, type HostCodeProcessHandle, type HostCodeProcessEvent, type HostCodeProcessPollReply, type HostExecutionFloor } from "@waifucave/clover-agent-sdk";
-import { runCommandLocally, resolveExecutionPath, type RunCommandOptions } from "./spawn.ts";
+import { runCommandLocally, resolveExecutionPath, type RunCommandOptions, type RunCommandStartReport } from "./spawn.ts";
 import { buildWorkerSpawn, type WorkerCommand } from "../workflows/sandbox.ts";
 
 export interface HostCodeCanonicalContext {
@@ -141,9 +141,9 @@ export function createHostCodeProcessRegistration(input: {
         if(request.parentToolUseId!==undefined && typeof request.parentToolUseId!=="string")throw new Error("invalid descendant correlation");
         if (request.pwdCapturePath !== undefined && (typeof request.pwdCapturePath !== "string" || request.kind !== "command" || typeof canonical.executionCommand !== "string")) throw new Error("host pwd capture not admitted");
         if (closed || context.signal.aborted || canonical.scope.generationId !== request.generationId || canonical.scope.sessionId !== request.sessionId || canonical.scope.toolUseId !== request.toolUseId || canonical.scope.agentId !== request.agentId || canonical.scope.parentToolUseId !== request.parentToolUseId || canonical.commandOptions.cwd !== request.cwd || !hasMandatoryFloor(canonical.floor)) throw new Error("host Code admission changed or floor unavailable");
-        let resolveStarted!: (reply: { handle: HostCodeProcessHandle; posture: string }) => void;
+        let resolveStarted!: (reply: { handle: HostCodeProcessHandle; posture: string; startReport?: RunCommandStartReport }) => void;
         let rejectStarted!: (error: unknown) => void;
-        const started = new Promise<{ handle: HostCodeProcessHandle; posture: string }>((resolve, reject) => { resolveStarted = resolve; rejectStarted = reject; });
+        const started = new Promise<{ handle: HostCodeProcessHandle; posture: string; startReport?: RunCommandStartReport }>((resolve, reject) => { resolveStarted = resolve; rejectStarted = reject; });
         let row: Row | undefined;
         const onAbort = () => row?.signal("SIGKILL");
         context.signal.addEventListener("abort", onAbort, { once: true });
@@ -153,13 +153,13 @@ export function createHostCodeProcessRegistration(input: {
           const hostOutput=allocatedOutput;
           const completion = runCommandLocally({ ...canonical.commandOptions, hostOwnedOutput:hostOutput, command: canonical.executionCommand ?? request.command!, matchCommand: request.command!, mandatoryFloor: canonical.floor, signal: context.signal,
             onProcessClosed(){confirmClose(row?.handle);},
-            onSpawned({pid,pauseOutput,resumeOutput}) {
+            onSpawned({pid,pauseOutput,resumeOutput,startReport}) {
               const handle = { id: randomUUID(), generationId: request.generationId, sessionId: request.sessionId, toolUseId: request.toolUseId, pid };
               row = { handle, disposeOutput(){hostOutput.dispose();}, ...(pauseOutput ? { pauseOutput } : {}), ...(resumeOutput ? { resumeOutput } : {}), callerSessionId: context.callerSessionId, acknowledgedSequence: 0, deliveredSequence: 0, polling: false, events: [], nextSequence: 1, buffered: 0, wake: undefined, exit: undefined, signal(value) { if(row?.exit || !pendingClose.has(handle.id))return;try { process.kill(-pid,value); } catch {} } };
               rows.set(handle.id,row);
               pendingClose.set(handle.id,handle);closingRows.set(handle.id,row);refreshFlow();
               // Returned posture comes from canonical host selection, not runtime intent.
-              resolveStarted({handle,posture});
+              resolveStarted({handle,posture,...(startReport!==undefined && Object.keys(startReport).length>0?{startReport}:{})});
             }, onStdout(chunk) { if(row) record(row,"stdout",chunk); }, onStderr(chunk) { if(row) record(row,"stderr",chunk); },
           });
           completion.then((result) => {

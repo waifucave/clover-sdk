@@ -54,7 +54,7 @@
 // Never silent: with no bubblewrap at a system path, a probe that fails, or an architecture the seccomp filter doesn't
 // know, the command is refused (`SandboxUnavailableError`), as on a Mac without sandbox-exec.
 import { currentHostWalkStops } from "./host-code-protection.ts";
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, opendirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
@@ -96,6 +96,49 @@ export function openAllowedNoFollow(path: string): number | undefined {
   closeSync(fd);
   return undefined;
 }
+
+/** A write root that changed between the moment the sandbox's lists were drawn for it and its bind (it is a symbolic link now, another folder, or gone):
+ *  the command is refused, on every bubblewrap (by descriptor or by path, re-checked), never run without the sandbox. A transient refusal: the next command
+ *  draws its lists again. One type for every path, exported for a host (`@waifucave/clover-agent-runtime/sandbox`). */
+export class WriteRootChangedError extends Error {
+  readonly roots: string[];
+  constructor(roots: readonly string[]) {
+    super(`sandbox: a write root changed before the sandbox started (it is a symbolic link now, another folder, or gone): ${roots.join(", ")}: the command was not run`);
+    this.name = "WriteRootChangedError";
+    this.roots = [...roots];
+  }
+}
+
+/** Opens a write root for its bind by descriptor: no-follow, a folder only. `confirmed` when its real place, read back through the descriptor
+ *  (`/proc/self/fd`), is the path itself; on a file system where that text differs (a WSL1 drive, some overlay or bind layouts) but the path is no link and
+ *  names the same device and inode, the root is opened but unconfirmed: it is bound by path and re-checked by that identity right before the spawn.
+ *  Undefined when it is a link, not a folder, or gone. */
+export function openRootNoFollow(path: string): { fd: number; confirmed: boolean } | undefined {
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK | constants.O_DIRECTORY);
+  } catch {
+    return undefined;
+  }
+  try {
+    const s = fstatSync(fd);
+    if (s.isDirectory()) {
+      let text: string | undefined;
+      try { text = readlinkSync(`/proc/self/fd/${fd}`); } catch { text = undefined; }
+      if (text === path) return { fd, confirmed: true };
+      const l = lstatSync(path);
+      if (!l.isSymbolicLink() && l.dev === s.dev && l.ino === s.ino) return { fd, confirmed: false };
+    }
+  } catch {
+    // fall through: refused
+  }
+  closeSync(fd);
+  return undefined;
+}
+
+/** At most this many write roots are bound by a descriptor in one command (each one fd handed to bubblewrap); any further one is bound by path and re-checked
+ *  right before the spawn (`recheckAllowed`), as on a bubblewrap without `--bind-fd`. */
+export const ROOT_DESCRIPTORS_MAX = 64;
 
 /** The first system path that holds bubblewrap, or undefined. */
 export function findBwrap(exists: (p: string) => boolean = existsSync): string | undefined {
@@ -188,13 +231,14 @@ export function forceAllowBindModeForTest(mode: LinuxAllowBindMode | undefined):
  * real place still the path). False when any has changed: the command is refused. Narrows the window to the moment
  * between this check and bubblewrap's own mount; the descriptor bind closes it.
  */
-export function recheckAllowed(entries: readonly { path: string; fd: number }[]): boolean {
-  for (const { path, fd } of entries) {
+export function recheckAllowed(entries: readonly { path: string; fd: number; identityOnly?: boolean }[]): boolean {
+  for (const { path, fd, identityOnly } of entries) {
     try {
       const l = lstatSync(path);
       if (l.isSymbolicLink()) return false;
       const f = fstatSync(fd);
-      if (l.dev !== f.dev || l.ino !== f.ino || readlinkSync(`/proc/self/fd/${fd}`) !== path) return false;
+      // `identityOnly`: a root whose real place can't be read back as its path on this file system (`openRootNoFollow`): its device and inode decide.
+      if (l.dev !== f.dev || l.ino !== f.ino || (identityOnly !== true && readlinkSync(`/proc/self/fd/${fd}`) !== path)) return false;
     } catch {
       return false;
     }
@@ -289,7 +333,8 @@ export function hostUnixSocketFilter(arch: string = process.arch): Buffer | null
 /** The disk as the plan reads it (a test seam). */
 export interface BwrapFs {
   kind(path: string): "dir" | "file" | "other" | null;
-  list(dir: string): string[];
+  /** The names in `dir`; with `max`, at most `max + 1` of them (one more than `max` says there are more: the rest is never read). */
+  list(dir: string, max?: number): string[];
   /** The mount points the walks never enter (`HOST_MOUNT_FSTYPE`), read once per walk; none when absent. */
   mountStops?(): ReadonlySet<string>;
 }
@@ -377,12 +422,26 @@ export const realBwrapFs: BwrapFs = {
       return null;
     }
   },
-  list(dir) {
-    try {
-      return readdirSync(dir);
-    } catch {
-      return [];
+  list(dir, max) {
+    if (max === undefined) {
+      try {
+        return readdirSync(dir);
+      } catch {
+        return [];
+      }
     }
+    // Read one entry at a time and stop past `max`: a folder of millions of names is never read whole.
+    const out: string[] = [];
+    let d: ReturnType<typeof opendirSync> | undefined;
+    try {
+      d = opendirSync(dir, { bufferSize: 256 });
+      for (let e = d.readSync(); e !== null && out.length <= max; e = d.readSync()) out.push(e.name);
+    } catch {
+      return out;
+    } finally {
+      try { d?.closeSync(); } catch { /* closed */ }
+    }
+    return out;
   },
   mountStops: () => denyWalkStops(),
 };
@@ -409,6 +468,15 @@ export interface BwrapPlanInput {
    *  showed a descriptor reaching the command). Each opened path is then
    *  bound by path and its descriptor returned in `recheck`, for `recheckAllowed` right before the spawn. Default true. */
   bindFd?: boolean;
+  /** Opens a write root for its bind by descriptor (`openAllowedNoFollow`; the spawn passes it): each root bound so takes the next fd in `fds`, as an allow does, or
+   *  goes to `recheck` with `bindFd` false. Omitted: roots bound by path (the plan's own tests). */
+  openRoot?: (path: string) => { fd: number; confirmed: boolean } | undefined;
+  /** Each write root's device and inode when the sandbox's lists were drawn for it (the spawn records them first): a root opened later that is another folder
+   *  is a changed root (`WriteRootChangedError`). Omitted: not compared (the plan's own tests). */
+  rootIds?: ReadonlyMap<string, { dev: number; ino: number }>;
+  /** The write roots served from elsewhere (`servedWriteRoots`): bound by path, never by a descriptor opened now (what serves them may be mounted over the point only after
+   *  this plan is drawn, by a launcher stage, and a descriptor opened now would bind the empty folder under it). */
+  servedRoots?: readonly string[];
   allowNetwork: boolean;
   /** Where the command starts. */
   cwd: string;
@@ -431,11 +499,31 @@ const inside = (p: string, root: string): boolean => p === root || p.startsWith(
 
 /** bubblewrap's arguments up to (not including) the command, the folders held for missing denied paths, and the
  *  missing denied paths no folder could be held for (`unheld`: creatable, see the header's residuals). */
-export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: HeldFolder[]; unheld: string[]; fds: number[]; recheck: { path: string; fd: number }[]; leftOut: string[] } {
+/** What `buildBwrapPlan` gives: bubblewrap's arguments; `fds`, the descriptors handed to the child in order (the child's fd `FIRST_ALLOW_FD + i`; one root's
+ *  descriptor appears once per bind of that root, so a caller closes each distinct one once); `recheck`, what is bound by path and checked right before the
+ *  spawn (`root` for a write root); `rootBind`, how the write roots were bound (absent when none was opened); `allowBinds`, how many allowed paths were bound
+ *  or left out. */
+export interface BwrapPlan { args: string[]; held: HeldFolder[]; unheld: string[]; fds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; leftOut: string[]; rootBind?: "descriptor" | "path-recheck" | "mixed"; allowBinds: number }
+
+/** bubblewrap's arguments up to (not including) the command (`BwrapPlan`). Every descriptor it opens is closed again when it throws. */
+export function buildBwrapPlan(input: BwrapPlanInput): BwrapPlan {
+  const opened = new Set<number>();
+  try {
+    return buildBwrapPlanWith(input, opened);
+  } catch (error) {
+    for (const fd of opened) {
+      try { closeSync(fd); } catch { /* already closed */ }
+    }
+    throw error;
+  }
+}
+
+function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPlan {
   const fds: number[] = [];
   /** The allowed paths left out of the shell's mounts in the by-path mode (their parent is writable to the command). */
   const leftOut: string[] = [];
-  const recheck: { path: string; fd: number }[] = [];
+  const recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[] = [];
+  let allowBinds = 0;
   const fs = input.fs ?? realBwrapFs;
   const held: HeldFolder[] = [];
   const roots = [...new Set(input.writableRoots)].filter((r) => fs.kind(r) === "dir");
@@ -448,7 +536,37 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
     "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
   ];
   for (const h of input.hidden ?? LINUX_HIDDEN_PATHS) if (fs.kind(h) === "dir") a.push("--tmpfs", h);
-  for (const r of roots) a.push("--bind", r, r);
+  // Each write root (but a served one) is bound by a descriptor opened now without following a link (`openRoot`): what the lists were drawn for is what bubblewrap
+  // mounts, never a link swapped in between (on an older bubblewrap, by path, re-checked against that descriptor right before the spawn). A root that can't be opened so
+  // (it is a link now, or gone) refuses the run, once every descriptor is closed (below).
+  // Each root is opened ONCE: a bind-back of the same root hands bubblewrap the same descriptor again (at its next child fd). It must still be the folder the
+  // lists were drawn for (`rootIds`). A root whose real place can't be read back as its path (`openRootNoFollow`'s `confirmed`), any past
+  // `ROOT_DESCRIPTORS_MAX`, and every root on a bubblewrap that can't bind a descriptor safely (`bindFd` false) is bound by path and re-checked.
+  const served = new Set(input.servedRoots ?? []);
+  const rootsChanged: string[] = [];
+  const rootBinds = new Map<string, { fd?: number; mode: "descriptor" | "path-recheck" | "path" }>();
+  let descriptorRoots = 0;
+  const bindRoot = (r: string): void => {
+    let b = rootBinds.get(r);
+    if (b === undefined) {
+      const o = input.openRoot === undefined || served.has(r) ? undefined : input.openRoot(r);
+      if (o !== undefined) opened.add(o.fd);
+      const id = input.rootIds?.get(r);
+      if (input.openRoot === undefined || served.has(r)) b = { mode: "path" };
+      else if (o === undefined || (id !== undefined && (() => { const f = fstatSync(o.fd); return f.dev !== id.dev || f.ino !== id.ino; })())) { rootsChanged.push(r); b = { mode: "path" }; }
+      else if (input.bindFd === false || !o.confirmed || descriptorRoots >= ROOT_DESCRIPTORS_MAX) {
+        recheck.push({ path: r, fd: o.fd, root: true, ...(o.confirmed ? {} : { identityOnly: true }) });
+        b = { fd: o.fd, mode: "path-recheck" };
+      } else {
+        descriptorRoots++;
+        b = { fd: o.fd, mode: "descriptor" };
+      }
+      rootBinds.set(r, b);
+    }
+    if (b.mode === "descriptor") { a.push("--bind-fd", String(FIRST_ALLOW_FD + fds.length), r); fds.push(b.fd!); }
+    else a.push("--bind", r, r);
+  };
+  for (const r of roots) bindRoot(r);
 
   // Only what is inside a writable root needs a deny: the rest is read-only already.
   const denyWrite = [...new Set(input.denyWrite)].filter(inRoot);
@@ -502,7 +620,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
   writeSide(() => true);
   // `allowWriteWithin`: a root inside a denied folder is bound writable again over the read-only deny, deepest last, and the plain denies nested in it are mounted read-only once more.
   for (const r of [...new Set(input.reopened ?? [])].filter((x) => fs.kind(x) === "dir").sort(byDepth)) {
-    a.push("--bind", r, r);
+    bindRoot(r);
     writeSide((p) => p !== r && inside(p, r));
   }
   // Read denies last: nothing above may show them again. A writable root inside one is bound back after it (it is
@@ -521,7 +639,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
     readDeny(d);
     for (const r of roots) {
       if (r === d || !inside(r, d)) continue;
-      a.push("--bind", r, r);
+      bindRoot(r);
       writeSide((p) => p !== r && inside(p, r));
       for (const e of [...readDenied].sort(byDepth)) if (e !== r && inside(e, r)) readDeny(e);
     }
@@ -534,8 +652,8 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
   // does the same inside itself. The folder around an allowed one stays masked as the command starts: a sibling made
   // there afterwards is on the real disk only, never in the masked folder. An allowed folder that doesn't exist yet
   // stays unseen for this command (nothing to bind).
-  // The descriptors opened below are the caller's only once the plan returns: a throw on the way closes them.
-  try {
+  // The descriptors opened below are the caller's only once the plan returns: a throw on the way closes them (`buildBwrapPlan`).
+  {
     for (const al of [...new Set(input.allowRead ?? [])].sort(byDepth)) {
       const k = fs.kind(al);
       if (k !== "dir" && k !== "file") continue;
@@ -554,6 +672,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
         }
         if (writableAncestor) {
           leftOut.push(al);
+          allowBinds++;
           continue;
         }
       }
@@ -561,6 +680,8 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
         // By the descriptor opened now: bubblewrap mounts what is here now, never a link swapped in before it starts.
         const fd = input.openAllowed(al);
         if (fd === undefined) continue;
+        opened.add(fd);
+        allowBinds++;
         if (input.bindFd === false) {
           // An older bubblewrap: by path, re-checked against this descriptor right before the spawn.
           a.push(writable ? "--bind" : "--ro-bind", al, al);
@@ -575,7 +696,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
       writeSide((p) => p !== al && inside(p, al));
       for (const r of roots) {
         if (r === al || !inside(r, al)) continue;
-        a.push("--bind", r, r);
+        bindRoot(r);
         writeSide((p) => p !== r && inside(p, r));
       }
       for (const d of [...readDenied].sort(byDepth)) {
@@ -583,23 +704,21 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
         readDeny(d);
         for (const r of roots) {
           if (r === d || !inside(r, d)) continue;
-          a.push("--bind", r, r);
+          bindRoot(r);
           writeSide((p) => p !== r && inside(p, r));
           for (const e of [...readDenied].sort(byDepth)) if (e !== r && inside(e, r)) readDeny(e);
         }
       }
     }
-  } catch (error) {
-    for (const fd of [...fds, ...recheck.map((e) => e.fd)]) {
-      try { closeSync(fd); } catch { /* already closed */ }
-    }
-    throw error;
   }
+  if (rootsChanged.length > 0) throw new WriteRootChangedError(rootsChanged);
   for (const d of masked) a.push("--remount-ro", d);
   for (const v of LINUX_UNSET_ENV) a.push("--unsetenv", v);
   a.push("--chdir", input.cwd);
   if (input.seccomp) a.push("--seccomp", String(SECCOMP_FD));
-  return { args: a, held, unheld, fds, recheck, leftOut };
+  const modes = new Set([...rootBinds.values()].map((b) => b.mode).filter((m) => m !== "path"));
+  const rootBind = modes.size === 0 ? undefined : modes.size > 1 ? "mixed" as const : [...modes][0] as "descriptor" | "path-recheck";
+  return { args: a, held, unheld, fds, recheck, leftOut, ...(rootBind !== undefined ? { rootBind } : {}), allowBinds };
 }
 
 /** The note a command gets on stderr when it failed to write into a held folder (lane C's `heldFolderNote`). */
@@ -654,16 +773,22 @@ export interface WalkResult {
   short?: WalkShortfall[];
   /** The folders among `unwalked` put in place of their unwalked children because there were too many to name one by one (each one hides what the walk did read inside it). */
   collapsed?: string[];
-  /** How many entries were classified by an lstat each without being counted as walked (`UNWALKED_CLASSIFY_PER_WALK`). */
+  /** How many entries were classified by an lstat each, apart from the entries walked (`UNWALKED_CLASSIFY_PER_WALK`, `UNWALKED_CLASSIFY_PER_COMMAND`). */
   classified?: number;
 }
 
 /** At most this many folders a walk did not enter are named (and masked) one by one; past it the nearest common parents are (`collapseUnwalked`). Each is one mount in the
  *  command's bubblewrap (two with `--remount-ro`), passed on its argument list. */
 export const UNWALKED_MASKS_PER_WALK = 512;
-/** At most this many entries of a folder whose listing a walk did not finish are classified (a match, a folder, a file) by one lstat each; past it that folder is left unwalked
- *  whole. A prefix reached with the command's allowance spent is classified the same way, its own top level only, within `UNWALKED_FLOOR_PER_COMMAND` for all such prefixes. */
+/** At most this many such folders for all the walks of one command together (`linuxSandboxListsFor`): about 180 bytes of bubblewrap arguments each, so a command with
+ *  many unfinished walks still starts. Past it, a walk's folders are put under their nearest common parents, at the least its own folder whole. */
+export const UNWALKED_MASKS_PER_COMMAND = 1_024;
+/** At most this many entries of the folders whose listing a walk did not finish are classified (a match, a folder, a file) by one lstat each, in one walk
+ *  (`expandPatternsChecked`'s default) and in one command's walks together (`perCommandExpander`); past it such a folder is left unwalked whole. A prefix reached with the
+ *  command's allowance spent is classified the same way, its own top level only, within `UNWALKED_FLOOR_PER_COMMAND` for all such prefixes. A folder with more names than a
+ *  walk may still read and classify is never listed past that (`BwrapFs.list`'s `max`): it is left unwalked whole. */
 export const UNWALKED_CLASSIFY_PER_WALK = 4_096;
+export const UNWALKED_CLASSIFY_PER_COMMAND = 4_096;
 export const UNWALKED_FLOOR_PER_COMMAND = 4_096;
 
 /** An expander for one command: each prefix walked with its own limits (`expandPatternsChecked`) but never past what
@@ -683,6 +808,9 @@ export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: num
   let until: number | undefined;
   let left = b.maxVisited;
   let floorLeft = UNWALKED_FLOOR_PER_COMMAND;
+  // The entries classified from the listings the walks did not finish (one lstat each), for the whole command, apart from the entries walked: a fair share of the walk
+  // never pays for another prefix's classifying.
+  let classifyLeft = UNWALKED_CLASSIFY_PER_COMMAND;
   return (prefix, regexes, hint = {}) => {
     until ??= now() + b.maxMs;
     const ms = until - now();
@@ -699,8 +827,9 @@ export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: num
     const whole = hint.first === true || (known !== undefined && known <= left);
     const share = whole ? 1 : Math.max(1, hint.remaining ?? 1);
     const perPrefix = Math.min(200_000, Math.ceil(left / share));
-    const r = expandPatternsChecked(prefix, regexes, { ...(o.fs ? { fs: o.fs } : {}), stops, now, maxVisited: perPrefix, maxSkippedVisited: perPrefix, maxMs: Math.min(10_000, ms / share), ...(hint.levels !== undefined ? { levels: hint.levels } : {}) });
+    const r = expandPatternsChecked(prefix, regexes, { ...(o.fs ? { fs: o.fs } : {}), stops, now, maxVisited: perPrefix, maxSkippedVisited: perPrefix, maxMs: Math.min(10_000, ms / share), maxClassify: classifyLeft, ...(hint.levels !== undefined ? { levels: hint.levels } : {}) });
     left -= r.visited;
+    classifyLeft -= r.classified ?? 0;
     sizes.delete(prefix);
     sizes.set(prefix, r.complete ? r.visited : Math.max(r.visited + 1, known ?? 0));
     while (sizes.size > WALK_SIZES_MAX) sizes.delete(sizes.keys().next().value!);
@@ -830,7 +959,24 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
     if (inSkipped ? it.skippedDepth! > maxSkippedDepth : it.depth > maxDepth) { unwalked.push(it.dir); short.add("depth"); continue; }
     // The time cap at each folder read too (the review's nit): one slow read is never followed by a thousand more.
     if (now() - started > maxMs) { stopped = true; short.add("time"); unwalked.push(it.dir); continue; }
-    const names = [...fs.list(it.dir)].sort();
+    // At most what this walk may still read here plus what it may still classify: a folder with more names than that could never be finished or classified, so it is
+    // left unwalked whole and the walk stops (the names past that are never read, nor sorted).
+    const cap = Math.max(0, inSkipped ? maxSkipped - skippedVisited : maxVisited - visited) + classifyLeft;
+    const listed = fs.list(it.dir, cap);
+    if (listed.length > cap) {
+      if (inSkipped) { skippedOut = true; skippedVisited = maxSkipped; } else { stopped = true; visited = Math.max(visited, maxVisited); }
+      short.add("entries");
+      unwalked.push(it.dir);
+      continue;
+    }
+    const names = listed.sort();
+    // The clock after the listing too: a slow read of one folder is not followed by its names' reads.
+    if (now() - started > maxMs) {
+      stopped = true;
+      short.add("time");
+      rest(it.dir, names, 0, it.level);
+      continue;
+    }
     for (let i = 0; i < names.length; i++) {
       if (inSkipped ? ++skippedVisited > maxSkipped : ++visited > maxVisited) {
         if (inSkipped) skippedOut = true;

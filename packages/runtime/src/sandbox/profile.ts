@@ -123,7 +123,7 @@ export interface SandboxNetworkSettings {
 }
 
 import type { SandboxLauncher } from "./launcher.ts";
-import type { WalkShortfall } from "./linux-bwrap.ts";
+import { collapseUnwalked, UNWALKED_MASKS_PER_COMMAND, type WalkShortfall } from "./linux-bwrap.ts";
 
 export interface SandboxSettings {
   enabled?: boolean;
@@ -1162,7 +1162,14 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
     // The re-allow above covers the folders between the root and each deny nested in it too, which the ancestor-rename fence (written before) had closed against rename: closed again here, for every plain deny and for
     // every glob deny's fixed prefix inside the root, each with its ancestors inside it.
     const prefixes = (input.denyWriteGlobFixedPrefixes ?? []).map(canon).filter(inside);
-    const fenced = [...new Set([...nested, ...prefixes].flatMap((d) => [...(prefixes.includes(d) ? [d] : []), ...ancestorDirectoriesOf(d).filter(inside)]))];
+    // And the places that keep a deny written through a link where it is (`writtenSpellingPins`: each level of the written path, each link hop, the folders that hold them), for the
+    // plain write denies, the glob prefixes and the write regexes: the re-allow would let a command re-point a hop inside the root, which the ancestor-rename fence had closed.
+    const pins = [
+      ...(input.denyWritePaths ?? []).flatMap((d) => writtenSpellingPins(d, canon(d))),
+      ...(input.denyWriteGlobFixedPrefixes ?? []).flatMap((d) => writtenSpellingPins(d, canon(d))),
+      ...linkedAnchorPins(input.denyWriteRegexes ?? []),
+    ].filter(inside);
+    const fenced = [...new Set([...[...nested, ...prefixes].flatMap((d) => [...(prefixes.includes(d) ? [d] : []), ...ancestorDirectoriesOf(d).filter(inside)]), ...pins])];
     return [
       `(allow ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} (subpath "${sbplString(root)}"))`,
       ...nested.map((d) => `(deny ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} (subpath "${sbplString(d)}"))`),
@@ -1680,7 +1687,7 @@ export function linuxSandboxListsFor(
   expand: (prefix: string, regexes: readonly RegExp[], hint?: { first?: boolean; remaining?: number; levels?: number }) => string[][] | { found: string[][]; complete: boolean; unwalked?: string[]; short?: WalkShortfall[]; collapsed?: string[] },
   /** `sizeOf`: an earlier walk's entry count for a prefix (linux-bwrap.ts `walkSizes`), to walk the small ones first. */
   o: { sizeOf?: (prefix: string) => number | undefined } = {},
-): { writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[]; allowRead?: string[]; reopened?: string[]; writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[]; denyPatternsNotWalkedEverywhere?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[] } {
+): { deniesInServedRoots?: { read: string[]; write: string[] }; writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[]; allowRead?: string[]; reopened?: string[]; writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[]; denyPatternsNotWalkedEverywhere?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[] } {
   const brand = input.brand ?? WINTER_BRAND;
   const durableRoot = input.storeHome ?? input.winterHome;
   const allRoots = [...new Set([input.cwd, ...(input.writableRoots ?? [])].map(canon))];
@@ -1917,6 +1924,11 @@ export function linuxSandboxListsFor(
   // a write root whose own walk finished whole for every pattern asked here is not masked (that walk reached it). Inside a root the root is also dropped below, as for a write
   // pattern (the write side's rule). An expander that names no folder leaves the whole prefix as the one masked.
   const unfinishedReads: UnfinishedReadWalk[] = [];
+  // The folders masked here that no other deny had named (only those may be left to a deny around them, below), and how many masks this command has drawn: past
+  // `UNWALKED_MASKS_PER_COMMAND`, a walk's folders are put under their nearest common parents (each a mount on bubblewrap's argument list), in the walks' order (the working
+  // folder's first), at the least the walk's own folder whole.
+  const maskOnly = new Set<string>();
+  let masksLeft = UNWALKED_MASKS_PER_COMMAND;
   for (const u of unfinished) {
     const readItems = (wanted.get(u) ?? []).filter((w) => readSets.has(w.into));
     const reads = [...new Set(readItems.map((w) => w.source))];
@@ -1927,9 +1939,24 @@ export function linuxSandboxListsFor(
     // pattern asked at the same folder), so it is not masked for reads.
     const readDepth = readItems.every((w) => w.levels !== undefined) ? Math.max(...readItems.map((w) => w.levels!)) : undefined;
     const levelOf = (m: string): number => (m === u ? 0 : m.slice(u.length).split("/").filter((c) => c !== "").length);
-    const masked = (gap.unwalked ?? [u]).filter((m) => !reachedElsewhere(m) && (readDepth === undefined || levelOf(m) < readDepth));
-    for (const m of masked) denyRead.add(m);
-    const collapsed = (gap.collapsed ?? []).filter((c) => masked.includes(c));
+    let masked = (gap.unwalked ?? [u]).filter((m) => !reachedElsewhere(m) && (readDepth === undefined || levelOf(m) < readDepth));
+    let climbed: string[] = [];
+    if (masked.length > masksLeft) {
+      if (masksLeft >= 1) {
+        const c = collapseUnwalked(u, masked, masksLeft);
+        masked = c.unwalked;
+        climbed = c.collapsed;
+      } else {
+        masked = [u];
+        climbed = [u];
+      }
+    }
+    masksLeft -= masked.length;
+    for (const m of masked) {
+      if (!denyRead.has(m)) maskOnly.add(m);
+      denyRead.add(m);
+    }
+    const collapsed = [...new Set([...(gap.collapsed ?? []), ...climbed])].filter((c) => masked.includes(c));
     unfinishedReads.push({ folder: u, patterns: reads, masked, ...(gap.short !== undefined ? { by: gap.short } : {}), ...(collapsed.length > 0 ? { collapsed } : {}) });
   }
   const inUnfinishedRead = (p: string): boolean => unfinishedReads.some((f) => f.masked.some((m) => underPath(p, m)));
@@ -1960,7 +1987,10 @@ export function linuxSandboxListsFor(
   // A plain user deny inside an allowed folder is masked again after it (`buildBwrapPlan`): the deepest wins.
   const userSet = new Set(userReadDenies);
   // Every pattern deny's matches are masked, the host's own (`hostGlobDenyRegexes`) and the rest, except what a host glob allow below re-opens.
-  for (const m of otherGlobMatches) denyRead.add(m);
+  for (const m of otherGlobMatches) {
+    if (!denyRead.has(m)) maskOnly.add(m);
+    denyRead.add(m);
+  }
   const plainAllowRead = readAllowsInsideDenies((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...denyRead, ...hostGlobMatches], false)).map(canon), userReadDenies, [...firmRead])
     .filter((a) => [...denyRead].every((e) => !underPath(a, e) || (userSet.has(e) && e !== a)) && !inUnfinishedRead(a));
   // An allow inside (or equal to) a match of a host glob read deny counts when no firm path, no other pattern deny and none of its matches holds it (an allow never wins over a non-host deny).
@@ -1970,22 +2000,42 @@ export function linuxSandboxListsFor(
     .filter((a) => a !== "/" && hostRegexList.some((r) => globHoldsAllow(r, a, false)) && !otherRegexList.some((r) => regexMatchesPath(r, a, false))
       && ![...firmRead].some((x) => underPath(a, x)) && ![...otherGlobMatches].some((x) => underPath(a, x)) && !inUnfinishedRead(a));
   // The host's matches at or inside such an allow are not masked (the allow is the host's own word); every other one is.
-  for (const m of hostGlobMatches) if (!globAllowRead.some((a) => underPath(m, a))) denyRead.add(m);
+  for (const m of hostGlobMatches) {
+    if (globAllowRead.some((a) => underPath(m, a))) continue;
+    if (!denyRead.has(m)) maskOnly.add(m);
+    denyRead.add(m);
+  }
   const allowRead = [...new Set([...plainAllowRead, ...globAllowRead])].filter((p) => !isServed(p));
   // Nothing at or inside a served root reaches bubblewrap or the disk: no hold, mask or bind there, and no folder made there.
   for (const set of [denyWrite, denyRead]) for (const p of [...set]) if (isServed(p)) set.delete(p);
+  // The caller's own denies at or inside a served root (its plain paths, and the patterns whose folder lies there), which this sandbox does not apply there: named on the
+  // run's result (`deniesInServedRoots`), the runtime's own protections left out (they are dropped in every served root alike).
+  const servedDenies = served.length === 0 ? undefined : (() => {
+    const pick = (paths: readonly string[] | undefined, regexes: readonly string[] | undefined): string[] => [...new Set([
+      ...(paths ?? []).filter((d) => isServed(canon(d))),
+      ...(regexes ?? []).filter((r) => { const at = regexAnchorDir(r); return at !== undefined && at !== "/" && isServed(canon(at.replace(/\/+$/, ""))); }),
+    ])];
+    const read = pick(input.denyReadPaths, input.denyReadRegexes), write = pick(input.denyWritePaths, input.denyWriteRegexes);
+    return read.length + write.length === 0 ? undefined : { read, write };
+  })();
   ensureFolders.splice(0, ensureFolders.length, ...ensureFolders.filter((p) => !isServed(p)));
-  // Nor is anything there masked for an unfinished read walk (no walk enters a served root: this only keeps the report true to what was mounted).
-  for (const u of unfinishedReads) {
-    u.masked = u.masked.filter((m) => !isServed(m));
-    if (u.collapsed !== undefined) { u.collapsed = u.collapsed.filter((m) => !isServed(m)); if (u.collapsed.length === 0) delete u.collapsed; }
+  // A pattern's match, or a folder masked only for an unfinished walk, that lies inside another read deny (a person's plain deny, a match, another masked folder), with no
+  // allowed path around it there, is hidden by that deny already: it is not mounted on its own, so its NAME never shows as a mount point inside a folder the command may not
+  // read. A path some deny names itself (`maskOnly` leaves it out) stays: the allows' layering masks it again inside an allowed folder. Nothing in a served root is masked
+  // (no walk enters one: the report stays true to what was mounted).
+  const coveredByAnother = (m: string): boolean => [...denyRead].some((d) => d !== m && underPath(m, d)) && !allowRead.some((a) => underPath(m, a));
+  for (const m of [...maskOnly].sort((x, y) => y.length - x.length)) if (coveredByAnother(m)) denyRead.delete(m);
+  for (const f of unfinishedReads) {
+    f.masked = f.masked.filter((m) => !isServed(m) && (!maskOnly.has(m) || denyRead.has(m)));
+    if (f.collapsed !== undefined) { f.collapsed = f.collapsed.filter((c) => f.masked.includes(c)); if (f.collapsed.length === 0) delete f.collapsed; }
   }
-  return { writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...((reopening?.reopened.length ?? 0) > 0 ? { reopened: reopening!.reopened.map((r) => r.root) } : {}), ...((reopening?.notReopened.length ?? 0) > 0 ? { writeNotReopened: reopening!.notReopened } : {}), ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}), ...(notWalkedEverywhere.size > 0 ? { denyPatternsNotWalkedEverywhere: [...notWalkedEverywhere] } : {}), ...(unfinishedReads.length > 0 ? { unfinishedReadWalks: unfinishedReads } : {}) };
+  return { ...(servedDenies !== undefined ? { deniesInServedRoots: servedDenies } : {}), writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...((reopening?.reopened.length ?? 0) > 0 ? { reopened: reopening!.reopened.map((r) => r.root) } : {}), ...((reopening?.notReopened.length ?? 0) > 0 ? { writeNotReopened: reopening!.notReopened } : {}), ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}), ...(notWalkedEverywhere.size > 0 ? { denyPatternsNotWalkedEverywhere: [...notWalkedEverywhere] } : {}), ...(unfinishedReads.length > 0 ? { unfinishedReadWalks: unfinishedReads } : {}) };
 }
 
 /** Linux: a folder whose walk for a read deny pattern could not finish within one command's allowance (`PATTERN_WALK_PER_COMMAND`): the part the walk did not reach was masked
  *  for reads in that command (what lies there is unknown, so nothing in it is shown); what it walked stays readable and the matches it found are masked as any match.
- *  `patterns`: the read patterns asked there. `masked`: the folders masked, each one the walk did not enter (at most `UNWALKED_MASKS_PER_WALK`; `folder` itself when it entered
- *  nothing; empty when what it had not reached held no folder). `by`: why the walk stopped (`entries`, `depth`, or `time`: the clock, a backstop). `collapsed`: the folders among
+ *  `patterns`: the read patterns asked there. `masked`: the folders masked, each one the walk did not enter (at most `UNWALKED_MASKS_PER_WALK`, and
+ *  `UNWALKED_MASKS_PER_COMMAND` for all walks together; `folder` itself when it entered nothing). A host reads `masked`, never the entry's presence: `masked: []` means
+ *  NOTHING was hidden for reads, though the walk did not finish (what it had not reached held no folder, or every such folder lies inside another read deny, which hides it). `by`: why the walk stopped (`entries`, `depth`, or `time`: the clock, a backstop). `collapsed`: the folders among
  *  `masked` put in place of their unwalked children because there were too many to mask one by one (each hides what the walk did read inside it). */
 export interface UnfinishedReadWalk { folder: string; patterns: string[]; masked: string[]; by?: WalkShortfall[]; collapsed?: string[] }

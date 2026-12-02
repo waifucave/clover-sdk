@@ -233,11 +233,82 @@ jobs:
           /usr/bin/bwrap --version
       # A `bun test` step builds the packages first (release-gates.test.ts F1).
       - run: bun run build:packages
+      - name: what the runtime's probes answer for this bubblewrap
+        run: bun scripts/bwrap-probe-line.ts
       - name: the descriptor, swap, link and rename rows on bubblewrap 0.10.0
         run: bun test packages/runtime/src/sandbox/linux-bwrap.linux.test.ts
         env:
           WINTER_REQUIRE_LINUX_SANDBOX: "1"
           CLOVER_EXPECT_BWRAP_VERSION: "0.10.0"
+
+  bwrap-stock-ubuntu-24-04:
+    # The stock bubblewrap of Ubuntu 24.04 (its package, as most people on that release have it). Its `--help` may list `--bind-fd` (a distribution can carry
+    # it in a version older than upstream's first, 0.10.0): what decides the bind mode is the runtime's probe (`linuxAllowBindMode`: the option, and whether a
+    # descriptor handed to it stays out of the command). This job prints the probe's answer, then runs the real-bubblewrap rows in that mode and once more with
+    # every root and allow forced to by-path.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "1.4.2" }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - run: pnpm install
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends bubblewrap python3
+      # A `bun test` step builds the packages first (release-gates.test.ts F1).
+      - run: bun run build:packages
+      - name: what the runtime's probes answer for this bubblewrap, as the image comes (it may restrict unprivileged user namespaces)
+        run: |
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          bwrap --ro-bind / / --dev /dev --proc /proc -- /bin/true && echo "bwrap runs as the image comes" || echo "bwrap does not run as the image comes"
+          bun scripts/bwrap-probe-line.ts || true
+      # This runner only (never a person's machine): let unprivileged user namespaces through, so the rows below can run this bubblewrap at all.
+      - name: unprivileged user namespaces allowed (this runner only)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: what the runtime's probes answer for this bubblewrap
+        run: bun scripts/bwrap-probe-line.ts
+      - name: the real-bubblewrap rows, in the probed mode
+        run: bun test packages/runtime/src/sandbox/served-roots.test.ts packages/runtime/src/sandbox/unfinished-read-walk.test.ts packages/runtime/src/sandbox/deny-pattern-walk.test.ts packages/runtime/src/sandbox/allow-read-glob-within.test.ts packages/runtime/src/sandbox/linux-protected.test.ts packages/runtime/src/sandbox/spawn.test.ts packages/runtime/src/embedded-sandbox-for.test.ts
+        env:
+          WINTER_REQUIRE_LINUX_SANDBOX: "1"
+          CLOVER_REQUIRE_SANDBOX: "1"
+      - name: the same rows, every root and allow forced to by-path
+        run: bun test packages/runtime/src/sandbox/served-roots.test.ts packages/runtime/src/sandbox/unfinished-read-walk.test.ts packages/runtime/src/sandbox/deny-pattern-walk.test.ts packages/runtime/src/sandbox/allow-read-glob-within.test.ts packages/runtime/src/sandbox/linux-protected.test.ts packages/runtime/src/sandbox/spawn.test.ts packages/runtime/src/embedded-sandbox-for.test.ts
+        env:
+          WINTER_REQUIRE_LINUX_SANDBOX: "1"
+          CLOVER_REQUIRE_SANDBOX: "1"
+          CLOVER_FORCE_BIND_MODE: path-recheck
+
+  bwrap-0-9-0-without-bind-fd:
+    # A bubblewrap that truly lacks `--bind-fd`: upstream 0.9.0, the newest release before the option (upstream's source has `--bind-fd` from v0.10.0 on, none
+    # at v0.9.0), built from its tag and put at /usr/bin/bwrap (the path its AppArmor profile names). The probe must answer by-path, and no row may meet an
+    # unknown option.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "1.4.2" }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - run: pnpm install
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends bubblewrap python3 meson ninja-build gcc pkg-config libcap-dev
+      - name: bubblewrap 0.9.0 at /usr/bin/bwrap
+        run: |
+          git clone --quiet --depth 1 --branch v0.9.0 https://github.com/containers/bubblewrap "$RUNNER_TEMP/bwrap-src"
+          meson setup "$RUNNER_TEMP/bwrap-build" "$RUNNER_TEMP/bwrap-src" -Dman=disabled -Dselinux=disabled -Dtests=false -Dbash_completion=disabled -Dzsh_completion=disabled -Dc_std=gnu11
+          ninja -C "$RUNNER_TEMP/bwrap-build"
+          sudo install -m 0755 "$RUNNER_TEMP/bwrap-build/bwrap" /usr/bin/bwrap
+          /usr/bin/bwrap --version
+      - run: bun run build:packages
+      - name: what the runtime's probes answer for this bubblewrap (must be by-path)
+        run: bun scripts/bwrap-probe-line.ts
+        env:
+          EXPECT_BIND_MODE: path-recheck
+      - name: the real-bubblewrap rows on a bubblewrap without --bind-fd
+        run: bun test packages/runtime/src/sandbox/served-roots.test.ts packages/runtime/src/sandbox/unfinished-read-walk.test.ts packages/runtime/src/sandbox/deny-pattern-walk.test.ts packages/runtime/src/sandbox/allow-read-glob-within.test.ts packages/runtime/src/sandbox/linux-protected.test.ts packages/runtime/src/sandbox/spawn.test.ts packages/runtime/src/embedded-sandbox-for.test.ts
+        env:
+          WINTER_REQUIRE_LINUX_SANDBOX: "1"
+          CLOVER_REQUIRE_SANDBOX: "1"
 
   pack-smoke:
     # P7a Lane C, Step 3 (WS-02 §9 item 3): proves a consumer can actually INSTALL and IMPORT what

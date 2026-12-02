@@ -456,7 +456,9 @@ describe("allowRead: reads re-permitted inside a read-denied folder (0.0.94)", (
         "/nonexistent-h/person/x", // inside the person's deny (not the host's own): no
       ],
     }, (_prefix, regexes) => regexes.map((re) => (re.test("/nonexistent-h/.moss/keys") ? ["/nonexistent-h/.moss/keys"] : [])));
-    expect(lists.denyRead).toContain("/nonexistent-h/.moss/keys");
+    // The match lies inside the masked `.moss` with no counting allow around it: hidden by that mask, not mounted under its own name.
+    expect(lists.denyRead).toContain("/nonexistent-h/.moss");
+    expect(lists.denyRead).not.toContain("/nonexistent-h/.moss/keys");
     expect(lists.allowRead).toEqual(["/nonexistent-h/.moss/outputs/me", "/nonexistent-h/.winter/ok"]);
     // No allow sent: no field at all.
     expect("allowRead" in linuxSandboxListsFor({ cwd: "/nonexistent-w", allowNetwork: false, denyReadPaths: ["/nonexistent-h/.moss"] }, (_p, r) => r.map(() => []))).toBe(false);

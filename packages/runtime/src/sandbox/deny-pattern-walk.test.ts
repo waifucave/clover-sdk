@@ -140,7 +140,8 @@ describe("the walk goes only as deep as a pattern's first match can lie, and a r
     const unfinishedAt = (folder: string) => ((p: string, rs: readonly RegExp[], h?: object) => (p === folder ? { found: rs.map(() => [join(x.base, "s1", "home")]), complete: false } : (perCommandExpander() as never as (a: string, b: readonly RegExp[], c?: object) => unknown)(p, rs, h))) as never;
     const out = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd], denyReadRegexes: [x.mossRegex] } as unknown as SeatbeltProfileInput, unfinishedAt(x.base));
     expect(out.denyRead).toContain(x.base);
-    expect(out.denyRead).toContain(join(x.base, "s1", "home"));
+    // The match found inside it is hidden by that mask, not mounted under its own name.
+    expect(out.denyRead).not.toContain(join(x.base, "s1", "home"));
     expect(out.unfinishedReadWalks).toEqual([{ folder: x.base, patterns: [x.mossRegex], masked: [x.base] }]);
     expect(out.writableRoots).toContain(x.cwd);
     // An UNBOUNDED pattern at a folder holding no root (a sibling tree) is walked whole too, and masked the same way when that walk can't finish.

@@ -44,9 +44,11 @@ import {
   notWritableLine,
   maskedForReadsLine,
   type RunCommandResult,
+  type RunCommandStartReport,
 } from "../../sandbox/spawn.ts";
 import { adoptLeftBehind, leftBehindNote } from "./left-behind.ts";
 import { SandboxConfigError, canonicalizePath, resolveNetworkPosture, type SandboxBrand } from "../../sandbox/profile.ts";
+import { WriteRootChangedError } from "../../sandbox/linux-bwrap.ts";
 import { formatSandboxViolations } from "../../sandbox/violations.ts";
 import { startTracking, updateTask, removeTask, emitTaskNotification, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
 
@@ -516,7 +518,7 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
     });
   } catch (err) {
     clearTimeout(registerTimer);
-    if (err instanceof SandboxUnavailableError || err instanceof SandboxConfigError) {
+    if (err instanceof SandboxUnavailableError || err instanceof SandboxConfigError || err instanceof WriteRootChangedError) {
       return { output: `Error: ${(err as Error).message}`, isError: true };
     }
     throw err;
@@ -657,7 +659,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   startTracking({ taskId, kind: "bash", outputPath, description, command: input.command, isBackgrounded: true, ...ownership, emitter });
 
   // What the sandbox decided at the start (`onSpawned`, which fires before `runCommand` returns): said in the start note.
-  let startReport: { notWritable?: string[]; unfinishedReadWalks?: { folder: string }[] } | undefined;
+  let startReport: RunCommandStartReport | undefined;
   const completion = runCommand({
     ...runOptions,
     command: input.command,
