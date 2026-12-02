@@ -334,6 +334,17 @@ describe("the bounds around the masks and the walk", () => {
     expect(l2.unfinishedReadWalks!.find((u) => u.folder === cwd)!.masked.length).toBe(1_024);
     for (const f of [b, c]) expect(l2.unfinishedReadWalks!.find((u) => u.folder === f)).toMatchObject({ masked: [f], collapsed: [f] });
   });
+  test("a pattern's match inside a person's plain read deny is not mounted on its own; one in an allowed folder there, or outside the deny, is", () => {
+    const h = temp("match");
+    const secret = mk(h, "secret"), pub = mk(secret, "pub");
+    for (const f of [join(secret, ".env"), join(pub, ".env"), join(h, ".env")]) writeFileSync(f, "S");
+    const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: ["/**/.env", secret] } } } as never);
+    const l = linuxSandboxListsFor({ allowNetwork: false, cwd: h, writableRoots: [h], ...d, allowReadWithin: [secret], allowReadPaths: [pub] } as unknown as Lists, perCommandExpander({ sizes: new Map() }) as never);
+    expect(l.denyRead).not.toContain(join(secret, ".env"));
+    expect(l.denyRead).toContain(join(pub, ".env"));
+    expect(l.denyRead).toContain(join(h, ".env"));
+    expect(l.denyRead).toContain(secret);
+  });
   test("a folder masked only for the walk, inside a person's plain read deny, is not mounted on its own (its name never shows), unless an allowed path holds it", () => {
     const h = temp("plain");
     const secret = mk(h, "secret"), inner = mk(secret, "inner"), pub = mk(secret, "pub");
@@ -355,6 +366,9 @@ describe.skipIf(skipBwrap)("on real bubblewrap: the bounds", () => {
     // Sorted first, the person's denied folder is where the home's walk runs out: the folders in it it did not reach are hidden by that deny already.
     const secret = mk(h, "a-secret");
     for (let i = 0; i < 400; i++) mk(secret, `s${pad(i)}`);
+    // A match of the pattern inside the denied folder: hidden by that deny, never mounted under its own name.
+    mkdirSync(join(secret, "s0000", "x"));
+    writeFileSync(join(secret, "s0000", "x", ".env"), "S");
     const root = mk(h, "zz", "work");
     for (let i = 0; i < 400; i++) mk(h, "aa", `a${pad(i)}`);
     // A bounded pattern at the home (walked at the home to its depth, whole); the person's plain deny on the folder.

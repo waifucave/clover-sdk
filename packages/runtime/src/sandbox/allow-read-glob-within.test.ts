@@ -101,7 +101,9 @@ describe("the bubblewrap plan", () => {
     expect(l.denyRead).not.toContain(join(x.mine, "own.txt"));
     const none = linuxSandboxListsFor({ ...input, hostGlobDenyRegexes: [] }, walk(x));
     expect(none.allowRead ?? []).toEqual([]);
-    expect(none.denyRead).toContain(join(x.mine, "own.txt"));
+    // With no allow counting, the match inside the masked folder is hidden by that folder's mask (not mounted under its own name).
+    expect(none.denyRead).toContain(x.mine);
+    expect(none.denyRead).not.toContain(join(x.mine, "own.txt"));
   });
   test("with the deny inputs a real command gets and the real walk (every OS: it only reads the disk), the lists bubblewrap is given mask the sibling and the person's match and bind the own subpath back", () => {
     const x = shaped();

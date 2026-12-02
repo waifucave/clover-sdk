@@ -1987,7 +1987,10 @@ export function linuxSandboxListsFor(
   // A plain user deny inside an allowed folder is masked again after it (`buildBwrapPlan`): the deepest wins.
   const userSet = new Set(userReadDenies);
   // Every pattern deny's matches are masked, the host's own (`hostGlobDenyRegexes`) and the rest, except what a host glob allow below re-opens.
-  for (const m of otherGlobMatches) denyRead.add(m);
+  for (const m of otherGlobMatches) {
+    if (!denyRead.has(m)) maskOnly.add(m);
+    denyRead.add(m);
+  }
   const plainAllowRead = readAllowsInsideDenies((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...denyRead, ...hostGlobMatches], false)).map(canon), userReadDenies, [...firmRead])
     .filter((a) => [...denyRead].every((e) => !underPath(a, e) || (userSet.has(e) && e !== a)) && !inUnfinishedRead(a));
   // An allow inside (or equal to) a match of a host glob read deny counts when no firm path, no other pattern deny and none of its matches holds it (an allow never wins over a non-host deny).
@@ -1997,22 +2000,23 @@ export function linuxSandboxListsFor(
     .filter((a) => a !== "/" && hostRegexList.some((r) => globHoldsAllow(r, a, false)) && !otherRegexList.some((r) => regexMatchesPath(r, a, false))
       && ![...firmRead].some((x) => underPath(a, x)) && ![...otherGlobMatches].some((x) => underPath(a, x)) && !inUnfinishedRead(a));
   // The host's matches at or inside such an allow are not masked (the allow is the host's own word); every other one is.
-  for (const m of hostGlobMatches) if (!globAllowRead.some((a) => underPath(m, a))) denyRead.add(m);
+  for (const m of hostGlobMatches) {
+    if (globAllowRead.some((a) => underPath(m, a))) continue;
+    if (!denyRead.has(m)) maskOnly.add(m);
+    denyRead.add(m);
+  }
   const allowRead = [...new Set([...plainAllowRead, ...globAllowRead])].filter((p) => !isServed(p));
   // Nothing at or inside a served root reaches bubblewrap or the disk: no hold, mask or bind there, and no folder made there.
   for (const set of [denyWrite, denyRead]) for (const p of [...set]) if (isServed(p)) set.delete(p);
   ensureFolders.splice(0, ensureFolders.length, ...ensureFolders.filter((p) => !isServed(p)));
-  // A folder masked only for an unfinished walk that lies inside another read deny (a person's plain deny, a match, another masked folder), with no allowed path around it
-  // there, is hidden by that deny already: it is not mounted on its own, so its NAME never shows as a mount point inside a folder the command may not read. Nor is anything
-  // in a served root masked (no walk enters one: this only keeps the report true to what was mounted).
+  // A pattern's match, or a folder masked only for an unfinished walk, that lies inside another read deny (a person's plain deny, a match, another masked folder), with no
+  // allowed path around it there, is hidden by that deny already: it is not mounted on its own, so its NAME never shows as a mount point inside a folder the command may not
+  // read. A path some deny names itself (`maskOnly` leaves it out) stays: the allows' layering masks it again inside an allowed folder. Nothing in a served root is masked
+  // (no walk enters one: the report stays true to what was mounted).
+  const coveredByAnother = (m: string): boolean => [...denyRead].some((d) => d !== m && underPath(m, d)) && !allowRead.some((a) => underPath(m, a));
+  for (const m of [...maskOnly].sort((x, y) => y.length - x.length)) if (coveredByAnother(m)) denyRead.delete(m);
   for (const f of unfinishedReads) {
-    f.masked = f.masked.filter((m) => {
-      if (isServed(m)) return false;
-      if (!maskOnly.has(m)) return true;
-      const covered = [...denyRead].some((d) => d !== m && underPath(m, d)) && !allowRead.some((a) => underPath(m, a));
-      if (covered) denyRead.delete(m);
-      return !covered;
-    });
+    f.masked = f.masked.filter((m) => !isServed(m) && (!maskOnly.has(m) || denyRead.has(m)));
     if (f.collapsed !== undefined) { f.collapsed = f.collapsed.filter((c) => f.masked.includes(c)); if (f.collapsed.length === 0) delete f.collapsed; }
   }
   return { writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...((reopening?.reopened.length ?? 0) > 0 ? { reopened: reopening!.reopened.map((r) => r.root) } : {}), ...((reopening?.notReopened.length ?? 0) > 0 ? { writeNotReopened: reopening!.notReopened } : {}), ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}), ...(notWalkedEverywhere.size > 0 ? { denyPatternsNotWalkedEverywhere: [...notWalkedEverywhere] } : {}), ...(unfinishedReads.length > 0 ? { unfinishedReadWalks: unfinishedReads } : {}) };
