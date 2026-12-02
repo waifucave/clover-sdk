@@ -178,7 +178,8 @@ export interface SandboxSettingsConfig {
   // `allowWriteWithin`: the host's own plain `denyWrite` folders an `allowWrite` entry may be re-opened inside (needs `sandboxFromHost`; a settings file's is dropped; see `SandboxFilesystemSettings`).
   // `allowReadWithin` (0.0.94): the host's own read denies an allow may sit in; set by the runtime's wiring, never a file.
   filesystem?: { allowWrite?: string[]; denyWrite?: string[]; allowRead?: string[]; allowReadWithin?: string[]; allowWriteWithin?: string[]; denyRead?: string[]; allowGitConfig?: boolean; enforceWriteRootsInFileTools?: boolean; allowHardLinkWrites?: boolean };
-  network?: { allowedDomains?: string[]; deniedDomains?: string[]; [key: string]: unknown };
+  // `allowLocalBinding` (the host's alone; a settings file's `network` is dropped): the command may bind and connect on loopback, nothing else (see `sandbox/profile.ts`'s `SandboxNetworkSettings`).
+  network?: { allowedDomains?: string[]; deniedDomains?: string[]; allowLocalBinding?: boolean; [key: string]: unknown };
   // Clover F8: closes the paths to launchd for a sandboxed command (running launchctl, open and osascript, and the
   // LaunchServices, AppleEvents and job-submission services), so nothing a command starts escapes as launchd's.
   // Off by default (a coding agent's user may run `open`). Mirrors `sandbox/profile.ts`'s own field.
@@ -194,6 +195,7 @@ export interface SandboxSettingsConfig {
     inner?: { argv: string[]; fds?: number[]; ready?: boolean }[];
     bwrap?: string;
     unixSockets?: "host";
+    networkNamespace?: "joined";
     fdsOwned?: boolean;
     requireRootOwnedStages?: boolean;
   };

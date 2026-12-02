@@ -119,6 +119,11 @@ export interface SandboxFilesystemSettings {
 export interface SandboxNetworkSettings {
   allowedDomains?: string[];
   deniedDomains?: string[];
+  /** Local binding (Claude Code's own name for it): the command may bind and connect on the loopback addresses (127.0.0.1 and
+   *  ::1, any port), and nothing else on the network changes: every other address, a wildcard bind and the Unix sockets stay
+   *  refused. macOS: three Seatbelt rules after `(deny network*)`. Linux: the command's network namespace is the host's own
+   *  (`launcher.networkNamespace`), never the host's network. Only `true` counts (`resolveLocalBinding`). */
+  allowLocalBinding?: boolean;
   [key: string]: unknown;
 }
 
@@ -225,6 +230,12 @@ export function resolveNetworkPosture(network: SandboxNetworkSettings | undefine
   // Unix socket policy, proxy ports) resolves to DENY rather than a guessed ALLOW -- see this
   // function's own header.
   return false;
+}
+
+/** Whether the settings let a command bind and connect on loopback (`SandboxNetworkSettings.allowLocalBinding`). Only
+ *  `true` counts; the domain lists stay refused as before (`resolveNetworkPosture`). */
+export function resolveLocalBinding(network: SandboxNetworkSettings | undefined): boolean {
+  return network?.allowLocalBinding === true;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -888,6 +899,9 @@ export interface SeatbeltProfileInput {
   denyReadGlobEntries?: GlobDenyEntry[];
   /** Resolved network posture -- see resolveNetworkPosture's own header for why this is a plain boolean here. */
   allowNetwork: boolean;
+  /** `SandboxNetworkSettings.allowLocalBinding`: after `(deny network*)`, bind, inbound and outbound on the loopback addresses
+   *  (`localhost`: 127.0.0.1 and ::1, any port) and nothing else; ignored when the whole network is allowed. */
+  allowLocalBinding?: boolean;
   /** Folders inside which a command may make and connect to Unix sockets (`SandboxSettings.unixSocketRoots`); everything else
    *  stays refused by `(deny network*)`. Absolute, real paths; matched on the resolved path, so a link out of one is refused. */
   unixSocketRoots?: string[];
@@ -1233,7 +1247,8 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // path of the socket file, so a link to a socket outside is not reached through one inside.
   const socketRoots = input.allowNetwork ? [] : [...new Set((input.unixSocketRoots ?? []).filter((r) => r.startsWith("/") && r !== "/" && !r.includes("\0")))];
   const unixSocketRules = socketRoots.length === 0 ? "" : `\n${socketRoots.map((r) => `(allow network-bind (local unix-socket (subpath "${sbplString(r)}")))\n(allow network-inbound (local unix-socket (subpath "${sbplString(r)}")))\n(allow network-outbound (remote unix-socket (subpath "${sbplString(r)}")))`).join("\n")}`;
-  const network = input.allowNetwork ? "(allow network*)" : `(deny network*)${unixSocketRules}`;
+  const loopbackRules = input.allowNetwork || input.allowLocalBinding !== true ? "" : '\n(allow network-bind (local ip "localhost:*"))\n(allow network-inbound (local ip "localhost:*"))\n(allow network-outbound (remote ip "localhost:*"))';
+  const network = input.allowNetwork ? "(allow network*)" : `(deny network*)${unixSocketRules}${loopbackRules}`;
 
   // Minimal mach services: deny blanket lookup so open/launchctl/osascript can't ask a privileged,
   // unsandboxed service to act out-of-band on our behalf.

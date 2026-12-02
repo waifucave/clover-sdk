@@ -11,7 +11,7 @@ import type { HostOutputTransport } from "./host-output.ts";
 // "run a shell command under whatever fence the effective config selects" -- keeping the sandbox
 // MECHANISM (this file + profile.ts) independent of either tool's own contract (output capping,
 // background-task registration, WS message framing, ...).
-import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, statSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, statSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
@@ -29,6 +29,7 @@ import {
   type SeatbeltProfileInput,
   type SandboxBrand,
   canonicalizePath,
+  resolveLocalBinding,
   resolveNetworkPosture,
   SandboxConfigError,
   type SandboxSettings,
@@ -842,6 +843,21 @@ export function bashCountsAsSandboxed(settings: SandboxSettings, where: Pick<Run
   return true;
 }
 
+/** The engine's own network namespace, as `/proc/self/ns/net` names it (`net:[4026531840]`); a joined run is refused when its command is in this one. */
+function engineNetworkNamespace(): string {
+  try { return readlinkSync("/proc/self/ns/net"); } catch { throw new SandboxUnavailableError("sandbox.launcher.networkNamespace \"joined\": this process's network namespace can't be read, so a joined one can't be told from the host's: refused, nothing ran"); }
+}
+
+/** The shell's first lines for a joined network namespace: the command is not in `own` (the engine's) and sees no interface but `lo`, or the run ends with 125 before the command's first word. */
+export function joinedNetworkCheck(own: string): string {
+  const q = `'${own.replace(/'/g, "'\\''")}'`;
+  return [
+    `__ns=$(readlink /proc/self/ns/net 2>/dev/null); __bad=`,
+    `{ read -r _; read -r _; while IFS=: read -r __d _; do __d=\${__d// /}; [ "$__d" = lo ] || __bad=1; done; } < /proc/net/dev 2>/dev/null || __bad=1`,
+    `if [ -z "$__ns" ] || [ "$__ns" = ${q} ] || [ -n "$__bad" ]; then echo "[sandbox] this command is not in a private network namespace of the host's (it is in the engine's own, or sees an interface but lo): it was not run" >&2; exit 125; fi; unset __ns __bad __d`,
+  ].join("\n");
+}
+
 function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } } {
   const bin = findBwrap();
   const launcherSetting = opts.settings.launcher;
@@ -874,7 +890,13 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   // where this machine can't (`linuxAllowBindMode`), by path and re-checked right before the spawn. The mode is said on
   // the result when an allow is bound.
   const bindMode = (lists.allowRead ?? []).length > 0 ? linuxAllowBindMode(bin) : "descriptor";
-  const plan = buildBwrapPlan({ ...lists, cwd: opts.cwd, allowNetwork, disableUserns: bwrapHasDisableUserns(bin), seccomp: true, openAllowed: openAllowedNoFollow, bindFd: bindMode === "descriptor" });
+  // A private network namespace the host's outer stage joined (`launcher.networkNamespace`): bubblewrap makes none of its own, and the
+  // shell checks first that this one is not the engine's (`joinedNetworkCheck`). Never the host's network: a host that says "joined"
+  // without a stage that joins one is refused here, and a stage that joined nothing is caught by the check.
+  const joined = launcherSetting?.networkNamespace === "joined";
+  if (launcherSetting?.networkNamespace !== undefined && !joined) throw new SandboxConfigError(`sandbox.launcher.networkNamespace: only "joined" is known`);
+  if (joined && (launcherSetting?.outer ?? []).length === 0) throw new SandboxConfigError(`sandbox.launcher.networkNamespace "joined" needs an outer stage to join the namespace: refused, nothing ran`);
+  const plan = buildBwrapPlan({ ...lists, cwd: opts.cwd, allowNetwork: allowNetwork || joined, disableUserns: bwrapHasDisableUserns(bin), seccomp: true, openAllowed: openAllowedNoFollow, bindFd: bindMode === "descriptor" });
   // The plan's descriptors (and the seccomp one) are this process's until the spawn takes them: a throw anywhere before
   // the return closes them all, so none is left open in the engine.
   let fd: number | undefined;
@@ -893,7 +915,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     if (launcherSetting !== undefined && hasStages) {
       // The host's stages around bubblewrap (`launcher.ts`): the runtime's argv goes through unchanged, and the host's
       // descriptors follow the runtime's own (the filter's, then the allowed paths').
-      const composed = composeLauncher({ launcher: launcherSetting, bwrap: bin, bwrapArgsHead: plan.args, shell: ["/bin/bash", "-c", opts.command], firstFd: 3 + 1 + plan.fds.length, writableRoots: lists.writableRoots });
+      const composed = composeLauncher({ launcher: launcherSetting, bwrap: bin, bwrapArgsHead: plan.args, shell: ["/bin/bash", "-c", joined ? `${joinedNetworkCheck(engineNetworkNamespace())}\n${opts.command}` : opts.command], firstFd: 3 + 1 + plan.fds.length, writableRoots: lists.writableRoots });
       file = composed.file;
       args = composed.args;
       launcher = { stdio: composed.stdio, ready: composed.ready, report: composed.report };
@@ -1135,6 +1157,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         denyReadGlobFixedPrefixes: [...(opts.denyReadGlobFixedPrefixes ?? []), ...read.globFixedPrefixes],
         denyReadGlobEntries: [...(opts.denyReadGlobEntries ?? []), ...globDenyEntriesOf(protection.denyReadPaths)],
         allowNetwork,
+        ...(resolveLocalBinding(opts.settings.network) ? { allowLocalBinding: true } : {}),
         ...(opts.settings.unixSocketRoots !== undefined && opts.settings.unixSocketRoots.length > 0 ? { unixSocketRoots: ((c) => { checkSocketRootDevices(c, [opts.cwd, ...(opts.writableRoots ?? []), darwinUserTempDir], opts.settings.unixSocketRootsAllowMovesIn === true); checkSocketRootsAreVolumes(c, opts.settings.unixSocketRootsAllowMovesIn === true); return c; })(checkedUnixSocketRoots(opts.settings.unixSocketRoots, opts.writableRoots ?? [], [opts.home, homedir()])) } : {}),
         ...(darwinUserTempDir !== null ? { darwinUserTempDir } : {}),
         ...(opts.home !== undefined ? { home: opts.home } : {}),
