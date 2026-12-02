@@ -5,8 +5,10 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
+import { createHash } from "node:crypto";
 import { hostCodePathAllowed } from "./host-code-protection.ts";
-import { hostGlobReadRegexes, linuxSandboxListsFor, allowFreeOfLinksInGlobDenies, type SandboxSettings, type SeatbeltProfileInput } from "./profile.ts";
+import { attachPersonFloor } from "./person-floor.ts";
+import { buildSeatbeltProfile, hostGlobReadRegexes, linuxSandboxListsFor, allowFreeOfLinksInGlobDenies, type SandboxSettings, type SeatbeltProfileInput } from "./profile.ts";
 import { isSandboxAvailable, linuxSandboxReady, runCommand } from "./spawn.ts";
 
 const TEMP: string[] = [];
@@ -132,4 +134,62 @@ describe.skipIf(!(seatbelt || bwrap))("on the real sandbox", () => {
     expect(r.out + r.err).not.toContain("THEIRTEXT");
     console.log(`allow-read-glob-within case row: own subpath in another case reads: ${r.out.includes("OWNTEXT")}`);
   }, 60_000);
+});
+
+describe("the floor guard for globs is structural", () => {
+  // The same pattern the host named, written another way (`/./`, `..`): it renders to the SAME regex, which `placeKey` on the written strings does not equate. It is the person's: nothing re-opens it.
+  const withPerson = (x: ReturnType<typeof shaped>, spelled: string): SandboxSettings => attachPersonFloor({ filesystem: { denyRead: [x.hostGlob], allowRead: [x.mine], allowReadWithin: [x.hostGlob] } } as SandboxSettings, { denyRead: [spelled], denyWrite: [] });
+  test("hostGlobReadRegexes drops a regex the floor's own denies also render, whichever way either was spelled", () => {
+    const x = shaped();
+    expect(hostGlobReadRegexes([x.hostGlob], x.cwd, [], [x.hostGlob])).toEqual([]);
+    expect(hostGlobReadRegexes([x.hostGlob], x.cwd, [], [`${x.base}/./data/**`])).toEqual([]);
+    expect(hostGlobReadRegexes([x.hostGlob], x.cwd, [], [`${x.base}/other/../data/**`])).toEqual([]);
+    expect(hostGlobReadRegexes([x.hostGlob], x.cwd, [], [`${x.base}/unrelated/**`]).length).toBe(1);
+  });
+  test("the file tools: the person's pattern, spelled another way, is not re-opened by the host's allow", () => {
+    const x = shaped();
+    for (const spelled of [`${x.base}/./data/**`, `${x.base}/zz/../data/**`]) {
+      const s = withPerson(x, spelled);
+      expect(hostCodePathAllowed(join(x.mine, "own.txt"), "read", s, x.cwd)).toBe(false);
+    }
+    expect(hostCodePathAllowed(join(x.mine, "own.txt"), "read", withPerson(x, `${x.base}/unrelated/**`), x.cwd)).toBe(true);
+  });
+  test.skipIf(!(seatbelt || bwrap))("the real sandbox: the same, in the shell", async () => {
+    const x = shaped();
+    const s = withPerson(x, `${x.base}/./data/**`);
+    const r = await run(x, `cat ${x.mine}/own.txt; echo end`, s);
+    expect(r.out).toContain("end");
+    expect(r.out).not.toContain("OWNTEXT");
+  }, 60_000);
+});
+
+describe.skipIf(!seatbelt)("letter case mirrors (a bot's home next to another's)", () => {
+  test("another case of the sibling's folder, and another case of the home folder, are both denied; the own home reads", async () => {
+    const base = temp("case2"), cwd = temp("case2cwd");
+    const scratch = mk(base, "scratch"), mineHome = mk(scratch, "x", "home"), theirs = mk(scratch, "z", "home");
+    writeFileSync(join(mineHome, "f"), "OWNF");
+    writeFileSync(join(theirs, "f"), "THEIRF");
+    const glob = `${scratch}/*/home/**`;
+    const split = splitDenyPathsByGlobShape([glob]);
+    const settings = { filesystem: { denyRead: [glob], allowRead: [mineHome], allowReadWithin: [glob] } } as SandboxSettings;
+    let out = "", err = "";
+    await runCommand({ command: `cat ${scratch}/x/home/f; cat ${scratch}/Z/home/f; cat ${scratch}/z/HOME/f; cat ${scratch}/Z/HOME/f; echo end`, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 20_000, settings, denyReadPaths: split.paths, denyReadRegexes: split.regexes,
+      onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: (c: Buffer) => { err += c.toString(); } } as never);
+    expect(out).toContain("end");
+    expect(out).toContain("OWNF");
+    expect(out + err).not.toContain("THEIRF");
+  }, 60_000);
+});
+
+describe("nothing else moved: settings WITHOUT a glob entry emit what the code before this change emitted", () => {
+  // The digests were taken at the parent commit (the write twin's head) from this same input; paths are normalised to <T>. Profile text is platform-independent only on macOS's canonical paths, so the pin runs there.
+  test.skipIf(process.platform !== "darwin")("the Seatbelt profile and the plan lists are byte-identical to the baseline's", () => {
+    const T = temp("pin");
+    const denied = mk(T, "denied"), mine = mk(denied, "mine"), secret = mk(mine, "secret"), cwd = mk(T, "cwd");
+    const input = { cwd, writableRoots: [cwd], denyReadPaths: [denied, secret], denyReadRegexes: [`^${T}/pat/.*$`], allowReadPaths: [mine], allowReadWithin: [denied, secret], denyWritePaths: [join(T, "w")], denyWriteRegexes: [], allowNetwork: false } as unknown as SeatbeltProfileInput;
+    const norm = (v: string): string => v.split(T).join("<T>");
+    const digest = (v: string): string => createHash("sha256").update(norm(v)).digest("hex").slice(0, 16);
+    expect(digest(buildSeatbeltProfile(input))).toBe("af584f26c59f4c8c");
+    expect(digest(JSON.stringify(linuxSandboxListsFor(input, (_p, rs) => rs.map(() => []))))).toBe("06fe6b1d1bc28c65");
+  });
 });

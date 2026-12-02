@@ -600,7 +600,7 @@ function readAllowInput(opts: Pick<RunCommandOptions, "cwd"> & Partial<Pick<RunC
   const allows = plainReadAllows(opts.settings?.filesystem?.allowRead, opts.cwd);
   if (allows.length === 0) return {};
   // The host's own denies only (`allowReadWithin`); none: no allow counts (fails closed). Its glob-shaped entries name its own pattern denies (`hostGlobReadRegexes`).
-  const hostGlobDenyRegexes = hostGlobReadRegexes(opts.settings?.filesystem?.allowReadWithin, opts.cwd, protectionReadRegexes);
+  const hostGlobDenyRegexes = hostGlobReadRegexes(opts.settings?.filesystem?.allowReadWithin, opts.cwd, protectionReadRegexes, personFloorOf(opts.settings)?.denyRead ?? []);
   return { allowReadPaths: allows, firmDenyReadPaths: [...protectionReadPaths], allowReadWithin: plainReadAllows(opts.settings?.filesystem?.allowReadWithin, opts.cwd), ...(hostGlobDenyRegexes.length > 0 ? { hostGlobDenyRegexes } : {}) };
 }
 

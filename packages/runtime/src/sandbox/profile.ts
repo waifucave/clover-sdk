@@ -65,7 +65,7 @@ export interface SandboxFilesystemSettings {
    * A GLOB-shaped entry names one of the host's own pattern denies (the same string in `denyRead`; `hostGlobReadRegexes`): an `allowRead` entry inside (or equal to) a place it matches counts, so the host can deny
    * `<root>/**` and open its own subfolder. Host-only, with the same precedence in the sandbox's two forms and the file tools: the host's glob denies come first, its allows next, every other deny last (never
    * re-opened). An allow reached through a link whose folder is in a match is dropped; a link inside the allowed subpath that resolves into another match stays denied. Seatbelt matches a pattern at open time
-   * (a sibling made after the command started is denied too, letter case folded as it matches); bubblewrap masks what the pattern matches when the command starts (a sibling made later is not masked: the
+   * (a sibling made after the command started is denied too, letter case folded as it matches); bubblewrap masks what the pattern matches when the command starts (its matches and the allow are decided ONCE, at spawn, by the walk's snapshot: a match made later is not masked: the
    * residual every glob deny has on Linux).
    */
   allowReadWithin?: string[];
@@ -776,10 +776,12 @@ export function insideOrEqualAny(place: string, denies: readonly string[], fold:
  * The host's own glob read denies (the glob-shaped `allowReadWithin` entries, relative ones against `cwd`) as the regex sources the deny side renders them to (`splitDenyPathsByGlobShape`), so a deny and its host entry
  * are the same string. The deny's host-ness is the caller's (`hostOwnReadDenies` drops one a person also names). `firm`: regexes of the host's code protection, never host's.
  */
-export function hostGlobReadRegexes(allowReadWithin: readonly string[] | undefined, cwd: string, firm: readonly string[] = []): string[] {
+export function hostGlobReadRegexes(allowReadWithin: readonly string[] | undefined, cwd: string, firm: readonly string[] = [], floorDenyRead: readonly string[] = []): string[] {
   if (allowReadWithin === undefined || allowReadWithin.length === 0) return [];
   const globs = allowReadWithin.filter((p) => typeof p === "string" && p.length > 0 && /[*?[\]{}]/.test(p)).map((p) => (p.startsWith("/") ? p : join(cwd, p)));
   const not = new Set(splitDenyPathsByGlobShape(firm).regexes);
+  // STRUCTURAL floor guard: a regex the person's own read denies (`floorDenyRead`, the session's floor) also render is the person's, however either spelling was written (`/./`, `..`, another relative base).
+  for (const r of splitDenyPathsByGlobShape(floorDenyRead.map((p) => (p.startsWith("/") ? p : join(cwd, p)))).regexes) not.add(r);
   return splitDenyPathsByGlobShape(globs).regexes.filter((r) => !not.has(r));
 }
 
@@ -795,6 +797,11 @@ export function allowFreeOfLinksInGlobDenies(allow: string, regexes: readonly st
     if (regexes.some((r) => regexMatchesPath(r, parent, fold) || regexMatchesPath(r, `${parent === "/" ? "" : parent}/x`, fold))) return false;
   }
   return true;
+}
+
+/** Whether a host glob deny (`regex`) holds an allow at `path`: it matches the place itself, or a name made under it (a pattern for everything under `home` holds the allow of that `home`, whose contents it covers). */
+export function globHoldsAllow(regex: string, path: string, fold: boolean): boolean {
+  return regexMatchesPath(regex, path, fold) || regexMatchesPath(regex, `${path === "/" ? "" : path}/x`, fold);
 }
 
 /** Whether `regex` (a deny's source) matches `path`; one that does not compile matches everything (a deny is never dropped). */
@@ -1088,7 +1095,7 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   const plainAllows = readAllowsInsideDenies((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...(input.denyReadPaths ?? []), ...firm], true)).map(canon), userReadDenies, firm, true);
   // An allow inside a match of a host glob deny counts when no firm path and no other pattern deny holds it.
   const globAllows = hostRegexes.length === 0 ? [] : [...new Set((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...(input.denyReadPaths ?? []), ...firm], true) && allowFreeOfLinksInGlobDenies(a, hostRegexes, true)).map(canon))]
-    .filter((a) => a !== "/" && hostRegexes.some((r) => regexMatchesPath(r, a, true)) && !firm.some((x) => underPath(a.toLowerCase(), x.toLowerCase())) && !otherRegexes.some((r) => regexMatchesPath(r, a, true)));
+    .filter((a) => a !== "/" && hostRegexes.some((r) => globHoldsAllow(r, a, true)) && !firm.some((x) => underPath(a.toLowerCase(), x.toLowerCase())) && !otherRegexes.some((r) => regexMatchesPath(r, a, true)));
   const readAllows = [...new Set([...plainAllows, ...globAllows])];
   const lower = (s: string) => s.toLowerCase();
   // The allows and the plain denies inside them, interleaved shallowest first (last match wins, so the deepest rule
@@ -1576,7 +1583,7 @@ export function linuxSandboxListsFor(
   const hostRegexList = [...hostGlobSet];
   const otherRegexList = (input.denyReadRegexes ?? []).filter((r) => !hostGlobSet.has(r));
   const globAllowRead = hostRegexList.length === 0 ? [] : [...new Set((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...denyRead, ...hostGlobMatches], false) && allowFreeOfLinksInGlobDenies(a, hostRegexList, false)).map(canon))]
-    .filter((a) => a !== "/" && hostRegexList.some((r) => regexMatchesPath(r, a, false)) && !otherRegexList.some((r) => regexMatchesPath(r, a, false))
+    .filter((a) => a !== "/" && hostRegexList.some((r) => globHoldsAllow(r, a, false)) && !otherRegexList.some((r) => regexMatchesPath(r, a, false))
       && ![...firmRead].some((x) => underPath(a, x)) && ![...otherGlobMatches].some((x) => underPath(a, x)));
   // The host's matches at or inside such an allow are not masked (the allow is the host's own word); every other one is.
   for (const m of hostGlobMatches) if (!globAllowRead.some((a) => underPath(m, a))) denyRead.add(m);

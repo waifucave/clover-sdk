@@ -3,7 +3,7 @@ import { isAbsolute, normalize, resolve } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
 import { resolveSymlinkEnds } from "../permissions/paths.ts";
 import { personFloorOf } from "./person-floor.ts";
-import { allowFreeOfLinksInDenies, allowFreeOfLinksInGlobDenies, canonicalizePath, hostGlobReadRegexes, hostReadDenyKeys, placeKey, writeReopens, type SandboxSettings } from "./profile.ts";
+import { allowFreeOfLinksInDenies, allowFreeOfLinksInGlobDenies, canonicalizePath, globHoldsAllow, hostGlobReadRegexes, hostReadDenyKeys, placeKey, writeReopens, type SandboxSettings } from "./profile.ts";
 
 export const HOST_CODE_PROTECTION_CONTRACT_VERSION = 1;
 export const HOST_CODE_PROTECTION_CAPABILITY = "host-code-path-protection-v1";
@@ -255,7 +255,7 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
       if (spelled.some((root) => candidates.some((c) => under(c, fold(root))))) return false;
     }
     // The host's OWN glob read denies (glob-shaped `allowReadWithin` entries) are judged below with the allows; every other pattern deny refuses always (an allow never wins over a non-host deny).
-    const hostGlobs = new Set(hostGlobReadRegexes(settings?.filesystem?.allowReadWithin, cwd, firm));
+    const hostGlobs = new Set(hostGlobReadRegexes(settings?.filesystem?.allowReadWithin, cwd, firm, personFloorOf(settings)?.denyRead ?? []));
     const otherRegexes = [...firmSplit.regexes, ...userSplit.regexes].filter((r) => !hostGlobs.has(r));
     const matches = (source: string, value: string): boolean => new RegExp(source, process.platform === "darwin" ? "i" : "").test(value);
     for (const source of otherRegexes) if (candidates.some((value) => matches(source, value))) return false;
@@ -287,7 +287,7 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
       for (const a of spelled.map(fold)) {
         if (a !== "/" && denies.some((d) => a !== d && under(a, d))) allowed.push(a);
         // An allow inside (or equal to) a match of a host glob deny counts when no firm path and no other pattern deny holds it, as in the sandbox.
-        else if (a !== "/" && allowFreeOfLinksInGlobDenies(allow, [...hostGlobs], darwin) && [...hostGlobs].some((r) => matches(r, allow)) && !otherRegexes.some((r) => matches(r, allow)) && !firm.some((x) => (placeSpellings(x) ?? [x]).some((root) => under(a, fold(root))))) { allowed.push(a); hostGlobAllowed.push(a); }
+        else if (a !== "/" && allowFreeOfLinksInGlobDenies(allow, [...hostGlobs], darwin) && [...hostGlobs].some((r) => globHoldsAllow(r, allow, darwin)) && !otherRegexes.some((r) => matches(r, allow)) && !firm.some((x) => (placeSpellings(x) ?? [x]).some((root) => under(a, fold(root))))) { allowed.push(a); hostGlobAllowed.push(a); }
       }
     }
     for (const c of candidates) {
