@@ -551,13 +551,14 @@ describe("path-recheck: an allowed path with any ancestor the command may write 
 
 describe("allowWriteWithin: the plan (the real runs are CI's)", () => {
   const base = { allowNetwork: false, disableUserns: true, seccomp: true, hidden: [] as string[] };
+  const lastAt = (args: readonly string[], flag: string, path: string): number => { let at = -1; args.forEach((a, i) => { if (a === flag && args[i + 1] === path) at = i; }); return at; };
   test("a root inside a denied folder is bound writable again after the deny's read-only mount, the plain deny nested in it read-only once more; its parents stay read-only", () => {
     const fs = fakeFs(["/w", "/w/denied", "/w/denied/open", "/w/denied/open/nested", "/w/denied/sibling"]);
     const { args } = buildBwrapPlan({ ...base, writableRoots: ["/w", "/w/denied/open"], denyWrite: ["/w/denied", "/w/denied/open/nested"], denyRead: [], reopened: ["/w/denied/open"], cwd: "/w", fs });
     const ro = pairs(args, "--ro-bind"), rw = pairs(args, "--bind");
     const iDenied = args.findIndex((a, i) => a === "--ro-bind" && args[i + 1] === "/w/denied");
-    const iOpen = args.findLastIndex((a, i) => a === "--bind" && args[i + 1] === "/w/denied/open");
-    const iNested = args.findLastIndex((a, i) => a === "--ro-bind" && args[i + 1] === "/w/denied/open/nested");
+    const iOpen = lastAt(args, "--bind", "/w/denied/open");
+    const iNested = lastAt(args, "--ro-bind", "/w/denied/open/nested");
     expect(iDenied).toBeGreaterThan(-1);
     expect(iOpen).toBeGreaterThan(iDenied); // re-opened AFTER the deny
     expect(iNested).toBeGreaterThan(iOpen); // the nested deny AFTER the re-open
@@ -571,7 +572,7 @@ describe("allowWriteWithin: the plan (the real runs are CI's)", () => {
     expect(b).toEqual(a);
   });
   test("linuxSandboxListsFor: the same rule as the Seatbelt profile: the reopened root is named, one equal to its deny is dropped and reported", () => {
-    const lists = (roots: string[]) => linuxSandboxListsFor({ cwd: "/w", writableRoots: roots, denyWritePaths: ["/w/denied"], allowWriteWithin: ["/w/denied"] }, (_p, rs) => rs.map(() => []));
+    const lists = (roots: string[]) => linuxSandboxListsFor({ allowNetwork: false, cwd: "/w", writableRoots: roots, denyWritePaths: ["/w/denied"], allowWriteWithin: ["/w/denied"] }, (_p, rs) => rs.map(() => []));
     const ok = lists(["/w/denied/open"]);
     expect(ok.reopened).toEqual(["/w/denied/open"]);
     expect(ok.writeNotReopened).toBeUndefined();
