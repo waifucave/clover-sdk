@@ -125,6 +125,10 @@ export interface SandboxSettings {
    *  own scratch folder); the host passes them as data. Every other Unix socket stays refused. On Linux this is the host
    *  launcher's to decide (`launcher.unixSockets`) and the field is ignored. */
   unixSocketRoots?: string[];
+  /** macOS: accept that `unixSocketRoots` only keeps a command from sockets it can't MOVE in. Seatbelt judges a socket by the current path of its file, so a command that can rename or link a socket
+   *  from another folder it can write into a socket root reaches it there. Without this flag the run is refused unless every place the command can write outside the roots is on another disk than
+   *  every socket root (a move across disks fails). Ignored on Linux. */
+  unixSocketRootsAllowMovesIn?: boolean;
 }
 
 /**

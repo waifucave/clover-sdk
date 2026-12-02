@@ -4,7 +4,8 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, sta
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { buildSeatbeltProfile, type SandboxSettings } from "./profile.ts";
-import { checkedUnixSocketRoots, runCommand } from "./spawn.ts";
+import { spawnSync } from "node:child_process";
+import { checkedUnixSocketRoots, checkSocketRootDevices, runCommand } from "./spawn.ts";
 import { homedir } from "node:os";
 
 describe("the Seatbelt profile's Unix socket rule", () => {
@@ -28,7 +29,7 @@ describe.skipIf(process.platform !== "darwin")("the rule on the real macOS sandb
     const own = join(base, "own"), other = join(base, "other");
     mkdirSync(own); mkdirSync(other);
     symlinkSync(join(other, "s.sock"), join(own, "link"));
-    const settings = (roots: string[] | undefined): SandboxSettings => ({ filesystem: { allowWrite: [base] }, ...(roots !== undefined ? { unixSocketRoots: roots } : {}) } as SandboxSettings);
+    const settings = (roots: string[] | undefined): SandboxSettings => ({ filesystem: { allowWrite: [base] }, ...(roots !== undefined ? { unixSocketRoots: roots, unixSocketRootsAllowMovesIn: true } : {}) } as SandboxSettings);
     const go = async (command: string, roots: string[] | undefined): Promise<string> => {
       let out = "";
       await runCommand({ command, cwd: base, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: base, TMPDIR: base }, timeoutMs: 30_000, settings: settings(roots), writableRoots: [base], onStdout: (c) => { out += c.toString("utf8"); }, onStderr: (c) => { out += c.toString("utf8"); } });
@@ -56,7 +57,7 @@ describe.skipIf(process.platform !== "darwin")("the rule on the real macOS sandb
       linkSync(join(other, "s.sock"), join(own, "hard.sock"));
       const go = async (command: string): Promise<string> => {
         let out = "";
-        await runCommand({ command, cwd: own, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: base, TMPDIR: base }, timeoutMs: 30_000, settings: { filesystem: { allowWrite: [base] }, unixSocketRoots: [own] } as SandboxSettings, writableRoots: [base], onStdout: (c) => { out += c.toString(); } });
+        await runCommand({ command, cwd: own, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: base, TMPDIR: base }, timeoutMs: 30_000, settings: { filesystem: { allowWrite: [base] }, unixSocketRoots: [own], unixSocketRootsAllowMovesIn: true } as SandboxSettings, writableRoots: [base], onStdout: (c) => { out += c.toString(); } });
         return out.trim();
       };
       const conn = (name: string): string => py(`c=socket.socket(socket.AF_UNIX);c.connect('${name}')`);
@@ -109,4 +110,71 @@ describe("unixSocketRoots must lie inside the command's own write roots and neve
       expect(existsSync(marker)).toBe(false);
     } finally { rmSync(base, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
   });
+});
+
+// A socket root keeps a command away from sockets it cannot MOVE in; a move in is possible from any place it can write on the same disk (Seatbelt judges the socket's current path). So the run is
+// refused unless every other write place is on another disk, or the host accepts the limit.
+describe("unixSocketRoots and the disk: a write place outside the roots on the same disk is refused unless the host accepts moves in", () => {
+  test("the check: a place on the roots' disk is refused; one inside a root, an absent one in a place of another disk, and the flag are not; a place that doesn't exist is judged by its nearest folder", () => {
+    const base = realpathSync(mkdtempSync("/tmp/clover-ud-"));
+    const own = join(base, "own"), sibling = join(base, "sibling"); mkdirSync(own); mkdirSync(sibling);
+    try {
+      expect(() => checkSocketRootDevices([own], [own, sibling], false)).toThrow(/same disk as a socket folder/);
+      expect(() => checkSocketRootDevices([own], [join(base, "not-yet", "deeper")], false)).toThrow(/same disk/);
+      expect(() => checkSocketRootDevices([own], [join(own, "inner"), null, undefined, ""], false)).not.toThrow();
+      expect(() => checkSocketRootDevices([own], [sibling], true)).not.toThrow();
+      expect(() => checkSocketRootDevices([], [sibling], false)).not.toThrow();
+    } finally { rmSync(base, { recursive: true, force: true }); }
+  });
+
+  test.skipIf(process.platform !== "darwin")("the real run: a write root on the roots' disk is refused with the reason and runs nothing; with the flag it runs", async () => {
+    const base = realpathSync(mkdtempSync("/tmp/clover-ud2-"));
+    const own = join(base, "own"); mkdirSync(own);
+    try {
+      const marker = join(own, "ran");
+      const go = (flag: boolean) => runCommand({ command: `touch '${marker}'`, cwd: own, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: base, TMPDIR: own }, timeoutMs: 20_000, settings: { filesystem: { allowWrite: [base] }, unixSocketRoots: [own], ...(flag ? { unixSocketRootsAllowMovesIn: true } : {}) } as SandboxSettings, writableRoots: [base] });
+      await expect(go(false)).rejects.toThrow(/same disk as a socket folder/);
+      expect(existsSync(marker)).toBe(false);
+      await go(true);
+      expect(existsSync(marker)).toBe(true);
+    } finally { rmSync(base, { recursive: true, force: true }); }
+  });
+
+  // On the CI runner only (a disposable macOS machine): the TEST attaches a small disk image and makes the socket folder on it, so the roots' disk is another disk than the temp folders and the home.
+  // Then the rule holds with no flag: a socket of the host's in the per-user temp folder (writable by the command) cannot be renamed or linked into the root (EXDEV), and the command's own socket in
+  // the root works. Never run on a developer's Mac: it attaches a volume.
+  test.skipIf(process.platform !== "darwin" || process.env["GITHUB_ACTIONS"] !== "true" || !existsSync("/usr/bin/hdiutil") || !existsSync("/usr/bin/python3"))("on its own disk image: no flag needed, the command's own socket works, and a socket moved or linked in from another disk is refused", async () => {
+    const work = realpathSync(mkdtempSync("/tmp/clover-img-"));
+    const mount = join(work, "mnt"); mkdirSync(mount);
+    const sh = (cmd: string, args: string[]) => spawnSync(cmd, args, { encoding: "utf8" });
+    const made = sh("/usr/bin/hdiutil", ["create", "-size", "32m", "-fs", "APFS", "-volname", "sockvol", "-ov", join(work, "s.dmg")]);
+    const attached = sh("/usr/bin/hdiutil", ["attach", "-nobrowse", "-noverify", "-mountpoint", mount, join(work, "s.dmg")]);
+    console.log(`socket-root disk image: create=${made.status} attach=${attached.status} ${String(attached.stderr).slice(0, 120)}`);
+    if (attached.status !== 0) { rmSync(work, { recursive: true, force: true }); throw new Error(`could not attach the image: ${attached.stderr}`); }
+    let server: ReturnType<typeof createServer> | undefined;
+    try {
+      const root = join(realpathSync(mount), "own"); mkdirSync(root);
+      const userTemp = realpathSync(sh("/usr/bin/getconf", ["DARWIN_USER_TEMP_DIR"]).stdout.trim());
+      const outside = join(userTemp, `clover-img-${process.pid}.sock`);
+      let reached = 0;
+      server = createServer((c) => { reached++; c.end("REACHED"); });
+      await new Promise<void>((resolve) => server!.listen(outside, resolve));
+      const go = async (command: string): Promise<string> => {
+        let out = "";
+        await runCommand({ command, cwd: root, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: work, TMPDIR: root }, timeoutMs: 30_000, settings: { filesystem: { allowWrite: [root] }, unixSocketRoots: [root] } as SandboxSettings, writableRoots: [root], onStdout: (c) => { out += c.toString(); }, onStderr: (c) => { out += c.toString(); } });
+        return out.trim();
+      };
+      expect(await go(py(`a=socket.socket(socket.AF_UNIX);a.bind('${root}/a.sock');a.listen(1)\nc=socket.socket(socket.AF_UNIX);c.connect('${root}/a.sock')`))).toBe("OK");
+      const moved = await go(`python3 - <<'PY'\nimport os,socket,errno\nres=[]\nfor name,f in (('rename',lambda: os.rename('${outside}','${root}/m.sock')),('link',lambda: os.link('${outside}','${root}/l.sock'))):\n    try: f(); res.append(name+':OK')\n    except OSError as e: res.append(name+':'+errno.errorcode.get(e.errno,str(e.errno)))\nfor p in ('m.sock','l.sock'):\n    c=socket.socket(socket.AF_UNIX)\n    try: c.connect('${root}/'+p); res.append(p+':CONNECTED')\n    except OSError as e: res.append(p+':'+errno.errorcode.get(e.errno,str(e.errno)))\nprint(res)\nPY`);
+      console.log(`socket-root disk image, move-in attempts: ${moved}`);
+      expect(moved).not.toContain("rename:OK");
+      expect(moved).not.toContain("link:OK");
+      expect(moved).not.toContain("CONNECTED");
+      expect(reached).toBe(0);
+    } finally {
+      server?.close();
+      sh("/usr/bin/hdiutil", ["detach", "-force", mount]);
+      rmSync(work, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

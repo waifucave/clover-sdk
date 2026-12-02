@@ -10,7 +10,7 @@ import type { HostOutputTransport } from "./host-output.ts";
 // "run a shell command under whatever fence the effective config selects" -- keeping the sandbox
 // MECHANISM (this file + profile.ts) independent of either tool's own contract (output capping,
 // background-task registration, WS message framing, ...).
-import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, statSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
@@ -947,6 +947,35 @@ export function checkedUnixSocketRoots(roots: readonly string[], writableRoots: 
   });
 }
 
+/**
+ * macOS: where a socket root's protection ends. Seatbelt judges a socket by the CURRENT path of its file, so a command that can RENAME or LINK a socket from anywhere it can write into a
+ * socket root makes it reachable there (measured: 300 of 300). The rule therefore holds only when no such move is possible: every place the profile lets the command write (the cwd, each write
+ * root, and the per-user temp folder's direct children; the `/dev` entries allow data writes only, no create or unlink) that lies OUTSIDE the socket roots is on ANOTHER device than every
+ * socket root (`rename` and `link` fail across devices: EXDEV). Otherwise the run is refused, unless the host says `unixSocketRootsAllowMovesIn: true` and so accepts the limit (the rule then
+ * only keeps a command from sockets it can't move in). A place that does not exist yet is judged by its nearest existing folder.
+ */
+export function checkSocketRootDevices(roots: readonly string[], places: readonly (string | null | undefined)[], allowMovesIn: boolean): void {
+  if (allowMovesIn || roots.length === 0) return;
+  const under = (p: string, root: string): boolean => p === root || p.startsWith(root.endsWith("/") ? root : `${root}/`);
+  const deviceOf = (path: string): bigint => {
+    let p = path;
+    for (let i = 0; i < 64; i++) {
+      try { return statSync(p, { bigint: true }).dev; } catch { const up = dirname(p); if (up === p) break; p = up; }
+    }
+    return -1n;
+  };
+  const rootDevices = new Set(roots.map(deviceOf));
+  for (const raw of places) {
+    if (raw === null || raw === undefined || raw === "") continue;
+    const place = canonicalizePath(raw);
+    if (roots.some((r) => under(place, r))) continue;
+    const d = deviceOf(place);
+    if (d === -1n || rootDevices.has(d) || rootDevices.has(-1n)) {
+      throw new SandboxConfigError(`sandbox.unixSocketRoots: ${place} is writable by the command and lies on the same disk as a socket folder, so a command could move or link a socket of another place into the folder: refused (a host that accepts that limit says unixSocketRootsAllowMovesIn: true)`);
+    }
+  }
+}
+
 export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCommandResult> {
   // A launcher whose descriptors the runtime owns (a per-command result): closed once the child has them (`closeOwned`, called right after the
   // spawn) and, whatever else happens, when this ends (a refusal before the spawn included). Closing is once-only (`closeOwnedLauncherFds`).
@@ -1048,7 +1077,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         denyReadGlobFixedPrefixes: [...(opts.denyReadGlobFixedPrefixes ?? []), ...read.globFixedPrefixes],
         denyReadGlobEntries: [...(opts.denyReadGlobEntries ?? []), ...globDenyEntriesOf(protection.denyReadPaths)],
         allowNetwork,
-        ...(opts.settings.unixSocketRoots !== undefined && opts.settings.unixSocketRoots.length > 0 ? { unixSocketRoots: checkedUnixSocketRoots(opts.settings.unixSocketRoots, opts.writableRoots ?? [], [opts.home, homedir()]) } : {}),
+        ...(opts.settings.unixSocketRoots !== undefined && opts.settings.unixSocketRoots.length > 0 ? { unixSocketRoots: ((c) => { checkSocketRootDevices(c, [opts.cwd, ...(opts.writableRoots ?? []), darwinUserTempDir], opts.settings.unixSocketRootsAllowMovesIn === true); return c; })(checkedUnixSocketRoots(opts.settings.unixSocketRoots, opts.writableRoots ?? [], [opts.home, homedir()])) } : {}),
         ...(darwinUserTempDir !== null ? { darwinUserTempDir } : {}),
         ...(opts.home !== undefined ? { home: opts.home } : {}),
         // Phase 5 fix wave, I1: the RESOLVED winter root, so the run/backups denies land where a
