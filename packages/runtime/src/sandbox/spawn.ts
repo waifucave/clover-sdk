@@ -33,6 +33,7 @@ import {
   SandboxConfigError,
   type SandboxSettings,
   type WriteNotReopenedCode,
+  type UnfinishedReadWalk,
 } from "./profile.ts";
 import { globDenyEntriesOf, splitDenyPathsByGlobShape, type GlobDenyEntry } from "../permissions/file-rules.ts";
 import { currentHostCodeProtectionPaths, hardLinkedDeniedFiles, hardLinkedDenyNote } from "./host-code-protection.ts";
@@ -522,6 +523,10 @@ export interface RunCommandResult {
    *  land here: a pattern anchored at `/` (`/**` + `/.env`, a rule's `**` form); an UNBOUNDED pattern whose own folder holds a writable root (`~/**` + `/.env` with the
    *  project inside the home); and a `denyReadGlobEntries` entry paired with `/` (or with no folder), or with a folder that holds a writable root. A host can tell its person. */
   denyPatternsNotWalkedEverywhere?: string[];
+  /** Linux: the folders whose walk for a read deny pattern could not finish within the command's allowance (`PATTERN_WALK_PER_COMMAND`), each with the read patterns asked
+   *  there: each folder was masked WHOLE for reads in this command (fails closed for that folder only; the run is not refused). A write root at or inside one was not
+   *  writable either (`notWritable`). Bash says so in its note (`maskedForReadsLine`). */
+  unfinishedReadWalks?: UnfinishedReadWalk[];
   /** Linux, when an allowed path inside a read-denied folder was bound: how (`descriptor`, or `path-recheck` where this
    *  machine's bubblewrap can't bind a descriptor safely: see `LinuxAllowBindMode`). */
   allowReadBind?: LinuxAllowBindMode;
@@ -623,6 +628,12 @@ export const MOVED_ASIDE_NOTE_CAP = 20;
 /** The line for the write roots a command's sandbox couldn't hold this run (its walk couldn't finish): not writable. */
 export function notWritableLine(roots: readonly string[]): string {
   return roots.length === 0 ? "" : `[sandbox] not writable this run, too large to check for protected paths (over 200,000 entries or 16 folders deep, or past the 400,000 entries or 3 s one command reads, node_modules included): ${roots.map(notePath).join(", ")}`;
+}
+
+/** The line for the folders a command's sandbox hid from its reads this run (a read deny's walk there couldn't finish: what it didn't reach is unknown). The folders
+ *  only, never the patterns (a person's deny rules are not the command's to read). */
+export function maskedForReadsLine(walks: readonly { folder: string }[]): string {
+  return walks.length === 0 ? "" : `[sandbox] hidden from reads this run, too large to check for denied paths (past the 400,000 entries or 3 s one command reads): ${walks.map((w) => notePath(w.folder)).join(", ")}`;
 }
 
 /** A path as one line of a note: a control character (a newline in a folder's name) written as an escape, so a name
@@ -871,6 +882,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   report.notWritable = (lists.notHeld ?? []).map((n) => n.root);
   if ((lists.writeNotReopened ?? []).length > 0) report.writeNotReopened = lists.writeNotReopened!;
   if ((lists.denyPatternsNotWalkedEverywhere ?? []).length > 0) report.denyPatternsNotWalkedEverywhere = lists.denyPatternsNotWalkedEverywhere!;
+  if ((lists.unfinishedReadWalks ?? []).length > 0) report.unfinishedReadWalks = lists.unfinishedReadWalks!;
   const { failed, made } = ensureProtectedFolders(lists.ensureFolders, canonicalizePath(opts.cwd));
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,
   // where this machine can't (`linuxAllowBindMode`), by path and re-checked right before the spawn. The mode is said on
@@ -1381,6 +1393,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...((runReport.notWritable ?? []).length > 0 ? { notWritable: runReport.notWritable } : {}),
         ...((runReport.writeNotReopened ?? []).length > 0 ? { writeNotReopened: runReport.writeNotReopened } : {}),
         ...((runReport.denyPatternsNotWalkedEverywhere ?? []).length > 0 ? { denyPatternsNotWalkedEverywhere: runReport.denyPatternsNotWalkedEverywhere } : {}),
+        ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: runReport.unfinishedReadWalks } : {}),
         ...(runReport.allowReadBind !== undefined ? { allowReadBind: runReport.allowReadBind } : {}),
         ...((runReport.allowReadLeftOut ?? []).length > 0 ? { allowReadLeftOut: runReport.allowReadLeftOut } : {}),
       };

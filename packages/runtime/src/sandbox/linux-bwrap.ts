@@ -616,6 +616,12 @@ export function expandPatterns(prefix: string, regexes: readonly RegExp[], o: { 
  *  pays it: the time cap is what binds on a real disk (about 30,000 entries a second on a laptop's), the entries cap
  *  only on a fast one. A host checking a root before handing it over uses the same cap or less. */
 export const PATTERN_WALK_PER_COMMAND = { maxVisited: 400_000, maxMs: 3_000 } as const;
+let walkBudgetForTest: { maxVisited: number; maxMs: number } | undefined;
+/** @internal Test seam, not for hosts: the allowance `perCommandExpander` uses when its caller passes none (undefined: `PATTERN_WALK_PER_COMMAND`), so a test
+ *  can make a real command's walk run out without filling a disk. Not exported from the package's entry points. */
+export function setPatternWalkBudgetForTest(budget: { maxVisited: number; maxMs: number } | undefined): void {
+  walkBudgetForTest = budget;
+}
 
 /** How many entries each prefix's last walk read, in this process (`perCommandExpander` writes it, the callers order the
  *  next command's prefixes by it, smallest first). A walk that didn't finish keeps a lower bound. At most
@@ -633,7 +639,7 @@ export interface WalkHint { first?: boolean; remaining?: number; /** Walk only t
  *  it; a prefix of unknown size gets a fair share (what's left divided by the prefixes left, in entries and in time), so
  *  one giant folder early in the order can't starve the small ones after it: the giant is what drops. */
 export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: number; maxMs: number }; now?: () => number; sizes?: Map<string, number> } = {}): (prefix: string, regexes: readonly RegExp[], hint?: WalkHint) => { found: string[][]; complete: boolean; visited: number } {
-  const b = o.budget ?? PATTERN_WALK_PER_COMMAND;
+  const b = o.budget ?? walkBudgetForTest ?? PATTERN_WALK_PER_COMMAND;
   // The walk stops, read once for the whole command (the mount table, the host's stops), not once per prefix.
   let stops: ReadonlySet<string> | undefined;
   const now = o.now ?? Date.now;
