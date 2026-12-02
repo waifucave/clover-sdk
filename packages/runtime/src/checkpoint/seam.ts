@@ -19,6 +19,7 @@
 // rather than restored. The counter is populated on REAL rewinds only -- never on a `dryRun`, whose
 // preview counts therefore do not reflect refusals.
 import type { RewindFilesResult } from "@waifucave/clover-agent-sdk";
+import type { SandboxSettings } from "../sandbox/profile.ts";
 
 /** The three mutating tools checkpointing intercepts, as one exported set so the engine's check and a lane's own fixtures cannot drift. */
 export const CHECKPOINTED_TOOLS = ["Write", "Edit", "NotebookEdit"] as const;
@@ -53,7 +54,7 @@ export interface FileCheckpointSink {
    * control request that reaches this is a host action, and "there is nothing to rewind to" is an
    * answer, not a failure.
    */
-  rewind(userMessageUuid: string, opts?: { dryRun?: boolean }): Promise<RewindFilesResult>;
+  rewind(userMessageUuid: string, opts?: { dryRun?: boolean; roots?: readonly string[]; sandboxSettings?: SandboxSettings; cwd?: string }): Promise<RewindFilesResult>;
 }
 
 /**
@@ -72,7 +73,7 @@ export function fakeFileCheckpointSink(opts?: {
       opts?.mutations?.push(req);
       if (opts?.failBeforeMutation !== undefined) throw new Error(opts.failBeforeMutation);
     },
-    async rewind(userMessageUuid: string, o?: { dryRun?: boolean }): Promise<RewindFilesResult> {
+    async rewind(userMessageUuid: string, o?: { dryRun?: boolean; roots?: readonly string[]; sandboxSettings?: SandboxSettings; cwd?: string }): Promise<RewindFilesResult> {
       opts?.rewindCalls?.push({ userMessageUuid, dryRun: o?.dryRun === true });
       const canned = opts?.results?.[userMessageUuid];
       if (canned !== undefined) return canned;

@@ -14,8 +14,10 @@
 // returns a typed result, so a rejected promise would leave a host unable to tell "there is nothing
 // to rewind to" from a transport fault.
 import type { RewindFilesResult } from "@waifucave/clover-agent-sdk";
-import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { fstatSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { closeTarget, NoFollowWriteError, openPlanned, planWrite, removePlanned, replaceContents, samePath } from "../tools/no-follow-write.ts";
+import { assertHostCodePathAccess, HostCodeProtectionError } from "../sandbox/host-code-protection.ts";
+import type { SandboxSettings } from "../sandbox/profile.ts";
 import { join, relative, resolve, sep } from "node:path";
 import { blobName, nearestExistingAncestor, parentRealPathOf, readCheckpointIndex, sessionCheckpointDir, type CheckpointRecord } from "./file-history.ts";
 
@@ -229,6 +231,9 @@ export interface RewindOptions {
    * closes, and a caller that genuinely wants no fence has to say so by passing `["/"]`.
    */
   roots: readonly string[];
+  /** The session's live sandbox settings and cwd: the host and settings deny lists the file tools honour, asked of every restore and delete (`assertHostCodePathAccess(..., "write")`) before AND after the open. */
+  sandboxSettings?: SandboxSettings;
+  cwd?: string;
 }
 
 export function rewindToCheckpoint(opts: RewindOptions): RewindFilesResult {
@@ -322,19 +327,27 @@ export function rewindToCheckpoint(opts: RewindOptions): RewindFilesResult {
         if (record.parentRealPath !== undefined && !samePath(plan.realParent, record.parentRealPath)) {
           throw new NoFollowWriteError("moved", "its parent directory no longer resolves where it did at checkpoint time");
         }
+        // The deny lists the file tools honour, on the name and the real file, before anything is touched.
+        assertHostCodePathAccess(plan.lexicalPath, "write", opts.sandboxSettings, opts.cwd);
+        assertHostCodePathAccess(plan.realPath, "write", opts.sandboxSettings, opts.cwd);
         if (restored === undefined) {
           // The file did not exist at checkpoint time: the rewind removes it again.
           removePlanned(plan);
         } else {
           const target = openPlanned(plan, { mode: plan.existing !== undefined ? "existing" : "create", refuseHardLinks: true });
           try {
+            // Again on what was opened: the descriptor must still be the file the plan named (no swap between the check and the open), and the denied list asked once more (it can have changed,
+            // and a file made a hard link of a denied one in between is judged by its device and inode).
+            const opened = fstatSync(target.fd), now = lstatSync(plan.realPath);
+            if (opened.dev !== now.dev || opened.ino !== now.ino) throw new NoFollowWriteError("moved", "the file changed between the check and the open");
+            assertHostCodePathAccess(plan.realPath, "write", opts.sandboxSettings, opts.cwd);
             replaceContents(target.fd, restored);
           } finally {
             closeTarget(target);
           }
         }
       } catch (err) {
-        if (!(err instanceof NoFollowWriteError)) throw err;
+        if (!(err instanceof NoFollowWriteError) && !(err instanceof HostCodeProtectionError)) throw err;
         skippedLinks++;
         continue;
       }

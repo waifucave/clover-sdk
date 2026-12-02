@@ -26,6 +26,7 @@ import {
   type CheckpointRecord,
 } from "./file-history.ts";
 import { rewindToCheckpoint } from "./rewind.ts";
+import type { SandboxSettings } from "../sandbox/profile.ts";
 
 export { CHECKPOINT_DIRNAME, CHECKPOINT_INDEX_FILENAME } from "./file-history.ts";
 
@@ -195,8 +196,9 @@ export function createFileCheckpointSink(opts: FileCheckpointSinkOptions): FileC
       snapshotted.add(checkpointKey);
     },
 
-    async rewind(userMessageUuid: string, o?: { dryRun?: boolean }): Promise<RewindFilesResult> {
-      return rewindToCheckpoint({ home, sessionUuid: ownSession, userMessageUuid, dryRun: o?.dryRun === true, roots });
+    async rewind(userMessageUuid: string, o?: { dryRun?: boolean; roots?: readonly string[]; sandboxSettings?: SandboxSettings; cwd?: string }): Promise<RewindFilesResult> {
+      // The fence is the session's LIVE folder list when the engine sends it (a folder granted or replaced mid-session, a worktree entered); the list taken at construction otherwise.
+      return rewindToCheckpoint({ home, sessionUuid: ownSession, userMessageUuid, dryRun: o?.dryRun === true, roots: o?.roots ?? roots, ...(o?.sandboxSettings !== undefined ? { sandboxSettings: o.sandboxSettings } : {}), cwd: o?.cwd ?? cwd });
     },
   };
 }
