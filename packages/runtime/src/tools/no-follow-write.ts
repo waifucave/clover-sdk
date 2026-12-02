@@ -42,7 +42,7 @@
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, unlinkSync, ftruncateSync, writeSync, type Stats } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:path";
-import { resolveRealTarget, resolveSymlinkTargetChain } from "../permissions/paths.ts";
+import { realpathStable, resolveRealTarget, resolveSymlinkTargetChain } from "../permissions/paths.ts";
 import { assertHostCodePathAccess } from "../sandbox/host-code-protection.ts";
 import type { ToolExecutionContext } from "./registry.ts";
 import { computeWritableRoots } from "./sandbox-run-inputs.ts";
@@ -198,7 +198,7 @@ function changedUnderUs(lexicalPath: string): NoFollowWriteError {
 /** `realpathSync`, with the test seam's "beforeResolve" stage first (a test throws a resolution error from it). */
 function resolveReal(path: string): string {
   seam?.("beforeResolve", { lexicalPath: path, realPath: path, realParent: dirname(path), base: basename(path), missingDirs: [], existing: undefined, throughLink: false });
-  return realpathSync(path);
+  return realpathStable(path); // a hard-linked file keeps the name the caller used, never the kernel's pick of its names
 }
 
 // --- Test seam ---------------------------------------------------------------------------------------
