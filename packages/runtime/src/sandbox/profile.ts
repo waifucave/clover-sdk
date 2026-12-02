@@ -342,7 +342,7 @@ function writtenSpellingPins(entry: string, canonical: string): string[] {
 function linkedAnchorPins(regexes: readonly string[]): string[] {
   const out = new Set<string>();
   for (const r of regexes) {
-    const literal = regexAnchorDir(r)?.replace(/\/+$/, "");
+    const literal = regexLiteralPath(r)?.path;
     if (literal === undefined || literal === "") continue;
     for (const p of writtenSpellingPins(literal, canon(literal))) out.add(p);
   }
@@ -461,10 +461,11 @@ function buildDefaultWriteProtectionBlock(cwd: string, brand: SandboxBrand, allo
 
   const plainPaths = entries.map((e) => join(cwd, e.rel));
   // The any-depth form: the same name anywhere under cwd (a nested repository, a sub-project).
-  const regexSources = entries.map((e) => {
+  // A working folder spelled through a link: each also on its real path (`withRealPrefixTwins`), as every pattern deny is.
+  const regexSources = withRealPrefixTwins(entries.map((e) => {
     const anyDepth = join(cwd, "**", e.rel);
     return recursiveGlobToSbplRegexSource(e.isDir ? `${anyDepth}/**` : anyDepth);
-  });
+  }));
 
   const lines = [
     ...plainPaths.map((p) => `(deny ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} ${subpathClause(canon(p))})`),
@@ -913,7 +914,7 @@ export interface SeatbeltProfileInput {
    *
    * A regex whose folder is reached through a symbolic link is written again on that folder's real path
    * (`realPrefixTwin`, at each build), beside the written one: Seatbelt judges the resolved path. Only the
-   * folder the regex names is resolved, not a link below it (the stated limit, `realPrefixTwin`).
+   * path the regex names is resolved, not a link below it (the stated limit, `realPrefixTwin`).
    */
   denyWriteRegexes?: string[];
   denyReadRegexes?: string[];
@@ -1434,8 +1435,9 @@ export function regexAnchorDir(source: string): string | undefined {
   return regexAnchorSplit(source)?.dir;
 }
 
-/** `regexAnchorDir`, with where its folder ends in the regex's text: `source.slice(end)` is what the regex says below that folder. */
-function regexAnchorSplit(source: string): { dir: string; end: number } | undefined {
+/** `regexAnchorDir`, with where its folder ends in the regex's text (`source.slice(end)` is what the regex says below that folder), and its whole literal
+ *  (`literal`, up to `literalEnd`: the folder and any literal text after it). */
+function regexAnchorSplit(source: string): { dir: string; end: number; literal: string; literalEnd: number } | undefined {
   if (!source.startsWith("^/")) return undefined;
   if (hasTopLevelAlternation(source)) return undefined; // `^/a/x|^/b/y`: a second branch the anchor doesn't cover
   let literal = "";
@@ -1458,26 +1460,38 @@ function regexAnchorSplit(source: string): { dir: string; end: number } | undefi
     after.push(i + 1);
   }
   const cut = literal.lastIndexOf("/");
-  return cut < 0 ? undefined : { dir: literal.slice(0, cut + 1), end: after[cut]! };
+  return cut < 0 ? undefined : { dir: literal.slice(0, cut + 1), end: after[cut]!, literal, literalEnd: after.length > 0 ? after[after.length - 1]! : 1 };
+}
+
+/** The path a regex names whose real spelling it can be rewritten on: its WHOLE literal when the regex ends right after it at a path boundary (`$`, `(/|$)`, `(/.*)?$`: the
+ *  literal is a whole path, its last name included, as `^/a/linked(/.*)?$`), else its folder (`regexAnchorDir`, without its last `/`). `end`: where that path ends in `source`. */
+function regexLiteralPath(source: string): { path: string; end: number } | undefined {
+  const split = regexAnchorSplit(source);
+  if (split === undefined) return undefined;
+  const rest = source.slice(split.literalEnd);
+  if ((rest === "$" || rest === "(/|$)" || rest === "(/.*)?$") && !split.literal.endsWith("/")) return { path: split.literal, end: split.literalEnd };
+  return { path: split.dir.replace(/\/+$/, ""), end: split.end - 1 };
 }
 
 /**
- * A deny regex's REAL-PREFIX twin: when the folder it names (`regexAnchorDir`) is reached through a symbolic link anywhere on its path (macOS's own `/tmp`, `/var`, `/etc` -> `/private/...` included),
- * the same regex written on that folder's real path; undefined when the folder is its own real path (or the regex names none). Seatbelt judges an open by the RESOLVED path, so a regex spelled through
+ * A deny regex's REAL-PREFIX twin: when the path it names (`regexLiteralPath`: its folder, or its whole literal when it ends there at a path boundary) is reached through a symbolic link anywhere on
+ * its path (macOS's own `/tmp`, `/var`, `/etc` -> `/private/...` included), the same regex written on that path's real spelling; undefined when the folder is its own real path (or the regex names none). Seatbelt judges an open by the RESOLVED path, so a regex spelled through
  * a link matches nothing there; the twin is what holds. The written regex is always kept beside it (`withRealPrefixTwins`): denies only grow, and the clauses a profile writes on the written spelling
  * (the ancestor-rename fence, the keep-in-place block) are what keep a link inside a writable root from being re-pointed, so a link a command can write never moves a deny elsewhere.
- * Resolved when called: a caller builds it at each spawn, since links change between commands. LIMIT: only the folder the regex names is resolved; a link BELOW it (a folder its pattern matches,
+ * Resolved when called: a caller builds it at each spawn, since links change between commands. LIMIT: only the path the regex names is resolved; a link BELOW it (a folder its pattern matches,
  * `/a/<any>/x` where `<any>` is a link) is not, on either OS: such a match is denied by the path written through it, and by its real path only when another deny names that.
  */
 export function realPrefixTwin(source: string, real: (p: string) => string = canon): string | undefined {
-  const split = regexAnchorSplit(source);
-  if (split === undefined) return undefined;
-  const literal = split.dir.replace(/\/+$/, "");
+  const at = regexLiteralPath(source);
+  if (at === undefined) return undefined;
+  const literal = at.path;
   if (literal === "") return undefined; // the regex names `/` itself: nothing above it to resolve
   const resolved = real(literal).replace(/\/+$/, "");
   // Its own real path, or only spelled another way (`/./`, `..`, `//`: no link on it): no twin, and the profile is as before.
   if (resolved === literal || resolved === (normalize(literal).replace(/\/+$/, "") || "/")) return undefined;
-  return `^${escapeRegexLiteralPath(resolved)}/${source.slice(split.end)}`;
+  const rest = source.slice(at.end);
+  // A real path of `/` itself: the root's own `/` when what follows doesn't start with one.
+  return `^${resolved === "" ? (rest.startsWith("/") ? "" : "/") : escapeRegexLiteralPath(resolved)}${rest}`;
 }
 
 /** Each regex as given (in its order, repeats kept), each followed by its real-prefix twin when it has one that is not already there (`realPrefixTwin`): what a sandbox or the file tools test, so a
@@ -1497,8 +1511,8 @@ export function withRealPrefixTwins(regexes: readonly string[], real: (p: string
 /** The place a regex names, whatever spelling its folder was written in: its folder's real path and what it says below it, case folded when `fold` (macOS: Seatbelt matches that way). Two regexes with
  *  one key deny the same paths. A regex that names no folder is its own key. */
 export function regexPlaceKey(source: string, fold: boolean, real: (p: string) => string = canon): string {
-  const split = regexAnchorSplit(source);
-  const key = split === undefined ? source : `${(real(split.dir.replace(/\/+$/, "") || "/").replace(/\/+$/, ""))}/\0${source.slice(split.end)}`;
+  const at = regexLiteralPath(source);
+  const key = at === undefined ? source : `${(real(at.path || "/").replace(/\/+$/, ""))}\0${source.slice(at.end)}`;
   return fold ? key.toLowerCase() : key;
 }
 

@@ -65,7 +65,8 @@ describe("the real-prefix twin", () => {
     expect(realPrefixTwin("^/a/b/x$", fake)).toBe("^/c/x$");
     expect(realPrefixTwin("^/a\\/b/x$", fake)).toBe("^/c/x$");
     expect(realPrefixTwin("^/a/b/x/y*$", fake)).toBe("^/c/x/y*$");
-    expect(realPrefixTwin("^/a/b/x$", () => "/")).toBe("^/x$");
+    expect(realPrefixTwin("^/a/b/x$", () => "/")).toBe("^/$");
+    expect(realPrefixTwin("^/a/b/x[^/]*$", () => "/")).toBe("^/x[^/]*$");
   });
   test.skipIf(process.platform !== "darwin")("macOS's own aliases: a regex on `/etc`, `/tmp` or `/var` gets its `/private` twin, and the profile writes both", () => {
     expect(realPrefixTwin("^/etc/clover-lfd-none/[^/]*$")).toBe("^/private/etc/clover-lfd-none/[^/]*$");
@@ -79,6 +80,13 @@ describe("the real-prefix twin", () => {
     expect(p).toContain('(deny file-read* (regex #"^/etc/clover-lfd-none/[^/]*$"))');
     expect(p).toContain('(deny file-read* (regex #"^/private/etc/clover-lfd-none/[^/]*$"))');
     expect(p).toContain('(regex #"^/private/etc/clover-lfd-none/[^/]*$"))\n');
+  });
+  test("a regex that names the linked folder itself (its last name is the link: `(/|$)`, `(/.*)?$`, `$`) gets the twin on that folder's real path", () => {
+    const x = linkedScratch();
+    for (const end of ["(/|$)", "(/.*)?$", "$"]) expect(realPrefixTwin(`^${rx(x.linked)}${end}`)).toBe(`^${rx(x.real)}${end}`);
+    expect(realPrefixTwin(`^${rx(join(x.linked, "s1", "home"))}(/.*)?$`)).toBe(`^${rx(join(x.real, "s1", "home"))}(/.*)?$`);
+    // A name that is not a whole path (`linked` followed by more of the same name): only its folder is resolved.
+    expect(realPrefixTwin(`^${rx(x.linked)}[^/]*$`)).toBeUndefined();
   });
   test("regexPlaceKey: one key for the two spellings of one place; a different place, or a different text below it, another", () => {
     const x = linkedScratch();
@@ -115,6 +123,12 @@ describe("the Seatbelt profile writes both spellings, and keeps the written fold
     expect(p).toContain(`(deny file-read* (regex #"^${rx(x.real)}/[^/]+/home(/|$)"))`);
     expect(p).toContain(`(deny file-write* file-write-unlink file-write-create (regex #"^${rx(x.real)}/[^/]+/home(/|$)"))`);
     expect(p.slice(p.lastIndexOf("(deny file-write-unlink\n"))).toContain(`(literal "${x.linked}")`);
+  });
+  test("the default write protections (`.git/hooks` and the rest, at any depth) with the working folder spelled through a link: each also on the real folder", () => {
+    const x = linkedScratch();
+    const p = buildSeatbeltProfile({ cwd: x.linked, allowNetwork: false });
+    expect(p).toContain(`^${rx(x.linked)}/(.*/)?\\.git/hooks/.*(/.*)?$`);
+    expect(p).toContain(`^${rx(x.real)}/(.*/)?\\.git/hooks/.*(/.*)?$`);
   });
   test("a pattern on a folder that is its own real path is written once, as before", () => {
     const x = linkedScratch();
@@ -234,6 +248,10 @@ describe.skipIf(skipReal)("on the real sandbox", () => {
   test("a host's hand-built read regex alone (no prefix, no entry) on a linked folder: neither secret reads, by either path", async () => {
     const x = linkedScratch();
     const moss = `^${rx(x.linked)}/[^/]+/home(/|$)`;
+    const whole = await run("hand-built, the link itself", x.top, x.cwd, `cat ${q(join(x.linked, "s1", "home", "secret.txt"))}; cat ${q(join(x.real, "s2", "home", "secret.txt"))}; echo end`, {} as SandboxSettings, [], { denyReadRegexes: [`^${rx(x.linked)}(/|$)`] });
+    console.log(`linked-folder-denies [hand-built, the link itself]: by link read=${whole.out.includes("SECRET-s1")} by real read=${whole.out.includes("SECRET-s2")}`);
+    expect(whole.out).toContain("end");
+    expect(whole.out + whole.err).not.toContain("SECRET-");
     const r = await run("hand-built", x.top, x.cwd, `cat ${q(join(x.linked, "s1", "home", "secret.txt"))}; cat ${q(join(x.real, "s2", "home", "secret.txt"))}; cat ${q(join(x.real, "s1", "other", "free.txt"))}; echo end`, {} as SandboxSettings, [], { denyReadRegexes: [moss] });
     console.log(`linked-folder-denies [hand-built]: by link read=${r.out.includes("SECRET-s1")} by real read=${r.out.includes("SECRET-s2")} sibling read=${r.out.includes("FREE-s1")}`);
     expect(r.out).toContain("end");
@@ -257,22 +275,95 @@ describe.skipIf(skipReal)("on the real sandbox", () => {
     expect(second.out + second.err).not.toContain("SECRET-");
   }, 60_000);
   test.skipIf(skipSeatbelt)("Seatbelt: the link on a deny's folder, inside a writable root, stays in place: the command can't remove, move or replace it, so the deny can't be moved elsewhere", async () => {
-    for (const kind of ["denyRead", "denyWrite"] as const) {
+    const shapes = [
+      ["glob read", (x: ReturnType<typeof linkedScratch>) => ({ s: { filesystem: { denyRead: [x.glob] } }, extra: {} })],
+      ["glob write", (x: ReturnType<typeof linkedScratch>) => ({ s: { filesystem: { denyWrite: [x.glob] } }, extra: {} })],
+      ["hand-built read", (x: ReturnType<typeof linkedScratch>) => ({ s: {}, extra: { denyReadRegexes: [`^${rx(x.linked)}/[^/]+/home(/|$)`] } })],
+      ["hand-built write", (x: ReturnType<typeof linkedScratch>) => ({ s: {}, extra: { denyWriteRegexes: [`^${rx(x.linked)}/[^/]+/home(/|$)`] } })],
+      ["plain read", (x: ReturnType<typeof linkedScratch>) => ({ s: { filesystem: { denyRead: [join(x.linked, "s1", "home")] } }, extra: {} })],
+      ["plain write", (x: ReturnType<typeof linkedScratch>) => ({ s: { filesystem: { denyWrite: [join(x.linked, "s1", "home")] } }, extra: {} })],
+    ] as const;
+    for (const [kind, shape] of shapes) {
       const x = linkedScratch();
       const decoy = mk(x.top, "decoy");
       const tmpLink = join(x.top, "linked.new");
+      const { s, extra } = shape(x);
       const r = await run(`pin ${kind}`, x.top, x.cwd, [
         `rm ${q(x.linked)} 2>/dev/null && echo REMOVED`,
         `mv ${q(x.linked)} ${q(join(x.top, "moved"))} 2>/dev/null && echo MOVED`,
         `ln -s ${q(decoy)} ${q(tmpLink)} && perl -e 'rename($ARGV[0], $ARGV[1]) or exit 1' ${q(tmpLink)} ${q(x.linked)} 2>/dev/null && echo REPLACED`,
         "echo end",
-      ].join("; "), { filesystem: { [kind]: [x.glob] } } as SandboxSettings, [x.top]);
+      ].join("; "), s as SandboxSettings, [x.top], extra);
       const still = readlinkSync(x.linked) === x.real;
       console.log(`linked-folder-denies [pin ${kind}]: removed=${r.out.includes("REMOVED")} moved=${r.out.includes("MOVED")} replaced=${r.out.includes("REPLACED")} link unchanged=${still}`);
       expect(r.out).toContain("end");
       for (const s of ["REMOVED", "MOVED", "REPLACED"]) expect([kind, s, r.out.includes(s)]).toEqual([kind, s, false]);
       expect(still).toBe(true);
     }
+  }, 60_000);
+  test("a plain read deny written through a link: the secret does not read by the link's path nor by the real path", async () => {
+    const x = linkedScratch();
+    const r = await run("plain", x.top, x.cwd, `cat ${q(join(x.linked, "s1", "home", "secret.txt"))}; cat ${q(join(x.real, "s1", "home", "secret.txt"))}; cat ${q(join(x.real, "s2", "home", "secret.txt"))}; echo end`, { filesystem: { denyRead: [join(x.linked, "s1", "home")] } } as SandboxSettings);
+    console.log(`linked-folder-denies [plain]: by link or real read=${r.out.includes("SECRET-s1")} other bot read=${r.out.includes("SECRET-s2")}`);
+    expect(r.out).toContain("end");
+    expect(r.out).not.toContain("SECRET-s1");
+    expect(r.out).toContain("SECRET-s2");
+  }, 60_000);
+  test("a deny written with `..` through the link, and read by `..` spellings: denied by every spelling", async () => {
+    const x = linkedScratch();
+    mk(x.top, "aside");
+    const s = { filesystem: { denyRead: [`${x.top}/aside/../linked/*/home`] } } as SandboxSettings;
+    const r = await run("dotdot", x.top, x.cwd, `cat ${q(`${x.real}/../linked/s1/home/secret.txt`)}; cat ${q(`${x.linked}/../real/s2/home/secret.txt`)}; cat ${q(join(x.real, "s1", "other", "free.txt"))}; echo end`, s);
+    console.log(`linked-folder-denies [dotdot]: by link read=${r.out.includes("SECRET-s1")} by real read=${r.out.includes("SECRET-s2")} sibling read=${r.out.includes("FREE-s1")}`);
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("FREE-s1");
+    expect(r.out + r.err).not.toContain("SECRET-");
+  }, 60_000);
+  test.skipIf(skipSeatbelt)("Seatbelt, letter case: a deny spelling the link in another case, and reads in another case, are denied by every spelling", async () => {
+    const x = linkedScratch();
+    const s = { filesystem: { denyRead: [`${x.top}/LINKED/*/home`] } } as SandboxSettings;
+    const r = await run("case", x.top, x.cwd, `cat ${q(join(x.linked, "s1", "home", "secret.txt"))}; cat ${q(join(x.top, "REAL", "s2", "HOME", "secret.txt"))}; cat ${q(join(x.real, "s1", "other", "free.txt"))}; echo end`, s);
+    console.log(`linked-folder-denies [case]: by link read=${r.out.includes("SECRET-s1")} by real in another case read=${r.out.includes("SECRET-s2")} sibling read=${r.out.includes("FREE-s1")}`);
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("FREE-s1");
+    expect(r.out + r.err).not.toContain("SECRET-");
+  }, 60_000);
+  test.skipIf(skipSeatbelt)("Seatbelt, a link planted DURING a command at a deny's written folder that does not exist yet: a write deny refuses the link; a read deny's link reaches only what its target's own path reaches; the next command denies through it by both spellings", async () => {
+    for (const kind of ["denyRead", "denyWrite"] as const) {
+      const x = linkedScratch();
+      const later = join(x.top, "later");
+      const s = { filesystem: { [kind]: [`${later}/*/home`] } } as SandboxSettings;
+      const target = join(x.real, "s1", "home", "secret.txt");
+      const op = kind === "denyRead" ? (p: string) => `cat ${q(p)}` : (p: string) => `echo X >> ${q(p)} && echo WROTE`;
+      const first = await run(`planted ${kind}`, x.top, x.cwd, `ln -s ${q(x.real)} ${q(later)} 2>/dev/null && echo PLANTED; ${op(join(later, "s1", "home", "secret.txt"))} 2>/dev/null; echo end`, s, [x.top]);
+      const planted = first.out.includes("PLANTED");
+      const reachedInFirst = kind === "denyRead" ? first.out.includes("SECRET-s1") : first.out.includes("WROTE");
+      // What the target's own path gives without that deny: the same answer (the deny never named the target).
+      const plain = await run(`target alone ${kind}`, x.top, x.cwd, `${op(target)} 2>/dev/null; echo end`, {} as SandboxSettings, [x.top]);
+      const reachedAlone = kind === "denyRead" ? plain.out.includes("SECRET-s1") : plain.out.includes("WROTE");
+      let next = { out: "", err: "" };
+      if (planted) next = await run(`after planted ${kind}`, x.top, x.cwd, `${op(join(later, "s2", "home", "secret.txt"))} 2>/dev/null; ${op(join(x.real, "s2", "home", "secret.txt"))} 2>/dev/null; echo end`, s, [x.top]);
+      const reachedNext = kind === "denyRead" ? next.out.includes("SECRET-s2") : next.out.includes("WROTE");
+      console.log(`linked-folder-denies [planted ${kind}]: link planted=${planted} reached through it=${reachedInFirst} target alone reached=${reachedAlone} next command reached=${reachedNext}`);
+      expect(first.out).toContain("end");
+      if (kind === "denyWrite") expect(planted).toBe(false);
+      if (planted) {
+        expect(reachedInFirst).toBe(reachedAlone);
+        expect(next.out).toContain("end");
+        expect(reachedNext).toBe(false);
+      }
+    }
+  }, 120_000);
+  test("the default write protections with the working folder spelled through a link: a nested repository's `.git/hooks` is not written by the real path; beside it is", async () => {
+    const x = linkedScratch();
+    mk(x.real, "nested", ".git", "hooks");
+    let out = "", err = "";
+    await runCommand({ command: `echo X > ${q(join(x.real, "nested", ".git", "hooks", "pre-commit"))} 2>/dev/null && echo HOOKWROTE; echo X > ${q(join(x.real, "nested", "ok.txt"))} && echo OKWROTE; echo end`, cwd: x.linked, env: { ...process.env, TMPDIR: x.cwd }, timeoutMs: 20_000, settings: {} as SandboxSettings,
+      onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: (c: Buffer) => { err += c.toString(); } } as never);
+    console.log(`linked-folder-denies [default protections, linked cwd]: hook wrote=${out.includes("HOOKWROTE")} beside wrote=${out.includes("OKWROTE")}`);
+    expect(out).toContain("end");
+    expect(out).toContain("OKWROTE");
+    expect(out).not.toContain("HOOKWROTE");
   }, 60_000);
   test("the host-allow order with a linked spelling on either side: the host's own subfolder reads; the person's pattern and a sibling do not, by either path; the person's floor takes the host's entry", async () => {
     const x = hostShaped();
