@@ -100,3 +100,17 @@ describe("resolveRealTarget on a file with several names", () => {
     } finally { list.mockRestore(); stat.mockRestore(); rmSync(w.d, { recursive: true, force: true }); }
   });
 });
+
+describe("stableFileNameFor on a case-sensitive volume", () => {
+  test("A.txt and a.txt are two names of one file: the name the caller used wins, not the kernel's pick", () => {
+    const w = world();
+    try {
+      writeFileSync(join(w.root, "a.txt"), "x");
+      let sensitive = true;
+      try { linkSync(join(w.root, "a.txt"), join(w.root, "A.txt")); } catch { sensitive = false; }
+      if (!sensitive || !existsSync(join(w.root, "A.txt")) || nodeFs.readdirSync(w.root).length !== 2) return; // a case-insensitive volume: the shortcut is right there
+      expect(stableFileNameFor("darwin", join(w.root, "A.txt"), join(w.root, "a.txt"))).toBe(join(w.root, "A.txt"));
+      expect(stableFileNameFor("darwin", join(w.root, "a.txt"), join(w.root, "A.txt"))).toBe(join(w.root, "a.txt"));
+    } finally { rmSync(w.d, { recursive: true, force: true }); }
+  });
+});

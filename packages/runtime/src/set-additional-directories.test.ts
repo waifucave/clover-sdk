@@ -99,6 +99,18 @@ describe("set_additional_directories", () => {
     } finally { for (const d of [a, b, cwd]) rmSync(d, { recursive: true, force: true }); }
   });
 
+  test("a folder that can't be resolved (a link loop) is refused with invalid_directories, never kept as written, and changes nothing", async () => {
+    const [a, cwd, loops] = [dir(), dir(), dir()];
+    try {
+      symlinkSync(join(loops, "two"), join(loops, "one")); symlinkSync(join(loops, "one"), join(loops, "two"));
+      const r = await session(baseConfig({ cwd, additionalDirectories: [a] }), [{ directories: [a, join(loops, "one")] }]);
+      expect(r.responses.map((x) => [x.ok, (x as { error?: { code: string } }).error?.code])).toEqual([[false, "invalid_directories"]]);
+      expect((r.responses[0] as { error?: { message: string } }).error?.message).toContain("can't be resolved");
+      expect(r.seen.bounded).toContain(a); // the list in force before the request is what a spawn reads
+      expect(r.seen.writable).not.toContain(join(loops, "one"));
+    } finally { for (const d of [a, cwd, loops]) rmSync(d, { recursive: true, force: true }); }
+  });
+
   test("the permission check reads the new folder at once: acceptEdits + an Edit inside it runs, with no card", async () => {
     const [folder, cwd] = [dir(), dir()];
     try {

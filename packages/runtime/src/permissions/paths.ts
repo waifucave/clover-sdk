@@ -536,8 +536,7 @@ function stableFileName(path: string, resolved: string): string {
 
 /** `stableFileName` for a named platform (the rows pin each). Linux (and any other) answers `realpath` by NAME, so a hard-linked file's key is already the name the caller used: nothing
  *  here is needed and nothing is read (pnpm and uv stores and `node_modules` resolve multiply-linked files all day). macOS and Windows take the steps above; the folder is listed only
- *  when the kernel's answer is the file's OTHER name, so the spelling of the used name on disk has to be looked up (a name that differs from the kernel's only in case needs no list: the
- *  kernel's spelling is the disk's). */
+ *  when the kernel's answer is the file's OTHER name, so the spelling of the used name on disk has to be looked up (a name that differs from the kernel's only in case is listed too, so that on a case-sensitive volume an entry equal to the used name wins; else the kernel's spelling is the disk's). */
 export function stableFileNameFor(platform: NodeJS.Platform, path: string, resolved: string): string {
   if (platform !== "darwin" && platform !== "win32") return resolved;
   try {
@@ -553,8 +552,10 @@ export function stableFileNameFor(platform: NodeJS.Platform, path: string, resol
       const name = basename(leaf);
       const kernel = basename(resolved);
       if (kernel === name) return leaf; // the kernel named the file by the name used, in the disk's spelling
-      if (kernel.toLowerCase() === name.toLowerCase() && dirname(resolved) === dir) return join(dir, kernel); // only the case differs: the kernel's spelling is the disk's
       const names = readdirSync(dir);
+      // Only the case differs: on a case-insensitive volume the kernel's spelling is the disk's, but on a case-SENSITIVE one `A.txt` and `a.txt` can be two names of the file, and the
+      // caller used one of them: the entry equal to the used name wins (the folder is listed in this rare branch only).
+      if (kernel.toLowerCase() === name.toLowerCase() && dirname(resolved) === dir && !names.includes(name)) return join(dir, kernel);
       if (names.includes(name)) return leaf;
       const same = names.find((n) => n.toLowerCase() === name.toLowerCase() && ((): boolean => { try { return lstatSync(join(dir, n)).ino === st.ino; } catch { return false; } })());
       return same !== undefined ? join(dir, same) : leaf;

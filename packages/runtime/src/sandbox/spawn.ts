@@ -31,7 +31,7 @@ import {
   type SandboxSettings,
 } from "./profile.ts";
 import { globDenyEntriesOf, splitDenyPathsByGlobShape, type GlobDenyEntry } from "../permissions/file-rules.ts";
-import { currentHostCodeProtectionPaths } from "./host-code-protection.ts";
+import { currentHostCodeProtectionPaths, hardLinkedDeniedFiles, hardLinkedDenyNote } from "./host-code-protection.ts";
 import { trackProcessGroup } from "../process-groups.ts";
 import { buildMandatoryFloorProfile, hasMandatoryFloor, type HostExecutionFloor, type HostCodeProcessScope, type HostCodeProcessHandle } from "@waifucave/clover-agent-sdk";
 import { currentHostCodeProcessClient, hostCodeProcessBrokerRequired, requireBoundHandle } from "./host-code-process.ts";
@@ -499,6 +499,8 @@ export interface RunCommandResult {
   unheldProtectedPaths?: string[];
   /** macOS: the host set `unixSocketRootsAllowMovesIn` on a run that has socket roots, so the roots only keep a command from sockets it can't MOVE in (told here, on every such run). */
   unixSocketMovesInAccepted?: true;
+  /** macOS: literal denied files that have other names (hard links): the Seatbelt denies a regular file by the name used, so another name is not held back by the profile (the file tools match by device and inode). For a host's notices. */
+  deniedFilesWithOtherNames?: string[];
   /** Linux: the protected paths the command made and that were moved aside at its end. */
   quarantined?: string[];
   /** Linux: where `quarantined` went. */
@@ -1035,6 +1037,8 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   let heldNote = "";
   // The run's network is open: socket roots are moot then (told nothing about moves in).
   let networkOpen = false;
+  // macOS: the literal denied files that have other names (a host's notice; the command is told only of one its own text names).
+  let deniedWithOtherNames: string[] = [];
   // Linux, a host launcher chain (`SandboxSettings.launcher`): its extra descriptors, its ready pipes, what it reports.
   let launcherRun: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } | undefined;
   // Linux: the protected paths the sandbox couldn't hold, checked at the command's end (B1), and where to move them.
@@ -1115,6 +1119,9 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...(opts.settings.denyLaunchServices === true ? { denyLaunchServices: true } : {}),
       });
       spawnProfile = profile;
+      const literalDenied = [...(opts.denyReadPaths ?? []), ...(opts.denyWritePaths ?? []), ...protection.denyReadPaths, ...protection.denyWritePaths];
+      heldNote = hardLinkedDenyNote(literalDenied, opts.command);
+      deniedWithOtherNames = hardLinkedDeniedFiles(literalDenied);
       if (opts.reportViolations === true) {
         const tag = newSandboxViolationTag();
         const tagged = tagSeatbeltDenials(profile, tag);
@@ -1332,6 +1339,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...(notStarted !== undefined ? { launcherFailed: { stage: notStarted, reason: (launcherFirstLine.split("\n").find((l) => l.trim() !== "") ?? "a launcher stage ended before the sandbox started").trim().slice(0, 300) } } : {}),
         ...(failedFolders.length > 0 ? { unheldProtectedPaths: failedFolders } : {}),
         ...(process.platform === "darwin" && opts.settings.unixSocketRootsAllowMovesIn === true && (opts.settings.unixSocketRoots?.length ?? 0) > 0 && !networkOpen ? { unixSocketMovesInAccepted: true as const } : {}),
+        ...(deniedWithOtherNames.length > 0 ? { deniedFilesWithOtherNames: deniedWithOtherNames } : {}),
         ...(quarantined.length > 0 ? { quarantined } : {}),
         ...(quarantineRoot !== undefined && quarantined.length > 0 ? { quarantineRoot } : {}),
         ...(runReport.notMoved.length > 0 ? { notMoved: runReport.notMoved } : {}),

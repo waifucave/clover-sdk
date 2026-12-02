@@ -4,6 +4,15 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Another name of a denied file is the denied file; `set_additional_directories` rejects what it can't resolve
+
+- File tools and `hostCodePathAllowed`: a regular file with several names is compared by device and inode with each literal denied file (sandbox `denyRead`/`denyWrite` and the host's protection list), so a hard link of a denied file at an ordinary name is the denied file for reads and writes. The denied files' identities are read once per 2 s window. Not covered: a deny given as a folder, the permission evaluator's own literal deny rules and protected files, `@`-file mentions and attachments.
+- macOS: `RunCommandResult.deniedFilesWithOtherNames` lists literal denied files that have other names (the Seatbelt denies a regular file by the name used); a failed command is told of one only if its own text names the path.
+- `Query.setAdditionalDirectories` / `set_additional_directories`: a folder that can't be resolved (a link loop, a folder no one may search) is rejected with `invalid_directories` instead of being kept as written. The doc lists the limits of the live list (the union with the cwd and rule grants, earlier processes keep their sandbox, the rewind fence is fixed at start).
+- A hard-linked file's key on a case-sensitive volume: the name the caller used wins over the kernel's spelling.
+
 ## 0.0.100
 
 ### macOS: `unixSocketRoots` refuses a run where a socket could be moved in
