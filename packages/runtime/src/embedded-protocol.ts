@@ -15,6 +15,8 @@
 // from a spawned `winter` -- which is the whole point: one protocol, two topologies.
 import type { HostExecutionFloor } from "@waifucave/clover-agent-sdk";
 import type { HostCodeProtection } from "./sandbox/host-code-protection.ts";
+import type { SandboxForCall } from "./sandbox/launcher.ts";
+import type { SandboxSettings } from "./sandbox/profile.ts";
 
 /** A worker-side spawn command (the workflow worker's `(file, args)`), structurally `workflows/sandbox.ts`'s `WorkerCommand`. */
 export interface EmbeddedWorkflowWorkerCommand {
@@ -40,16 +42,34 @@ export type EmbeddedHostMessage =
       hostChildFloor?: HostExecutionFloor;
       /** Host path policy only; no persistent native floor on ordinary Code or third-party tools. */
       hostCodeProtection?: HostCodeProtection;
+      /**
+       * The host has a per-command sandbox (`spawnEmbeddedWorker`'s `sandboxFor`): the Worker's engine asks it over this
+       * channel (`sandbox-for-request`). Present only in `start`, which only the host posts; nothing in a config, a
+       * setting, the environment or a frame can set it. `timeoutMs`: the engine's `sandboxForTimeoutMs`, run in the Worker.
+       */
+      sandboxFor?: { timeoutMs?: number };
     }
   | { kind: "stdin"; chunk: string }
   | { kind: "stdin-end" }
   | { kind: "host-code-protection-update"; requestId: number; protection: HostCodeProtection }
+  /**
+   * The host's answer to `sandbox-for-request` `id`: the WHOLE settings for that one spawn as data (stage `fds` are this
+   * process's descriptor numbers, valid in the Worker, a thread of the same process), or `error`: the host's function
+   * threw or could not answer. The Worker takes an answer only for an id it is waiting on; any other is closed and ended.
+   */
+  | { kind: "sandbox-for-answer"; id: number; settings?: SandboxSettings; error?: string }
   /** The embedded SIGTERM: kill background process groups, end the turn, let the engine return. */
   | { kind: "abort" };
 
 /** Worker → Host. `exit` is the last message a healthy Worker posts; the Worker closes right after it. */
 export type EmbeddedWorkerMessage =
   | { kind: "host-code-protection-updated"; requestId: number; ok: boolean; revision?: number }
+  /** The engine asks the host's per-command sandbox for one spawn (`SandboxForCall`, untrusted as ever: the model's). */
+  | { kind: "sandbox-for-request"; id: number; call: SandboxForCall }
+  /** The Worker holds answer `id` now: its descriptors are the Worker's to close (the runtime's own `fdsOwned` rule). */
+  | { kind: "sandbox-for-taken"; id: number }
+  /** Answer `id`'s spawn is over (its run ended, or it was refused, late, cancelled or never spawned): posted once. */
+  | { kind: "sandbox-for-ended"; id: number }
   | { kind: "stdout"; chunk: string }
   | { kind: "stderr"; chunk: string }
   | EmbeddedProcessGroupMessage

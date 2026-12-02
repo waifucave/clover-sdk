@@ -26,6 +26,8 @@ import { runEmbeddedSession } from "./embedded.ts";
 import { copyHostCodeProtection, type HostCodeProtection, type HostCodeProtectionLease } from "./sandbox/host-code-protection.ts";
 import type { EmbeddedHostMessage, EmbeddedWorkerMessage } from "./embedded-protocol.ts";
 import { liveProcessGroups, onProcessGroupChange } from "./process-groups.ts";
+import { workerSandboxForBridge, type WorkerSandboxForBridge } from "./embedded-sandbox-for-worker.ts";
+import { closeSync } from "node:fs";
 
 /**
  * WS-24 fix round 1: how long a finished session's `exit` waits for its process groups' `remove`s. The
@@ -82,9 +84,13 @@ function installEmbeddedWorker(): void {
   let started = false;
   let protection: Readonly<HostCodeProtection> | undefined;
   let protectionLease: HostCodeProtectionLease | undefined;
+  // The host's per-command sandbox, asked over this channel: made only when `start` (the host's alone) says it has one.
+  let sandboxFor: WorkerSandboxForBridge | undefined;
 
   const run = async (start: Extract<EmbeddedHostMessage, { kind: "start" }>): Promise<void> => {
     let code = 1;
+    if (start.sandboxFor !== undefined) sandboxFor = workerSandboxForBridge(post, (fd) => closeSync(fd));
+    const timeoutMs = start.sandboxFor?.timeoutMs;
     try {
       const initial = start.hostCodeProtection === undefined ? undefined : copyHostCodeProtection(start.hostCodeProtection);
       if (initial && (!protection || initial.revision > protection.revision)) protection = initial;
@@ -101,6 +107,7 @@ function installEmbeddedWorker(): void {
         ...(start.hostChildFloor ? { hostChildFloor: start.hostChildFloor } : {}),
         ...(protection ? { hostCodeProtection: protection } : {}),
         onHostCodeProtectionBound(lease) { protectionLease = lease; },
+        ...(sandboxFor !== undefined ? { sandboxFor: sandboxFor.sandboxFor, ...(typeof timeoutMs === "number" && Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? { sandboxForTimeoutMs: timeoutMs } : {}) } : {}),
       });
     } catch (err) {
       // `runEmbeddedSession` never throws by contract; this is the belt for a host that would
@@ -108,6 +115,8 @@ function installEmbeddedWorker(): void {
       post({ kind: "stderr", chunk: `winter: fatal (embedded worker): ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n` });
       code = 1;
     }
+    // The session is over: a request still open is refused, and an answer arriving for it is closed here.
+    sandboxFor?.close("the session ended");
     await groupsSettled();
     post({ kind: "exit", code });
     process.exit(code);
@@ -137,7 +146,12 @@ function installEmbeddedWorker(): void {
       case "stdin-end":
         input.end();
         return;
+      case "sandbox-for-answer":
+        sandboxFor?.answer(message);
+        return;
       case "abort":
+        // Cancelled: the requests still open are refused (an answer that comes later is closed and ended).
+        sandboxFor?.close("the session was cancelled");
         abort.abort();
         return;
     }

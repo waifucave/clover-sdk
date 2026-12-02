@@ -12,7 +12,7 @@
 import type { ToolExecutionContext } from "./registry.ts";
 import { splitDenyPathsByGlobShape, globDenyEntriesOf, type GlobDenyEntry } from "../permissions/file-rules.ts";
 import type { SandboxBrand } from "../sandbox/profile.ts";
-import { closeOwnedLauncherFds, perCommandFloorProblem } from "../sandbox/launcher.ts";
+import { closeOwnedLauncherFds, derivePerCommand, perCommandEnded, perCommandFloorProblem } from "../sandbox/launcher.ts";
 import { resolveExecutionPath } from "../sandbox/spawn.ts";
 import { currentHostCodeProcessClient, hostCodeProcessBrokerRequired } from "../sandbox/host-code-process.ts";
 import { envName } from "@waifucave/clover-agent-sdk";
@@ -107,7 +107,11 @@ export function sandboxRunInputs(ctx: ToolExecutionContext): SandboxRunInputs {
   };
 }
 
-const attempts = new Map<string, number>();
+// The spawn count of ONE tool call, kept on that call's own execution context (the registry builds a fresh context per call):
+// it lives exactly as long as the call's context, is never shared by two calls, two sessions or two engines in one process,
+// and a provider-chosen `toolUseId` (repeated across turns or sessions) never moves it. Before 0.0.99 it was a process-wide
+// map keyed by `toolUseId`, so a reused id started a new call at another call's count.
+const attempts = new WeakMap<object, number>();
 const DEFAULT_SANDBOX_FOR_TIMEOUT_MS = 10_000;
 
 /** What `ctx.sandboxFor` gives a spawn: the whole run inputs for that command (from its settings), or why it is refused. */
@@ -122,9 +126,8 @@ export type PerCommandSandbox = { ok: true; inputs: SandboxRunInputs; settings: 
 export async function perCommandSandbox(ctx: ToolExecutionContext, call: { command: string; background: boolean }): Promise<PerCommandSandbox | undefined> {
   const fn = ctx.sandboxFor;
   if (fn === undefined) return undefined;
-  const key = ctx.toolUseId ?? "";
-  const attempt = key === "" ? 0 : (attempts.get(key) ?? 0);
-  if (key !== "") { attempts.set(key, attempt + 1); if (attempts.size > 4096) attempts.delete(attempts.keys().next().value as string); }
+  const attempt = attempts.get(ctx) ?? 0;
+  attempts.set(ctx, attempt + 1);
   const closeOwned = closeOwnedLauncherFds;
   // With a host Code broker bound (or required) the command would run with the BROKER's own settings and never see this result: refused, before the callback makes descriptors.
   if (Boolean(currentHostCodeProcessClient()) || hostCodeProcessBrokerRequired()) return { ok: false, reason: "the host's per-command sandbox cannot be used while a host Code process broker runs the commands (it has its own settings): the command was not run" };
@@ -135,15 +138,23 @@ export async function perCommandSandbox(ctx: ToolExecutionContext, call: { comma
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { late = true; reject(new Error(`the host's per-command sandbox did not answer in ${(ctx.sandboxForTimeoutMs ?? DEFAULT_SANDBOX_FOR_TIMEOUT_MS) / 1000} s`)); }, ctx.sandboxForTimeoutMs ?? DEFAULT_SANDBOX_FOR_TIMEOUT_MS); });
     const settings = await Promise.race([answered, timeout]).catch((err: unknown) => {
       // An answer that comes after the timeout still owns descriptors: close them when it arrives.
-      if (late) void answered.then((s) => closeOwned(s?.launcher), () => {});
+      if (late) void answered.then((s) => { closeOwned(s?.launcher); perCommandEnded(s); }, () => {});
       throw err;
     });
     if (settings === undefined || typeof settings !== "object") return { ok: false, reason: "the host's per-command sandbox returned nothing" };
     const floor = perCommandFloorProblem(settings);
-    if (floor !== undefined) { closeOwned(settings.launcher); return { ok: false, reason: `the host's per-command sandbox ${floor}: refused` }; }
+    if (floor !== undefined) { closeOwned(settings.launcher); perCommandEnded(settings); return { ok: false, reason: `the host's per-command sandbox ${floor}: refused` }; }
     // A per-command run never honours the model's `dangerouslyDisableSandbox` (the caller drops it) and an omitted `allowUnsandboxedCommands` is false.
     const effective = { ...settings, allowUnsandboxedCommands: false } as typeof settings;
-    return { ok: true, inputs: sandboxRunInputs({ ...ctx, sandboxSettings: effective }), settings: effective, applied: "per-command" };
+    derivePerCommand(effective, settings);
+    try {
+      return { ok: true, inputs: sandboxRunInputs({ ...ctx, sandboxSettings: effective }), settings: effective, applied: "per-command" };
+    } catch (err) {
+      // Its inputs couldn't be drawn: refused, its descriptors closed and its spawn over.
+      closeOwned(settings.launcher);
+      perCommandEnded(settings);
+      throw err;
+    }
   } catch (err) {
     return { ok: false, reason: `the host's per-command sandbox failed (${err instanceof Error ? err.message : String(err)}): the command was not run` };
   } finally {
@@ -168,5 +179,5 @@ export async function withPerCommandSandbox<T extends object>(ctx: ToolExecution
   if (per === undefined) return session;
   if (!per.ok) return { ok: false, reason: per.reason };
   const { dangerouslyDisableSandbox: _override, ...rest } = base as T & { dangerouslyDisableSandbox?: boolean };
-  return { ok: true, options: { ...rest, ...per.inputs, sandboxApplied: "per-command" } as unknown as T, settings: per.settings, perCommand: true, release: () => closeOwnedLauncherFds(per.settings.launcher) };
+  return { ok: true, options: { ...rest, ...per.inputs, sandboxApplied: "per-command" } as unknown as T, settings: per.settings, perCommand: true, release: () => { closeOwnedLauncherFds(per.settings.launcher); perCommandEnded(per.settings); } };
 }

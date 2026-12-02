@@ -409,7 +409,17 @@ async function runForeground(input: BashInput, ctx: ToolExecutionContext): Promi
   // The host's per-command sandbox, when the session has one (`ctx.sandboxFor`): this command's own settings, or a refusal.
   const perCommand = await withPerCommandSandbox(ctx, buildRunCommandOptions(input, ctx), { command: input.command, background: false, ...(input.dangerouslyDisableSandbox !== undefined ? { dangerouslyDisableSandbox: input.dangerouslyDisableSandbox } : {}) });
   if (!perCommand.ok) return { output: `Error: ${perCommand.reason}`, isError: true };
-  const runOptions = perCommand.options;
+  // A throw anywhere from here lets go of the answer (its descriptors, its end): `release()` is once-only, so after a run
+  // that reached `runCommand` (which ends it itself) it does nothing.
+  try {
+    return await runForegroundWith(perCommand.options, input, ctx);
+  } catch (err) {
+    perCommand.release();
+    throw err;
+  }
+}
+
+async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOptions>, input: BashInput, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
   const timeoutMs = resolveTimeout(input.timeout);
   const pwdFile = join(ctx.tempDir, `.bash-cwd-${randomUUID()}`);
 

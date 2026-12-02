@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- Embedded runtimes: `spawnEmbeddedWorker({ sandboxFor, sandboxForTimeoutMs, sandboxForEnded })` brings the per-command sandbox across the Worker: the host's function answers on the host's thread, the Worker runs the timeout and the same floors as in-process (a throw, a timeout, a malformed or unsandboxed answer, or a host that has gone refuse the command), and every descriptor an answer hands over is closed exactly once (late, cancelled, terminated Worker). Runtimes started as a separate process still have no per-command callback.
+- `EngineOptions.sandboxForEnded` (and the Worker's `sandbox-for-ended` message): called once per answer, with the host's own settings object, when its spawn is over (a background command's end included, or refused, late, never spawned). `SandboxForCall.attempt` now counts the spawns of one tool call only (kept on the call's own context), never across calls, sessions or engines that share a provider's `toolUseId`.
+- `./testing` exports the runtime's renderers for a host's own sandbox rows: `buildSeatbeltProfile` (macOS) and `buildBwrapPlan` (Linux), with their input types. Test-only; never in the main entries.
+
 ## 0.0.98
 
 ### Linux: a host launcher chain around bubblewrap (`SandboxSettings.launcher`)
