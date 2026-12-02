@@ -252,6 +252,10 @@ describe.skipIf(!onLinux || NSENTER === undefined)("Linux: one private network n
     const ns = [NSENTER!, "--user=/proc/self/fd/{fd:0}", "--net=/proc/self/fd/{fd:1}", "--preserve-credentials"];
     try {
       stage("holder ns", ["/bin/readlink", `/proc/self/ns/net`]);
+      stage("machine", ["/bin/sh", "-c", `${NSENTER!} --version; id; cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns /proc/sys/kernel/unprivileged_userns_clone /proc/sys/user/max_user_namespaces 2>&1 | tr '\\n' ' '; uname -r; readlink /proc/self/ns/user /proc/self/ns/net; grep -i cap /proc/self/status | tr '\\n' ' '`]);
+      stage("nsenter user only", [NSENTER!, "--user=/proc/self/fd/{fd:0}", "--preserve-credentials", "--", "/bin/sh", "-c", "readlink /proc/self/ns/user; grep -i cap /proc/self/status | tr '\\n' ' '"]);
+      stage("nsenter net only", [NSENTER!, "--net=/proc/self/fd/{fd:1}", "--", "/bin/true"]);
+      stage("nsenter net+user as root-in-ns", [NSENTER!, "--user=/proc/self/fd/{fd:0}", "--net=/proc/self/fd/{fd:1}", "--", "/bin/true"]);
       stage("nsenter true", [...ns, "--", "/bin/true"]);
       stage("nsenter sees", [...ns, "--", "/bin/sh", "-c", "readlink /proc/self/ns/net; id -u; tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' '"]);
       stage("nsenter bwrap", [...ns, "--", BW!, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/sh", "-c", "tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' '"]);
