@@ -17,7 +17,7 @@ import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
 import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes } from "./linux-bwrap.ts";
-import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, type LauncherReport, type SandboxApplied } from "./launcher.ts";
+import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, perCommandEnded, type LauncherReport, type SandboxApplied } from "./launcher.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
   buildSeatbeltProfile,
@@ -545,10 +545,10 @@ export async function runCommand(opts: RunCommandOptions): Promise<RunCommandRes
   const bound = currentHostCodeProcessClient();
   if (bound || hostCodeProcessBrokerRequired()) {
     // The broker runs with ITS canonical settings: a per-command launcher (descriptors the runtime owns) cannot reach it, so it is refused, not dropped.
-    if (opts.settings.launcher?.fdsOwned === true) { closeOwnedLauncherFds(opts.settings.launcher); throw new SandboxUnavailableError("a per-command sandbox cannot run through the host Code broker: refused"); }
+    if (opts.settings.launcher?.fdsOwned === true) { closeOwnedLauncherFds(opts.settings.launcher); perCommandEnded(opts.settings); throw new SandboxUnavailableError("a per-command sandbox cannot run through the host Code broker: refused"); }
   }
-  if (bound) return runBrokeredCommand(opts, bound);
-  if (hostCodeProcessBrokerRequired()) throw new SandboxUnavailableError("required host Code broker unavailable; no local execution fallback");
+  if (bound) { try { return await runBrokeredCommand(opts, bound); } finally { perCommandEnded(opts.settings); } }
+  if (hostCodeProcessBrokerRequired()) { perCommandEnded(opts.settings); throw new SandboxUnavailableError("required host Code broker unavailable; no local execution fallback"); }
   return runCommandLocally(opts);
 }
 
@@ -955,6 +955,8 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
     return await runCommandLocallyBody(opts, closeOwned);
   } finally {
     closeOwned();
+    // A per-command answer's spawn is over (a background command's too: this resolves when its child ends).
+    perCommandEnded(opts.settings);
   }
 }
 

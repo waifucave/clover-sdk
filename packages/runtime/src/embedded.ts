@@ -63,6 +63,11 @@ export interface EmbeddedSessionOptions {
   hostChildFloor?: HostExecutionFloor;
   /** Host-only path checks and ordinary Bash-profile additions; preserves approved escapes. */
   hostCodeProtection?: HostCodeProtection;
+  /** The host's per-command sandbox, given by the embedded Worker's bridge (`embedded-sandbox-for-worker.ts`) or a direct
+   *  in-process host: passed to the engine as `EngineOptions.sandboxFor`. Never read from argv, settings or the environment. */
+  sandboxFor?: import("./sandbox/launcher.ts").SandboxFor;
+  sandboxForTimeoutMs?: number;
+  sandboxForEnded?: (settings: import("./sandbox/profile.ts").SandboxSettings) => void;
   /** Trusted direct lifecycle binding for live updates, never serialized runtime configuration. */
   onHostCodeProtectionBound?: (lease: HostCodeProtectionLease) => void;
   /** The spawn argv (`--run --config-json <json>`, any leading slots); flags are found by NAME. */
@@ -388,6 +393,7 @@ export async function runEmbeddedSession(opts: EmbeddedSessionOptions): Promise<
         // descriptor's own context window when the host stated none). Never `effectiveConfig`.
         config: withAutoSkillPermissions(wiring.config),
         ...wiring.engineOptions,
+        ...(opts.sandboxFor !== undefined ? { sandboxFor: opts.sandboxFor, ...(opts.sandboxForTimeoutMs !== undefined ? { sandboxForTimeoutMs: opts.sandboxForTimeoutMs } : {}), ...(opts.sandboxForEnded !== undefined ? { sandboxForEnded: opts.sandboxForEnded } : {}) } : {}),
         ...(protectedStoreBootstrap !== undefined ? { onTeardownUncertain: () => { teardownUncertain = true; } } : {}),
         input: frameSource(opts.input, aborted),
         output,

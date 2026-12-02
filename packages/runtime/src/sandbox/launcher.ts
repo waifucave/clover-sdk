@@ -268,6 +268,44 @@ export function perCommandFloorProblem(s: { enabled?: boolean; hostFenced?: bool
   return undefined;
 }
 
+// THE END OF A PER-COMMAND SPAWN. A host that answered `sandboxFor` learns when what it answered for is over (its grants,
+// its descriptors, its bookkeeping): exactly once per answer, keyed by the settings object the host itself returned (never
+// by anything the model gives: not the tool-use id, not the command). "Over" is the first of: the run that used it ended
+// (`runCommandLocally`'s end, a background command's too), the answer was refused by the floors, it arrived after the
+// timeout, or the caller returned before the spawn (`withPerCommandSandbox`'s release).
+const endHooks = new WeakMap<object, () => void>();
+const perCommandOrigin = new WeakMap<object, object>();
+
+/** Calls `fn` once, when the spawn `settings` were given for is over (`perCommandEnded`). */
+export function onPerCommandEnd(settings: object, fn: () => void): void {
+  endHooks.set(settings, fn);
+}
+
+/** `derived` (the settings the runtime made from the host's, `allowUnsandboxedCommands: false` set) ends `original`'s spawn. */
+export function derivePerCommand(derived: object, original: object): void {
+  perCommandOrigin.set(derived, perCommandOrigin.get(original) ?? original);
+}
+
+/** `fn` with the host's end hook on each answer it gives: `ended(answer)` once that answer's spawn is over. */
+export function withSandboxForEnded(fn: SandboxFor, ended?: (settings: import("./profile.ts").SandboxSettings) => void): SandboxFor {
+  if (ended === undefined) return fn;
+  return async (call) => {
+    const s = await fn(call);
+    if (s !== null && typeof s === "object") onPerCommandEnd(s, () => ended(s));
+    return s;
+  };
+}
+
+/** The spawn these settings were given for is over: its end hook runs, once (a second call does nothing). */
+export function perCommandEnded(settings: object | undefined): void {
+  if (settings === undefined || settings === null || typeof settings !== "object") return;
+  const origin = perCommandOrigin.get(settings) ?? settings;
+  const fn = endHooks.get(origin);
+  if (fn === undefined) return;
+  endHooks.delete(origin);
+  try { fn(); } catch { /* a host's hook never fails the runtime's own path */ }
+}
+
 const closedLaunchers = new WeakSet<object>();
 /** Closes the descriptors of a launcher the runtime owns (`fdsOwned`), ONCE: a second call (a failure path after the spawn path, or the other way round) closes nothing, so a number reused by something else is never closed by mistake. */
 export function closeOwnedLauncherFds(l: SandboxLauncher | undefined): void {

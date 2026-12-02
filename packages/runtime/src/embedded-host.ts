@@ -25,6 +25,7 @@ import type { HostExecutionFloor, SpawnedRuntimeProcess, SpawnRuntimeOptions } f
 import { MandatoryFloorUnavailableError } from "@waifucave/clover-agent-sdk";
 import { copyHostCodeProtection, type HostCodeProtection } from "./sandbox/host-code-protection.ts";
 import { Queue } from "./protocol/channel.ts";
+import { hostSandboxForLedger } from "./embedded-sandbox-for-host.ts";
 import type { EmbeddedHostMessage, EmbeddedWorkerMessage, EmbeddedWorkflowWorkerCommand } from "./embedded-protocol.ts";
 
 export type { EmbeddedHostMessage, EmbeddedWorkerMessage, EmbeddedWorkflowWorkerCommand } from "./embedded-protocol.ts";
@@ -76,6 +77,22 @@ export interface SpawnEmbeddedWorkerOptions {
    * transcript lease cannot keep them apart -- the host passes the previous incarnation's `exited`.
    */
   startAfter?: Promise<unknown>;
+  /**
+   * The host's per-command sandbox for this Worker's session (`EngineOptions.sandboxFor` across the Worker): called on the
+   * HOST's thread for each sandboxed shell spawn, with the model's `SandboxForCall` (untrusted: key nothing on it), it
+   * returns the WHOLE settings for that spawn as DATA (stage `fds` are this process's descriptor numbers, `fdsOwned: true`;
+   * the Worker is a thread of this process, so they are valid there). Only this option can install it: no settings file,
+   * config, environment, frame or model output can. The Worker enforces the same floors and failure rules as in-process
+   * (`sandboxForTimeoutMs` runs there; a throw, a timeout, a malformed or unsandboxed answer, or a host that has gone, refuse
+   * the command). Runtimes started as a separate process (the spawned binary) have no per-command callback.
+   */
+  sandboxFor?: import("./sandbox/launcher.ts").SandboxFor;
+  /** How long the Worker waits for `sandboxFor` before refusing the command (default 10 s). */
+  sandboxForTimeoutMs?: number;
+  /** Called ONCE per answer `sandboxFor` gave, with that very settings object, when its spawn is over (ended, refused, late,
+   *  cancelled, never spawned, or the Worker gone: then the answer's descriptors are closed here first, where their numbers
+   *  still name what was handed over). */
+  sandboxForEnded?: (settings: import("./sandbox/profile.ts").SandboxSettings) => void;
 }
 
 export interface EmbeddedWorkerProcess extends SpawnedRuntimeProcess {
@@ -160,10 +177,19 @@ export function spawnEmbeddedWorker(opts: SpawnEmbeddedWorkerOptions): EmbeddedW
       /* a Worker that is already gone has nothing left to tell */
     }
   };
+  /** `send`, saying whether the message was posted (an answer that isn't data, or a closed channel: false). */
+  const sendChecked = (message: EmbeddedHostMessage): boolean => {
+    if (state === "closed") return false;
+    try { worker.postMessage(message); return true; } catch { return false; }
+  };
+  // The per-command sandbox's ledger for THIS Worker: only its own `onmessage` feeds it.
+  const sandboxFor = opts.sandboxFor === undefined ? undefined : hostSandboxForLedger(opts.sandboxFor, opts.sandboxForEnded);
 
   const onClosed = (): void => {
     if (state === "closed") return;
     state = "closed";
+    // Answers still open when the Worker went: their descriptors closed here (where still the same file) and ended.
+    sandboxFor?.workerGone();
     for (const pending of protectionUpdates.values()) { clearTimeout(pending.timer); pending.reject(new Error("embedded host path-policy channel closed")); }
     protectionUpdates.clear();
     if (graceTimer !== undefined) clearTimeout(graceTimer);
@@ -204,6 +230,17 @@ export function spawnEmbeddedWorker(opts: SpawnEmbeddedWorkerOptions): EmbeddedW
         else pending.reject(new Error("embedded host path-policy update refused"));
         return;
       }
+      case "sandbox-for-request":
+        // Without a host function the Worker never asks (its `start` carried no `sandboxFor`); one that does is answered no.
+        if (sandboxFor === undefined) { send({ kind: "sandbox-for-answer", id: Number(message.id), error: "this host has no per-command sandbox" }); return; }
+        sandboxFor.request(message, (reply) => sendChecked({ kind: "sandbox-for-answer", ...reply }));
+        return;
+      case "sandbox-for-taken":
+        sandboxFor?.taken(message);
+        return;
+      case "sandbox-for-ended":
+        sandboxFor?.ended(message);
+        return;
       case "stdout":
         stdout.write(message.chunk);
         return;
@@ -246,7 +283,7 @@ export function spawnEmbeddedWorker(opts: SpawnEmbeddedWorkerOptions): EmbeddedW
   });
   worker.addEventListener("close", onClosed);
 
-  const start: EmbeddedHostMessage = { kind: "start", argv: [...opts.spawn.args], ...(opts.brokerRequired ? { brokerRequired: true } : {}), ...(hostChildFloor ? { hostChildFloor } : {}), ...(hostCodeProtection ? { hostCodeProtection } : {}), ...(opts.workflowWorkerCommand !== undefined ? { workflowWorkerCommand: opts.workflowWorkerCommand } : {}) };
+  const start: EmbeddedHostMessage = { kind: "start", argv: [...opts.spawn.args], ...(sandboxFor !== undefined ? { sandboxFor: opts.sandboxForTimeoutMs !== undefined ? { timeoutMs: opts.sandboxForTimeoutMs } : {} } : {}), ...(opts.brokerRequired ? { brokerRequired: true } : {}), ...(hostChildFloor ? { hostChildFloor } : {}), ...(hostCodeProtection ? { hostCodeProtection } : {}), ...(opts.workflowWorkerCommand !== undefined ? { workflowWorkerCommand: opts.workflowWorkerCommand } : {}) };
   if (opts.startAfter === undefined) send(start);
   // Messages to a Worker are ordered, and the Worker entry buffers `stdin`/`stdin-end`/`abort` that
   // arrive before `start` -- so holding `start` alone holds the engine without losing anything.

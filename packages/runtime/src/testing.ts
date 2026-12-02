@@ -8,6 +8,12 @@ import type { FrameSource, FrameSink } from "./protocol/channel.ts";
 import { runEngine, type Provider, type ToolExecutor } from "./engine.ts";
 import { echoProvider } from "./provider/mock.ts";
 import { resolveEngineSession } from "./store/dialect.ts";
+// TEST-ONLY SURFACE (never in the main entries): the runtime's own renderers of `SandboxSettings`, so a HOST can render its
+// own settings exactly as a command would meet them and run rows under the real sandbox: the macOS Seatbelt profile
+// (`buildSeatbeltProfile`) and the Linux bubblewrap plan (`buildBwrapPlan`: its arguments, the descriptors it binds, what it
+// left out), with their input types. Their shape follows the runtime and may change between versions; a host pins it.
+export { buildSeatbeltProfile, type SeatbeltProfileInput } from "./sandbox/profile.ts";
+export { buildBwrapPlan, type BwrapPlanInput } from "./sandbox/linux-bwrap.ts";
 // Phase 4 Task 8 (rider 18): see main.ts's own identical import comment.
 import { registerDefaultChildEngineFactory } from "./subagents/register-default-factory.ts";
 // Phase 5 Task 8: see main.ts's own identical import comment. The IDENTICAL call, so the in-memory

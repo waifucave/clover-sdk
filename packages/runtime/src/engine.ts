@@ -6,6 +6,7 @@ import { dispatchGuidedParentControl } from "./guest/guided-parent-input.ts";
 import { HeldInputError, type HeldInputSupport } from "./guest/held-input-journal.ts";
 import { hostMessageRequestKind, LINUX_HOST_MESSAGE_SUBTYPES, LINUX_HOST_QUERY_PROFILE } from "./guest/linux-host-query-profile.ts";
 import { sourceReadRestrictionGeneration } from "./sandbox/source-read.ts";
+import { withSandboxForEnded } from "./sandbox/launcher.ts";
 import { randomUUID } from "node:crypto";
 import { assertRuntimeExecutionPosture } from "./guest/execution-posture.ts";
 import { createHostCodeProcessClient, installHostCodeProcessClient, requireHostCodeProcessBroker } from "./sandbox/host-code-process.ts";
@@ -1572,6 +1573,10 @@ export interface EngineOptions {
   sandboxFor?: import("./sandbox/launcher.ts").SandboxFor;
   /** How long `sandboxFor` may take before a command is refused (default 10 s). */
   sandboxForTimeoutMs?: number;
+  /** Called ONCE for each answer `sandboxFor` gave, with that very settings object, when the spawn it was for is over (its run
+   *  ended, a background one's too; or it was refused, came late, or was never spawned): the host lets go of what it keyed on
+   *  its own answer (grants, descriptors it kept). Keyed by the host's object, never by anything the model gives. */
+  sandboxForEnded?: (settings: import("./sandbox/profile.ts").SandboxSettings) => void;
   /** Held-input journal for a guest host-query run (N2 extensions 4.5). Never parsed from config/env/frames; a subagent never gets one. */
   heldInputs?: HeldInputSupport;
   /** Private native Linux invocation capability; never parsed from config/env/frames. */
@@ -4980,7 +4985,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       readState: createSessionReadState({ cwd: config.cwd }),
       getTempDir: () => resolveSessionTempPaths().root,
       sandboxSettings: config.sandbox ?? DEFAULT_SANDBOX_SETTINGS,
-      ...(opts.sandboxFor !== undefined ? { sandboxFor: opts.sandboxFor, ...(opts.sandboxForTimeoutMs !== undefined ? { sandboxForTimeoutMs: opts.sandboxForTimeoutMs } : {}) } : {}),
+      ...(opts.sandboxFor !== undefined ? { sandboxFor: withSandboxForEnded(opts.sandboxFor, opts.sandboxForEnded), ...(opts.sandboxForTimeoutMs !== undefined ? { sandboxForTimeoutMs: opts.sandboxForTimeoutMs } : {}) } : {}),
       // P7a (D19): every tool executor that names a Winter-owned surface (the project dot-dir a
       // worktree/cron file lives under, the seatbelt's own fences) reads it from here.
       brand: sessionBrand,
