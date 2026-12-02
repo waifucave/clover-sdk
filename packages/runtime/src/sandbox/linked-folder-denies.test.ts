@@ -2,7 +2,7 @@
 // written a second time on its folder's real path (`realPrefixTwin`), beside the written one; the file tools test every spelling of a path against both; the host-allow order of
 // `allowReadWithin`'s glob entries is judged after that rewrite. Real Seatbelt on macOS, real bubblewrap on Linux (where the walk lists the real folder), and the file tools' check.
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { escapeRegexLiteralPath } from "../permissions/file-rules.ts";
@@ -124,14 +124,17 @@ describe("the Seatbelt profile writes both spellings, and keeps the written fold
     expect(p).toContain(`(deny file-write* file-write-unlink file-write-create (regex #"^${rx(x.real)}/[^/]+/home(/|$)"))`);
     expect(p.slice(p.lastIndexOf("(deny file-write-unlink\n"))).toContain(`(literal "${x.linked}")`);
   });
-  test("a two-hop chain (`secrets` -> `sub/link2` -> `../shared-secrets`): the folder holding the middle hop is kept in place in the read block and in the write block, the deny written in its own case or in capitals", () => {
+  test("a two-hop chain (`secrets` -> `sub/link2` -> `../shared-secrets`): the folder holding the middle hop is kept in place in the read block and in the write block, the deny written in its own case or, where the file system folds case, in capitals", () => {
     const top = temp("chain");
     const app = mk(top, "app");
     mk(app, "shared-secrets");
     mk(app, "sub");
     symlinkSync("sub/link2", join(app, "secrets"));
     symlinkSync("../shared-secrets", join(app, "sub", "link2"));
-    for (const folder of ["app", "APP"]) {
+    // `APP` names the same folder only on a case-insensitive file system (macOS's default); on a case-sensitive one it is another path, with no chain to pin.
+    const folds = existsSync(join(top, "APP"));
+    console.log(`linked-folder-denies [two-hop chain pins]: this file system folds case=${folds}`);
+    for (const folder of folds ? ["app", "APP"] : ["app"]) {
       const written = join(top, folder, "secrets");
       const read = buildSeatbeltProfile({ cwd: app, writableRoots: [app], allowNetwork: false, ...computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${written}/**`] } } } as never) });
       const keep = read.slice(read.lastIndexOf("(deny file-write-unlink\n")).toLowerCase();
@@ -139,6 +142,20 @@ describe("the Seatbelt profile writes both spellings, and keeps the written fold
       const write = buildSeatbeltProfile({ cwd: app, writableRoots: [app], allowNetwork: false, ...computeDenyPaths({ sandboxSettings: { filesystem: { denyWrite: [`${written}/**`] } } } as never) }).toLowerCase();
       for (const pin of [join(app, "sub"), join(app, "sub", "link2")]) expect([folder, "write", pin, write.includes(`(literal "${pin.toLowerCase()}")`)]).toEqual([folder, "write", pin, true]);
     }
+  });
+  test("a root on a case-sensitive volume (`caseSensitiveWriteRoots`): a deny written in another case is another path, and its pins are not folded onto the root", () => {
+    const top = temp("chain-cs");
+    const app = mk(top, "app");
+    mk(app, "shared-secrets");
+    mk(app, "sub");
+    symlinkSync("sub/link2", join(app, "secrets"));
+    symlinkSync("../shared-secrets", join(app, "sub", "link2"));
+    const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${join(top, "APP", "secrets")}/**`] } } } as never);
+    const keepOf = (p: string) => p.slice(p.lastIndexOf("(deny file-write-unlink\n"));
+    const sensitive = keepOf(buildSeatbeltProfile({ cwd: app, writableRoots: [app], allowNetwork: false, caseSensitiveWriteRoots: [app], ...d }));
+    for (const pin of [join(top, "APP", "sub"), join(top, "APP", "sub", "link2")]) expect([pin, sensitive.includes(`(literal "${pin}")`)]).toEqual([pin, false]);
+    // On the default volume the same spelling is the same folder: where this file system folds case, its pins are kept (the row above).
+    if (existsSync(join(top, "APP"))) expect(keepOf(buildSeatbeltProfile({ cwd: app, writableRoots: [app], allowNetwork: false, ...d }))).toContain(`(literal "${join(top, "APP", "sub")}")`);
   });
   test("the default write protections (`.git/hooks` and the rest, at any depth) with the working folder spelled through a link: each also on the real folder", () => {
     const x = linkedScratch();

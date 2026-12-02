@@ -520,11 +520,13 @@ function withCarveOuts(base: string, carveOuts: readonly string[]): string {
 
 /** Fix round 13: denies unlinking (and so renaming away) read-denied paths that sit inside a write root. `pins`: further places kept in
  *  place the same way when inside a root (`linkedAnchorPins`; an unlink-only deny also refuses a rename over the place, measured). */
-function buildReadDenyKeepInPlaceBlock(plainDenyReadPaths: readonly string[], globDenyReadEntries: readonly GlobDenyEntry[], writableRoots: readonly string[], pins: readonly string[] = []): string {
+function buildReadDenyKeepInPlaceBlock(plainDenyReadPaths: readonly string[], globDenyReadEntries: readonly GlobDenyEntry[], writableRoots: readonly string[], pins: readonly string[] = [], caseSensitiveRoots: readonly string[] = []): string {
   if (writableRoots.length === 0) return "";
-  // Case folded, as Seatbelt matches a path: a deny written in another case than the folder's own (`.../APP/secrets` for `.../app`) keeps its pins inside the root.
-  const foldedRoots = writableRoots.map((root) => root.toLowerCase());
-  const insideSomeRoot = (p: string): boolean => foldedRoots.some((root) => isProperDescendantOf(p.toLowerCase(), root));
+  // On the default case-insensitive volume, case folded, as the file system and Seatbelt both match a path: a deny written in another case than the folder's own
+  // (`.../APP/secrets` for `.../app`) names the same place and keeps its pins inside the root. On a case-sensitive volume (`caseSensitiveWriteRoots`) such a spelling
+  // names a different path: compared as written, never folded onto the root.
+  const sensitive = new Set(caseSensitiveRoots);
+  const insideSomeRoot = (p: string): boolean => writableRoots.some((root) => (sensitive.has(root) ? isProperDescendantOf(p, root) : isProperDescendantOf(p.toLowerCase(), root.toLowerCase())));
   const block = new ClauseBlock();
   for (const p of pins) if (insideSomeRoot(p)) block.add(literalClause(p));
 
@@ -1225,7 +1227,7 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
 
   // Fix round 13: emitted AFTER the write-allow block (`roots`/`writeRules`, above) -- see
   // `SeatbeltProfileInput.denyReadGlobEntries`'s header for the rationale.
-  const denyReadKeepInPlaceBlock = buildReadDenyKeepInPlaceBlock(input.denyReadPaths ?? [], input.denyReadGlobEntries ?? [], roots, linkedAnchorPins(input.denyReadRegexes ?? []));
+  const denyReadKeepInPlaceBlock = buildReadDenyKeepInPlaceBlock(input.denyReadPaths ?? [], input.denyReadGlobEntries ?? [], roots, linkedAnchorPins(input.denyReadRegexes ?? []), input.caseSensitiveWriteRoots ?? []);
 
   // WS-12 §2: "the sole baseline read denial is <home>/<homeDirName>/run" -- a subpath deny (not a
   // filename literal/regex like the control-plane carve-outs above): the WHOLE directory tree is
