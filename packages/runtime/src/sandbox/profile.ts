@@ -27,7 +27,7 @@ import { WINTER_BRAND, globalConfigFileName, type BrandProfile } from "@waifucav
  */
 export type SandboxBrand = Pick<BrandProfile, "homeDirName" | "projectDirName">;
 import { resolveRealTarget } from "../permissions/paths.ts";
-import { ancestorDirectoriesOf, recursiveGlobToSbplRegexSource, splitDenyPathsByGlobShape, type GlobDenyEntry } from "../permissions/file-rules.ts";
+import { ancestorDirectoriesOf, escapeRegexLiteralPath, recursiveGlobToSbplRegexSource, splitDenyPathsByGlobShape, type GlobDenyEntry } from "../permissions/file-rules.ts";
 
 // ---------------------------------------------------------------------------------------------
 // WS-12 §2: the CC-shaped configuration surface, verbatim.
@@ -331,21 +331,47 @@ class ClauseBlock {
   }
 }
 
-/** Fix round 12: the ancestor-rename fence -- denies create/unlink of each denied path and of every directory above it. */
-function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globFixedPrefixes: readonly string[]): string {
+/** A plain deny written through a link: its written spelling and every folder above it (each a place a link on the way may sit), or nothing when it is its own real path (`canonical`). */
+function writtenSpellingPins(entry: string, canonical: string): string[] {
+  const written = normalize(entry).replace(/\/+$/, "") || "/";
+  if (written === canonical || !written.startsWith("/")) return [];
+  return [written, ...ancestorDirectoriesOf(written)];
+}
+
+/** The written folder of each pattern deny that is reached through a link (`realPrefixTwin`), and every folder above it: the places a link on the way sits, which the profile keeps in place. */
+function linkedAnchorPins(regexes: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const r of regexes) {
+    const literal = regexAnchorDir(r)?.replace(/\/+$/, "");
+    if (literal === undefined || literal === "") continue;
+    for (const p of writtenSpellingPins(literal, canon(literal))) out.add(p);
+  }
+  return [...out];
+}
+
+/** Fix round 12: the ancestor-rename fence -- denies create/unlink of each denied path and of every directory above it. `pins`: further
+ *  places kept in place the same way (`linkedAnchorPins`). */
+function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globFixedPrefixes: readonly string[], pins: readonly string[] = []): string {
   const block = new ClauseBlock();
   // A plain denied path: the path itself (and everything below it), then each enclosing directory.
   for (const entry of plainDenyPaths) {
     const path = canon(entry);
     block.add(subpathClause(path));
     for (const dir of ancestorDirectoriesOf(path)) block.add(literalClause(dir));
+    // Written through a link: the written spelling's own entries too (a link on it is pinned: it can't be removed or replaced, so
+    // the deny, resolved again at the next spawn, stays where it is).
+    for (const dir of writtenSpellingPins(entry, path)) block.add(literalClause(dir));
   }
-  // A glob's fixed prefix arrives already resolved by the caller and is used exactly as given: the
-  // prefix directory itself, then each enclosing directory.
+  // A glob's fixed prefix arrives as the caller resolved it (a link other than macOS's `/tmp` and `/var` kept as written,
+  // `canonicalizeGlobFixedPrefix`): the prefix directory itself, then each enclosing directory, on that spelling and on the real one.
   for (const prefix of globFixedPrefixes) {
-    block.add(literalClause(prefix));
-    for (const dir of ancestorDirectoriesOf(prefix)) block.add(literalClause(dir));
+    const real = canon(prefix);
+    for (const spelled of real === (normalize(prefix).replace(/\/+$/, "") || "/") ? [prefix] : [prefix, real]) {
+      block.add(literalClause(spelled));
+      for (const dir of ancestorDirectoriesOf(spelled)) block.add(literalClause(dir));
+    }
   }
+  for (const p of pins) block.add(literalClause(p));
   return block.render("(deny file-write-unlink file-write-create");
 }
 
@@ -464,14 +490,19 @@ function withCarveOuts(base: string, carveOuts: readonly string[]): string {
   return `(require-all ${base} ${exclusions})`;
 }
 
-/** Fix round 13: denies unlinking (and so renaming away) read-denied paths that sit inside a write root. */
-function buildReadDenyKeepInPlaceBlock(plainDenyReadPaths: readonly string[], globDenyReadEntries: readonly GlobDenyEntry[], writableRoots: readonly string[]): string {
+/** Fix round 13: denies unlinking (and so renaming away) read-denied paths that sit inside a write root. `pins`: further places kept in
+ *  place the same way when inside a root (`linkedAnchorPins`; an unlink-only deny also refuses a rename over the place, measured). */
+function buildReadDenyKeepInPlaceBlock(plainDenyReadPaths: readonly string[], globDenyReadEntries: readonly GlobDenyEntry[], writableRoots: readonly string[], pins: readonly string[] = []): string {
   if (writableRoots.length === 0) return "";
   const insideSomeRoot = (p: string): boolean => writableRoots.some((root) => isProperDescendantOf(p, root));
   const block = new ClauseBlock();
+  for (const p of pins) if (insideSomeRoot(p)) block.add(literalClause(p));
 
   for (const entry of plainDenyReadPaths) {
     const path = canon(entry);
+    // Written through a link inside a root: that spelling's own entries are kept in place too (the link can't be removed or replaced
+    // by a command, so the deny, resolved again at the next spawn, can't be moved elsewhere), whether or not the real path is in a root.
+    for (const dir of writtenSpellingPins(entry, path)) if (insideSomeRoot(dir)) block.add(literalClause(dir));
     if (!insideSomeRoot(path)) continue;
     const nestedRoots = writableRoots.filter((root) => isProperDescendantOf(root, path));
     block.add(withCarveOuts(subpathClause(path), nestedRoots));
@@ -480,7 +511,12 @@ function buildReadDenyKeepInPlaceBlock(plainDenyReadPaths: readonly string[], gl
     }
   }
 
-  for (const { regex, fixedPrefix } of globDenyReadEntries) {
+  // Each glob entry, then its twin on the real path of its folder (`realPrefixTwin`), with that real folder as its prefix: the written one keeps its link in place, the twin its real matches.
+  const entries = globDenyReadEntries.flatMap((e) => {
+    const twin = realPrefixTwin(e.regex);
+    return twin === undefined ? [e] : [e, { regex: twin, fixedPrefix: e.fixedPrefix === "/" ? "/" : canon(e.fixedPrefix) }];
+  });
+  for (const { regex, fixedPrefix } of entries) {
     const prefix = fixedPrefix;
     const relates = writableRoots.some((root) => prefix === root || isProperDescendantOf(prefix, root) || isProperDescendantOf(root, prefix));
     if (!relates) continue;
@@ -748,6 +784,8 @@ export function writeReopens(i: { roots: readonly string[]; denyWrite: readonly 
   const floorKeys = new Set((i.floor ?? []).map((d) => placeKey(d, i.fold)));
   const named = new Set([...asked].filter((k) => !floorKeys.has(k)));
   const firm = (i.firm ?? []).map(canon);
+  // The pattern denies with their real-prefix twins (`withRealPrefixTwins`): a pattern spelled through a link holds a root by its real path too, the same answer for every caller.
+  const patterns = withRealPrefixTwins(i.regexes ?? []);
   // The link check looks at each root AS GIVEN (a canonical path has no link left to find), keyed by its canonical form.
   const given = new Map<string, string>();
   for (const r of i.roots) if (!given.has(canon(r))) given.set(canon(r), r);
@@ -765,7 +803,7 @@ export function writeReopens(i: { roots: readonly string[]; denyWrite: readonly 
       continue;
     }
     if (firm.some((x) => underPath(f(raw), f(x)))) { notReopened.push({ path: raw, reason: "it is inside a protected path", code: "protected" }); continue; }
-    if ((i.regexes ?? []).some((r) => { try { return new RegExp(r, i.fold ? "is" : "s").test(raw); } catch { return true; } })) { notReopened.push({ path: raw, reason: "a pattern deny matches it", code: "pattern" }); continue; }
+    if (patterns.some((r) => { try { return new RegExp(r, i.fold ? "is" : "s").test(raw); } catch { return true; } })) { notReopened.push({ path: raw, reason: "a pattern deny matches it", code: "pattern" }); continue; }
     if (!allowFreeOfLinksInDenies(asGiven, holding, i.fold)) { notReopened.push({ path: raw, reason: "it is reached through a link inside the denied folder", code: "link" }); continue; }
     if (!existsAsDirectory(raw)) { notReopened.push({ path: raw, reason: "it does not exist when the command starts", code: "missing" }); continue; }
     reopened.push({ root: raw, within: deepest });
@@ -791,9 +829,13 @@ export function hostGlobReadRegexes(allowReadWithin: readonly string[] | undefin
   if (allowReadWithin === undefined || allowReadWithin.length === 0) return [];
   const globs = allowReadWithin.filter((p) => typeof p === "string" && p.length > 0 && /[*?[\]{}]/.test(p)).map((p) => (p.startsWith("/") ? p : join(cwd, p)));
   const not = new Set(splitDenyPathsByGlobShape(firm).regexes);
-  // STRUCTURAL floor guard: a regex the person's own read denies (`floorDenyRead`, the session's floor) also render is the person's, however either spelling was written (`/./`, `..`, another relative base).
-  for (const r of splitDenyPathsByGlobShape(floorDenyRead.map((p) => (p.startsWith("/") ? p : join(cwd, p)))).regexes) not.add(r);
-  return splitDenyPathsByGlobShape(globs).regexes.filter((r) => !not.has(r));
+  // STRUCTURAL floor guard: a regex the person's own read denies (`floorDenyRead`, the session's floor) also render is the person's, however either spelling was written (`/./`, `..`, another relative base,
+  // a folder reached through a link on either side: compared by the place each names, its folder's real path, `regexPlaceKey`, case folded on macOS as Seatbelt matches).
+  const fold = process.platform === "darwin";
+  const floorRegexes = splitDenyPathsByGlobShape(floorDenyRead.map((p) => (p.startsWith("/") ? p : join(cwd, p)))).regexes;
+  for (const r of floorRegexes) not.add(r);
+  const notPlaces = new Set([...not].map((r) => regexPlaceKey(r, fold)));
+  return splitDenyPathsByGlobShape(globs).regexes.filter((r) => !not.has(r) && !notPlaces.has(regexPlaceKey(r, fold)));
 }
 
 /** Whether an allow, as spelled, reaches its place through no link whose folder lies in a match of one of `regexes` (the host's glob read denies): as `allowFreeOfLinksInDenies`, for patterns. A link there could
@@ -868,6 +910,10 @@ export interface SeatbeltProfileInput {
    * dropped a glob-shaped Edit deny (e.g. a globstar-anchored `.env` pattern) or `denyWrite` entry from
    * the sandbox layer entirely (the PERMISSION-RULE layer still enforced it for a recognized tool call;
    * a bash-invoked `tee`/`cp` bypassing that layer did not).
+   *
+   * A regex whose folder is reached through a symbolic link is written again on that folder's real path
+   * (`realPrefixTwin`, at each build), beside the written one: Seatbelt judges the resolved path. Only the
+   * folder the regex names is resolved, not a link below it (the stated limit, `realPrefixTwin`).
    */
   denyWriteRegexes?: string[];
   denyReadRegexes?: string[];
@@ -1083,8 +1129,10 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
       `(deny file-write-unlink file-write-create (literal "${sbplString(root)}"))`,
     ].join("\n");
   }).join("\n");
-  const denyWriteRegexRules = (input.denyWriteRegexes ?? []).map((r) => `(deny ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} ${regexClause(r)})`).join("\n");
-  const denyReadRegexRules = (input.denyReadRegexes ?? []).map((r) => `(deny file-read* ${regexClause(r)})`).join("\n");
+  // Every pattern deny, read and write, is written twice when the folder it names is reached through a link: as written and on that folder's real path (`withRealPrefixTwins`, resolved here, so at each
+  // spawn). Seatbelt judges an open by the resolved path, so the written spelling alone matched nothing there. Neither spelling replaces the other: denies only grow.
+  const denyWriteRegexRules = withRealPrefixTwins(input.denyWriteRegexes ?? []).map((r) => `(deny ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} ${regexClause(r)})`).join("\n");
+  const denyReadRegexRules = withRealPrefixTwins(input.denyReadRegexes ?? []).map((r) => `(deny file-read* ${regexClause(r)})`).join("\n");
 
   // `allowRead`: reads re-permitted inside a denied folder (`readAllowsInsideDenies`), emitted right after the read
   // denies (last match wins), the allows and the plain denies inside them interleaved by depth (the deepest rule wins
@@ -1100,9 +1148,8 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   const userReadDenies = (input.denyReadPaths ?? []).map(canon).filter((d) => !firmSet.has(d));
   // An allow reached through a link inside a denied folder counts for nothing (`allowFreeOfLinksInDenies`).
   // The host's own glob read denies (their allows count inside a match, and they are emitted before the allows); every other pattern deny, the protection's too, is last (`otherRegexes`).
-  const hostRegexSet = new Set(input.hostGlobDenyRegexes ?? []);
-  const hostRegexes = (input.denyReadRegexes ?? []).filter((r) => hostRegexSet.has(r));
-  const otherRegexes = (input.denyReadRegexes ?? []).filter((r) => !hostRegexSet.has(r));
+  // Both with their real-prefix twins, so a host's allow is judged against the person's pattern by its real path as well (a regex both are, after the twins, is the person's: `hostAndOtherReadRegexes`).
+  const { host: hostRegexes, other: otherRegexes } = hostAndOtherReadRegexes(input.denyReadRegexes ?? [], new Set(input.hostGlobDenyRegexes ?? []));
   const plainAllows = readAllowsInsideDenies((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...(input.denyReadPaths ?? []), ...firm], true)).map(canon), userReadDenies, firm, true);
   // An allow inside a match of a host glob deny counts when no firm path and no other pattern deny holds it.
   const globAllows = hostRegexes.length === 0 ? [] : [...new Set((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...(input.denyReadPaths ?? []), ...firm], true) && allowFreeOfLinksInGlobDenies(a, hostRegexes, true)).map(canon))]
@@ -1129,7 +1176,9 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // `mv <ancestor> <elsewhere> && echo x > <where the ancestor used to be>/... && mv <elsewhere>
   // <ancestor>` cannot rename an ancestor out of the way (and back) to slip a write past the deny. The
   // write side and the read side each get their own block, built from their own deny lists.
-  const denyWriteAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyWritePaths ?? [], input.denyWriteGlobFixedPrefixes ?? []);
+  // Each written through a link keeps that link in place (`linkedAnchorPins`, the plain denies' and glob prefixes' written spellings in the block itself): a command can't re-point it, so the deny's real
+  // spelling, drawn again at the next spawn, stays where it is.
+  const denyWriteAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyWritePaths ?? [], input.denyWriteGlobFixedPrefixes ?? [], linkedAnchorPins(input.denyWriteRegexes ?? []));
   const denyReadAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyReadPaths ?? [], input.denyReadGlobFixedPrefixes ?? []);
 
   // Fix round 14: the write-root create/unlink re-permit -- see `WRITE_OPS_SURVIVING_READ_DENY_REPERMIT`'s
@@ -1144,7 +1193,7 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
 
   // Fix round 13: emitted AFTER the write-allow block (`roots`/`writeRules`, above) -- see
   // `SeatbeltProfileInput.denyReadGlobEntries`'s header for the rationale.
-  const denyReadKeepInPlaceBlock = buildReadDenyKeepInPlaceBlock(input.denyReadPaths ?? [], input.denyReadGlobEntries ?? [], roots);
+  const denyReadKeepInPlaceBlock = buildReadDenyKeepInPlaceBlock(input.denyReadPaths ?? [], input.denyReadGlobEntries ?? [], roots, linkedAnchorPins(input.denyReadRegexes ?? []));
 
   // WS-12 §2: "the sole baseline read denial is <home>/<homeDirName>/run" -- a subpath deny (not a
   // filename literal/regex like the control-plane carve-outs above): the WHOLE directory tree is
@@ -1382,25 +1431,85 @@ ${machRules})
  *  unescaped metacharacter (the regex of `/h/a/` + `**` + `/.git` gives `/h/a/`). Undefined when it doesn't start that way (then
  *  it is tried under every prefix, as before). A literal escaped as `\x` is the character `x`. */
 export function regexAnchorDir(source: string): string | undefined {
+  return regexAnchorSplit(source)?.dir;
+}
+
+/** `regexAnchorDir`, with where its folder ends in the regex's text: `source.slice(end)` is what the regex says below that folder. */
+function regexAnchorSplit(source: string): { dir: string; end: number } | undefined {
   if (!source.startsWith("^/")) return undefined;
   if (hasTopLevelAlternation(source)) return undefined; // `^/a/x|^/b/y`: a second branch the anchor doesn't cover
   let literal = "";
+  // For each character of `literal`, the index just past its spelling in `source` (an escape is two characters there).
+  const after: number[] = [];
   for (let i = 1; i < source.length; i++) {
     const ch = source[i]!;
     if (ch === "\\") {
       const next = source[i + 1];
       if (next === undefined || /[A-Za-z0-9]/.test(next)) break; // \d, \w and the like are classes, not literals
       literal += next;
+      after.push(i + 2);
       i++;
       continue;
     }
     // A quantifier makes the character before it optional (that one may be a `/`): it isn't part of the anchor.
-    if ("*+?{".includes(ch)) { literal = literal.slice(0, -1); break; }
+    if ("*+?{".includes(ch)) { literal = literal.slice(0, -1); after.pop(); break; }
     if ("()[].|$^".includes(ch)) break;
     literal += ch;
+    after.push(i + 1);
   }
   const cut = literal.lastIndexOf("/");
-  return cut < 0 ? undefined : literal.slice(0, cut + 1);
+  return cut < 0 ? undefined : { dir: literal.slice(0, cut + 1), end: after[cut]! };
+}
+
+/**
+ * A deny regex's REAL-PREFIX twin: when the folder it names (`regexAnchorDir`) is reached through a symbolic link anywhere on its path (macOS's own `/tmp`, `/var`, `/etc` -> `/private/...` included),
+ * the same regex written on that folder's real path; undefined when the folder is its own real path (or the regex names none). Seatbelt judges an open by the RESOLVED path, so a regex spelled through
+ * a link matches nothing there; the twin is what holds. The written regex is always kept beside it (`withRealPrefixTwins`): denies only grow, and the clauses a profile writes on the written spelling
+ * (the ancestor-rename fence, the keep-in-place block) are what keep a link inside a writable root from being re-pointed, so a link a command can write never moves a deny elsewhere.
+ * Resolved when called: a caller builds it at each spawn, since links change between commands. LIMIT: only the folder the regex names is resolved; a link BELOW it (a folder its pattern matches,
+ * `/a/<any>/x` where `<any>` is a link) is not, on either OS: such a match is denied by the path written through it, and by its real path only when another deny names that.
+ */
+export function realPrefixTwin(source: string, real: (p: string) => string = canon): string | undefined {
+  const split = regexAnchorSplit(source);
+  if (split === undefined) return undefined;
+  const literal = split.dir.replace(/\/+$/, "");
+  if (literal === "") return undefined; // the regex names `/` itself: nothing above it to resolve
+  const resolved = real(literal).replace(/\/+$/, "");
+  // Its own real path, or only spelled another way (`/./`, `..`, `//`: no link on it): no twin, and the profile is as before.
+  if (resolved === literal || resolved === (normalize(literal).replace(/\/+$/, "") || "/")) return undefined;
+  return `^${escapeRegexLiteralPath(resolved)}/${source.slice(split.end)}`;
+}
+
+/** Each regex as given (in its order, repeats kept), each followed by its real-prefix twin when it has one that is not already there (`realPrefixTwin`): what a sandbox or the file tools test, so a
+ *  deny holds by the link's path and by the real path. No regex with a twin: the list as given. */
+export function withRealPrefixTwins(regexes: readonly string[], real: (p: string) => string = canon): string[] {
+  const out: string[] = [];
+  const given = new Set(regexes);
+  const added = new Set<string>();
+  for (const r of regexes) {
+    out.push(r);
+    const twin = realPrefixTwin(r, real);
+    if (twin !== undefined && !given.has(twin) && !added.has(twin)) { added.add(twin); out.push(twin); }
+  }
+  return out;
+}
+
+/** The place a regex names, whatever spelling its folder was written in: its folder's real path and what it says below it, case folded when `fold` (macOS: Seatbelt matches that way). Two regexes with
+ *  one key deny the same paths. A regex that names no folder is its own key. */
+export function regexPlaceKey(source: string, fold: boolean, real: (p: string) => string = canon): string {
+  const split = regexAnchorSplit(source);
+  const key = split === undefined ? source : `${(real(split.dir.replace(/\/+$/, "") || "/").replace(/\/+$/, ""))}/\0${source.slice(split.end)}`;
+  return fold ? key.toLowerCase() : key;
+}
+
+/**
+ * The host's glob read denies and every other pattern deny, each with its real-prefix twins (`withRealPrefixTwins`), split as the sandbox and the file tools order them: a regex that is also the
+ * person's (another pattern deny, or another's twin, of the same text) is the person's, never the host's, so an allow never re-opens it.
+ */
+export function hostAndOtherReadRegexes(all: readonly string[], host: ReadonlySet<string>, real: (p: string) => string = canon): { host: string[]; other: string[] } {
+  const other = withRealPrefixTwins(all.filter((r) => !host.has(r)), real);
+  const otherSet = new Set(other);
+  return { host: withRealPrefixTwins(all.filter((r) => host.has(r)), real).filter((r) => !otherSet.has(r)), other };
 }
 
 /** Whether `source` holds a `|` outside every group and class (escapes skipped): then the regex is several patterns,
@@ -1771,8 +1880,8 @@ export function linuxSandboxListsFor(
   const plainAllowRead = readAllowsInsideDenies((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...denyRead, ...hostGlobMatches], false)).map(canon), userReadDenies, [...firmRead])
     .filter((a) => [...denyRead].every((e) => !underPath(a, e) || (userSet.has(e) && e !== a)) && !inUnfinishedRead(a));
   // An allow inside (or equal to) a match of a host glob read deny counts when no firm path, no other pattern deny and none of its matches holds it (an allow never wins over a non-host deny).
-  const hostRegexList = [...hostGlobSet];
-  const otherRegexList = (input.denyReadRegexes ?? []).filter((r) => !hostGlobSet.has(r));
+  // Judged with the real-prefix twins (`hostAndOtherReadRegexes`), as the profile does: an allow is tested on its real path, so a pattern spelled through a link is tested on its real folder too.
+  const { host: hostRegexList, other: otherRegexList } = hostAndOtherReadRegexes([...new Set([...hostGlobSet, ...(input.denyReadRegexes ?? [])])], hostGlobSet);
   const globAllowRead = hostRegexList.length === 0 ? [] : [...new Set((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...denyRead, ...hostGlobMatches], false) && allowFreeOfLinksInGlobDenies(a, hostRegexList, false)).map(canon))]
     .filter((a) => a !== "/" && hostRegexList.some((r) => globHoldsAllow(r, a, false)) && !otherRegexList.some((r) => regexMatchesPath(r, a, false))
       && ![...firmRead].some((x) => underPath(a, x)) && ![...otherGlobMatches].some((x) => underPath(a, x)) && !inUnfinishedRead(a));

@@ -231,7 +231,7 @@ function scanDenyPathGlob(text: string): DenyPathGlobScan {
 }
 
 /** A path's characters escaped for a POSIX/SBPL regex as LITERAL text -- every regex metacharacter plus the four glob characters, so an unescaped real path (a canonicalised fixed prefix that may contain `[wip]`) cannot become regex syntax. */
-function escapeRegexLiteralPath(path: string): string {
+export function escapeRegexLiteralPath(path: string): string {
   return path.replace(/[.^$+{}()|\\[\]*?]/g, "\\$&");
 }
 

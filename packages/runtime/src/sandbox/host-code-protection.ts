@@ -3,7 +3,7 @@ import { isAbsolute, normalize, resolve } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
 import { resolveSymlinkEnds } from "../permissions/paths.ts";
 import { personFloorOf } from "./person-floor.ts";
-import { allowFreeOfLinksInDenies, allowFreeOfLinksInGlobDenies, canonicalizePath, globHoldsAllow, hostGlobReadRegexes, hostReadDenyKeys, placeKey, writeReopens, type SandboxSettings } from "./profile.ts";
+import { allowFreeOfLinksInDenies, allowFreeOfLinksInGlobDenies, canonicalizePath, globHoldsAllow, hostAndOtherReadRegexes, hostGlobReadRegexes, hostReadDenyKeys, placeKey, withRealPrefixTwins, writeReopens, type SandboxSettings } from "./profile.ts";
 
 export const HOST_CODE_PROTECTION_CONTRACT_VERSION = 1;
 export const HOST_CODE_PROTECTION_CAPABILITY = "host-code-path-protection-v1";
@@ -86,6 +86,20 @@ export function currentHostCodeProtectionPaths(): Pick<HostCodeProtection, "deny
  * arbitrary same-user access, hardlink aliases or an external race after this synchronous check. The
  * writing file tools close that race for their writes by checking and opening the same resolved real
  * file (`tools/no-follow-write.ts`). */
+/** A pattern deny's folder resolved to its real path (`realPrefixTwin`), kept for a short time: a scan (Glob, Grep) asks the check of every file it meets, each time for the same few folders. Short-lived
+ *  (1 s), so a link re-pointed later is followed from the next second on; the shell's sandbox resolves them at each spawn. */
+const REAL_PREFIX_TTL_MS = 1000;
+const realPrefixes = new Map<string, { at: number; real: string }>();
+function realPrefixOf(p: string): string {
+  const now = Date.now();
+  const hit = realPrefixes.get(p);
+  if (hit !== undefined && now - hit.at < REAL_PREFIX_TTL_MS) return hit.real;
+  if (realPrefixes.size > 4096) realPrefixes.clear();
+  const real = canonicalizePath(p);
+  realPrefixes.set(p, { at: now, real });
+  return real;
+}
+
 /** The errors a denied place's resolution may meet and still deny by its literal spelling (`hostCodePathAllowed`). */
 const UNRESOLVABLE_DENY_CODES: ReadonlySet<string> = new Set(["EPERM", "EACCES", "ENOTDIR", "ELOOP"]);
 /* What the comparison by device and inode covers, and what it does not (a host reads these limits here):
@@ -134,7 +148,8 @@ export function hostCodePathAllowed(path: string, access: "read" | "write", sett
         if (candidates.some(value => fold(value) === target || target === "/" || fold(value).startsWith(target + "/"))) return false;
       }
     }
-    for (const source of split.regexes) if (candidates.some(value => new RegExp(source, process.platform === "darwin" ? "i" : "").test(value))) return false;
+    // Each pattern as written and on its folder's real path (`withRealPrefixTwins`): every spelling of the path (as given, its link's target, the chain's end) is tested on both.
+    for (const source of withRealPrefixTwins(split.regexes, realPrefixOf)) if (candidates.some(value => new RegExp(source, process.platform === "darwin" ? "i" : "").test(value))) return false;
     // Another NAME of a denied file: a regular file with more than one name is compared by device and inode with each literal denied file, so a hard link made at an ordinary name
     // (by anyone, before this check) is the denied file all the same. Costs one stat of the target, and the denied files' only when the target has several names.
     if (isOtherNameOfDeniedFile(ends.target ?? path, [...new Set([...paths, ...split.paths])])) return false;
@@ -255,8 +270,11 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
       if (spelled.some((root) => candidates.some((c) => under(c, fold(root))))) return false;
     }
     // The host's OWN glob read denies (glob-shaped `allowReadWithin` entries) are judged below with the allows; every other pattern deny refuses always (an allow never wins over a non-host deny).
-    const hostGlobs = new Set(hostGlobReadRegexes(settings?.filesystem?.allowReadWithin, cwd, firm, personFloorOf(settings)?.denyRead ?? []));
-    const otherRegexes = [...firmSplit.regexes, ...userSplit.regexes].filter((r) => !hostGlobs.has(r));
+    // Both with their real-prefix twins (`hostAndOtherReadRegexes`), as the sandbox orders them: a regex both are is the person's.
+    const hostSet = new Set(hostGlobReadRegexes(settings?.filesystem?.allowReadWithin, cwd, firm, personFloorOf(settings)?.denyRead ?? []));
+    const ordered = hostAndOtherReadRegexes([...new Set([...hostSet, ...firmSplit.regexes, ...userSplit.regexes])], hostSet, realPrefixOf);
+    const hostGlobs = new Set(ordered.host);
+    const otherRegexes = ordered.other;
     const matches = (source: string, value: string): boolean => new RegExp(source, process.platform === "darwin" ? "i" : "").test(value);
     for (const source of otherRegexes) if (candidates.some((value) => matches(source, value))) return false;
     // The plain denies the HOST set (`allowReadWithin`), each by its spellings: an allow counts only strictly inside one
