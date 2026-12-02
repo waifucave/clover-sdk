@@ -181,7 +181,9 @@ describe("unixSocketRoots and the disk: a write place outside the roots on the s
       expect(await run(py(`a=socket.socket(socket.AF_UNIX);a.bind('${root}/a.sock');a.listen(1)\nc=socket.socket(socket.AF_UNIX);c.connect('${root}/a.sock')`), [root])).toBe("OK");
       const moved = await run(`python3 - <<'PY'\nimport os,socket,errno\nres={}\nfor name,f in (('rename',lambda: os.rename('${outside}','${root}/m.sock')),('link',lambda: os.link('${outside}','${root}/l.sock'))):\n    try: f(); res[name]='OK'\n    except OSError as e: res[name]=errno.errorcode.get(e.errno,str(e.errno))\nfor p in ('m.sock','l.sock'):\n    c=socket.socket(socket.AF_UNIX)\n    try: c.connect('${root}/'+p); res[p]='CONNECTED'\n    except OSError as e: res[p]=errno.errorcode.get(e.errno,str(e.errno))\nprint('MOVED',sorted(res.items()))\nPY`, [root]);
       console.log(`socket-root disk image, move-in attempts from inside the sandbox: ${moved}`);
-      expect(moved).toContain("('link', 'EXDEV')");
+      // Inside the sandbox a link from a source the command can't write (the host's socket) is refused by the Seatbelt itself (EPERM) before the kernel could say EXDEV; a rename is let through
+      // to the kernel, which says EXDEV. Either is a refusal; neither made a name in the root.
+      expect(moved).toMatch(/\('link', '(EPERM|EXDEV)'\)/);
       expect(moved).toContain("('rename', 'EXDEV')");
       expect(moved).toContain("('l.sock', 'ENOENT')");
       expect(moved).toContain("('m.sock', 'ENOENT')");

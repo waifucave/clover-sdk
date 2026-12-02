@@ -1328,7 +1328,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         applied: { source: opts.sandboxApplied ?? "session", stages: { outer: launcherRun?.report.outer ?? 0, inner: launcherRun?.report.inner ?? 0 }, unixSockets: launcherRun?.report.unixSockets ?? (process.platform === "darwin" && (opts.settings.unixSocketRoots ?? []).length > 0 ? "roots" : "blanket") },
         ...(notStarted !== undefined ? { launcherFailed: { stage: notStarted, reason: (launcherFirstLine.split("\n").find((l) => l.trim() !== "") ?? "a launcher stage ended before the sandbox started").trim().slice(0, 300) } } : {}),
         ...(failedFolders.length > 0 ? { unheldProtectedPaths: failedFolders } : {}),
-        ...(process.platform === "darwin" && opts.settings.unixSocketRootsAllowMovesIn === true && (opts.settings.unixSocketRoots?.length ?? 0) > 0 ? { unixSocketMovesInAccepted: true as const } : {}),
+        ...(process.platform === "darwin" && opts.settings.unixSocketRootsAllowMovesIn === true && (opts.settings.unixSocketRoots?.length ?? 0) > 0 && !allowNetwork ? { unixSocketMovesInAccepted: true as const } : {}),
         ...(quarantined.length > 0 ? { quarantined } : {}),
         ...(quarantineRoot !== undefined && quarantined.length > 0 ? { quarantineRoot } : {}),
         ...(runReport.notMoved.length > 0 ? { notMoved: runReport.notMoved } : {}),
