@@ -1,9 +1,10 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import * as nodeFs from "node:fs";
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WINTER_BRAND, query } from "@waifucave/clover-agent-sdk";
-import { copyHostCodeProtection, currentHostCodeProtectionPaths, hardLinkedDenyNote, hostCodePathAllowed, installHostCodeProtection, type HostCodeProtectionLease } from "./host-code-protection.ts";
+import { copyHostCodeProtection, currentHostCodeProtectionPaths, hardLinkedDeniedFiles, hardLinkedDenyNote, hostCodePathAllowed, installHostCodeProtection, type HostCodeProtectionLease } from "./host-code-protection.ts";
 import { runCommand } from "./spawn.ts";
 import { spawnEmbeddedWorker, type EmbeddedWorkerProcess } from "../embedded-host.ts";
 import { createSessionReadState } from "../tools/read-state.ts";
@@ -270,23 +271,53 @@ test("another NAME of a literal denied file is the denied file: compared by devi
   expect(hostCodePathAllowed(link, "read", {})).toBe(true); // nothing denied: nothing to compare
 });
 
-test("the render-time note names a literal denied file that has other names, and only that", () => {
+test("the note names a literal denied file that has other names only when the command's own text names it", () => {
   const f = fixture();
   const one = join(f.source, "one.txt"), many = join(f.source, "many.txt");
   writeFileSync(one, "1"); writeFileSync(many, "m"); linkSync(many, join(f.source, "many2.txt"));
-  expect(hardLinkedDenyNote([one, join(f.source, "missing"), join(f.source, "*.txt")])).toBe("");
-  const note = hardLinkedDenyNote([one, many, many]);
+  expect(hardLinkedDeniedFiles([one, join(f.source, "missing"), join(f.source, "*.txt")])).toEqual([]);
+  expect(hardLinkedDeniedFiles([one, many, many])).toEqual([many]); // for the host's notices
+  expect(hardLinkedDenyNote([one, many], "ls /tmp")).toBe(""); // a command that doesn't name it is told nothing
+  const note = hardLinkedDenyNote([one, many], `cat ${many}`);
   expect(note).toContain(many);
   expect(note).not.toContain(one);
   expect(note.endsWith("\n")).toBe(true);
 });
 
-test.skipIf(process.platform !== "darwin" || !existsSync("/usr/bin/sandbox-exec"))("macOS: a failing command is told a literal denied file has other names (the Seatbelt denies by the name used)", async () => {
+test("a scan over many files with several names stats the denied files once, not once per file", () => {
+  const f = fixture();
+  const secret = join(f.source, "secret.txt");
+  writeFileSync(secret, "s");
+  const denied = Array.from({ length: 20 }, (_, i) => join(f.source, `denied${i}.txt`));
+  for (const d of denied) writeFileSync(d, "d");
+  const N = 200;
+  const files: string[] = [];
+  for (let i = 0; i < N; i++) { const a = join(f.source, `m${i}.txt`); writeFileSync(a, "x"); linkSync(a, join(f.source, `m${i}-b.txt`)); files.push(a); }
+  const settings = { filesystem: { denyRead: [secret, ...denied] } };
+  hostCodePathAllowed(files[0]!, "read", settings); // the first call reads the denied files' identities
+  const spy = spyOn(nodeFs, "statSync");
+  try {
+    for (const p of files) expect(hostCodePathAllowed(p, "read", settings)).toBe(true);
+    const calls = spy.mock.calls.length;
+    console.log(`stats for ${N} multiply-linked files with 21 literal denies: ${calls}`);
+    expect(calls).toBeLessThan(N * 4); // a few per file (the target's own), never N x denies
+  } finally { spy.mockRestore(); }
+});
+
+test.skipIf(process.platform !== "darwin" || !existsSync("/usr/bin/sandbox-exec"))("macOS: a failing command is told a denied file has other names only if its text names the file; the host's result lists it either way", async () => {
   const f = fixture();
   const secret = join(f.source, "secret.txt");
   writeFileSync(secret, "s"); linkSync(secret, join(f.source, "second-name.txt"));
-  let err = "";
-  await runCommand({ command: "cat secret.txt; exit 3", cwd: f.source, env: { PATH: "/usr/bin:/bin", HOME: f.dir, TMPDIR: f.dir }, timeoutMs: 20_000, settings: {}, denyReadPaths: [secret], onStderr: (b: Buffer) => { err += b.toString(); } } as never);
-  expect(err).toContain("has other names");
-  expect(err).toContain(secret);
+  const go = async (command: string) => {
+    let err = "";
+    const r = await runCommand({ command, cwd: f.source, env: { PATH: "/usr/bin:/bin", HOME: f.dir, TMPDIR: f.dir }, timeoutMs: 20_000, settings: {}, denyReadPaths: [secret], onStderr: (b: Buffer) => { err += b.toString(); } } as never);
+    return { err, r };
+  };
+  const named = await go(`cat ${secret}; exit 3`);
+  expect(named.err).toContain("has other names");
+  expect(named.err).toContain(secret);
+  const other = await go("echo hi; exit 3");
+  expect(other.err).not.toContain("other names");
+  expect(other.err).not.toContain(secret);
+  expect(other.r.deniedFilesWithOtherNames).toEqual([secret]);
 });

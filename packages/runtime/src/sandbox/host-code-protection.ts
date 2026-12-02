@@ -87,6 +87,12 @@ export function currentHostCodeProtectionPaths(): Pick<HostCodeProtection, "deny
  * file (`tools/no-follow-write.ts`). */
 /** The errors a denied place's resolution may meet and still deny by its literal spelling (`hostCodePathAllowed`). */
 const UNRESOLVABLE_DENY_CODES: ReadonlySet<string> = new Set(["EPERM", "EACCES", "ENOTDIR", "ELOOP"]);
+/* What the comparison by device and inode covers, and what it does not (a host reads these limits here):
+ *  (a) it covers this function's lists: the sandbox settings' denyRead/denyWrite entries and the host's protection list, when they name a FILE; the permission evaluator's own literal deny rules and
+ *      protected files (`Read(/x/secret)` in a settings rule) are still judged by name;
+ *  (b) a deny given as a FOLDER is not matched this way (a hard link of a file inside it, made at another folder, is not the folder's);
+ *  (c) `@`-file mentions and attachments the engine reads come from the person's prompt and do not pass through this function.
+ *  Seatbelt on macOS denies a regular file by the NAME it is reached by (see `hardLinkedDenyNote`). */
 export function hostCodePathAllowed(path: string, access: "read" | "write", settings?: SandboxSettings, cwd = "/"): boolean {
   // Reads re-permitted inside a denied folder (`SandboxFilesystemSettings.allowRead`): their own check, below. None sent
   // (or a write): exactly the check as before.
@@ -129,30 +135,51 @@ export function hostCodePathAllowed(path: string, access: "read" | "write", sett
     return true;
   } catch { return false; }
 }
-/** Whether `target` is a regular file with several names and one of `denied` (literal paths, any that don't exist or aren't regular files are skipped) is the same file (device and inode). */
+/** The device and inode of each literal denied file, read once and kept for a short time: a scan (Glob, Grep) asks about every file it meets, and in a pnpm `node_modules` every file has several names,
+ *  so without this each one would stat every denied file again. Keyed by the denied list and the protection generation; short-lived (2 s), so a denied file created later is not missed for long. */
+const DENIED_IDENTITY_TTL_MS = 2000;
+let deniedIdentityCache: { key: string; at: number; ids: ReadonlySet<string> } | undefined;
+function deniedIdentities(denied: readonly string[]): ReadonlySet<string> {
+  const key = `${hostCodeProtectionGeneration()}\0${denied.join("\0")}`;
+  const now = Date.now();
+  if (deniedIdentityCache !== undefined && deniedIdentityCache.key === key && now - deniedIdentityCache.at < DENIED_IDENTITY_TTL_MS) return deniedIdentityCache.ids;
+  const ids = new Set<string>();
+  for (const d of denied) {
+    if (/[*?[\]{}\0]/.test(d) || !isAbsolute(d)) continue;
+    try { const s = statSync(d, { bigint: true }); if (s.isFile()) ids.add(`${s.dev}:${s.ino}`); } catch { /* not there: nothing to match */ }
+  }
+  deniedIdentityCache = { key, at: now, ids };
+  return ids;
+}
+
+/** Whether `target` is a regular file with several names and one of `denied` (literal paths; any that don't exist or aren't regular files are skipped) is the same file (device and inode). The
+ *  denied files' identities come from `deniedIdentities` (once per short window); the target costs one stat, and only a file with several names is looked up. */
 function isOtherNameOfDeniedFile(target: string, denied: readonly string[]): boolean {
   try {
     const t = statSync(target, { bigint: true });
     if (!t.isFile() || t.nlink < 2n) return false;
-    for (const d of denied) {
-      if (/[*?[\]{}\0]/.test(d) || !isAbsolute(d)) continue;
-      try { const s = statSync(d, { bigint: true }); if (s.isFile() && s.dev === t.dev && s.ino === t.ino) return true; } catch { /* not there: nothing to match */ }
-    }
-  } catch { /* the target is not a file we can stat: the name checks above stand */ }
-  return false;
+    return deniedIdentities(denied).has(`${t.dev}:${t.ino}`);
+  } catch { return false; /* the target is not a file we can stat: the name checks above stand */ }
 }
 
-/** The note a command is told (on its stderr, when it fails) at the sandbox's render: a literal denied file that has other names. Seatbelt denies a regular file by the NAME a command reaches
- *  it by, so a hard link to it at an ordinary name is not denied by the profile (the file tools above do match it by device and inode). Empty when no denied file has several names. */
-export function hardLinkedDenyNote(denied: readonly string[]): string {
+/** The literal denied files that have other names (a regular file with a link count above one), for a host's notices. */
+export function hardLinkedDeniedFiles(denied: readonly string[]): string[] {
   const several: string[] = [];
   for (const d of new Set(denied)) {
     if (!isAbsolute(d) || /[*?[\]{}\0\r\n]/.test(d)) continue;
     try { const s = lstatSync(d); if (s.isFile() && s.nlink > 1) several.push(d); } catch { /* not there */ }
   }
-  if (several.length === 0) return "";
-  const shown = several.slice(0, 3).map((p) => p.replace(/[^\x20-\x7e]/g, "?").slice(0, 200)).join(", ");
-  return `winter: ${shown}${several.length > 3 ? ` and ${several.length - 3} more` : ""} ${several.length === 1 ? "has" : "have"} other names (hard links); the sandbox keeps a command from the file by the name it reaches it by, so another name of it is not held back there.\n`;
+  return several;
+}
+
+/** The note a FAILED command is told (on its stderr) when its own text names a literal denied file that has other names: Seatbelt denies a regular file by the NAME a command reaches it by, so a hard
+ *  link to it at an ordinary name is not denied by the profile (the file tools match it by device and inode). A file the command's text does not name is not mentioned (that would tell the model a
+ *  denied file exists): the host reads those from `RunCommandResult.deniedFilesWithOtherNames`. Empty when none is named. */
+export function hardLinkedDenyNote(denied: readonly string[], command: string): string {
+  const named = hardLinkedDeniedFiles(denied).filter((p) => command.includes(p));
+  if (named.length === 0) return "";
+  const shown = named.slice(0, 3).map((p) => p.replace(/[^\x20-\x7e]/g, "?").slice(0, 200)).join(", ");
+  return `winter: ${shown}${named.length > 3 ? ` and ${named.length - 3} more` : ""} ${named.length === 1 ? "has" : "have"} other names (hard links); the sandbox keeps a command from the file by the name it reaches it by, so another name of it is not held back there.\n`;
 }
 
 /** The spellings a denied (or allowed) place is matched by: as written, and its resolved ends. Undefined: it can't be
