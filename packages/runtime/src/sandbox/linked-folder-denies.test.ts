@@ -245,13 +245,16 @@ describe.skipIf(skipReal)("on the real sandbox", () => {
     expect(r.out).not.toContain("LINKWROTE");
     expect(r.out).not.toContain("REALWROTE");
   }, 60_000);
-  test("a host's hand-built read regex alone (no prefix, no entry) on a linked folder: neither secret reads, by either path", async () => {
+  test.skipIf(skipSeatbelt)("Seatbelt, a host's hand-built read regex alone naming the linked folder itself (`^<link>(/|$)`): neither secret reads, by either path", async () => {
     const x = linkedScratch();
-    const moss = `^${rx(x.linked)}/[^/]+/home(/|$)`;
     const whole = await run("hand-built, the link itself", x.top, x.cwd, `cat ${q(join(x.linked, "s1", "home", "secret.txt"))}; cat ${q(join(x.real, "s2", "home", "secret.txt"))}; echo end`, {} as SandboxSettings, [], { denyReadRegexes: [`^${rx(x.linked)}(/|$)`] });
     console.log(`linked-folder-denies [hand-built, the link itself]: by link read=${whole.out.includes("SECRET-s1")} by real read=${whole.out.includes("SECRET-s2")}`);
     expect(whole.out).toContain("end");
     expect(whole.out + whole.err).not.toContain("SECRET-");
+  }, 60_000);
+  test("a host's hand-built read regex alone (no prefix, no entry) on a linked folder: neither secret reads, by either path", async () => {
+    const x = linkedScratch();
+    const moss = `^${rx(x.linked)}/[^/]+/home(/|$)`;
     const r = await run("hand-built", x.top, x.cwd, `cat ${q(join(x.linked, "s1", "home", "secret.txt"))}; cat ${q(join(x.real, "s2", "home", "secret.txt"))}; cat ${q(join(x.real, "s1", "other", "free.txt"))}; echo end`, {} as SandboxSettings, [], { denyReadRegexes: [moss] });
     console.log(`linked-folder-denies [hand-built]: by link read=${r.out.includes("SECRET-s1")} by real read=${r.out.includes("SECRET-s2")} sibling read=${r.out.includes("FREE-s1")}`);
     expect(r.out).toContain("end");
