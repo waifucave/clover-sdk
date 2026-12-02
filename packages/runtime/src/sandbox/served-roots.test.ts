@@ -9,7 +9,7 @@ import { installHostCodeProtection } from "./host-code-protection.ts";
 import { buildBwrapPlan, findBwrap, perCommandExpander, setPatternWalkBudgetForTest } from "./linux-bwrap.ts";
 import { computeDenyPaths } from "../tools/sandbox-run-inputs.ts";
 import { linuxSandboxListsFor, type SandboxSettings, type SeatbeltProfileInput } from "./profile.ts";
-import { linuxSandboxReady, runCommand, servedWriteRoots } from "./spawn.ts";
+import { linuxSandboxReady, runCommand, servedWriteRoots, servedWriteRootsChecked } from "./spawn.ts";
 
 const TEMP: string[] = [];
 afterAll(() => { for (const d of TEMP.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -66,6 +66,27 @@ describe("which roots are served from elsewhere", () => {
     expect(servedWriteRoots([join(homeLink, "Computer"), join(homeLink, "Computer", "sub")], new Set([x.point])).sort()).toEqual([x.point, sub].sort());
     // A stop whose parent is gone is kept as named (nothing to resolve) and matches only that spelling.
     expect(servedWriteRoots([x.point], new Set([join(x.cwd, "gone", "Computer")]))).toEqual([]);
+  });
+});
+
+describe("a link at or below a stop serves nothing", () => {
+  test("a stop that is itself a symbolic link serves nothing: its target is an ordinary root, and the result says why", () => {
+    const x = layout();
+    const target = temp("target");
+    const stop = join(x.home, "Linked");
+    symlinkSync(target, stop);
+    expect(servedWriteRootsChecked([stop], new Set([stop]))).toEqual({ served: [], refused: [{ root: stop, stop, why: "stop-is-a-link" }] });
+    // Named by the target's own path, the root lies under no stop: an ordinary root, nothing to say.
+    expect(servedWriteRootsChecked([target], new Set([stop]))).toEqual({ served: [], refused: [] });
+  });
+  test("a root under the stop whose real path leaves it (a link below the stop) is not served; one that stays inside is", () => {
+    const x = layout();
+    const elsewhere = temp("elsewhere");
+    symlinkSync(elsewhere, join(x.point, "out"));
+    mkdirSync(join(x.point, "in"));
+    const r = servedWriteRootsChecked([join(x.point, "out"), join(x.point, "in")], new Set([x.point]));
+    expect(r.served).toEqual([join(x.point, "in")]);
+    expect(r.refused).toEqual([{ root: join(x.point, "out"), stop: x.point, why: "real-path-outside-the-stop" }]);
   });
 });
 
@@ -190,6 +211,38 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
       expect(inPoint).toEqual([]);
       expect(masked.length).toBeGreaterThan(0);
     } finally { setPatternWalkBudgetForTest(undefined); lease.close(); }
+  }, 60_000);
+  /** A command under a lease naming `stops`, with the given roots; what it printed and the result. */
+  async function plainRun(cwd: string, roots: string[], stops: string[], command: string) {
+    const lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: stops });
+    let out = "", err = "";
+    try {
+      const res = await runCommand({ command, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 30_000, settings: {} as SandboxSettings, writableRoots: roots,
+        onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: (c: Buffer) => { err += c.toString(); } } as never) as { servedRootsRefused?: { root: string; why: string }[] };
+      return { out, err, refused: res.servedRootsRefused ?? [] };
+    } finally { lease.close(); }
+  }
+  test("a link at the stop does not serve its target: the target keeps its project-folder hold, and the result names the refused root", async () => {
+    const x = layout();
+    const target = temp("target");
+    const stop = join(x.home, "Linked");
+    symlinkSync(target, stop);
+    const r = await plainRun(x.cwd, [stop], [stop], `echo X > '${join(target, ".winter", "settings.json")}' 2>/dev/null && echo HOLDWROTE; echo X > '${join(target, "ok.txt")}' && echo TARGETWROTE; echo end`);
+    console.log(`served-roots [link at the stop]: target hold wrote=${r.out.includes("HOLDWROTE")} target wrote=${r.out.includes("TARGETWROTE")} refused=${JSON.stringify(r.refused.map((f) => f.why))}`);
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("TARGETWROTE");
+    expect(r.out).not.toContain("HOLDWROTE");
+    expect(r.refused.map((f) => f.why)).toEqual(["stop-is-a-link"]);
+  }, 60_000);
+  test("a root that only HOLDS a stop keeps its project-folder hold and the default protections outside the stop", async () => {
+    const x = layout();
+    writeFileSync(join(x.home, ".bashrc"), "# rc\n");
+    const r = await plainRun(x.home, [x.home], [x.point], `echo X > '${join(x.home, ".winter", "settings.json")}' 2>/dev/null && echo HOLDWROTE; echo X >> '${join(x.home, ".bashrc")}' 2>/dev/null && echo RCWROTE; echo X > '${join(x.home, "ok.txt")}' && echo HOMEWROTE; echo end`);
+    console.log(`served-roots [root holding a stop]: hold wrote=${r.out.includes("HOLDWROTE")} .bashrc wrote=${r.out.includes("RCWROTE")} home wrote=${r.out.includes("HOMEWROTE")}`);
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("HOMEWROTE");
+    expect(r.out).not.toContain("HOLDWROTE");
+    expect(r.out).not.toContain("RCWROTE");
   }, 60_000);
   test("this machine's answer on nesting is said (the in-memory mount row runs only where it is allowed)", () => {
     console.log(`served-roots: bubblewrap inside bubblewrap here=${nests}`);
