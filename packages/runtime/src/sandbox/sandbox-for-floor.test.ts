@@ -53,11 +53,10 @@ describe("mergeAnswerWithFloor: field by field", () => {
     expect(mergeAnswerWithFloor({ network: { deniedDomains: ["x.example"], allowedDomains: ["b.example", "c.example"] } } as SandboxSettings, f).network).toEqual({ deniedDomains: ["x.example", "bad.example"], allowedDomains: ["b.example"] });
     expect(mergeAnswerWithFloor({} as SandboxSettings, f).network).toEqual({ deniedDomains: ["bad.example"], allowedDomains: ["a.example", "b.example"] });
   });
-  test("no floor: the answer unchanged (the same object); an empty floor isn't attached", () => {
+  test("an empty floor is attached and read back; settings without one have none", () => {
     const a = { filesystem: { denyRead: ["/x"] } } as SandboxSettings;
-    expect(mergeAnswerWithFloor(a, undefined)).toBe(a);
-    const s = { enabled: true } as SandboxSettings;
-    expect(attachPersonFloor(s, floor())).toBe(s);
+    expect(personFloorOf(attachPersonFloor({ enabled: true } as SandboxSettings, floor()))).toEqual(floor()); // an empty floor is still recorded
+    expect(personFloorOf(a)).toBeUndefined();
   });
 });
 
@@ -66,6 +65,9 @@ describe("perCommandSandbox keeps the session's floor", () => {
     const session = attachPersonFloor({ filesystem: { denyRead: ["/h/hostdeny", "/p/secret"], denyWrite: ["/p/fixed"] } } as SandboxSettings, floor({ denyRead: ["/p/secret"], denyWrite: ["/p/fixed"] }));
     const none = fakeCtx(session);
     expect(await perCommandSandbox(none, { command: "x", background: false })).toBeUndefined();
+    // A session whose floor was lost REFUSES (the answer is never taken whole), its owned descriptors closed.
+    const lost = fakeCtx({ filesystem: { denyRead: ["/p/secret"] } } as SandboxSettings, { sandboxFor: async () => ({}) as SandboxSettings });
+    expect(await perCommandSandbox(lost, { command: "x", background: false })).toMatchObject({ ok: false, reason: expect.stringMatching(/no record of the person/) });
     const ctx = fakeCtx(session, { sandboxFor: async () => ({ filesystem: { denyRead: ["/h/answer"], allowWrite: ["/h/w"] } }) as SandboxSettings });
     const r = await perCommandSandbox(ctx, { command: "x", background: false });
     expect(r?.ok).toBe(true);
@@ -150,4 +152,96 @@ describe.skipIf(!seatbelt)("through the embedded Worker (real Seatbelt)", () => 
     expect(withAnswer).toMatch(/p=[1-9]/);
     expect(withAnswer).toMatch(/h=[1-9]/);
   }, 90_000);
+});
+
+// ---- Through the real production wiring: every tier a person or a policy can set, then the answers. ----
+import { buildProductionWiring } from "../production-wiring.ts";
+import { withPerCommandSandbox } from "../tools/sandbox-run-inputs.ts";
+
+async function wired() {
+  const home = temp("whome"), cwd = temp("wcwd2"), area = temp("area");
+  const d = (n: string) => { const p = join(area, n); mkdirSync(p); writeFileSync(join(p, "f.txt"), `S-${n}`); return p; };
+  const w = { home, cwd, area, userDeny: d("user-deny"), projDeny: d("proj-deny"), projWriteDeny: d("proj-write-deny"), ruleDeny: d("rule-deny"), managedDeny: d("managed-deny"), hostDeny: d("host-deny") };
+  writeFileSync(join(home, "settings.json"), JSON.stringify({ sandbox: { filesystem: { denyRead: [w.userDeny] } } }));
+  mkdirSync(join(cwd, WINTER_BRAND.projectDirName), { recursive: true });
+  writeFileSync(join(cwd, WINTER_BRAND.projectDirName, "settings.json"), JSON.stringify({
+    sandbox: { filesystem: { denyRead: [w.projDeny], denyWrite: [w.projWriteDeny] } },
+    permissions: { deny: [`Read(/${w.ruleDeny})`] },
+  }));
+  const wiring = await buildProductionWiring({
+    config: {
+      sessionId: "s", cwd, model: "winter-test/echo", winterHome: home, settingSources: ["user", "project"],
+      sandbox: { filesystem: { allowWrite: [area], denyRead: [w.hostDeny] } },
+      managedSettings: { sandbox: { filesystem: { denyRead: [w.managedDeny] } } },
+      serverManagedSettings: { sandbox: { network: { deniedDomains: ["srv.bad"], allowedDomains: ["a.ok", "b.ok"] } } },
+    } as never,
+    env: {}, winterHome: home,
+  });
+  return { w, wiring, session: wiring.config.sandbox as SandboxSettings };
+}
+
+describe("the floor built by the real wiring: user, project, rule, managed (file and server) tiers", () => {
+  test("every tier's deny survives an answer that names none, on every path that takes an answer (foreground, background, retries, Monitor's call)", async () => {
+    const { w, wiring, session } = await wired();
+    try {
+      const floorOf = personFloorOf(session)!;
+      expect(floorOf.denyRead).toEqual(expect.arrayContaining([w.userDeny, w.projDeny, w.managedDeny, w.ruleDeny]));
+      expect(floorOf.denyWrite).toEqual(expect.arrayContaining([w.projWriteDeny]));
+      expect(floorOf.network).toEqual({ deniedDomains: ["srv.bad"], allowedDomains: ["a.ok", "b.ok"] });
+      const ctx = fakeCtx(session, { cwd: w.cwd, sandboxFor: async () => ({ filesystem: { allowWrite: [w.area], denyRead: [] }, network: { allowedDomains: ["b.ok", "c.evil"] } }) as SandboxSettings });
+      for (const background of [false, true, true, false]) { // four calls: attempt counts up on the one context; foreground and background
+        const r = await perCommandSandbox(ctx, { command: "x", background });
+        expect(r?.ok).toBe(true);
+        if (!r?.ok) continue;
+        expect(r.inputs.denyReadPaths).toEqual(expect.arrayContaining([w.userDeny, w.projDeny, w.managedDeny, w.ruleDeny]));
+        expect(r.inputs.denyWritePaths).toEqual(expect.arrayContaining([w.projWriteDeny]));
+        expect(r.settings.network).toEqual({ allowedDomains: ["b.ok"], deniedDomains: ["srv.bad"] });
+      }
+      // Monitor and Bash both go through this one function (the only caller of the merge).
+      const wp = await withPerCommandSandbox(ctx, {}, { command: "x", background: true });
+      expect(wp.ok).toBe(true);
+      // The host's own deny stays in the session's view and is NOT in the floor: an answer may replace it.
+      expect(floorOf.denyRead).not.toContain(w.hostDeny);
+    } finally { wiring.dispose(); }
+  });
+
+  test("an answer that drops enabled, sets allowUnsandboxedCommands, or omits the session's denies: the floors refuse the first two, the union holds for the third; allowRead/allowReadWithin never reach a non-host deny", async () => {
+    const { w, wiring, session } = await wired();
+    try {
+      const ask = (a: SandboxSettings) => perCommandSandbox(fakeCtx(session, { cwd: w.cwd, sandboxFor: async () => a }), { command: "x", background: false });
+      expect(await ask({ enabled: false } as SandboxSettings)).toMatchObject({ ok: false });
+      expect(await ask({ allowUnsandboxedCommands: true } as SandboxSettings)).toMatchObject({ ok: false });
+      const r = await ask({ filesystem: { allowRead: [join(w.userDeny, "f.txt"), join(w.managedDeny, "f.txt")], allowReadWithin: [w.userDeny, w.managedDeny, w.ruleDeny, w.projDeny] } } as SandboxSettings);
+      expect(r?.ok).toBe(true);
+      if (r?.ok) {
+        expect(r.settings.filesystem?.allowReadWithin).toEqual([]); // each of them is a person's or a policy's deny
+        expect(r.inputs.denyReadPaths).toEqual(expect.arrayContaining([w.userDeny, w.managedDeny, w.ruleDeny, w.projDeny]));
+      }
+    } finally { wiring.dispose(); }
+  });
+});
+
+describe.skipIf(!(seatbelt || bwrap))("the case that broke before: a person's deny INSIDE an answer's write root, on the real sandbox", () => {
+  test("the denied file stays unwritable, unremovable and unrenamable, and so does its parent folder, foreground and background", async () => {
+    const area = temp("wr"), cwd = temp("wr-cwd");
+    const sub = join(area, "sub"); mkdirSync(sub);
+    const denied = join(sub, "denied.txt"); writeFileSync(denied, "orig");
+    const session = attachPersonFloor({ filesystem: { allowWrite: [cwd], denyWrite: [denied] } } as SandboxSettings, floor({ denyWrite: [denied] }));
+    // The host's answer opens the whole area for writing and names no deny.
+    const ctx = fakeCtx(session, { cwd, sandboxFor: async () => ({ filesystem: { allowWrite: [area, cwd] } }) as SandboxSettings });
+    for (const background of [false, true]) {
+      const r = await perCommandSandbox(ctx, { command: "x", background });
+      expect(r?.ok, JSON.stringify(r)).toBe(true);
+      if (!r?.ok) continue;
+      const go = (command: string) => runCommand({ ...r.inputs, command, timeoutMs: 20_000 } as never);
+      expect((await go(`echo changed > ${denied}`)).exitCode).not.toBe(0);
+      expect((await go(`rm -f ${denied}`)).exitCode).not.toBe(0);
+      expect((await go(`mv ${denied} ${sub}/moved.txt`)).exitCode).not.toBe(0);
+      expect((await go(`mv ${sub} ${area}/sub2`)).exitCode).not.toBe(0); // the ancestor-rename fence
+      expect(readFileSync(denied, "utf8")).toBe("orig");
+      expect(existsSync(sub) && !existsSync(join(area, "sub2"))).toBe(true);
+      // Control: a sibling inside the same root is writable.
+      expect((await go(`echo ok > ${sub}/sibling-${background}.txt`)).exitCode).toBe(0);
+    }
+  }, 120_000);
 });

@@ -1851,7 +1851,8 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     // same way it always did (the engine's own default).
     // The part of that merge that did not come from the host (every settings file tier, the managed policy, the permission rules' own paths) travels on it as the session's floor: a per-command
     // sandbox answer is merged with it and can narrow it, never drop it (`sandbox/person-floor.ts`).
-    ...(mergedSandbox !== undefined ? { sandbox: attachPersonFloor(mergedSandbox, personFloorFrom(resolved.perSource, ruleSandboxPaths)) } : {}),
+    // Always carried, an empty floor too (`{ enabled: true }` is the engine's own default sandbox): a session without a floor is one that lost it, and its per-command answers are refused.
+    sandbox: attachPersonFloor(mergedSandbox ?? { enabled: true }, personFloorFrom(resolved.perSource, ruleSandboxPaths)),
   };
 
   // SDK 0.0.40: the session's concurrency lanes, shared by the top-level engine and every child engine.

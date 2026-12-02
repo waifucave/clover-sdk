@@ -40,12 +40,8 @@ export interface PersonFloor {
 
 type WithFloor = SandboxSettings & { [PERSON_FLOOR]?: PersonFloor };
 
-/** The settings with `floor` attached (a hidden key a shallow copy keeps), or the settings themselves when the floor holds nothing. */
-export function attachPersonFloor<T extends SandboxSettings>(settings: T, floor: PersonFloor | undefined): T {
-  if (floor === undefined) return settings;
-  const empty = floor.denyRead.length === 0 && floor.denyWrite.length === 0 && floor.enabled === undefined && floor.autoAllowBashIfSandboxed === undefined && floor.denyLaunchServices === undefined
-    && floor.allowGitConfig === undefined && floor.enforceWriteRootsInFileTools === undefined && floor.network === undefined;
-  if (empty) return settings;
+/** The settings with `floor` attached (a hidden key a shallow copy keeps). An EMPTY floor is attached too: "the session has none" is a fact the runtime records, so a floor that is absent means it was lost, and a per-command answer is then refused (`perCommandSandbox`), never taken whole. */
+export function attachPersonFloor<T extends SandboxSettings>(settings: T, floor: PersonFloor): T {
   return { ...settings, [PERSON_FLOOR]: floor };
 }
 
@@ -55,9 +51,8 @@ export function personFloorOf(settings: SandboxSettings | undefined): PersonFloo
 
 const union = (a: readonly string[] | undefined, b: readonly string[] | undefined): string[] => [...new Set([...(a ?? []), ...(b ?? [])])];
 
-/** The answer merged with the session's floor; the answer comes back unchanged when there is none. The result carries the floor too (a copy keeps it). */
-export function mergeAnswerWithFloor<T extends SandboxSettings>(answer: T, floor: PersonFloor | undefined): T {
-  if (floor === undefined) return answer;
+/** The answer merged with the session's floor. The result carries the floor too (a copy keeps it). */
+export function mergeAnswerWithFloor<T extends SandboxSettings>(answer: T, floor: PersonFloor): T {
   const fold = process.platform === "darwin";
   const floorDenies = new Set([...floor.denyRead, ...floor.denyWrite].map((d) => placeKey(d, fold)));
   const notFloor = (list: readonly string[] | undefined): string[] | undefined => list === undefined ? undefined : list.filter((p) => !floorDenies.has(placeKey(p, fold)));

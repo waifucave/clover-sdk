@@ -4,6 +4,7 @@ import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, rea
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import "./bash.ts";
+import { attachPersonFloor } from "../../sandbox/person-floor.ts";
 import { getRegisteredTool } from "../registry.ts";
 import type { ToolExecutionContext } from "../registry.ts";
 import { createSessionReadState } from "../read-state.ts";
@@ -18,7 +19,7 @@ function fakeCtx(overrides: Partial<ToolExecutionContext> = {}): ToolExecutionCo
   return {
     cwd, home: "/home/test", sessionId: "s1", toolUseId: "tu-1",
     readState: createSessionReadState({ cwd: process.cwd() }), emitFrame: () => {}, permissions: { probeReadAccess: () => "silent" },
-    tempDir: dir(), sandboxSettings: {},
+    tempDir: dir(), sandboxSettings: attachPersonFloor({}, { denyRead: [], denyWrite: [] }),
     session: { setCwd() {}, addBoundedRoot() {}, removeBoundedRoot() {}, setPermissionMode() {}, getBoundedRoots: () => [], getPermissionMode: () => "default", getSessionRoot: () => cwd, setSessionRoot() {} },
     ...overrides,
   } as ToolExecutionContext;
@@ -38,7 +39,7 @@ describe("perCommandSandbox: what the runtime does with the host's answer", () =
     if (r?.ok) { expect(r.inputs.writableRoots).toContain(extra); expect(r.inputs.settings.filesystem?.allowWrite).toEqual([extra]); }
     expect(seen).toEqual([{ toolUseId: "tu-1", command: "echo hi", cwd: ctx.cwd, background: true, attempt: 0 }]);
     // The file tools and the permission evaluator read ctx.sandboxSettings: untouched, so the callback can't widen what a Write may write.
-    expect(ctx.sandboxSettings).toEqual({});
+    expect(Object.keys(ctx.sandboxSettings)).toEqual([]);
     expect(computeWritableRoots(ctx)).not.toContain(extra);
     // Each spawn of the same call asks again, counting.
     await perCommandSandbox(ctx, { command: "echo hi", background: true });
@@ -74,7 +75,7 @@ describe("perCommandSandbox: what the runtime does with the host's answer", () =
 
 describe("a per-command run never runs unsandboxed, and never behind the host Code broker", () => {
   test("the model's dangerouslyDisableSandbox is dropped and an omitted allowUnsandboxedCommands is false; an explicit true is refused", async () => {
-    const ctx = fakeCtx({ sandboxSettings: { allowUnsandboxedCommands: false }, sandboxFor: async () => ({ filesystem: { allowWrite: [] } }) as SandboxSettings });
+    const ctx = fakeCtx({ sandboxSettings: attachPersonFloor({ allowUnsandboxedCommands: false }, { denyRead: [], denyWrite: [] }), sandboxFor: async () => ({ filesystem: { allowWrite: [] } }) as SandboxSettings });
     const r = await withPerCommandSandbox(ctx, { dangerouslyDisableSandbox: true, command: "x" }, { command: "x", background: false, dangerouslyDisableSandbox: true });
     expect(r.ok).toBe(true);
     if (r.ok) {

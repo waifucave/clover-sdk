@@ -147,7 +147,9 @@ export async function perCommandSandbox(ctx: ToolExecutionContext, call: { comma
     if (floor !== undefined) { closeOwned(settings.launcher); perCommandEnded(settings); return { ok: false, reason: `the host's per-command sandbox ${floor}: refused` }; }
     // A per-command run never honours the model's `dangerouslyDisableSandbox` (the caller drops it) and an omitted `allowUnsandboxedCommands` is false.
     // The person's and the policy's denies (and tightenings) of the session stay: the answer can narrow them, never drop them (`mergeAnswerWithFloor`).
-    const effective = mergeAnswerWithFloor({ ...settings, allowUnsandboxedCommands: false } as typeof settings, personFloorOf(ctx.sandboxSettings));
+    const person = personFloorOf(ctx.sandboxSettings);
+    if (person === undefined) { closeOwned(settings.launcher); perCommandEnded(settings); return { ok: false, reason: "the session carries no record of the person's and the policy's sandbox settings, so the host's per-command sandbox can't be merged with them: the command was not run" }; }
+    const effective = mergeAnswerWithFloor({ ...settings, allowUnsandboxedCommands: false } as typeof settings, person);
     derivePerCommand(effective, settings);
     try {
       return { ok: true, inputs: sandboxRunInputs({ ...ctx, sandboxSettings: effective }), settings: effective, applied: "per-command" };
