@@ -28,6 +28,7 @@ describe("rewind honours the write deny lists", () => {
     expect(readFileSync(a, "utf8")).toBe("a1\n");
     expect(readFileSync(b, "utf8")).toBe("b0\n");
     expect(r.skippedLinks).toBe(1);
+    expect(r.skippedFiles).toEqual([a]); // a partial rewind names where
   });
 
   test("a file that is a hard link of a denied file is not restored either (by device and inode), and the denied file keeps its bytes", async () => {

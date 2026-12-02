@@ -35,7 +35,7 @@
 //   - The standing-exception (critical-removal/protected-write/plan-write) "mustPrompt" null branch
 //     was ALSO already deny-on-null (T7) — also unchanged by this ruling.
 import { join, resolve } from "node:path";
-import { firstSameFile } from "./file-identity.ts";
+import { firstSameFile, multiNamedIdentity } from "./file-identity.ts";
 import type { McpServerIdentity, PermissionBehavior, PermissionMode, PermissionUpdate, RuleSource, PermissionDecisionClassification } from "@waifucave/clover-agent-sdk";
 import { FILE_RULE_TOOLS, matchesRule, isRecognizedReadOnly, leadingWord, PARSE_LIMIT, shellWords, stripWrappers, type ParsedRule } from "./grammar.ts";
 import { checkSymlinkBothEnds, resolveRealTarget, resolveSymlinkTargetChain, resolveTargetPath } from "./paths.ts";
@@ -1158,8 +1158,9 @@ function findMatchingFileRuleEntry(
   return matchAt(absPath) ?? matchAt(target) ?? (chainTarget !== undefined ? matchAt(chainTarget) : undefined) ?? matchByIdentity(candidates, target, ctx) ?? undefined;
 }
 
-/** A deny/ask rule whose LITERAL path (no glob) is the very file `target` is under another name (a hard link, by device and inode). Only a target with more than one name is looked at. */
+/** A deny/ask rule (the allow direction returns before this: an allow rule is NOT matched by another name of its file) whose LITERAL path (no glob) is the very file `target` is under another name (a hard link, by device and inode). Only a target with more than one name is looked at. */
 function matchByIdentity(candidates: readonly FileRuleCandidate<SourcedRuleEntry>[], target: string, ctx: EvaluationContext): SourcedRuleEntry | null {
+  if (multiNamedIdentity(target) === undefined) return null; // one name: nothing to compare, and the rule map is not built
   const literal = new Map<string, SourcedRuleEntry>();
   for (const c of candidates) {
     const abs = resolveFileRuleAbsolutePath(c.pattern, { cwd: ctx.cwd, home: ctx.home, ...(c.sourceDir !== undefined ? { sourceDir: c.sourceDir } : {}) });

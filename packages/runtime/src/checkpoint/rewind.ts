@@ -258,6 +258,8 @@ export function rewindToCheckpoint(opts: RewindOptions): RewindFilesResult {
   let insertions = 0;
   let deletions = 0;
   let skippedLinks = 0;
+  const skippedFiles: string[] = [];
+  const skip = (path: string): void => { skippedLinks++; skippedFiles.push(path); };
 
   for (const record of plan.values()) {
     const backupPath = record.absent === true ? undefined : join(dir, blobName(record.pathHash, record.version));
@@ -280,26 +282,26 @@ export function rewindToCheckpoint(opts: RewindOptions): RewindFilesResult {
     // file. Counted in `skippedLinks` on a real rewind (the field the pin gives to "records this
     // rewind declined to service"); still absent on a preview, per item (e).
     if (!isInsideSessionRoots(record.path, opts.roots)) {
-      if (!opts.dryRun) skippedLinks++;
+      if (!opts.dryRun) skip(record.path);
       continue;
     }
 
     // 0.0.77: a snapshot taken of a link or a hard-linked file holds no bytes (`readPreImage`): nothing to
     // restore, and nothing this rewind may delete. Path-identity class: skipped on both paths.
     if (record.linked !== undefined) {
-      if (!opts.dryRun) skippedLinks++;
+      if (!opts.dryRun) skip(record.path);
       continue;
     }
 
     const identityRefusal = pathIdentityRefusal(record);
     if (identityRefusal !== undefined) {
-      if (!opts.dryRun) skippedLinks++;
+      if (!opts.dryRun) skip(record.path);
       continue;
     }
     if (!opts.dryRun) {
       const refused = leafStateRefusal(record, backupPath);
       if (refused !== undefined) {
-        skippedLinks++;
+        skip(record.path);
         continue;
       }
     }
@@ -348,7 +350,7 @@ export function rewindToCheckpoint(opts: RewindOptions): RewindFilesResult {
         }
       } catch (err) {
         if (!(err instanceof NoFollowWriteError) && !(err instanceof HostCodeProtectionError)) throw err;
-        skippedLinks++;
+        skip(record.path);
         continue;
       }
     }
@@ -363,6 +365,6 @@ export function rewindToCheckpoint(opts: RewindOptions): RewindFilesResult {
     insertions,
     deletions,
     // Populated on REAL rewinds only. Absent rather than a misleading zero on a preview.
-    ...(opts.dryRun ? {} : { skippedLinks }),
+    ...(opts.dryRun ? {} : { skippedLinks, ...(skippedFiles.length > 0 ? { skippedFiles } : {}) }),
   };
 }

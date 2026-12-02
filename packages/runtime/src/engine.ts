@@ -7427,9 +7427,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
               continue;
             }
             try {
-              // The fence is the session's folder list NOW (the host's replaced list, a folder granted mid-session, the live cwd), and the live sandbox settings are asked of every restore.
-              const liveRoots = [currentCwd, ...(liveAdditionalDirectories ?? []), ...extraBoundedRoots];
-              const result = await fileCheckpointSink.rewind(userMessageId, { dryRun, roots: liveRoots, sandboxSettings: sessionSandbox, cwd: currentCwd });
+              // The fence is the session's folder list NOW (the host's replaced list, a folder granted mid-session), and the live sandbox settings are asked of every restore.
+              const liveRoots = [config.cwd, ...(liveAdditionalDirectories ?? []), ...extraBoundedRoots]; // the session's START folder, never `currentCwd`: the fence must not follow where a command walked
+              const result = await fileCheckpointSink.rewind(userMessageId, { dryRun, roots: liveRoots, sandboxSettings: sessionSandbox, cwd: config.cwd });
               output.write({ type: "control_response", requestId: cf.requestId, ok: true, payload: result });
             } catch (err) {
               output.write({ type: "control_response", requestId: cf.requestId, ok: true, payload: { canRewind: false, error: err instanceof Error ? err.message : String(err) } });
