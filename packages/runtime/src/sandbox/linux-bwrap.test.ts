@@ -548,3 +548,41 @@ describe("path-recheck: an allowed path with any ancestor the command may write 
   });
 });
 
+
+describe("allowWriteWithin: the plan (the real runs are CI's)", () => {
+  const base = { allowNetwork: false, disableUserns: true, seccomp: true, hidden: [] as string[] };
+  const lastAt = (args: readonly string[], flag: string, path: string): number => { let at = -1; args.forEach((a, i) => { if (a === flag && args[i + 1] === path) at = i; }); return at; };
+  test("a root inside a denied folder is bound writable again after the deny's read-only mount, the plain deny nested in it read-only once more; its parents stay read-only", () => {
+    const fs = fakeFs(["/w", "/w/denied", "/w/denied/open", "/w/denied/open/nested", "/w/denied/sibling"]);
+    const { args } = buildBwrapPlan({ ...base, writableRoots: ["/w", "/w/denied/open"], denyWrite: ["/w/denied", "/w/denied/open/nested"], denyRead: [], reopened: ["/w/denied/open"], cwd: "/w", fs });
+    const ro = pairs(args, "--ro-bind"), rw = pairs(args, "--bind");
+    const iDenied = args.findIndex((a, i) => a === "--ro-bind" && args[i + 1] === "/w/denied");
+    const iOpen = lastAt(args, "--bind", "/w/denied/open");
+    const iNested = lastAt(args, "--ro-bind", "/w/denied/open/nested");
+    expect(iDenied).toBeGreaterThan(-1);
+    expect(iOpen).toBeGreaterThan(iDenied); // re-opened AFTER the deny
+    expect(iNested).toBeGreaterThan(iOpen); // the nested deny AFTER the re-open
+    expect(rw).toContain("/w/denied/open");
+    expect(ro).not.toContain("/w/denied/sibling"); // covered by the deny's own mount
+  });
+  test("without `reopened` the plan has no extra bind (a root inside a deny stays read-only: as before)", () => {
+    const fs = fakeFs(["/w", "/w/denied", "/w/denied/open"]);
+    const a = buildBwrapPlan({ ...base, writableRoots: ["/w", "/w/denied/open"], denyWrite: ["/w/denied"], denyRead: [], cwd: "/w", fs }).args;
+    const b = buildBwrapPlan({ ...base, writableRoots: ["/w", "/w/denied/open"], denyWrite: ["/w/denied"], denyRead: [], reopened: [], cwd: "/w", fs }).args;
+    expect(b).toEqual(a);
+  });
+  test("linuxSandboxListsFor: the same rule as the Seatbelt profile: the reopened root is named, one equal to its deny is dropped and reported", () => {
+    const base2 = realpathSync(mkdtempSync(join(tmpdir(), "clover-bw-")));
+    const denied = join(base2, "denied"), open = join(denied, "open");
+    mkdirSync(open, { recursive: true });
+    const lists = (roots: string[]) => linuxSandboxListsFor({ allowNetwork: false, cwd: base2, writableRoots: roots, denyWritePaths: [denied], allowWriteWithin: [denied] }, (_p, rs) => rs.map(() => []));
+    const ok = lists([open]);
+    expect(ok.reopened).toEqual([open]);
+    expect(ok.writeNotReopened).toBeUndefined();
+    const eq = lists([denied]);
+    expect(eq.reopened).toBeUndefined();
+    expect(eq.writeNotReopened).toEqual([{ path: denied, reason: expect.any(String), code: "denied-path-itself" }]);
+    expect(eq.writableRoots).not.toContain(denied);
+    rmSync(base2, { recursive: true, force: true });
+  });
+});

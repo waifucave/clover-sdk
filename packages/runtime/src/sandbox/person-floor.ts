@@ -16,7 +16,7 @@
 //   filesystem.allowWrite          the answer's (host only; a file can't set one). A write deny always beats an allow inside it, in both sandboxes.
 //   filesystem.allowRead           the answer's; it counts only inside a deny the HOST named in `allowReadWithin`.
 //   filesystem.allowReadWithin     the answer's MINUS every entry that is also a floor deny (by canonical place): a deny the person set is theirs, so no allow counts inside it.
-//   filesystem.allowWriteWithin    the same rule as `allowReadWithin`.
+//   filesystem.allowWriteWithin    the answer's, kept as given: `writeReopens` reads the floor and keeps every root inside a floor deny closed (and reported).
 //   filesystem.allowGitConfig      a floor `false` wins.
 //   filesystem.enforceWriteRootsInFileTools   a floor `true` wins.
 //   filesystem.allowHardLinkWrites the answer's (host only).
@@ -59,7 +59,8 @@ export function mergeAnswerWithFloor<T extends SandboxSettings>(answer: T, floor
   const fs = answer.filesystem ?? {};
   const denyRead = union(fs.denyRead, floor.denyRead), denyWrite = union(fs.denyWrite, floor.denyWrite);
   const allowReadWithin = notFloor(fs.allowReadWithin);
-  const allowWriteWithin = notFloor((fs as { allowWriteWithin?: string[] }).allowWriteWithin);
+  // `allowWriteWithin` is the answer's own: a root inside a deny the person or the policy set stays closed and is reported (`writeReopens`, which reads this floor).
+  const allowWriteWithin = (fs as { allowWriteWithin?: string[] }).allowWriteWithin;
   const filesystem = {
     ...fs,
     ...(denyRead.length > 0 ? { denyRead } : {}),
@@ -95,5 +96,5 @@ export const SANDBOX_FIELD_POLICY: { [K in keyof SandboxSettings]-?: FieldPolicy
   denyLaunchServices: "floor", hostFenced: "refused", launcher: "answer", unixSocketRoots: "answer", unixSocketRootsAllowMovesIn: "answer",
 };
 export const SANDBOX_FILESYSTEM_FIELD_POLICY: { [K in keyof NonNullable<SandboxSettings["filesystem"]>]-?: FieldPolicy } = {
-  allowWrite: "answer", denyWrite: "floor", allowRead: "answer", allowReadWithin: "answer", denyRead: "floor", allowGitConfig: "floor", enforceWriteRootsInFileTools: "floor", allowHardLinkWrites: "answer",
+  allowWrite: "answer", denyWrite: "floor", allowRead: "answer", allowReadWithin: "answer", allowWriteWithin: "answer", denyRead: "floor", allowGitConfig: "floor", enforceWriteRootsInFileTools: "floor", allowHardLinkWrites: "answer",
 };

@@ -1,5 +1,6 @@
 import { guestFileSessionOf, guestFileError } from "../../guest/file-session.ts";
 import { assertHostCodePathAccess } from "../../sandbox/host-code-protection.ts";
+import { computeWritableRoots } from "../sandbox-run-inputs.ts";
 import { guestEdit } from "../../guest/file-tools.ts";
 // WS-06 §3.1 "Edit" -- implement-now, pinned schema `{file_path, old_string, new_string,
 // replace_all?}`. `old_string` is literal (never regex/fuzzy) and normally unique; `replace_all`
@@ -104,7 +105,7 @@ const editExecutor: ToolExecutor = {
 
     try {
       assertHostCodePathAccess(resolvedPath, "read", ctx.sandboxSettings, ctx.cwd);
-      assertHostCodePathAccess(resolvedPath, "write", ctx.sandboxSettings, ctx.cwd);
+      assertHostCodePathAccess(resolvedPath, "write", ctx.sandboxSettings, ctx.cwd, computeWritableRoots(ctx));
       // 0.0.77: resolve ONCE to the real file, check THAT, then read and write it through ONE verified
       // descriptor (tools/no-follow-write.ts): the file read is the file written, and a link or a folder
       // swapped in after the check can't redirect either.

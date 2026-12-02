@@ -1,5 +1,6 @@
 import { guestFileSessionOf, guestFileError } from "../../guest/file-session.ts";
 import { guestWrite } from "../../guest/file-tools.ts";
+import { computeWritableRoots } from "../sandbox-run-inputs.ts";
 // WS-06 §3.1 "Write" -- implement-now, pinned schema `{file_path, content}`. Create or COMPLETE
 // overwrite, never append/merge; same read-before-overwrite ladder as Edit for EXISTING files (via
 // read-ladder.ts's "overwrite" operation, which folds in the notebook/partial-read override); new
@@ -98,7 +99,7 @@ const writeExecutor: ToolExecutor = {
     try {
       // 0.0.77: resolve ONCE to the real file, check THAT, write THAT through one verified descriptor
       // (tools/no-follow-write.ts) -- a link or a folder swapped in after the check can't redirect it.
-      assertHostCodePathAccess(resolvedPath, "write", ctx.sandboxSettings, ctx.cwd);
+      assertHostCodePathAccess(resolvedPath, "write", ctx.sandboxSettings, ctx.cwd, computeWritableRoots(ctx));
       const plan = planWrite(resolvedPath, { followLeafLink: true, createParents: true });
       checkPlannedTarget(plan, ctx, ["write"]);
       let previousContent: string | undefined;

@@ -1,3 +1,4 @@
+import { personFloorOf } from "./person-floor.ts";
 import { DEFAULT_MAX_STREAMED_BYTES } from "./execution-limits.ts";
 import type { HostOutputTransport } from "./host-output.ts";
 // Task 3 (Lane C, WS-12 §3/§4): execution-path SELECTION and the actual OS-level spawn. Everything
@@ -23,12 +24,14 @@ import {
   buildSeatbeltProfile,
   plainReadAllows,
   linuxSandboxListsFor,
+  writeReopens,
   type SeatbeltProfileInput,
   type SandboxBrand,
   canonicalizePath,
   resolveNetworkPosture,
   SandboxConfigError,
   type SandboxSettings,
+  type WriteNotReopenedCode,
 } from "./profile.ts";
 import { globDenyEntriesOf, splitDenyPathsByGlobShape, type GlobDenyEntry } from "../permissions/file-rules.ts";
 import { currentHostCodeProtectionPaths, hardLinkedDeniedFiles, hardLinkedDenyNote } from "./host-code-protection.ts";
@@ -511,6 +514,8 @@ export interface RunCommandResult {
   unswept?: { root: string; why: string }[];
   /** Linux: the write roots this command could not write, their walk unfinished (`notWritableLine` words it). */
   notWritable?: string[];
+  /** The write roots named inside a plain deny of `allowWriteWithin` that were NOT re-opened, each with the reason (`writeReopens`): the host is told, never left to assume they are writable. */
+  writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[];
   /** Linux, when an allowed path inside a read-denied folder was bound: how (`descriptor`, or `path-recheck` where this
    *  machine's bubblewrap can't bind a descriptor safely: see `LinuxAllowBindMode`). */
   allowReadBind?: LinuxAllowBindMode;
@@ -568,6 +573,7 @@ function linuxListsInput(opts: Pick<RunCommandOptions, "cwd" | "writableRoots" |
   const read = splitDenyPathsByGlobShape(protection.denyReadPaths), write = splitDenyPathsByGlobShape(protection.denyWritePaths);
   return {
     ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths]),
+    ...writeReopenInput(opts, [...protection.denyWritePaths, ...write.paths]),
     cwd: opts.cwd,
     ...(opts.writableRoots !== undefined ? { writableRoots: opts.writableRoots } : {}),
     denyWritePaths: [...(opts.denyWritePaths ?? []), ...new Set([...protection.denyWritePaths, ...write.paths])],
@@ -594,6 +600,14 @@ function readAllowInput(opts: Pick<RunCommandOptions, "cwd"> & Partial<Pick<RunC
   if (allows.length === 0) return {};
   // The host's own denies only (`allowReadWithin`); none: no allow counts (fails closed).
   return { allowReadPaths: allows, firmDenyReadPaths: [...protectionReadPaths], allowReadWithin: plainReadAllows(opts.settings?.filesystem?.allowReadWithin, opts.cwd) };
+}
+
+/** `allowWriteWithin` for the profile's input (`SeatbeltProfileInput.allowWriteWithin`), the host's code-protection write denies as the firm ones. Nothing when the host named none: the sandbox is as before. */
+function writeReopenInput(opts: Pick<RunCommandOptions, "cwd"> & Partial<Pick<RunCommandOptions, "settings">>, protectionWritePaths: readonly string[]): Pick<SeatbeltProfileInput, "allowWriteWithin" | "firmDenyWritePaths"> {
+  const within = plainReadAllows(opts.settings?.filesystem?.allowWriteWithin, opts.cwd);
+  if (within.length === 0) return {};
+  const floor = (personFloorOf(opts.settings)?.denyWrite ?? []).map((d) => (d.startsWith("/") ? d : join(opts.cwd, d)));
+  return { allowWriteWithin: within, firmDenyWritePaths: [...protectionWritePaths], ...(floor.length > 0 ? { floorDenyWritePaths: floor } : {}) };
 }
 
 /** How many moved-aside paths the note names one by one; the rest are counted. */
@@ -848,6 +862,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   // command, whatever its exit, and by Bash in its note outside the output cap (`notWritableLine`): a command that wrote
   // there and exited 0 anyway would otherwise lose the write unseen.
   report.notWritable = (lists.notHeld ?? []).map((n) => n.root);
+  if ((lists.writeNotReopened ?? []).length > 0) report.writeNotReopened = lists.writeNotReopened!;
   const { failed, made } = ensureProtectedFolders(lists.ensureFolders, canonicalizePath(opts.cwd));
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,
   // where this machine can't (`linuxAllowBindMode`), by path and re-checked right before the spawn. The mode is said on
@@ -1094,8 +1109,16 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       const caseSensitiveWriteRoots = caseSensitiveWriteRootsOrRefuse([opts.cwd, ...(opts.writableRoots ?? [])]);
       const protection = currentHostCodeProtectionPaths();
       const read = splitDenyPathsByGlobShape(protection.denyReadPaths), write = splitDenyPathsByGlobShape(protection.denyWritePaths);
+      {
+        const within = plainReadAllows(opts.settings?.filesystem?.allowWriteWithin, opts.cwd);
+        if (within.length > 0) {
+          const nr = writeReopens({ roots: [opts.cwd, ...(opts.writableRoots ?? [])], denyWrite: [...(opts.denyWritePaths ?? []), ...protection.denyWritePaths, ...write.paths], within, firm: [...protection.denyWritePaths, ...write.paths], regexes: [...(opts.denyWriteRegexes ?? []), ...write.regexes], floor: (personFloorOf(opts.settings)?.denyWrite ?? []).map((d) => (d.startsWith("/") ? d : join(opts.cwd, d))), fold: true }).notReopened;
+          if (nr.length > 0) runReport.writeNotReopened = nr;
+        }
+      }
       profile = buildSeatbeltProfile({
         ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths]),
+        ...writeReopenInput(opts, [...protection.denyWritePaths, ...write.paths]),
         cwd: opts.cwd,
         ...(opts.writableRoots !== undefined ? { writableRoots: opts.writableRoots } : {}),
         denyWritePaths: [...(opts.denyWritePaths ?? []), ...new Set([...protection.denyWritePaths, ...write.paths])],
@@ -1348,6 +1371,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...(runReport.notMoved.length > 0 ? { notMoved: runReport.notMoved } : {}),
         ...(runReport.unswept.length > 0 ? { unswept: runReport.unswept } : {}),
         ...((runReport.notWritable ?? []).length > 0 ? { notWritable: runReport.notWritable } : {}),
+        ...((runReport.writeNotReopened ?? []).length > 0 ? { writeNotReopened: runReport.writeNotReopened } : {}),
         ...(runReport.allowReadBind !== undefined ? { allowReadBind: runReport.allowReadBind } : {}),
         ...((runReport.allowReadLeftOut ?? []).length > 0 ? { allowReadLeftOut: runReport.allowReadLeftOut } : {}),
       };

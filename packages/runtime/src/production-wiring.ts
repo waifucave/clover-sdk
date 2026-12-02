@@ -1809,8 +1809,19 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   const allowReadWithin = hostAllowRead !== undefined && hostAllowRead.length > 0
     ? hostOwnReadDenies(config, resolved.perSource, ruleSandboxPaths.denyRead ?? [])
     : undefined;
+  // `allowWriteWithin` (the write mirror): the host's own entries, each naming a plain `denyWrite` of the host's, and none a settings tier or a permission rule also denies (by canonical place):
+  // a folder denied by both is the person's. Counted only when the host marks the inline sandbox as its own; whatever a settings file carried is gone (never read from one).
+  const hostWithin = config.sandbox?.filesystem?.allowWriteWithin;
+  const allowWriteWithin = config.sandboxFromHost === true && hostWithin !== undefined && hostWithin.length > 0
+    ? (() => {
+        const fold = process.platform === "darwin";
+        // The host's entries for its OWN denies. One a person, a rule or the policy also denies is kept: the floor (`writeReopens`) keeps its roots closed and tells the host why.
+        const own = new Set((config.sandbox?.filesystem?.denyWrite ?? []).map((d) => placeKey(d, fold)));
+        return hostWithin.filter((w) => own.has(placeKey(w, fold)));
+      })()
+    : [];
   const hasMergedSandboxFilesystem = Object.values(mergedSandboxFilesystem).some((v) => v !== undefined);
-  const mergedSandbox =
+  const mergedSandboxRaw =
     effective.sandbox !== undefined || hasMergedSandboxFilesystem
       ? {
           ...effective.sandbox,
@@ -1828,6 +1839,11 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
             : {}),
         }
       : undefined;
+  // Whatever `allowWriteWithin` the merged view carried (the flag tier's, as the host wrote it) is replaced by the one computed above: the host's own, for its own denies, never one a settings file or a front end's `--settings` set.
+  const mergedSandbox = mergedSandboxRaw?.filesystem === undefined ? mergedSandboxRaw : (() => {
+    const { allowWriteWithin: _carried, ...rest } = mergedSandboxRaw.filesystem as Record<string, unknown>;
+    return { ...mergedSandboxRaw, filesystem: { ...rest, ...(allowWriteWithin.length > 0 ? { allowWriteWithin } : {}) } };
+  })();
 
   // The provider-derived config defaults, PLUS the resolved store-home/plugin-cache-dir (§3.7/item
   // 11) -- every one of them a DEFAULT: an explicit host value on `config` always wins (already

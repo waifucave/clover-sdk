@@ -1,5 +1,6 @@
 import { guestToolUnsupported } from "../../guest/file-session.ts";
 import { assertHostCodePathAccess } from "../../sandbox/host-code-protection.ts";
+import { computeWritableRoots } from "../sandbox-run-inputs.ts";
 // WS-06 §3.1 "NotebookEdit" -- implement-now, pinned schema `{notebook_path, cell_id?, new_source,
 // cell_type?, edit_mode?}`. `edit_mode` defaults to "replace"; "insert" places a cell after `cell_id`
 // (or at the start when omitted) and REQUIRES `cell_type`; "delete" removes the targeted cell.
@@ -162,7 +163,7 @@ const notebookEditExecutor: ToolExecutor = {
 
     try {
       assertHostCodePathAccess(resolvedPath, "read", ctx.sandboxSettings, ctx.cwd);
-      assertHostCodePathAccess(resolvedPath, "write", ctx.sandboxSettings, ctx.cwd);
+      assertHostCodePathAccess(resolvedPath, "write", ctx.sandboxSettings, ctx.cwd, computeWritableRoots(ctx));
       // 0.0.77: resolve ONCE to the real file, check THAT, then read and write it through ONE verified
       // descriptor (tools/no-follow-write.ts) -- see edit.ts's identical note.
       if (!existsSync(resolvedPath) && !isLink(resolvedPath)) return errorResult(`"${resolvedPath}" does not exist -- NotebookEdit can only modify an existing notebook`);

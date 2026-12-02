@@ -594,8 +594,8 @@ export function refuseHardLinks(ctx: Pick<ToolExecutionContext, "sandboxSettings
  */
 export function checkPlannedTarget(plan: WritePlan, ctx: PolicyContext, accesses: readonly ("read" | "write")[]): void {
   for (const access of accesses) {
-    assertHostCodePathAccess(plan.lexicalPath, access, ctx.sandboxSettings, ctx.cwd);
-    assertHostCodePathAccess(plan.realPath, access, ctx.sandboxSettings, ctx.cwd);
+    assertHostCodePathAccess(plan.lexicalPath, access, ctx.sandboxSettings, ctx.cwd, computeWritableRoots(ctx));
+    assertHostCodePathAccess(plan.realPath, access, ctx.sandboxSettings, ctx.cwd, computeWritableRoots(ctx));
   }
   if (!writeRootsEnforced(ctx)) return;
   if (ctx.permission?.explicitApproval === "prompt" && !plan.throughLink) return;

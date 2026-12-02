@@ -1,3 +1,4 @@
+import type { WriteNotReopenedCode } from "./profile.ts";
 // Linux (#74's review B1, check 2): the sandboxed runs alive in this realm, what each must check at its end, and the
 // ends a run doesn't reach on its own.
 //
@@ -86,6 +87,8 @@ export interface RunReport {
   unswept: { root: string; why: string }[];
   /** The write roots this command's sandbox didn't hold writable (their walk couldn't finish). */
   notWritable?: string[];
+  /** `allowWriteWithin`: the write roots named inside a plain deny that were not re-opened, each with why (both OSes). */
+  writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[];
   /** How the allowed paths were bound (`LinuxAllowBindMode`), when any was. */
   allowReadBind?: "descriptor" | "path-recheck";
   /** The allowed paths left out of the shell's mounts in `path-recheck` (their parent writable to the command). */

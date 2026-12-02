@@ -131,6 +131,8 @@ jobs:
       - name: the darwin files, unfiltered (real Seatbelt)
         run: bun test packages/runtime/src/sandbox/case-variants.darwin.test.ts packages/runtime/src/sandbox/deny.darwin.test.ts packages/runtime/src/sandbox/violations.darwin.test.ts packages/runtime/src/workflows/worker.darwin.test.ts
       - name: the sandbox, tools and workflow suites whole, on macOS (real Seatbelt rows)
+        env:
+          CLOVER_REQUIRE_SANDBOX: "1"                  # a real-sandbox row that would skip (allow-write-within) fails here
         run: bun test packages/runtime/src/sandbox packages/runtime/src/tools packages/runtime/src/workflows packages/runtime/src/permissions/hard-link-key.test.ts packages/runtime/src/subagents/set-additional-directories.child.test.ts
       - run: bun run scripts/build-runtime.ts --platform-package
       - run: ./packages/platform/darwin-arm64/bin/winter --version
@@ -165,6 +167,7 @@ jobs:
           WINTER_REQUIRE_LINUX_CONFINEMENT: "1"      # a runner that lost Landlock/seccomp fails the Linux Workflow
                                                      # cases (workflows/worker.linux.test.ts) instead of skipping them
           WINTER_REQUIRE_LINUX_SANDBOX: "1"          # likewise: a runner without a working bubblewrap fails
+          CLOVER_REQUIRE_SANDBOX: "1"                # a real-sandbox row that would skip (allow-write-within) fails here instead
                                                      # sandbox/linux-bwrap.linux.test.ts instead of skipping it
       - run: bun run typecheck                     # whole-repo tsc --noEmit incl. test files (sdk, runtime,
                                                      # conformance/src, scripts) — Task 5 rider; `bun test` only
