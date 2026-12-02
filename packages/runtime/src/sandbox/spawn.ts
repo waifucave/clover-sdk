@@ -1033,6 +1033,8 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   // Linux, a bubblewrap without `--bind-fd`: the allowed paths bound by path, re-checked right before the spawn.
   let allowRecheck: { path: string; fd: number }[] = [];
   let heldNote = "";
+  // The run's network is open: socket roots are moot then (told nothing about moves in).
+  let networkOpen = false;
   // Linux, a host launcher chain (`SandboxSettings.launcher`): its extra descriptors, its ready pipes, what it reports.
   let launcherRun: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } | undefined;
   // Linux: the protected paths the sandbox couldn't hold, checked at the command's end (B1), and where to move them.
@@ -1055,6 +1057,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       if (!confined.ok) throw new SandboxUnavailableError(`the host says this process is already sandboxed (hostFenced), but it isn't: ${confined.reason} -- refusing to run unsandboxed`);
     } else if (!commandSandboxAvailable(opts.settings, opts.sandboxExecPath)) throw new SandboxUnavailableError(sandboxUnavailableMessage());
     const allowNetwork = resolveNetworkPosture(opts.settings.network); // throws SandboxConfigError on a domain-list config -- propagates to the caller uncaught, by design (§2/§12)
+    networkOpen = allowNetwork;
     if (process.platform === "linux") {
       if (opts.settings.hostFenced === true) {
         if (opts.settings.launcher !== undefined && ((opts.settings.launcher.outer ?? []).length > 0 || (opts.settings.launcher.inner ?? []).length > 0 || opts.settings.launcher.unixSockets !== undefined)) throw new SandboxConfigError("sandbox.launcher: not with hostFenced, which runs the command as it is under the host's own sandbox and never reaches bubblewrap: refused");
@@ -1328,7 +1331,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         applied: { source: opts.sandboxApplied ?? "session", stages: { outer: launcherRun?.report.outer ?? 0, inner: launcherRun?.report.inner ?? 0 }, unixSockets: launcherRun?.report.unixSockets ?? (process.platform === "darwin" && (opts.settings.unixSocketRoots ?? []).length > 0 ? "roots" : "blanket") },
         ...(notStarted !== undefined ? { launcherFailed: { stage: notStarted, reason: (launcherFirstLine.split("\n").find((l) => l.trim() !== "") ?? "a launcher stage ended before the sandbox started").trim().slice(0, 300) } } : {}),
         ...(failedFolders.length > 0 ? { unheldProtectedPaths: failedFolders } : {}),
-        ...(process.platform === "darwin" && opts.settings.unixSocketRootsAllowMovesIn === true && (opts.settings.unixSocketRoots?.length ?? 0) > 0 && !allowNetwork ? { unixSocketMovesInAccepted: true as const } : {}),
+        ...(process.platform === "darwin" && opts.settings.unixSocketRootsAllowMovesIn === true && (opts.settings.unixSocketRoots?.length ?? 0) > 0 && !networkOpen ? { unixSocketMovesInAccepted: true as const } : {}),
         ...(quarantined.length > 0 ? { quarantined } : {}),
         ...(quarantineRoot !== undefined && quarantined.length > 0 ? { quarantineRoot } : {}),
         ...(runReport.notMoved.length > 0 ? { notMoved: runReport.notMoved } : {}),
