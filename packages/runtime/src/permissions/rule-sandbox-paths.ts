@@ -16,6 +16,7 @@ export type RuleUnmappedWhy = "no-path" | "unresolvable-anchor" | "tool-not-mapp
 
 export interface RuleSandboxPaths { allowWrite: string[]; denyWrite: string[]; denyRead: string[]; unmapped: { rule: string; why: RuleUnmappedWhy }[] }
 
+/** `allowWrite` from this is INFORMATION about what the Edit allow rules name, never a reason for a host to widen its own write roots: a session does not widen them from a settings file's rules. */
 export function ruleSandboxPathsFor(rules: readonly RuleForSandbox[], opts: { cwd: string; home: string; sourceHome?: string }): RuleSandboxPaths {
   return ruleSandboxPathsOf(rules.map((r) => { const p = parseRule(r.rule); return { toolName: p.toolName, behavior: r.behavior, pattern: p.specifier?.kind === "pattern" ? p.specifier.source : undefined, sourceDir: r.sourceDir ?? opts.sourceHome, text: r.rule }; }), opts);
 }
