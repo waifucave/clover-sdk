@@ -263,7 +263,39 @@ function openSet(): Map<string, string> {
   }
   return out;
 }
-const extrasOf = (now: Map<string, string>, before: Map<string, string>) => [...now].filter(([n, w]) => before.get(n) !== w).map(([n, w]) => `${n}->${w || "?"}`);
+/** macOS: what this process's descriptors `nums` are, from `lsof` on its OWN pid (type and name), for the log only. */
+function namedHere(nums: string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  if (process.platform !== "darwin" || nums.length === 0) return out;
+  const r = Bun.spawnSync(["/usr/sbin/lsof", "-nP", "-a", "-p", String(process.pid), "-d", nums.join(","), "-Fftn"], { stdout: "pipe", stderr: "ignore" });
+  let fd = "", type = "";
+  for (const line of r.stdout.toString().split("\n")) {
+    if (line.startsWith("f")) { fd = line.slice(1); type = ""; }
+    else if (line.startsWith("t")) { type = line.slice(1); if (fd !== "") out.set(fd, type); }
+    else if (line.startsWith("n") && fd !== "") out.set(fd, `${type} ${line.slice(1)}`.trim());
+  }
+  return out;
+}
+const extrasOf = (now: Map<string, string>, before: Map<string, string>) => {
+  const extra = [...now].filter(([n, w]) => before.get(n) !== w);
+  const named = namedHere(extra.filter(([, w]) => w === "").map(([n]) => n));
+  return extra.map(([n, w]) => `${n}->${w || named.get(n) || "?"}`);
+};
+
+/**
+ * What the loop's counts mean: NO GROWTH, not two equal samples. The count read as each answer is asked moves by one
+ * from command to command on macOS (13 and 14 in turn on CI, 9 and 10 locally: a descriptor of the Worker's or of Bun's
+ * that comes and goes, named in the log line while live), and the extra one can fall in any ten (a max of the last ten
+ * against a max of the first ten failed locally on `…,10,10,9,9,9`). What a leak does is RAISE THE FLOOR: a descriptor
+ * kept per command never comes back down. So the row asserts that the lowest count of the last ten is not above the
+ * lowest of the first ten, and that every count stays within a fixed bound (6) of the count before the Worker started,
+ * which a leak of one per command breaks within the 20.
+ */
+function expectNoGrowth(r: { before: Map<string, string>; counts: number[] }): void {
+  const first = Math.min(...r.counts.slice(0, 10)), last = Math.min(...r.counts.slice(-10));
+  expect(last, `per-command ${r.counts.join(",")}`).toBeLessThanOrEqual(first);
+  for (const c of r.counts) expect(c - r.before.size, `per-command ${r.counts.join(",")} before ${r.before.size}`).toBeLessThanOrEqual(6);
+}
 
 /**
  * THE DESCRIPTOR LOOP: `n` sandboxed commands in ONE Worker session, each given per-command settings that hand over a
@@ -272,6 +304,9 @@ const extrasOf = (now: Map<string, string>, before: Map<string, string>) => [...
  * own event loop shows only while it lives. Everything is printed, so the CI log names what is open.
  */
 async function descriptorLoop(n: number, settingsFor: (fd: number | undefined) => SandboxSettings, hand: boolean) {
+  // The diagnostic's own `lsof` (a Bun.spawnSync) leaves Bun a kqueue of its own for good, the first time this process
+  // spawns synchronously: made here, before the count, so the log's naming never shows up as "left once closed".
+  namedHere(["0"]);
   const before = openSet();
   const counts: number[] = [];
   const handed: number[] = [];
@@ -293,12 +328,13 @@ async function descriptorLoop(n: number, settingsFor: (fd: number | undefined) =
     } as Parameters<typeof query>[0]["options"],
   })) messages.push(m);
   const whileLive = openSet();
+  const liveExtras = extrasOf(whileLive, before); // named NOW, while the Worker still holds them
   await proc!.exited;
   const after = openSet();
   const result = messages.find((m) => (m as { type?: string }).type === "result") as { result?: string } | undefined;
   const parsed = JSON.parse(result?.result ?? "[]") as Array<{ isError: boolean; content: string }>;
   console.log(`[fd loop ${process.platform}] before=${before.size} per-command=${counts.join(",")} live-after=${whileLive.size} closed=${after.size} state=${proc!.state}`);
-  console.log(`[fd loop ${process.platform}] extra while live: ${extrasOf(whileLive, before).join(" ") || "none"}`);
+  console.log(`[fd loop ${process.platform}] extra while live: ${liveExtras.join(" ") || "none"}`);
   console.log(`[fd loop ${process.platform}] extra once closed: ${extrasOf(after, before).join(" ") || "none"}`);
   return { before, counts, after, handed, ends, parsed };
 }
@@ -311,7 +347,7 @@ describe.skipIf(!(process.platform === "darwin" && isSandboxAvailable()))("the r
     expect(r.parsed.length).toBe(20);
     expect(r.parsed.every((x) => !x.isError && x.content.includes("loop-")), JSON.stringify(r.parsed.slice(0, 2))).toBe(true);
     expect(r.ends).toBe(20);
-    expect(r.counts.at(-1)!).toBeLessThanOrEqual(r.counts[1]!); // no growth from the second command to the last
+    expectNoGrowth(r); // no growth from command to command
     expect(r.after.size).toBeLessThanOrEqual(r.before.size); // and nothing left once the Worker has closed
   }, 120_000);
 
@@ -394,7 +430,7 @@ describe.skipIf(!(process.platform === "linux" && linuxSandboxReady()))("the rea
     expect(readFileSync(w.log, "utf8").split("\n").filter((l) => l === "outer-ran").length).toBe(20);
     const heldNow = [...r.after.values()].filter((t) => t.includes("clover-sbbridge-fd-"));
     expect(heldNow).toEqual([]); // every handed-over descriptor closed
-    expect(r.counts.at(-1)!).toBeLessThanOrEqual(r.counts[1]!); // no growth from the second command to the last
+    expectNoGrowth(r); // no growth from command to command
     expect(extrasOf(r.after, r.before)).toEqual([]); // nothing left once the Worker has closed
   }, 120_000);
 
