@@ -97,6 +97,16 @@ export function openAllowedNoFollow(path: string): number | undefined {
   return undefined;
 }
 
+/** A write root that could not be opened for its bind when the plan was drawn (it is a link now, or gone): the run is refused (`buildBwrapPlan`). */
+export class BwrapRootChangedError extends Error {
+  readonly roots: string[];
+  constructor(roots: readonly string[]) {
+    super(`sandbox: a write root changed before the sandbox started (it is a symbolic link now, or gone): ${roots.join(", ")}: refused`);
+    this.name = "BwrapRootChangedError";
+    this.roots = [...roots];
+  }
+}
+
 /** The first system path that holds bubblewrap, or undefined. */
 export function findBwrap(exists: (p: string) => boolean = existsSync): string | undefined {
   return BWRAP_SYSTEM_PATHS.find((p) => exists(p));
@@ -424,6 +434,12 @@ export interface BwrapPlanInput {
    *  showed a descriptor reaching the command). Each opened path is then
    *  bound by path and its descriptor returned in `recheck`, for `recheckAllowed` right before the spawn. Default true. */
   bindFd?: boolean;
+  /** Opens a write root for its bind by descriptor (`openAllowedNoFollow`; the spawn passes it): each root bound so takes the next fd in `fds`, as an allow does, or
+   *  goes to `recheck` with `bindFd` false. Omitted: roots bound by path (the plan's own tests). */
+  openRoot?: (path: string) => number | undefined;
+  /** The write roots served from elsewhere (`servedWriteRoots`): bound by path, never by a descriptor opened now (what serves them may be mounted over the point only after
+   *  this plan is drawn, by a launcher stage, and a descriptor opened now would bind the empty folder under it). */
+  servedRoots?: readonly string[];
   allowNetwork: boolean;
   /** Where the command starts. */
   cwd: string;
@@ -463,7 +479,19 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
     "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
   ];
   for (const h of input.hidden ?? LINUX_HIDDEN_PATHS) if (fs.kind(h) === "dir") a.push("--tmpfs", h);
-  for (const r of roots) a.push("--bind", r, r);
+  // Each write root (but a served one) is bound by a descriptor opened now without following a link (`openRoot`): what the lists were drawn for is what bubblewrap
+  // mounts, never a link swapped in between (on an older bubblewrap, by path, re-checked against that descriptor right before the spawn). A root that can't be opened so
+  // (it is a link now, or gone) refuses the run, once every descriptor is closed (below).
+  const served = new Set(input.servedRoots ?? []);
+  const rootsChanged: string[] = [];
+  const bindRoot = (r: string): void => {
+    if (input.openRoot === undefined || served.has(r)) { a.push("--bind", r, r); return; }
+    const fd = input.openRoot(r);
+    if (fd === undefined) { rootsChanged.push(r); a.push("--bind", r, r); return; }
+    if (input.bindFd === false) { a.push("--bind", r, r); recheck.push({ path: r, fd }); }
+    else { a.push("--bind-fd", String(FIRST_ALLOW_FD + fds.length), r); fds.push(fd); }
+  };
+  for (const r of roots) bindRoot(r);
 
   // Only what is inside a writable root needs a deny: the rest is read-only already.
   const denyWrite = [...new Set(input.denyWrite)].filter(inRoot);
@@ -517,7 +545,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
   writeSide(() => true);
   // `allowWriteWithin`: a root inside a denied folder is bound writable again over the read-only deny, deepest last, and the plain denies nested in it are mounted read-only once more.
   for (const r of [...new Set(input.reopened ?? [])].filter((x) => fs.kind(x) === "dir").sort(byDepth)) {
-    a.push("--bind", r, r);
+    bindRoot(r);
     writeSide((p) => p !== r && inside(p, r));
   }
   // Read denies last: nothing above may show them again. A writable root inside one is bound back after it (it is
@@ -536,7 +564,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
     readDeny(d);
     for (const r of roots) {
       if (r === d || !inside(r, d)) continue;
-      a.push("--bind", r, r);
+      bindRoot(r);
       writeSide((p) => p !== r && inside(p, r));
       for (const e of [...readDenied].sort(byDepth)) if (e !== r && inside(e, r)) readDeny(e);
     }
@@ -590,7 +618,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
       writeSide((p) => p !== al && inside(p, al));
       for (const r of roots) {
         if (r === al || !inside(r, al)) continue;
-        a.push("--bind", r, r);
+        bindRoot(r);
         writeSide((p) => p !== r && inside(p, r));
       }
       for (const d of [...readDenied].sort(byDepth)) {
@@ -598,7 +626,7 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
         readDeny(d);
         for (const r of roots) {
           if (r === d || !inside(r, d)) continue;
-          a.push("--bind", r, r);
+          bindRoot(r);
           writeSide((p) => p !== r && inside(p, r));
           for (const e of [...readDenied].sort(byDepth)) if (e !== r && inside(e, r)) readDeny(e);
         }
@@ -609,6 +637,12 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
       try { closeSync(fd); } catch { /* already closed */ }
     }
     throw error;
+  }
+  if (rootsChanged.length > 0) {
+    for (const fd of [...fds, ...recheck.map((e) => e.fd)]) {
+      try { closeSync(fd); } catch { /* already closed */ }
+    }
+    throw new BwrapRootChangedError(rootsChanged);
   }
   for (const d of masked) a.push("--remount-ro", d);
   for (const v of LINUX_UNSET_ENV) a.push("--unsetenv", v);
