@@ -1047,6 +1047,12 @@ export interface SeatbeltProfileInput {
    */
   allowGitConfigWrites?: boolean;
   /**
+   * Linux: the write roots whose content is served from elsewhere (`servedWriteRoots` in spawn.ts: a root that is, or lies under, a host's live mount, which may appear only
+   * inside the sandbox). The runtime creates nothing in such a root and draws no hold, bind, mask or walk inside it; the root itself stays bound writable. Inside it the
+   * protections are the serving computer's job (its own holder refuses its control folder and run-later places). Set by spawn from the host's `walkStops`, never by a caller.
+   */
+  servedRoots?: string[];
+  /**
    * The write roots (cwd and `writableRoots`, canonical) that sit on a CASE-SENSITIVE volume -- resolved
    * by spawn.ts (`pathconf(_PC_CASE_SENSITIVE)`), never by this module. See `buildCaseVariantRootFence`.
    * Omitted or empty (every root on the default case-insensitive volume) -> nothing is emitted and the
@@ -1684,6 +1690,9 @@ export function linuxSandboxListsFor(
     : undefined;
   const refusedRoots = new Set((reopening?.notReopened ?? []).map((n) => n.path));
   const roots = allRoots.filter((r) => !refusedRoots.has(r) || r === canon(input.cwd));
+  // A root served from elsewhere (`servedRoots`): nothing at or inside it is walked, created, held or masked (filtered at the end); it stays a bound write root.
+  const served = [...new Set((input.servedRoots ?? []).map(canon))];
+  const isServed = (p: string): boolean => served.some((s) => p === s || p.startsWith(s === "/" ? "/" : `${s}/`));
   const winterRoot = input.home !== undefined ? canon(join(input.home, brand.homeDirName)) : undefined;
   const anchors = [...new Set([winterRoot, durableRoot !== undefined ? canon(durableRoot) : undefined, input.winterHome !== undefined ? canon(input.winterHome) : undefined].filter((a): a is string => a !== undefined))];
   const denyWrite = new Set<string>();
@@ -1721,6 +1730,7 @@ export function linuxSandboxListsFor(
     const anchorDir = regexAnchorDir(source);
     const key = `${readSets.has(into) ? "r" : "w"}\0${source}`;
     for (const prefix of prefixes) {
+      if (isServed(prefix)) continue;
       if (linked === undefined && !mayMatchUnder(anchorDir, prefix)) continue;
       const seen = asked.get(prefix) ?? new Set<string>();
       if (seen.has(key)) continue;
@@ -1924,6 +1934,9 @@ export function linuxSandboxListsFor(
   }
   const inUnfinishedRead = (p: string): boolean => unfinishedReads.some((f) => f.masked.some((m) => underPath(p, m)));
   const notHeld = roots.flatMap((root) => {
+    // A served root holds nothing of the runtime's (no hold, mask or walk there; its protections are the serving computer's): an unfinished walk of a folder around it,
+    // which never entered it, leaves it writable.
+    if (isServed(root)) return [];
     const prefix = unfinished.find((u) => within(u, root)) ?? unfinished.find((u) => within(root, u) && !walkedWhole(root, u));
     return prefix === undefined ? [] : [{ root, prefix }];
   });
@@ -1958,7 +1971,15 @@ export function linuxSandboxListsFor(
       && ![...firmRead].some((x) => underPath(a, x)) && ![...otherGlobMatches].some((x) => underPath(a, x)) && !inUnfinishedRead(a));
   // The host's matches at or inside such an allow are not masked (the allow is the host's own word); every other one is.
   for (const m of hostGlobMatches) if (!globAllowRead.some((a) => underPath(m, a))) denyRead.add(m);
-  const allowRead = [...new Set([...plainAllowRead, ...globAllowRead])];
+  const allowRead = [...new Set([...plainAllowRead, ...globAllowRead])].filter((p) => !isServed(p));
+  // Nothing at or inside a served root reaches bubblewrap or the disk: no hold, mask or bind there, and no folder made there.
+  for (const set of [denyWrite, denyRead]) for (const p of [...set]) if (isServed(p)) set.delete(p);
+  ensureFolders.splice(0, ensureFolders.length, ...ensureFolders.filter((p) => !isServed(p)));
+  // Nor is anything there masked for an unfinished read walk (no walk enters a served root: this only keeps the report true to what was mounted).
+  for (const u of unfinishedReads) {
+    u.masked = u.masked.filter((m) => !isServed(m));
+    if (u.collapsed !== undefined) { u.collapsed = u.collapsed.filter((m) => !isServed(m)); if (u.collapsed.length === 0) delete u.collapsed; }
+  }
   return { writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...((reopening?.reopened.length ?? 0) > 0 ? { reopened: reopening!.reopened.map((r) => r.root) } : {}), ...((reopening?.notReopened.length ?? 0) > 0 ? { writeNotReopened: reopening!.notReopened } : {}), ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}), ...(notWalkedEverywhere.size > 0 ? { denyPatternsNotWalkedEverywhere: [...notWalkedEverywhere] } : {}), ...(unfinishedReads.length > 0 ? { unfinishedReadWalks: unfinishedReads } : {}) };
 }
 

@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
-import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes } from "./linux-bwrap.ts";
+import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes } from "./linux-bwrap.ts";
 import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, perCommandEnded, type LauncherReport, type SandboxApplied } from "./launcher.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -36,12 +36,12 @@ import {
   type UnfinishedReadWalk,
 } from "./profile.ts";
 import { globDenyEntriesOf, splitDenyPathsByGlobShape, type GlobDenyEntry } from "../permissions/file-rules.ts";
-import { currentHostCodeProtectionPaths, hardLinkedDeniedFiles, hardLinkedDenyNote } from "./host-code-protection.ts";
+import { currentHostCodeProtectionPaths, currentHostWalkStops, hardLinkedDeniedFiles, hardLinkedDenyNote } from "./host-code-protection.ts";
 import { trackProcessGroup } from "../process-groups.ts";
 import { buildMandatoryFloorProfile, hasMandatoryFloor, type HostExecutionFloor, type HostCodeProcessScope, type HostCodeProcessHandle } from "@waifucave/clover-agent-sdk";
 import { currentHostCodeProcessClient, hostCodeProcessBrokerRequired, requireBoundHandle } from "./host-code-process.ts";
 import { currentHostChildFloorProfile, prepareHostChildLaunch } from "./host-child-floor.ts";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 import { findCaseVariantsOf, isOnCaseSensitiveVolume } from "./case-variants.ts";
 import { newSandboxViolationTag, startViolationMonitor, tagSeatbeltDenials, VIOLATION_STREAM_MARGIN_SECONDS, type SandboxViolationReport, type ViolationMonitor } from "./violations.ts";
 
@@ -523,6 +523,9 @@ export interface RunCommandResult {
    *  land here: a pattern anchored at `/` (`/**` + `/.env`, a rule's `**` form); an UNBOUNDED pattern whose own folder holds a writable root (`~/**` + `/.env` with the
    *  project inside the home); and a `denyReadGlobEntries` entry paired with `/` (or with no folder), or with a folder that holds a writable root. A host can tell its person. */
   denyPatternsNotWalkedEverywhere?: string[];
+  /** Linux: the write roots that named a host's walk stop but are NOT served from elsewhere (`servedWriteRootsChecked`): the stop is a symbolic link, or the root's real path
+   *  does not lie under it. Each kept every protection of an ordinary root. */
+  servedRootsRefused?: ServedRootRefused[];
   /** Linux: the folders whose walk for a read deny pattern could not finish within the command's allowance (`PATTERN_WALK_PER_COMMAND`), each with the read patterns asked
    *  there: the part each walk did not reach (`masked`: the folders it did not enter) was masked for reads in this command; what it walked stays readable (fails closed for
    *  the unreached part only; the run is not refused). A write root at or inside such a folder was not writable either (`notWritable`). Bash says so in its note
@@ -579,11 +582,62 @@ export async function runCommand(opts: RunCommandOptions): Promise<RunCommandRes
 /** Linux: the command under bubblewrap, with the Seatbelt profile's policy (profile.ts's `linuxSandboxListsFor`,
  *  linux-bwrap.ts's plan) and the seccomp filter on the child's fd 3, written to a private file that is gone before the
  *  command starts. */
+/**
+ * Linux: the write roots (canonical) whose content a host serves from elsewhere: each root that is, or lies under, a host-named walk stop (`HostCodeProtection.walkStops`, a
+ * live mount of another computer's files) or a `fuse.host-mount` in this process's mount table. A host's stop is honoured AS NAMED here (unlike the deny walks'
+ * `denyWalkStops`, which keep only a stop the mount table shows): the mount may exist only where the command runs (a launcher stage mounts it in front of bubblewrap or
+ * inside it), never in this process's table. The runtime creates nothing in such a root and draws no hold, bind, mask or walk inside it (`SeatbeltProfileInput.servedRoots`);
+ * the serving computer guards what it serves. A host names a stop only while its mount is live there.
+ */
+export function servedWriteRoots(roots: readonly string[], stops?: ReadonlySet<string>): string[] {
+  return servedWriteRootsChecked(roots, stops).served;
+}
+
+/** A write root that named a stop but is NOT served (`servedWriteRootsChecked`): it keeps every protection of an ordinary root. `why`: the stop is a symbolic link
+ *  (`stop-is-a-link`), or the root's real path does not lie at or under the stop (`real-path-outside-the-stop`: a link at or below the stop points elsewhere). */
+export interface ServedRootRefused { root: string; stop: string; why: "stop-is-a-link" | "real-path-outside-the-stop" }
+
+/** `servedWriteRoots`, and the roots that named a stop but are not served, with why. A root is served only when its spelling AND its real path lie at or under the same
+ *  stop (the stop with its parent folder resolved; a stop named through a link, a home reached through `/home -> /var/home`, still matches). A stop a host NAMED that is
+ *  itself a symbolic link serves nothing (a mount point is never a link): what a link there points at is an ordinary folder of this computer. A stop from this process's
+ *  mount table (`fuse.host-mount`) is a mount point already and is not looked at (a stalled server never holds the spawn). */
+export function servedWriteRootsChecked(roots: readonly string[], stops?: ReadonlySet<string>): { served: string[]; refused: ServedRootRefused[] } {
+  const named = stops ?? currentHostWalkStops();
+  const mounted = stops === undefined ? hostMountStops() : new Set<string>();
+  if (named.size === 0 && mounted.size === 0) return { served: [], refused: [] };
+  const parentResolved = (s: string): string => { const parent = canonicalizePath(dirname(s)); return parent === "/" ? `/${basename(s)}` : `${parent}/${basename(s)}`; };
+  const isLink = (s: string): boolean => { try { return lstatSync(s).isSymbolicLink(); } catch { return false; } };
+  const at = (p: string, s: string): boolean => p === s || p.startsWith(s === "/" ? "/" : `${s}/`);
+  const candidates = [...[...named].map((s) => ({ s, link: isLink(s) })), ...[...mounted].filter((s) => !named.has(s)).map((s) => ({ s, link: false }))];
+  const served = new Set<string>();
+  const refused: ServedRootRefused[] = [];
+  for (const r of roots) {
+    let real: string | undefined;
+    let first: ServedRootRefused | undefined;
+    let ok = false;
+    for (const { s, link } of candidates) {
+      const forms = new Set([s, parentResolved(s)]);
+      if (!startsInWalkStop(r, forms)) continue;
+      if (link) { first ??= { root: r, stop: s, why: "stop-is-a-link" }; continue; }
+      real ??= canonicalizePath(r);
+      if ([...forms].some((f) => at(real!, f))) { ok = true; break; }
+      first ??= { root: r, stop: s, why: "real-path-outside-the-stop" };
+    }
+    if (ok) served.add(real!);
+    else if (first !== undefined) refused.push(first);
+  }
+  return { served: [...served], refused };
+}
+
 /** The Seatbelt profile's input from a command's options, as `linuxSandboxListsFor` takes it. */
-function linuxListsInput(opts: Pick<RunCommandOptions, "cwd" | "writableRoots" | "denyWritePaths" | "denyReadPaths" | "denyWriteRegexes" | "denyReadRegexes" | "denyWriteGlobFixedPrefixes" | "denyReadGlobFixedPrefixes" | "denyReadGlobEntries" | "home" | "winterHome" | "storeHome" | "brand" | "allowGitConfigWrites"> & Partial<Pick<RunCommandOptions, "settings">>, allowNetwork: boolean): SeatbeltProfileInput {
+function linuxListsInput(opts: Pick<RunCommandOptions, "cwd" | "writableRoots" | "denyWritePaths" | "denyReadPaths" | "denyWriteRegexes" | "denyReadRegexes" | "denyWriteGlobFixedPrefixes" | "denyReadGlobFixedPrefixes" | "denyReadGlobEntries" | "home" | "winterHome" | "storeHome" | "brand" | "allowGitConfigWrites"> & Partial<Pick<RunCommandOptions, "settings">>, allowNetwork: boolean, refusedOut?: ServedRootRefused[]): SeatbeltProfileInput {
   const protection = currentHostCodeProtectionPaths();
   const read = splitDenyPathsByGlobShape(protection.denyReadPaths), write = splitDenyPathsByGlobShape(protection.denyWritePaths);
+  const checked = servedWriteRootsChecked([opts.cwd, ...(opts.writableRoots ?? [])]);
+  const served = checked.served;
+  if (refusedOut !== undefined) refusedOut.push(...checked.refused);
   return {
+    ...(served.length > 0 ? { servedRoots: served } : {}),
     ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths], protection.denyReadPaths),
     ...writeReopenInput(opts, [...protection.denyWritePaths, ...write.paths]),
     cwd: opts.cwd,
@@ -885,7 +939,13 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     return { protectedPaths: new Set([...l.denyWrite, ...l.ensureFolders]), folders: new Set(l.ensureFolders), roots: l.writableRoots };
   }, (line) => console.error(`winter: ${line}`));
   // Smallest remembered prefixes first, unknown ones on a fair share (`walkSizes`, this process's last walks).
-  const lists = linuxSandboxListsFor(linuxListsInput(opts, allowNetwork), perCommandExpander(), { sizeOf: (p) => walkSizes.get(p) });
+  const servedRefused: ServedRootRefused[] = [];
+  const listsInput = linuxListsInput(opts, allowNetwork, servedRefused);
+  // A root that named a stop but is not served keeps every protection: said on the result.
+  if (servedRefused.length > 0) report.servedRootsRefused = servedRefused;
+  // A root served from elsewhere is a stop for every walk too (one from a folder above it never enters it).
+  const servedStops = new Set(listsInput.servedRoots ?? []);
+  const lists = linuxSandboxListsFor(listsInput, perCommandExpander({ extraStops: servedStops }), { sizeOf: (p) => walkSizes.get(p) });
   // A root whose walk couldn't finish isn't writable this run (fails closed). Said on the result (`notWritable`) for every
   // command, whatever its exit, and by Bash in its note outside the output cap (`notWritableLine`): a command that wrote
   // there and exited 0 anyway would otherwise lose the write unseen.
@@ -948,10 +1008,10 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     const sweep = [...new Set([
       ...asked.filter((r) => lists.writableRoots.some((w) => under(r, w))),
       ...lists.writableRoots.filter((w) => asked.some((r) => under(w, r))),
-    ])];
+    ])].filter((r) => ![...servedStops].some((x) => under(r, x)));
     const rescan = sweep.length === 0 ? undefined : (): UnheldPath[] => {
       const found = new Set<string>();
-      const expand = sweepExpander(sweep, report.unswept, { writeRoots: lists.writableRoots });
+      const expand = sweepExpander(sweep, report.unswept, { writeRoots: lists.writableRoots, stops: new Set([...(realBwrapFs.mountStops?.() ?? []), ...servedStops]) });
       // The folders opened for the sweep get their old modes back after the end's moves (linux-runs.ts finishRun).
       report.afterMoves = expand.restore;
       const again = linuxSandboxListsFor(linuxListsInput(opts, allowNetwork), (prefix, regexes) => expand(prefix, regexes));
@@ -1402,6 +1462,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...(runReport.unswept.length > 0 ? { unswept: runReport.unswept } : {}),
         ...((runReport.notWritable ?? []).length > 0 ? { notWritable: runReport.notWritable } : {}),
         ...((runReport.writeNotReopened ?? []).length > 0 ? { writeNotReopened: runReport.writeNotReopened } : {}),
+        ...((runReport.servedRootsRefused ?? []).length > 0 ? { servedRootsRefused: runReport.servedRootsRefused } : {}),
         ...((runReport.denyPatternsNotWalkedEverywhere ?? []).length > 0 ? { denyPatternsNotWalkedEverywhere: runReport.denyPatternsNotWalkedEverywhere } : {}),
         ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: runReport.unfinishedReadWalks } : {}),
         ...(runReport.allowReadBind !== undefined ? { allowReadBind: runReport.allowReadBind } : {}),

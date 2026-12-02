@@ -92,6 +92,8 @@ export interface RunReport {
   /** Linux: the caller's read deny patterns walked under the writable roots only (`linuxSandboxListsFor`): one anchored at `/` (`/**` + `/.env`), an unbounded one whose
    *  own folder holds a writable root (`~/**` + `/.env`), and an entry paired with `/` or with a folder that holds a writable root (`RunCommandResult`'s field says more). */
   denyPatternsNotWalkedEverywhere?: string[];
+  /** The write roots that named a stop but were not served (`RunCommandResult.servedRootsRefused`). */
+  servedRootsRefused?: { root: string; stop: string; why: "stop-is-a-link" | "real-path-outside-the-stop" }[];
   /** The folders masked whole for reads because a read pattern's walk there could not finish (`RunCommandResult.unfinishedReadWalks`). */
   unfinishedReadWalks?: UnfinishedReadWalk[];
   /** How the allowed paths were bound (`LinuxAllowBindMode`), when any was. */

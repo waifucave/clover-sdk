@@ -24,7 +24,12 @@ export interface HostCodeProtection {
   denyWritePaths: readonly string[];
   /** Folders no walk of the runtime enters (the pattern walks, Glob and Grep): a host's live mounts of another
    *  computer's files, whose far end judges every change; a walk into one could stall on the link. Literal paths, as
-   *  the host's mount points are while they are live. Omitted: none. */
+   *  the host's mount points are while they are live. Omitted: none.
+   *  A WRITE ROOT that is one of these, or lies under one (Linux, `servedWriteRoots`): the runtime holds NOTHING there. It
+   *  creates no folder in it (not even the project folder it makes in every other root), and binds, masks and walks nothing
+   *  inside it; the root itself is bound writable. Its content may exist only where the command runs (a launcher stage
+   *  mounts it), and the serving computer guards what it serves (its own control folder, its run-later places). So a host
+   *  names a stop only while its mount is live: a stop named over an ordinary folder leaves a write root there unheld. */
   walkStops?: readonly string[];
 }
 export class HostCodeProtectionError extends Error {
