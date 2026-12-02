@@ -215,9 +215,10 @@ const NSENTER = ["/usr/bin/nsenter", "/bin/nsenter"].find((p) => existsSync(p));
 /** What a host (MOSS) does for a session: one bubblewrap holding a user + network namespace pair, and descriptors for both. The holder's
  *  command is a shell that writes its own pid (no pid namespace: the host's pid) and then waits, so the host opens /proc/<pid>/ns/{user,net}. */
 interface Holder { userFd: number; netFd: number; ns: string; stop: () => void }
-async function holder(extra: string[] = []): Promise<Holder> {
+async function holder(extra: string[] = [], tool: "bwrap" | "unshare" = "bwrap"): Promise<Holder> {
   const dir = mkdtempSync(join(base, "holder-"));
-  const child = nodeSpawn(BW!, ["--die-with-parent", "--unshare-user", "--unshare-net", ...extra, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", dir, dir, "--", "/bin/sh", "-c", `echo $$ > "${dir}/pid.tmp" && mv "${dir}/pid.tmp" "${dir}/ready" && exec /bin/sleep 600`], { stdio: ["ignore", "ignore", "pipe"] });
+  const script = `echo $$ > "${dir}/pid.tmp" && mv "${dir}/pid.tmp" "${dir}/ready" && exec /bin/sleep 600`;
+  const child = tool === "unshare" ? nodeSpawn("/usr/bin/unshare", ["--user", "--map-current-user", "--net", "--", "/bin/sh", "-c", script], { stdio: ["ignore", "ignore", "pipe"] }) : nodeSpawn(BW!, ["--die-with-parent", "--unshare-user", "--unshare-net", ...extra, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", dir, dir, "--", "/bin/sh", "-c", `echo $$ > "${dir}/pid.tmp" && mv "${dir}/pid.tmp" "${dir}/ready" && exec /bin/sleep 600`], { stdio: ["ignore", "ignore", "pipe"] });
   let errText = "";
   child.stderr!.on("data", (d: Buffer) => { errText += d.toString("utf8"); });
   const t0 = Date.now();
@@ -242,6 +243,52 @@ function joinedSettings(w: { work: string }, h: Holder): SandboxSettings {
 }
 
 describe.skipIf(!onLinux || NSENTER === undefined)("Linux: one private network namespace for a session, on the real sandbox", () => {
+  test("owners: which user namespace owns the holder's net namespace, for a bwrap holder and an unshare holder; with and without the AppArmor userns restriction (runner only)", async () => {
+    const OWN = [
+      "import os, fcntl",
+      "def ino(fd): return os.fstat(fd).st_ino",
+      "U, N = 3, 4",
+      "own = fcntl.ioctl(N, 0xb701, 0)",
+      "print('user ns we would join', ino(U), '| owner of its net ns', ino(own), '| same', ino(U) == ino(own), '| ours', os.stat('/proc/self/ns/user').st_ino)",
+      "def chain(fd):",
+      "    out = []",
+      "    for _ in range(4):",
+      "        try: fd = fcntl.ioctl(fd, 0xb702, 0); out.append(ino(fd))",
+      "        except OSError as e: out.append('end'); break",
+      "    return out",
+      "print('parents of the one we join', chain(U), '| parents of the net ns owner', chain(own))",
+      "try:",
+      "    os.setns(U, 0x10000000)",
+      "    print('joined user ns;', [l.replace(chr(9), ' ') for l in open('/proc/self/status').read().splitlines() if l.startswith(('CapEff', 'CapPrm'))])",
+      "    os.setns(N, 0x40000000); print('joined net ns: ok')",
+      "except OSError as e:",
+      "    print('setns failed', e.errno, e.strerror)",
+    ].join("\n");
+    const probe = async (label: string, h: Holder) => {
+      const r = spawnSync("/usr/bin/python3", ["-c", OWN], { stdio: ["ignore", "pipe", "pipe", h.userFd, h.netFd], encoding: "utf8", timeout: 20_000 });
+      console.log(`[local-binding] owners ${label}: exit=${String(r.status)} ${(r.stdout ?? "").trim().replace(/\n/g, " || ")} err="${(r.stderr ?? "").trim().slice(0, 300)}"`);
+      const ns = spawnSync(NSENTER!, ["--user=/proc/self/fd/3", "--net=/proc/self/fd/4", "--preserve-credentials", "--", "/bin/sh", "-c", "tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' '"], { stdio: ["ignore", "pipe", "pipe", h.userFd, h.netFd], encoding: "utf8", timeout: 20_000 });
+      console.log(`[local-binding] nsenter with the ${label} holder: exit=${String(ns.status)} interfaces="${(ns.stdout ?? "").trim()}" err="${(ns.stderr ?? "").trim().slice(0, 200)}"`);
+    };
+    const both = async (tag: string) => {
+      const b = await holder();
+      try { await probe(`bwrap ${tag}`, b); } finally { b.stop(); }
+      try {
+        const u = await holder([], "unshare");
+        try { await probe(`unshare ${tag}`, u); } finally { u.stop(); }
+      } catch (e) { console.log(`[local-binding] unshare holder ${tag}: ${(e as Error).message.slice(0, 300)}`); }
+    };
+    await both("(as the runner is)");
+    if (process.env.GITHUB_ACTIONS === "true") {
+      const sh = (c: string) => spawnSync("/bin/sh", ["-c", c], { encoding: "utf8", timeout: 20_000 });
+      console.log(`[local-binding] runner kernel log, apparmor lines: ${(sh("sudo -n dmesg 2>&1 | grep -i 'apparmor' | tail -n 6").stdout ?? "").trim().replace(/\n/g, " || ").slice(0, 900)}`);
+      const was = (sh("cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns").stdout ?? "").trim();
+      const set = sh("sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 2>&1");
+      console.log(`[local-binding] runner only: restriction was ${was}, set to 0: ${(set.stdout ?? "").trim()}`);
+      try { await both("(restriction off, runner only)"); } finally { sh(`sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=${was || "1"} 2>&1`); }
+    }
+  }, 180_000);
+
   test("stages: the holder, nsenter alone, nsenter then bubblewrap (what each prints on this machine)", async () => {
     const h = await holder();
     const stage = (label: string, argv: string[]) => {
