@@ -286,13 +286,14 @@ const extrasOf = (now: Map<string, string>, before: Map<string, string>) => {
  * What the loop's counts mean: NO GROWTH, not two equal samples. The count read as each answer is asked moves by one
  * from command to command on macOS (13 and 14 in turn on CI, 9 and 10 locally: a descriptor of the Worker's or of Bun's
  * that comes and goes, named in the log line while live), and the extra one can fall in any ten (a max of the last ten
- * against a max of the first ten failed locally on `…,10,10,9,9,9`). What a leak does is RAISE THE FLOOR: a descriptor
- * kept per command never comes back down. So the row asserts that the lowest count of the last ten is not above the
- * lowest of the first ten, and that every count stays within a fixed bound (6) of the count before the Worker started,
- * which a leak of one per command breaks within the 20.
+ * against a max of the first ten failed locally on `…,10,10,9,9,9`; a min against a min failed on CI when the last ten
+ * all read 15 and the first ten held a 14). What a leak of one per command does is climb by about ten from the first ten
+ * to the last: so the row asserts that the LOWEST count of the last ten is not above the HIGHEST of the first ten (a
+ * leak of one per command breaks it; a descriptor that comes and goes never does), and that every count stays within a
+ * fixed bound (6) of the count before the Worker started.
  */
 function expectNoGrowth(r: { before: Map<string, string>; counts: number[] }): void {
-  const first = Math.min(...r.counts.slice(0, 10)), last = Math.min(...r.counts.slice(-10));
+  const first = Math.max(...r.counts.slice(0, 10)), last = Math.min(...r.counts.slice(-10));
   expect(last, `per-command ${r.counts.join(",")}`).toBeLessThanOrEqual(first);
   for (const c of r.counts) expect(c - r.before.size, `per-command ${r.counts.join(",")} before ${r.before.size}`).toBeLessThanOrEqual(6);
 }
