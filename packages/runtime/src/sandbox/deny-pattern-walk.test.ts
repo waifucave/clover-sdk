@@ -1,14 +1,16 @@
 // A caller's deny PATTERN on Linux: bubblewrap has no patterns, so a pattern's matches are found by a walk at spawn and masked. The walk goes under the folder the
 // regex itself names (`regexAnchorDir`), so a caller that passes a regex alone (a host's own, as MOSS's storage fence builds them: `^<base>/[^/]+/<entry>(/|$)`) has it
-// enforced, not silently unmasked outside the writable roots. A regex that names no folder is refused; one anchored at `/` is the documented residual, reported.
+// enforced, not silently unmasked outside the writable roots. A regex that names no folder is refused (typed); one anchored at `/` is the documented residual, reported; a read
+// walk that can't finish masks its folder whole for reads in that command, reported, never refused.
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { computeDenyPaths } from "../tools/sandbox-run-inputs.ts";
-import { expandPatternsChecked, perCommandExpander } from "./linux-bwrap.ts";
+import { expandPatternsChecked, perCommandExpander, setPatternWalkBudgetForTest } from "./linux-bwrap.ts";
 import { SandboxConfigError, linuxSandboxListsFor, regexMatchDepth, type SandboxSettings, type SeatbeltProfileInput } from "./profile.ts";
-import { isSandboxAvailable, linuxSandboxReady, runCommand } from "./spawn.ts";
+import { isSandboxAvailable, linuxSandboxReady, maskedForReadsLine, runCommand } from "./spawn.ts";
+import { protectedPathsNote } from "../tools/impl/bash.ts";
 
 const TEMP: string[] = [];
 afterAll(() => { for (const d of TEMP.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -63,6 +65,7 @@ describe("the walk finds a caller's pattern under the folder its regex names (ev
       let read: unknown;
       try { lists({ cwd: x.cwd, denyReadRegexes: [source] }); } catch (e) { read = e; }
       expect(read).toBeInstanceOf(SandboxConfigError);
+      expect([(read as SandboxConfigError).code, (read as SandboxConfigError).patterns, (read as SandboxConfigError).folder]).toEqual(["unwalkable-read-pattern", [source], undefined]);
       expect((read as Error).message).toContain(JSON.stringify(source));
       expect((read as Error).message).toContain("denyReadGlobEntries");
       const w = lists({ cwd: x.cwd, writableRoots: [x.cwd, x.top], denyWriteRegexes: [source] });
@@ -87,7 +90,7 @@ describe("the walk finds a caller's pattern under the folder its regex names (ev
   });
 });
 
-describe("the walk goes only as deep as a pattern's first match can lie, and a read walk that can't finish outside the roots refuses", () => {
+describe("the walk goes only as deep as a pattern's first match can lie, and a read walk that can't finish masks its folder whole", () => {
   test("regexMatchDepth: each recognised ending, escapes and classes that leave `/` out, give the exact depth", () => {
     const cases: [string, number][] = [
       ["^/a/[^/]+/home(/|$)", 2],
@@ -131,20 +134,49 @@ describe("the walk goes only as deep as a pattern's first match can lie, and a r
     expect(deep.visited).toBeLessThan(20);
     expect(expandPatternsChecked(x.base, [new RegExp(x.mossRegex, "s")]).visited).toBeGreaterThan(400);
   });
-  test("an unfinished walk of a READ pattern outside every writable root refuses, naming the pattern and the folder; inside a root the root is dropped as before", () => {
+  test("an unfinished walk of a READ pattern masks the folder it could not finish, whole, for reads, and names it with its patterns; never refused; outside the roots and in one", () => {
     const x = scratch();
-    const unfinished = ((_p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: false })) as never;
-    let refused: unknown;
-    try { linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd], denyReadRegexes: [x.mossRegex] } as unknown as SeatbeltProfileInput, unfinished); } catch (e) { refused = e; }
-    expect(refused).toBeInstanceOf(SandboxConfigError);
-    expect((refused as Error).message).toContain(JSON.stringify(x.mossRegex));
-    expect((refused as Error).message).toContain(x.base);
-    expect((refused as Error).message).toContain("ran out of the time or the entries");
-    // An UNBOUNDED pattern at a folder holding no root (a sibling tree) is walked whole too, and refused the same way when that walk can't finish.
-    const unboundedSibling = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${x.base}/**/secret.txt`] } } } as never);
-    expect(() => linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd], ...unboundedSibling } as unknown as SeatbeltProfileInput, unfinished)).toThrow(SandboxConfigError);
-    const inRoot = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd, x.top], denyReadRegexes: [x.mossRegex] } as unknown as SeatbeltProfileInput, unfinished);
+    // The walk of the pattern's own folder can't finish (what it found so far is masked with it); every other walk finishes.
+    const unfinishedAt = (folder: string) => ((p: string, rs: readonly RegExp[], h?: object) => (p === folder ? { found: rs.map(() => [join(x.base, "s1", "home")]), complete: false } : (perCommandExpander() as never as (a: string, b: readonly RegExp[], c?: object) => unknown)(p, rs, h))) as never;
+    const out = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd], denyReadRegexes: [x.mossRegex] } as unknown as SeatbeltProfileInput, unfinishedAt(x.base));
+    expect(out.denyRead).toContain(x.base);
+    expect(out.denyRead).toContain(join(x.base, "s1", "home"));
+    expect(out.unfinishedReadWalks).toEqual([{ folder: x.base, patterns: [x.mossRegex] }]);
+    expect(out.writableRoots).toContain(x.cwd);
+    // An UNBOUNDED pattern at a folder holding no root (a sibling tree) is walked whole too, and masked the same way when that walk can't finish.
+    // (Its glob is written on the top folder: the scratch base's `[e]` would read as a glob class.)
+    const unboundedSibling = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${x.top}/**/secret.txt`] } } } as never);
+    const sib = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd], ...unboundedSibling } as unknown as SeatbeltProfileInput, unfinishedAt(x.top));
+    expect(sib.denyRead).toContain(x.top);
+    expect(sib.unfinishedReadWalks!.map((u) => u.folder)).toEqual([x.top]);
+    // Inside a writable root (the pattern's folder is walked with the root): the root is dropped as before (not writable), and the root's unfinished walk is masked whole for reads too.
+    const inRoot = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd, x.top], denyReadRegexes: [x.mossRegex] } as unknown as SeatbeltProfileInput, unfinishedAt(x.top));
     expect(inRoot.writableRoots).not.toContain(x.top);
+    expect(inRoot.denyRead).toContain(x.top);
+    expect(inRoot.unfinishedReadWalks).toEqual([{ folder: x.top, patterns: [x.mossRegex] }]);
+    // A WRITE pattern's unfinished walk masks nothing for reads (its root is dropped, as before).
+    const w = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd, x.top], denyWriteRegexes: [x.mossRegex] } as unknown as SeatbeltProfileInput, unfinishedAt(x.top));
+    expect(w.writableRoots).not.toContain(x.top);
+    expect(w.unfinishedReadWalks).toBeUndefined();
+    expect(w.denyRead).not.toContain(x.top);
+  });
+  test("Bash's note names each folder hidden from reads (never the pattern), for every command", () => {
+    const walks = [{ folder: "/x/a\nb", patterns: ["^/x/secret-pattern$"] }];
+    expect(maskedForReadsLine([])).toBe("");
+    const line = maskedForReadsLine(walks);
+    expect(line).toContain("hidden from reads this run");
+    expect(line).toContain("/x/a\\u000ab");
+    expect(line).not.toContain("secret-pattern");
+    expect(protectedPathsNote(undefined, undefined, { unfinishedReadWalks: walks })).toContain(line);
+  });
+  test("an allow inside a folder masked for an unfinished read walk counts for nothing (it would show what the walk did not reach)", () => {
+    const x = scratch();
+    const unfinished = ((p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: p !== x.base })) as never;
+    const plain = join(x.base, "s1");
+    const l = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd], denyReadPaths: [x.base], allowReadWithin: [x.base], allowReadPaths: [plain], denyReadRegexes: [x.mossRegex] } as unknown as SeatbeltProfileInput, unfinished);
+    expect(l.allowRead ?? []).toEqual([]);
+    const done = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd], denyReadPaths: [x.base], allowReadWithin: [x.base], allowReadPaths: [plain], denyReadRegexes: [x.mossRegex] } as unknown as SeatbeltProfileInput, perCommandExpander() as never);
+    expect(done.allowRead).toEqual([plain]);
   });
 });
 
@@ -211,7 +243,7 @@ describe("by shape: an unbounded read pattern above a writable root is the resid
     expect(l.denyRead).toContain(join(y.proj, "sub", "secret.txt"));
     expect(l.denyPatternsNotWalkedEverywhere).toContain(d.denyReadRegexes![0]);
   });
-  test("(b) a BOUNDED pattern at the same home (`~/*/secret.txt`) is walked at the home to its depth, whole; when that walk can't finish the run is refused", () => {
+  test("(b) a BOUNDED pattern at the same home (`~/*/secret.txt`) is walked at the home to its depth, whole; when that walk can't finish the home is masked whole for reads and named", () => {
     const y = home();
     const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${y.h}/*/secret.txt`] } } } as never);
     const hints = new Map<string, unknown>();
@@ -221,7 +253,11 @@ describe("by shape: an unbounded read pattern above a writable root is the resid
     expect(l.denyRead).toContain(join(y.big, "secret.txt"));
     expect(l.denyRead).not.toContain(join(y.big, "b1", "secret.txt"));
     expect(l.denyPatternsNotWalkedEverywhere).toBeUndefined();
-    expect(() => linuxSandboxListsFor({ allowNetwork: false, cwd: y.proj, writableRoots: [y.proj], ...d } as unknown as SeatbeltProfileInput, ((_p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: false })) as never)).toThrow(SandboxConfigError);
+    const cut = linuxSandboxListsFor({ allowNetwork: false, cwd: y.proj, writableRoots: [y.proj], ...d } as unknown as SeatbeltProfileInput, ((p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: p !== y.h })) as never);
+    expect(cut.denyRead).toContain(y.h);
+    expect(cut.unfinishedReadWalks).toEqual([{ folder: y.h, patterns: d.denyReadRegexes! }]);
+    // The project inside it (a write root whose own walk finished whole) stays writable: bubblewrap binds it back over the masked home.
+    expect(cut.writableRoots).toContain(y.proj);
   });
 });
 
@@ -236,7 +272,7 @@ async function run(label: string, x: ReturnType<typeof scratch>, command: string
     console.log(`deny-pattern-walk mounts [${label}]: ${out.slice(at + MOUNTS.length).trim().split("\n").map((l) => l.replace(x.top, "<top>")).join(" | ") || "NONE"}`);
     out = out.slice(0, at);
   }
-  return { ...(res as object), out, err } as { out: string; err: string; denyPatternsNotWalkedEverywhere?: string[] };
+  return { ...(res as object), out, err } as { out: string; err: string; denyPatternsNotWalkedEverywhere?: string[]; unfinishedReadWalks?: { folder: string; patterns: string[] }[]; notWritable?: string[] };
 }
 
 describe.skipIf(skipReal)("on the real sandbox", () => {
@@ -263,6 +299,50 @@ describe.skipIf(skipReal)("on the real sandbox", () => {
     expect(r.out).toContain("end");
     expect(r.out).toContain("FREE-s1");
     expect(r.out + r.err).not.toContain("SECRET-");
+  }, 60_000);
+  test.skipIf(skipBwrap)("bubblewrap, the depth cut: MOSS's shape over a deep tree is walked two levels down within a small allowance; the secrets are masked, the rest reads, nothing is masked whole", async () => {
+    const x = scratch();
+    for (let i = 0; i < 40; i++) mkdirSync(join(x.base, "s1", "other", ...Array.from({ length: 10 }, (_, j) => `d${i}-${j}`)), { recursive: true });
+    setPatternWalkBudgetForTest({ maxVisited: 200, maxMs: 3_000 });
+    try {
+      const r = await run("depth cut", x, `cat '${join(x.base, "s1", "home", "secret.txt")}'; cat '${join(x.base, "s2", "home", "secret.txt")}'; cat '${join(x.base, "s1", "other", "free.txt")}'; echo end`, { denyReadRegexes: [x.mossRegex] });
+      console.log(`deny-pattern-walk [depth cut]: secret read=${(r.out + r.err).includes("SECRET-")} free read=${r.out.includes("FREE-s1")} masked whole=${JSON.stringify((r.unfinishedReadWalks ?? []).map((u) => u.folder.replace(x.top, "<top>")))}`);
+      expect(r.out).toContain("end");
+      expect(r.out).toContain("FREE-s1");
+      expect(r.out + r.err).not.toContain("SECRET-");
+      expect(r.unfinishedReadWalks).toBeUndefined();
+    } finally { setPatternWalkBudgetForTest(undefined); }
+  }, 60_000);
+  test.skipIf(skipBwrap)("bubblewrap, a read walk that can't finish (outside the roots): its folder is hidden whole from this command, named on the result, and the run is NOT refused; a folder beside it reads", async () => {
+    const x = scratch();
+    const beside = join(temp("beside"), "beside.txt");
+    writeFileSync(beside, "BESIDE");
+    // Unbounded under the base, so the walk must read the whole tree: a tiny allowance can't finish it.
+    const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${x.top}/h*/**/secret.txt`] } } } as never);
+    setPatternWalkBudgetForTest({ maxVisited: 3, maxMs: 3_000 });
+    try {
+      const r = await run("unfinished outside", x, `cat '${join(x.base, "s1", "home", "secret.txt")}'; cat '${join(x.base, "s1", "other", "free.txt")}'; cat '${beside}'; echo end`, d);
+      console.log(`deny-pattern-walk [unfinished outside]: secret read=${(r.out + r.err).includes("SECRET-")} inside the folder read=${r.out.includes("FREE-s1")} beside read=${r.out.includes("BESIDE")} masked whole=${JSON.stringify((r.unfinishedReadWalks ?? []).map((u) => u.folder.replace(x.top, "<top>")))}`);
+      expect(r.out).toContain("end");
+      expect(r.out).toContain("BESIDE");
+      expect(r.out + r.err).not.toContain("SECRET-");
+      expect(r.out).not.toContain("FREE-s1");
+      expect((r.unfinishedReadWalks ?? []).map((u) => u.folder)).toContain(x.top);
+    } finally { setPatternWalkBudgetForTest(undefined); }
+  }, 60_000);
+  test.skipIf(skipBwrap)("bubblewrap, a read walk that can't finish INSIDE a writable root: the folder is hidden whole from reads and the root is not writable this run; named on the result", async () => {
+    const x = scratch();
+    const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${x.top}/h*/**/secret.txt`] } } } as never);
+    setPatternWalkBudgetForTest({ maxVisited: 3, maxMs: 3_000 });
+    try {
+      const r = await run("unfinished in a root", x, `cat '${join(x.base, "s1", "home", "secret.txt")}'; cat '${join(x.base, "s1", "other", "free.txt")}'; echo X > '${join(x.top, "w.txt")}' 2>/dev/null && echo WROTE; echo end`, d, [x.top]);
+      console.log(`deny-pattern-walk [unfinished in a root]: secret read=${(r.out + r.err).includes("SECRET-")} inside the folder read=${r.out.includes("FREE-s1")} root wrote=${r.out.includes("WROTE")} masked whole=${JSON.stringify((r.unfinishedReadWalks ?? []).map((u) => u.folder.replace(x.top, "<top>")))}`);
+      expect(r.out).toContain("end");
+      expect(r.out + r.err).not.toContain("SECRET-");
+      expect(r.out).not.toContain("FREE-s1");
+      expect(r.out).not.toContain("WROTE");
+      expect((r.unfinishedReadWalks ?? []).length).toBeGreaterThan(0);
+    } finally { setPatternWalkBudgetForTest(undefined); }
   }, 60_000);
   test.skipIf(skipBwrap)("a `/`-anchored pattern is named on the run's result", async () => {
     const x = scratch();

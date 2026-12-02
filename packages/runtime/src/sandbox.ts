@@ -38,6 +38,7 @@ export {
   movedAsideNote,
   notePath,
   notWritableLine,
+  maskedForReadsLine,
   SandboxUnavailableError,
   type RunCommandOptions,
   type RunCommandResult,
@@ -53,7 +54,8 @@ export function linuxAllowBindModeHere(): LinuxAllowBindMode | undefined {
 }
 export { buildHostSandboxRunInputs, computeDenyPaths, type HostSandboxRunInputs, type SandboxRunInputs } from "./tools/sandbox-run-inputs.ts";
 export { splitDenyPathsByGlobShape, globDenyEntriesOf, type GlobDenyEntry } from "./permissions/file-rules.ts";
-export type { SandboxSettings, SandboxBrand } from "./sandbox/profile.ts";
+export type { SandboxSettings, SandboxBrand, SandboxConfigErrorCode, UnfinishedReadWalk } from "./sandbox/profile.ts";
+export { SandboxConfigError } from "./sandbox/profile.ts";
 // The permission rules' paths as the sandbox takes them (`Edit` allow/deny, `Read` deny), with the runtime's anchoring: for a host that runs its own sandbox over a session's rules.
 export { ruleSandboxPathsFor, type RuleForSandbox, type RuleSandboxPaths } from "./permissions/rule-sandbox-paths.ts";
 
