@@ -16,8 +16,8 @@
 // too (WS-12 §5.2 "carries over for the workflow subprocess") even though no caller wires a real
 // workflow worker to it yet in this phase -- WS-11 is a later phase; this ships the tested
 // mechanism now, exactly as T1 shipped `buildAdvertisedSet` before anything called it.
-import { lstatSync } from "node:fs";
-import { dirname, join, normalize } from "node:path";
+import { lstatSync, readlinkSync } from "node:fs";
+import { basename, dirname, join, normalize } from "node:path";
 import { WINTER_BRAND, globalConfigFileName, type BrandProfile } from "@waifucave/clover-agent-sdk";
 
 /**
@@ -331,11 +331,35 @@ class ClauseBlock {
   }
 }
 
-/** A plain deny written through a link: its written spelling and every folder above it (each a place a link on the way may sit), or nothing when it is its own real path (`canonical`). */
+/** Every symbolic link met while resolving `path` (each hop of each chain, a middle hop included), each spelled as Seatbelt judges a link's own entry: its parent folder resolved, its
+ *  own name as it is. A missing component is taken as written; at most 40 hops (a loop ends there). */
+export function linkHopsOf(path: string): string[] {
+  const hops: string[] = [];
+  let rest = normalize(path).split("/").filter((c) => c !== "");
+  let at = "/";
+  for (let n = 0; rest.length > 0;) {
+    const name = rest.shift()!;
+    if (name === ".") continue;
+    if (name === "..") { at = dirname(at); continue; }
+    const next = at === "/" ? `/${name}` : `${at}/${name}`;
+    let target: string | undefined;
+    try { if (lstatSync(next).isSymbolicLink()) target = readlinkSync(next); } catch { /* missing or unreadable: as written */ }
+    if (target === undefined) { at = next; continue; }
+    hops.push(next);
+    if (++n > 40) break;
+    rest = [...target.split("/").filter((c) => c !== ""), ...rest];
+    if (target.startsWith("/")) at = "/";
+  }
+  return hops;
+}
+
+/** A deny written through a link: the places a command must not remove or replace so the deny stays where it is: each level of the written path (the path and every folder above it), each
+ *  spelled with its parent resolved as Seatbelt judges an entry, and every link met resolving it (`linkHopsOf`: each hop of a chain). Nothing when the path is its own real path (`canonical`). */
 function writtenSpellingPins(entry: string, canonical: string): string[] {
   const written = normalize(entry).replace(/\/+$/, "") || "/";
   if (written === canonical || !written.startsWith("/")) return [];
-  return [written, ...ancestorDirectoriesOf(written)];
+  const levels = [written, ...ancestorDirectoriesOf(written)].map((x) => { const parent = canon(dirname(x)); return parent === "/" ? `/${basename(x)}` : `${parent}/${basename(x)}`; });
+  return [...new Set([...levels, ...linkHopsOf(written)])];
 }
 
 /** The written folder of each pattern deny that is reached through a link (`realPrefixTwin`), and every folder above it: the places a link on the way sits, which the profile keeps in place. */
@@ -370,6 +394,7 @@ function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globF
       block.add(literalClause(spelled));
       for (const dir of ancestorDirectoriesOf(spelled)) block.add(literalClause(dir));
     }
+    for (const pin of writtenSpellingPins(prefix, real)) block.add(literalClause(pin));
   }
   for (const p of pins) block.add(literalClause(p));
   return block.render("(deny file-write-unlink file-write-create");
@@ -519,6 +544,8 @@ function buildReadDenyKeepInPlaceBlock(plainDenyReadPaths: readonly string[], gl
   });
   for (const { regex, fixedPrefix } of entries) {
     const prefix = fixedPrefix;
+    // Its prefix written through a link (an outer link above the root as well): each link on it inside a root, and each level there, spelled as Seatbelt judges it, stays in place.
+    if (prefix !== "/") for (const pin of writtenSpellingPins(prefix, canon(prefix))) if (insideSomeRoot(pin)) block.add(literalClause(pin));
     const relates = writableRoots.some((root) => prefix === root || isProperDescendantOf(prefix, root) || isProperDescendantOf(root, prefix));
     if (!relates) continue;
     // Only compiled for an entry that relates to a root; an invalid pattern propagates its SyntaxError.
@@ -1512,8 +1539,14 @@ export function withRealPrefixTwins(regexes: readonly string[], real: (p: string
  *  one key deny the same paths. A regex that names no folder is its own key. */
 export function regexPlaceKey(source: string, fold: boolean, real: (p: string) => string = canon): string {
   const at = regexLiteralPath(source);
-  const key = at === undefined ? source : `${(real(at.path || "/").replace(/\/+$/, ""))}\0${source.slice(at.end)}`;
-  return fold ? key.toLowerCase() : key;
+  if (at === undefined) return fold ? foldRegexText(source) : source;
+  const path = real(at.path || "/").replace(/\/+$/, "");
+  return fold ? `${path.toLowerCase()}\0${foldRegexText(source.slice(at.end))}` : `${path}\0${source.slice(at.end)}`;
+}
+
+/** A regex's text with its literal letters lower-cased and every escape left as it is (`\W` and `\w` stay apart). */
+function foldRegexText(text: string): string {
+  return text.replace(/\\[\s\S]|[A-Z]/g, (m) => (m.length === 2 ? m : m.toLowerCase()));
 }
 
 /**

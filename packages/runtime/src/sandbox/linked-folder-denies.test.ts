@@ -304,6 +304,48 @@ describe.skipIf(skipReal)("on the real sandbox", () => {
       expect(still).toBe(true);
     }
   }, 60_000);
+  test.skipIf(skipSeatbelt)("Seatbelt, a deny spelled through a link ABOVE the write root (a folder not through realpath) onto a link INSIDE it, one hop and a two-hop chain: the command can't re-point any hop, so the next command still can't reach the target", async () => {
+    const rx2 = (p: string): string => p.replace(/[.^$+{}()|\\[\]*?]/g, "\\$&");
+    for (const chain of ["one hop", "two hops"] as const) {
+      // `base` as the OS spells it (`/var/folders/...` on macOS: `/var` is a link above the root); the write root is its real path.
+      const base = mkdtempSync(join(tmpdir(), "clover-lfd-outer-"));
+      const real = realpathSync(base);
+      TEMP.push(real);
+      const app = join(real, "app");
+      writeFileSync(join(mk(app, "shared-secrets"), "key"), "KEY-1");
+      mk(app, "empty");
+      mk(app, "sub");
+      if (chain === "one hop") symlinkSync("shared-secrets", join(app, "secrets"));
+      else { symlinkSync("sub/link2", join(app, "secrets")); symlinkSync("../shared-secrets", join(app, "sub", "link2")); }
+      const written = join(base, "app", "secrets");
+      const shapes = [
+        ["glob read", { filesystem: { denyRead: [`${written}/**`] } }, {}],
+        ["glob write", { filesystem: { denyWrite: [`${written}/**`] } }, {}],
+        ["plain read", { filesystem: { denyRead: [written] } }, {}],
+        ["hand-built read", {}, { denyReadRegexes: [`^${rx2(written)}(/|$)`] }],
+      ] as const;
+      for (const [kind, s, extra] of shapes) {
+        // Put the links back as they were (a row before may have been refused or not).
+        const first = await run(`outer ${chain} ${kind}`, real, app, [
+          `rm -f secrets 2>/dev/null && ln -s empty secrets 2>/dev/null && echo FIRST_HOP_MOVED`,
+          `rm -f sub/link2 2>/dev/null && ln -s ../empty sub/link2 2>/dev/null && echo MIDDLE_HOP_MOVED`,
+          `ln -s empty secrets.new 2>/dev/null && perl -e 'rename($ARGV[0], $ARGV[1]) or exit 1' secrets.new secrets 2>/dev/null && echo REPLACED; rm -f secrets.new`,
+          "echo end",
+        ].join("; "), s as SandboxSettings, [app], extra);
+        const op = kind === "glob write" ? `echo X >> shared-secrets/key 2>/dev/null && echo WROTE` : `cat shared-secrets/key 2>/dev/null`;
+        const second = await run(`outer ${chain} ${kind} after`, real, app, `${op}; echo end`, s as SandboxSettings, [app], extra);
+        const reached = kind === "glob write" ? second.out.includes("WROTE") : second.out.includes("KEY-1");
+        console.log(`linked-folder-denies [outer link, ${chain}, ${kind}]: re-pointed=${first.out.includes("FIRST_HOP_MOVED")} middle hop re-pointed=${chain === "two hops" ? first.out.includes("MIDDLE_HOP_MOVED") : "n/a"} replaced=${first.out.includes("REPLACED")} next command reached the target=${reached}`);
+        expect([chain, kind, first.out.includes("end"), second.out.includes("end")]).toEqual([chain, kind, true, true]);
+        expect([chain, kind, first.out.includes("FIRST_HOP_MOVED"), first.out.includes("REPLACED"), reached]).toEqual([chain, kind, false, false, false]);
+        if (chain === "two hops") expect([chain, kind, first.out.includes("MIDDLE_HOP_MOVED")]).toEqual([chain, kind, false]);
+        // Restore the chain for the next shape (outside any sandbox), whatever the command did.
+        for (const l of [join(app, "secrets"), join(app, "sub", "link2")]) try { unlinkSync(l); } catch { /* not there */ }
+        if (chain === "one hop") symlinkSync("shared-secrets", join(app, "secrets"));
+        else { symlinkSync("sub/link2", join(app, "secrets")); symlinkSync("../shared-secrets", join(app, "sub", "link2")); }
+      }
+    }
+  }, 180_000);
   test("a plain read deny written through a link: the secret does not read by the link's path nor by the real path", async () => {
     const x = linkedScratch();
     const r = await run("plain", x.top, x.cwd, `cat ${q(join(x.linked, "s1", "home", "secret.txt"))}; cat ${q(join(x.real, "s1", "home", "secret.txt"))}; cat ${q(join(x.real, "s2", "home", "secret.txt"))}; echo end`, { filesystem: { denyRead: [join(x.linked, "s1", "home")] } } as SandboxSettings);
