@@ -152,6 +152,8 @@ import type { HostCredentialChannel } from "./provider/host-credentials.ts";
 // Phase 4 Task 3 (MUST 5/8): the child-spawn seam + host-stream correlation transform, and the
 // messaging router seam's own engine-side hook (children() from the live child roster).
 import { bindRestoredChildren, drainRestoredChildren } from "./subagents/restore.ts";
+import { resolveRealTarget } from "./permissions/paths.ts";
+import { liveSandboxes } from "./subagents/live-sandbox.ts";
 import { getChildEngineFactory, transformChildFrame, type ChildHandle, type ChildEngineDeps, type ChildInheritance, type ParentMcpState, type ParentRuleMirror, type SpawnChildRequest } from "./subagents/child-handle.ts";
 // Phase 4 Task 8: the process-level default messaging runtime Lane D's three tool executors read --
 // see that function's own header for why it is process-level and why the roster is contributed
@@ -3427,15 +3429,18 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   const extraBoundedRoots: string[] = [];
   // The host's folders beside the cwd (`Query.setAdditionalDirectories`): `config.additionalDirectories` to start with, replaced WHOLE by the host's `set_additional_directories`
   // (never added to). The evaluator's bounded roots read it live (`makeEvalCtx`), and so does every spawn's writable-roots list (`computeWritableRoots`), through the one
-  // per-session sandbox settings below. `hostFolders` is what the host last named, so a replace takes out exactly those from `filesystem.allowWrite` and no entry a settings file added.
+  // per-session sandbox settings below. `settingsAllowWrite` (below) is what the settings put in `filesystem.allowWrite`, so a replace keeps those and swaps only the host's folders.
   let liveAdditionalDirectories: string[] | undefined = config.additionalDirectories;
-  let hostFolders: readonly string[] = config.additionalDirectories ?? [];
   // This session's OWN copy of its sandbox settings (the module default is frozen and the host's object is not ours to write to): the one object the shell tools and the permission
   // checks hold for the run, so a replaced `filesystem.allowWrite` is what the very next spawn reads.
-  const sessionSandbox: SandboxSettings = {
+  // A CHILD engine whose sandbox is its parent's live object holds that very object (`liveSandboxes`), so the host's later change reaches it, running or not.
+  const sessionSandbox: SandboxSettings = config.sandbox !== undefined && liveSandboxes.has(config.sandbox) ? config.sandbox : {
     ...(config.sandbox ?? DEFAULT_SANDBOX_SETTINGS),
     ...((config.sandbox ?? DEFAULT_SANDBOX_SETTINGS).filesystem !== undefined ? { filesystem: { ...(config.sandbox ?? DEFAULT_SANDBOX_SETTINGS).filesystem } } : {}),
   };
+  liveSandboxes.add(sessionSandbox);
+  // What the settings (not the host's folder list) put in `filesystem.allowWrite`: fixed at the start, so a replace of the host's folders never drops a settings entry that happens to equal one.
+  const settingsAllowWrite: readonly string[] = (sessionSandbox.filesystem?.allowWrite ?? []).filter((r) => !(config.additionalDirectories ?? []).includes(r));
   // RULING P3-L (fix wave, P3 close-out): the engine-owned session root -- see registry.ts's own
   // ToolExecutionContext.session.getSessionRoot doc comment for the exact contract. Starts at
   // `config.cwd`, exactly like `currentCwd`, but is moved ONLY by EnterWorktree/ExitWorktree
@@ -3875,6 +3880,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // so a grandchild can resolve a `subagent_type` the host declared (see
       // ChildEngineRunContext.getParentAgents).
       getParentAgents: () => config.agents,
+      // The session's live sandbox settings, so a child started later (and one running) reads the host's current write roots.
+      getParentSandbox: () => sessionSandbox as never,
     });
   }
   const childRoster: ChildHandle[] = [...(opts.restoredChildren ?? [])];
@@ -7004,13 +7011,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             if (!Array.isArray(named) || named.length > MAX_ADDITIONAL_DIRECTORIES) { bad(`set_additional_directories needs { directories: string[] } with at most ${MAX_ADDITIONAL_DIRECTORIES} entries`); continue; }
             const rejected = named.find((d) => typeof d !== "string" || d.length === 0 || d.length > 4096 || d.includes("\0") || !isAbsolute(d));
             if (rejected !== undefined) { bad(`a folder is an absolute path: ${JSON.stringify(rejected).slice(0, 200)}`); continue; }
-            const dirs = [...new Set(named as string[])];
+            // Each folder is resolved ONCE, here, and that form is the one both the permission checks and the shell's write roots hold (a folder that is or passes through a link names one place).
+            const dirs = [...new Set((named as string[]).map((d) => { try { return resolveRealTarget(d); } catch { return d; } }))];
             const fs = sessionSandbox.filesystem;
-            const kept = (fs?.allowWrite ?? []).filter((r) => !hostFolders.includes(r));
-            const allowWrite = [...kept, ...dirs.filter((d) => !kept.includes(d))];
+            const allowWrite = [...settingsAllowWrite, ...dirs.filter((d) => !settingsAllowWrite.includes(d))];
             if (fs !== undefined || allowWrite.length > 0) sessionSandbox.filesystem = { ...fs, allowWrite };
             liveAdditionalDirectories = dirs;
-            hostFolders = dirs;
             output.write({ type: "control_response", requestId: cf.requestId, ok: true });
             continue;
           }

@@ -1,7 +1,7 @@
 // `Query.setAdditionalDirectories` (the `set_additional_directories` control request), against the REAL engine: the host's folders are replaced WHOLE, the sandbox's write roots follow
 // in the same step, the next spawn's writable roots read the new list, a bad request changes nothing, and neither the host's config object nor the frozen default is written to.
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ControlResponseFrame, RuntimeConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
@@ -114,5 +114,32 @@ describe("set_additional_directories", () => {
       await done;
       expect(executed).toBe(true);
     } finally { for (const d of [folder, cwd]) rmSync(d, { recursive: true, force: true }); }
+  });
+
+  test("a folder named through a link is resolved ONCE, and the permission checks and the shell's write roots hold that same resolved folder", async () => {
+    const [real, cwd, holder] = [dir(), dir(), dir()];
+    try {
+      const link = join(holder, "via-link");
+      symlinkSync(real, link);
+      const r = await session(baseConfig({ cwd, sandbox: { enabled: true, filesystem: { allowWrite: [] } } }), [{ directories: [link] }]);
+      expect(r.responses.map((x) => x.ok)).toEqual([true]);
+      expect(r.seen.bounded).toContain(real);
+      expect(r.seen.bounded).not.toContain(link);
+      expect(r.seen.allowWrite).toContain(real);
+      expect(r.seen.allowWrite).not.toContain(link);
+      expect(r.seen.writable).toContain(real);
+    } finally { for (const d of [real, cwd, holder]) rmSync(d, { recursive: true, force: true }); }
+  });
+
+  test("a settings file's entry that equals a folder the host names stays when the host withdraws it, and again when it names it twice over", async () => {
+    const [shared, cwd] = [dir(), dir()];
+    try {
+      const sandbox = { enabled: true, filesystem: { allowWrite: [shared] } };
+      const withdrawn = await session(baseConfig({ cwd, sandbox }), [{ directories: [shared] }, { directories: [] }]);
+      expect(withdrawn.seen.allowWrite).toContain(shared); // the settings file's own entry
+      expect(withdrawn.seen.bounded).not.toContain(shared); // the host's folder is gone from the permission checks
+      const again = await session(baseConfig({ cwd, sandbox }), [{ directories: [shared] }, { directories: [shared] }, { directories: [] }]);
+      expect(again.seen.allowWrite.filter((r) => r === shared)).toHaveLength(1);
+    } finally { for (const d of [shared, cwd]) rmSync(d, { recursive: true, force: true }); }
   });
 });

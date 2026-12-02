@@ -185,8 +185,14 @@ export interface Query extends AsyncGenerator<SdkMessage> {
    * WINTER-ONLY, additive, HOST-ONLY: replace the folders the session may work in beside its cwd (`Options.additionalDirectories`) with `directories`, WHOLE and not added to,
    * and the sandbox's write roots with them in the same step: the previous host folders leave `sandbox.filesystem.allowWrite` and the new ones enter it, while an entry a
    * settings file put there stays. It applies from the next command a tool spawns (a running one keeps the roots it started with) and from the next permission check; it does not
-   * touch the rewind fence, which is taken when the session starts. Each folder is an absolute path, at most 256 of them. Rejects with `invalid_directories` otherwise,
-   * changing nothing. A model has no way to call it: it is a control request the host sends, never a tool.
+   * touch the rewind fence, which is taken when the session starts. Each folder is an absolute path, at most 256 of them; each is resolved ONCE, when it is set, and that
+   * resolved form is what the permission checks and the shell's write roots both hold. Rejects with `invalid_directories` otherwise, changing nothing. A model has no way to
+   * call it: it is a control request the host sends, never a tool.
+   *
+   * What a withdrawn folder STILL allows: a command already running (a background one included) keeps the roots it started with; a saved allow rule that names the folder survives
+   * and, with `enforceWriteRootsInFileTools` off, still lets Edit and Write through, so the HOST withdraws its own rules too; and the model's environment section still lists the
+   * folders the session started with. Subagents follow the live list: one started later, and one already running, hold the session's sandbox settings, not a copy.
+   * A `sandboxFor` answer cannot narrow a spawn below the session's live folders and temp: its write roots are UNIONED with them.
    *
    * OPTIONAL on the interface, like `compact`: every `Query` this package returns has it, and a host's own structural double keeps type-checking without it.
    */

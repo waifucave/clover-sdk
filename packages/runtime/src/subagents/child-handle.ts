@@ -11,7 +11,7 @@
 // the parent's real host connection (`transformChildFrame` below), since Lane C's own child-engine.ts
 // builds a child by calling `runEngine()` again with a synthetic input/output pair, and needs
 // something to bridge that pair to the ACTUAL host connection this run owns.
-import type { ActiveSlotSet, ControlResponseFrame, McpServerConfigForProcessTransport, OutputFormat, PermissionMode, RuntimeAgentDefinition, WinterFrame } from "@waifucave/clover-agent-sdk";
+import type { ActiveSlotSet, ControlResponseFrame, McpServerConfigForProcessTransport, OutputFormat, PermissionMode, RuntimeAgentDefinition, SandboxSettingsConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
 import type { RecordedModelEffort } from "./resolution.ts";
 import type { McpServerStateSource } from "../mcp/state.ts"; // type-only -- see this file's own header; no runtime cycle
 import type { McpControlSeam } from "../mcp/control-seam.ts"; // type-only
@@ -445,6 +445,8 @@ export interface ChildEngineRunContext {
   // rules (getParentRules above). Read at CALL time, like the two accessors above, so a host that
   // mutates its own map between spawns is not serving a stale copy.
   getParentAgents?(): Record<string, unknown> | undefined;
+  /** The session's LIVE sandbox settings object (`Query.setAdditionalDirectories` changes its write roots while the session runs). A child takes THIS object, not the copy the factory was built with, so a folder the host withdraws is gone for children started later and for running ones. */
+  getParentSandbox?(): SandboxSettingsConfig | undefined;
 }
 
 export interface ParentMcpState {
