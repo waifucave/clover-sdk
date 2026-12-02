@@ -192,6 +192,18 @@ describe("the bridge: the same rules as in-process, the descriptors closed exact
   });
 });
 
+test("attempt counts the spawns of ONE call: two engines' calls in one process with the same provider-chosen toolUseId each start at 0", async () => {
+  const seen: number[] = [];
+  const fn: SandboxFor = async (c) => { seen.push(c.attempt); return { filesystem: { allowWrite: [] } } as unknown as SandboxSettings; };
+  // Each tool call gets its own context (the registry builds one per call): here two sessions' calls, one id.
+  const one = fakeCtx({ sandboxFor: fn, toolUseId: "call_0" });
+  const other = fakeCtx({ sandboxFor: fn, toolUseId: "call_0", sessionId: "s2" });
+  await perCommandSandbox(one, { command: "true", background: false });
+  await perCommandSandbox(one, { command: "true", background: false }); // a retry of the same call
+  await perCommandSandbox(other, { command: "true", background: false });
+  expect(seen).toEqual([0, 1, 0]);
+});
+
 describe("the end of a spawn, in process", () => {
   test("a host that returns ONE settings object for two commands: the second is refused with a plain reason, the first still ends once", async () => {
     const ended: SandboxSettings[] = [];
