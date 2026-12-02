@@ -2,7 +2,7 @@
 // and draws no hold, bind, mask or walk inside it; the root itself stays bound writable, and every other root keeps its holds. On real bubblewrap the mount is stood in for by
 // an outer launcher stage that mounts an empty in-memory folder over the root in its own namespace, as a mount launcher does, then runs the runtime's bubblewrap.
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installHostCodeProtection } from "./host-code-protection.ts";
@@ -75,43 +75,64 @@ describe("the lists: nothing created, held, masked or walked in a served root", 
 });
 
 const MOUNTS = "=====served-roots mounts";
-describe.skipIf(skipBwrap)("on real bubblewrap, with a stand-in mount over the root", () => {
-  /** The stand-in mount launcher: an outer stage outside every write root that mounts an empty in-memory folder over the point in its own namespace, then runs the runtime's bubblewrap. */
-  function standIn(): string {
+/** Whether this machine lets a bubblewrap run inside another one (a user namespace inside a user namespace): Ubuntu's AppArmor refuses it to a process inside bubblewrap. */
+const nests = bwrap && Bun.spawnSync([findBwrap()!, "--dev-bind", "/", "/", "--", findBwrap()!, "--dev-bind", "/", "/", "--", "/bin/true"]).exitCode === 0;
+describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front of it", () => {
+  /** An outer stage outside every write root. `record`: it writes what is under the point when the launcher runs to a log outside every root, removes the runtime's
+   *  project folder there (what a mount over the point shows: the other computer's own home, not that folder), then runs the runtime's bubblewrap. `tmpfs`: it mounts
+   *  an empty in-memory folder over the point in its own namespace, as a mount launcher does (where bubblewrap may run inside bubblewrap). */
+  function stage(kind: "record" | "tmpfs", log: string): string {
     const dir = temp("stage");
     const p = join(dir, "stand-in-mount");
-    writeFileSync(p, `#!/bin/sh\npoint="$1"; shift\n[ "$1" = "--" ] && shift\nexec ${findBwrap()} --dev-bind / / --tmpfs "$point" -- "$@"\n`);
+    const body = kind === "record"
+      ? `ls -A "$point" > '${log}'\nrm -rf "$point/.winter"\nexec "$@"`
+      : `exec ${findBwrap()} --dev-bind / / --tmpfs "$point" -- "$@"`;
+    writeFileSync(p, `#!/bin/sh\npoint="$1"; shift\n[ "$1" = "--" ] && shift\n${body}\n`);
     chmodSync(p, 0o755);
     return p;
   }
-  async function run(x: ReturnType<typeof layout>, label: string, command: string, stops: string[]) {
+  async function run(x: ReturnType<typeof layout>, kind: "record" | "tmpfs", command: string, stops: string[]) {
+    const log = join(temp("log"), "under-the-point");
     const lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: stops });
     let out = "", err = "";
     try {
-      const settings = { launcher: { outer: [{ argv: [standIn(), x.point] }], bwrap: findBwrap() } } as unknown as SandboxSettings;
+      const settings = { launcher: { outer: [{ argv: [stage(kind, log), x.point] }], bwrap: findBwrap() } } as unknown as SandboxSettings;
       const mounts = `; echo ${MOUNTS}; grep -F '${x.point}' /proc/self/mountinfo | awk '{for(i=7;i<=NF;i++) if($i=="-"){print $5" "$(i+1); break}}'`;
       const res = await runCommand({ command: `${command}${mounts}`, cwd: x.cwd, env: { ...process.env, TMPDIR: x.cwd }, timeoutMs: 20_000, settings, writableRoots: [x.point, x.plain],
         onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: (c: Buffer) => { err += c.toString(); } } as never);
       const at = out.indexOf(MOUNTS);
       if (at >= 0) {
-        console.log(`served-roots mounts [${label}]: ${out.slice(at + MOUNTS.length).trim().split("\n").map((l) => l.split(x.point).join("<point>")).join(" | ") || "NONE"}`);
+        console.log(`served-roots mounts [${kind}]: ${out.slice(at + MOUNTS.length).trim().split("\n").map((l) => l.split(x.point).join("<point>")).join(" | ") || "NONE"}`);
         out = out.slice(0, at);
       }
-      const said = `exit=${(res as { exitCode: number | null }).exitCode} launcherFailed=${JSON.stringify((res as { launcherFailed?: unknown }).launcherFailed ?? null)} stderr=${JSON.stringify(err.slice(0, 400).split(x.point).join("<point>").split(x.plain).join("<plain>").split(x.cwd).join("<cwd>"))}`;
-      return { res: res as { exitCode: number | null }, out, err, said };
+      const said = `exit=${(res as { exitCode: number | null }).exitCode} stderr=${JSON.stringify(err.slice(0, 300).split(x.point).join("<point>").split(x.plain).join("<plain>").split(x.cwd).join("<cwd>"))}`;
+      const underThePoint = existsSync(log) ? readFileSync(log, "utf8").trim() : undefined;
+      return { out, err, said, underThePoint };
     } finally { lease.close(); }
   }
-  test("the root named as a walk stop: the command starts and writes through the mount; nothing is created in the folder under it; the ordinary root keeps its project-folder hold", async () => {
+  const command = (x: ReturnType<typeof layout>) => `echo X > '${join(x.point, "w.txt")}' && echo POINTWROTE; echo X > '${join(x.plain, ".winter", "settings.json")}' 2>/dev/null && echo HOLDWROTE; echo X > '${join(x.plain, "ok.txt")}' && echo PLAINWROTE; echo end`;
+  test("the root named as a walk stop: nothing is made under the point before the launcher runs, the command starts and writes through the root, the ordinary root keeps its project-folder hold", async () => {
     const x = layout();
-    const r = await run(x, "served", `echo X > '${join(x.point, "w.txt")}' && echo POINTWROTE; echo X > '${join(x.plain, ".winter", "settings.json")}' 2>/dev/null && echo HOLDWROTE; echo X > '${join(x.plain, "ok.txt")}' && echo PLAINWROTE; echo end`, [x.point]);
-    const created = existsSync(join(x.point, ".winter")), leaked = existsSync(join(x.point, "w.txt"));
-    console.log(`served-roots [served]: started=${r.out.includes("end")} wrote through the mount=${r.out.includes("POINTWROTE")} created under the mount=${created} write reached the disk under it=${leaked} ordinary root hold wrote=${r.out.includes("HOLDWROTE")} ordinary root wrote=${r.out.includes("PLAINWROTE")} project folder held=${existsSync(join(x.plain, ".winter"))} ${r.said}`);
+    const r = await run(x, "record", command(x), [x.point]);
+    console.log(`served-roots [record]: under the point when the launcher ran=${JSON.stringify(r.underThePoint)} started=${r.out.includes("end")} wrote through the root=${r.out.includes("POINTWROTE")} ordinary root hold wrote=${r.out.includes("HOLDWROTE")} ordinary root wrote=${r.out.includes("PLAINWROTE")} project folder held=${existsSync(join(x.plain, ".winter"))} ${r.said}`);
+    expect(r.underThePoint).toBe("");
     expect([r.out.includes("end"), r.err.includes("Can't find source path")]).toEqual([true, false]);
     expect(r.out).toContain("POINTWROTE");
-    expect(created).toBe(false);
-    expect(leaked).toBe(false);
     expect(r.out).toContain("PLAINWROTE");
     expect(r.out).not.toContain("HOLDWROTE");
     expect(existsSync(join(x.plain, ".winter"))).toBe(true);
   }, 60_000);
+  test.skipIf(!nests)("where bubblewrap may run inside bubblewrap: an in-memory mount over the root; the command starts and writes through the mount; nothing is created in the folder under it", async () => {
+    const x = layout();
+    const r = await run(x, "tmpfs", command(x), [x.point]);
+    const created = existsSync(join(x.point, ".winter")), leaked = existsSync(join(x.point, "w.txt"));
+    console.log(`served-roots [tmpfs]: started=${r.out.includes("end")} wrote through the mount=${r.out.includes("POINTWROTE")} created under the mount=${created} write reached the disk under it=${leaked} ordinary root hold wrote=${r.out.includes("HOLDWROTE")} ${r.said}`);
+    expect(r.out).toContain("end");
+    expect(r.out).toContain("POINTWROTE");
+    expect([created, leaked]).toEqual([false, false]);
+    expect(r.out).not.toContain("HOLDWROTE");
+  }, 60_000);
+  test("this machine's answer on nesting is said (the in-memory mount row runs only where it is allowed)", () => {
+    console.log(`served-roots: bubblewrap inside bubblewrap here=${nests}`);
+  });
 });
