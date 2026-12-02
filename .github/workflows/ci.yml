@@ -123,9 +123,9 @@ jobs:
       - name: allowRead and the rename rows under the real Seatbelt (sandbox-exec), and the file tools' check, on macOS
         run: bun test packages/runtime/src/sandbox/deny.darwin.test.ts packages/runtime/src/sandbox/host-code-protection.test.ts packages/runtime/src/sandbox/profile.test.ts -t "allowRead|renamed out of the way"
       # The real-Seatbelt rows with NO name filter (the step above filters by name): a Unix socket root's link boundary proved with a live listener (a symlink and a hard link in the root, both lookup orders, 20 fresh links each),
-      # the root's validation, and the per-command sandbox callback's macOS rows (the real Bash tool with an override that would have written outside; and across an embedded Worker).
+      # the root's validation, the hard links made from inside the sandbox (EPERM from a source it can't write, a dozen tries per cell), and the per-command sandbox callback's macOS rows (the real Bash tool with an override that would have written outside; and across an embedded Worker).
       - name: Unix socket roots and the per-command sandbox rows under the real Seatbelt, unfiltered
-        run: bun test packages/runtime/src/sandbox/unix-socket-roots.test.ts packages/runtime/src/tools/impl/sandbox-for.test.ts packages/runtime/src/embedded-sandbox-for.test.ts
+        run: bun test packages/runtime/src/sandbox/unix-socket-roots.test.ts packages/runtime/src/tools/impl/sandbox-for.test.ts packages/runtime/src/embedded-sandbox-for.test.ts packages/runtime/src/sandbox/hard-links.darwin.test.ts
       - run: bun run scripts/build-runtime.ts --platform-package
       - run: ./packages/platform/darwin-arm64/bin/winter --version
       - run: bun run scripts/smoke-installed.ts --runtime=bun   # the EXECUTE path (P9a-5): os/cpu match here
