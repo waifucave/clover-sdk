@@ -517,6 +517,9 @@ export interface RunCommandResult {
   notWritable?: string[];
   /** The write roots named inside a plain deny of `allowWriteWithin` that were NOT re-opened, each with the reason (`writeReopens`): the host is told, never left to assume they are writable. */
   writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[];
+  /** Linux: the deny patterns the caller passed that are anchored at `/` (`/**` + `/.env`, a rule's `**` form): bubblewrap has no patterns, so their matches were found by a walk
+   *  of the command's writable roots only, and a match elsewhere on the disk is NOT masked for this command (Seatbelt matches them everywhere). A host can tell its person. */
+  denyPatternsNotWalkedEverywhere?: string[];
   /** Linux, when an allowed path inside a read-denied folder was bound: how (`descriptor`, or `path-recheck` where this
    *  machine's bubblewrap can't bind a descriptor safely: see `LinuxAllowBindMode`). */
   allowReadBind?: LinuxAllowBindMode;
@@ -865,6 +868,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   // there and exited 0 anyway would otherwise lose the write unseen.
   report.notWritable = (lists.notHeld ?? []).map((n) => n.root);
   if ((lists.writeNotReopened ?? []).length > 0) report.writeNotReopened = lists.writeNotReopened!;
+  if ((lists.denyPatternsNotWalkedEverywhere ?? []).length > 0) report.denyPatternsNotWalkedEverywhere = lists.denyPatternsNotWalkedEverywhere!;
   const { failed, made } = ensureProtectedFolders(lists.ensureFolders, canonicalizePath(opts.cwd));
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,
   // where this machine can't (`linuxAllowBindMode`), by path and re-checked right before the spawn. The mode is said on
@@ -1374,6 +1378,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...(runReport.unswept.length > 0 ? { unswept: runReport.unswept } : {}),
         ...((runReport.notWritable ?? []).length > 0 ? { notWritable: runReport.notWritable } : {}),
         ...((runReport.writeNotReopened ?? []).length > 0 ? { writeNotReopened: runReport.writeNotReopened } : {}),
+        ...((runReport.denyPatternsNotWalkedEverywhere ?? []).length > 0 ? { denyPatternsNotWalkedEverywhere: runReport.denyPatternsNotWalkedEverywhere } : {}),
         ...(runReport.allowReadBind !== undefined ? { allowReadBind: runReport.allowReadBind } : {}),
         ...((runReport.allowReadLeftOut ?? []).length > 0 ? { allowReadLeftOut: runReport.allowReadLeftOut } : {}),
       };

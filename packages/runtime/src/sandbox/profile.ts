@@ -1409,6 +1409,87 @@ function hasTopLevelAlternation(source: string): boolean {
   return false;
 }
 
+/** A deny regex written on a folder's LITERAL path, tested on paths a walk of its REAL folder (the link resolved) lists: each is put back in its literal form first
+ *  (`<real>/x` is tested as `<literal>/x`), and the real path is what is masked. */
+class LiteralFormRegExp extends RegExp {
+  constructor(source: string, private readonly real: string, private readonly literal: string) { super(source, "s"); }
+  override test(path: string): boolean {
+    const r = this.real;
+    const p = path === r ? this.literal : path.startsWith(r === "/" ? "/" : `${r}/`) ? `${this.literal}${path.slice(r.length)}` : path;
+    return super.test(p);
+  }
+}
+
+/**
+ * How many levels below its own folder (`regexAnchorDir`) a regex's FIRST match along any path lies, when that is exact; undefined (unbounded: walked as deep as
+ * the walk goes) whenever it is not certain. Recognised: after `^`, literal characters and escapes of a non-alphanumeric (`\.`, `\ `, `\[`, `\/`), `/`, a class that
+ * cannot match `/` (a negated one listing `/`, as `[^/]`, or one whose members are plain characters and ranges that leave `/` out), a quantifier (`*`, `+`, `?`, `{m,n}`,
+ * lazy or not) on one of those that is not a `/`; then the end, `$`, `(/|$)` or `(/.*)?$`. A match then ends in the component after the regex's last `/`, so it lies
+ * exactly as many levels down as there are `/` after the folder's. Anything else declines: `.`, a group of any other shape (an optional `(b/)?`, a repeated `(b/)+`),
+ * a quantified `/`, a class that can match `/` or holds an escape, `\d` and the like, a top-level `|`. MOSS's storage fence `^<base>/[^/]+/<entry>(/|$)` is 2.
+ */
+export function regexMatchDepth(source: string): number | undefined {
+  const anchor = regexAnchorDir(source);
+  if (anchor === undefined) return undefined;
+  let slashes = 0;
+  let prev: "slash" | "char" | undefined;
+  for (let i = 1; i < source.length;) {
+    const ch = source[i]!;
+    if (ch === "\\") {
+      const next = source[i + 1];
+      if (next === undefined || /[A-Za-z0-9]/.test(next)) return undefined;
+      if (next === "/") { slashes++; prev = "slash"; } else prev = "char";
+      i += 2;
+      continue;
+    }
+    if (ch === "/") { slashes++; prev = "slash"; i++; continue; }
+    if (ch === "[") {
+      const close = source.indexOf("]", i + 1);
+      if (close < 0) return undefined;
+      const body = source.slice(i + 1, close);
+      // An empty class, a `]` as a member, an escape or a nested `[`: not a shape we read exactly.
+      if (body === "" || body === "^" || body.includes("\\") || body.includes("[")) return undefined;
+      const negated = body.startsWith("^");
+      const members = negated ? body.slice(1) : body;
+      if (negated) {
+        if (!members.includes("/")) return undefined;
+      } else {
+        for (let j = 0; j < members.length; j++) {
+          const lo = members[j]!;
+          if (members[j + 1] === "-" && j + 2 < members.length) {
+            const hi = members[j + 2]!;
+            if (lo <= "/" && "/" <= hi) return undefined;
+            j += 2;
+            continue;
+          }
+          if (lo === "/") return undefined;
+        }
+      }
+      prev = "char";
+      i = close + 1;
+      continue;
+    }
+    if (ch === "*" || ch === "+" || ch === "?" || ch === "{") {
+      if (prev !== "char") return undefined; // a quantified `/` (`/+`, `/?`), or a quantifier on nothing read
+      if (ch === "{") {
+        const close = source.indexOf("}", i);
+        if (close < 0 || !/^\{\d+(,\d*)?\}$/.test(source.slice(i, close + 1))) return undefined;
+        i = close + 1;
+      } else i++;
+      if (source[i] === "?") i++; // lazy
+      prev = undefined; // a second quantifier in a row is not a shape read here
+      continue;
+    }
+    const rest = source.slice(i);
+    if (rest === "$" || rest === "(/|$)" || rest === "(/.*)?$") break;
+    if ("$()|.^]}".includes(ch)) return undefined;
+    prev = "char";
+    i++;
+  }
+  const own = anchor.split("/").length - 1;
+  return slashes - own + 1;
+}
+
 /** The Seatbelt profile's input as the Linux sandbox's paths: what may be written, and what may not be written or read.
  *  A pattern (an SBPL regex: a glob-shaped deny, a control-plane or default-protection name at any depth, the
  *  provider-state files) can only name what is on disk, so `expand(prefix, regex)` lists the existing paths under
@@ -1416,10 +1497,10 @@ function hasTopLevelAlternation(source: string): boolean {
  *  that doesn't compile refuses the command (thrown `SyntaxError`): a deny is never dropped. */
 export function linuxSandboxListsFor(
   input: SeatbeltProfileInput,
-  expand: (prefix: string, regexes: readonly RegExp[], hint?: { first?: boolean; remaining?: number }) => string[][] | { found: string[][]; complete: boolean },
+  expand: (prefix: string, regexes: readonly RegExp[], hint?: { first?: boolean; remaining?: number; levels?: number }) => string[][] | { found: string[][]; complete: boolean },
   /** `sizeOf`: an earlier walk's entry count for a prefix (linux-bwrap.ts `walkSizes`), to walk the small ones first. */
   o: { sizeOf?: (prefix: string) => number | undefined } = {},
-): { writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[]; allowRead?: string[]; reopened?: string[]; writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[] } {
+): { writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[]; allowRead?: string[]; reopened?: string[]; writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[]; denyPatternsNotWalkedEverywhere?: string[] } {
   const brand = input.brand ?? WINTER_BRAND;
   const durableRoot = input.storeHome ?? input.winterHome;
   const allRoots = [...new Set([input.cwd, ...(input.writableRoots ?? [])].map(canon))];
@@ -1433,8 +1514,12 @@ export function linuxSandboxListsFor(
   const anchors = [...new Set([winterRoot, durableRoot !== undefined ? canon(durableRoot) : undefined, input.winterHome !== undefined ? canon(input.winterHome) : undefined].filter((a): a is string => a !== undefined))];
   const denyWrite = new Set<string>();
   const denyRead = new Set<string>();
+  // The sets a READ pattern's matches go to (`denyRead`, and the host-glob split's two below): a read walk that can't finish is judged by them.
+  const hostGlobMatches = new Set<string>(), otherGlobMatches = new Set<string>();
+  const readSets = new Set<Set<string>>([denyRead]);
   // Every pattern is gathered first and each prefix walked once for all of its patterns (`expand`), below.
-  const wanted = new Map<string, { re: RegExp; into: Set<string> }[]>();
+  // `levels`: under the pattern's own folder, how deep its first match can lie (`regexMatchDepth`); absent: as deep as the walk goes.
+  const wanted = new Map<string, { re: RegExp; source: string; into: Set<string>; levels?: number }[]>();
   // Each prefix canonicalized once per command (a realpath each): a host handing thousands of patterns over a hundred
   // roots had every pattern canonicalize every prefix again (6,000 × 6,000 realpaths, about a minute, before any walk;
   // the clover-sdk probe on MOSS's lists, probe/linux-spawn-timing).
@@ -1453,31 +1538,113 @@ export function linuxSandboxListsFor(
     const p = prefix.endsWith("/") ? prefix : `${prefix}/`;
     return anchorDir.startsWith(p) || p.startsWith(anchorDir);
   };
-  const expandUnder = (prefixes: readonly string[], source: string, into: Set<string>): void => {
+  // One pattern is asked once per prefix and list, however many inputs name it (a regex and its paired entry, a given prefix equal to its own folder).
+  const asked = new Map<string, Set<string>>();
+  const expandUnder = (prefixes: readonly string[], source: string, into: Set<string>, own?: { prefix: string; levels: number }, linked?: { real: string; literal: string }): void => {
     // dotAll: a `.` in a pattern matches a newline too, so a folder whose name holds one (`a\nb/.husky`) is matched
     // like any other (the walk tests whole paths; without it `(.*/)?` stops at the newline and the entry is never held).
-    const re = new RegExp(source, "s");
+    const re = linked === undefined ? new RegExp(source, "s") : new LiteralFormRegExp(source, linked.real, linked.literal);
     const anchorDir = regexAnchorDir(source);
+    const key = `${readSets.has(into) ? "r" : "w"}\0${source}`;
     for (const prefix of prefixes) {
-      if (!mayMatchUnder(anchorDir, prefix)) continue;
+      if (linked === undefined && !mayMatchUnder(anchorDir, prefix)) continue;
+      const seen = asked.get(prefix) ?? new Set<string>();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      asked.set(prefix, seen);
       const list = wanted.get(prefix) ?? [];
-      list.push({ re, into });
+      list.push({ re, source, into, ...(own !== undefined && own.prefix === prefix ? { levels: own.levels } : {}) });
       wanted.set(prefix, list);
     }
   };
+  const insideARoot = (p: string): boolean => roots.some((r) => p === r || p.startsWith(r === "/" ? "/" : `${r}/`));
+  const holdsARoot = (p: string): boolean => roots.some((r) => r === p || r.startsWith(p === "/" ? "/" : `${p}/`));
+  // A CALLER's pattern (filesystem.denyWrite/denyRead's glob-shaped entries as `computeDenyPaths` splits them, or a host's own regexes): bubblewrap has no
+  // patterns, so it is walked, under the folder its regex names (`regexAnchorDir`, unescaped: `^/a\ b/\.moss/[^/]+/x` is walked under `/a b/.moss`) whether or not the
+  // caller passed that folder, under the prefixes the caller gave, and under every writable root. Before this a regex was walked only under the given prefixes and the
+  // roots: a caller that passed the regex alone had it enforced by Seatbelt (which matches at open time) and silently unmasked by bubblewrap outside the roots.
+  // A regex that names no folder (not `^/` and a literal path, or several top-level branches) can't be walked: refused, unless a `denyReadGlobEntries` entry pairs it
+  // with a folder. One anchored at `/` (`/**/.env`) is walked under the roots only, the residual this file states; the run says so (`denyPatternsNotWalkedEverywhere`).
+  const notWalkedEverywhere = new Set<string>();
+  const paired = new Set((input.denyReadGlobEntries ?? []).filter((e) => e.fixedPrefix !== "/" && e.fixedPrefix !== "").map((e) => e.regex));
+  const callerPattern = (source: string, given: readonly string[], into: Set<string>, kind: "read" | "write"): void => {
+    const anchorDir = regexAnchorDir(source);
+    // A WRITE pattern needs no walk outside the writable roots (nothing else is writable: the whole disk is mounted read-only), and every pattern is walked under
+    // every root it can match in: so a write pattern's walk is whole whatever its shape, and it is never refused nor reported.
+    if (kind === "write") {
+      const literal = anchorDir === undefined || anchorDir === "/" ? undefined : anchorDir.replace(/\/+$/, "") || "/";
+      const own = literal === undefined ? undefined : canonOnce(literal);
+      const levels = own === undefined ? undefined : regexMatchDepth(source);
+      const at = own === undefined || levels === undefined ? undefined : { prefix: own, levels };
+      // Its folder reached through a link, inside a root: walked there by the literal form (below, for reads), first, so the root's literal-only ask is not the one kept.
+      if (literal !== undefined && own !== undefined && own !== literal && insideARoot(own)) expandUnder([own], source, into, at, { real: own, literal });
+      expandUnder(distinct([...given, ...roots]), source, into, at);
+      return;
+    }
+    // READ only (the write side above needs no walk outside the roots, so it never refuses: the asymmetry is deliberate): a regex that names no folder can't be
+    // walked outside the roots, so it is refused rather than applied as if it held.
+    if (anchorDir === undefined) {
+      if (paired.has(source)) return; // walked under its entry's folder, below
+      throw new SandboxConfigError(`sandbox: the read deny pattern ${JSON.stringify(source)} names no folder the Linux sandbox can walk to find its matches (it does not start with ^/ and a literal path, or it has a top-level |), and no denyReadGlobEntries entry pairs it with its folder: refused (a deny that would mask nothing outside the writable roots is never applied as if it held; split a glob with computeDenyPaths)`);
+    }
+    if (anchorDir === "/") {
+      notWalkedEverywhere.add(source);
+      expandUnder(distinct(roots), source, into);
+      return;
+    }
+    const literal = anchorDir.replace(/\/+$/, "") || "/";
+    const own = canonOnce(literal);
+    // Walked at its own folder (the given prefixes are not needed: each pattern names its own; asking every pattern under every given prefix it could match made a
+    // bounded pattern walk a home unbounded because another pattern's prefix was the home), only as deep as its first match can lie (`regexMatchDepth`), and under
+    // the roots. Under a root its folder is walked with the root.
+    const levels = regexMatchDepth(source);
+    const at = levels === undefined ? undefined : { prefix: own, levels };
+    // Its folder reached through a link (`/home/u` -> `/var/home/u`): the walk lists the REAL paths, which a regex written on the literal path never matches, so nothing
+    // was masked. It is walked at the real folder (inside a root too: the root's walk can't match it either), each path tested in its literal form and the REAL path
+    // masked. Asked first, so the same pattern asked there again (a root, its paired entry) is not kept in the literal-only form.
+    const linked = own !== literal ? { real: own, literal } : undefined;
+    // An UNBOUNDED pattern whose folder holds a writable root (`~/**/x`, a folder above the project): the same residual as one anchored at `/`. Walked under the roots
+    // only and reported, never refused: a large home must not refuse every command. The file tools still judge such a rule at each call, everywhere.
+    if (levels === undefined && holdsARoot(own)) {
+      notWalkedEverywhere.add(source);
+      if (linked !== undefined) expandUnder(roots.filter((r) => r === own || r.startsWith(`${own}/`)), source, into, undefined, linked);
+      expandUnder(distinct(roots), source, into);
+      return;
+    }
+    // Every other read pattern (bounded, or at a folder that holds no root) is walked whole; if that walk can't finish, the run is refused (below).
+    if (linked !== undefined) expandUnder([own], source, into, at, linked);
+    expandUnder(distinct([...roots, ...(insideARoot(own) ? [] : [own])]), source, into, at);
+  };
 
-  // filesystem.denyWrite and denyRead: plain paths, and the glob-shaped ones as what they match now (under their fixed
-  // prefixes, and under every writable root for a pattern anchored at `/`).
+  // filesystem.denyWrite and denyRead: plain paths, and the glob-shaped ones as what they match now (under the folder each names, the fixed prefixes the caller
+  // gave, and every writable root).
   for (const p of input.denyWritePaths ?? []) denyWrite.add(canon(p));
-  const writePrefixes = distinct([...(input.denyWriteGlobFixedPrefixes ?? []), ...roots]);
-  for (const r of input.denyWriteRegexes ?? []) expandUnder(writePrefixes, r, denyWrite);
+  const writeGiven = input.denyWriteGlobFixedPrefixes ?? [];
+  for (const r of input.denyWriteRegexes ?? []) callerPattern(r, writeGiven, denyWrite, "write");
   for (const p of input.denyReadPaths ?? []) denyRead.add(canon(p));
-  const readPrefixes = distinct([...(input.denyReadGlobFixedPrefixes ?? []), ...roots]);
   // What the HOST's own glob read denies match now (`hostGlobDenyRegexes`) is kept apart: an allow counts inside it, as in the profile; what every other pattern matches is firm (no allow re-opens it).
+  // Which set a match goes to is the only thing this split decides; WHERE each pattern is walked is `callerPattern`'s rule, the same for both sets.
   const hostGlobSet = new Set(input.hostGlobDenyRegexes ?? []);
-  const hostGlobMatches = new Set<string>(), otherGlobMatches = new Set<string>();
-  for (const r of input.denyReadRegexes ?? []) expandUnder(readPrefixes, r, hostGlobSet.has(r) ? hostGlobMatches : otherGlobMatches);
-  for (const e of input.denyReadGlobEntries ?? []) expandUnder(distinct([e.fixedPrefix]), e.regex, hostGlobSet.has(e.regex) ? hostGlobMatches : otherGlobMatches);
+  readSets.add(hostGlobMatches);
+  readSets.add(otherGlobMatches);
+  const readInto = (r: string): Set<string> => (hostGlobSet.has(r) ? hostGlobMatches : otherGlobMatches);
+  const readGiven = input.denyReadGlobFixedPrefixes ?? [];
+  for (const r of input.denyReadRegexes ?? []) callerPattern(r, readGiven, readInto(r), "read");
+  for (const e of input.denyReadGlobEntries ?? []) {
+    // An entry whose folder is `/` (`/**/.env`: `globDenyEntriesOf` pairs it with "/") is the residual: walked under the roots, never from `/` (before this its walk
+    // started at `/` and read the whole disk until its share of the command's allowance ran out, masking whatever it had reached by then).
+    if (e.fixedPrefix === "/" || e.fixedPrefix === "" || regexAnchorDir(e.regex) === "/") {
+      notWalkedEverywhere.add(e.regex);
+      expandUnder(distinct(roots), e.regex, readInto(e.regex));
+      continue;
+    }
+    // A regex that names its folder: the same rules as above (its own folder, its depth, the residual for an unbounded one above a root, a link).
+    if (regexAnchorDir(e.regex) !== undefined) { callerPattern(e.regex, [], readInto(e.regex), "read"); continue; }
+    // One that names none, paired with a folder: walked there; an entry folder that holds a writable root is the residual (roots only, reported).
+    const f = canonOnce(e.fixedPrefix);
+    if (holdsARoot(f)) { notWalkedEverywhere.add(e.regex); expandUnder(distinct(roots), e.regex, readInto(e.regex)); continue; }
+    expandUnder([f], e.regex, readInto(e.regex));
+  }
   // `allowRead`: the user's plain read denies (not the firm ones), for the allows that count (below, once every deny is in).
   // Only the host's own denies (`hostReadDenyKeys`) take an allow; every other read deny is firm here (the person's),
   // however it is spelled.
@@ -1535,7 +1702,9 @@ export function linuxSandboxListsFor(
   const ordered = [...wanted].map((e, i) => ({ e, i, r: rank(e[0]) }))
     .sort((a, b) => a.r[0] - b.r[0] || a.r[1] - b.r[1] || a.i - b.i).map((x) => x.e);
   for (const [n, [prefix, list]] of ordered.entries()) {
-    const got = expand(prefix, list.map((w) => w.re), { first: inCwd(prefix), remaining: ordered.length - n });
+    // Only as deep as every pattern asked here needs (each one's own folder and exact depth); one unbounded pattern makes the walk unbounded.
+    const levels = list.every((w) => w.levels !== undefined) ? Math.max(...list.map((w) => w.levels!)) : undefined;
+    const got = expand(prefix, list.map((w) => w.re), { first: inCwd(prefix), remaining: ordered.length - n, ...(levels !== undefined ? { levels } : {}) });
     const found = Array.isArray(got) ? got : got.found;
     if (!Array.isArray(got) && !got.complete) unfinished.push(prefix);
     list.forEach((w, i) => { for (const p of found[i] ?? []) w.into.add(p); });
@@ -1547,7 +1716,14 @@ export function linuxSandboxListsFor(
   // at the outer prefix, like the working folder's own protections asked under the working folder alone, left it unread).
   // The outer root is dropped (read-only); the inner one is bound writable inside it.
   const within = (p: string, r: string) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`);
-  const walkedWhole = (root: string, outer: string): boolean => {
+  // A READ pattern's walk that couldn't finish outside every writable root (nothing there is dropped to make up for it) would mask only part of what the pattern
+  // denies: refused, never applied in part. Inside a root the root is dropped below, as for a write pattern.
+  for (const u of unfinished) {
+    if (roots.some((r) => within(u, r))) continue;
+    const reads = (wanted.get(u) ?? []).filter((w) => readSets.has(w.into)).map((w) => w.source);
+    if (reads.length > 0) throw new SandboxConfigError(`sandbox: the read deny pattern${reads.length > 1 ? "s" : ""} ${reads.slice(0, 3).map((r) => JSON.stringify(r)).join(", ")}${reads.length > 3 ? ` and ${reads.length - 3} more` : ""} could not be applied in full under ${u}: the walk that finds their matches ran out of the time or the entries one command allows before it finished, and a deny applied in part is not applied: refused`);
+  }
+  const walkedWhole =(root: string, outer: string): boolean => {
     if (unfinished.includes(root)) return false;
     const mine = new Set((wanted.get(root) ?? []).map((w) => w.re));
     return (wanted.get(outer) ?? []).every((w) => !mayMatchUnder(regexAnchorDir(w.re.source), root) || mine.has(w.re));
@@ -1588,5 +1764,5 @@ export function linuxSandboxListsFor(
   // The host's matches at or inside such an allow are not masked (the allow is the host's own word); every other one is.
   for (const m of hostGlobMatches) if (!globAllowRead.some((a) => underPath(m, a))) denyRead.add(m);
   const allowRead = [...new Set([...plainAllowRead, ...globAllowRead])];
-  return { writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...((reopening?.reopened.length ?? 0) > 0 ? { reopened: reopening!.reopened.map((r) => r.root) } : {}), ...((reopening?.notReopened.length ?? 0) > 0 ? { writeNotReopened: reopening!.notReopened } : {}), ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}) };
+  return { writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...((reopening?.reopened.length ?? 0) > 0 ? { reopened: reopening!.reopened.map((r) => r.root) } : {}), ...((reopening?.notReopened.length ?? 0) > 0 ? { writeNotReopened: reopening!.notReopened } : {}), ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}), ...(notWalkedEverywhere.size > 0 ? { denyPatternsNotWalkedEverywhere: [...notWalkedEverywhere] } : {}) };
 }
