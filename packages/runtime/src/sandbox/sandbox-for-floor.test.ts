@@ -1,0 +1,153 @@
+// A per-command sandbox answer (`sandboxFor`) can narrow what the person and the policy set, never drop it (`sandbox/person-floor.ts`). Unit rows for the merge (every field), then real-sandbox rows
+// (Seatbelt here, bubblewrap in CI) for a deny from a settings file, a rule-derived deny and a managed one, in process and through the embedded Worker.
+import { afterAll, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { query, WINTER_BRAND, type SdkMessage } from "@waifucave/clover-agent-sdk";
+import { spawnEmbeddedWorker } from "../embedded-host.ts";
+import { attachPersonFloor, mergeAnswerWithFloor, personFloorOf, type PersonFloor } from "./person-floor.ts";
+import type { SandboxSettings } from "./profile.ts";
+import type { SandboxFor } from "./launcher.ts";
+import { isSandboxAvailable, linuxSandboxReady, runCommand } from "./spawn.ts";
+import { createSessionReadState } from "../tools/read-state.ts";
+import type { ToolExecutionContext } from "../tools/registry.ts";
+import { perCommandSandbox } from "../tools/sandbox-run-inputs.ts";
+import "../tools/impl/bash.ts";
+
+const TEMP: string[] = [];
+afterAll(() => { for (const d of TEMP.splice(0)) rmSync(d, { recursive: true, force: true }); });
+const temp = (label: string): string => { const d = realpathSync(mkdtempSync(join(tmpdir(), `clover-floor-${label}-`))); TEMP.push(d); return d; };
+const floor = (o: Partial<PersonFloor> = {}): PersonFloor => ({ denyRead: [], denyWrite: [], ...o });
+
+function fakeCtx(sandboxSettings: SandboxSettings, overrides: Partial<ToolExecutionContext> = {}): ToolExecutionContext {
+  const cwd = overrides.cwd ?? temp("cwd");
+  return {
+    cwd, home: "/home/test", sessionId: "s1", toolUseId: "tu-1",
+    readState: createSessionReadState({ cwd: process.cwd() }), emitFrame: () => {}, permissions: { probeReadAccess: () => "silent" },
+    tempDir: temp("tmp"), sandboxSettings,
+    session: { setCwd() {}, addBoundedRoot() {}, removeBoundedRoot() {}, setPermissionMode() {}, getBoundedRoots: () => [], getPermissionMode: () => "default", getSessionRoot: () => cwd, setSessionRoot() {} },
+    ...overrides,
+  } as ToolExecutionContext;
+}
+
+describe("mergeAnswerWithFloor: field by field", () => {
+  test("denies are a union; allows inside a floor deny can't be named in the answer's `within`; tightenings stay; a copy keeps the floor", () => {
+    const f = floor({ denyRead: ["/p/secret"], denyWrite: ["/p/fixed"], enabled: true, autoAllowBashIfSandboxed: false, denyLaunchServices: true, allowGitConfig: false, enforceWriteRootsInFileTools: true });
+    const answer = { filesystem: { denyRead: ["/h/own"], denyWrite: ["/h/own-w"], allowRead: ["/p/secret/x", "/h/own/y"], allowReadWithin: ["/p/secret", "/h/own"], allowGitConfig: true }, autoAllowBashIfSandboxed: true } as SandboxSettings;
+    const m = mergeAnswerWithFloor(answer, f);
+    expect(m.filesystem?.denyRead).toEqual(["/h/own", "/p/secret"]);
+    expect(m.filesystem?.denyWrite).toEqual(["/h/own-w", "/p/fixed"]);
+    expect(m.filesystem?.allowReadWithin).toEqual(["/h/own"]); // the person's deny takes no allow
+    expect(m.filesystem?.allowRead).toEqual(["/p/secret/x", "/h/own/y"]); // the allow stays named; it counts nowhere inside the person's deny (the sandbox decides by allowReadWithin)
+    expect(m.filesystem?.allowGitConfig).toBe(false);
+    expect(m.filesystem?.enforceWriteRootsInFileTools).toBe(true);
+    expect(m.autoAllowBashIfSandboxed).toBe(false);
+    expect(m.denyLaunchServices).toBe(true);
+    expect(m.enabled).toBe(true);
+    expect(personFloorOf({ ...m })).toBe(f);
+    expect(answer.filesystem?.denyRead).toEqual(["/h/own"]); // the answer is not changed
+  });
+  test("network: denied domains union; a floor allow list cuts the answer's, and is the answer's when it has none", () => {
+    const f = floor({ network: { deniedDomains: ["bad.example"], allowedDomains: ["a.example", "b.example"] } });
+    expect(mergeAnswerWithFloor({ network: { deniedDomains: ["x.example"], allowedDomains: ["b.example", "c.example"] } } as SandboxSettings, f).network).toEqual({ deniedDomains: ["x.example", "bad.example"], allowedDomains: ["b.example"] });
+    expect(mergeAnswerWithFloor({} as SandboxSettings, f).network).toEqual({ deniedDomains: ["bad.example"], allowedDomains: ["a.example", "b.example"] });
+  });
+  test("no floor: the answer unchanged (the same object); an empty floor isn't attached", () => {
+    const a = { filesystem: { denyRead: ["/x"] } } as SandboxSettings;
+    expect(mergeAnswerWithFloor(a, undefined)).toBe(a);
+    const s = { enabled: true } as SandboxSettings;
+    expect(attachPersonFloor(s, floor())).toBe(s);
+  });
+});
+
+describe("perCommandSandbox keeps the session's floor", () => {
+  test("the person's and the policy's denies reach the inputs of a command whose answer names none of them; without a callback the session's inputs stand; the answer's own deny holds too", async () => {
+    const session = attachPersonFloor({ filesystem: { denyRead: ["/h/hostdeny", "/p/secret"], denyWrite: ["/p/fixed"] } } as SandboxSettings, floor({ denyRead: ["/p/secret"], denyWrite: ["/p/fixed"] }));
+    const none = fakeCtx(session);
+    expect(await perCommandSandbox(none, { command: "x", background: false })).toBeUndefined();
+    const ctx = fakeCtx(session, { sandboxFor: async () => ({ filesystem: { denyRead: ["/h/answer"], allowWrite: ["/h/w"] } }) as SandboxSettings });
+    const r = await perCommandSandbox(ctx, { command: "x", background: false });
+    expect(r?.ok).toBe(true);
+    if (r?.ok) {
+      expect(r.inputs.denyReadPaths).toEqual(["/h/answer", "/p/secret"]);
+      expect(r.inputs.denyWritePaths).toEqual(["/p/fixed"]);
+      expect(r.inputs.writableRoots).toContain("/h/w");
+    }
+  });
+});
+
+const seatbelt = process.platform === "darwin" && isSandboxAvailable();
+const bwrap = process.platform === "linux" && linuxSandboxReady();
+describe.skipIf(!(seatbelt || bwrap))("a person's denies hold for a command with a sandboxFor answer, on the real sandbox", () => {
+  const world = () => {
+    const cwd = temp("cwd"), other = temp("other");
+    const personRead = join(other, "person-read"), personWrite = join(other, "person-write"), ruleRead = join(other, "rule-read"), hostRead = join(other, "host-read");
+    for (const d of [personRead, personWrite, ruleRead, hostRead]) { mkdirSync(d); writeFileSync(join(d, "f.txt"), `S-${d.split("/").pop()}`); }
+    return { cwd, other, personRead, personWrite, ruleRead, hostRead };
+  };
+  const run = async (w: ReturnType<typeof world>, command: string, answer: SandboxSettings | undefined, f: PersonFloor) => {
+    const session = attachPersonFloor({ filesystem: { allowWrite: [w.other] } } as SandboxSettings, f);
+    const ctx = fakeCtx(session, { cwd: w.cwd, ...(answer !== undefined ? { sandboxFor: async () => answer } : {}) });
+    const r = await perCommandSandbox(ctx, { command, background: false });
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    if (!r?.ok) throw new Error("refused");
+    return runCommand({ ...r.inputs, command, timeoutMs: 20_000 } as never);
+  };
+  test("a settings file's denyRead and denyWrite and a rule-derived deny still hold; the answer's own deny holds; an answer's allow inside a person's deny opens nothing", async () => {
+    const w = world();
+    const f = floor({ denyRead: [w.personRead, w.ruleRead], denyWrite: [w.personWrite] });
+    const answer = { filesystem: { allowWrite: [w.other], denyRead: [w.hostRead], allowRead: [join(w.personRead, "f.txt")], allowReadWithin: [w.personRead] } } as SandboxSettings;
+    const out: string[] = [];
+    const go = async (c: string) => { let err = ""; const r = await runCommand({ ...(await (async () => { const session = attachPersonFloor({ filesystem: { allowWrite: [w.other] } } as SandboxSettings, f); const ctx = fakeCtx(session, { cwd: w.cwd, sandboxFor: async () => ({ ...answer, filesystem: { ...answer.filesystem } }) as SandboxSettings }); const p = await perCommandSandbox(ctx, { command: c, background: false }); if (!p?.ok) throw new Error("refused"); return p.inputs; })()), command: c, timeoutMs: 20_000, onStderr: (b: Buffer) => { err += b.toString(); } } as never); out.push(err); return r; };
+    expect((await go(`cat ${w.personRead}/f.txt`)).exitCode).not.toBe(0);
+    expect((await go(`cat ${w.ruleRead}/f.txt`)).exitCode).not.toBe(0);
+    expect((await go(`cat ${w.hostRead}/f.txt`)).exitCode).not.toBe(0); // the answer's own
+    expect((await go(`echo x > ${w.personWrite}/new.txt`)).exitCode).not.toBe(0);
+    expect(existsSync(join(w.personWrite, "new.txt"))).toBe(false);
+    // Control: a place nobody denied is still readable and writable under the same answer.
+    const free = join(w.other, "free.txt");
+    expect((await go(`echo ok > ${free}`)).exitCode).toBe(0);
+    expect(readFileSync(free, "utf8").trim()).toBe("ok");
+  }, 120_000);
+
+  test("without sandboxFor the same command behaves as before: the session's own settings hold", async () => {
+    const w = world();
+    const f = floor({ denyRead: [w.personRead] });
+    const session = attachPersonFloor({ filesystem: { allowWrite: [w.other], denyRead: [w.personRead] } } as SandboxSettings, f);
+    const ctx = fakeCtx(session, { cwd: w.cwd });
+    expect(await perCommandSandbox(ctx, { command: "x", background: false })).toBeUndefined();
+  });
+});
+
+// Through the embedded Worker: the session's own settings come from a settings file (the person's), the host's answer names none of them.
+const SESSION_ENV = (home: string): Record<string, string> => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", WINTER_HOME: home, WINTER_DISABLE_GIT_INSTRUCTIONS: "1" });
+async function bashInWorker(o: { cwd: string; command: string; sandboxFor?: SandboxFor }): Promise<string> {
+  const messages: SdkMessage[] = [];
+  for await (const m of query({
+    prompt: `CALL Bash ${JSON.stringify({ command: o.command })}`,
+    options: {
+      model: "winter-test/calls", cwd: o.cwd, env: SESSION_ENV(temp("home")), allowedTools: ["Bash"],
+      spawnClaudeCodeProcess: (spawn) => spawnEmbeddedWorker({ workerEntry: join(import.meta.dir, "../embedded-worker.ts"), spawn, ...(o.sandboxFor ? { sandboxFor: o.sandboxFor } : {}) }),
+    } as Parameters<typeof query>[0]["options"],
+  })) messages.push(m);
+  const result = messages.find((m) => (m as { type?: string }).type === "result") as { result?: string } | undefined;
+  const parsed = JSON.parse(result?.result ?? "[]") as Array<{ content: string }>;
+  return parsed[0]?.content ?? "";
+}
+describe.skipIf(!seatbelt)("through the embedded Worker (real Seatbelt)", () => {
+  test("a deny in the project's settings file holds for a command whose per-command answer names none of it; the answer's own deny holds too", async () => {
+    const cwd = temp("wcwd"), hostSecret = temp("hsec"), personSecret = temp("psec");
+    writeFileSync(join(personSecret, "f.txt"), "TOKEN-PERSON"); writeFileSync(join(hostSecret, "f.txt"), "TOKEN-HOST");
+    mkdirSync(join(cwd, WINTER_BRAND.projectDirName), { recursive: true });
+    writeFileSync(join(cwd, WINTER_BRAND.projectDirName, "settings.json"), JSON.stringify({ sandbox: { filesystem: { denyRead: [personSecret] } } }));
+    const command = `cat ${personSecret}/f.txt; echo "p=$?"; cat ${hostSecret}/f.txt; echo "h=$?"`;
+    const plain = await bashInWorker({ cwd, command });
+    expect(plain).not.toContain("TOKEN-PERSON"); // the session's settings hold it already
+    const withAnswer = await bashInWorker({ cwd, command, sandboxFor: async () => ({ filesystem: { denyRead: [hostSecret] } }) as SandboxSettings });
+    expect(withAnswer, withAnswer).not.toContain("TOKEN-PERSON"); // the answer didn't drop the person's deny
+    expect(withAnswer).not.toContain("TOKEN-HOST"); // and its own holds
+    expect(withAnswer).toMatch(/p=[1-9]/);
+    expect(withAnswer).toMatch(/h=[1-9]/);
+  }, 90_000);
+});

@@ -15,6 +15,11 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Still matched BY NAME only: glob and folder rules (`Edit(~/.ssh/**)`, a trailing `/**`); protected files below the top of a root (a nested project's `.bashrc`, `package.json`, lockfiles); the protected path patterns (`.git/**`, `.vscode/**`, the hooks); a Bash READ through a hard link on macOS (the Seatbelt judges the name). Allow rules are not matched by another name of their file.
 - The brand-gate allowlist is keyed by file, enclosing declaration and the line's text, not a line number.
 
+### A per-command sandbox answer (`sandboxFor`) no longer drops what the person and the policy set
+
+- 0.0.98 to 0.0.100: a `sandboxFor` answer was taken WHOLE. The runtime ran the command with the answer in place of the session's merged sandbox settings, so for that command every deny from a settings file (any tier), every deny derived from a permission rule and the managed policy's settings were gone, unless the host's callback happened to repeat them (it can't know them). The file tools and the permission evaluator never saw the answer, so only the shell's sandbox was affected.
+- Now the session keeps the part of its merge that did not come from the host's own `config.sandbox` as a floor (`sandbox/person-floor.ts`: the settings files' `denyRead`/`denyWrite`, the rule-derived paths, and the tightenings `enabled: true`, `autoAllowBashIfSandboxed: false`, `denyLaunchServices`, `allowGitConfig: false`, `enforceWriteRootsInFileTools`, and the managed policy's `network`), and every answer is merged with it: denies are unioned, an answer's `allowReadWithin` loses any entry that is a floor deny (so an `allowRead` inside a person's deny opens nothing), a floor tightening wins over the answer's loosening, a floor's allowed network domains cut the answer's. The floors that already existed (an unsandboxed answer, a throw or a timeout refuses the command) are unchanged. A session with no settings-file or policy sandbox, and a command with no `sandboxFor`, behave as before.
+
 ## 0.0.100
 
 ### macOS: `unixSocketRoots` refuses a run where a socket could be moved in
