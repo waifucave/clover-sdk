@@ -126,17 +126,6 @@ jobs:
       # the root's validation, and the per-command sandbox callback's macOS rows (the real Bash tool with an override that would have written outside; and across an embedded Worker).
       - name: Unix socket roots and the per-command sandbox rows under the real Seatbelt, unfiltered
         run: bun test packages/runtime/src/sandbox/unix-socket-roots.test.ts packages/runtime/src/tools/impl/sandbox-for.test.ts packages/runtime/src/embedded-sandbox-for.test.ts
-      # THROWAWAY (removed in the next commit): the macOS step's files 30 times, to show the descriptor loop holds.
-      - name: "throwaway: the macOS step's files, 30 times"
-        run: |
-          set -e
-          for i in $(seq 1 30); do
-            echo "== round $i"
-            code=0
-            bun test packages/runtime/src/sandbox/unix-socket-roots.test.ts packages/runtime/src/tools/impl/sandbox-for.test.ts packages/runtime/src/embedded-sandbox-for.test.ts > round.log 2>&1 || code=$?
-            grep -E "fd loop darwin|\(fail\)| pass$| fail$" round.log || true
-            if [ "$code" != 0 ]; then echo "round $i FAILED"; exit 1; fi
-          done
       - run: bun run scripts/build-runtime.ts --platform-package
       - run: ./packages/platform/darwin-arm64/bin/winter --version
       - run: bun run scripts/smoke-installed.ts --runtime=bun   # the EXECUTE path (P9a-5): os/cpu match here
