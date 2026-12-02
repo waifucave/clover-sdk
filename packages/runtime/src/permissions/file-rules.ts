@@ -34,7 +34,7 @@
 // the group matched.
 import { realpathSync } from "node:fs";
 import { hostname } from "node:os";
-import { dirname, isAbsolute, join, normalize, relative, win32 } from "node:path";
+import { dirname, isAbsolute, join, normalize, relative, resolve, win32 } from "node:path";
 import ignoreFactory from "ignore";
 import { resolveRealTarget } from "./paths.ts";
 
@@ -763,24 +763,30 @@ export function windowsFileRulePlacementNotice(pattern: string): string | undefi
 }
 
 /** Windows: a filesystem-root rule's pattern (what follows `//`, with its leading `/`) in the rules' POSIX form, the drive `X:` first becoming the folder `x`:
- *  `/C:\\Users\\x\\**`, `/C:/Users/x/**` and `/c/Users/x/**` all become `/c/Users/x/**`. A backslash is a separator: in a pattern written with single backslashes,
- *  every one (no Windows name holds a `\\`, `*` or `?`); in one escaped as `escapeFileRulePathSegment` writes it (a double backslash anywhere), the double backslash,
- *  while a single one keeps escaping the character after it (`\\[`, a trailing space). */
+ *  `/C:\\Users\\x\\**`, `/C:/Users/x/**` and `/c/Users/x/**` all become `/c/Users/x/**`. A backslash is a separator, with two exceptions: in a pattern that
+ *  uses forward slashes after its drive, a backslash before `[`, `]`, `!`, `#` or a space escapes it (as `escapeFileRulePathSegment` writes them: no Windows
+ *  name holds a `\\`, so there it can only be an escape); a backslash before `*` or `?` is always a separator (no Windows name holds either). */
 export function windowsRootPattern(pattern: string): string {
+  const slashStyle = pattern.slice(1).includes("/");
   let out = "";
-  if (!pattern.includes("\\\\")) out = pattern.replace(/\\/g, "/");
-  else {
-    for (let i = 0; i < pattern.length; i++) {
-      const ch = pattern[i]!;
-      if (ch !== "\\") { out += ch; continue; }
-      const next = pattern[i + 1];
-      if (next === "\\") { out += "/"; i++; continue; }
-      if (next !== undefined) { out += ch + next; i++; continue; }
-      out += ch;
-    }
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]!;
+    if (ch !== "\\") { out += ch; continue; }
+    const next = pattern[i + 1];
+    if (next === "\\") { out += "/"; i++; continue; }
+    if (slashStyle && next !== undefined && /[[\]!#\s]/.test(next)) { out += ch + next; i++; continue; }
+    out += "/";
   }
   const drive = /^\/([A-Za-z]):(?=\/|$)/.exec(out);
   return drive === null ? out : `/${drive[1]!.toLowerCase()}${out.slice(drive[0].length)}`;
+}
+
+/** A real folder as the start of a `//`-anchored rule (the runtime's own floors): `//` and the path with every glob character escaped
+ *  (`escapeFileRulePathSegment`). A Windows drive path is written with forward slashes (`//C:/Users/x/...`): its own backslashes would otherwise be read
+ *  as escapes, and a lone `/` before the drive would make the rule relative to a settings folder, which a rule of the runtime's own has none of (inert). */
+export function fileRuleRootAnchor(path: string): string {
+  const real = /^[A-Za-z]:[\\/]/.test(path) ? win32.resolve(path) : resolve(path);
+  return /^[A-Za-z]:[\\/]/.test(real) ? `//${escapeFileRulePathSegment(real.replace(/\\/g, "/"))}` : `/${escapeFileRulePathSegment(real)}`;
 }
 
 /** Windows: a drive path in the rules' POSIX form, relative to the filesystem root: `C:\Users\x\a.txt` -> `c/Users/x/a.txt`. Undefined for a path with no drive

@@ -10,6 +10,7 @@ import {
   isNetworkOrDevicePath,
   isOutsideIgnoreRoot,
   matchFileRulesGrouped,
+  fileRuleRootAnchor,
   windowsDriveForm,
   windowsLongForm,
   windowsFileRulePlacementNotice,
@@ -149,6 +150,20 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
       for (const path of ["D:\\Users\\x\\notes\\diary.txt", "C:\\Users\\x\\notes2\\diary.txt", "C:\\Users\\y\\notes\\diary.txt"]) expect([pattern, path, matchFileRulesGrouped(one(pattern), path, opts, "denyAsk")]).toEqual([pattern, path, null]);
     });
   }
+  test("the runtime's own floors as the engine writes them, through the rule grammar, hold on Windows (a `//` anchor, forward slashes, escapes kept)", async () => {
+    const { buildBaselineDenyRules } = await import("../engine.ts");
+    for (const [home, file] of [["C:\\Users\\x\\.moss", "C:\\Users\\x\\.moss\\run\\a.json"], ["D:\\a [b]\\h", "D:\\a [b]\\h\\run\\a.json"]] as const) {
+      expect(fileRuleRootAnchor(home).startsWith("//")).toBe(true);
+      const reads = buildBaselineDenyRules(home).filter((e) => e.rule.toolName === "Read" && e.rule.specifier?.kind === "pattern").map((e) => ({ entry: e, pattern: (e.rule.specifier as { source: string }).source }));
+      expect([home, matchFileRulesGrouped(reads, file, opts, "denyAsk") !== null]).toEqual([home, true]);
+      expect([home, matchFileRulesGrouped(reads, file.replace("\\run\\", "\\open\\"), opts, "denyAsk")]).toEqual([home, null]);
+    }
+    expect(fileRuleRootAnchor("C:\\Users\\x\\.moss")).toBe("//C:/Users/x/.moss");
+    expect(fileRuleRootAnchor("/home/x/.moss")).toBe("//home/x/.moss");
+    // A hand-written rule with forward slashes keeps its escapes; one written with backslashes only reads every backslash as a separator.
+    expect(windowsRootPattern("/C:/a/\\[b\\]/x")).toBe("/c/a/\\[b\\]/x");
+    expect(windowsRootPattern("/C:\\Users\\x\\notes2\\*.txt")).toBe("/c/Users/x/notes2/*.txt");
+  });
   test("the runtime's own floors (`escapeFileRulePathSegment`'s doubled backslashes, an escaped bracket) hold on Windows", () => {
     expect(windowsRootPattern("/C:\\\\Users\\\\x\\\\.moss/run/**")).toBe("/c/Users/x/.moss/run/**");
     expect(windowsRootPattern("/C:\\\\a\\\\\\[b\\]/x")).toBe("/c/a/\\[b\\]/x");
@@ -292,11 +307,13 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
         ...(substOk ? [["subst drive", `${drive}:\\diary.txt`] as [string, string]] : []),
       ];
       const said: string[] = [`subst made=${substOk}`];
+      // Every case is run and said before the row fails: one run tells everything.
+      const wrong: string[] = [];
       for (const [label, p] of cases) {
         const read = (await ev.evaluate({ toolName: "Read", input: { file_path: p } }, ctx)).decision;
         const probe = ev.probeReadAccess(p, ctx);
         said.push(`${label}: Read=${read} Grep/Glob=${probe}`);
-        expect([label, read, probe]).toEqual([label, "deny", "deny"]);
+        if (read !== "deny" || probe !== "deny") wrong.push(label);
       }
       // A drive mapped back onto this computer (`net use` to its own administrative share): refused, when the runner can make the mapping.
       let netDrive: string | undefined;
@@ -308,13 +325,14 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
           const viaShare = `${netDrive}:${home.slice(2)}\\open\\ok.txt`;
           const r = (await ev.evaluate({ toolName: "Read", input: { file_path: viaShare } }, ctx)).decision;
           said.push(`a drive mapped to ${adminShare}: Read=${r}`);
-          expect(r).toBe("deny");
+          if (r !== "deny") wrong.push("a drive mapped to this computer's own share");
         } else said.push("a drive mapped to this computer's own share: not made on this runner");
       } finally { if (mapped) spawnSync("net", ["use", `${netDrive}:`, "/delete", "/y"]); }
       const open = (await ev.evaluate({ toolName: "Read", input: { file_path: join(home, "open", "ok.txt") } }, ctx)).decision;
       said.push(`open file: Read=${open}`);
-      expect(open).not.toBe("deny");
+      if (open === "deny") wrong.push("the open file");
       console.log(`file-rules-windows [floors, drive-less, subst, streams]: ${said.join(" | ")}`);
+      expect(wrong).toEqual([]);
       expect(substOk).toBe(true);
     } finally {
       if (drive !== undefined) spawnSync("subst", [`${drive}:`, "/d"]);

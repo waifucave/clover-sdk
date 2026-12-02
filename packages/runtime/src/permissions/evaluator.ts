@@ -46,6 +46,7 @@ import {
   resolveFileRuleAbsolutePath,
   matchesSingleFileRulePattern,
   escapeFileRulePathSegment,
+  fileRuleRootAnchor,
   isPathWithinRoot,
   canonicalizeTrustedSymlinkPath,
   FileRuleCompileError,
@@ -1371,7 +1372,7 @@ function isProjectsBaselineDeny(entry: SourcedRuleEntry, ctx: EvaluationContext)
   // file-rules.ts) -- this string comparison must escape the SAME way, or a durableRoot containing
   // any of those four characters would never match the floor's own (now-escaped) spelling, and the
   // carve-out this function exists to grant would silently stop working for that one home.
-  const rootPrefix = `/${escapeFileRulePathSegment(resolve(durableRoot))}/projects`;
+  const rootPrefix = `${fileRuleRootAnchor(durableRoot)}/projects`;
   return content === rootPrefix || content.startsWith(`${rootPrefix}/`);
 }
 
