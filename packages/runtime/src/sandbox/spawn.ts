@@ -1035,6 +1035,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   // Linux, a bubblewrap without `--bind-fd`: the allowed paths bound by path, re-checked right before the spawn.
   let allowRecheck: { path: string; fd: number }[] = [];
   let heldNote = "";
+  let refusedNote: ((violationLines: readonly string[]) => string) | undefined;
   // The run's network is open: socket roots are moot then (told nothing about moves in).
   let networkOpen = false;
   // macOS: the literal denied files that have other names (a host's notice; the command is told only of one its own text names).
@@ -1120,7 +1121,9 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       });
       spawnProfile = profile;
       const literalDenied = [...(opts.denyReadPaths ?? []), ...(opts.denyWritePaths ?? []), ...protection.denyReadPaths, ...protection.denyWritePaths];
-      heldNote = hardLinkedDenyNote(literalDenied, opts.command);
+      // The macOS note is told only when THIS run was refused at the file: the tagged denials (`reportViolations`) name it, so it is built when they have drained (`refusedNote`, below). A run with no
+      // denial tag can't show it was refused there, so it says nothing.
+      refusedNote = (lines) => hardLinkedDenyNote(literalDenied, opts.command, (p) => lines.some((l) => l.toLowerCase().includes(p.toLowerCase())));
       deniedWithOtherNames = hardLinkedDeniedFiles(literalDenied);
       if (opts.reportViolations === true) {
         const tag = newSandboxViolationTag();
@@ -1357,7 +1360,11 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         monitor.stop();
         return resolve(result);
       }
-      void monitor.drain().then((report) => resolve(report.lines.length > 0 ? { ...result, sandboxViolations: report } : result));
+      void monitor.drain().then((report) => {
+        const note = refusedNote?.(report.lines) ?? "";
+        if (note !== "" && !streamKilled) opts.onStderr?.(Buffer.from(note));
+        resolve(report.lines.length > 0 ? { ...result, sandboxViolations: report } : result);
+      });
     };
 
     /** The command ended and left processes running: the call ends now, and they become the caller's to adopt. */

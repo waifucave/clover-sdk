@@ -811,18 +811,42 @@ export interface CallSiteUse {
   file: string;
   line: number;
   rule: string;
+  /** The allowlist key: `file::<the top-level declaration the use sits in>::<the line's text>`, with `#2`, `#3` for a repeat of the same text in the same declaration. It moves with NOTHING but the
+   *  use itself: not with a doc edit above it, not with a function added before it (a line number moved with every one of those, and each time the list had to be renumbered by hand). */
+  key: string;
+}
+
+/** The name of the column-0 declaration (`function`, `const`, `let`, `class`, `type`, `interface`, `enum`) the character at `index` sits in, or `<top>` before the first one. */
+export function enclosingDeclaration(src: string, index: number): string {
+  const head = src.slice(0, index);
+  const re = /^(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:async\s+)?(?:function\*?|const|let|var|class|abstract class|type|interface|enum)\s+([A-Za-z_$][\w$]*)/gm;
+  let name = "<top>";
+  for (let m = re.exec(head); m !== null; m = re.exec(head)) name = m[1]!;
+  return name;
 }
 
 export function scanFileForBrandlessCallSites(relPath: string, src: string): CallSiteUse[] {
   const { inCode } = computeScanMask(src);
   const out: CallSiteUse[] = [];
+  const seen = new Map<string, number>();
+  const found: { index: number; rule: string }[] = [];
   for (const rule of CALL_SITE_RULES) {
     rule.re.lastIndex = 0;
     for (let m = rule.re.exec(src); m !== null; m = rule.re.exec(src)) {
       if (inCode[m.index] !== 1) continue; // a comment explaining the derivation is not a use
       if (rule.keep !== undefined && !rule.keep(src, m.index, m[0])) continue;
-      out.push({ file: relPath, line: src.slice(0, m.index).split("\n").length, rule: rule.name });
+      found.push({ index: m.index, rule: rule.name });
     }
+  }
+  found.sort((a, b) => a.index - b.index);
+  for (const f of found) {
+    const lineStart = src.lastIndexOf("\n", f.index - 1) + 1;
+    const lineEnd = src.indexOf("\n", f.index);
+    const snippet = src.slice(lineStart, lineEnd < 0 ? src.length : lineEnd).trim().replace(/\s+/g, " ").slice(0, 120);
+    const base = `${relPath}::${enclosingDeclaration(src, f.index)}::${snippet}`;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    out.push({ file: relPath, line: src.slice(0, f.index).split("\n").length, rule: f.rule, key: n === 1 ? base : `${base}#${n}` });
   }
   return out;
 }
@@ -830,34 +854,35 @@ export function scanFileForBrandlessCallSites(relPath: string, src: string): Cal
 /**
  * Every legitimate brand-less site in the tree, `file:line` with a one-line rationale.
  *
- * SEEDED FROM THE TREE AFTER I-1 AND M-5, so every entry is a site a human has judged. The LINE is
- * part of the key deliberately: a file that grows a SECOND brand-less use fails even though the file
- * is already listed, which is exactly the case a file-level entry would hide.
+ * SEEDED FROM THE TREE AFTER I-1 AND M-5, so every entry is a site a human has judged. The key is the
+ * file, the top-level declaration the use sits in and the line's own text (`#2` for a repeat), so a file
+ * that grows a SECOND brand-less use fails even though the file is already listed, which is exactly the
+ * case a file-level entry would hide, and an unrelated edit above a use no longer moves it.
  */
 const BRANDLESS_CALL_SITE_ALLOWLIST: Readonly<Record<string, string>> = {
   // --- (a) defaults a branded caller overrides -----------------------------------------------------
-  "packages/sdk/src/options.ts:78": "DEFAULT_PLANS_DIRECTORY -- the default a session's `brand.projectDirName` replaces",
-  "packages/sdk/src/options.ts:95": "DEFAULT_KEYCHAIN_SERVICE -- Winter's own service, exported; since A1 nothing DEFAULTS to it (the Keychain stores read `requireBrand().keychainService`), and `mcp-auth/store.ts` only compares against it",
-  "packages/sdk/src/query.ts:985": "the LAST fallback of `options.brand?.envPrefix ?? installedBrand()?.envPrefix ?? WINTER_BRAND.envPrefix`, which only names a variable in a refusal message (the query is refused either way; A1 refuses an unbranded one just below) (M-1's fix; line shifted by the sdk server's `toolNames` on the wire and the host-messaging responders, SDK 0.0.40's `toolLanes` and cancelled-`sdk_mcp_call` answers, SDK 0.0.41's `concurrentTools`, and `Query.clearQueuedInput`, and A-M2's model adapter responders, and K-M3's `Query.stopTask`, and the call's `_meta` on `sdk_mcp_call`, and `Query.setAdditionalDirectories`)",
-  "packages/sdk/src/query.ts:1178": "a COMPARISON against the default, deciding whether to emit the deprecated top-level key (line shifted by 0.0.95's `sandboxFromHost`, A1's no-default-brand note above it, and by `toolNames`, `tools`, `deferTools`, `legacyToolNames`, `reservedMcpServerNames` and the host-messaging responders, `Query.setAdditionalDirectories`, SDK 0.0.40's `toolLanes` and cancelled-`sdk_mcp_call` answers, SDK 0.0.41's `concurrentTools`, and `Query.clearQueuedInput`, A-M2's model adapter responders, A-M3's `hostToolSearch`, K-M3's `Query.stopTask`, and A-F8's `notificationPreamble`)",
-  "packages/runtime/src/guest/linux-guided-reader-protocol.ts:10": "the CLOSED Winter-only native wire's instruction filename; this profile rejects config.brand and the parser still requires the exact shared path, so a caller cannot select a different brand or filename",
-  "packages/runtime/src/subagents/limits.ts:42": "a DEFAULT PARAMETER; the call site passes `brand ?? WINTER_BRAND` (review §5.1 names this correct)",
-  "packages/runtime/src/subagents/limits.ts:58": "a DEFAULT PARAMETER; same call site, same override",
-  "packages/runtime/src/subagents/watchdog.ts:12": "a DEFAULT PARAMETER; the call site passes the session brand",
-  "packages/runtime/src/context/winter-md.ts:49": "WINTER_MD_BASENAME -- Winter's own value; a session's comes from `brand.instructionsFile`",
-  "packages/runtime/src/settings/env-filter.ts:65": "ALL_TIER_REFUSED_ENV's WINTER_HOME entry -- a module-scope CONSTANT list (envName(WINTER_BRAND, \"HOME\")), the identical pattern WINTER_MD_BASENAME above already uses; a settings-env filter has no per-call brand to thread, only the router's own env-name derivation, which is always WINTER_BRAND's for this SDK's own runtime",
-  "packages/runtime/src/settings/env-filter.ts:106": "HOST_MANAGED_REFUSED_ENV_PATTERNS' Winter-brand-twin entry (fix round 1, item 3) -- the SAME module-scope CONSTANT list as line 65 above, for the identical reason: no per-call brand to thread",
-  "packages/runtime/src/plugins/manifest.ts:24": "WINTER_PLUGIN_MANIFEST_DIR -- Winter's own value; `pluginManifestDirs(brand)` derives a session's",
-  "packages/runtime/src/permissions/protected.ts:92": "the SEED of the protected set; `isProtectedWrite` adds the session brand's own file per call",
-  "packages/runtime/src/skills/store.ts:45": "PROJECT_PLUGIN_NAME -- Winter's own value; a session's is `SkillIndexOptions.brand.projectDirName`",
-  "scripts/research/code-policy-compatibility.ts:45": "The isolated comparison intentionally uses each requested checkout's own default brand; its home is joined to the disposable fixture home, never resolved from the real process home.",
+  "packages/sdk/src/options.ts::DEFAULT_PLANS_DIRECTORY::export const DEFAULT_PLANS_DIRECTORY = `${WINTER_BRAND.projectDirName}/plans`;": "DEFAULT_PLANS_DIRECTORY -- the default a session's `brand.projectDirName` replaces",
+  "packages/sdk/src/options.ts::DEFAULT_KEYCHAIN_SERVICE::export const DEFAULT_KEYCHAIN_SERVICE = WINTER_BRAND.keychainService;": "DEFAULT_KEYCHAIN_SERVICE -- Winter's own service, exported; since A1 nothing DEFAULTS to it (the Keychain stores read `requireBrand().keychainService`), and `mcp-auth/store.ts` only compares against it",
+  "packages/sdk/src/query.ts::queryImplementation::const homeVar = envName({ envPrefix: options.brand?.envPrefix ?? installedBrand()?.envPrefix ?? WINTER_BRAND.envPrefix }": "the LAST fallback of `options.brand?.envPrefix ?? installedBrand()?.envPrefix ?? WINTER_BRAND.envPrefix`, which only names a variable in a refusal message (the query is refused either way; A1 refuses an unbranded one just below) (M-1's fix; line shifted by the sdk server's `toolNames` on the wire and the host-messaging responders, SDK 0.0.40's `toolLanes` and cancelled-`sdk_mcp_call` answers, SDK 0.0.41's `concurrentTools`, and `Query.clearQueuedInput`, and A-M2's model adapter responders, and K-M3's `Query.stopTask`, and the call's `_meta` on `sdk_mcp_call`, and `Query.setAdditionalDirectories`)",
+  "packages/sdk/src/query.ts::queryImplementation::...(brand.keychainService !== WINTER_BRAND.keychainService || options.keychainService !== undefined ? { keychainService:": "a COMPARISON against the default, deciding whether to emit the deprecated top-level key (line shifted by 0.0.95's `sandboxFromHost`, A1's no-default-brand note above it, and by `toolNames`, `tools`, `deferTools`, `legacyToolNames`, `reservedMcpServerNames` and the host-messaging responders, `Query.setAdditionalDirectories`, SDK 0.0.40's `toolLanes` and cancelled-`sdk_mcp_call` answers, SDK 0.0.41's `concurrentTools`, and `Query.clearQueuedInput`, A-M2's model adapter responders, A-M3's `hostToolSearch`, K-M3's `Query.stopTask`, and A-F8's `notificationPreamble`)",
+  "packages/runtime/src/guest/linux-guided-reader-protocol.ts::LINUX_GUIDED_READER_SHARED_PATH::const LINUX_GUIDED_READER_SHARED_PATH = `/run/winter/shared-instructions/${WINTER_BRAND.instructionsFile}` as const;": "the CLOSED Winter-only native wire's instruction filename; this profile rejects config.brand and the parser still requires the exact shared path, so a caller cannot select a different brand or filename",
+  "packages/runtime/src/subagents/limits.ts::SpawnDepthExceededError::varName: string = envName(WINTER_BRAND, \"MAX_SUBAGENT_SPAWN_DEPTH\"),": "a DEFAULT PARAMETER; the call site passes `brand ?? WINTER_BRAND` (review §5.1 names this correct)",
+  "packages/runtime/src/subagents/limits.ts::SpawnConcurrencyExceededError::varName: string = envName(WINTER_BRAND, \"MAX_CONCURRENT_SUBAGENTS\"),": "a DEFAULT PARAMETER; same call site, same override",
+  "packages/runtime/src/subagents/watchdog.ts::ChildStalledError::varName: string = envName(WINTER_BRAND, \"ASYNC_AGENT_STALL_TIMEOUT_MS\"),": "a DEFAULT PARAMETER; the call site passes the session brand",
+  "packages/runtime/src/context/winter-md.ts::WINTER_MD_BASENAME::export const WINTER_MD_BASENAME = WINTER_BRAND.instructionsFile;": "WINTER_MD_BASENAME -- Winter's own value; a session's comes from `brand.instructionsFile`",
+  "packages/runtime/src/settings/env-filter.ts::ALL_TIER_REFUSED_ENV::envName(WINTER_BRAND, \"HOME\"),": "ALL_TIER_REFUSED_ENV's WINTER_HOME entry -- a module-scope CONSTANT list (envName(WINTER_BRAND, \"HOME\")), the identical pattern WINTER_MD_BASENAME above already uses; a settings-env filter has no per-call brand to thread, only the router's own env-name derivation, which is always WINTER_BRAND's for this SDK's own runtime",
+  "packages/runtime/src/settings/env-filter.ts::HOST_MANAGED_REFUSED_ENV_PATTERNS::new RegExp(`^${escapeRegExpLiteral(envName(WINTER_BRAND, \"USE_\"))}`), // the Winter-brand twin (WINTER_USE_*)": "HOST_MANAGED_REFUSED_ENV_PATTERNS' Winter-brand-twin entry (fix round 1, item 3) -- the SAME module-scope CONSTANT list as line 65 above, for the identical reason: no per-call brand to thread",
+  "packages/runtime/src/plugins/manifest.ts::WINTER_PLUGIN_MANIFEST_DIR::export const WINTER_PLUGIN_MANIFEST_DIR = WINTER_BRAND.pluginManifestDir;": "WINTER_PLUGIN_MANIFEST_DIR -- Winter's own value; `pluginManifestDirs(brand)` derives a session's",
+  "packages/runtime/src/permissions/protected.ts::PROTECTED_FILE_BASENAMES::WINTER_BRAND.instructionsFile,": "the SEED of the protected set; `isProtectedWrite` adds the session brand's own file per call",
+  "packages/runtime/src/skills/store.ts::PROJECT_PLUGIN_NAME::export const PROJECT_PLUGIN_NAME = WINTER_BRAND.projectDirName;": "PROJECT_PLUGIN_NAME -- Winter's own value; a session's is `SkillIndexOptions.brand.projectDirName`",
+  "scripts/research/code-policy-compatibility.ts::run::...(escape ? { dangerouslyDisableSandbox: true } : {}), writableRoots: [f.cwd], home: f.home, winterHome: join(f.home, W": "The isolated comparison intentionally uses each requested checkout's own default brand; its home is joined to the disposable fixture home, never resolved from the real process home.",
   // --- (b) the `from` side of a rename, or a comparison against the default ------------------------
-  "packages/runtime/src/tools/registry.ts:934": "RESERVED_MCP_SERVER_NAMES' module-load SEED -- the `from` side; `rebrandStandingServerTools` adds the session's own name (line shifted again by 0.0.77's file-tool `permission` note, by fix round 4's pluginWorkflows/workflowsPaths widening, by WS-23's comment corrections above it, by code-mode images' `ToolResultPayload.blocks` / `modelReadsImages`, by the host-only `ToolResultPayload.siteIcons`, and by the plain-named MCP tools / `optIn` / `requiresAnyCapability` fields, SDK 0.0.40's `concurrencyLane` and SDK 0.0.41's `concurrencySafe`, A-M3's shadowed built-ins, and 0.0.80's `editStrength`)",
-  "packages/runtime/src/mcp/winter-server.ts:23": "WINTER_SERVER_NAME -- the DEFAULT for both MCP doors' `reservedServerName` (I-2's fix), and the rename's `from` side (line moved by WS-23, which deleted the unused server factory above it)",
-  "packages/runtime/src/context/winter-code-preset.ts:48": "WINTER_CODE_PRESET_VERSION -- an ATTRIBUTION of who authored the preset, not a name a reuser renames",
+  "packages/runtime/src/tools/registry.ts::RESERVED_MCP_SERVER_NAMES::const RESERVED_MCP_SERVER_NAMES = new Set<string>([WINTER_BRAND.mcpServerName]);": "RESERVED_MCP_SERVER_NAMES' module-load SEED -- the `from` side; `rebrandStandingServerTools` adds the session's own name (line shifted again by 0.0.77's file-tool `permission` note, by fix round 4's pluginWorkflows/workflowsPaths widening, by WS-23's comment corrections above it, by code-mode images' `ToolResultPayload.blocks` / `modelReadsImages`, by the host-only `ToolResultPayload.siteIcons`, and by the plain-named MCP tools / `optIn` / `requiresAnyCapability` fields, SDK 0.0.40's `concurrencyLane` and SDK 0.0.41's `concurrencySafe`, A-M3's shadowed built-ins, and 0.0.80's `editStrength`)",
+  "packages/runtime/src/mcp/winter-server.ts::WINTER_SERVER_NAME::export const WINTER_SERVER_NAME = WINTER_BRAND.mcpServerName;": "WINTER_SERVER_NAME -- the DEFAULT for both MCP doors' `reservedServerName` (I-2's fix), and the rename's `from` side (line moved by WS-23, which deleted the unused server factory above it)",
+  "packages/runtime/src/context/winter-code-preset.ts::WINTER_CODE_PRESET_VERSION::export const WINTER_CODE_PRESET_VERSION = `${WINTER_BRAND.presetName}@1`;": "WINTER_CODE_PRESET_VERSION -- an ATTRIBUTION of who authored the preset, not a name a reuser renames",
   // --- scripts: this repository's own harness ------------------------------------------------------
-  "scripts/test-home-guard.ts:20": "the test preload of Winter's OWN suites: it keeps them off the real Winter home, and a reuser's product has its own test setup",
-  "scripts/verify-provider-live.ts:786": "the live gate is Winter's own harness and runs under no brand but Winter's",
+  "scripts/test-home-guard.ts::HOME_VAR::const HOME_VAR = envName(WINTER_BRAND, \"HOME\");": "the test preload of Winter's OWN suites: it keeps them off the real Winter home, and a reuser's product has its own test setup",
+  "scripts/verify-provider-live.ts::main::const homeVar = envName(WINTER_BRAND, \"HOME\");": "the live gate is Winter's own harness and runs under no brand but Winter's",
 };
 
 describe("P7a fix wave (item 12): every brand-less call site is named and justified", () => {
@@ -871,8 +896,8 @@ describe("P7a fix wave (item 12): every brand-less call site is named and justif
   })();
 
   test("no UNJUSTIFIED brand-less call site exists", () => {
-    const unexpected = uses.filter((u) => BRANDLESS_CALL_SITE_ALLOWLIST[`${u.file}:${u.line}`] === undefined);
-    const detail = unexpected.map((u) => `  ${u.file}:${u.line}  [${u.rule}]`).join("\n");
+    const unexpected = uses.filter((u) => BRANDLESS_CALL_SITE_ALLOWLIST[u.key] === undefined);
+    const detail = unexpected.map((u) => `  ${u.key}  [${u.rule}] (line ${u.line})`).join("\n");
     expect(
       unexpected.length === 0
         ? ""
@@ -884,7 +909,7 @@ describe("P7a fix wave (item 12): every brand-less call site is named and justif
     // The other direction, and it is what keeps the list a record of judgements rather than a
     // graveyard: threading a brand and leaving the entry behind would make the next reader believe
     // a default is still there.
-    const present = new Set(uses.map((u) => `${u.file}:${u.line}`));
+    const present = new Set(uses.map((u) => u.key));
     expect(Object.keys(BRANDLESS_CALL_SITE_ALLOWLIST).filter((k) => !present.has(k))).toEqual([]);
   });
 
@@ -898,6 +923,17 @@ describe("P7a fix wave (item 12): every brand-less call site is named and justif
     // reads the installed brand or refuses), so that rule has no real use left in the tree; the
     // plants below are what show it still fires. The other two rules must each still see real uses.
     expect([...new Set(uses.map((u) => u.rule))].sort()).toEqual(CALL_SITE_RULES.map((r) => r.name).filter((n) => !n.startsWith("resolveWinterHome()")).sort());
+  });
+
+  test("the allowlist key moves with nothing but the use: not with lines added above it, a doc edit, or another declaration before it; a repeat in one declaration is #2", () => {
+    const keys = (src: string): string[] => scanFileForBrandlessCallSites("f.ts", src).map((u) => u.key);
+    const base = "export const A = 1;\nexport function run() {\n  const n = WINTER_BRAND.mcpServerName;\n  return n;\n}\n";
+    expect(keys(base)).toEqual(["f.ts::run::const n = WINTER_BRAND.mcpServerName;"]);
+    expect(keys(`// a long doc comment\n// over two lines\nexport const B = 2;\n${base}`)).toEqual(keys(base)); // lines and a declaration added above
+    expect(keys(base.replace("  return n;", "  const m = WINTER_BRAND.mcpServerName;\n  return n;"))).toEqual(["f.ts::run::const n = WINTER_BRAND.mcpServerName;", "f.ts::run::const m = WINTER_BRAND.mcpServerName;"]);
+    expect(keys("function f() {\n  x(WINTER_BRAND.homeDirName);\n  x(WINTER_BRAND.homeDirName);\n}\n")).toEqual(["f.ts::f::x(WINTER_BRAND.homeDirName);", "f.ts::f::x(WINTER_BRAND.homeDirName);#2"]);
+    expect(keys("const n = WINTER_BRAND.mcpServerName;\n")).toEqual(["f.ts::n::const n = WINTER_BRAND.mcpServerName;"]);
+    expect(keys("x(WINTER_BRAND.homeDirName);\n")).toEqual(["f.ts::<top>::x(WINTER_BRAND.homeDirName);"]);
   });
 
   test("the scanner's arity test and comment filter both work (plants)", () => {

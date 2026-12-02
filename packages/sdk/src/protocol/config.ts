@@ -89,6 +89,8 @@ export interface RewindFilesResult {
   insertions?: number;
   deletions?: number;
   skippedLinks?: number;
+  /** The paths the rewind declined to service (the same records `skippedLinks` counts), on a real rewind only: a partial rewind names where. */
+  skippedFiles?: string[];
 }
 
 /** The wire form of a rewind request (`sdk.d.ts:4146-4150`): snake_case, and it drops the result. */

@@ -184,8 +184,9 @@ function commandNamesPath(command: string, path: string): boolean {
 /** The note a FAILED command is told (on its stderr) when its own text names a literal denied file that has other names: Seatbelt denies a regular file by the NAME a command reaches it by, so a hard
  *  link to it at an ordinary name is not denied by the profile (the file tools match it by device and inode). A file the command's text does not name is not mentioned (that would tell the model a
  *  denied file exists): the host reads those from `RunCommandResult.deniedFilesWithOtherNames`. Empty when none is named. */
-export function hardLinkedDenyNote(denied: readonly string[], command: string): string {
-  const named = hardLinkedDeniedFiles(denied).filter((p) => commandNamesPath(command, p));
+export function hardLinkedDenyNote(denied: readonly string[], command: string, refused?: (path: string) => boolean): string {
+  // `refused`: when given, only a file the run was actually REFUSED at counts (the macOS note: the tagged denial names it).
+  const named = hardLinkedDeniedFiles(denied).filter((p) => commandNamesPath(command, p) && (refused === undefined || refused(p)));
   if (named.length === 0) return "";
   const shown = named.slice(0, 3).map((p) => p.replace(/[^\x20-\x7e]/g, "?").slice(0, 200)).join(", ");
   return `winter: ${shown}${named.length > 3 ? ` and ${named.length - 3} more` : ""} ${named.length === 1 ? "has" : "have"} other names (hard links); the sandbox keeps a command from the file by the name it reaches it by, so another name of it is not held back there.\n`;
