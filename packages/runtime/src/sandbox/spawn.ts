@@ -41,7 +41,7 @@ import { trackProcessGroup } from "../process-groups.ts";
 import { buildMandatoryFloorProfile, hasMandatoryFloor, type HostExecutionFloor, type HostCodeProcessScope, type HostCodeProcessHandle } from "@waifucave/clover-agent-sdk";
 import { currentHostCodeProcessClient, hostCodeProcessBrokerRequired, requireBoundHandle } from "./host-code-process.ts";
 import { currentHostChildFloorProfile, prepareHostChildLaunch } from "./host-child-floor.ts";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 import { findCaseVariantsOf, isOnCaseSensitiveVolume } from "./case-variants.ts";
 import { newSandboxViolationTag, startViolationMonitor, tagSeatbeltDenials, VIOLATION_STREAM_MARGIN_SECONDS, type SandboxViolationReport, type ViolationMonitor } from "./violations.ts";
 
@@ -588,7 +588,14 @@ export async function runCommand(opts: RunCommandOptions): Promise<RunCommandRes
  */
 export function servedWriteRoots(roots: readonly string[], stops: ReadonlySet<string> = new Set([...currentHostWalkStops(), ...hostMountStops()])): string[] {
   if (stops.size === 0) return [];
-  return [...new Set(roots.filter((r) => startsInWalkStop(r, stops)).map((r) => canonicalizePath(r)))];
+  // Compared by resolved path on both sides: a root by its spelling and its real path (`startsInWalkStop`), a stop by its spelling and with its parent folder resolved (a
+  // stop named through a link, a home reached through `/home -> /var/home`, still matches the root's real path). The stop itself is never resolved: it may be a live mount.
+  const resolved = new Set(stops);
+  for (const s of stops) {
+    const parent = canonicalizePath(dirname(s));
+    resolved.add(parent === "/" ? `/${basename(s)}` : `${parent}/${basename(s)}`);
+  }
+  return [...new Set(roots.filter((r) => startsInWalkStop(r, resolved)).map((r) => canonicalizePath(r)))];
 }
 
 /** The Seatbelt profile's input from a command's options, as `linuxSandboxListsFor` takes it. */

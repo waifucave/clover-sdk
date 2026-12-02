@@ -41,6 +41,20 @@ describe("which roots are served from elsewhere", () => {
     expect(servedWriteRoots([x.point, sub, via, x.home, x.plain], stops).sort()).toEqual([x.point, sub].sort());
     expect(servedWriteRoots([x.point], new Set())).toEqual([]);
   });
+  test("servedWriteRoots compares by resolved path on both sides: a stop named through a link matches the root's real path, and a root named through a link matches the stop's", () => {
+    const x = layout();
+    const sub = join(x.point, "sub");
+    mkdirSync(sub);
+    // `<cwd>/home-link` -> the home: the stop spelled through it, as a home reached through a link (`/home -> /var/home`) is.
+    const homeLink = join(x.cwd, "home-link");
+    symlinkSync(x.home, homeLink);
+    const linkedStop = join(homeLink, "Computer");
+    expect(servedWriteRoots([x.point, sub, x.home, x.plain], new Set([linkedStop])).sort()).toEqual([x.point, sub].sort());
+    // The other way round: the stop by its real path, the root through the link.
+    expect(servedWriteRoots([join(homeLink, "Computer"), join(homeLink, "Computer", "sub")], new Set([x.point])).sort()).toEqual([x.point, sub].sort());
+    // A stop whose parent is gone is kept as named (nothing to resolve) and matches only that spelling.
+    expect(servedWriteRoots([x.point], new Set([join(x.cwd, "gone", "Computer")]))).toEqual([]);
+  });
 });
 
 describe("the lists: nothing created, held, masked or walked in a served root", () => {
