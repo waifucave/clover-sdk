@@ -615,7 +615,9 @@ describe("WS-24: the session's process groups are mirrored to the host", () => {
   }, 30_000);
 
   test("a group that ends is removed, and a healthy close leaves nothing listed", async () => {
-    const { proc, err, reading, pid } = groupSession("group-done");
+    // A CLEAN close is the row's point: a grace the teardown can't run out of on a loaded runner (300 ms once did, on a
+    // Linux build: the Worker was terminated, SIGKILL, before its clean exit). The spinning row keeps the short one.
+    const { proc, err, reading, pid } = groupSession("group-done", 10_000);
     const group = await pid();
     const deadline = Date.now() + 10_000;
     while (!err.join("").includes("group-done") && Date.now() < deadline) await Bun.sleep(20);
@@ -628,7 +630,7 @@ describe("WS-24: the session's process groups are mirrored to the host", () => {
   }, 30_000);
 
   test("fix round 1: a CLEAN close whose teardown killed a live group leaves nothing listed -- exit waits for the group's removal", async () => {
-    const { proc, reading, pid } = groupSession("task-group");
+    const { proc, reading, pid } = groupSession("task-group", 10_000); // a clean close: the grace never decides it (above)
     const group = await pid();
     try {
       expect(proc.processGroups()).toContain(group);
