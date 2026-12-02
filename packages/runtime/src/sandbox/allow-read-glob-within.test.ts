@@ -5,8 +5,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
+import { computeDenyPaths } from "../tools/sandbox-run-inputs.ts";
 import { makeBaselineCase, normaliseBaseline } from "./baseline-input.ts";
 import { hostCodePathAllowed } from "./host-code-protection.ts";
+import { perCommandExpander } from "./linux-bwrap.ts";
 import { attachPersonFloor } from "./person-floor.ts";
 import { buildSeatbeltProfile, hostGlobReadRegexes, linuxSandboxListsFor, allowFreeOfLinksInGlobDenies, type SandboxSettings, type SeatbeltProfileInput } from "./profile.ts";
 import { isSandboxAvailable, linuxSandboxReady, runCommand } from "./spawn.ts";
@@ -31,12 +33,24 @@ function shaped() {
   const hostGlob = `${data}/**`, personGlob = `${mine}/private-*`;
   const split = splitDenyPathsByGlobShape([hostGlob, personGlob]);
   const settings = { filesystem: { denyRead: [hostGlob, personGlob], allowRead: [mine], allowReadWithin: [hostGlob] } } as SandboxSettings;
-  return { cwd, base, data, mine, other, hostGlob, personGlob, settings, regexes: split.regexes, paths: split.paths };
+  // The deny inputs a real command gets, as production splits them (`computeDenyPaths`): the regexes WITH their fixed prefixes and paired entries. bubblewrap finds a pattern's matches by walking those
+  // prefixes (and the writable roots): regexes alone, outside the cwd, are never walked and nothing is masked (what made these rows red on Linux while Seatbelt, matching at open time, passed).
+  const deny = computeDenyPaths({ sandboxSettings: settings } as never);
+  return { cwd, base, data, mine, other, hostGlob, personGlob, settings, deny, regexes: split.regexes, paths: split.paths };
 }
-async function run(x: ReturnType<typeof shaped>, command: string, settings: SandboxSettings = x.settings) {
+const MOUNTS_MARK = "=====allow-read-glob-within mounts";
+async function run(x: ReturnType<typeof shaped>, label: string, command: string, settings: SandboxSettings = x.settings) {
   let out = "", err = "";
-  const res = await runCommand({ command, cwd: x.cwd, env: { ...process.env, TMPDIR: x.cwd }, timeoutMs: 20_000, settings, denyReadPaths: x.paths, denyReadRegexes: x.regexes,
+  // On bubblewrap the command also prints what is mounted under the row's base folder, from inside the sandbox (mount point and type: a `tmpfs` is a masked folder, a bind of `/dev/null` a masked
+  // file, the allowed folder a bind back), so the log shows WHAT was masked, not only that a row passed. Cut off before the row's checks.
+  const mounts = bwrap ? `; echo ${MOUNTS_MARK}; grep -F '${x.base}' /proc/self/mountinfo | awk '{for(i=7;i<=NF;i++) if($i=="-"){print $5" "$(i+1); break}}'` : "";
+  const res = await runCommand({ command: `${command}${mounts}`, cwd: x.cwd, env: { ...process.env, TMPDIR: x.cwd }, timeoutMs: 20_000, settings, ...x.deny,
     onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: (c: Buffer) => { err += c.toString(); } } as never);
+  const at = out.indexOf(MOUNTS_MARK);
+  if (at >= 0) {
+    console.log(`allow-read-glob-within mounts [${label}]: ${out.slice(at + MOUNTS_MARK.length).trim().split("\n").map((l) => l.replace(x.base, "<base>")).join(" | ") || "NONE"}`);
+    out = out.slice(0, at);
+  }
   return { ...(res as object), out, err } as { out: string; err: string };
 }
 
@@ -89,12 +103,26 @@ describe("the bubblewrap plan", () => {
     expect(none.allowRead ?? []).toEqual([]);
     expect(none.denyRead).toContain(join(x.mine, "own.txt"));
   });
+  test("with the deny inputs a real command gets and the real walk (every OS: it only reads the disk), the lists bubblewrap is given mask the sibling and the person's match and bind the own subpath back", () => {
+    const x = shaped();
+    const input = { ...x.deny, allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd], allowReadPaths: [x.mine], firmDenyReadPaths: [], allowReadWithin: [], hostGlobDenyRegexes: hostGlobReadRegexes([x.hostGlob], x.cwd) } as unknown as SeatbeltProfileInput;
+    const l = linuxSandboxListsFor(input, perCommandExpander() as never);
+    expect(l.allowRead).toEqual([x.mine]);
+    expect(l.denyRead).toContain(x.other);
+    expect(l.denyRead).toContain(join(x.mine, "private-1.txt"));
+    expect(l.denyRead).not.toContain(x.mine);
+    expect(l.denyRead).not.toContain(join(x.mine, "own.txt"));
+    const none = linuxSandboxListsFor({ ...input, hostGlobDenyRegexes: [] }, perCommandExpander() as never);
+    expect(none.allowRead ?? []).toEqual([]);
+    expect(none.denyRead).toContain(x.mine);
+    expect(none.denyRead).toContain(x.other);
+  });
 });
 
 describe.skipIf(!(seatbelt || bwrap))("on the real sandbox", () => {
   test("the own subpath reads; a sibling that exists denies; a person's pattern deny over the same place wins", async () => {
     const x = shaped();
-    const r = await run(x, `cat ${x.mine}/own.txt; cat ${x.other}/theirs.txt; cat ${x.mine}/private-1.txt; echo end`);
+    const r = await run(x, "own, sibling, person", `cat ${x.mine}/own.txt; cat ${x.other}/theirs.txt; cat ${x.mine}/private-1.txt; echo end`);
     expect(r.out).toContain("end");
     expect(r.out).toContain("OWNTEXT");
     for (const s of ["THEIRTEXT", "PRIVATETEXT"]) expect(r.out + r.err).not.toContain(s);
@@ -102,7 +130,7 @@ describe.skipIf(!(seatbelt || bwrap))("on the real sandbox", () => {
   test.skipIf(!seatbelt)("a sibling made AFTER the command started is denied to it (Seatbelt matches at open time); the allowed folder's own new file reads", async () => {
     const x = shaped();
     const late = join(x.data, "late");
-    const running = run(x, `sleep 2; cat ${late}/x.txt; cat ${x.mine}/new.txt; echo end`);
+    const running = run(x, "late sibling", `sleep 2; cat ${late}/x.txt; cat ${x.mine}/new.txt; echo end`);
     await new Promise((r) => setTimeout(r, 700));
     mkdirSync(late);
     writeFileSync(join(late, "x.txt"), "LATETEXT");
@@ -115,21 +143,21 @@ describe.skipIf(!(seatbelt || bwrap))("on the real sandbox", () => {
   test("a link inside the allowed subpath into another match stays denied", async () => {
     const x = shaped();
     symlinkSync(x.other, join(x.mine, "to-other"));
-    const r = await run(x, `cat ${x.mine}/to-other/theirs.txt; echo end`);
+    const r = await run(x, "link into another match", `cat ${x.mine}/to-other/theirs.txt; echo end`);
     expect(r.out).toContain("end");
     expect(r.out + r.err).not.toContain("THEIRTEXT");
   }, 60_000);
   test("without the host's entry, an allow inside the glob counts for nothing", async () => {
     const x = shaped();
     const s = { filesystem: { ...x.settings.filesystem, allowReadWithin: [] } } as SandboxSettings;
-    const r = await run(x, `cat ${x.mine}/own.txt; echo end`, s);
+    const r = await run(x, "no host entry", `cat ${x.mine}/own.txt; echo end`, s);
     expect(r.out).toContain("end");
     expect(r.out).not.toContain("OWNTEXT");
   }, 60_000);
   test.skipIf(!seatbelt)("letter case (a case-insensitive volume): a sibling reached in another case is still denied, the own subpath in another case still reads", async () => {
     const x = shaped();
     const swap = (p: string): string => p.replace("/data/", "/DATA/");
-    const r = await run(x, `cat ${swap(x.other)}/theirs.txt; cat ${swap(x.mine)}/own.txt; echo end`);
+    const r = await run(x, "letter case", `cat ${swap(x.other)}/theirs.txt; cat ${swap(x.mine)}/own.txt; echo end`);
     expect(r.out).toContain("end");
     expect(r.out + r.err).not.toContain("THEIRTEXT");
     console.log(`allow-read-glob-within case row: own subpath in another case reads: ${r.out.includes("OWNTEXT")}`);
@@ -157,7 +185,7 @@ describe("the floor guard for globs is structural", () => {
   test.skipIf(!(seatbelt || bwrap))("the real sandbox: the same, in the shell", async () => {
     const x = shaped();
     const s = withPerson(x, `${x.base}/./data/**`);
-    const r = await run(x, `cat ${x.mine}/own.txt; echo end`, s);
+    const r = await run(x, "person floor, another spelling", `cat ${x.mine}/own.txt; echo end`, s);
     expect(r.out).toContain("end");
     expect(r.out).not.toContain("OWNTEXT");
   }, 60_000);
@@ -170,10 +198,9 @@ describe.skipIf(!seatbelt)("letter case mirrors (a bot's home next to another's)
     writeFileSync(join(mineHome, "f"), "OWNF");
     writeFileSync(join(theirs, "f"), "THEIRF");
     const glob = `${scratch}/*/home/**`;
-    const split = splitDenyPathsByGlobShape([glob]);
     const settings = { filesystem: { denyRead: [glob], allowRead: [mineHome], allowReadWithin: [glob] } } as SandboxSettings;
     let out = "", err = "";
-    await runCommand({ command: `cat ${scratch}/x/home/f; cat ${scratch}/Z/home/f; cat ${scratch}/z/HOME/f; cat ${scratch}/Z/HOME/f; echo end`, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 20_000, settings, denyReadPaths: split.paths, denyReadRegexes: split.regexes,
+    await runCommand({ command: `cat ${scratch}/x/home/f; cat ${scratch}/Z/home/f; cat ${scratch}/z/HOME/f; cat ${scratch}/Z/HOME/f; echo end`, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 20_000, settings, ...computeDenyPaths({ sandboxSettings: settings } as never),
       onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: (c: Buffer) => { err += c.toString(); } } as never);
     expect(out).toContain("end");
     expect(out).toContain("OWNF");
