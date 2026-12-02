@@ -656,11 +656,14 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   const ownership = { ...(ctx.toolUseId !== undefined ? { toolUseId: ctx.toolUseId } : {}), ...(ctx.agentId !== undefined ? { ownerAgentId: ctx.agentId } : {}) };
   startTracking({ taskId, kind: "bash", outputPath, description, command: input.command, isBackgrounded: true, ...ownership, emitter });
 
+  // What the sandbox decided at the start (`onSpawned`, which fires before `runCommand` returns): said in the start note.
+  let startReport: { notWritable?: string[]; unfinishedReadWalks?: { folder: string }[] } | undefined;
   const completion = runCommand({
     ...runOptions,
     command: input.command,
     timeoutMs,
-    onSpawned: ({ pid, stopOwnedProcess }) => {
+    onSpawned: ({ pid, stopOwnedProcess, startReport: spawnedReport }) => {
+      startReport = spawnedReport;
       const row = startTracking({ taskId, kind: "bash", outputPath, description, command: input.command, pid, ...(stopOwnedProcess ? { stopOwnedProcess } : {}), isBackgrounded: true, ...ownership, emitter });
       // Review r2 finding 10 ("the option that keeps callers correct"): a TaskStop can land in the
       // window between the pre-spawn registration above and this callback -- the row is terminal by
@@ -747,7 +750,8 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   );
 
   // Linux (B1): the protected paths its sandbox can't hold; what it makes there is moved aside at ITS end.
-  const backgroundUnheld = decision.posture === "sandboxed" ? protectedPathsNote(linuxUnheldProtectedPaths(sandboxRunInputs(ctx)), undefined) : "";
+  // And the write roots it could not hold and the folders it hid from reads this run (a read deny's walk unfinished), said at the start: the end has no note of its own.
+  const backgroundUnheld = decision.posture === "sandboxed" ? protectedPathsNote(linuxUnheldProtectedPaths(sandboxRunInputs(ctx)), undefined, startReport ?? {}) : "";
   return {
     output: `background task ${taskId} started\noutput_file: ${outputPath}\n${backgroundUnheld !== "" ? `${backgroundUnheld}\n` : ""}${formatSandboxAnnotation(decision.posture, decision.sandboxOverrideRequested)}\nRead or grep that file for output as it accumulates; use task_output to peek, task_stop to stop it.`,
   };
