@@ -12,7 +12,10 @@ import {
   matchFileRulesGrouped,
   windowsDriveForm,
   windowsLongForm,
+  windowsFileRulePlacementNotice,
+  windowsFileRulePlacementNotices,
   windowsRootPattern,
+  withoutWindowsStreams,
   type FileRuleCandidate,
 } from "./file-rules.ts";
 
@@ -151,11 +154,51 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
     expect(matchFileRulesGrouped(one("//C:\\\\Users\\\\x\\\\.moss/run/**"), "C:\\Users\\x\\.moss\\run\\a", opts, "denyAsk")).not.toBeNull();
     expect(matchFileRulesGrouped(one("//C:\\\\a\\\\\\[b\\]/x"), "C:\\a\\[b]\\x", opts, "denyAsk")).not.toBeNull();
   });
-  test("the drive form of a path; a drive-less root rule names no drive and holds nothing", () => {
+  test("the drive form of a path", () => {
     expect(windowsDriveForm("C:\\Users\\x\\a.txt")).toBe("c/Users/x/a.txt");
     expect(windowsDriveForm("C:/")).toBe("c");
     expect(windowsDriveForm("\\\\server\\share")).toBeUndefined();
-    expect(matchFileRulesGrouped(one("//Users/x/notes/**"), "C:\\Users\\x\\notes\\diary.txt", opts, "denyAsk")).toBeNull();
+  });
+  test("a root rule with NO drive (the macOS spelling): a deny or ask holds on EVERY drive, an allow on the current drive only", () => {
+    const at = (drive: string) => ({ ...opts, currentDrive: drive });
+    for (const path of ["C:\\Users\\x\\notes\\diary.txt", "D:\\Users\\x\\notes\\diary.txt", "c:/users/X/NOTES/diary.txt"]) {
+      expect([path, matchFileRulesGrouped(one("//Users/x/notes/**"), path, at("C"), "denyAsk") !== null]).toEqual([path, true]);
+    }
+    expect(matchFileRulesGrouped(one("//Users/x/notes/**"), "C:\\Users\\x\\other\\a.txt", at("C"), "denyAsk")).toBeNull();
+    expect(matchFileRulesGrouped(one("//Users/x/notes/**"), "C:\\Users\\x\\notes\\a.txt", at("C"), "allow")).not.toBeNull();
+    expect(matchFileRulesGrouped(one("//Users/x/notes/**"), "D:\\Users\\x\\notes\\a.txt", at("C"), "allow")).toBeNull();
+    // A one-letter first folder with no colon reads as a drive, and for a deny it is also tried drive-less (what it matched before).
+    expect(matchFileRulesGrouped(one("//c/Users/x/**"), "C:\\Users\\x\\a", at("D"), "denyAsk")).not.toBeNull();
+    expect(matchFileRulesGrouped(one("//a/b/**"), "C:\\a\\b\\f", at("C"), "denyAsk")).not.toBeNull();
+    expect(matchFileRulesGrouped(one("//a/b/**"), "C:\\a\\b\\f", at("C"), "allow")).toBeNull();
+  });
+  test("a path whose CANONICAL form is a network path (a drive mapped to a share) is refused, never left out of a group", () => {
+    const toShare = (p: string) => p.replace(/^Z:/i, "\\\\localhost\\C$");
+    for (const pattern of ["//C:/Users/x/**", "~/notes/**", "*.txt"]) {
+      expect(() => matchFileRulesGrouped(one(pattern), "Z:\\Users\\x\\notes\\a.txt", { ...opts, canonical: toShare }, "denyAsk")).toThrow(WindowsPathNotJudgeable);
+    }
+  });
+  test("a stream of a ruled-out file (`a.txt:s`, `a.txt::$DATA`, `a.txt:s:$DATA`) is that file", () => {
+    for (const path of ["C:\\Users\\x\\notes\\a.txt:s", "C:\\Users\\x\\notes\\a.txt::$DATA", "C:\\Users\\x\\notes\\a.txt:s:$DATA"]) {
+      for (const pattern of ["~/notes/a.txt", "//C:/Users/x/notes/a.txt", "//c/Users/x/notes/a.txt", "~/notes/*.txt"]) expect([path, pattern, matchFileRulesGrouped(one(pattern), path, opts, "denyAsk") !== null]).toEqual([path, pattern, true]);
+    }
+    expect(withoutWindowsStreams("C:\\a\\b.txt:s:$DATA")).toBe("C:\\a\\b.txt");
+    expect(withoutWindowsStreams("C:\\a\\b.txt")).toBe("C:\\a\\b.txt");
+  });
+  test("a spelling the matcher can't place where its author meant it is named (a warning when the session starts)", () => {
+    expect(windowsFileRulePlacementNotice("//Users/x/**")).toContain("names no drive");
+    for (const p of ["/C:/Users/x/**", "C:\\Users\\x\\**", "C:/Users/x/**", "~/C:/x"]) expect([p, windowsFileRulePlacementNotice(p)?.includes("does not follow //")]).toEqual([p, true]);
+    for (const p of ["//C:/Users/x/**", "//C:\\Users\\x", "//c/Users/x/**", "~/notes/**", "**/.env", "notes/a.txt"]) expect([p, windowsFileRulePlacementNotice(p)]).toEqual([p, undefined]);
+    const lines = windowsFileRulePlacementNotices([
+      { rule: { toolName: "Read", specifier: { kind: "pattern", source: "//Users/x/**" } }, behavior: "deny" },
+      { rule: { toolName: "Edit", specifier: { kind: "pattern", source: "C:/x/**" } }, behavior: "deny" },
+      { rule: { toolName: "Read", specifier: { kind: "pattern", source: "//C:/x/**" } }, behavior: "deny" },
+      { rule: { toolName: "Bash", specifier: { kind: "pattern", source: "//Users/x" } }, behavior: "deny" },
+    ]);
+    expect(lines).toEqual([
+      "The deny rule Read(//Users/x/**) may not hold where it was meant to: " + windowsFileRulePlacementNotice("//Users/x/**") + ".",
+      "The deny rule Edit(C:/x/**) may not hold where it was meant to: " + windowsFileRulePlacementNotice("C:/x/**") + ".",
+    ]);
   });
   test("off Windows nothing of this applies: `//` is the root `/` as before", () => {
     expect(matchFileRulesGrouped(one("//tmp/x/**"), "/tmp/x/a", { cwd: "/w", home: "/h", windows: false }, "denyAsk")).not.toBeNull();
@@ -195,5 +238,54 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
       }
       console.log(`file-rules-windows [evaluator]: ${verdicts.join(" | ")}`);
     } finally { rm(home, { recursive: true, force: true }); }
+  });
+  test("a floor under a non-default home, a drive-less root deny, a `subst` drive onto a ruled-out folder, and a stream of a ruled-out file: each refused", async () => {
+    const { mkdtempSync, mkdirSync, realpathSync: rp, rmSync: rm, writeFileSync: wf, existsSync } = require("node:fs");
+    const { tmpdir } = require("node:os");
+    const { spawnSync } = require("node:child_process");
+    const ev = await import("./evaluator.ts");
+    const { emptyRuleSet, sourceRule } = await import("./ruleset.ts");
+    const { buildBaselineDenyRules } = await import("../engine.ts");
+    const home: string = rp.native(mkdtempSync(join(tmpdir(), "rules-win2-")));
+    const runtimeHome = join(home, ".moss");
+    let drive: string | undefined;
+    try {
+      for (const rel of [".moss\\run\\x.json", "secrets\\a.txt", "notes\\diary.txt", "notes4\\a.txt", "open\\ok.txt"]) {
+        mkdirSync(join(home, rel, ".."), { recursive: true });
+        wf(join(home, rel), "S");
+      }
+      const driveless = `//${home.replace(/^[A-Za-z]:/, "").replace(/\\/g, "/")}/secrets/**`;
+      const rules = [driveless, "~/notes/**", "~/notes4/a.txt"].map((r) => sourceRule({ toolName: "Read", ruleContent: r }, "deny", "managed"));
+      const ctx = {
+        policy: { mode: "bypassPermissions", rules: { ...emptyRuleSet(), entries: [...buildBaselineDenyRules(runtimeHome), ...rules] }, version: 1 },
+        cwd: join(home, "open"), sessionRoot: join(home, "open"), home, trustedWorkspace: false, sessionBypassEnabled: true,
+        hookStage: ev.NO_OPINION_HOOK_STAGE, promptStage: ev.NO_OPINION_PROMPT_STAGE, autoEngine: ev.NO_OPINION_AUTO_ENGINE, specialChecks: ev.REAL_SPECIAL_CHECKS, requiresInteraction: () => false,
+      } as never;
+      // A free drive letter, `subst` onto the ruled-out folder.
+      for (const letter of "QRSTUVWXY") if (!existsSync(`${letter}:\\`)) { drive = letter; break; }
+      const substOk = drive !== undefined && spawnSync("subst", [`${drive}:`, join(home, "notes")]).status === 0;
+      const cases: [string, string][] = [
+        ["floor under a non-default home", join(runtimeHome, "run", "x.json")],
+        ["drive-less root deny", join(home, "secrets", "a.txt")],
+        ["stream a.txt:s", `${join(home, "notes4", "a.txt")}:s`],
+        ["stream a.txt::$DATA", `${join(home, "notes4", "a.txt")}::$DATA`],
+        ...(substOk ? [["subst drive", `${drive}:\\diary.txt`] as [string, string]] : []),
+      ];
+      const said: string[] = [`subst made=${substOk}`];
+      for (const [label, p] of cases) {
+        const read = (await ev.evaluate({ toolName: "Read", input: { file_path: p } }, ctx)).decision;
+        const probe = ev.probeReadAccess(p, ctx);
+        said.push(`${label}: Read=${read} Grep/Glob=${probe}`);
+        expect([label, read, probe]).toEqual([label, "deny", "deny"]);
+      }
+      const open = (await ev.evaluate({ toolName: "Read", input: { file_path: join(home, "open", "ok.txt") } }, ctx)).decision;
+      said.push(`open file: Read=${open}`);
+      expect(open).not.toBe("deny");
+      console.log(`file-rules-windows [floors, drive-less, subst, streams]: ${said.join(" | ")}`);
+      expect(substOk).toBe(true);
+    } finally {
+      if (drive !== undefined) spawnSync("subst", [`${drive}:`, "/d"]);
+      rm(home, { recursive: true, force: true });
+    }
   });
 });

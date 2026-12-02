@@ -165,7 +165,7 @@ import { computeChildPolicy } from "./permissions/auto/inheritance.ts";
 import { currentToolName as resolveCurrentToolName, inheritDefinitionTools } from "./tools/current-tool-name.ts";
 import { PolicyStateStore, WinterPermissionError, assertKnownPermissionMode, isPermissionMode, BUBBLE_PERMISSION_MODE } from "./permissions/policy-state.ts";
 import { emptyRuleSet, buildSdkSourcedEntries, sourceRule, type SourcedRuleEntry } from "./permissions/ruleset.ts";
-import { escapeFileRulePathSegment, FileRuleCompileError } from "./permissions/file-rules.ts";
+import { escapeFileRulePathSegment, FileRuleCompileError, windowsFileRulePlacementNotices } from "./permissions/file-rules.ts";
 import { createBridgePromptStage } from "./permissions/prompt-stage.ts";
 import {
   evaluate,
@@ -6204,8 +6204,16 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       },
     };
   };
+  // Windows: each file rule whose spelling the matcher can't place where its author meant it (`windowsFileRulePlacementNotice`), said once, right after the
+  // session's first init, as a warning a host can show (the same `informational` message a hook's notice uses). Nothing on other systems.
+  let ruleNoticesSaid = false;
   const writeSdkInit = (): void => {
     output.write({ type: "data", ...buildSdkInitMessage() } as Parameters<typeof output.write>[0]);
+    if (ruleNoticesSaid || process.platform !== "win32") return;
+    ruleNoticesSaid = true;
+    for (const content of windowsFileRulePlacementNotices(policyStateStore.getState().rules.entries)) {
+      output.write({ type: "data", message: { type: "system", subtype: "informational", content, level: "warning", uuid: randomUUID(), session_id: config.sessionId } } as Parameters<typeof output.write>[0]);
+    }
   };
   // `writeSdkInit()` runs once the first-turn MCP wait has settled (WS-24): see below the pump.
 
