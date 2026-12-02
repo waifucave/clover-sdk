@@ -112,6 +112,7 @@ const ENV = (work: string, extra: Record<string, string> = {}): NodeJS.ProcessEn
 async function run(work: string, command: string, settings: SandboxSettings, extraEnv: Record<string, string> = {}): Promise<Ran> {
   let out = "", err = "";
   const r = await runCommand({ command, cwd: work, env: ENV(work, extraEnv), timeoutMs: 60_000, settings, writableRoots: [work], onStdout: (c) => { out += c.toString("utf8"); }, onStderr: (c) => { err += c.toString("utf8"); } });
+  if (out.trim() === "" && process.platform === "linux") console.log(`[local-binding] a command printed nothing: exit=${String(r.exitCode)} stderr="${err.trim().slice(0, 600)}" result=${JSON.stringify({ ...r, stdout: undefined, stderr: undefined }).slice(0, 400)}`);
   return { exitCode: r.exitCode, out: out.trim(), err: err.trim() };
 }
 
@@ -241,6 +242,24 @@ function joinedSettings(w: { work: string }, h: Holder): SandboxSettings {
 }
 
 describe.skipIf(!onLinux || NSENTER === undefined)("Linux: one private network namespace for a session, on the real sandbox", () => {
+  test("stages: the holder, nsenter alone, nsenter then bubblewrap (what each prints on this machine)", async () => {
+    const h = await holder();
+    const stage = (label: string, argv: string[]) => {
+      const a = argv.map((x) => x.replace("{fd:0}", "3").replace("{fd:1}", "4"));
+      const r = spawnSync(a[0]!, a.slice(1), { stdio: ["ignore", "pipe", "pipe", h.userFd, h.netFd], encoding: "utf8", timeout: 20_000 });
+      console.log(`[local-binding] stage ${label}: exit=${String(r.status)} signal=${String(r.signal)} out="${(r.stdout ?? "").trim().slice(0, 300)}" err="${(r.stderr ?? "").trim().slice(0, 400)}"`);
+    };
+    const ns = [NSENTER!, "--user=/proc/self/fd/{fd:0}", "--net=/proc/self/fd/{fd:1}", "--preserve-credentials"];
+    try {
+      stage("holder ns", ["/bin/readlink", `/proc/self/ns/net`]);
+      stage("nsenter true", [...ns, "--", "/bin/true"]);
+      stage("nsenter sees", [...ns, "--", "/bin/sh", "-c", "readlink /proc/self/ns/net; id -u; tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' '"]);
+      stage("nsenter bwrap", [...ns, "--", BW!, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/sh", "-c", "tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' '"]);
+      stage("nsenter bwrap userns", [...ns, "--", BW!, "--unshare-user", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"]);
+      stage("nsenter bwrap pid", [...ns, "--", BW!, "--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"]);
+    } finally { h.stop(); }
+  }, 120_000);
+
   test("a server one command starts is reached by the NEXT command of the same session; a second session has its own namespace (the same port, no collision)", async () => {
     const h1 = await holder(), h2 = await holder();
     expect(h1.ns).not.toBe(h2.ns);
