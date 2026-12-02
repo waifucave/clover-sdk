@@ -14,6 +14,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## 0.0.101
 
+### `ruleSandboxPathsFor` for hosts
+
+- `@waifucave/clover-agent-runtime/sandbox` exports `ruleSandboxPathsFor(rules, { cwd, home, sourceHome? })`: the permission rules' paths as the command sandbox takes them (`Edit` allow to `allowWrite`, `Edit` deny to `denyWrite`, `Read` deny to `denyRead`), with the runtime's own anchoring (`//abs`, `~/`, `./`, bare against `cwd`; `/`-anchored against the settings source's root). A host that runs its own sandbox over a session's rules no longer needs a second parser; the session wiring uses the same core.
+
 ### The permission evaluator and the rewind know a file by its device and inode too
 
 - Permission rules: a literal `Edit`/`Read` deny or ask rule (no glob), and the protected files (`.bashrc`, the lockfiles, the instructions file) in the home, the working folder and the bounded roots, also hold for another name of the file (a hard link), by device and inode. Only a target with more than one name is compared; the named files' identities have their own 2 s cache.

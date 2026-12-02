@@ -40,7 +40,7 @@ import { installBrandIdentity } from "@waifucave/clover-provider-runtime";
 import { resolveSettingsDetailed, filterEscalatingDefaultMode, providerSettingsFrom } from "./settings/resolve.ts";
 import { sourceRule, rawToRuleValue, type SourcedRuleEntry } from "./permissions/ruleset.ts";
 import { validatePermissionRuleString } from "./permissions/grammar.ts";
-import { resolveFileRuleAbsolutePath, resolveFileRuleAbsoluteGlobText } from "./permissions/file-rules.ts";
+import { ruleSandboxPathsOf } from "./permissions/rule-sandbox-paths.ts";
 import type { RuleSource } from "@waifucave/clover-agent-sdk";
 import type { DetailedResolvedSettings } from "./settings/resolve.ts";
 import { defaultTrustSource } from "./settings/trust.ts";
@@ -423,27 +423,7 @@ export function buildSettingsRuleSeed(
  * or the host's own config -- the caller does that (`resolvedConfig`'s own construction).
  */
 function deriveSandboxPathsFromRules(entries: readonly SourcedRuleEntry[], opts: { cwd: string; home: string }): { allowWrite: string[]; denyWrite: string[]; denyRead: string[] } {
-  const allowWrite = new Set<string>();
-  const denyWrite = new Set<string>();
-  const denyRead = new Set<string>();
-  for (const entry of entries) {
-    const specifier = entry.rule.specifier;
-    if (specifier?.kind !== "pattern") continue;
-    // Fix round 11 ("important" item): a `/`-anchored pattern's own settings-source root, when
-    // `buildSettingsRuleSeed` populated one for this entry.
-    const entryOpts = entry.sourceDir !== undefined ? { ...opts, sourceDir: entry.sourceDir } : opts;
-    if (entry.rule.toolName === "Edit" && entry.behavior === "allow") {
-      const path = resolveFileRuleAbsolutePath(specifier.source, entryOpts);
-      if (path !== undefined) allowWrite.add(path);
-    } else if (entry.rule.toolName === "Edit" && entry.behavior === "deny") {
-      const path = resolveFileRuleAbsoluteGlobText(specifier.source, entryOpts);
-      if (path !== undefined) denyWrite.add(path);
-    } else if (entry.rule.toolName === "Read" && entry.behavior === "deny") {
-      const path = resolveFileRuleAbsoluteGlobText(specifier.source, entryOpts);
-      if (path !== undefined) denyRead.add(path);
-    }
-  }
-  return { allowWrite: [...allowWrite], denyWrite: [...denyWrite], denyRead: [...denyRead] };
+  return ruleSandboxPathsOf(entries.map((e) => ({ toolName: e.rule.toolName, behavior: e.behavior, pattern: e.rule.specifier?.kind === "pattern" ? e.rule.specifier.source : undefined, sourceDir: e.sourceDir })), opts);
 }
 
 /** Union of two string arrays (either possibly absent), de-duplicated, first-array-first order. `undefined` when the result would be empty. */
