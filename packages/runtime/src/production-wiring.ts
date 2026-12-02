@@ -423,7 +423,8 @@ export function buildSettingsRuleSeed(
  * or the host's own config -- the caller does that (`resolvedConfig`'s own construction).
  */
 function deriveSandboxPathsFromRules(entries: readonly SourcedRuleEntry[], opts: { cwd: string; home: string }): { allowWrite: string[]; denyWrite: string[]; denyRead: string[] } {
-  return ruleSandboxPathsOf(entries.map((e) => ({ toolName: e.rule.toolName, behavior: e.behavior, pattern: e.rule.specifier?.kind === "pattern" ? e.rule.specifier.source : undefined, sourceDir: e.sourceDir })), opts);
+  const { allowWrite, denyWrite, denyRead } = ruleSandboxPathsOf(entries.map((e) => ({ toolName: e.rule.toolName, behavior: e.behavior, pattern: e.rule.specifier?.kind === "pattern" ? e.rule.specifier.source : undefined, sourceDir: e.sourceDir })), opts);
+  return { allowWrite, denyWrite, denyRead };
 }
 
 /** Union of two string arrays (either possibly absent), de-duplicated, first-array-first order. `undefined` when the result would be empty. */
