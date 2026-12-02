@@ -376,7 +376,7 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
     try {
       const res = await runCommand({ command, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 30_000, settings: {} as SandboxSettings, writableRoots: roots,
         onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: (c: Buffer) => { err += c.toString(); } } as never) as { servedRootsRefused?: { root: string; why: string }[] };
-      return { out, err, refused: res.servedRootsRefused ?? [] };
+      return { out, err, refused: res.servedRootsRefused ?? [], writeRootBind: (res as { writeRootBind?: string }).writeRootBind };
     } finally { lease.close(); }
   }
   test("THE LINKED PARENT on real bubblewrap: a stop named through a link to an ancestor of an ordinary root serves nothing: the root keeps its project-folder hold, its `.bashrc` protection and a read deny inside it; the refusal is named", async () => {
@@ -411,7 +411,7 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
     const stop = join(x.home, "Linked");
     symlinkSync(target, stop);
     const r = await plainRun(x.cwd, [stop], [stop], `echo X > '${join(target, ".winter", "settings.json")}' 2>/dev/null && echo HOLDWROTE; echo X > '${join(target, "ok.txt")}' && echo TARGETWROTE; echo end`);
-    console.log(`served-roots [link at the stop]: target hold wrote=${r.out.includes("HOLDWROTE")} target wrote=${r.out.includes("TARGETWROTE")} refused=${JSON.stringify(r.refused.map((f) => f.why))}`);
+    console.log(`served-roots [link at the stop]: target hold wrote=${r.out.includes("HOLDWROTE")} target wrote=${r.out.includes("TARGETWROTE")} refused=${JSON.stringify(r.refused.map((f) => f.why))} writeRootBind=${r.writeRootBind}`);
     expect(r.out).toContain("end");
     expect(r.out).toContain("TARGETWROTE");
     expect(r.out).not.toContain("HOLDWROTE");
@@ -421,7 +421,7 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
     const x = layout();
     writeFileSync(join(x.home, ".bashrc"), "# rc\n");
     const r = await plainRun(x.home, [x.home], [x.point], `echo X > '${join(x.home, ".winter", "settings.json")}' 2>/dev/null && echo HOLDWROTE; echo X >> '${join(x.home, ".bashrc")}' 2>/dev/null && echo RCWROTE; echo X > '${join(x.home, "ok.txt")}' && echo HOMEWROTE; echo end`);
-    console.log(`served-roots [root holding a stop]: hold wrote=${r.out.includes("HOLDWROTE")} .bashrc wrote=${r.out.includes("RCWROTE")} home wrote=${r.out.includes("HOMEWROTE")}`);
+    console.log(`served-roots [root holding a stop]: hold wrote=${r.out.includes("HOLDWROTE")} .bashrc wrote=${r.out.includes("RCWROTE")} home wrote=${r.out.includes("HOMEWROTE")} writeRootBind=${r.writeRootBind}`);
     expect(r.out).toContain("end");
     expect(r.out).toContain("HOMEWROTE");
     expect(r.out).not.toContain("HOLDWROTE");

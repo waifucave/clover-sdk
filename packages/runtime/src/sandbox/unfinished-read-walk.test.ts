@@ -185,13 +185,13 @@ async function look(root: string, files: Record<string, string>, extra: Record<s
   const started = Date.now();
   try {
     const res = await runCommand({ command, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 30_000, settings: {} as SandboxSettings, writableRoots, ...extra,
-      onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: (c: Buffer) => { err += c.toString(); } } as never) as { notWritable?: string[]; unfinishedReadWalks?: { folder: string; masked: string[]; by?: string[]; collapsed?: string[] }[] };
+      onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: (c: Buffer) => { err += c.toString(); } } as never) as { notWritable?: string[]; unfinishedReadWalks?: { folder: string; masked: string[]; by?: string[]; collapsed?: string[] }[]; writeRootBind?: string };
     const read = Object.keys(files).filter((k) => out.includes(`R:${k}`));
     const ls = Number(/LS:\s*(\d+)/.exec(out)?.[1] ?? -1);
     const mounts = Number(/MOUNTS:\s*(\d+)/.exec(out)?.[1] ?? -1);
     const rel = (p: string) => p.split(root).join("<root>");
     const walks = (res.unfinishedReadWalks ?? []).map((u) => ({ folder: rel(u.folder), masked: u.masked.length > 6 ? [...u.masked.slice(0, 6).map(rel), `...${u.masked.length}`] : u.masked.map(rel), by: u.by, collapsed: (u.collapsed ?? []).map(rel) }));
-    return { read, ls, mounts, wrote: out.includes("WROTE"), end: out.includes("end"), notWritable: (res.notWritable ?? []).map(rel), walks, raw: res.unfinishedReadWalks ?? [], ms: Date.now() - started, err };
+    return { read, ls, mounts, wrote: out.includes("WROTE"), end: out.includes("end"), notWritable: (res.notWritable ?? []).map(rel), walks, raw: res.unfinishedReadWalks ?? [], ms: Date.now() - started, err, writeRootBind: res.writeRootBind };
   } finally { setPatternWalkBudgetForTest(undefined); }
 }
 
@@ -213,7 +213,7 @@ describe.skipIf(skipBwrap)("on real bubblewrap: a command's own folder when a re
   }
   const homeFiles = { notes: "notes.txt", "aa/ok": "aa/ok.txt", far: "big/d1499/f.txt", app: "proj/src/app.txt", "SECRET-aa": "aa/.env", "SECRET-proj": "proj/.env", "SECRET-zz": "zz/.env" };
   const small = { maxVisited: 300, maxMs: 60_000 };
-  const say = (label: string, r: Awaited<ReturnType<typeof look>>) => console.log(`unfinished-read-walk [${label}]: ls cwd=${r.ls} read=${JSON.stringify(r.read)} wrote=${r.wrote} notWritable=${JSON.stringify(r.notWritable)} masked=${JSON.stringify(r.walks)} mounts=${r.mounts} ms=${r.ms} end=${r.end}`);
+  const say = (label: string, r: Awaited<ReturnType<typeof look>>) => console.log(`unfinished-read-walk [${label}]: ls cwd=${r.ls} read=${JSON.stringify(r.read)} wrote=${r.wrote} notWritable=${JSON.stringify(r.notWritable)} masked=${JSON.stringify(r.walks)} mounts=${r.mounts} ms=${r.ms} writeRootBind=${r.writeRootBind} end=${r.end}`);
 
   for (const shape of ["/**/.env", "<home>/**/.env"] as const) {
     test(`home as the working folder and write root, \`${shape}\`: the walked part reads (a match in it does not), the folders not reached do not, the home is not empty`, async () => {
