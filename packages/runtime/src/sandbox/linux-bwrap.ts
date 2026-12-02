@@ -304,6 +304,39 @@ export function hostMountStops(table?: string): Set<string> {
   return out;
 }
 
+/** Every mount point in this process's mount table, whatever its type (`/proc/self/mountinfo`'s field 5, octal-escaped).
+ *  Empty where there is no table. */
+export function mountTablePoints(table?: string): Set<string> {
+  let text = table;
+  if (text === undefined) {
+    try { text = readFileSync("/proc/self/mountinfo", "utf8"); } catch { return new Set(); }
+  }
+  const out = new Set<string>();
+  for (const line of text.split("\n")) {
+    const fields = line.split(" ");
+    if (fields[4] === undefined || line.indexOf(" - ") < 0) continue;
+    out.add(fields[4].replace(/\\([0-7]{3})/g, (_m, o: string) => String.fromCharCode(parseInt(o, 8))));
+  }
+  return out;
+}
+
+/**
+ * The stops the walks that DRAW DENIES honour (the start's pattern walk and the end-of-run sweep): every
+ * `HOST_MOUNT_FSTYPE` mount, and a host-named stop (`walkStops`) ONLY where the mount table shows a mount at exactly that
+ * path. A stop left behind after its mount went away, or named too broadly, is local disk and is walked as any other
+ * folder, so every pattern-held path there (a `.git/hooks`, a settings file) is still drawn: skipping it would leave
+ * those writable. (Glob and Grep honour every host stop as named: there skipping only hides results.) macOS draws its
+ * denies as Seatbelt patterns and never walks for them, so this has no macOS counterpart. Read once per call.
+ */
+export function denyWalkStops(table?: string, hostStops: ReadonlySet<string> = currentHostWalkStops()): Set<string> {
+  let text = table;
+  if (text === undefined) {
+    try { text = readFileSync("/proc/self/mountinfo", "utf8"); } catch { text = ""; }
+  }
+  const mounted = mountTablePoints(text);
+  return new Set([...hostMountStops(text), ...[...hostStops].filter((s) => mounted.has(s))]);
+}
+
 export const realBwrapFs: BwrapFs = {
   kind(path) {
     try {
@@ -320,7 +353,7 @@ export const realBwrapFs: BwrapFs = {
       return [];
     }
   },
-  mountStops: () => new Set([...hostMountStops(), ...currentHostWalkStops()]),
+  mountStops: () => denyWalkStops(),
 };
 
 export interface BwrapPlanInput {
@@ -626,6 +659,8 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
       if (skippedDepth !== undefined ? ++skippedVisited > maxSkipped : ++visited > maxVisited) { complete = false; return; }
       if (((visited + skippedVisited) & 1023) === 0 && now() - started > maxMs) { complete = false; return; }
       const p = join(dir, name);
+      // A mount point is skipped before any match (nothing of a mount is in the lists, and a match would stat it).
+      if (stops.has(p)) continue;
       let matched = false;
       regexes.forEach((re, i) => {
         if (re.test(p)) {
@@ -633,7 +668,6 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
           matched = true;
         }
       });
-      if (stops.has(p)) continue;
       if (!matched && fs.kind(p) === "dir") {
         if (skippedDepth !== undefined) walk(p, depth, skippedDepth + 1);
         else if (skip.has(name)) walk(p, depth, 0);
