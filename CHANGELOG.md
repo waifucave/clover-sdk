@@ -6,10 +6,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
-### `network.allowLocalBinding`: a command's own loopback
+### `network.allowLocalBinding`: a command's own localhost ports
 
-- The host's `config.sandbox.network.allowLocalBinding: true` lets a sandboxed command bind and connect on loopback (127.0.0.1 and ::1, any port): a server one command starts is reached by the next, a build tool's daemon is reached by its client. Nothing else on the network changes: every other address, UDP to other hosts, broadcast, name lookups and Unix sockets stay refused. Only `true` counts (`resolveLocalBinding`); a settings file's `network` is dropped as before, so only the host can set it.
-- macOS: three Seatbelt rules after `(deny network*)` (`(allow network-bind|network-inbound|network-outbound ... "localhost:*")`). Only `127.0.0.1` and `::1` are matched as the other side of a connect: `127.0.0.2` is refused.
+- The host's `config.sandbox.network.allowLocalBinding: true` lets a sandboxed command use its computer's localhost ports: a server one command starts is reached by the next, a build tool's daemon is reached by its client. A command still reaches no other host, and UDP to other hosts, broadcast, name lookups and Unix sockets stay refused. Only `true` counts (`resolveLocalBinding`); a settings file's `network` is dropped as before, so only the host can set it.
+- macOS: three Seatbelt rules after `(deny network*)` (`(allow network-bind|network-inbound|network-outbound ... "localhost:*")`), with Seatbelt's own meaning of `localhost`.
 - Linux: the loopback of ONE private network namespace the host holds for its session. `launcher.networkNamespace: "joined"` (an outer stage joins the namespace before bubblewrap, for instance `nsenter` with the descriptors of a holder's user and network namespaces) makes bubblewrap skip its own `--unshare-net`; the shell then checks, before the command's first word, that it is not in the engine's own network namespace and that `lo` is the only interface it sees, and ends the run with 125 otherwise (a stage that joined nothing never opens the host's network). Refused without an outer stage. Without the launcher the Linux behaviour is unchanged: each command has a network namespace of its own. `RunCommandResult.launcher.networkNamespace` says `joined`.
 - New: `resolveLocalBinding`, `SeatbeltProfileInput.allowLocalBinding`, `SandboxLauncher.networkNamespace`, `LauncherReport.networkNamespace`.
 

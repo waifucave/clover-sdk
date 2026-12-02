@@ -1,4 +1,4 @@
-// Local binding (`SandboxSettings.network.allowLocalBinding`): a command may bind and connect on loopback, and nothing else on the
+// Local binding (`SandboxSettings.network.allowLocalBinding`): a command may use its computer's localhost ports, and nothing else on the
 // network changes. macOS: three Seatbelt rules after `(deny network*)`. Linux: the host's outer stage joins ONE private network
 // namespace (loopback only) for a whole session (`launcher.networkNamespace: "joined"`), so a server one command starts is reached
 // by the next command. Each row prints its own evidence line (`[local-binding] ...`).
@@ -133,7 +133,7 @@ async function waitFor(file: string, ms = 20_000): Promise<string> {
 }
 
 describe("allowLocalBinding: the setting and the Seatbelt profile text", () => {
-  test("only true counts; the profile has the three loopback rules after (deny network*) and none otherwise", () => {
+  test("only true counts; the profile has the three localhost rules after (deny network*) and none otherwise", () => {
     expect(resolveLocalBinding(undefined)).toBe(false);
     expect(resolveLocalBinding({})).toBe(false);
     expect(resolveLocalBinding({ allowLocalBinding: "yes" } as never)).toBe(false);
@@ -186,7 +186,7 @@ describe.skipIf(!onMac)("macOS: the real sandbox", () => {
     }
   }, 90_000);
 
-  test("nothing beyond loopback: other hosts, UDP, broadcast, Unix sockets and name lookups stay refused, with the setting on", async () => {
+  test("other hosts, UDP, broadcast, Unix sockets and name lookups stay refused, with the setting on", async () => {
     const w = setup("mac-outward");
     const r = await run(w.work, "python3 outward.py", { ...on, filesystem: { allowWrite: [w.work] } } as SandboxSettings);
     for (const line of r.out.split("\n")) note(`macOS ${line}`);
@@ -195,7 +195,7 @@ describe.skipIf(!onMac)("macOS: the real sandbox", () => {
     expect(lines["dns-example.com"]).toStartWith("ERR");
   }, 90_000);
 
-  test("only 127.0.0.1 and ::1: another address of the 127/8 block is refused", async () => {
+  test("another address of the 127/8 block is refused", async () => {
     const w = setup("mac-127");
     const server = background(w.work, `python3 srv.py 4 port4`, { ...on, filesystem: { allowWrite: [w.work] } } as SandboxSettings, { TAG: "x" });
     try {
@@ -215,7 +215,21 @@ const NSENTER = ["/usr/bin/nsenter", "/bin/nsenter"].find((p) => existsSync(p));
 /** What a host (MOSS) does for a session: one bubblewrap holding a user + network namespace pair, and descriptors for both. The holder's
  *  command is a shell that writes its own pid (no pid namespace: the host's pid) and then waits, so the host opens /proc/<pid>/ns/{user,net}. */
 interface Holder { userFd: number; netFd: number; ns: string; stop: () => void }
-async function holder(extra: string[] = [], tool: "bwrap" | "unshare" = "bwrap", withUserFlag = false): Promise<Holder> {
+
+/** The user namespace that OWNS a network namespace (`ioctl(fd, NS_GET_USERNS)`), as a new descriptor. Joining a network namespace needs
+ *  CAP_SYS_ADMIN in its owner, and bubblewrap's own shell is one nested user namespace below it (so the shell's is no use). */
+async function ownerUserFd(netFd: number): Promise<number> {
+  const { dlopen, FFIType } = await import("bun:ffi");
+  let lib: ReturnType<typeof dlopen<{ ioctl: { args: [typeof FFIType.i32, typeof FFIType.u64, typeof FFIType.i32]; returns: typeof FFIType.i32 } }>> | undefined;
+  for (const n of ["libc.so.6", "libc.musl-x86_64.so.1", "libc.musl-aarch64.so.1"]) {
+    try { lib = dlopen(n, { ioctl: { args: [FFIType.i32, FFIType.u64, FFIType.i32], returns: FFIType.i32 } }); break; } catch { /* the next name */ }
+  }
+  if (lib === undefined) throw new Error("no libc to call ioctl in");
+  const fd = lib.symbols.ioctl(netFd, 0xb701n, 0);
+  if (fd < 0) throw new Error("NS_GET_USERNS failed");
+  return fd;
+}
+async function holder(extra: string[] = [], tool: "bwrap" | "unshare" = "bwrap", withUserFlag = false, useOwner = true): Promise<Holder> {
   const dir = mkdtempSync(join(base, "holder-"));
   const script = `echo $$ > "${dir}/pid.tmp" && mv "${dir}/pid.tmp" "${dir}/ready" && exec /bin/sleep 600`;
   const child = tool === "unshare" ? nodeSpawn("/usr/bin/unshare", ["--user", "--map-current-user", "--net", "--", "/bin/sh", "-c", script], { stdio: ["ignore", "ignore", "pipe"] }) : nodeSpawn(BW!, ["--die-with-parent", ...(withUserFlag ? ["--unshare-user"] : []), "--unshare-net", ...extra, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", dir, dir, "--", "/bin/sh", "-c", `echo $$ > "${dir}/pid.tmp" && mv "${dir}/pid.tmp" "${dir}/ready" && exec /bin/sleep 600`], { stdio: ["ignore", "ignore", "pipe"] });
@@ -229,8 +243,10 @@ async function holder(extra: string[] = [], tool: "bwrap" | "unshare" = "bwrap",
     await new Promise((r) => setTimeout(r, 25));
   }
   if (!(pid > 0)) throw new Error(`no holder pid: ${errText}`);
-  const userFd = openSync(`/proc/${pid}/ns/user`, "r"), netFd = openSync(`/proc/${pid}/ns/net`, "r");
+  const shellUserFd = openSync(`/proc/${pid}/ns/user`, "r"), netFd = openSync(`/proc/${pid}/ns/net`, "r");
   const ns = readlinkSync(`/proc/${pid}/ns/net`);
+  let userFd = shellUserFd;
+  if (useOwner) { userFd = await ownerUserFd(netFd); closeSync(shellUserFd); }
   return { userFd, netFd, ns, stop: () => { closeSync(userFd); closeSync(netFd); child.kill("SIGKILL"); } };
 }
 
@@ -272,13 +288,49 @@ describe.skipIf(!onLinux || NSENTER === undefined)("Linux: one private network n
     };
     // bubblewrap with `--unshare-user` makes TWO nested user namespaces (the first owns the network namespace, the shell runs in the second), so
     // joining the shell's one leaves the network namespace's owner out of reach; without the flag it makes one.
-    const b0 = await holder([], "bwrap", true);
+    const b0 = await holder([], "bwrap", true, false);
     try { await probe("bwrap with --unshare-user", b0); } finally { b0.stop(); }
-    const b1 = await holder();
+    const b1 = await holder([], "bwrap", false, false);
     try { await probe("bwrap without --unshare-user", b1); } finally { b1.stop(); }
-    const b2 = await holder(["--unshare-pid"]);
-    try { await probe("bwrap without --unshare-user, with --unshare-pid", b2); } finally { b2.stop(); }
+    const b3 = await holder([], "bwrap", false, true);
+    try { await probe("bwrap, the OWNER user namespace by ioctl (bun:ffi)", b3); } finally { b3.stop(); }
   }, 180_000);
+
+  test("bun:ffi in a COMPILED binary reaches NS_GET_USERNS; the fallback (a holder with --unshare-pid, the process that stayed in the owner namespace) as measured", async () => {
+    const h = await holder([], "bwrap", false, false);
+    try {
+      const src = join(base, "own.ts"), out = join(base, "own-bin");
+      writeFileSync(src, [
+        'import { dlopen, FFIType } from "bun:ffi";',
+        'import { fstatSync } from "node:fs";',
+        'const lib = dlopen("libc.so.6", { ioctl: { args: [FFIType.i32, FFIType.u64, FFIType.i32], returns: FFIType.i32 } });',
+        'const fd = lib.symbols.ioctl(4, 0xb701n, 0);',
+        'console.log("owner fd", fd >= 0, "owner ino", fd >= 0 ? fstatSync(fd).ino : -1, "shell user ino", fstatSync(3).ino);',
+      ].join("\n"));
+      const c = spawnSync(process.execPath, ["build", "--compile", "--outfile", out, src], { encoding: "utf8", timeout: 120_000 });
+      console.log(`[local-binding] compiled binary: build exit=${String(c.status)} ${(c.stderr ?? "").trim().slice(0, 200)}`);
+      const r = spawnSync(out, [], { stdio: ["ignore", "pipe", "pipe", h.userFd, h.netFd], encoding: "utf8", timeout: 30_000 });
+      console.log(`[local-binding] compiled binary: ran exit=${String(r.status)} out="${(r.stdout ?? "").trim()}" err="${(r.stderr ?? "").trim().slice(0, 300)}"`);
+    } finally { h.stop(); }
+    // The fallback: bubblewrap's own init stays behind in the owner namespace when the sandbox has a pid namespace.
+    const dir = mkdtempSync(join(base, "holder-pidns-"));
+    const child = nodeSpawn(BW!, ["--die-with-parent", "--unshare-net", "--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", dir, dir, "--", "/bin/sh", "-c", `echo ok > "${dir}/r.tmp" && mv "${dir}/r.tmp" "${dir}/ready" && exec /bin/sleep 600`], { stdio: ["ignore", "ignore", "pipe"] });
+    try {
+      const t0 = Date.now();
+      while (!existsSync(join(dir, "ready")) && Date.now() - t0 < 15_000) await new Promise((r) => setTimeout(r, 25));
+      const kids = (pid: number): number[] => { try { return readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").trim().split(/\s+/).filter(Boolean).map(Number); } catch { return []; } };
+      const all: number[] = []; const walk = (p: number) => { for (const k of kids(p)) { all.push(k); walk(k); } }; walk(child.pid!);
+      const rows = all.map((p) => { const ino = (n: string) => { try { return readlinkSync(`/proc/${p}/ns/${n}`); } catch { return "?"; } }; let comm = "?"; try { comm = readFileSync(`/proc/${p}/comm`, "utf8").trim(); } catch { /* gone */ } return { p, comm, user: ino("user"), net: ino("net") }; });
+      console.log(`[local-binding] pidns holder: our user ${readlinkSync("/proc/self/ns/user")}, our net ${readlinkSync("/proc/self/ns/net")}; descendants: ${rows.map((r) => `${r.p}:${r.comm}:${r.user}:${r.net}`).join(" ")}`);
+      for (const r of rows) {
+        const uf = openSync(`/proc/${r.p}/ns/user`, "r"), nf = openSync(`/proc/${r.p}/ns/net`, "r");
+        try {
+          const j = spawnSync(NSENTER!, ["--user=/proc/self/fd/3", "--net=/proc/self/fd/4", "--preserve-credentials", "--", "/bin/sh", "-c", "tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' '"], { stdio: ["ignore", "pipe", "pipe", uf, nf], encoding: "utf8", timeout: 20_000 });
+          console.log(`[local-binding] pidns holder: nsenter into ${r.p}:${r.comm}: exit=${String(j.status)} interfaces="${(j.stdout ?? "").trim()}" err="${(j.stderr ?? "").trim().slice(0, 160)}"`);
+        } finally { closeSync(uf); closeSync(nf); }
+      }
+    } finally { child.kill("SIGKILL"); }
+  }, 240_000);
 
   test("stages: the holder, nsenter alone, nsenter then bubblewrap (what each prints on this machine)", async () => {
     const h = await holder();
