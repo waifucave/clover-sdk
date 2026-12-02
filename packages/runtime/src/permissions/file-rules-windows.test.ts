@@ -159,10 +159,18 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
       expect([home, matchFileRulesGrouped(reads, file.replace("\\run\\", "\\open\\"), opts, "denyAsk")]).toEqual([home, null]);
     }
     expect(fileRuleRootAnchor("C:\\Users\\x\\.moss")).toBe("//C:/Users/x/.moss");
-    expect(fileRuleRootAnchor("/home/x/.moss")).toBe("//home/x/.moss");
+    // A POSIX-style home: off Windows the text as before; on Windows it resolves onto the current drive.
+    if (process.platform === "win32") expect(fileRuleRootAnchor("/home/x/.moss")).toMatch(/^\/\/[A-Za-z]:\/home\/x\/\.moss$/);
+    else expect(fileRuleRootAnchor("/home/x/.moss")).toBe("//home/x/.moss");
     // A hand-written rule with forward slashes keeps its escapes; one written with backslashes only reads every backslash as a separator.
     expect(windowsRootPattern("/C:/a/\\[b\\]/x")).toBe("/c/a/\\[b\\]/x");
     expect(windowsRootPattern("/C:\\Users\\x\\notes2\\*.txt")).toBe("/c/Users/x/notes2/*.txt");
+    // A pasted mixed spelling: a backslash is an escape only before `[` or `]` or in a trailing whitespace run; a separator everywhere else.
+    expect(windowsRootPattern("/C:/Users/me\\#private/**")).toBe("/c/Users/me/#private/**");
+    expect(windowsRootPattern("/C:/Users/me\\!x/**")).toBe("/c/Users/me/!x/**");
+    expect(windowsRootPattern("/C:/a/b\\ c/x")).toBe("/c/a/b/ c/x");
+    expect(windowsRootPattern("/C:/a/b\\ \\ ")).toBe("/c/a/b\\ \\ ");
+    expect(matchFileRulesGrouped(one("//C:/Users/me\\#private/**"), "C:\\Users\\me\\#private\\a.txt", opts, "denyAsk")).not.toBeNull();
   });
   test("the runtime's own floors (`escapeFileRulePathSegment`'s doubled backslashes, an escaped bracket) hold on Windows", () => {
     expect(windowsRootPattern("/C:\\\\Users\\\\x\\\\.moss/run/**")).toBe("/c/Users/x/.moss/run/**");

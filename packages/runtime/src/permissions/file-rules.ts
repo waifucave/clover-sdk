@@ -764,8 +764,8 @@ export function windowsFileRulePlacementNotice(pattern: string): string | undefi
 
 /** Windows: a filesystem-root rule's pattern (what follows `//`, with its leading `/`) in the rules' POSIX form, the drive `X:` first becoming the folder `x`:
  *  `/C:\\Users\\x\\**`, `/C:/Users/x/**` and `/c/Users/x/**` all become `/c/Users/x/**`. A backslash is a separator, with two exceptions: in a pattern that
- *  uses forward slashes after its drive, a backslash before `[`, `]`, `!`, `#` or a space escapes it (as `escapeFileRulePathSegment` writes them: no Windows
- *  name holds a `\\`, so there it can only be an escape); a backslash before `*` or `?` is always a separator (no Windows name holds either). */
+ *  uses forward slashes after its drive, a backslash before `[` or `]`, or before each character of a trailing whitespace run, escapes it (the escapes
+ *  `escapeFileRulePathSegment` writes; no Windows name holds a `\\`); everywhere else it is a separator (`//C:/Users/me\\#private/**` names that folder). */
 export function windowsRootPattern(pattern: string): string {
   const slashStyle = pattern.slice(1).includes("/");
   let out = "";
@@ -774,7 +774,8 @@ export function windowsRootPattern(pattern: string): string {
     if (ch !== "\\") { out += ch; continue; }
     const next = pattern[i + 1];
     if (next === "\\") { out += "/"; i++; continue; }
-    if (slashStyle && next !== undefined && /[[\]!#\s]/.test(next)) { out += ch + next; i++; continue; }
+    // An escape only where the runtime writes one (`escapeFileRulePathSegment`): before `[` or `]`, and before each character of a trailing whitespace run.
+    if (slashStyle && next !== undefined && (/[[\]]/.test(next) || (/\s/.test(next) && /^(?:\\\s)*$/.test(pattern.slice(i))))) { out += ch + next; i++; continue; }
     out += "/";
   }
   const drive = /^\/([A-Za-z]):(?=\/|$)/.exec(out);
