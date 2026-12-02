@@ -132,6 +132,9 @@ jobs:
         run: bun test packages/runtime/src/sandbox/case-variants.darwin.test.ts packages/runtime/src/sandbox/deny.darwin.test.ts packages/runtime/src/sandbox/violations.darwin.test.ts packages/runtime/src/workflows/worker.darwin.test.ts
       - name: the sandbox, tools and workflow suites whole, on macOS (real Seatbelt rows)
         run: bun test packages/runtime/src/sandbox packages/runtime/src/tools packages/runtime/src/workflows packages/runtime/src/permissions/hard-link-key.test.ts packages/runtime/src/subagents/set-additional-directories.child.test.ts
+      # The other files with real sandbox-exec rows (outside the three directories above): never run on macOS before; a red row is a finding about shipped behaviour.
+      - name: the remaining sandbox-exec files, whole, on macOS
+        run: bun test packages/runtime/src/conformance-ws11.test.ts packages/runtime/src/embedded.test.ts packages/runtime/src/mcp/conformance.test.ts packages/runtime/src/permissions/evaluator.test.ts packages/runtime/src/production-wiring.test.ts packages/runtime/src/provider/reasoning-blocks-wire.test.ts packages/runtime/src/settings-permissions-wiring.test.ts packages/sdk/src/mandatory-floor.test.ts packages/sdk/src/query.test.ts packages/sdk/src/transport-equivalence.test.ts
       - run: bun run scripts/build-runtime.ts --platform-package
       - run: ./packages/platform/darwin-arm64/bin/winter --version
       - run: bun run scripts/smoke-installed.ts --runtime=bun   # the EXECUTE path (P9a-5): os/cpu match here
