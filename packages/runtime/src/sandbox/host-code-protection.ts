@@ -3,7 +3,7 @@ import { isAbsolute, normalize, resolve } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
 import { resolveSymlinkEnds } from "../permissions/paths.ts";
 import { personFloorOf } from "./person-floor.ts";
-import { allowFreeOfLinksInDenies, canonicalizePath, hostReadDenyKeys, placeKey, writeReopens, type SandboxSettings } from "./profile.ts";
+import { allowFreeOfLinksInDenies, allowFreeOfLinksInGlobDenies, canonicalizePath, globHoldsAllow, hostGlobReadRegexes, hostReadDenyKeys, placeKey, writeReopens, type SandboxSettings } from "./profile.ts";
 
 export const HOST_CODE_PROTECTION_CONTRACT_VERSION = 1;
 export const HOST_CODE_PROTECTION_CAPABILITY = "host-code-path-protection-v1";
@@ -254,7 +254,11 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
       if (spelled === undefined) return false;
       if (spelled.some((root) => candidates.some((c) => under(c, fold(root))))) return false;
     }
-    for (const source of [...firmSplit.regexes, ...userSplit.regexes]) if (candidates.some((value) => new RegExp(source, process.platform === "darwin" ? "i" : "").test(value))) return false;
+    // The host's OWN glob read denies (glob-shaped `allowReadWithin` entries) are judged below with the allows; every other pattern deny refuses always (an allow never wins over a non-host deny).
+    const hostGlobs = new Set(hostGlobReadRegexes(settings?.filesystem?.allowReadWithin, cwd, firm, personFloorOf(settings)?.denyRead ?? []));
+    const otherRegexes = [...firmSplit.regexes, ...userSplit.regexes].filter((r) => !hostGlobs.has(r));
+    const matches = (source: string, value: string): boolean => new RegExp(source, process.platform === "darwin" ? "i" : "").test(value);
+    for (const source of otherRegexes) if (candidates.some((value) => matches(source, value))) return false;
     // The plain denies the HOST set (`allowReadWithin`), each by its spellings: an allow counts only strictly inside one
     // of them. Every other plain deny is the person's (a settings file, their rules): refused under it, as the firm ones,
     // whatever is allowed. A deny's literal spelling as written (a folder whose name holds brackets reads as a glob)
@@ -274,14 +278,21 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
     }
     const literalOnly = [...new Set(user)].filter((p) => !userSplit.paths.includes(p)).map((p) => fold(normalize(p)));
     const allowed: string[] = [];
+    const hostGlobAllowed: string[] = [];
     for (const allow of [...new Set(allows)]) {
       // Reached through a link inside a denied folder: re-opens nothing (`allowFreeOfLinksInDenies`), as in the sandbox.
       if (!allowFreeOfLinksInDenies(allow, [...firm, ...userSplit.paths], darwin)) continue;
       const spelled = placeSpellings(allow);
       if (spelled === undefined) continue; // an allow that can't be resolved re-opens nothing
-      for (const a of spelled.map(fold)) if (a !== "/" && denies.some((d) => a !== d && under(a, d))) allowed.push(a);
+      for (const a of spelled.map(fold)) {
+        if (a !== "/" && denies.some((d) => a !== d && under(a, d))) allowed.push(a);
+        // An allow inside (or equal to) a match of a host glob deny counts when no firm path and no other pattern deny holds it, as in the sandbox.
+        else if (a !== "/" && allowFreeOfLinksInGlobDenies(allow, [...hostGlobs], darwin) && [...hostGlobs].some((r) => globHoldsAllow(r, allow, darwin)) && !otherRegexes.some((r) => matches(r, allow)) && !firm.some((x) => (placeSpellings(x) ?? [x]).some((root) => under(a, fold(root))))) { allowed.push(a); hostGlobAllowed.push(a); }
+      }
     }
     for (const c of candidates) {
+      // A host glob deny holds a candidate no counted allow covers.
+      if ([...hostGlobs].some((r) => matches(r, c)) && !hostGlobAllowed.some((a) => under(c, a))) return false;
       if (literalOnly.some((d) => under(c, d))) return false;
       const deepestDeny = Math.max(-1, ...denies.filter((d) => under(c, d)).map((d) => d.length));
       if (deepestDeny < 0) continue;

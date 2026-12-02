@@ -1,0 +1,174 @@
+# Baseline emitted by clover-sdk main at commit ccb2d866 for baseline-input.ts's settings (no glob allowReadWithin entry). Regenerate with make-baseline.ts from that commit.
+(version 1)
+(deny default)
+(allow process-exec)
+(allow process-fork)
+(allow signal (target self))
+(allow sysctl-read)
+(allow mach-lookup
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.system.logger")
+  (global-name "com.apple.CoreServices.coreservicesd")
+  (global-name "com.apple.bsd.dirhelper"))
+(allow file-read*)
+(deny file-read* (subpath "<T>/denied"))
+(deny file-read* (subpath "<T>/denied/mine/secret"))
+(deny file-read* (regex #"^<T>/pat/.*$"))
+(allow file-read* (subpath "<T>/denied/mine"))
+(deny file-read* (subpath "<T>/denied/mine/secret"))
+(deny file-read* (regex #"^<T>/pat/.*$"))
+(deny file-write-unlink file-write-create
+  (subpath "<T>/denied")
+  (literal "<T>")
+  (literal "<TMP-ANCESTOR>")
+  (subpath "<T>/denied/mine/secret")
+  (literal "<T>/denied/mine")
+  (literal "<T>/denied"))
+(allow file-write-unlink file-write-create
+  (subpath "<T>/cwd"))
+
+
+(allow file-write*
+  (subpath "<T>/cwd")
+  (subpath "<T>/cwd"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/w"))
+
+(deny file-write-unlink file-write-create
+  (subpath "<T>/w")
+  (literal "<T>")
+  (literal "<TMP-ANCESTOR>")
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.gitconfig"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.gitmodules"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.bashrc"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.bash_profile"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.zshrc"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.zprofile"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.profile"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.ripgreprc"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.mcp.json"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.winter/mcp.json"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.vscode"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.idea"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.claude/commands"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.claude/agents"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.winter/commands"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.winter/agents"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.winter/skills"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.winter/rules"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.winter/output-styles"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.git/hooks"))
+(deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.git/config"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.gitconfig(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.gitmodules(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.bashrc(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.bash_profile(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.zshrc(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.zprofile(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.profile(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.ripgreprc(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.mcp\.json(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.winter/mcp\.json(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.vscode/.*(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.idea/.*(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.claude/commands/.*(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.claude/agents/.*(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.winter/commands/.*(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.winter/agents/.*(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.winter/skills/.*(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.winter/rules/.*(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.winter/output-styles/.*(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.git/hooks/.*(/.*)?$"))
+(deny file-write* file-write-unlink file-write-create (regex #"^<T>/cwd/(.*/)?\.git/config(/.*)?$"))
+(deny file-write-unlink file-write-create
+  (subpath "<T>/cwd/.gitconfig")
+  (literal "<T>/cwd")
+  (literal "<T>")
+  (literal "<TMP-ANCESTOR>")
+  (subpath "<T>/cwd/.gitmodules")
+  (subpath "<T>/cwd/.bashrc")
+  (subpath "<T>/cwd/.bash_profile")
+  (subpath "<T>/cwd/.zshrc")
+  (subpath "<T>/cwd/.zprofile")
+  (subpath "<T>/cwd/.profile")
+  (subpath "<T>/cwd/.ripgreprc")
+  (subpath "<T>/cwd/.mcp.json")
+  (subpath "<T>/cwd/.winter/mcp.json")
+  (literal "<T>/cwd/.winter")
+  (subpath "<T>/cwd/.vscode")
+  (subpath "<T>/cwd/.idea")
+  (subpath "<T>/cwd/.claude/commands")
+  (literal "<T>/cwd/.claude")
+  (subpath "<T>/cwd/.claude/agents")
+  (subpath "<T>/cwd/.winter/commands")
+  (subpath "<T>/cwd/.winter/agents")
+  (subpath "<T>/cwd/.winter/skills")
+  (subpath "<T>/cwd/.winter/rules")
+  (subpath "<T>/cwd/.winter/output-styles")
+  (subpath "<T>/cwd/.git/hooks")
+  (literal "<T>/cwd/.git")
+  (subpath "<T>/cwd/.git/config"))
+
+(allow file-write-data (path "/dev/null") (path "/dev/stdout") (path "/dev/stderr") (path "/dev/dtracehelper"))
+
+(deny network*)
+
+
+
+(deny file-write* file-write-unlink file-write-create (literal "<T>/cwd/.winter/permissions.local.json"))
+(deny file-write* file-write-unlink file-write-create (literal "<T>/cwd/.winter/settings.json"))
+(deny file-write* file-write-unlink file-write-create (literal "<T>/cwd/.winter/settings.local.json"))
+(deny file-write* file-write-unlink file-write-create (literal "<T>/cwd/.winter/permissions.local.json"))
+(deny file-write* file-write-unlink file-write-create (literal "<T>/cwd/.winter/settings.json"))
+(deny file-write* file-write-unlink file-write-create (literal "<T>/cwd/.winter/settings.local.json"))
+(deny file-write* file-write-unlink file-write-create (regex #"/\.[Ww][Ii][Nn][Tt][Ee][Rr]/[Pp][Ee][Rr][Mm][Ii][Ss][Ss][Ii][Oo][Nn][Ss]\.[Ll][Oo][Cc][Aa][Ll]\.[Jj][Ss][Oo][Nn]$"))
+(deny file-write* file-write-unlink file-write-create (regex #"/\.[Ww][Ii][Nn][Tt][Ee][Rr]/[Ss][Ee][Tt][Tt][Ii][Nn][Gg][Ss]\.[Jj][Ss][Oo][Nn]$"))
+(deny file-write* file-write-unlink file-write-create (regex #"/\.[Ww][Ii][Nn][Tt][Ee][Rr]/[Ss][Ee][Tt][Tt][Ii][Nn][Gg][Ss]\.[Ll][Oo][Cc][Aa][Ll]\.[Jj][Ss][Oo][Nn]$"))
+
+===== linux lists
+{
+ "writableRoots": [
+  "<T>/cwd"
+ ],
+ "denyWrite": [
+  "<T>/w",
+  "<T>/cwd/.gitconfig",
+  "<T>/cwd/.gitmodules",
+  "<T>/cwd/.bashrc",
+  "<T>/cwd/.bash_profile",
+  "<T>/cwd/.zshrc",
+  "<T>/cwd/.zprofile",
+  "<T>/cwd/.profile",
+  "<T>/cwd/.ripgreprc",
+  "<T>/cwd/.mcp.json",
+  "<T>/cwd/.winter/mcp.json",
+  "<T>/cwd/.vscode",
+  "<T>/cwd/.idea",
+  "<T>/cwd/.claude/commands",
+  "<T>/cwd/.claude/agents",
+  "<T>/cwd/.winter/commands",
+  "<T>/cwd/.winter/agents",
+  "<T>/cwd/.winter/skills",
+  "<T>/cwd/.winter/rules",
+  "<T>/cwd/.winter/output-styles",
+  "<T>/cwd/.git/hooks",
+  "<T>/cwd/.git/config",
+  "<T>/cwd/.winter/permissions.local.json",
+  "<T>/cwd/.winter/settings.json",
+  "<T>/cwd/.winter/settings.local.json"
+ ],
+ "denyRead": [
+  "<T>/denied",
+  "<T>/denied/mine/secret"
+ ],
+ "ensureFolders": [
+  "<T>/cwd/.winter",
+  "<T>/cwd/.vscode",
+  "<T>/cwd/.idea",
+  "<T>/cwd/.claude/commands",
+  "<T>/cwd/.claude/agents",
+  "<T>/cwd/.git/hooks"
+ ],
+ "allowRead": [
+  "<T>/denied/mine"
+ ]
+}
