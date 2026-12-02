@@ -127,7 +127,9 @@ export interface SandboxSettings {
   unixSocketRoots?: string[];
   /** macOS: accept that `unixSocketRoots` only keeps a command from sockets it can't MOVE in. Seatbelt judges a socket by the current path of its file, so a command that can rename or link a socket
    *  from another folder it can write into a socket root reaches it there. Without this flag the run is refused unless every place the command can write outside the roots is on another disk than
-   *  every socket root (a move across disks fails). Ignored on Linux. */
+   *  every socket root (a move across disks fails), and each socket root is the mount point of its own volume. The check runs at each spawn: if the volume is detached while a command runs, the mount point
+   *  becomes a plain folder on the boot volume and a move-in works for the rest of that command, so the HOST must watch the volume and stop that session's commands that use socket roots. A run with this
+   *  flag and socket roots says so in `RunCommandResult.unixSocketMovesInAccepted`. Ignored on Linux. */
   unixSocketRootsAllowMovesIn?: boolean;
 }
 

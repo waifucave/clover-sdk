@@ -274,6 +274,8 @@ export function resolveExecutionPath(input: ResolveExecutionPathInput): Executio
 // ---------------------------------------------------------------------------------------------
 
 
+// The host Code broker never carries `unixSocketRoots`: its start request has no settings field (the broker builds its profile in the host's own process with ITS canonical settings), so a command run
+// through it has no Unix socket roots at all, and the checks below (`checkSocketRootDevices`, `checkSocketRootsAreVolumes`) have nothing to guard there.
 async function runBrokeredCommand(opts: RunCommandOptions, bound: NonNullable<ReturnType<typeof currentHostCodeProcessClient>>): Promise<RunCommandResult> {
   if (!opts.hostCodeScope?.toolUseId) throw new SandboxUnavailableError("host Code execution requires an authenticated active tool call");
   if (opts.signal?.aborted) throw new SandboxUnavailableError("host Code execution cancelled before admission");
@@ -495,6 +497,8 @@ function groupAlive(pgid: number): boolean {
 export interface RunCommandResult {
   /** Linux: the protected folders this command's sandbox couldn't hold (missing, and they couldn't be made). */
   unheldProtectedPaths?: string[];
+  /** macOS: the host set `unixSocketRootsAllowMovesIn` on a run that has socket roots, so the roots only keep a command from sockets it can't MOVE in (told here, on every such run). */
+  unixSocketMovesInAccepted?: true;
   /** Linux: the protected paths the command made and that were moved aside at its end. */
   quarantined?: string[];
   /** Linux: where `quarantined` went. */
@@ -976,6 +980,23 @@ export function checkSocketRootDevices(roots: readonly string[], places: readonl
   }
 }
 
+/**
+ * macOS: each socket root must be the ROOT OF ITS OWN VOLUME (`dev(root) !== dev(dirname(root))`, i.e. the mount point itself), unless the host accepts moves in. A root nested in a volume
+ * (`W/img/socks` with the disk image mounted at `W/img`) passes the place check when `W` is on another disk, yet `W/img/other` is writable on the root's own device and a socket bound
+ * there could be renamed into `socks` without crossing a device. With the root as the mount point everything writable on its device is inside the root.
+ *
+ * The check runs at each spawn. If the volume is detached while a command runs, the mount point becomes a plain folder on the boot volume and a move-in works for the rest of that command:
+ * the HOST must watch the volume and stop that session's commands that use socket roots (Seatbelt has no device filter to pin it).
+ */
+export function checkSocketRootsAreVolumes(roots: readonly string[], allowMovesIn: boolean): void {
+  if (allowMovesIn) return;
+  for (const r of roots) {
+    let own = false;
+    try { own = statSync(r, { bigint: true }).dev !== statSync(dirname(r), { bigint: true }).dev; } catch { own = false; }
+    if (!own) throw new SandboxConfigError(`sandbox.unixSocketRoots: ${r} is not the root of its own volume (the mount point itself): a socket bound elsewhere on its disk could be moved into it: refused (a host that accepts that limit says unixSocketRootsAllowMovesIn: true)`);
+  }
+}
+
 export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCommandResult> {
   // A launcher whose descriptors the runtime owns (a per-command result): closed once the child has them (`closeOwned`, called right after the
   // spawn) and, whatever else happens, when this ends (a refusal before the spawn included). Closing is once-only (`closeOwnedLauncherFds`).
@@ -1077,7 +1098,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         denyReadGlobFixedPrefixes: [...(opts.denyReadGlobFixedPrefixes ?? []), ...read.globFixedPrefixes],
         denyReadGlobEntries: [...(opts.denyReadGlobEntries ?? []), ...globDenyEntriesOf(protection.denyReadPaths)],
         allowNetwork,
-        ...(opts.settings.unixSocketRoots !== undefined && opts.settings.unixSocketRoots.length > 0 ? { unixSocketRoots: ((c) => { checkSocketRootDevices(c, [opts.cwd, ...(opts.writableRoots ?? []), darwinUserTempDir], opts.settings.unixSocketRootsAllowMovesIn === true); return c; })(checkedUnixSocketRoots(opts.settings.unixSocketRoots, opts.writableRoots ?? [], [opts.home, homedir()])) } : {}),
+        ...(opts.settings.unixSocketRoots !== undefined && opts.settings.unixSocketRoots.length > 0 ? { unixSocketRoots: ((c) => { checkSocketRootDevices(c, [opts.cwd, ...(opts.writableRoots ?? []), darwinUserTempDir], opts.settings.unixSocketRootsAllowMovesIn === true); checkSocketRootsAreVolumes(c, opts.settings.unixSocketRootsAllowMovesIn === true); return c; })(checkedUnixSocketRoots(opts.settings.unixSocketRoots, opts.writableRoots ?? [], [opts.home, homedir()])) } : {}),
         ...(darwinUserTempDir !== null ? { darwinUserTempDir } : {}),
         ...(opts.home !== undefined ? { home: opts.home } : {}),
         // Phase 5 fix wave, I1: the RESOLVED winter root, so the run/backups denies land where a
@@ -1307,6 +1328,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         applied: { source: opts.sandboxApplied ?? "session", stages: { outer: launcherRun?.report.outer ?? 0, inner: launcherRun?.report.inner ?? 0 }, unixSockets: launcherRun?.report.unixSockets ?? (process.platform === "darwin" && (opts.settings.unixSocketRoots ?? []).length > 0 ? "roots" : "blanket") },
         ...(notStarted !== undefined ? { launcherFailed: { stage: notStarted, reason: (launcherFirstLine.split("\n").find((l) => l.trim() !== "") ?? "a launcher stage ended before the sandbox started").trim().slice(0, 300) } } : {}),
         ...(failedFolders.length > 0 ? { unheldProtectedPaths: failedFolders } : {}),
+        ...(process.platform === "darwin" && opts.settings.unixSocketRootsAllowMovesIn === true && (opts.settings.unixSocketRoots?.length ?? 0) > 0 ? { unixSocketMovesInAccepted: true as const } : {}),
         ...(quarantined.length > 0 ? { quarantined } : {}),
         ...(quarantineRoot !== undefined && quarantined.length > 0 ? { quarantineRoot } : {}),
         ...(runReport.notMoved.length > 0 ? { notMoved: runReport.notMoved } : {}),
