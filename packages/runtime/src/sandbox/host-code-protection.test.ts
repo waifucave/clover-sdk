@@ -311,18 +311,20 @@ test("a scan over many files with several names stats the denied files once, not
   } finally { spy.mockRestore(); }
 });
 
-test.skipIf(process.platform !== "darwin" || !existsSync("/usr/bin/sandbox-exec"))("macOS: a failing command is told a denied file has other names only if its text names the file; the host's result lists it either way", async () => {
+test.skipIf(process.platform !== "darwin" || !existsSync("/usr/bin/sandbox-exec"))("macOS: a failing command is told a denied file has other names only if its text names the file AND the run was refused at it (the tagged denial names it); the host's result lists it either way", async () => {
   const f = fixture();
   const secret = join(f.source, "secret.txt");
   writeFileSync(secret, "s"); linkSync(secret, join(f.source, "second-name.txt"));
   const go = async (command: string) => {
     let err = "";
-    const r = await runCommand({ command, cwd: f.source, env: { PATH: "/usr/bin:/bin", HOME: f.dir, TMPDIR: f.dir }, timeoutMs: 20_000, settings: {}, denyReadPaths: [secret], onStderr: (b: Buffer) => { err += b.toString(); } } as never);
+    const r = await runCommand({ command, cwd: f.source, env: { PATH: "/usr/bin:/bin", HOME: f.dir, TMPDIR: f.dir }, timeoutMs: 20_000, settings: {}, denyReadPaths: [secret], reportViolations: true, onStderr: (b: Buffer) => { err += b.toString(); } } as never);
     return { err, r };
   };
   const named = await go(`cat ${secret}; exit 3`);
   expect(named.err).toContain("has other names");
   expect(named.err).toContain(secret);
+  const mentioned = await go(`echo ${secret}; exit 3`); // names the file, was never refused at it
+  expect(mentioned.err).not.toContain("other names");
   const other = await go("echo hi; exit 3");
   expect(other.err).not.toContain("other names");
   expect(other.err).not.toContain(secret);
