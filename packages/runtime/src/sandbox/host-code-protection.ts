@@ -2,6 +2,7 @@ import { lstatSync, statSync } from "node:fs";
 import { isAbsolute, normalize, resolve } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
 import { resolveSymlinkEnds } from "../permissions/paths.ts";
+import { personFloorOf } from "./person-floor.ts";
 import { allowFreeOfLinksInDenies, canonicalizePath, hostReadDenyKeys, placeKey, writeReopens, type SandboxSettings } from "./profile.ts";
 
 export const HOST_CODE_PROTECTION_CONTRACT_VERSION = 1;
@@ -148,7 +149,7 @@ function writeLiftedDenies(path: string, settings: SandboxSettings, cwd: string,
     const denies = (fs.denyWrite ?? []).map(abs);
     const fold = process.platform === "darwin";
     const split = splitDenyPathsByGlobShape([...currentHostCodeProtectionPaths().denyWritePaths, ...denies]);
-    const re = writeReopens({ roots: [cwd, ...writeRoots.map(abs)], denyWrite: denies, within: (fs.allowWriteWithin ?? []).map(abs), firm: currentHostCodeProtectionPaths().denyWritePaths, regexes: split.regexes, fold });
+    const re = writeReopens({ roots: [cwd, ...writeRoots.map(abs)], denyWrite: denies, within: (fs.allowWriteWithin ?? []).map(abs), firm: currentHostCodeProtectionPaths().denyWritePaths, regexes: split.regexes, floor: (personFloorOf(settings)?.denyWrite ?? []).map(abs), fold });
     const ends = resolveSymlinkEnds(normalize(path));
     const targets = [normalize(path), ends.target, ends.chainTarget].filter((v): v is string => v !== undefined).map((v) => (fold ? v.toLowerCase() : v));
     const hit = re.reopened.find(({ root }) => { const r = (fold ? canonicalizePath(root).toLowerCase() : canonicalizePath(root)); return targets.every((t) => t.startsWith(`${r}/`)); });

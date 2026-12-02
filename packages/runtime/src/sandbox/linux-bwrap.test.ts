@@ -572,13 +572,17 @@ describe("allowWriteWithin: the plan (the real runs are CI's)", () => {
     expect(b).toEqual(a);
   });
   test("linuxSandboxListsFor: the same rule as the Seatbelt profile: the reopened root is named, one equal to its deny is dropped and reported", () => {
-    const lists = (roots: string[]) => linuxSandboxListsFor({ allowNetwork: false, cwd: "/w", writableRoots: roots, denyWritePaths: ["/w/denied"], allowWriteWithin: ["/w/denied"] }, (_p, rs) => rs.map(() => []));
-    const ok = lists(["/w/denied/open"]);
-    expect(ok.reopened).toEqual(["/w/denied/open"]);
+    const base2 = realpathSync(mkdtempSync(join(tmpdir(), "clover-bw-")));
+    const denied = join(base2, "denied"), open = join(denied, "open");
+    mkdirSync(open, { recursive: true });
+    const lists = (roots: string[]) => linuxSandboxListsFor({ allowNetwork: false, cwd: base2, writableRoots: roots, denyWritePaths: [denied], allowWriteWithin: [denied] }, (_p, rs) => rs.map(() => []));
+    const ok = lists([open]);
+    expect(ok.reopened).toEqual([open]);
     expect(ok.writeNotReopened).toBeUndefined();
-    const eq = lists(["/w/denied"]);
+    const eq = lists([denied]);
     expect(eq.reopened).toBeUndefined();
-    expect(eq.writeNotReopened).toEqual([{ path: "/w/denied", reason: "it is the denied path itself" }]);
-    expect(eq.writableRoots).not.toContain("/w/denied");
+    expect(eq.writeNotReopened).toEqual([{ path: denied, reason: "it is the denied path itself" }]);
+    expect(eq.writableRoots).not.toContain(denied);
+    rmSync(base2, { recursive: true, force: true });
   });
 });

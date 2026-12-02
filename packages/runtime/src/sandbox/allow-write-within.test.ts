@@ -138,10 +138,10 @@ describe("who can set it", () => {
       w.dispose();
       return within;
     };
-    expect(await build(true)).toEqual([hostDeny]);
+    expect(await build(true)).toEqual([hostDeny, both]); // `both` is kept: the floor closes (and reports) its roots
     expect(await build(false)).toBeUndefined();
   });
-  test("a per-command answer may carry it for its own deny; one naming a path its denyWrite lacks is refused, and the person's deny is never re-opened by it", async () => {
+  test("a per-command answer may carry it for its own deny; one naming a path its denyWrite lacks is refused", async () => {
     const area = temp("pc"), denied = mk(area, "d"), open = mk(denied, "o"), personDeny = mk(area, "p");
     const session = attachPersonFloor({} as SandboxSettings, { denyRead: [], denyWrite: [personDeny] });
     const ask = (a: SandboxSettings) => perCommandSandbox(fakeCtx(session, { sandboxFor: async () => a }), { command: "x", background: false });
@@ -150,7 +150,7 @@ describe("who can set it", () => {
     expect(await ask({ filesystem: { allowWrite: [open], denyWrite: [], allowWriteWithin: [denied] } } as SandboxSettings)).toMatchObject({ ok: false, reason: expect.stringContaining("allowWriteWithin") });
     const person = await ask({ filesystem: { allowWrite: [join(personDeny, "x")], denyWrite: [personDeny], allowWriteWithin: [personDeny] } } as SandboxSettings);
     expect(person?.ok).toBe(true);
-    if (person?.ok) expect((person.settings.filesystem as { allowWriteWithin?: string[] }).allowWriteWithin).toEqual([]);
+    if (person?.ok) expect((person.settings.filesystem as { allowWriteWithin?: string[] }).allowWriteWithin).toEqual([personDeny]); // kept as given: the floor closes the root and says so
   });
 });
 
@@ -164,15 +164,17 @@ describe("a person's deny AROUND the host's is never re-opened", () => {
     // Both named (the host's own two denies): re-opened.
     expect(writeReopens({ roots: [out], denyWrite: [proj, sub], within: [proj, sub], fold }).reopened).toEqual([{ root: out, within: sub }]);
   });
-  test("structural guards: an entry equal to, inside or containing... only equal-or-inside a floor deny is dropped", () => {
+  test("the floor: a deny the person set keeps a root inside it closed AND reported, however the host's entry is spelled; the merge leaves the answer's entries as given", () => {
     expect(insideOrEqualAny(sub, [proj], fold)).toBe(true);
     expect(insideOrEqualAny(proj, [sub], fold)).toBe(false);
+    const r = writeReopens({ roots: [out], denyWrite: [proj, sub], within: [proj, sub], floor: [proj], fold });
+    expect(r.reopened).toEqual([]);
+    expect(r.notReopened).toEqual([{ path: out, reason: expect.stringContaining("the person's or the policy's settings also deny") }]);
+    // The host names ONLY a deny the person also set: still reported (it asked).
+    expect(writeReopens({ roots: [join(proj, "x")], denyWrite: [proj], within: [proj], floor: [proj], fold }).notReopened[0]?.reason).toContain("the person's or the policy's settings also deny");
     const f = { denyRead: [], denyWrite: [proj] };
-    const m = mergeAnswerWithFloor({ filesystem: { allowWriteWithin: [proj, sub, join(base, "other")] } } as SandboxSettings, f);
-    expect((m.filesystem as { allowWriteWithin?: string[] }).allowWriteWithin).toEqual([join(base, "other")]);
-    // per field: equal, containing (kept: the answer's broader entry is not inside the person's deny), contained (dropped)
-    const m2 = mergeAnswerWithFloor({ filesystem: { allowWriteWithin: [base] } } as SandboxSettings, f);
-    expect((m2.filesystem as { allowWriteWithin?: string[] }).allowWriteWithin).toEqual([base]);
+    const m = mergeAnswerWithFloor({ filesystem: { allowWriteWithin: [proj, sub] } } as SandboxSettings, f);
+    expect((m.filesystem as { allowWriteWithin?: string[] }).allowWriteWithin).toEqual([proj, sub]);
   });
   test("the file tools: the person's broader deny keeps a write under the host's re-opened-looking root refused", () => {
     const s = { filesystem: { allowWrite: [out], denyWrite: [proj, sub], allowWriteWithin: [sub] } } as SandboxSettings;
@@ -222,4 +224,48 @@ describe("the link check looks at the root as given", () => {
     expect(r.reopened).toEqual([]);
     expect(r.notReopened[0]?.reason).toBe("it is reached through a link inside the denied folder");
   });
+});
+
+describe.skipIf(!(seatbelt || bwrap))("rename of a folder between the re-opened root and a deny nested in it", () => {
+  const go = async (settings: SandboxSettings, cwd: string, command: string) => {
+    const ctx = fakeCtx(attachPersonFloor(settings, { denyRead: [], denyWrite: [] }), { cwd });
+    return runCommand({ ...sandboxRunInputs(ctx), command, timeoutMs: 20_000 } as never);
+  };
+  test("a plain deny nested two folders down: moving the parent away and writing the denied files is refused", async () => {
+    const w = temp("ren"), cwd = temp("rencwd");
+    const home = mk(w, "home"), studio = mk(home, "Studio"), proj = mk(studio, "proj"), secrets = mk(proj, "secrets");
+    const s = { filesystem: { allowWrite: [studio], denyWrite: [home, secrets], allowWriteWithin: [home] } } as SandboxSettings;
+    expect((await go(s, cwd, `echo ok > ${studio}/free.txt`)).exitCode).toBe(0); // control: the point is open
+    expect((await go(s, cwd, `mv ${proj} ${studio}/p2 && echo x > ${studio}/p2/secrets/f`)).exitCode).not.toBe(0);
+    expect(existsSync(join(studio, "p2", "secrets", "f"))).toBe(false);
+    expect(existsSync(secrets)).toBe(true);
+  }, 120_000);
+  test("a glob deny whose fixed prefix lies inside the root: renaming the prefix folder is refused", async () => {
+    const w = temp("renglob"), cwd = temp("renglobcwd");
+    const home = mk(w, "home"), studio = mk(home, "Studio"), pre = mk(studio, "pre"), hit = mk(pre, "a", "keep");
+    const s = { filesystem: { allowWrite: [studio], denyWrite: [home, join(pre, "*", "keep")], allowWriteWithin: [home] } } as SandboxSettings;
+    expect((await go(s, cwd, `mv ${pre} ${studio}/pre2 && echo x > ${studio}/pre2/a/keep/f`)).exitCode).not.toBe(0);
+    expect(existsSync(join(studio, "pre2"))).toBe(false);
+    expect(existsSync(hit)).toBe(true);
+  }, 120_000);
+  test.skipIf(!seatbelt)("letter case: a nested deny spelled in one case and reached in another is still refused", async () => {
+    const w = temp("case"), cwd = temp("casecwd");
+    const home = mk(w, "home"), studio = mk(home, "Studio"), a = mk(studio, "a"), b = mk(a, "b");
+    const s = { filesystem: { allowWrite: [studio], denyWrite: [home, b], allowWriteWithin: [home] } } as SandboxSettings;
+    const r = await go(s, cwd, `echo x > ${studio}/A/b/x.txt`);
+    expect([r.exitCode !== 0, existsSync(join(b, "x.txt"))]).toEqual([true, false]);
+  }, 120_000);
+});
+
+describe("the host is told why a root stayed closed", () => {
+  test("a deny the person also set, a root that does not exist yet", async () => {
+    const w = temp("told"), cwd = temp("toldcwd");
+    const denied = mk(w, "denied"), open = mk(denied, "open");
+    const mkctx = (floor: string[], roots: string[]) => fakeCtx(attachPersonFloor({ filesystem: { allowWrite: roots, denyWrite: [denied], allowWriteWithin: [denied] } } as SandboxSettings, { denyRead: [], denyWrite: floor }), { cwd });
+    const person = await runCommand({ ...sandboxRunInputs(mkctx([denied], [open])), command: "true", timeoutMs: 20_000 } as never);
+    expect((person as { writeNotReopened?: { reason: string }[] }).writeNotReopened?.[0]?.reason).toContain("the person's or the policy's settings also deny");
+    const missing = join(denied, "later");
+    const gone = await runCommand({ ...sandboxRunInputs(mkctx([], [missing])), command: "true", timeoutMs: 20_000 } as never);
+    expect((gone as { writeNotReopened?: unknown }).writeNotReopened).toEqual([{ path: missing, reason: "it does not exist when the command starts" }]);
+  }, 120_000);
 });

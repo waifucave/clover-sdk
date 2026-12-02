@@ -1,5 +1,4 @@
 import { attachPersonFloor, type PersonFloor } from "./sandbox/person-floor.ts";
-import { insideOrEqualAny } from "./sandbox/profile.ts";
 import { parseRuntimeContextConfig, requireBrand, installBrand } from "@waifucave/clover-agent-sdk";
 import { createRuntimeContextChannel, type RuntimeContextChannel } from "./context/runtime-context-channel.ts";
 import { linuxGuidedSessionChannel } from "./guest/linux-session-admission.ts";
@@ -1816,11 +1815,9 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   const allowWriteWithin = config.sandboxFromHost === true && hostWithin !== undefined && hostWithin.length > 0
     ? (() => {
         const fold = process.platform === "darwin";
-        const person = new Set([...resolved.perSource.filter((e) => e.source !== "flag").flatMap((e) => (e.values as Settings).sandbox?.filesystem?.denyWrite ?? []), ...(ruleSandboxPaths.denyWrite ?? [])].map((d) => placeKey(d, fold)));
+        // The host's entries for its OWN denies. One a person, a rule or the policy also denies is kept: the floor (`writeReopens`) keeps its roots closed and tells the host why.
         const own = new Set((config.sandbox?.filesystem?.denyWrite ?? []).map((d) => placeKey(d, fold)));
-        const personList = [...resolved.perSource.filter((e) => e.source !== "flag").flatMap((e) => (e.values as Settings).sandbox?.filesystem?.denyWrite ?? []), ...(ruleSandboxPaths.denyWrite ?? [])];
-        // Structural, not by equality: an entry inside (or equal to) any deny a person, a rule or the policy set is theirs, however it is spelled.
-        return hostWithin.filter((w) => own.has(placeKey(w, fold)) && !person.has(placeKey(w, fold)) && !insideOrEqualAny(w, personList, fold));
+        return hostWithin.filter((w) => own.has(placeKey(w, fold)));
       })()
     : [];
   const hasMergedSandboxFilesystem = Object.values(mergedSandboxFilesystem).some((v) => v !== undefined);

@@ -1,3 +1,4 @@
+import { personFloorOf } from "./person-floor.ts";
 import { DEFAULT_MAX_STREAMED_BYTES } from "./execution-limits.ts";
 import type { HostOutputTransport } from "./host-output.ts";
 // Task 3 (Lane C, WS-12 §3/§4): execution-path SELECTION and the actual OS-level spawn. Everything
@@ -604,7 +605,8 @@ function readAllowInput(opts: Pick<RunCommandOptions, "cwd"> & Partial<Pick<RunC
 function writeReopenInput(opts: Pick<RunCommandOptions, "cwd"> & Partial<Pick<RunCommandOptions, "settings">>, protectionWritePaths: readonly string[]): Pick<SeatbeltProfileInput, "allowWriteWithin" | "firmDenyWritePaths"> {
   const within = plainReadAllows(opts.settings?.filesystem?.allowWriteWithin, opts.cwd);
   if (within.length === 0) return {};
-  return { allowWriteWithin: within, firmDenyWritePaths: [...protectionWritePaths] };
+  const floor = (personFloorOf(opts.settings)?.denyWrite ?? []).map((d) => (d.startsWith("/") ? d : join(opts.cwd, d)));
+  return { allowWriteWithin: within, firmDenyWritePaths: [...protectionWritePaths], ...(floor.length > 0 ? { floorDenyWritePaths: floor } : {}) };
 }
 
 /** How many moved-aside paths the note names one by one; the rest are counted. */
@@ -1109,7 +1111,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       {
         const within = plainReadAllows(opts.settings?.filesystem?.allowWriteWithin, opts.cwd);
         if (within.length > 0) {
-          const nr = writeReopens({ roots: [opts.cwd, ...(opts.writableRoots ?? [])], denyWrite: [...(opts.denyWritePaths ?? []), ...protection.denyWritePaths, ...write.paths], within, firm: [...protection.denyWritePaths, ...write.paths], regexes: [...(opts.denyWriteRegexes ?? []), ...write.regexes], fold: true }).notReopened;
+          const nr = writeReopens({ roots: [opts.cwd, ...(opts.writableRoots ?? [])], denyWrite: [...(opts.denyWritePaths ?? []), ...protection.denyWritePaths, ...write.paths], within, firm: [...protection.denyWritePaths, ...write.paths], regexes: [...(opts.denyWriteRegexes ?? []), ...write.regexes], floor: (personFloorOf(opts.settings)?.denyWrite ?? []).map((d) => (d.startsWith("/") ? d : join(opts.cwd, d))), fold: true }).notReopened;
           if (nr.length > 0) runReport.writeNotReopened = nr;
         }
       }
