@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { currentHostWalkStops, installHostCodeProtection, type HostCodeProtectionLease } from "../sandbox/host-code-protection.ts";
 import { symlinkSync } from "node:fs";
-import { expandPatternsChecked, perCommandExpander, realBwrapFs, type BwrapFs } from "../sandbox/linux-bwrap.ts";
+import { denyWalkStops, expandPatternsChecked, perCommandExpander, realBwrapFs, type BwrapFs } from "../sandbox/linux-bwrap.ts";
 import { sweepExpander } from "../sandbox/spawn.ts";
 import { scanReadableFiles } from "./safe-glob-scan.ts";
 
@@ -37,12 +37,32 @@ describe("walk stops", () => {
     expect(currentHostWalkStops().size).toBe(0);
   });
 
-  test("the pattern walk stops there too, and stays complete", () => {
+  test("the pattern walk stops at a host stop only where the mount table shows a mount there; a stale or broad stop is walked (its held paths drawn)", () => {
     const root = tree();
+    const stop = join(root, "home", "Studio");
     const hooks = /\/\.git\/hooks(\/.*)?$/;
-    expect(expandPatternsChecked(root, [hooks], { fs: realBwrapFs }).found[0]).toEqual([join(root, "home", "Studio", ".git", "hooks")]);
-    lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: [join(root, "home", "Studio")] });
-    expect(expandPatternsChecked(root, [hooks], { fs: realBwrapFs })).toMatchObject({ found: [[]], complete: true });
+    expect(expandPatternsChecked(root, [hooks], { fs: realBwrapFs }).found[0]).toEqual([join(stop, ".git", "hooks")]);
+    // Named by the host, but no mount there (left behind, or too broad): local disk, walked, its `.git/hooks` drawn.
+    lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: [stop] });
+    expect(expandPatternsChecked(root, [hooks], { fs: realBwrapFs })).toMatchObject({ found: [[join(stop, ".git", "hooks")]], complete: true });
+    // With a mount at exactly that path in the table: a stop.
+    const table = `40 35 0:45 / ${stop} rw - nfs host:/x rw\n`;
+    expect([...denyWalkStops(table, new Set([stop]))]).toEqual([stop]);
+    expect(expandPatternsChecked(root, [hooks], { fs: realBwrapFs, stops: denyWalkStops(table, new Set([stop])) })).toMatchObject({ found: [[]], complete: true });
+    // No table to read (or an empty one): the host stop is NOT honoured, so it is walked and its denies drawn.
+    expect([...denyWalkStops("", new Set([stop]))]).toEqual([]);
+    // A mount elsewhere, or at a parent, doesn't make a stop of it; a fuse.host-mount always is one.
+    expect([...denyWalkStops(`40 35 0:45 / ${root} rw - ext4 /dev/x rw\n`, new Set([stop]))]).toEqual([]);
+    expect([...denyWalkStops(`40 35 0:45 / /m/x rw - fuse.host-mount host-mount rw\n`, new Set())]).toEqual(["/m/x"]);
+  });
+
+  test("Glob and Grep honour every host stop as named (skipping only hides results), and never read through a link into one", async () => {
+    const root = tree();
+    const stop = join(root, "home", "Studio");
+    symlinkSync(stop, join(root, "via"));
+    lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: [stop] });
+    expect(await scanReadableFiles("**/*.txt", join(root, "via"), true)).toEqual([]);
+    expect(await scanReadableFiles("**/*.txt", root, true)).toEqual([join(root, "src", "a.txt")]);
   });
 
   test("a walk that would START in a stop, by its spelling or through a link, walks nothing and stays complete", () => {
@@ -81,7 +101,20 @@ describe("walk stops", () => {
     expect(unswept).toEqual([]);
   });
 
-  test("a stop is a literal absolute path, validated as the other lists", () => {
-    expect(() => installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: ["relative/x"] })).toThrow();
+  test("a stop is a literal, canonical absolute path: relative, a trailing slash, a glob character or a `..` refused", () => {
+    for (const bad of ["relative/x", "/m/x/", "/m/*/home", "/m/[a]", "/m/x/../y"]) {
+      expect(() => installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: [bad] })).toThrow();
+    }
+    lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: ["/m/scratch/luna/home/Studio"] });
+  });
+
+  test("a mount point whose own name matches a pattern is skipped before the match: never listed, never stat'd", () => {
+    const touched: string[] = [];
+    const fs: BwrapFs = {
+      kind: (p) => (touched.push(p), p === "/r" || p === "/r/hooks" ? "dir" : null), list: (d) => (d === "/r" ? ["hooks"] : []),
+      mountStops: () => new Set(["/r/hooks"]),
+    };
+    expect(expandPatternsChecked("/r", [/\/hooks$/], { fs })).toMatchObject({ found: [[]], complete: true });
+    expect(touched.filter((p) => p === "/r/hooks")).toEqual([]);
   });
 });

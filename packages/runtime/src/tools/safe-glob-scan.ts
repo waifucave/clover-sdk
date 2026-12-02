@@ -1,7 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative as pathRelative, resolve } from "node:path";
 import { currentHostCodeProtectionPaths, currentHostWalkStops, hostCodePathAllowed } from "../sandbox/host-code-protection.ts";
-import { hostMountStops } from "../sandbox/linux-bwrap.ts";
+import { hostMountStops, startsInWalkStop } from "../sandbox/linux-bwrap.ts";
 
 /** Whether `path` is a walk stop or lies under one. */
 function underStop(path: string, stops: ReadonlySet<string>): boolean {
@@ -45,7 +45,8 @@ export async function scanReadableFiles(pattern: string, root: string, dot: bool
   }
   found.clear();
   const start=fallbackStart(pattern,root);
-  if (!descend(start)) return [];
+  // The start by its spelling AND its real path: a root that is a link into a mount is never read through.
+  if (startsInWalkStop(start, stops) || !descend(start)) return [];
   const pending = [""];
   while (pending.length) {
     const relative = pending.pop()!;

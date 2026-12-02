@@ -38,9 +38,16 @@ export function copyHostCodeProtection(value: HostCodeProtection): Readonly<Host
     for (const regex of splitDenyPathsByGlobShape(paths).regexes) new RegExp(regex);
     return Object.freeze([...new Set(paths)]);
   };
+  // A stop is matched literally (never as a glob): one written with a glob character, a trailing slash or any other
+  // non-canonical spelling would be silently missed, so it is refused.
+  const stops = (paths: readonly string[]) => {
+    const out = copy(paths);
+    for (const path of out) if (/[*?[\]{}]/.test(path) || path.endsWith("/") || resolve(path) !== path) throw new HostCodeProtectionError("invalid host walk stop (a literal, canonical absolute path)");
+    return out;
+  };
   return Object.freeze({
     revision: value.revision, denyReadPaths: copy(value.denyReadPaths), denyWritePaths: copy(value.denyWritePaths),
-    ...(value.walkStops === undefined ? {} : { walkStops: copy(value.walkStops) }),
+    ...(value.walkStops === undefined ? {} : { walkStops: stops(value.walkStops) }),
   });
 }
 const owners = new Map<object, Readonly<HostCodeProtection>>();
