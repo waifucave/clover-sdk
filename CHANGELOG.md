@@ -6,6 +6,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## 0.0.102
 
+### `allowReadWithin` names the host's own glob read denies
+
+- A glob-shaped `allowReadWithin` entry (the same string as the host's `denyRead` glob) lets an `allowRead` inside a match of it count: the host can deny `<root>/**` and open its own subfolder. Host-only (`sandboxFromHost`; a person's identical glob makes it theirs). Precedence in Seatbelt, the bubblewrap plan and the file tools: the host's glob denies, then the host's allows, then every other deny (person, rule, managed, any other pattern, the protection), which an allow never re-opens. An allow reached through a link in a match is dropped; a link in the allowed subpath into another match stays denied. New exports: `hostGlobReadRegexes`, `allowFreeOfLinksInGlobDenies`.
+
 ### `filesystem.allowWriteWithin`: a write root inside a denied folder
 
 - The write mirror of `allowRead`/`allowReadWithin`. A host's `allowWrite` entry inside a plain `denyWrite` folder the host also names in `allowWriteWithin` is re-opened: its contents are writable, a plain `denyWrite` nested in it still holds, and everything else in the denied folder stays read-only (a sibling, a new name beside it). The re-opened folder's own entry, and its parents up to the denied folder, can't be renamed, removed or replaced. Before this an `allowWrite` inside a `denyWrite` was a deny on macOS (the later deny wins) and, on Linux, silently open when the deny lay above every write root.

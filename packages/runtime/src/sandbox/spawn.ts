@@ -23,6 +23,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   buildSeatbeltProfile,
   plainReadAllows,
+  hostGlobReadRegexes,
   linuxSandboxListsFor,
   writeReopens,
   type SeatbeltProfileInput,
@@ -572,7 +573,7 @@ function linuxListsInput(opts: Pick<RunCommandOptions, "cwd" | "writableRoots" |
   const protection = currentHostCodeProtectionPaths();
   const read = splitDenyPathsByGlobShape(protection.denyReadPaths), write = splitDenyPathsByGlobShape(protection.denyWritePaths);
   return {
-    ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths]),
+    ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths], protection.denyReadPaths),
     ...writeReopenInput(opts, [...protection.denyWritePaths, ...write.paths]),
     cwd: opts.cwd,
     ...(opts.writableRoots !== undefined ? { writableRoots: opts.writableRoots } : {}),
@@ -595,11 +596,12 @@ function linuxListsInput(opts: Pick<RunCommandOptions, "cwd" | "writableRoots" |
 
 /** `allowRead` for the profile's input (`SeatbeltProfileInput.allowReadPaths`), with the host's code-protection read denies
  *  as the firm ones no allow re-opens. Nothing when the host sent no allow: the input, and so the sandbox, is as before. */
-function readAllowInput(opts: Pick<RunCommandOptions, "cwd"> & Partial<Pick<RunCommandOptions, "settings">>, protectionReadPaths: readonly string[]): Pick<SeatbeltProfileInput, "allowReadPaths" | "firmDenyReadPaths" | "allowReadWithin"> {
+function readAllowInput(opts: Pick<RunCommandOptions, "cwd"> & Partial<Pick<RunCommandOptions, "settings">>, protectionReadPaths: readonly string[], protectionReadRegexes: readonly string[] = []): Pick<SeatbeltProfileInput, "allowReadPaths" | "firmDenyReadPaths" | "allowReadWithin" | "hostGlobDenyRegexes"> {
   const allows = plainReadAllows(opts.settings?.filesystem?.allowRead, opts.cwd);
   if (allows.length === 0) return {};
-  // The host's own denies only (`allowReadWithin`); none: no allow counts (fails closed).
-  return { allowReadPaths: allows, firmDenyReadPaths: [...protectionReadPaths], allowReadWithin: plainReadAllows(opts.settings?.filesystem?.allowReadWithin, opts.cwd) };
+  // The host's own denies only (`allowReadWithin`); none: no allow counts (fails closed). Its glob-shaped entries name its own pattern denies (`hostGlobReadRegexes`).
+  const hostGlobDenyRegexes = hostGlobReadRegexes(opts.settings?.filesystem?.allowReadWithin, opts.cwd, protectionReadRegexes);
+  return { allowReadPaths: allows, firmDenyReadPaths: [...protectionReadPaths], allowReadWithin: plainReadAllows(opts.settings?.filesystem?.allowReadWithin, opts.cwd), ...(hostGlobDenyRegexes.length > 0 ? { hostGlobDenyRegexes } : {}) };
 }
 
 /** `allowWriteWithin` for the profile's input (`SeatbeltProfileInput.allowWriteWithin`), the host's code-protection write denies as the firm ones. Nothing when the host named none: the sandbox is as before. */
@@ -1117,7 +1119,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         }
       }
       profile = buildSeatbeltProfile({
-        ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths]),
+        ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths], protection.denyReadPaths),
         ...writeReopenInput(opts, [...protection.denyWritePaths, ...write.paths]),
         cwd: opts.cwd,
         ...(opts.writableRoots !== undefined ? { writableRoots: opts.writableRoots } : {}),
