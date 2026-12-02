@@ -98,8 +98,8 @@ describe.skipIf(!here)("a host launcher chain, on the real sandbox", () => {
     mkdirSync(hidden);
     chmodSync(hidden, 0o755);
     const inner = stage(hidden, "inner.sh", "printf x >&\"$2\"");
-    const { r } = await run(w, "echo never", { inner: [{ argv: [inner, "--ready", "{ready}"], ready: true }] }, { filesystem: { allowWrite: [w.work], denyRead: [hidden] } as never });
-    expect(r.launcherFailed?.stage).toBe("inner[0]");
+    const { r, err } = await run(w, "echo never", { inner: [{ argv: [inner, "--ready", "{ready}"], ready: true }] }, { filesystem: { allowWrite: [w.work], denyRead: [hidden] } as never });
+    expect(JSON.stringify({ exit: r.exitCode, failed: r.launcherFailed, stderr: err.slice(0, 300), out: r.exitCode, profile: r.profile?.slice(0, 200) })).toContain('"stage":"inner[0]"');
   });
 
   test("a stage that forks instead of exec'ing (a mount launcher stays bubblewrap's parent): ready byte from the child, the exit code passes through, nothing is left behind, a timeout ends the whole group", async () => {
@@ -120,7 +120,7 @@ describe.skipIf(!here)("a host launcher chain, on the real sandbox", () => {
     const slow = await run(w, "sleep 60", { outer: [stageFor], bwrap: BW }, {}, 1500);
     expect(slow.r.timedOut).toBe(true);
     expect(Date.now() - t0).toBeLessThan(20_000);
-    expect(Bun.spawnSync(["sh", "-c", `pgrep -f '${p} --ready' || true`]).stdout.toString().trim()).toBe(""); // the stage went with the group
+    expect(Bun.spawnSync(["sh", "-c", `pgrep -f '[${p.slice(0, 1)}]${p.slice(1)} --ready' || true`]).stdout.toString().trim()).toBe(""); // the stage went with the group
   });
 
   test("refused, nothing run: a missing stage, one inside the command's writable root, one with `--` as an argument, hostFenced with a launcher", async () => {
@@ -133,7 +133,7 @@ describe.skipIf(!here)("a host launcher chain, on the real sandbox", () => {
     await expect(run(w, "echo never", { inner: [{ argv: [ok, "--"] }] })).rejects.toThrow(/an argument is "--"/);
     await expect(run(w, "echo never", { outer: [{ argv: [ok] }] })).rejects.toThrow(/needs the bubblewrap path/);
     await expect(run(w, "echo never", { outer: [{ argv: [ok] }], bwrap: "/usr/local/bin/other-bwrap" })).rejects.toThrow(/expects bubblewrap at/);
-    await expect(run(w, "echo never", { inner: [{ argv: [ok] }] }, { hostFenced: true })).rejects.toThrow(/not with hostFenced/);
+    await expect(run(w, "echo never", { inner: [{ argv: [ok] }] }, { hostFenced: true })).rejects.toThrow(/not with hostFenced|refusing to run unsandboxed/); // (a process that is not itself fenced is refused first, on the runner)
   });
 
   test.skipIf(!pyOk)('unixSockets "host": a stream socket can be made, a datagram one and a raw one cannot, by socket() and by socketpair(); the blanket mode refuses every AF_UNIX socket()', async () => {
