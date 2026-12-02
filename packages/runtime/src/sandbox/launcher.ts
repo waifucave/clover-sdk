@@ -55,6 +55,13 @@ export interface SandboxLauncher {
    *  This TRUSTS THE HOST'S INNER STAGE COMPLETELY: the runtime cannot verify that it traps `bind` and `connect`, or that the command cannot control it (a stage inside the
    *  sandbox as the command's own user must protect itself from the command: not dumpable, no ptrace by the command). */
   unixSockets?: "host";
+  /** `"joined"` (Linux): the host's OUTER stage puts the command in a private network namespace the host holds (one for a whole session,
+   *  with loopback and no other interface), so a server one command starts is reached by the next command of that session. Bubblewrap
+   *  then makes no network namespace of its own; the shell checks, before the command's first word, that it is not in the engine's own
+   *  network namespace and that `lo` is the only interface it sees, and a run that fails the check ends with exit 125 and says why: a
+   *  stage that joined nothing never opens the host's network. Refused without an outer stage. The namespace has no way out: anything
+   *  beyond loopback fails as it does today. Ignored on macOS and Windows. */
+  networkNamespace?: "joined";
 }
 
 /** The bubblewrap path a run would use (a host that wants an outer stage reads it first and passes it as `launcher.bwrap`). */
@@ -66,6 +73,8 @@ export interface LauncherReport {
   inner: number;
   /** `host`: an inner stage decides Unix sockets; `blanket`: no Unix socket can be made. */
   unixSockets: "host" | "blanket";
+  /** `joined`: the command ran in the private network namespace the host's outer stage joined (`SandboxLauncher.networkNamespace`). */
+  networkNamespace?: "joined";
 }
 
 export interface ComposedLauncher {
@@ -108,6 +117,8 @@ export function composeLauncher(input: {
   const { launcher } = input;
   const outer = launcher.outer ?? [], inner = launcher.inner ?? [];
   if (launcher.unixSockets !== undefined && launcher.unixSockets !== "host") throw new SandboxConfigError(`sandbox.launcher.unixSockets: only "host" is known`);
+  if (launcher.networkNamespace !== undefined && launcher.networkNamespace !== "joined") throw new SandboxConfigError(`sandbox.launcher.networkNamespace: only "joined" is known`);
+  if (launcher.networkNamespace === "joined" && outer.length === 0) throw new SandboxConfigError(`sandbox.launcher.networkNamespace "joined" needs an outer stage to join the namespace: refused, nothing ran`);
   if (launcher.unixSockets === "host" && inner.length === 0) throw new SandboxConfigError(`sandbox.launcher.unixSockets "host" needs an inner stage to decide the sockets: refused`);
   if (outer.length > 0) {
     if (launcher.bwrap === undefined) throw new SandboxConfigError(`sandbox.launcher.bwrap: an outer stage needs the bubblewrap path it will exec (the runtime found ${input.bwrap}): refused`);
@@ -156,7 +167,7 @@ export function composeLauncher(input: {
     args: all.slice(1),
     stdio,
     ready,
-    report: { outer: outer.length, inner: inner.length, unixSockets: launcher.unixSockets === "host" ? "host" : "blanket" },
+    report: { outer: outer.length, inner: inner.length, unixSockets: launcher.unixSockets === "host" ? "host" : "blanket", ...(launcher.networkNamespace === "joined" ? { networkNamespace: "joined" as const } : {}) },
   };
 }
 

@@ -26,6 +26,12 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 - Inside a root re-opened with `allowWriteWithin`, the places that keep a write deny written through a link where it is (each written level, each link hop, the folders that hold them) are kept in place too.
 - LIMIT (stated): for a host's hand-built regex, the real folder it resolves to, and the folders above that real folder that hold no link on the way, have no rename fence of their own; the links on the way to it and the folders that hold them do.
+### Linux: one private network namespace for a host's session (`launcher.networkNamespace`)
+
+- `config.sandbox.launcher.networkNamespace: "joined"` (Linux): the host's OUTER stage puts the session's commands in ONE private network namespace the host holds (loopback and no other interface), so a server one command starts is reached by the next command of that session and a build tool's daemon is reached by its client. Bubblewrap then makes no network namespace of its own for the command. A command still reaches no other host, and UDP to other hosts, broadcast, name lookups and Unix sockets stay refused; the computer's own listeners and addresses are not in the namespace.
+- The shell checks, before the command's first word, that it is not in the engine's own network namespace and that `lo` is the only interface it sees; a run that fails the check ends with exit 125 and says why, so a stage that joined nothing never opens the computer's network. `joined` without an outer stage is refused (`SandboxConfigError`), nothing runs. Without the launcher the Linux behaviour is unchanged: each command has a network namespace of its own.
+- Joining the namespace needs the user namespace that OWNS it: a host passes that one to `nsenter` (`ioctl(netFd, NS_GET_USERNS)` on the namespace's descriptor). `RunCommandResult.launcher.networkNamespace` says `joined`. New: `SandboxLauncher.networkNamespace`, `LauncherReport.networkNamespace`.
+- Ignored on macOS and Windows.
 
 ## 0.0.103
 
