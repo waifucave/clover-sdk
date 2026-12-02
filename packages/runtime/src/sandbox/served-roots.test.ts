@@ -55,7 +55,7 @@ describe("which roots are served from elsewhere", () => {
     expect(servedWriteRootsChecked([x.point, via, x.home, x.plain], new Set([x.point]), { table: "" })).toEqual({ served: [x.point], refused: [] });
     expect(servedWriteRoots([x.point], new Set(), { table: "" })).toEqual([]);
   });
-  test("a stop the mount table lists is a mount point: it serves without any check (its content, a missing path, a root under it)", () => {
+  test("a stop the mount table lists as a host's own mount (`fuse.host-mount`) serves without any check (its content, a missing path, a root under it)", () => {
     const x = layout();
     const sub = join(x.point, "sub");
     mkdirSync(sub);
@@ -63,6 +63,16 @@ describe("which roots are served from elsewhere", () => {
     expect(servedWriteRoots([x.point, sub], new Set([x.point]), { table: tableOf(x.point) }).sort()).toEqual([x.point, sub].sort());
     const missing = join(x.cwd, "never-made", "Computer");
     expect(servedWriteRoots([join(missing, "a")], new Set([missing]), { table: tableOf(missing) })).toEqual([join(missing, "a")]);
+  });
+  test("a named stop the mount table lists with any other type (a separate `/home`, tmpfs, a network share) serves nothing, and nothing of it is looked at", () => {
+    const x = layout();
+    // Missing on disk: a stat would say `stop-not-a-folder`; the table's type decides first.
+    const other = join(x.cwd, "never-made", "home");
+    const table = `36 35 98:0 / ${other} rw,relatime - ext4 /dev/sda3 rw\n${tableOf(x.point).replace(/^40 /, "41 ")}`;
+    expect(servedWriteRootsChecked([join(other, "u", "proj"), x.point], new Set([other, x.point]), { table })).toEqual({ served: [x.point], refused: [{ root: join(other, "u", "proj"), stop: other, why: "stop-is-another-mount" }] });
+    const checks = new Map<string, string>();
+    servedWriteRootsChecked([join(other, "u")], new Set([other]), { table: `36 35 0:50 / ${other} rw - tmpfs tmpfs rw`, checks: checks as never });
+    expect([...checks]).toEqual([]);
   });
   test("THE LINKED PARENT: a stop whose folder above is a link to an ancestor of an ordinary root serves nothing; the root's lists are those of a session with no stop; the refusal is named", () => {
     const victim = temp("victim");

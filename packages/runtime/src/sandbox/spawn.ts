@@ -595,15 +595,17 @@ export function servedWriteRoots(roots: readonly string[], stops?: ReadonlySet<s
 /** A write root that named a stop but is NOT served (`servedWriteRootsChecked`): it keeps every protection of an ordinary root. `why`: the stop is a symbolic link
  *  (`stop-is-a-link`); a folder on the stop's path is reached through a link (`stop-through-a-link`: the stop as named is not its own real path); the stop is not an empty
  *  folder on this computer (`stop-not-empty`; `stop-not-a-folder` when it is missing or not a folder); or the root's real path does not lie at or under the stop
- *  (`real-path-outside-the-stop`: a link below the stop points elsewhere). */
-export interface ServedRootRefused { root: string; stop: string; why: "stop-is-a-link" | "stop-through-a-link" | "stop-not-empty" | "stop-not-a-folder" | "real-path-outside-the-stop" }
+ *  (`real-path-outside-the-stop`: a link below the stop points elsewhere); or the stop is a mount point of any type but a host's own (`stop-is-another-mount`: a separate
+ *  `/home`, a subvolume, an in-memory folder, a network share). */
+export interface ServedRootRefused { root: string; stop: string; why: "stop-is-a-link" | "stop-through-a-link" | "stop-not-empty" | "stop-not-a-folder" | "stop-is-another-mount" | "real-path-outside-the-stop" }
 
 /** What `servedWriteRootsChecked` reads: `table`, this process's mount table as text (default `/proc/self/mountinfo`, read once per call); `checks`, the verdicts on the
  *  host's stops already drawn in this spawn (the call runs up to three times per spawn: one map for them all). */
 export interface ServedStopOptions { table?: string; checks?: Map<string, ServedRootRefused["why"] | "ok"> }
 
-/** `servedWriteRoots`, and the roots that named a stop but are not served, with why. A stop this process's mount table lists (any mount point, `fuse.host-mount` included)
- *  is a mount point: it serves, and nothing of it is looked at (a stalled server never holds the spawn). A stop a host NAMED that the table does not list serves only when
+/** `servedWriteRoots`, and the roots that named a stop but are not served, with why. A stop this process's mount table lists as a host's own mount (`fuse.host-mount`)
+ *  serves, and nothing of it is looked at (a stalled server never holds the spawn). A host-named stop the table lists with ANY OTHER type serves nothing and is not looked
+ *  at either (`stop-is-another-mount`). A stop a host NAMED that the table does not list serves only when
  *  NO part of its path is a symbolic link (it is its own real path, every folder above it included, and it is not a link) and it is an EMPTY folder here: a point a launcher
  *  mounts over inside the command's namespace is empty on this computer, and a home, a project or `/home` never is. Each such stop costs, once per spawn (`checks`), one
  *  realpath of the stop, one lstat and one directory read of at most one entry. A root is served only when its real path (and its spelling, or its real path again) lies
@@ -616,7 +618,8 @@ export function servedWriteRootsChecked(roots: readonly string[], stops?: Readon
     try { table = readFileSync("/proc/self/mountinfo", "utf8"); } catch { table = ""; }
   }
   const points = mountTablePoints(table ?? "");
-  const mounted = stops === undefined ? hostMountStops(table ?? "") : new Set<string>();
+  const hostMounts = hostMountStops(table ?? "");
+  const mounted = stops === undefined ? hostMounts : new Set<string>();
   if (named.size === 0 && mounted.size === 0) return { served: [], refused: [] };
   const checks = o.checks ?? new Map<string, ServedRootRefused["why"] | "ok">();
   const verdict = (s: string): ServedRootRefused["why"] | "ok" => {
@@ -639,7 +642,7 @@ export function servedWriteRootsChecked(roots: readonly string[], stops?: Readon
   const at = (p: string, s: string): boolean => p === s || p.startsWith(s === "/" ? "/" : `${s}/`);
   // Each stop: a mount point (no checks), or a host's stop with its verdict; a refused one also by its own real path, so a root it would have served is named.
   const candidates = [
-    ...[...named].map((s) => (points.has(s) ? { s, why: "ok" as const, forms: [s] } : (() => { const why = verdict(s); return { s, why, forms: why === "ok" ? [s] : [...new Set([s, canonicalizePath(s)])] }; })())),
+    ...[...named].map((s) => (hostMounts.has(s) ? { s, why: "ok" as const, forms: [s] } : points.has(s) ? { s, why: "stop-is-another-mount" as const, forms: [s] } : (() => { const why = verdict(s); return { s, why, forms: why === "ok" ? [s] : [...new Set([s, canonicalizePath(s)])] }; })())),
     ...[...mounted].filter((s) => !named.has(s)).map((s) => ({ s, why: "ok" as const, forms: [s] })),
   ];
   const served = new Set<string>();
