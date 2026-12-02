@@ -97,14 +97,15 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a stand-in mount over the r
         console.log(`served-roots mounts [${label}]: ${out.slice(at + MOUNTS.length).trim().split("\n").map((l) => l.split(x.point).join("<point>")).join(" | ") || "NONE"}`);
         out = out.slice(0, at);
       }
-      return { res: res as { exitCode: number | null }, out, err };
+      const said = `exit=${(res as { exitCode: number | null }).exitCode} launcherFailed=${JSON.stringify((res as { launcherFailed?: unknown }).launcherFailed ?? null)} stderr=${JSON.stringify(err.slice(0, 400).split(x.point).join("<point>").split(x.plain).join("<plain>").split(x.cwd).join("<cwd>"))}`;
+      return { res: res as { exitCode: number | null }, out, err, said };
     } finally { lease.close(); }
   }
   test("the root named as a walk stop: the command starts and writes through the mount; nothing is created in the folder under it; the ordinary root keeps its project-folder hold", async () => {
     const x = layout();
     const r = await run(x, "served", `echo X > '${join(x.point, "w.txt")}' && echo POINTWROTE; echo X > '${join(x.plain, ".winter", "settings.json")}' 2>/dev/null && echo HOLDWROTE; echo X > '${join(x.plain, "ok.txt")}' && echo PLAINWROTE; echo end`, [x.point]);
     const created = existsSync(join(x.point, ".winter")), leaked = existsSync(join(x.point, "w.txt"));
-    console.log(`served-roots [served]: started=${r.out.includes("end")} wrote through the mount=${r.out.includes("POINTWROTE")} created under the mount=${created} write reached the disk under it=${leaked} ordinary root hold wrote=${r.out.includes("HOLDWROTE")} ordinary root wrote=${r.out.includes("PLAINWROTE")} project folder held=${existsSync(join(x.plain, ".winter"))}`);
+    console.log(`served-roots [served]: started=${r.out.includes("end")} wrote through the mount=${r.out.includes("POINTWROTE")} created under the mount=${created} write reached the disk under it=${leaked} ordinary root hold wrote=${r.out.includes("HOLDWROTE")} ordinary root wrote=${r.out.includes("PLAINWROTE")} project folder held=${existsSync(join(x.plain, ".winter"))} ${r.said}`);
     expect([r.out.includes("end"), r.err.includes("Can't find source path")]).toEqual([true, false]);
     expect(r.out).toContain("POINTWROTE");
     expect(created).toBe(false);
