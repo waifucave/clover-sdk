@@ -281,3 +281,24 @@ describe("the inline sandbox is the host's only when sandboxFor says so: sandbox
     } finally { wiring.dispose(); }
   });
 });
+
+describe("EMPTY (recorded, nothing in it) is not ABSENT (never recorded)", () => {
+  test("a host-marked inline sandbox, no settings files, no rules: the floor is recorded and empty, an answer is accepted and its own denies hold", async () => {
+    const home = temp("ehome"), cwd = temp("ecwd"), own = temp("eown");
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s", cwd, model: "winter-test/echo", winterHome: home, settingSources: [], sandboxFromHost: true, sandbox: { filesystem: { denyRead: [own] } } } as never,
+      env: {}, winterHome: home,
+    });
+    try {
+      const session = wiring.config.sandbox as SandboxSettings;
+      expect(personFloorOf(session)).toEqual({ denyRead: [], denyWrite: [] }); // recorded, and empty
+      const mine = temp("emine");
+      const r = await perCommandSandbox(fakeCtx(session, { cwd, sandboxFor: async () => ({ filesystem: { denyRead: [mine] } }) as SandboxSettings }), { command: "x", background: false });
+      expect(r?.ok).toBe(true);
+      if (r?.ok) { expect(r.inputs.denyReadPaths).toEqual([mine]); expect(r.settings.enabled ?? true).toBe(true); }
+    } finally { wiring.dispose(); }
+    // And a session that never recorded one is refused (the absent case).
+    const lost = await perCommandSandbox(fakeCtx({ filesystem: {} } as SandboxSettings, { sandboxFor: async () => ({}) as SandboxSettings }), { command: "x", background: false });
+    expect(lost).toMatchObject({ ok: false });
+  });
+});
