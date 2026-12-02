@@ -1,7 +1,7 @@
 // `Query.setAdditionalDirectories` and SUBAGENTS, against the real default factory and a real parent that spawns a real child: a folder the host withdraws is gone from the write roots of a
 // child started LATER and of one ALREADY RUNNING (the child holds the session's live sandbox object, not the copy made at start), and a grandchild's too.
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RuntimeConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
@@ -13,7 +13,8 @@ import { registerDefaultChildEngineFactory } from "./register-default-factory.ts
 import { resetSpawnLimitsForTest } from "./limits.ts";
 import "../tools/descriptors/index.ts";
 import { createSystemPromptAssembler } from "../context/assembler.ts";
-import { computeWritableRoots } from "../tools/sandbox-run-inputs.ts";
+import { computeWritableRoots, sandboxRunInputs } from "../tools/sandbox-run-inputs.ts";
+import { runCommand } from "../sandbox/spawn.ts";
 
 const SPAWN = "SadChildSpawn", PROBE = "SadChildProbe", MARK = "you are the additional-directories child";
 const desc = (name: string) => ({ canonicalName: name, advertisedName: name, source: "builtin" as const, inputSchema: { type: "object" }, description: name, exposure: "eager" as const, permissionClass: "read" as const, availability: {}, capabilityRequirements: [], disposition: "implement-now" as const });
@@ -21,12 +22,12 @@ const made: string[] = [];
 const dir = (): string => { const d = realpathSync(mkdtempSync(join(tmpdir(), "winter-sad-child-"))); made.push(d); return d; };
 afterEach(() => { for (const n of [SPAWN, PROBE]) unregisterToolForTest(n); resetChildEngineFactoryForTest(); resetSpawnLimitsForTest(); while (made.length > 0) rmSync(made.pop()!, { recursive: true, force: true }); });
 
-interface Run { childWritable: string[][]; childAllowWrite: string[][] }
+interface Run { childWritable: string[][]; childAllowWrite: string[][]; realWrite: { exitCode: number | null; landed: boolean }[] }
 /** The parent spawns one child (foreground or background); the child calls PROBE once, after `gate` when given. `between` runs after the parent's first turn ended (the child may be running). */
-async function drive(opts: { folder: string; withdrawBefore?: boolean; duringChild?: (write: (f: WinterFrame) => void, frames: () => WinterFrame[]) => Promise<void> }): Promise<Run> {
+async function drive(opts: { folder: string; realWrite?: string; withdrawBefore?: boolean; duringChild?: (write: (f: WinterFrame) => void, frames: () => WinterFrame[]) => Promise<void> }): Promise<Run> {
   let write!: (f: WinterFrame) => void; let framesOf!: () => WinterFrame[];
   const cwd = dir();
-  const seen: Run = { childWritable: [], childAllowWrite: [] };
+  const seen: Run = { childWritable: [], childAllowWrite: [], realWrite: [] };
   let parentTurns = 0, childTurns = 0;
   const provider: Provider = {
     async generate(input): Promise<ProviderTurn> {
@@ -47,6 +48,11 @@ async function drive(opts: { folder: string; withdrawBefore?: boolean; duringChi
   } } });
   registerTool({ descriptor: desc(PROBE), executor: { async execute(_i: unknown, ctx: ToolExecutionContext) {
     if (opts.duringChild !== undefined) await opts.duringChild(write, framesOf); // the child is RUNNING here: its first tool call
+    if (opts.realWrite !== undefined) { // a REAL sandboxed command from the child, with the inputs its own Bash tool builds from the live session
+      const target = join(opts.realWrite, "from-child.txt");
+      const r = await runCommand({ ...sandboxRunInputs(ctx), command: `echo hi > ${JSON.stringify(target)}`, timeoutMs: 20_000 } as never);
+      seen.realWrite.push({ exitCode: r.exitCode, landed: existsSync(target) });
+    }
     seen.childWritable.push(computeWritableRoots(ctx)); seen.childAllowWrite.push([...(ctx.sandboxSettings.filesystem?.allowWrite ?? [])]);
     return { output: "probed" };
   } } });
@@ -93,5 +99,32 @@ describe("set_additional_directories reaches subagents", () => {
     expect(r.childWritable).toHaveLength(1);
     expect(r.childWritable[0]).not.toContain(folder);
     expect(r.childAllowWrite[0]).not.toContain(folder);
+  });
+});
+
+describe.skipIf(process.platform !== "darwin" || !existsSync("/usr/bin/sandbox-exec"))("a real sandboxed write from a child, on the real Seatbelt", () => {
+  test("CONTROL: with the folder granted the child's own command writes into it", async () => {
+    const folder = dir();
+    const r = await drive({ folder, realWrite: folder });
+    expect(r.realWrite).toEqual([{ exitCode: 0, landed: true }]);
+  });
+
+  test("after the host withdrew the folder, a child started later is refused at it with a real command and writes nothing", async () => {
+    const later = dir();
+    const a = await drive({ folder: later, realWrite: later, withdrawBefore: true });
+    expect(a.realWrite).toHaveLength(1);
+    expect(a.realWrite[0]!.landed).toBe(false);
+    expect(a.realWrite[0]!.exitCode).not.toBe(0);
+  });
+
+  test("a child already running is refused at it too", async () => {
+    const running = dir();
+    const b = await drive({ folder: running, realWrite: running, duringChild: async (write, frames) => {
+      write({ type: "control_request", requestId: "r1", subtype: "set_additional_directories", payload: { directories: [] } } as WinterFrame);
+      await until(() => frames().some((f) => f.type === "control_response" && (f as { requestId?: unknown }).requestId === "r1"));
+    } });
+    expect(b.realWrite).toHaveLength(1);
+    expect(b.realWrite[0]!.landed).toBe(false);
+    expect(b.realWrite[0]!.exitCode).not.toBe(0);
   });
 });
