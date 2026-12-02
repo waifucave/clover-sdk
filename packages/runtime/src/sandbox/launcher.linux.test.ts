@@ -26,10 +26,10 @@ function stage(dir: string, name: string, body: string): string {
   chmodSync(p, 0o755);
   return p;
 }
-async function run(w: { work: string }, command: string, launcher: SandboxSettings["launcher"], extra: Partial<SandboxSettings> = {}, timeoutMs = 30_000) {
+async function run(w: { work: string }, command: string, launcher: SandboxSettings["launcher"], extra: Partial<SandboxSettings> = {}, timeoutMs = 30_000, runOpts: { denyReadPaths?: string[] } = {}) {
   let out = "", err = "";
   const settings = { filesystem: { allowWrite: [w.work] }, ...extra, ...(launcher !== undefined ? { launcher } : {}) } as SandboxSettings;
-  const r = await runCommand({ command, cwd: w.work, env: { PATH: "/usr/bin:/bin", HOME: w.work, TMPDIR: w.work }, timeoutMs, settings, writableRoots: [w.work], onStdout: (c) => { out += c.toString("utf8"); }, onStderr: (c) => { err += c.toString("utf8"); } });
+  const r = await runCommand({ command, cwd: w.work, env: { PATH: "/usr/bin:/bin", HOME: w.work, TMPDIR: w.work }, timeoutMs, settings, writableRoots: [w.work], ...runOpts, onStdout: (c) => { out += c.toString("utf8"); }, onStderr: (c) => { err += c.toString("utf8"); } });
   return { r, out, err };
 }
 const pyOk = here && Bun.spawnSync(["python3", "-c", "print(1)"]).exitCode === 0;
@@ -98,8 +98,10 @@ describe.skipIf(!here)("a host launcher chain, on the real sandbox", () => {
     mkdirSync(hidden);
     chmodSync(hidden, 0o755);
     const inner = stage(hidden, "inner.sh", "printf x >&\"$2\"");
-    const { r, err } = await run(w, "echo never", { inner: [{ argv: [inner, "--ready", "{ready}"], ready: true }] }, { filesystem: { allowWrite: [w.work], denyRead: [hidden] } as never });
-    expect(JSON.stringify({ exit: r.exitCode, failed: r.launcherFailed, stderr: err.slice(0, 300), out: r.exitCode, profile: r.profile?.slice(0, 200) })).toContain('"stage":"inner[0]"');
+    // The read denial is `runCommand`'s `denyReadPaths` (the first attempt put it in the settings' filesystem list, which this entry point does not read: the stage ran, exit 0).
+    const { r, err } = await run(w, "echo never", { inner: [{ argv: [inner, "--ready", "{ready}"], ready: true }] }, {}, 30_000, { denyReadPaths: [hidden] });
+    expect(JSON.stringify({ exit: r.exitCode, failed: r.launcherFailed, stderr: err.slice(0, 300), profile: r.profile?.slice(0, 200) })).toContain('"stage":"inner[0]"');
+    expect(r.launcherFailed?.reason ?? "").not.toBe(""); // bubblewrap's own first stderr line, the stage named beside it
   });
 
   test("a stage that forks instead of exec'ing (a mount launcher stays bubblewrap's parent): ready byte from the child, the exit code passes through, nothing is left behind, a timeout ends the whole group", async () => {
