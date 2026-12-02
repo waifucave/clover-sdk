@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
-import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes } from "./linux-bwrap.ts";
+import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes } from "./linux-bwrap.ts";
 import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, perCommandEnded, type LauncherReport, type SandboxApplied } from "./launcher.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -36,7 +36,7 @@ import {
   type UnfinishedReadWalk,
 } from "./profile.ts";
 import { globDenyEntriesOf, splitDenyPathsByGlobShape, type GlobDenyEntry } from "../permissions/file-rules.ts";
-import { currentHostCodeProtectionPaths, hardLinkedDeniedFiles, hardLinkedDenyNote } from "./host-code-protection.ts";
+import { currentHostCodeProtectionPaths, currentHostWalkStops, hardLinkedDeniedFiles, hardLinkedDenyNote } from "./host-code-protection.ts";
 import { trackProcessGroup } from "../process-groups.ts";
 import { buildMandatoryFloorProfile, hasMandatoryFloor, type HostExecutionFloor, type HostCodeProcessScope, type HostCodeProcessHandle } from "@waifucave/clover-agent-sdk";
 import { currentHostCodeProcessClient, hostCodeProcessBrokerRequired, requireBoundHandle } from "./host-code-process.ts";
@@ -579,11 +579,25 @@ export async function runCommand(opts: RunCommandOptions): Promise<RunCommandRes
 /** Linux: the command under bubblewrap, with the Seatbelt profile's policy (profile.ts's `linuxSandboxListsFor`,
  *  linux-bwrap.ts's plan) and the seccomp filter on the child's fd 3, written to a private file that is gone before the
  *  command starts. */
+/**
+ * Linux: the write roots (canonical) whose content a host serves from elsewhere: each root that is, or lies under, a host-named walk stop (`HostCodeProtection.walkStops`, a
+ * live mount of another computer's files) or a `fuse.host-mount` in this process's mount table. A host's stop is honoured AS NAMED here (unlike the deny walks'
+ * `denyWalkStops`, which keep only a stop the mount table shows): the mount may exist only where the command runs (a launcher stage mounts it in front of bubblewrap or
+ * inside it), never in this process's table. The runtime creates nothing in such a root and draws no hold, bind, mask or walk inside it (`SeatbeltProfileInput.servedRoots`);
+ * the serving computer guards what it serves. A host names a stop only while its mount is live there.
+ */
+export function servedWriteRoots(roots: readonly string[], stops: ReadonlySet<string> = new Set([...currentHostWalkStops(), ...hostMountStops()])): string[] {
+  if (stops.size === 0) return [];
+  return [...new Set(roots.filter((r) => startsInWalkStop(r, stops)).map((r) => canonicalizePath(r)))];
+}
+
 /** The Seatbelt profile's input from a command's options, as `linuxSandboxListsFor` takes it. */
 function linuxListsInput(opts: Pick<RunCommandOptions, "cwd" | "writableRoots" | "denyWritePaths" | "denyReadPaths" | "denyWriteRegexes" | "denyReadRegexes" | "denyWriteGlobFixedPrefixes" | "denyReadGlobFixedPrefixes" | "denyReadGlobEntries" | "home" | "winterHome" | "storeHome" | "brand" | "allowGitConfigWrites"> & Partial<Pick<RunCommandOptions, "settings">>, allowNetwork: boolean): SeatbeltProfileInput {
   const protection = currentHostCodeProtectionPaths();
   const read = splitDenyPathsByGlobShape(protection.denyReadPaths), write = splitDenyPathsByGlobShape(protection.denyWritePaths);
+  const served = servedWriteRoots([opts.cwd, ...(opts.writableRoots ?? [])]);
   return {
+    ...(served.length > 0 ? { servedRoots: served } : {}),
     ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths], protection.denyReadPaths),
     ...writeReopenInput(opts, [...protection.denyWritePaths, ...write.paths]),
     cwd: opts.cwd,
@@ -885,7 +899,10 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     return { protectedPaths: new Set([...l.denyWrite, ...l.ensureFolders]), folders: new Set(l.ensureFolders), roots: l.writableRoots };
   }, (line) => console.error(`winter: ${line}`));
   // Smallest remembered prefixes first, unknown ones on a fair share (`walkSizes`, this process's last walks).
-  const lists = linuxSandboxListsFor(linuxListsInput(opts, allowNetwork), perCommandExpander(), { sizeOf: (p) => walkSizes.get(p) });
+  const listsInput = linuxListsInput(opts, allowNetwork);
+  // A root served from elsewhere is a stop for every walk too (one from a folder above it never enters it).
+  const servedStops = new Set(listsInput.servedRoots ?? []);
+  const lists = linuxSandboxListsFor(listsInput, perCommandExpander({ extraStops: servedStops }), { sizeOf: (p) => walkSizes.get(p) });
   // A root whose walk couldn't finish isn't writable this run (fails closed). Said on the result (`notWritable`) for every
   // command, whatever its exit, and by Bash in its note outside the output cap (`notWritableLine`): a command that wrote
   // there and exited 0 anyway would otherwise lose the write unseen.
@@ -948,10 +965,10 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     const sweep = [...new Set([
       ...asked.filter((r) => lists.writableRoots.some((w) => under(r, w))),
       ...lists.writableRoots.filter((w) => asked.some((r) => under(w, r))),
-    ])];
+    ])].filter((r) => ![...servedStops].some((x) => under(r, x)));
     const rescan = sweep.length === 0 ? undefined : (): UnheldPath[] => {
       const found = new Set<string>();
-      const expand = sweepExpander(sweep, report.unswept, { writeRoots: lists.writableRoots });
+      const expand = sweepExpander(sweep, report.unswept, { writeRoots: lists.writableRoots, stops: new Set([...(realBwrapFs.mountStops?.() ?? []), ...servedStops]) });
       // The folders opened for the sweep get their old modes back after the end's moves (linux-runs.ts finishRun).
       report.afterMoves = expand.restore;
       const again = linuxSandboxListsFor(linuxListsInput(opts, allowNetwork), (prefix, regexes) => expand(prefix, regexes));

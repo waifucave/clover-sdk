@@ -672,7 +672,7 @@ export const UNWALKED_FLOOR_PER_COMMAND = 4_096;
  *  what is left unwalked is each folder in it, not the prefix whole. The working folder's walk, and a prefix whose remembered size fits what's left, may use all of
  *  it; a prefix of unknown size gets a fair share (what's left divided by the prefixes left, in entries and in time), so
  *  one giant folder early in the order can't starve the small ones after it: the giant is what drops. */
-export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: number; maxMs: number }; now?: () => number; sizes?: Map<string, number> } = {}): (prefix: string, regexes: readonly RegExp[], hint?: WalkHint) => WalkResult {
+export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: number; maxMs: number }; now?: () => number; sizes?: Map<string, number>; /** Further folders no walk enters (a write root served from elsewhere, `servedWriteRoots`). */ extraStops?: ReadonlySet<string> } = {}): (prefix: string, regexes: readonly RegExp[], hint?: WalkHint) => WalkResult {
   const b = o.budget ?? walkBudgetForTest ?? PATTERN_WALK_PER_COMMAND;
   // The walk stops, read once for the whole command (the mount table, the host's stops), not once per prefix.
   let stops: ReadonlySet<string> | undefined;
@@ -686,7 +686,7 @@ export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: num
   return (prefix, regexes, hint = {}) => {
     until ??= now() + b.maxMs;
     const ms = until - now();
-    stops ??= (o.fs ?? realBwrapFs).mountStops?.() ?? new Set<string>();
+    stops ??= new Set([...((o.fs ?? realBwrapFs).mountStops?.() ?? []), ...(o.extraStops ?? [])]);
     if (left <= 0 || ms <= 0) {
       const why: WalkShortfall = left <= 0 ? "entries" : "time";
       if (floorLeft <= 0) return { found: regexes.map(() => []), complete: false, visited: 0, unwalked: [prefix], short: [why] };
