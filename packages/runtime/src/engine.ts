@@ -7012,7 +7012,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             const rejected = named.find((d) => typeof d !== "string" || d.length === 0 || d.length > 4096 || d.includes("\0") || !isAbsolute(d));
             if (rejected !== undefined) { bad(`a folder is an absolute path: ${JSON.stringify(rejected).slice(0, 200)}`); continue; }
             // Each folder is resolved ONCE, here, and that form is the one both the permission checks and the shell's write roots hold (a folder that is or passes through a link names one place).
-            const dirs = [...new Set((named as string[]).map((d) => { try { return resolveRealTarget(d); } catch { return d; } }))];
+            // A folder that can't be resolved (a link loop, a folder no one may search) is REJECTED, never kept as written: the unresolved text would be a name that is not the place the shell's roots hold.
+            const resolved: string[] = [];
+            let unresolvable: string | undefined;
+            for (const d of named as string[]) { try { resolved.push(resolveRealTarget(d)); } catch (err) { unresolvable = `${d.slice(0, 200)} (${String((err as { code?: unknown } | null)?.code ?? "unresolvable")})`; break; } }
+            if (unresolvable !== undefined) { bad(`a folder can't be resolved: ${unresolvable}`); continue; }
+            const dirs = [...new Set(resolved)];
             const fs = sessionSandbox.filesystem;
             const allowWrite = [...settingsAllowWrite, ...dirs.filter((d) => !settingsAllowWrite.includes(d))];
             if (fs !== undefined || allowWrite.length > 0) sessionSandbox.filesystem = { ...fs, allowWrite };

@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WINTER_BRAND, query } from "@waifucave/clover-agent-sdk";
-import { copyHostCodeProtection, currentHostCodeProtectionPaths, hostCodePathAllowed, installHostCodeProtection, type HostCodeProtectionLease } from "./host-code-protection.ts";
+import { copyHostCodeProtection, currentHostCodeProtectionPaths, hardLinkedDenyNote, hostCodePathAllowed, installHostCodeProtection, type HostCodeProtectionLease } from "./host-code-protection.ts";
 import { runCommand } from "./spawn.ts";
 import { spawnEmbeddedWorker, type EmbeddedWorkerProcess } from "../embedded-host.ts";
 import { createSessionReadState } from "../tools/read-state.ts";
@@ -254,3 +254,39 @@ test("allowRead (0.0.94) through the tools themselves: Read, Glob and Grep see t
   expect(JSON.stringify((await f.execute("Glob", { pattern: "**/*.txt", path: denied })).output)).not.toContain("a.txt");
 });
 
+
+test("another NAME of a literal denied file is the denied file: compared by device and inode, for reads and writes; a file with several names that is not one of them stays allowed", () => {
+  const f = fixture();
+  const secret = join(f.source, "secret.txt"), other = join(f.source, "other.txt");
+  writeFileSync(secret, "s"); writeFileSync(other, "o");
+  const link = join(f.source, "ordinary-name.txt"), otherLink = join(f.source, "other-name.txt");
+  linkSync(secret, link); linkSync(other, otherLink);
+  const settings = { filesystem: { denyRead: [secret], denyWrite: [secret] } };
+  expect(hostCodePathAllowed(secret, "read", settings)).toBe(false);
+  expect(hostCodePathAllowed(link, "read", settings)).toBe(false);
+  expect(hostCodePathAllowed(link, "write", settings)).toBe(false);
+  expect(hostCodePathAllowed(otherLink, "read", settings)).toBe(true);
+  expect(hostCodePathAllowed(other, "write", settings)).toBe(true);
+  expect(hostCodePathAllowed(link, "read", {})).toBe(true); // nothing denied: nothing to compare
+});
+
+test("the render-time note names a literal denied file that has other names, and only that", () => {
+  const f = fixture();
+  const one = join(f.source, "one.txt"), many = join(f.source, "many.txt");
+  writeFileSync(one, "1"); writeFileSync(many, "m"); linkSync(many, join(f.source, "many2.txt"));
+  expect(hardLinkedDenyNote([one, join(f.source, "missing"), join(f.source, "*.txt")])).toBe("");
+  const note = hardLinkedDenyNote([one, many, many]);
+  expect(note).toContain(many);
+  expect(note).not.toContain(one);
+  expect(note.endsWith("\n")).toBe(true);
+});
+
+test.skipIf(process.platform !== "darwin" || !existsSync("/usr/bin/sandbox-exec"))("macOS: a failing command is told a literal denied file has other names (the Seatbelt denies by the name used)", async () => {
+  const f = fixture();
+  const secret = join(f.source, "secret.txt");
+  writeFileSync(secret, "s"); linkSync(secret, join(f.source, "second-name.txt"));
+  let err = "";
+  await runCommand({ command: "cat secret.txt; exit 3", cwd: f.source, env: { PATH: "/usr/bin:/bin", HOME: f.dir, TMPDIR: f.dir }, timeoutMs: 20_000, settings: {}, denyReadPaths: [secret], onStderr: (b: Buffer) => { err += b.toString(); } } as never);
+  expect(err).toContain("has other names");
+  expect(err).toContain(secret);
+});

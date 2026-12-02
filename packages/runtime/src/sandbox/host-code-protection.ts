@@ -1,3 +1,4 @@
+import { lstatSync, statSync } from "node:fs";
 import { isAbsolute, normalize, resolve } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
 import { resolveSymlinkEnds } from "../permissions/paths.ts";
@@ -122,9 +123,38 @@ export function hostCodePathAllowed(path: string, access: "read" | "write", sett
       }
     }
     for (const source of split.regexes) if (candidates.some(value => new RegExp(source, process.platform === "darwin" ? "i" : "").test(value))) return false;
+    // Another NAME of a denied file: a regular file with more than one name is compared by device and inode with each literal denied file, so a hard link made at an ordinary name
+    // (by anyone, before this check) is the denied file all the same. Costs one stat of the target, and the denied files' only when the target has several names.
+    if (isOtherNameOfDeniedFile(ends.target ?? path, [...new Set([...paths, ...split.paths])])) return false;
     return true;
   } catch { return false; }
 }
+/** Whether `target` is a regular file with several names and one of `denied` (literal paths, any that don't exist or aren't regular files are skipped) is the same file (device and inode). */
+function isOtherNameOfDeniedFile(target: string, denied: readonly string[]): boolean {
+  try {
+    const t = statSync(target, { bigint: true });
+    if (!t.isFile() || t.nlink < 2n) return false;
+    for (const d of denied) {
+      if (/[*?[\]{}\0]/.test(d) || !isAbsolute(d)) continue;
+      try { const s = statSync(d, { bigint: true }); if (s.isFile() && s.dev === t.dev && s.ino === t.ino) return true; } catch { /* not there: nothing to match */ }
+    }
+  } catch { /* the target is not a file we can stat: the name checks above stand */ }
+  return false;
+}
+
+/** The note a command is told (on its stderr, when it fails) at the sandbox's render: a literal denied file that has other names. Seatbelt denies a regular file by the NAME a command reaches
+ *  it by, so a hard link to it at an ordinary name is not denied by the profile (the file tools above do match it by device and inode). Empty when no denied file has several names. */
+export function hardLinkedDenyNote(denied: readonly string[]): string {
+  const several: string[] = [];
+  for (const d of new Set(denied)) {
+    if (!isAbsolute(d) || /[*?[\]{}\0\r\n]/.test(d)) continue;
+    try { const s = lstatSync(d); if (s.isFile() && s.nlink > 1) several.push(d); } catch { /* not there */ }
+  }
+  if (several.length === 0) return "";
+  const shown = several.slice(0, 3).map((p) => p.replace(/[^\x20-\x7e]/g, "?").slice(0, 200)).join(", ");
+  return `winter: ${shown}${several.length > 3 ? ` and ${several.length - 3} more` : ""} ${several.length === 1 ? "has" : "have"} other names (hard links); the sandbox keeps a command from the file by the name it reaches it by, so another name of it is not held back there.\n`;
+}
+
 /** The spellings a denied (or allowed) place is matched by: as written, and its resolved ends. Undefined: it can't be
  *  resolved for a reason other than the ones that still deny by spelling (fail closed). */
 function placeSpellings(place: string): string[] | undefined {

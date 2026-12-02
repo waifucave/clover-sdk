@@ -186,13 +186,19 @@ export interface Query extends AsyncGenerator<SdkMessage> {
    * and the sandbox's write roots with them in the same step: the previous host folders leave `sandbox.filesystem.allowWrite` and the new ones enter it, while an entry a
    * settings file put there stays. It applies from the next command a tool spawns (a running one keeps the roots it started with) and from the next permission check; it does not
    * touch the rewind fence, which is taken when the session starts. Each folder is an absolute path, at most 256 of them; each is resolved ONCE, when it is set, and that
-   * resolved form is what the permission checks and the shell's write roots both hold. Rejects with `invalid_directories` otherwise, changing nothing. A model has no way to
+   * resolved form is what the permission checks and the shell's write roots both hold. Rejects with `invalid_directories` otherwise, and when a folder cannot be resolved (a link loop, a folder no one may search), changing nothing. A model has no way to
    * call it: it is a control request the host sends, never a tool.
    *
    * What a withdrawn folder STILL allows: a command already running (a background one included) keeps the roots it started with; a saved allow rule that names the folder survives
    * and, with `enforceWriteRootsInFileTools` off, still lets Edit and Write through, so the HOST withdraws its own rules too; and the model's environment section still lists the
    * folders the session started with. Subagents follow the live list: one started later, and one already running, hold the session's sandbox settings, not a copy.
    * A `sandboxFor` answer cannot narrow a spawn below the session's live folders and temp: its write roots are UNIONED with them.
+   *
+   * Limits and what the list is part of: a settings file's own `allowWrite` entries are not counted in the 256 and stay; the roots a spawn holds are the UNION of these folders, the cwd,
+   * the folders a saved allow rule grants and the settings' entries, so withdrawing a folder that is also one of those does not close it. A PROCESS started earlier keeps the sandbox it started
+   * with: workflow workers, MCP stdio servers and hooks hold the roots of their start, not the live list. A child session (a subagent) is a spawn like any other: it holds the folders the
+   * host mirrored into the session's sandbox settings, which this call keeps current, so a host that mirrors its folders here has them in a child from the child's start. The rewind fence is
+   * taken at the session's start and does not follow the live list: a file in a folder added later is not rewound.
    *
    * OPTIONAL on the interface, like `compact`: every `Query` this package returns has it, and a host's own structural double keeps type-checking without it.
    */

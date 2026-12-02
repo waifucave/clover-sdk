@@ -31,7 +31,7 @@ import {
   type SandboxSettings,
 } from "./profile.ts";
 import { globDenyEntriesOf, splitDenyPathsByGlobShape, type GlobDenyEntry } from "../permissions/file-rules.ts";
-import { currentHostCodeProtectionPaths } from "./host-code-protection.ts";
+import { currentHostCodeProtectionPaths, hardLinkedDenyNote } from "./host-code-protection.ts";
 import { trackProcessGroup } from "../process-groups.ts";
 import { buildMandatoryFloorProfile, hasMandatoryFloor, type HostExecutionFloor, type HostCodeProcessScope, type HostCodeProcessHandle } from "@waifucave/clover-agent-sdk";
 import { currentHostCodeProcessClient, hostCodeProcessBrokerRequired, requireBoundHandle } from "./host-code-process.ts";
@@ -1115,6 +1115,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...(opts.settings.denyLaunchServices === true ? { denyLaunchServices: true } : {}),
       });
       spawnProfile = profile;
+      heldNote = hardLinkedDenyNote([...(opts.denyReadPaths ?? []), ...(opts.denyWritePaths ?? []), ...protection.denyReadPaths, ...protection.denyWritePaths]);
       if (opts.reportViolations === true) {
         const tag = newSandboxViolationTag();
         const tagged = tagSeatbeltDenials(profile, tag);
