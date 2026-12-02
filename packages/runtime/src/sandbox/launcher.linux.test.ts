@@ -92,6 +92,23 @@ describe.skipIf(!here)("a host launcher chain, on the real sandbox", () => {
     expect(r.launcherFailed).toEqual({ stage: "outer[0]", reason: "bad: could not set up" });
   });
 
+  test("a read-denied folder is unreadable from the command, with and without a launcher chain (the deny is in the bubblewrap arguments, and a launcher's composition does not re-expose it)", async () => {
+    for (const withLauncher of [false, true]) {
+      const w = world();
+      const hidden = join(w.base, "hidden");
+      mkdirSync(hidden);
+      chmodSync(hidden, 0o755);
+      writeFileSync(join(hidden, "plain.txt"), "TOKEN");
+      const stg = stage(w.stages, "inner.sh", "");
+      const launcher = withLauncher ? { inner: [{ argv: [stg] }], bwrap: BW } : undefined;
+      const { r, out } = await run(w, `cat ${hidden}/plain.txt; echo "cat=$?"; ls ${hidden} | wc -l`, launcher, {}, 30_000, { denyReadPaths: [hidden] });
+      const evidence = JSON.stringify({ withLauncher, exit: r.exitCode, out, profile: r.profile });
+      expect(out, evidence).not.toContain("TOKEN");
+      expect(out, evidence).not.toMatch(/cat=0/);
+      expect(r.profile ?? "", evidence).toContain(hidden);
+    }
+  });
+
   test("an inner stage the sandbox cannot see (under a read-denied folder) is the sandbox not starting, not the command's exit 1", async () => {
     const w = world();
     const hidden = join(w.base, "hidden");
