@@ -86,3 +86,14 @@ export function mergeAnswerWithFloor<T extends SandboxSettings>(answer: T, floor
     [PERSON_FLOOR]: floor,
   } as T;
 }
+
+// ONE TABLE for the fields. Every `SandboxSettings` and `SandboxFilesystemSettings` field is placed here (a new field fails the type check until it is), and the test compares the "floor" entries with what a settings
+// file may keep (`tightenOnlySandbox`), so the floor and the file rule cannot drift apart. "floor": a file or policy may set it and an answer cannot drop it; "answer": the host's alone.
+export type FieldPolicy = "floor" | "answer" | "refused";
+export const SANDBOX_FIELD_POLICY: { [K in keyof SandboxSettings]-?: FieldPolicy } = {
+  enabled: "floor", autoAllowBashIfSandboxed: "floor", excludedCommands: "refused", allowUnsandboxedCommands: "refused", filesystem: "floor", network: "floor",
+  denyLaunchServices: "floor", hostFenced: "refused", launcher: "answer", unixSocketRoots: "answer", unixSocketRootsAllowMovesIn: "answer",
+};
+export const SANDBOX_FILESYSTEM_FIELD_POLICY: { [K in keyof NonNullable<SandboxSettings["filesystem"]>]-?: FieldPolicy } = {
+  allowWrite: "answer", denyWrite: "floor", allowRead: "answer", allowReadWithin: "answer", denyRead: "floor", allowGitConfig: "floor", enforceWriteRootsInFileTools: "floor", allowHardLinkWrites: "answer",
+};

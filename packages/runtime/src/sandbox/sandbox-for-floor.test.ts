@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { query, WINTER_BRAND, type SdkMessage } from "@waifucave/clover-agent-sdk";
 import { spawnEmbeddedWorker } from "../embedded-host.ts";
-import { attachPersonFloor, mergeAnswerWithFloor, personFloorOf, type PersonFloor } from "./person-floor.ts";
+import { attachPersonFloor, mergeAnswerWithFloor, personFloorOf, SANDBOX_FIELD_POLICY, SANDBOX_FILESYSTEM_FIELD_POLICY, type PersonFloor } from "./person-floor.ts";
+import { tightenOnlySandbox } from "../../../sdk/src/settings/resolve.ts";
 import type { SandboxSettings } from "./profile.ts";
 import type { SandboxFor } from "./launcher.ts";
 import { isSandboxAvailable, linuxSandboxReady, runCommand } from "./spawn.ts";
@@ -171,7 +172,7 @@ async function wired() {
   const wiring = await buildProductionWiring({
     config: {
       sessionId: "s", cwd, model: "winter-test/echo", winterHome: home, settingSources: ["user", "project"],
-      sandbox: { filesystem: { allowWrite: [area], denyRead: [w.hostDeny] } },
+      sandbox: { filesystem: { allowWrite: [area], denyRead: [w.hostDeny] } }, sandboxFromHost: true,
       managedSettings: { sandbox: { filesystem: { denyRead: [w.managedDeny] } } },
       serverManagedSettings: { sandbox: { network: { deniedDomains: ["srv.bad"], allowedDomains: ["a.ok", "b.ok"] } } },
     } as never,
@@ -244,4 +245,39 @@ describe.skipIf(!(seatbelt || bwrap))("the case that broke before: a person's de
       expect((await go(`echo ok > ${sub}/sibling-${background}.txt`)).exitCode).toBe(0);
     }
   }, 120_000);
+});
+
+describe("the floor's fields and a settings file's keep list come from one table", () => {
+  test("what tightenOnlySandbox keeps from a file is exactly the table's floor fields (network is the policy's only: a file's is dropped)", () => {
+    const tight = { enabled: true, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: false, denyLaunchServices: true, excludedCommands: ["x"], hostFenced: true, network: { deniedDomains: ["x"] }, launcher: {}, unixSocketRoots: ["/x"], unixSocketRootsAllowMovesIn: true,
+      filesystem: { allowWrite: ["/a"], denyWrite: ["/b"], allowRead: ["/c"], allowReadWithin: ["/d"], denyRead: ["/e"], allowGitConfig: false, enforceWriteRootsInFileTools: true, allowHardLinkWrites: true } };
+    for (const k of Object.keys(SANDBOX_FIELD_POLICY)) expect(k in tight, `the probe lacks ${k}`).toBe(true);
+    for (const k of Object.keys(SANDBOX_FILESYSTEM_FIELD_POLICY)) expect(k in tight.filesystem, `the probe lacks filesystem.${k}`).toBe(true);
+    const kept = (tightenOnlySandbox({ sandbox: tight } as never).values as { sandbox?: Record<string, unknown> & { filesystem?: Record<string, unknown> } }).sandbox ?? {};
+    const keptTop = Object.keys(kept).filter((k) => k !== "filesystem" && k !== "allowUnsandboxedCommands").sort();
+    const floorTop = Object.entries(SANDBOX_FIELD_POLICY).filter(([k, v]) => v === "floor" && k !== "filesystem" && k !== "network").map(([k]) => k).sort();
+    expect(keptTop).toEqual(floorTop);
+    const keptFs = Object.keys(kept.filesystem ?? {}).sort();
+    const floorFs = Object.entries(SANDBOX_FILESYSTEM_FIELD_POLICY).filter(([, v]) => v === "floor").map(([k]) => k).sort();
+    expect(keptFs).toEqual(floorFs);
+  });
+});
+
+describe("the inline sandbox is the host's only when sandboxFor says so: sandboxFromHost", () => {
+  const build = async (fromHost: boolean) => {
+    const home = temp("fhome"), cwd = temp("fcwd"), secret = temp("fsecret");
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s", cwd, model: "winter-test/echo", winterHome: home, settingSources: [], sandbox: { filesystem: { denyRead: [secret] } }, ...(fromHost ? { sandboxFromHost: true } : {}) } as never,
+      env: {}, winterHome: home,
+    });
+    return { wiring, secret, session: wiring.config.sandbox as SandboxSettings, cwd };
+  };
+  for (const fromHost of [false, true]) test(fromHost ? "with the mark the inline deny is the host's: its answer decides" : "without the mark the inline deny is a person's: it survives an answer that names none", async () => {
+    const { wiring, secret, session, cwd } = await build(fromHost);
+    try {
+      const r = await perCommandSandbox(fakeCtx(session, { cwd, sandboxFor: async () => ({}) as SandboxSettings }), { command: "x", background: false });
+      expect(r?.ok).toBe(true);
+      if (r?.ok) { if (fromHost) expect(r.inputs.denyReadPaths ?? []).not.toContain(secret); else expect(r.inputs.denyReadPaths).toContain(secret); }
+    } finally { wiring.dispose(); }
+  });
 });

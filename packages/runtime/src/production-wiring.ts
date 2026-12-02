@@ -773,10 +773,11 @@ export async function buildProductionWiring(opts: ProductionWiringOptions): Prom
 }
 
 /** What every tier but the host's own (`flag`) set that the sandbox keeps tight, plus the paths the permission rules derive: the floor a per-command answer can't drop (`sandbox/person-floor.ts`). */
-function personFloorFrom(perSource: readonly { source: string; values: unknown }[], rules: { denyWrite?: string[] | undefined; denyRead?: string[] | undefined }): PersonFloor {
+function personFloorFrom(hostOwnsInline: boolean, perSource: readonly { source: string; values: unknown }[], rules: { denyWrite?: string[] | undefined; denyRead?: string[] | undefined }): PersonFloor {
   const floor: PersonFloor = { denyRead: [...(rules.denyRead ?? [])], denyWrite: [...(rules.denyWrite ?? [])] };
   for (const tier of perSource) {
-    if (tier.source === "flag") continue;
+    // The inline `config.sandbox` is the host's only when the host says so (`sandboxFromHost`, as `hostOwnReadDenies`): a front end may pass a person's own `--settings` through as `sandbox`.
+    if (tier.source === "flag" && hostOwnsInline) continue;
     const sb = (tier.values as Settings).sandbox as (Record<string, unknown> & { filesystem?: Record<string, unknown>; network?: { deniedDomains?: string[]; allowedDomains?: string[] } }) | undefined;
     if (sb === undefined) continue;
     const fs = sb.filesystem ?? {};
@@ -1852,7 +1853,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     // The part of that merge that did not come from the host (every settings file tier, the managed policy, the permission rules' own paths) travels on it as the session's floor: a per-command
     // sandbox answer is merged with it and can narrow it, never drop it (`sandbox/person-floor.ts`).
     // Always carried, an empty floor too (`{ enabled: true }` is the engine's own default sandbox): a session without a floor is one that lost it, and its per-command answers are refused.
-    sandbox: attachPersonFloor(mergedSandbox ?? { enabled: true }, personFloorFrom(resolved.perSource, ruleSandboxPaths)),
+    sandbox: attachPersonFloor(mergedSandbox ?? { enabled: true }, personFloorFrom(config.sandboxFromHost === true, resolved.perSource, ruleSandboxPaths)),
   };
 
   // SDK 0.0.40: the session's concurrency lanes, shared by the top-level engine and every child engine.

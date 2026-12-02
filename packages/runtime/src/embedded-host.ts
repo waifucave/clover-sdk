@@ -80,7 +80,7 @@ export interface SpawnEmbeddedWorkerOptions {
   /**
    * The host's per-command sandbox for this Worker's session (`EngineOptions.sandboxFor` across the Worker): called on the
    * HOST's thread for each sandboxed shell spawn, with the model's `SandboxForCall` (untrusted: key nothing on it), it
-   * returns the WHOLE settings for that spawn as DATA (stage `fds` are this process's descriptor numbers, `fdsOwned: true`;
+   * returns the settings for that spawn as DATA, MERGED with the session's floor (the person's and the policy's denies and tightenings stay; the stricter side wins; a session without a recorded floor refuses the answer) (stage `fds` are this process's descriptor numbers, `fdsOwned: true`;
    * the Worker is a thread of this process, so they are valid there). Only this option can install it: no settings file,
    * config, environment, frame or model output can. The Worker enforces the same floors and failure rules as in-process
    * (`sandboxForTimeoutMs` runs there; a throw, a timeout, a malformed or unsandboxed answer, or a host that has gone, refuse
