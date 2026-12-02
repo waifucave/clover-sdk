@@ -152,7 +152,7 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
   }
   test("the runtime's own floors as the engine writes them, through the rule grammar, hold on Windows (a `//` anchor, forward slashes, escapes kept)", async () => {
     const { buildBaselineDenyRules } = await import("../engine.ts");
-    for (const [home, file] of [["C:\\Users\\x\\.moss", "C:\\Users\\x\\.moss\\run\\a.json"], ["D:\\a [b]\\h", "D:\\a [b]\\h\\run\\a.json"]] as const) {
+    for (const [home, file] of [["C:\\Users\\x\\.moss", "C:\\Users\\x\\.moss\\run\\a.json"], ["D:\\a [b]\\h", "D:\\a [b]\\h\\run\\a.json"], ["D:\\a [b]\\h ", "D:\\a [b]\\h \\run\\a.json"], ["D:\\h  ", "D:\\h  \\run\\a.json"]] as const) {
       expect(fileRuleRootAnchor(home).startsWith("//")).toBe(true);
       const reads = buildBaselineDenyRules(home).filter((e) => e.rule.toolName === "Read" && e.rule.specifier?.kind === "pattern").map((e) => ({ entry: e, pattern: (e.rule.specifier as { source: string }).source }));
       expect([home, matchFileRulesGrouped(reads, file, opts, "denyAsk") !== null]).toEqual([home, true]);
@@ -170,6 +170,8 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
     expect(windowsRootPattern("/C:/Users/me\\!x/**")).toBe("/c/Users/me/!x/**");
     expect(windowsRootPattern("/C:/a/b\\ c/x")).toBe("/c/a/b/ c/x");
     expect(windowsRootPattern("/C:/a/b\\ \\ ")).toBe("/c/a/b\\ \\ ");
+    // A whitespace run that ends a name, followed by more of the path (a floor appends `/run` after its home): still escapes.
+    expect(windowsRootPattern("/D:/a \\[b\\]/h\\ /run/**")).toBe("/d/a \\[b\\]/h\\ /run/**");
     expect(matchFileRulesGrouped(one("//C:/Users/me\\#private/**"), "C:\\Users\\me\\#private\\a.txt", opts, "denyAsk")).not.toBeNull();
   });
   test("the runtime's own floors (`escapeFileRulePathSegment`'s doubled backslashes, an escaped bracket) hold on Windows", () => {
@@ -323,6 +325,20 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
         said.push(`${label}: Read=${read} Grep/Glob=${probe}`);
         if (read !== "deny" || probe !== "deny") wrong.push(label);
       }
+      // A runtime home whose name ends in a space (made through the `\\?\` form, which keeps it): its floor holds, when the runner can make such a folder.
+      const spaced = join(home, "rt ");
+      let spacedMade = false;
+      try {
+        mkdirSync(`\\\\?\\${spaced}\\run`, { recursive: true });
+        wf(`\\\\?\\${spaced}\\run\\x.json`, "S");
+        spacedMade = existsSync(`\\\\?\\${spaced}\\run\\x.json`);
+      } catch { spacedMade = false; }
+      if (spacedMade) {
+        const spacedCtx = { ...(ctx as object), policy: { ...(ctx as { policy: object }).policy, rules: { ...emptyRuleSet(), entries: buildBaselineDenyRules(spaced) } } } as never;
+        const r = (await ev.evaluate({ toolName: "Read", input: { file_path: join(spaced, "run", "x.json") } }, spacedCtx)).decision;
+        said.push(`floor under a home ending in a space: Read=${r}`);
+        if (r !== "deny") wrong.push("floor under a home ending in a space");
+      } else said.push("a home ending in a space: not made on this runner");
       // A drive mapped back onto this computer (`net use` to its own administrative share): refused, when the runner can make the mapping.
       let netDrive: string | undefined;
       for (const letter of "PONMLK") if (!existsSync(`${letter}:\\`)) { netDrive = letter; break; }

@@ -774,8 +774,9 @@ export function windowsRootPattern(pattern: string): string {
     if (ch !== "\\") { out += ch; continue; }
     const next = pattern[i + 1];
     if (next === "\\") { out += "/"; i++; continue; }
-    // An escape only where the runtime writes one (`escapeFileRulePathSegment`): before `[` or `]`, and before each character of a trailing whitespace run.
-    if (slashStyle && next !== undefined && (/[[\]]/.test(next) || (/\s/.test(next) && /^(?:\\\s)*$/.test(pattern.slice(i))))) { out += ch + next; i++; continue; }
+    // An escape only where the runtime writes one (`escapeFileRulePathSegment`): before `[` or `]`, and before each character of a whitespace run that ends a
+    // name (followed by `/` or the end: a floor appends `/run` after its home's escaped trailing space).
+    if (slashStyle && next !== undefined && (/[[\]]/.test(next) || (/\s/.test(next) && /^(?:\\\s)*(?:\/|$)/.test(pattern.slice(i))))) { out += ch + next; i++; continue; }
     out += "/";
   }
   const drive = /^\/([A-Za-z]):(?=\/|$)/.exec(out);
