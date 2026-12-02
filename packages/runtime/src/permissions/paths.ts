@@ -23,7 +23,7 @@
 // without coupling permission-rule matching to transcript-key logic, which the brief explicitly
 // forbids; this module shares no code with either file (only the mkdtemp/realpath-the-base TEST
 // convention is intentionally mirrored -- see paths.test.ts).
-import { realpathSync, readlinkSync } from "node:fs";
+import { lstatSync, readdirSync, realpathSync, readlinkSync } from "node:fs";
 import { dirname, basename, join, resolve, isAbsolute, normalize } from "node:path";
 import type { PermissionBehavior } from "@waifucave/clover-agent-sdk";
 
@@ -523,14 +523,61 @@ export function resolveRealTarget(path: string): string {
   }
 }
 
+/**
+ * A file with more than one name has no real path of its own: macOS answers `realpath` by asking the kernel for the path of the file's vnode, and for a hard-linked file it
+ * gives EITHER name, not always the one the caller used (measured: the other name about once in 300 to 3000 resolutions of a fresh link, on one Mac). A key or a rule built on
+ * that answer is then right or wrong at random. So for a REGULAR file whose link count is above one the answer is the name the caller used: the real path of its folder plus its
+ * own name (a symlink on the way to it followed by `readlink`, at most 40 hops; the name's spelling on disk where the volume ignores case), never the kernel's pick of its names.
+ * Anything else (a folder, a single-name file, a path that is not there) is `realpath`'s answer as before, and any failure here gives it back unchanged.
+ */
+function stableFileName(path: string, resolved: string): string {
+  return stableFileNameFor(process.platform, path, resolved);
+}
+
+/** `stableFileName` for a named platform (the rows pin each). Linux (and any other) answers `realpath` by NAME, so a hard-linked file's key is already the name the caller used: nothing
+ *  here is needed and nothing is read (pnpm and uv stores and `node_modules` resolve multiply-linked files all day). macOS and Windows take the steps above; the folder is listed only
+ *  when the kernel's answer is the file's OTHER name, so the spelling of the used name on disk has to be looked up (a name that differs from the kernel's only in case needs no list: the
+ *  kernel's spelling is the disk's). */
+export function stableFileNameFor(platform: NodeJS.Platform, path: string, resolved: string): string {
+  if (platform !== "darwin" && platform !== "win32") return resolved;
+  try {
+    const st = lstatSync(resolved);
+    if (!st.isFile() || st.nlink < 2) return resolved;
+    let p = isAbsolute(path) ? normalize(path) : resolve(path);
+    for (let hops = 0; hops < 40; hops++) {
+      const dir = realpathOnce(dirname(p));
+      const leaf = join(dir, basename(p));
+      const l = lstatSync(leaf);
+      if (l.isSymbolicLink()) { p = resolve(dir, readlinkSync(leaf)); continue; }
+      if (l.ino !== st.ino || l.dev !== st.dev) return resolved; // changed under us: the kernel's answer stands
+      const name = basename(leaf);
+      const kernel = basename(resolved);
+      if (kernel === name) return leaf; // the kernel named the file by the name used, in the disk's spelling
+      if (kernel.toLowerCase() === name.toLowerCase() && dirname(resolved) === dir) return join(dir, kernel); // only the case differs: the kernel's spelling is the disk's
+      const names = readdirSync(dir);
+      if (names.includes(name)) return leaf;
+      const same = names.find((n) => n.toLowerCase() === name.toLowerCase() && ((): boolean => { try { return lstatSync(join(dir, n)).ino === st.ino; } catch { return false; } })());
+      return same !== undefined ? join(dir, same) : leaf;
+    }
+    return resolved;
+  } catch {
+    return resolved;
+  }
+}
+
 /** How many times a resolution that met a path changing under it (EINVAL: Bun's realpath read a link that had
  *  become a file) is tried again before its error is let through (`evaluate()` then denies the call). */
 const PATH_CHANGE_RETRIES = 3;
 
+/** `realpathSync` with the kernel's pick among a hard-linked file's names replaced by the caller's (`stableFileName`); throws what `realpathSync` throws. */
+export function realpathStable(path: string): string {
+  return realpathOnce(path);
+}
+
 function realpathOnce(path: string): string {
   for (let tries = 0; ; tries++) {
     try {
-      return realpathSync(path);
+      return stableFileName(path, realpathSync(path));
     } catch (err) {
       if ((err as { code?: unknown }).code !== "EINVAL" || tries >= PATH_CHANGE_RETRIES) throw err;
     }

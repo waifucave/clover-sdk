@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveSymlinkEnds } from "../permissions/paths.ts";
+import { realpathStable, resolveSymlinkEnds } from "../permissions/paths.ts";
 import { assertHostCodePathAccess, hostCodePathAllowed, hostCodeProtectionGeneration, HostCodeProtectionError } from "./host-code-protection.ts";
 
 // All source-derived reads share this boundary. There is deliberately no per-path bypass or
@@ -22,7 +22,7 @@ export function captureSourceOrigin(path: fs.PathLike | number): SourceOrigin {
   const requested = sourcePath(path), ends = resolveSymlinkEnds(requested);
   if (ends.chainTarget === undefined) throw new HostCodeProtectionError("source origin could not be resolved");
   let canonical = ends.chainTarget;
-  try { canonical = fs.realpathSync(requested); } catch { /* missing sources keep their resolved spelling */ }
+  try { canonical = realpathStable(requested); } catch { /* missing sources keep their resolved spelling */ }
   return Object.freeze({ requested, canonical, paths: Object.freeze([...new Set([requested, ends.target, ends.chainTarget, canonical])]) });
 }
 export function assertSourceOrigin(origin: SourceOrigin): void { for (const path of origin.paths) assertSourceReadAccess(path); }

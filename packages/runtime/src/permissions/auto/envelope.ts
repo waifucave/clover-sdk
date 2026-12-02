@@ -1,8 +1,8 @@
 // Task 12 (WS-07 §10.6-1): buildActionEnvelope — the normalized action envelope every auto-mode
 // decision consumes "never a tool name alone." P2-fillable fields are populated for real; P3+
 // fields are typed optional with an owner comment, never fabricated.
-import { realpathSync } from "node:fs";
-import { dirname, basename, join, resolve } from "node:path";
+import { resolve } from "node:path";
+import { resolveRealTarget } from "../paths.ts";
 import type { PermissionCall, EvaluationContext } from "../evaluator.ts";
 import { boundedRoots, extractCandidateWritePaths } from "../evaluator.ts";
 import { splitCompound, extractRedirectTargets } from "../grammar.ts";
@@ -20,16 +20,9 @@ import type { AttributedContext } from "../../hooks/reducer.ts";
 // ---------------------------------------------------------------------------------------------
 function resolveRealTargetBestEffort(path: string): string {
   try {
-    return realpathSync(path);
-  } catch (err) {
-    if ((err as { code?: unknown }).code !== "ENOENT") return path; // best-effort: never throw out of envelope building
-    const dir = dirname(path);
-    if (dir === path) return path;
-    try {
-      return join(resolveRealTargetBestEffort(dir), basename(path));
-    } catch {
-      return path;
-    }
+    return resolveRealTarget(path); // the shared resolver: a hard-linked file keeps the name used, never the kernel's pick (`permissions/paths.ts`)
+  } catch {
+    return path; // best-effort: never throw out of envelope building
   }
 }
 
