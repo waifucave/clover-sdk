@@ -647,7 +647,8 @@ export function servedWriteRootsChecked(roots: readonly string[], stops?: Readon
   ];
   const served = new Set<string>();
   const refused: ServedRootRefused[] = [];
-  for (const r of roots) {
+  // Each root once (the working folder is often a write root too): one entry per root on the result.
+  for (const r of new Set(roots)) {
     const real = canonicalizePath(r);
     let first: ServedRootRefused | undefined;
     let ok = false;

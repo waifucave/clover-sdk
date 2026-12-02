@@ -82,7 +82,8 @@ describe("which roots are served from elsewhere", () => {
     const a = temp("a");
     symlinkSync(victim, join(a, "X"));
     const stop = join(a, "X", "home");
-    const r = servedWriteRootsChecked([proj, join(victim, "home", "u")], new Set([stop]), { table: "" });
+    // The working folder given again as a write root (as a session does) is named once.
+    const r = servedWriteRootsChecked([proj, join(victim, "home", "u"), proj], new Set([stop]), { table: "" });
     expect(r.served).toEqual([]);
     expect(r.refused).toEqual([{ root: proj, stop, why: "stop-through-a-link" }, { root: join(victim, "home", "u"), stop, why: "stop-through-a-link" }]);
     const none = (_p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: true });
