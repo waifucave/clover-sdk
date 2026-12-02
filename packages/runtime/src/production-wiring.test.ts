@@ -19,6 +19,7 @@ import { join } from "node:path";
 import type { RuntimeConfig, WinterFrame, ProtocolSdkMessage as SdkMessage } from "@waifucave/clover-agent-sdk";
 import { encodeFrame, splitFrames } from "@waifucave/clover-agent-sdk";
 import { inMemoryProcess } from "./testing.ts";
+import { personFloorOf } from "./sandbox/person-floor.ts";
 import { buildProductionWiring, assertEffectiveSettings, withAutoSkillPermissions } from "./production-wiring.ts";
 import { runCommand } from "./sandbox/spawn.ts";
 import { parseRule } from "./permissions/grammar.ts";
@@ -2829,7 +2830,11 @@ describe("fix round 10, item C: Edit/Read permission rules contribute to the san
       winterHome: home,
     });
     try {
-      expect(wiring.config.sandbox).toBeUndefined();
+      // These rules contribute no filesystem list: no `filesystem` key, the engine's default `enabled: true`, and the person's floor recorded and EMPTY.
+      expect(wiring.config.sandbox?.filesystem).toBeUndefined();
+      expect(wiring.config.sandbox?.enabled).toBe(true);
+      expect(Object.keys(wiring.config.sandbox ?? {})).toEqual(["enabled"]);
+      expect(personFloorOf(wiring.config.sandbox)).toEqual({ denyRead: [], denyWrite: [] });
     } finally {
       wiring.dispose();
     }
@@ -2878,7 +2883,11 @@ describe("fix round 10, item C: Edit/Read permission rules contribute to the san
       winterHome: home,
     });
     try {
-      expect(wiring.config.sandbox).toBeUndefined();
+      // These rules contribute no filesystem list: no `filesystem` key, the engine's default `enabled: true`, and the person's floor recorded and EMPTY.
+      expect(wiring.config.sandbox?.filesystem).toBeUndefined();
+      expect(wiring.config.sandbox?.enabled).toBe(true);
+      expect(Object.keys(wiring.config.sandbox ?? {})).toEqual(["enabled"]);
+      expect(personFloorOf(wiring.config.sandbox)).toEqual({ denyRead: [], denyWrite: [] });
     } finally {
       wiring.dispose();
     }
