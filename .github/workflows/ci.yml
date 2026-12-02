@@ -257,6 +257,14 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends bubblewrap python3
       # A `bun test` step builds the packages first (release-gates.test.ts F1).
       - run: bun run build:packages
+      - name: what the runtime's probes answer for this bubblewrap, as the image comes (it may restrict unprivileged user namespaces)
+        run: |
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          bwrap --ro-bind / / --dev /dev --proc /proc -- /bin/true && echo "bwrap runs as the image comes" || echo "bwrap does not run as the image comes"
+          bun scripts/bwrap-probe-line.ts || true
+      # This runner only (never a person's machine): let unprivileged user namespaces through, so the rows below can run this bubblewrap at all.
+      - name: unprivileged user namespaces allowed (this runner only)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: what the runtime's probes answer for this bubblewrap
         run: bun scripts/bwrap-probe-line.ts
       - name: the real-bubblewrap rows, in the probed mode
