@@ -524,8 +524,9 @@ export interface RunCommandResult {
    *  project inside the home); and a `denyReadGlobEntries` entry paired with `/` (or with no folder), or with a folder that holds a writable root. A host can tell its person. */
   denyPatternsNotWalkedEverywhere?: string[];
   /** Linux: the folders whose walk for a read deny pattern could not finish within the command's allowance (`PATTERN_WALK_PER_COMMAND`), each with the read patterns asked
-   *  there: each folder was masked WHOLE for reads in this command (fails closed for that folder only; the run is not refused). A write root at or inside one was not
-   *  writable either (`notWritable`). Bash says so in its note (`maskedForReadsLine`). */
+   *  there: the part each walk did not reach (`masked`: the folders it did not enter) was masked for reads in this command; what it walked stays readable (fails closed for
+   *  the unreached part only; the run is not refused). A write root at or inside such a folder was not writable either (`notWritable`). Bash says so in its note
+   *  (`maskedForReadsLine`). */
   unfinishedReadWalks?: UnfinishedReadWalk[];
   /** Linux, when an allowed path inside a read-denied folder was bound: how (`descriptor`, or `path-recheck` where this
    *  machine's bubblewrap can't bind a descriptor safely: see `LinuxAllowBindMode`). */
@@ -630,10 +631,19 @@ export function notWritableLine(roots: readonly string[]): string {
   return roots.length === 0 ? "" : `[sandbox] not writable this run, too large to check for protected paths (over 200,000 entries or 16 folders deep, or past the 400,000 entries or 3 s one command reads, node_modules included): ${roots.map(notePath).join(", ")}`;
 }
 
-/** The line for the folders a command's sandbox hid from its reads this run (a read deny's walk there couldn't finish: what it didn't reach is unknown). The folders
- *  only, never the patterns (a person's deny rules are not the command's to read). */
-export function maskedForReadsLine(walks: readonly { folder: string }[]): string {
-  return walks.length === 0 ? "" : `[sandbox] hidden from reads this run, too large to check for denied paths (past the 400,000 entries or 3 s one command reads): ${walks.map((w) => notePath(w.folder)).join(", ")}`;
+/** How many hidden folders the note names one by one; the rest are counted. */
+export const MASKED_FOR_READS_NOTE_CAP = 10;
+
+/** The line for the folders a command's sandbox hid from its reads this run (a read deny's walk couldn't reach them: what lies there is unknown): each folder the walk did not
+ *  enter (`masked`; the walk's folder itself for a walk that names none), the first `MASKED_FOR_READS_NOTE_CAP` by name, the rest counted, and whether the clock stopped a walk.
+ *  The folders only, never the patterns (a person's deny rules are not the command's to read). */
+export function maskedForReadsLine(walks: readonly { folder: string; masked?: readonly string[]; by?: readonly string[] }[]): string {
+  const hidden = [...new Set(walks.flatMap((w) => w.masked ?? [w.folder]))];
+  if (hidden.length === 0) return "";
+  const named = hidden.slice(0, MASKED_FOR_READS_NOTE_CAP).map(notePath).join(", ");
+  const more = hidden.length > MASKED_FOR_READS_NOTE_CAP ? ` and ${hidden.length - MASKED_FOR_READS_NOTE_CAP} more` : "";
+  const clock = walks.some((w) => (w.by ?? []).includes("time")) ? "; a walk was stopped by the 3 s time limit" : "";
+  return `[sandbox] hidden from reads this run, not reached by the walk that checks for denied paths (it reads at most 400,000 entries in 3 s per command, 16 folders deep${clock}): ${named}${more}`;
 }
 
 /** A path as one line of a note: a control character (a newline in a folder's name) written as an escape, so a name

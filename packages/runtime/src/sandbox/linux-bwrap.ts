@@ -637,12 +637,42 @@ const WALK_SIZES_MAX = 4_096;
  *  and how many prefixes are left counting this one (one with no remembered size gets a fair share of what's left). */
 export interface WalkHint { first?: boolean; remaining?: number; /** Walk only this many levels below the prefix (`expandPatternsChecked`'s `levels`). */ levels?: number }
 
+/** Why a walk left part of its prefix unwalked (`WalkResult.short`): `entries` (its entry allowance, or node_modules' own, ran out), `depth` (a folder past the depth a walk goes:
+ *  16 levels, 64 inside node_modules), `time` (the clock: a backstop only; on a disk that answers slowly it can bind before the entries do, and the result then says so). */
+export type WalkShortfall = "entries" | "depth" | "time";
+
+/** One prefix's walk. When it is not `complete`, `unwalked` names every folder under the prefix it did not enter (the prefix itself when it entered nothing), so a caller can
+ *  fail closed on exactly the part the walk did not reach. */
+export interface WalkResult {
+  found: string[][];
+  complete: boolean;
+  visited: number;
+  /** The folders the walk did not enter, at most `UNWALKED_MASKS_PER_WALK` of them (past it, the nearest common parents: `collapsed`). Absent when complete; empty when what the
+   *  walk had not reached when it stopped held no folder. */
+  unwalked?: string[];
+  /** Why (`WalkShortfall`), each reason once. Absent when complete. */
+  short?: WalkShortfall[];
+  /** The folders among `unwalked` put in place of their unwalked children because there were too many to name one by one (each one hides what the walk did read inside it). */
+  collapsed?: string[];
+  /** How many entries were classified by an lstat each without being counted as walked (`UNWALKED_CLASSIFY_PER_WALK`). */
+  classified?: number;
+}
+
+/** At most this many folders a walk did not enter are named (and masked) one by one; past it the nearest common parents are (`collapseUnwalked`). Each is one mount in the
+ *  command's bubblewrap (two with `--remount-ro`), passed on its argument list. */
+export const UNWALKED_MASKS_PER_WALK = 512;
+/** At most this many entries of a folder whose listing a walk did not finish are classified (a match, a folder, a file) by one lstat each; past it that folder is left unwalked
+ *  whole. A prefix reached with the command's allowance spent is classified the same way, its own top level only, within `UNWALKED_FLOOR_PER_COMMAND` for all such prefixes. */
+export const UNWALKED_CLASSIFY_PER_WALK = 4_096;
+export const UNWALKED_FLOOR_PER_COMMAND = 4_096;
+
 /** An expander for one command: each prefix walked with its own limits (`expandPatternsChecked`) but never past what
  *  the command has left of `PATTERN_WALK_PER_COMMAND`. A prefix reached with nothing left is incomplete, so the roots it
- *  covers fail closed. The working folder's walk, and a prefix whose remembered size fits what's left, may use all of
+ *  covers fail closed; its own top level is still listed and classified (within `UNWALKED_FLOOR_PER_COMMAND`, the clock not asked), so
+ *  what is left unwalked is each folder in it, not the prefix whole. The working folder's walk, and a prefix whose remembered size fits what's left, may use all of
  *  it; a prefix of unknown size gets a fair share (what's left divided by the prefixes left, in entries and in time), so
  *  one giant folder early in the order can't starve the small ones after it: the giant is what drops. */
-export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: number; maxMs: number }; now?: () => number; sizes?: Map<string, number> } = {}): (prefix: string, regexes: readonly RegExp[], hint?: WalkHint) => { found: string[][]; complete: boolean; visited: number } {
+export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: number; maxMs: number }; now?: () => number; sizes?: Map<string, number> } = {}): (prefix: string, regexes: readonly RegExp[], hint?: WalkHint) => WalkResult {
   const b = o.budget ?? walkBudgetForTest ?? PATTERN_WALK_PER_COMMAND;
   // The walk stops, read once for the whole command (the mount table, the host's stops), not once per prefix.
   let stops: ReadonlySet<string> | undefined;
@@ -652,15 +682,23 @@ export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: num
   // the patterns) is never taken out of the walk's own time (the probe saw a minute of it leave every prefix unwalked).
   let until: number | undefined;
   let left = b.maxVisited;
+  let floorLeft = UNWALKED_FLOOR_PER_COMMAND;
   return (prefix, regexes, hint = {}) => {
     until ??= now() + b.maxMs;
     const ms = until - now();
-    if (left <= 0 || ms <= 0) return { found: regexes.map(() => []), complete: false, visited: 0 };
+    stops ??= (o.fs ?? realBwrapFs).mountStops?.() ?? new Set<string>();
+    if (left <= 0 || ms <= 0) {
+      const why: WalkShortfall = left <= 0 ? "entries" : "time";
+      if (floorLeft <= 0) return { found: regexes.map(() => []), complete: false, visited: 0, unwalked: [prefix], short: [why] };
+      // The floor: the prefix's own top level, classified, nothing entered (no entry counted, the clock not asked).
+      const r = expandPatternsChecked(prefix, regexes, { ...(o.fs ? { fs: o.fs } : {}), stops, now, maxVisited: 0, maxMs: Number.POSITIVE_INFINITY, maxClassify: floorLeft, ...(hint.levels !== undefined ? { levels: hint.levels } : {}) });
+      floorLeft -= r.classified ?? 0;
+      return { ...r, visited: 0, ...(r.complete ? {} : { short: [why] }) };
+    }
     const known = sizes.get(prefix);
     const whole = hint.first === true || (known !== undefined && known <= left);
     const share = whole ? 1 : Math.max(1, hint.remaining ?? 1);
     const perPrefix = Math.min(200_000, Math.ceil(left / share));
-    stops ??= (o.fs ?? realBwrapFs).mountStops?.() ?? new Set<string>();
     const r = expandPatternsChecked(prefix, regexes, { ...(o.fs ? { fs: o.fs } : {}), stops, now, maxVisited: perPrefix, maxSkippedVisited: perPrefix, maxMs: Math.min(10_000, ms / share), ...(hint.levels !== undefined ? { levels: hint.levels } : {}) });
     left -= r.visited;
     sizes.delete(prefix);
@@ -670,12 +708,62 @@ export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: num
   };
 }
 
-/** `expandPatterns`, and whether its walk reached everything under `prefix` (`complete`). A walk that stops at its
- *  limits leaves what lies past them unmatched, so a deny there wouldn't be held: the caller fails closed on it
- *  (`linuxSandboxListsFor` leaves such a root out of the writable ones). The skipped folders (`node_modules`) are walked
- *  too, for the patterns only and within a budget of their own (`maxSkippedVisited`): a package installed from git
- *  keeps its `.git` there. */
-export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[], o: { fs?: BwrapFs; stops?: ReadonlySet<string>; maxVisited?: number; maxDepth?: number; skip?: ReadonlySet<string>; maxSkippedVisited?: number; maxSkippedDepth?: number; maxMs?: number; now?: () => number; levels?: number } = {}): { found: string[][]; complete: boolean; visited: number } {
+/** The folders under `prefix` a walk did not enter, at most `cap` of them: one inside another is dropped; then, while there are too many, the parents with the most unwalked
+ *  children are put in their place, deepest first, and when no parent holds two, the deepest are lifted to their parents. Never above `prefix`. `collapsed`: the parents put in
+ *  place (each hides what the walk did read inside it). */
+export function collapseUnwalked(prefix: string, dirs: readonly string[], cap: number = UNWALKED_MASKS_PER_WALK): { unwalked: string[]; collapsed: string[] } {
+  const depth = (p: string): number => p.split("/").length;
+  let set = new Set(dirs);
+  const collapsed = new Set<string>();
+  /** Drops each folder that lies inside another one of the set. */
+  const nest = (): void => {
+    const keep = new Set<string>();
+    for (const p of set) {
+      let inside = false;
+      for (let a = dirname(p); a.length >= prefix.length && a !== p; a = dirname(a)) {
+        if (set.has(a)) { inside = true; break; }
+        if (a === dirname(a)) break;
+      }
+      if (!inside) keep.add(p);
+    }
+    set = keep;
+  };
+  nest();
+  while (set.size > cap && !set.has(prefix)) {
+    const groups = new Map<string, number>();
+    for (const p of set) { const parent = dirname(p); groups.set(parent, (groups.get(parent) ?? 0) + 1); }
+    const dense = [...groups].filter(([, n]) => n > 1).sort((x, y) => depth(y[0]) - depth(x[0]) || y[1] - x[1] || (x[0] < y[0] ? -1 : 1));
+    const lift = new Set<string>();
+    if (dense.length > 0) {
+      let size = set.size;
+      for (const [parent, n] of dense) {
+        if (size <= cap) break;
+        lift.add(parent);
+        size -= n - 1;
+      }
+    } else {
+      let deepest = 0;
+      for (const p of set) deepest = Math.max(deepest, depth(p));
+      for (const p of set) if (depth(p) === deepest) lift.add(dirname(p));
+    }
+    const next = new Set<string>();
+    for (const p of set) next.add(lift.has(dirname(p)) ? dirname(p) : p);
+    for (const parent of lift) collapsed.add(parent);
+    set = next;
+    nest();
+  }
+  return { unwalked: [...set].sort(), collapsed: [...collapsed].filter((c) => set.has(c)).sort() };
+}
+
+/** `expandPatterns`, and whether its walk reached everything under `prefix` (`complete`). The walk goes level by level,
+ *  each folder's names in order, so what it reaches is decided by the entries it may read (and the clock, a backstop only):
+ *  when it stops, every folder it did not enter is named (`unwalked`), a folder whose listing it did not finish has the rest of its
+ *  names classified from that listing (a match is found as any match, a folder is unwalked, a file needs nothing), and a folder past
+ *  the depth a walk goes is unwalked while the walk goes on elsewhere. A caller fails closed on what it names (`linuxSandboxListsFor`
+ *  leaves a root it covers out of the writable ones and masks those folders for reads). The skipped folders (`node_modules`) are walked
+ *  too, for the patterns only and within a budget of their own (`maxSkippedVisited`; past it the rest of them is unwalked and the walk
+ *  goes on elsewhere): a package installed from git keeps its `.git` there. */
+export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[], o: { fs?: BwrapFs; stops?: ReadonlySet<string>; maxVisited?: number; maxDepth?: number; skip?: ReadonlySet<string>; maxSkippedVisited?: number; maxSkippedDepth?: number; maxMs?: number; now?: () => number; levels?: number; maxClassify?: number; maxUnwalked?: number } = {}): WalkResult {
   const fs = o.fs ?? realBwrapFs;
   // 200,000 entries per prefix (a home's top folder, as MOSS hands them; most fit), with a time cap: a walk past either
   // fails closed. A host that checks a root before handing it (MOSS's `linuxHoldProblem`) uses the same numbers or
@@ -688,7 +776,6 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
   const out: string[][] = regexes.map(() => []);
   let visited = 0;
   let skippedVisited = 0;
-  let complete = true;
   // A host's live mount of another computer's files is never entered (`HOST_MOUNT_FSTYPE`, the host's `walkStops`);
   // checked by path before anything under it is read, so a stalled server never holds the walk. A mount point whose own
   // name would match a pattern is skipped before the match too: nothing of a mount is in the lists (its far end judges
@@ -696,39 +783,85 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
   const stops = o.stops ?? fs.mountStops?.() ?? new Set<string>();
   // Inside a skipped folder (node_modules) the depth is counted on its own, from that folder (pnpm's `.pnpm/<pkg>/
   // node_modules/<dep>` trees nest far past 16): a deep package tree never drops the project around it, and past this
-  // limit the walk fails closed as anywhere.
+  // limit the folder is unwalked as anywhere.
   const maxSkippedDepth = o.maxSkippedDepth ?? 64;
   // `levels`: the patterns' first matches lie at most this many levels below `prefix` (profile.ts `regexMatchDepth`, exact): a folder at that level is not
   // entered, and that cut is not an unfinished walk (nothing below it can be a first match).
   const levels = o.levels;
-  const walk = (dir: string, depth: number, skippedDepth: number | undefined, level = 0): void => {
-    if (!complete) return;
-    if (skippedDepth === undefined ? depth > maxDepth : skippedDepth > maxSkippedDepth) { complete = false; return; }
-    // The time cap at each folder read too (the review's nit): one slow read is never followed by a thousand more.
-    if (now() - started > maxMs) { complete = false; return; }
-    for (const name of fs.list(dir)) {
-      if (skippedDepth !== undefined ? ++skippedVisited > maxSkipped : ++visited > maxVisited) { complete = false; return; }
-      if (((visited + skippedVisited) & 1023) === 0 && now() - started > maxMs) { complete = false; return; }
-      const p = join(dir, name);
-      // A mount point is skipped before any match (nothing of a mount is in the lists, and a match would stat it).
-      if (stops.has(p)) continue;
-      let matched = false;
-      regexes.forEach((re, i) => {
-        if (re.test(p)) {
-          out[i]!.push(p);
-          matched = true;
-        }
-      });
-      if (!matched && (levels === undefined || level + 1 < levels) && fs.kind(p) === "dir") {
-        if (skippedDepth !== undefined) walk(p, depth, skippedDepth + 1, level + 1);
-        else if (skip.has(name)) walk(p, depth, 0, level + 1);
-        else walk(p, depth + 1, undefined, level + 1);
+  const unwalked: string[] = [];
+  const short = new Set<WalkShortfall>();
+  let classifyLeft = o.maxClassify ?? UNWALKED_CLASSIFY_PER_WALK;
+  let classified = 0;
+  // The main allowance or the clock ran out: nothing more is read. node_modules' own allowance ran out: none of it more is read.
+  let stopped = false;
+  let skippedOut = false;
+  const test = (p: string): boolean => {
+    let matched = false;
+    regexes.forEach((re, i) => {
+      if (re.test(p)) {
+        out[i]!.push(p);
+        matched = true;
       }
-      if (!complete) return;
+    });
+    return matched;
+  };
+  const deeper = (level: number): boolean => levels === undefined || level + 1 < levels;
+  // The names of `dir` from `from` on, which the walk listed but did not reach: each tested (a match is found as any match), each folder among the rest unwalked, a file left as
+  // it is (a path no pattern matches, under no match, holds nothing denied). Past the classify allowance, `dir` itself is unwalked whole.
+  const rest = (dir: string, names: readonly string[], from: number, level: number): void => {
+    const todo = names.slice(from).filter((name) => !stops.has(join(dir, name)));
+    if (todo.length > classifyLeft) { unwalked.push(dir); return; }
+    classifyLeft -= todo.length;
+    classified += todo.length;
+    for (const name of todo) {
+      const p = join(dir, name);
+      if (test(p)) continue;
+      if (deeper(level) && fs.kind(p) === "dir") unwalked.push(p);
     }
   };
+  type Item = { dir: string; depth: number; skippedDepth: number | undefined; level: number };
   // A walk that would START in a mount (a write root handed out inside one, or reached through a link into one): none.
   if (startsInWalkStop(prefix, stops)) return { found: out, complete: true, visited: 0 };
-  if (fs.kind(prefix) === "dir") walk(prefix, 0, undefined);
-  return { found: out, complete, visited: visited + skippedVisited };
+  const queue: Item[] = fs.kind(prefix) === "dir" ? [{ dir: prefix, depth: 0, skippedDepth: undefined, level: 0 }] : [];
+  for (let head = 0; head < queue.length; head++) {
+    const it = queue[head]!;
+    const inSkipped = it.skippedDepth !== undefined;
+    if (stopped || (inSkipped && skippedOut)) { unwalked.push(it.dir); continue; }
+    if (inSkipped ? it.skippedDepth! > maxSkippedDepth : it.depth > maxDepth) { unwalked.push(it.dir); short.add("depth"); continue; }
+    // The time cap at each folder read too (the review's nit): one slow read is never followed by a thousand more.
+    if (now() - started > maxMs) { stopped = true; short.add("time"); unwalked.push(it.dir); continue; }
+    const names = [...fs.list(it.dir)].sort();
+    for (let i = 0; i < names.length; i++) {
+      if (inSkipped ? ++skippedVisited > maxSkipped : ++visited > maxVisited) {
+        if (inSkipped) skippedOut = true;
+        else stopped = true;
+        short.add("entries");
+        rest(it.dir, names, i, it.level);
+        break;
+      }
+      if (((visited + skippedVisited) & 1023) === 0 && now() - started > maxMs) {
+        stopped = true;
+        short.add("time");
+        rest(it.dir, names, i, it.level);
+        break;
+      }
+      const name = names[i]!;
+      const p = join(it.dir, name);
+      // A mount point is skipped before any match (nothing of a mount is in the lists, and a match would stat it).
+      if (stops.has(p)) continue;
+      // A matched folder isn't entered (the deny covers it).
+      if (test(p)) continue;
+      if (deeper(it.level) && fs.kind(p) === "dir") {
+        if (inSkipped) queue.push({ dir: p, depth: it.depth, skippedDepth: it.skippedDepth! + 1, level: it.level + 1 });
+        else if (skip.has(name)) queue.push({ dir: p, depth: it.depth, skippedDepth: 0, level: it.level + 1 });
+        else queue.push({ dir: p, depth: it.depth + 1, skippedDepth: undefined, level: it.level + 1 });
+      }
+    }
+  }
+  const total = visited + skippedVisited;
+  // Any limit met leaves the walk incomplete, even when what it had not reached held no folder (its names were classified): the write side's rule is unchanged (a root it
+  // covers is not writable). The read side masks only `unwalked`, which may then be empty.
+  if (short.size === 0) return { found: out, complete: true, visited: total };
+  const c = collapseUnwalked(prefix, unwalked, o.maxUnwalked ?? UNWALKED_MASKS_PER_WALK);
+  return { found: out, complete: false, visited: total, unwalked: c.unwalked, short: [...short], ...(c.collapsed.length > 0 ? { collapsed: c.collapsed } : {}), ...(classified > 0 ? { classified } : {}) };
 }
