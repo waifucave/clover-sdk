@@ -1,11 +1,11 @@
 // The read twin of `allowWriteWithin`: the HOST may name its OWN glob read denies in `allowReadWithin` (a glob-shaped entry), and an `allowRead` inside a match of one counts; every person, rule-derived, managed
 // and other pattern deny comes last and wins (an allow never re-opens a non-host deny). Real Seatbelt here (bubblewrap in CI, through the plan), and the file tools agree with the shell on each row.
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
-import { createHash } from "node:crypto";
+import { makeBaselineCase, normaliseBaseline } from "./baseline-input.ts";
 import { hostCodePathAllowed } from "./host-code-protection.ts";
 import { attachPersonFloor } from "./person-floor.ts";
 import { buildSeatbeltProfile, hostGlobReadRegexes, linuxSandboxListsFor, allowFreeOfLinksInGlobDenies, type SandboxSettings, type SeatbeltProfileInput } from "./profile.ts";
@@ -181,15 +181,15 @@ describe.skipIf(!seatbelt)("letter case mirrors (a bot's home next to another's)
   }, 60_000);
 });
 
-describe("nothing else moved: settings WITHOUT a glob entry emit what the code before this change emitted", () => {
-  // The digests were taken at the parent commit (the write twin's head) from this same input; paths are normalised to <T>. Profile text is platform-independent only on macOS's canonical paths, so the pin runs there.
-  test.skipIf(process.platform !== "darwin")("the Seatbelt profile and the plan lists are byte-identical to the baseline's", () => {
-    const T = temp("pin");
-    const denied = mk(T, "denied"), mine = mk(denied, "mine"), secret = mk(mine, "secret"), cwd = mk(T, "cwd");
-    const input = { cwd, writableRoots: [cwd], denyReadPaths: [denied, secret], denyReadRegexes: [`^${T}/pat/.*$`], allowReadPaths: [mine], allowReadWithin: [denied, secret], denyWritePaths: [join(T, "w")], denyWriteRegexes: [], allowNetwork: false } as unknown as SeatbeltProfileInput;
-    const norm = (v: string): string => v.split(T).join("<T>");
-    const digest = (v: string): string => createHash("sha256").update(norm(v)).digest("hex").slice(0, 16);
-    expect(digest(buildSeatbeltProfile(input))).toBe("af584f26c59f4c8c");
-    expect(digest(JSON.stringify(linuxSandboxListsFor(input, (_p, rs) => rs.map(() => []))))).toBe("06fe6b1d1bc28c65");
+describe("nothing else moved: settings WITHOUT a glob entry emit what main emitted before this change", () => {
+  // The baseline is TEXT (fixtures/baseline-seatbelt-and-plan.txt), made from main's code by make-baseline.ts; the machine's own temp chain, home and user are folded by normaliseBaseline. The profile is macOS's, so the row runs there.
+  test.skipIf(process.platform !== "darwin")("the Seatbelt profile and the plan lists equal the baseline's text", () => {
+    const { T, input } = makeBaselineCase();
+    const plan = JSON.stringify(linuxSandboxListsFor(input as unknown as SeatbeltProfileInput, (_p, rs) => rs.map(() => [])), null, 1);
+    const got = normaliseBaseline(`${buildSeatbeltProfile(input as unknown as SeatbeltProfileInput)}\n===== linux lists\n${plan}\n`, T, homedir(), userInfo().username).split("\n");
+    const want = readFileSync(join(import.meta.dir, "fixtures", "baseline-seatbelt-and-plan.txt"), "utf8").split("\n").slice(1);
+    const at = got.findIndex((l, i) => l !== want[i]);
+    const shown = at < 0 && got.length === want.length ? "" : `first difference at line ${at + 1}:\n  baseline: ${want.slice(at, at + 3).join("\n            ")}\n  emitted:  ${got.slice(at, at + 3).join("\n            ")}\nfull normalised text emitted here:\n${got.join("\n")}`;
+    expect(shown).toBe("");
   });
 });
