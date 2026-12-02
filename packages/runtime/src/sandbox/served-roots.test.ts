@@ -6,7 +6,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installHostCodeProtection } from "./host-code-protection.ts";
-import { buildBwrapPlan, findBwrap } from "./linux-bwrap.ts";
+import { buildBwrapPlan, findBwrap, perCommandExpander, setPatternWalkBudgetForTest } from "./linux-bwrap.ts";
+import { computeDenyPaths } from "../tools/sandbox-run-inputs.ts";
 import { linuxSandboxListsFor, type SandboxSettings, type SeatbeltProfileInput } from "./profile.ts";
 import { linuxSandboxReady, runCommand, servedWriteRoots } from "./spawn.ts";
 
@@ -28,6 +29,17 @@ function layout() {
   const point = join(home, "Computer");
   mkdirSync(point);
   return { home, cwd, plain, point };
+}
+
+/** A bot's home (a write root) too large for a small walk allowance: 1,500 folders, a secret, and the mount point `Computer` holding 400 folders and `z/f.txt`. */
+function mountHome() {
+  const x = layout();
+  for (let i = 0; i < 1500; i++) mkdirSync(join(x.home, "big", `d${String(i).padStart(4, "0")}`), { recursive: true });
+  writeFileSync(join(x.home, ".env"), "SECRET-home");
+  for (let i = 0; i < 400; i++) mkdirSync(join(x.point, `m${String(i).padStart(4, "0")}`));
+  mkdirSync(join(x.point, "z"));
+  writeFileSync(join(x.point, "z", "f.txt"), "SERVED-FILE");
+  return x;
 }
 
 describe("which roots are served from elsewhere", () => {
@@ -78,6 +90,18 @@ describe("the lists: nothing created, held, masked or walked in a served root", 
     // Without the field the same root gets its holds (what was asked before).
     const before = linuxSandboxListsFor({ ...input, servedRoots: undefined } as never, ((_p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: true })) as never);
     expect(before.ensureFolders).toContain(join(x.point, ".winter"));
+  });
+  test("a served root inside a write root whose read walk can't finish: the walk does not enter it, and nothing in it is masked or named as masked", () => {
+    const x = mountHome();
+    const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: ["/**/.env"] } } } as never);
+    const l = linuxSandboxListsFor({ allowNetwork: false, cwd: x.home, writableRoots: [x.home, x.point], servedRoots: [x.point], ...d } as unknown as SeatbeltProfileInput,
+      perCommandExpander({ budget: { maxVisited: 300, maxMs: 60_000 }, sizes: new Map(), extraStops: new Set([x.point]) }) as never);
+    const under = (p: string) => p === x.point || p.startsWith(`${x.point}/`);
+    const walk = (l.unfinishedReadWalks ?? []).find((u) => u.folder === x.home);
+    expect(walk !== undefined && walk.masked.length > 0).toBe(true);
+    expect(walk!.masked.filter(under)).toEqual([]);
+    expect(l.denyRead.filter(under)).toEqual([]);
+    expect(l.writableRoots).toContain(x.point);
   });
   test("the bubblewrap plan names the served root only to bind it writable", () => {
     const x = layout();
@@ -146,6 +170,26 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
     expect(r.out).toContain("POINTWROTE");
     expect([created, leaked]).toEqual([false, false]);
     expect(r.out).not.toContain("HOLDWROTE");
+  }, 60_000);
+  test("a served root inside a bot's home whose read walk can't finish: the command reads and writes in the served root; the home's unreached folders are hidden; nothing in the served root is masked", async () => {
+    const x = mountHome();
+    const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: ["/**/.env"] } } } as never);
+    const lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: [x.point] });
+    setPatternWalkBudgetForTest({ maxVisited: 300, maxMs: 60_000 });
+    let out = "";
+    try {
+      const res = await runCommand({ command: `cat '${join(x.point, "z", "f.txt")}'; echo X > '${join(x.point, "w.txt")}' && echo POINTWROTE; cat '${join(x.home, ".env")}' 2>/dev/null; ls '${join(x.home, "big")}' 2>/dev/null | wc -l; echo end`, cwd: x.home, env: { ...process.env, TMPDIR: x.cwd }, timeoutMs: 30_000,
+        settings: {} as SandboxSettings, writableRoots: [x.home, x.point], ...d, onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: () => {} } as never) as { unfinishedReadWalks?: { folder: string; masked: string[] }[] };
+      const masked = (res.unfinishedReadWalks ?? []).flatMap((u) => u.masked);
+      const inPoint = masked.filter((m) => m === x.point || m.startsWith(`${x.point}/`));
+      console.log(`served-roots [unfinished home walk]: served file read=${out.includes("SERVED-FILE")} wrote through the served root=${out.includes("POINTWROTE")} home secret read=${out.includes("SECRET-home")} masked in the served root=${inPoint.length} masked elsewhere=${masked.length - inPoint.length} end=${out.includes("end")}`);
+      expect(out).toContain("end");
+      expect(out).toContain("SERVED-FILE");
+      expect(out).toContain("POINTWROTE");
+      expect(out).not.toContain("SECRET-home");
+      expect(inPoint).toEqual([]);
+      expect(masked.length).toBeGreaterThan(0);
+    } finally { setPatternWalkBudgetForTest(undefined); lease.close(); }
   }, 60_000);
   test("this machine's answer on nesting is said (the in-memory mount row runs only where it is allowed)", () => {
     console.log(`served-roots: bubblewrap inside bubblewrap here=${nests}`);

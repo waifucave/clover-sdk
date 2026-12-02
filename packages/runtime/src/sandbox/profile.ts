@@ -1934,6 +1934,9 @@ export function linuxSandboxListsFor(
   }
   const inUnfinishedRead = (p: string): boolean => unfinishedReads.some((f) => f.masked.some((m) => underPath(p, m)));
   const notHeld = roots.flatMap((root) => {
+    // A served root holds nothing of the runtime's (no hold, mask or walk there; its protections are the serving computer's): an unfinished walk of a folder around it,
+    // which never entered it, leaves it writable.
+    if (isServed(root)) return [];
     const prefix = unfinished.find((u) => within(u, root)) ?? unfinished.find((u) => within(root, u) && !walkedWhole(root, u));
     return prefix === undefined ? [] : [{ root, prefix }];
   });
@@ -1975,7 +1978,7 @@ export function linuxSandboxListsFor(
   // Nor is anything there masked for an unfinished read walk (no walk enters a served root: this only keeps the report true to what was mounted).
   for (const u of unfinishedReads) {
     u.masked = u.masked.filter((m) => !isServed(m));
-    if (u.collapsed !== undefined) u.collapsed = u.collapsed.filter((m) => !isServed(m));
+    if (u.collapsed !== undefined) { u.collapsed = u.collapsed.filter((m) => !isServed(m)); if (u.collapsed.length === 0) delete u.collapsed; }
   }
   return { writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...((reopening?.reopened.length ?? 0) > 0 ? { reopened: reopening!.reopened.map((r) => r.root) } : {}), ...((reopening?.notReopened.length ?? 0) > 0 ? { writeNotReopened: reopening!.notReopened } : {}), ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}), ...(notWalkedEverywhere.size > 0 ? { denyPatternsNotWalkedEverywhere: [...notWalkedEverywhere] } : {}), ...(unfinishedReads.length > 0 ? { unfinishedReadWalks: unfinishedReads } : {}) };
 }
