@@ -625,7 +625,7 @@ const WALK_SIZES_MAX = 4_096;
 
 /** Where a prefix stands in the command's order: the working folder's walk first (it gets the command's whole budget),
  *  and how many prefixes are left counting this one (one with no remembered size gets a fair share of what's left). */
-export interface WalkHint { first?: boolean; remaining?: number }
+export interface WalkHint { first?: boolean; remaining?: number; /** Walk only this many levels below the prefix (`expandPatternsChecked`'s `levels`). */ levels?: number }
 
 /** An expander for one command: each prefix walked with its own limits (`expandPatternsChecked`) but never past what
  *  the command has left of `PATTERN_WALK_PER_COMMAND`. A prefix reached with nothing left is incomplete, so the roots it
@@ -651,7 +651,7 @@ export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: num
     const share = whole ? 1 : Math.max(1, hint.remaining ?? 1);
     const perPrefix = Math.min(200_000, Math.ceil(left / share));
     stops ??= (o.fs ?? realBwrapFs).mountStops?.() ?? new Set<string>();
-    const r = expandPatternsChecked(prefix, regexes, { ...(o.fs ? { fs: o.fs } : {}), stops, now, maxVisited: perPrefix, maxSkippedVisited: perPrefix, maxMs: Math.min(10_000, ms / share) });
+    const r = expandPatternsChecked(prefix, regexes, { ...(o.fs ? { fs: o.fs } : {}), stops, now, maxVisited: perPrefix, maxSkippedVisited: perPrefix, maxMs: Math.min(10_000, ms / share), ...(hint.levels !== undefined ? { levels: hint.levels } : {}) });
     left -= r.visited;
     sizes.delete(prefix);
     sizes.set(prefix, r.complete ? r.visited : Math.max(r.visited + 1, known ?? 0));
@@ -665,7 +665,7 @@ export function perCommandExpander(o: { fs?: BwrapFs; budget?: { maxVisited: num
  *  (`linuxSandboxListsFor` leaves such a root out of the writable ones). The skipped folders (`node_modules`) are walked
  *  too, for the patterns only and within a budget of their own (`maxSkippedVisited`): a package installed from git
  *  keeps its `.git` there. */
-export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[], o: { fs?: BwrapFs; stops?: ReadonlySet<string>; maxVisited?: number; maxDepth?: number; skip?: ReadonlySet<string>; maxSkippedVisited?: number; maxSkippedDepth?: number; maxMs?: number; now?: () => number } = {}): { found: string[][]; complete: boolean; visited: number } {
+export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[], o: { fs?: BwrapFs; stops?: ReadonlySet<string>; maxVisited?: number; maxDepth?: number; skip?: ReadonlySet<string>; maxSkippedVisited?: number; maxSkippedDepth?: number; maxMs?: number; now?: () => number; levels?: number } = {}): { found: string[][]; complete: boolean; visited: number } {
   const fs = o.fs ?? realBwrapFs;
   // 200,000 entries per prefix (a home's top folder, as MOSS hands them; most fit), with a time cap: a walk past either
   // fails closed. A host that checks a root before handing it (MOSS's `linuxHoldProblem`) uses the same numbers or
@@ -688,7 +688,10 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
   // node_modules/<dep>` trees nest far past 16): a deep package tree never drops the project around it, and past this
   // limit the walk fails closed as anywhere.
   const maxSkippedDepth = o.maxSkippedDepth ?? 64;
-  const walk = (dir: string, depth: number, skippedDepth: number | undefined): void => {
+  // `levels`: the patterns' first matches lie at most this many levels below `prefix` (profile.ts `regexMatchDepth`, exact): a folder at that level is not
+  // entered, and that cut is not an unfinished walk (nothing below it can be a first match).
+  const levels = o.levels;
+  const walk = (dir: string, depth: number, skippedDepth: number | undefined, level = 0): void => {
     if (!complete) return;
     if (skippedDepth === undefined ? depth > maxDepth : skippedDepth > maxSkippedDepth) { complete = false; return; }
     // The time cap at each folder read too (the review's nit): one slow read is never followed by a thousand more.
@@ -706,10 +709,10 @@ export function expandPatternsChecked(prefix: string, regexes: readonly RegExp[]
           matched = true;
         }
       });
-      if (!matched && fs.kind(p) === "dir") {
-        if (skippedDepth !== undefined) walk(p, depth, skippedDepth + 1);
-        else if (skip.has(name)) walk(p, depth, 0);
-        else walk(p, depth + 1, undefined);
+      if (!matched && (levels === undefined || level + 1 < levels) && fs.kind(p) === "dir") {
+        if (skippedDepth !== undefined) walk(p, depth, skippedDepth + 1, level + 1);
+        else if (skip.has(name)) walk(p, depth, 0, level + 1);
+        else walk(p, depth + 1, undefined, level + 1);
       }
       if (!complete) return;
     }

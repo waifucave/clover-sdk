@@ -89,6 +89,8 @@ export interface RunReport {
   notWritable?: string[];
   /** `allowWriteWithin`: the write roots named inside a plain deny that were not re-opened, each with why (both OSes). */
   writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[];
+  /** Linux: the caller's deny patterns anchored at `/` (`/**` + `/.env`), walked under the writable roots only (`linuxSandboxListsFor`). */
+  denyPatternsNotWalkedEverywhere?: string[];
   /** How the allowed paths were bound (`LinuxAllowBindMode`), when any was. */
   allowReadBind?: "descriptor" | "path-recheck";
   /** The allowed paths left out of the shell's mounts in `path-recheck` (their parent writable to the command). */
