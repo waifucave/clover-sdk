@@ -531,6 +531,15 @@ export function resolveRealTarget(path: string): string {
  * Anything else (a folder, a single-name file, a path that is not there) is `realpath`'s answer as before, and any failure here gives it back unchanged.
  */
 function stableFileName(path: string, resolved: string): string {
+  return stableFileNameFor(process.platform, path, resolved);
+}
+
+/** `stableFileName` for a named platform (the rows pin each). Linux (and any other) answers `realpath` by NAME, so a hard-linked file's key is already the name the caller used: nothing
+ *  here is needed and nothing is read (pnpm and uv stores and `node_modules` resolve multiply-linked files all day). macOS and Windows take the steps above; the folder is listed only
+ *  when the kernel's answer is the file's OTHER name, so the spelling of the used name on disk has to be looked up (a name that differs from the kernel's only in case needs no list: the
+ *  kernel's spelling is the disk's). */
+export function stableFileNameFor(platform: NodeJS.Platform, path: string, resolved: string): string {
+  if (platform !== "darwin" && platform !== "win32") return resolved;
   try {
     const st = lstatSync(resolved);
     if (!st.isFile() || st.nlink < 2) return resolved;
@@ -542,6 +551,9 @@ function stableFileName(path: string, resolved: string): string {
       if (l.isSymbolicLink()) { p = resolve(dir, readlinkSync(leaf)); continue; }
       if (l.ino !== st.ino || l.dev !== st.dev) return resolved; // changed under us: the kernel's answer stands
       const name = basename(leaf);
+      const kernel = basename(resolved);
+      if (kernel === name) return leaf; // the kernel named the file by the name used, in the disk's spelling
+      if (kernel.toLowerCase() === name.toLowerCase() && dirname(resolved) === dir) return join(dir, kernel); // only the case differs: the kernel's spelling is the disk's
       const names = readdirSync(dir);
       if (names.includes(name)) return leaf;
       const same = names.find((n) => n.toLowerCase() === name.toLowerCase() && ((): boolean => { try { return lstatSync(join(dir, n)).ino === st.ino; } catch { return false; } })());

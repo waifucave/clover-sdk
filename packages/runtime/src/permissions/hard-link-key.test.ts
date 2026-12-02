@@ -1,10 +1,12 @@
 // A hard-linked file has no real path of its own: macOS's `realpath` answers with EITHER of its names (the kernel's pick), so a read-state key or a rule match built on it was right or wrong at random.
 // `resolveRealTarget` now answers such a file with the name the caller used (its folder's real path plus its own name), and every other path exactly as before.
 import { describe, expect, test } from "bun:test";
+import * as nodeFs from "node:fs";
 import { existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveRealTarget } from "./paths.ts";
+import { resolveRealTarget, stableFileNameFor } from "./paths.ts";
+import { spyOn } from "bun:test";
 import { createSessionReadState } from "../tools/read-state.ts";
 
 const world = () => {
@@ -77,5 +79,24 @@ describe("resolveRealTarget on a file with several names", () => {
       if (!existsSync(join(w.root, "hard.txt"))) return; // a case-sensitive volume: nothing to fold
       expect(resolveRealTarget(join(w.root, "hard.txt"))).toBe(join(w.root, "Hard.TXT"));
     } finally { rmSync(w.d, { recursive: true, force: true }); }
+  });
+
+  test("Linux does no directory listing and no stat to key a multiply-linked file (pnpm and uv stores resolve them all day); macOS and Windows list the folder only when the kernel named the OTHER link", () => {
+    const w = world();
+    const list = spyOn(nodeFs, "readdirSync");
+    const stat = spyOn(nodeFs, "lstatSync");
+    try {
+      writeFileSync(w.secret, "s");
+      linkSync(w.secret, w.hard);
+      for (let i = 0; i < 50; i++) expect(stableFileNameFor("linux", w.hard, w.hard)).toBe(w.hard);
+      expect(list.mock.calls.length).toBe(0);
+      expect(stat.mock.calls.length).toBe(0);
+      // The kernel answered with the used name (the common case): no listing on a platform that takes the steps.
+      for (let i = 0; i < 50; i++) expect(stableFileNameFor("darwin", w.hard, w.hard)).toBe(w.hard);
+      expect(list.mock.calls.length).toBe(0);
+      // The kernel answered with the file's OTHER name: the used name's spelling on disk is looked up, once per resolution.
+      expect(stableFileNameFor("darwin", w.hard, w.secret)).toBe(w.hard);
+      expect(list.mock.calls.length).toBe(1);
+    } finally { list.mockRestore(); stat.mockRestore(); rmSync(w.d, { recursive: true, force: true }); }
   });
 });
