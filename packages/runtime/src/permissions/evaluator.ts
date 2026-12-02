@@ -34,7 +34,8 @@
 //     request") — unchanged by this ruling, since it was never the interim-allow branch.
 //   - The standing-exception (critical-removal/protected-write/plan-write) "mustPrompt" null branch
 //     was ALSO already deny-on-null (T7) — also unchanged by this ruling.
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { firstSameFile } from "./file-identity.ts";
 import type { McpServerIdentity, PermissionBehavior, PermissionMode, PermissionUpdate, RuleSource, PermissionDecisionClassification } from "@waifucave/clover-agent-sdk";
 import { FILE_RULE_TOOLS, matchesRule, isRecognizedReadOnly, leadingWord, PARSE_LIMIT, shellWords, stripWrappers, type ParsedRule } from "./grammar.ts";
 import { checkSymlinkBothEnds, resolveRealTarget, resolveSymlinkTargetChain, resolveTargetPath } from "./paths.ts";
@@ -42,6 +43,7 @@ import {
   fileRuleKindFor,
   canonicalFileRuleAuthoringToolName,
   matchFileRulesGrouped,
+  resolveFileRuleAbsolutePath,
   matchesSingleFileRulePattern,
   escapeFileRulePathSegment,
   isPathWithinRoot,
@@ -67,7 +69,7 @@ import type { PolicyState, AutoModeConfig } from "./policy-state.ts";
 // field mapping (see that module's own header for why it lives there, not here).
 import { recognizeEditOperation, fileRulePathField, shellCommandOf, shellWriteConstraint } from "./edit-recognition.ts";
 import { flattenSubcommands, naiveCommandPieces } from "./shell-structure.ts";
-import { isProtectedWrite as isProtectedPath, isCriticalRemoval as classifyCriticalRemoval, isWorkflowScriptCarveOut, isMemoryCarveOut, isCarvableOutputsDir, type ProtectedBrand } from "./protected.ts";
+import { PROTECTED_FILE_BASENAMES, isProtectedWrite as isProtectedPath, isCriticalRemoval as classifyCriticalRemoval, isWorkflowScriptCarveOut, isMemoryCarveOut, isCarvableOutputsDir, type ProtectedBrand } from "./protected.ts";
 // P7a fix r1 (Important-2): the reading for an evaluation context that carries no brand -- every
 // hand-built one in this package's tests, and a host driving the evaluator directly.
 import { requireBrand } from "@waifucave/clover-agent-sdk";
@@ -893,6 +895,16 @@ function shellPathConstraint(call: PermissionCall, ctx: EvaluationContext): { re
 }
 
 /** First REAL matching protected path/end, preserving path-before-shell-control-plane check order. */
+/** Where the protected FILES (the named basenames and the brand's instructions file) may exist for a session: the home, the working folder and every bounded root. */
+function protectedFilePlaces(ctx: EvaluationContext): string[] {
+  const names = [...PROTECTED_FILE_BASENAMES];
+  if (ctx.brand !== undefined) names.push(ctx.brand.instructionsFile);
+  const roots = new Set<string>([ctx.home, ...boundedRoots(ctx)]);
+  const out: string[] = [];
+  for (const root of roots) for (const n of names) out.push(join(root, n));
+  return out;
+}
+
 function realProtectedWriteCandidate(call: PermissionCall, ctx: EvaluationContext): string | undefined {
   // Ruling P2-J (rider 2) applied here too, advisor-flagged gap: `isProtectedPath` itself is
   // pure name/segment matching against the LINK text only (protected.ts has no fs access at
@@ -916,6 +928,11 @@ function realProtectedWriteCandidate(call: PermissionCall, ctx: EvaluationContex
       }),
     );
     if (protectedPath !== undefined) return protectedPath;
+  }
+  // A hard link to a protected FILE under another name (`ln ~/.bashrc ./x`): compared by device and inode with the protected files that exist in the places a session works.
+  for (const path of [...extractCandidateWritePaths(call, ctx), ...shellWriteTargets(call, ctx)]) {
+    const linked = firstSameFile(resolve(ctx.cwd, path), protectedFilePlaces(ctx));
+    if (linked !== undefined) return linked;
   }
   // A SHELL write also may not name a control-plane file anywhere (see protectedShellTargetPath).
   for (const path of shellWriteTargets(call, ctx)) {
@@ -1138,7 +1155,19 @@ function findMatchingFileRuleEntry(
     const chainMatches = chainTarget !== undefined ? matchAtWithAlias(chainTarget) !== null : true;
     return linkMatch !== null && targetMatch !== null && chainMatches ? linkMatch : undefined;
   }
-  return matchAt(absPath) ?? matchAt(target) ?? (chainTarget !== undefined ? matchAt(chainTarget) : undefined) ?? undefined;
+  return matchAt(absPath) ?? matchAt(target) ?? (chainTarget !== undefined ? matchAt(chainTarget) : undefined) ?? matchByIdentity(candidates, target, ctx) ?? undefined;
+}
+
+/** A deny/ask rule whose LITERAL path (no glob) is the very file `target` is under another name (a hard link, by device and inode). Only a target with more than one name is looked at. */
+function matchByIdentity(candidates: readonly FileRuleCandidate<SourcedRuleEntry>[], target: string, ctx: EvaluationContext): SourcedRuleEntry | null {
+  const literal = new Map<string, SourcedRuleEntry>();
+  for (const c of candidates) {
+    const abs = resolveFileRuleAbsolutePath(c.pattern, { cwd: ctx.cwd, home: ctx.home, ...(c.sourceDir !== undefined ? { sourceDir: c.sourceDir } : {}) });
+    if (abs !== undefined && !literal.has(abs)) literal.set(abs, c.entry);
+  }
+  if (literal.size === 0) return null;
+  const hit = firstSameFile(target, literal.keys());
+  return hit === undefined ? null : literal.get(hit) ?? null;
 }
 
 export function findMatchingRuleEntry(
@@ -1416,6 +1445,12 @@ export function projectsCarveOutSkip(call: PermissionCall, ctx: EvaluationContex
   return workflowScriptCarveOutSkip(call, ctx) ?? memoryCarveOutSkip(call, ctx);
 }
 
+/** Whether a rule's LITERAL path (no glob) is the very file `target` is under another name (a hard link, by device and inode). */
+function ruleNamesSameFile(pattern: string, sourceDir: string | undefined, target: string, ctx: EvaluationContext): boolean {
+  const abs = resolveFileRuleAbsolutePath(pattern, { cwd: ctx.cwd, home: ctx.home, ...(sourceDir !== undefined ? { sourceDir } : {}) });
+  return abs !== undefined && firstSameFile(target, [abs]) !== undefined;
+}
+
 function findFileDenyBlockingEdit(call: PermissionCall, ctx: EvaluationContext): SourcedRuleEntry | undefined {
   const candidatePaths = extractCandidateWritePaths(call, ctx);
   if (candidatePaths.length === 0) return undefined;
@@ -1456,7 +1491,8 @@ function findFileDenyBlockingEdit(call: PermissionCall, ctx: EvaluationContext):
       return (
         matchesSingleFileRulePattern(pattern, absPath, { cwd: ctx.cwd, home: ctx.home }, "denyAsk") ||
         matchesSingleFileRulePattern(pattern, target, { cwd: ctx.cwd, home: ctx.home }, "denyAsk") ||
-        (chainTarget !== undefined && matchesSingleFileRulePattern(pattern, chainTarget, { cwd: ctx.cwd, home: ctx.home }, "denyAsk"))
+        (chainTarget !== undefined && matchesSingleFileRulePattern(pattern, chainTarget, { cwd: ctx.cwd, home: ctx.home }, "denyAsk")) ||
+        ruleNamesSameFile(pattern, entry.sourceDir, target, ctx)
       );
     };
     if (candidatePaths.some(matchesCandidate)) {
