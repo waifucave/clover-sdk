@@ -354,12 +354,14 @@ export function linkHopsOf(path: string): string[] {
 }
 
 /** A deny written through a link: the places a command must not remove or replace so the deny stays where it is: each level of the written path (the path and every folder above it), each
- *  spelled with its parent resolved as Seatbelt judges an entry, and every link met resolving it (`linkHopsOf`: each hop of a chain). Nothing when the path is its own real path (`canonical`). */
+ *  spelled with its parent resolved as Seatbelt judges an entry, every link met resolving it (`linkHopsOf`: each hop of a chain), and every folder above each of those up to `/`, as
+ *  Seatbelt sees it (the real folder that holds a hop: renamed away, the chain would resolve elsewhere at the next spawn). Nothing when the path is its own real path (`canonical`). */
 function writtenSpellingPins(entry: string, canonical: string): string[] {
   const written = normalize(entry).replace(/\/+$/, "") || "/";
   if (written === canonical || !written.startsWith("/")) return [];
   const levels = [written, ...ancestorDirectoriesOf(written)].map((x) => { const parent = canon(dirname(x)); return parent === "/" ? `/${basename(x)}` : `${parent}/${basename(x)}`; });
-  return [...new Set([...levels, ...linkHopsOf(written)])];
+  const places = [...levels, ...linkHopsOf(written)];
+  return [...new Set([...places, ...places.flatMap((p) => ancestorDirectoriesOf(p))])];
 }
 
 /** The written folder of each pattern deny that is reached through a link (`realPrefixTwin`), and every folder above it: the places a link on the way sits, which the profile keeps in place. */
@@ -520,7 +522,9 @@ function withCarveOuts(base: string, carveOuts: readonly string[]): string {
  *  place the same way when inside a root (`linkedAnchorPins`; an unlink-only deny also refuses a rename over the place, measured). */
 function buildReadDenyKeepInPlaceBlock(plainDenyReadPaths: readonly string[], globDenyReadEntries: readonly GlobDenyEntry[], writableRoots: readonly string[], pins: readonly string[] = []): string {
   if (writableRoots.length === 0) return "";
-  const insideSomeRoot = (p: string): boolean => writableRoots.some((root) => isProperDescendantOf(p, root));
+  // Case folded, as Seatbelt matches a path: a deny written in another case than the folder's own (`.../APP/secrets` for `.../app`) keeps its pins inside the root.
+  const foldedRoots = writableRoots.map((root) => root.toLowerCase());
+  const insideSomeRoot = (p: string): boolean => foldedRoots.some((root) => isProperDescendantOf(p.toLowerCase(), root));
   const block = new ClauseBlock();
   for (const p of pins) if (insideSomeRoot(p)) block.add(literalClause(p));
 

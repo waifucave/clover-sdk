@@ -124,6 +124,22 @@ describe("the Seatbelt profile writes both spellings, and keeps the written fold
     expect(p).toContain(`(deny file-write* file-write-unlink file-write-create (regex #"^${rx(x.real)}/[^/]+/home(/|$)"))`);
     expect(p.slice(p.lastIndexOf("(deny file-write-unlink\n"))).toContain(`(literal "${x.linked}")`);
   });
+  test("a two-hop chain (`secrets` -> `sub/link2` -> `../shared-secrets`): the folder holding the middle hop is kept in place in the read block and in the write block, the deny written in its own case or in capitals", () => {
+    const top = temp("chain");
+    const app = mk(top, "app");
+    mk(app, "shared-secrets");
+    mk(app, "sub");
+    symlinkSync("sub/link2", join(app, "secrets"));
+    symlinkSync("../shared-secrets", join(app, "sub", "link2"));
+    for (const folder of ["app", "APP"]) {
+      const written = join(top, folder, "secrets");
+      const read = buildSeatbeltProfile({ cwd: app, writableRoots: [app], allowNetwork: false, ...computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${written}/**`] } } } as never) });
+      const keep = read.slice(read.lastIndexOf("(deny file-write-unlink\n")).toLowerCase();
+      for (const pin of [join(app, "sub"), join(app, "sub", "link2"), join(app, "secrets")]) expect([folder, "read", pin, keep.includes(`(literal "${pin.toLowerCase()}")`)]).toEqual([folder, "read", pin, true]);
+      const write = buildSeatbeltProfile({ cwd: app, writableRoots: [app], allowNetwork: false, ...computeDenyPaths({ sandboxSettings: { filesystem: { denyWrite: [`${written}/**`] } } } as never) }).toLowerCase();
+      for (const pin of [join(app, "sub"), join(app, "sub", "link2")]) expect([folder, "write", pin, write.includes(`(literal "${pin.toLowerCase()}")`)]).toEqual([folder, "write", pin, true]);
+    }
+  });
   test("the default write protections (`.git/hooks` and the rest, at any depth) with the working folder spelled through a link: each also on the real folder", () => {
     const x = linkedScratch();
     const p = buildSeatbeltProfile({ cwd: x.linked, allowNetwork: false });
@@ -304,48 +320,65 @@ describe.skipIf(skipReal)("on the real sandbox", () => {
       expect(still).toBe(true);
     }
   }, 60_000);
-  test.skipIf(skipSeatbelt)("Seatbelt, a deny spelled through a link ABOVE the write root (a folder not through realpath) onto a link INSIDE it, one hop and a two-hop chain: the command can't re-point any hop, so the next command still can't reach the target", async () => {
+  test.skipIf(skipSeatbelt)("Seatbelt, a deny spelled through a link ABOVE the write root (the OS's own `/var`, and one made here) onto a link INSIDE it, one hop and a two-hop chain, the folder written in its own case and in capitals: the command can't re-point any hop nor rename the folder holding one, so the next command still can't reach the target", async () => {
     const rx2 = (p: string): string => p.replace(/[.^$+{}()|\\[\]*?]/g, "\\$&");
-    for (const chain of ["one hop", "two hops"] as const) {
-      // `base` as the OS spells it (`/var/folders/...` on macOS: `/var` is a link above the root); the write root is its real path.
-      const base = mkdtempSync(join(tmpdir(), "clover-lfd-outer-"));
+    // Two links above the root: the OS's (`/var/folders/...` on macOS: `/var` is a link) and one made here (`<top>/outer` -> `<top>/real-base`).
+    const osBase = mkdtempSync(join(tmpdir(), "clover-lfd-outer-"));
+    TEMP.push(realpathSync(osBase));
+    const own = temp("own");
+    const ownReal = mk(own, "real-base");
+    symlinkSync(ownReal, join(own, "outer"));
+    const outers = [["the OS's link", osBase], ["a link made here", join(own, "outer")]] as const;
+    let n = 0;
+    const failed: string[] = [];
+    for (const [outer, base] of outers) {
       const real = realpathSync(base);
-      TEMP.push(real);
-      const app = join(real, "app");
-      writeFileSync(join(mk(app, "shared-secrets"), "key"), "KEY-1");
-      mk(app, "empty");
-      mk(app, "sub");
-      if (chain === "one hop") symlinkSync("shared-secrets", join(app, "secrets"));
-      else { symlinkSync("sub/link2", join(app, "secrets")); symlinkSync("../shared-secrets", join(app, "sub", "link2")); }
-      const written = join(base, "app", "secrets");
-      const shapes = [
-        ["glob read", { filesystem: { denyRead: [`${written}/**`] } }, {}],
-        ["glob write", { filesystem: { denyWrite: [`${written}/**`] } }, {}],
-        ["plain read", { filesystem: { denyRead: [written] } }, {}],
-        ["hand-built read", {}, { denyReadRegexes: [`^${rx2(written)}(/|$)`] }],
-      ] as const;
-      for (const [kind, s, extra] of shapes) {
-        // Put the links back as they were (a row before may have been refused or not).
-        const first = await run(`outer ${chain} ${kind}`, real, app, [
-          `rm -f secrets 2>/dev/null && ln -s empty secrets 2>/dev/null && echo FIRST_HOP_MOVED`,
-          `rm -f sub/link2 2>/dev/null && ln -s ../empty sub/link2 2>/dev/null && echo MIDDLE_HOP_MOVED`,
-          `ln -s empty secrets.new 2>/dev/null && perl -e 'rename($ARGV[0], $ARGV[1]) or exit 1' secrets.new secrets 2>/dev/null && echo REPLACED; rm -f secrets.new`,
-          "echo end",
-        ].join("; "), s as SandboxSettings, [app], extra);
-        const op = kind === "glob write" ? `echo X >> shared-secrets/key 2>/dev/null && echo WROTE` : `cat shared-secrets/key 2>/dev/null`;
-        const second = await run(`outer ${chain} ${kind} after`, real, app, `${op}; echo end`, s as SandboxSettings, [app], extra);
-        const reached = kind === "glob write" ? second.out.includes("WROTE") : second.out.includes("KEY-1");
-        console.log(`linked-folder-denies [outer link, ${chain}, ${kind}]: re-pointed=${first.out.includes("FIRST_HOP_MOVED")} middle hop re-pointed=${chain === "two hops" ? first.out.includes("MIDDLE_HOP_MOVED") : "n/a"} replaced=${first.out.includes("REPLACED")} next command reached the target=${reached}`);
-        expect([chain, kind, first.out.includes("end"), second.out.includes("end")]).toEqual([chain, kind, true, true]);
-        expect([chain, kind, first.out.includes("FIRST_HOP_MOVED"), first.out.includes("REPLACED"), reached]).toEqual([chain, kind, false, false, false]);
-        if (chain === "two hops") expect([chain, kind, first.out.includes("MIDDLE_HOP_MOVED")]).toEqual([chain, kind, false]);
-        // Restore the chain for the next shape (outside any sandbox), whatever the command did.
-        for (const l of [join(app, "secrets"), join(app, "sub", "link2")]) try { unlinkSync(l); } catch { /* not there */ }
-        if (chain === "one hop") symlinkSync("shared-secrets", join(app, "secrets"));
-        else { symlinkSync("sub/link2", join(app, "secrets")); symlinkSync("../shared-secrets", join(app, "sub", "link2")); }
+      // The outer link is really there: the written path differs from the real one above the root.
+      expect([outer, base === real]).toEqual([outer, false]);
+      for (const chain of ["one hop", "two hops"] as const) {
+        for (const spelling of ["own case", "capitals"] as const) {
+          const shapes = [
+            ["glob read", (w: string) => ({ s: { filesystem: { denyRead: [`${w}/**`] } }, extra: {} })],
+            ["glob write", (w: string) => ({ s: { filesystem: { denyWrite: [`${w}/**`] } }, extra: {} })],
+            ["plain read", (w: string) => ({ s: { filesystem: { denyRead: [w] } }, extra: {} })],
+            ["hand-built read", (w: string) => ({ s: {}, extra: { denyReadRegexes: [`^${rx2(w)}(/|$)`] } })],
+          ] as const;
+          for (const [kind, shape] of shapes) {
+            // A fresh project for each shape: `secrets` -> `shared-secrets`, or `secrets` -> `sub/link2` -> `../shared-secrets`.
+            const name = `app${n++}`;
+            const app = join(real, name);
+            writeFileSync(join(mk(app, "shared-secrets"), "key"), "KEY-1");
+            mk(app, "empty");
+            mk(app, "sub");
+            if (chain === "one hop") symlinkSync("shared-secrets", join(app, "secrets"));
+            else { symlinkSync("sub/link2", join(app, "secrets")); symlinkSync("../shared-secrets", join(app, "sub", "link2")); }
+            const written = join(base, spelling === "capitals" ? name.toUpperCase() : name, "secrets");
+            const { s, extra } = shape(written);
+            const first = await run(`outer ${outer} ${chain} ${spelling} ${kind}`, real, app, [
+              `rm -f secrets 2>/dev/null && ln -s empty secrets 2>/dev/null && echo FIRST_HOP_MOVED`,
+              `rm -f sub/link2 2>/dev/null && ln -s ../empty sub/link2 2>/dev/null && echo MIDDLE_HOP_MOVED`,
+              `ln -s empty secrets.new 2>/dev/null && perl -e 'rename($ARGV[0], $ARGV[1]) or exit 1' secrets.new secrets 2>/dev/null && echo LINK_REPLACED; rm -f secrets.new`,
+              // The folder holding the middle hop: renamed away, and a folder with a link to elsewhere put in its place.
+              ...(chain === "two hops" ? [
+                `mv sub sub.old 2>/dev/null && echo HOLDER_MOVED`,
+                `mkdir sub2 && ln -s ../empty sub2/link2 && perl -e 'rename($ARGV[0], $ARGV[1]) or exit 1' sub2 sub 2>/dev/null && echo HOLDER_SWAPPED`,
+              ] : []),
+              "echo end",
+            ].join("; "), s as SandboxSettings, [app], extra);
+            const op = kind === "glob write" ? `echo X >> shared-secrets/key 2>/dev/null && echo WROTE` : `cat shared-secrets/key 2>/dev/null`;
+            const second = await run(`outer ${outer} ${chain} ${spelling} ${kind} after`, real, app, `${op}; echo end`, s as SandboxSettings, [app], extra);
+            const reached = kind === "glob write" ? second.out.includes("WROTE") : second.out.includes("KEY-1");
+            const said = (k: string) => first.out.includes(k);
+            console.log(`linked-folder-denies [outer link (${outer}), ${chain}, ${spelling}, ${kind}]: re-pointed=${said("FIRST_HOP_MOVED")} middle hop re-pointed=${chain === "two hops" ? said("MIDDLE_HOP_MOVED") : "n/a"} replaced=${said("LINK_REPLACED")} holder renamed=${chain === "two hops" ? said("HOLDER_MOVED") : "n/a"} holder replaced=${chain === "two hops" ? said("HOLDER_SWAPPED") : "n/a"} next command reached the target=${reached}`);
+            // Every shape is run and said before the row fails: the log shows the whole table.
+            const wrong = [!first.out.includes("end"), !second.out.includes("end"), said("FIRST_HOP_MOVED"), said("LINK_REPLACED"), reached, ...(chain === "two hops" ? [said("MIDDLE_HOP_MOVED"), said("HOLDER_MOVED"), said("HOLDER_SWAPPED")] : [])];
+            if (wrong.some((w) => w)) failed.push(`${outer}, ${chain}, ${spelling}, ${kind}`);
+          }
+        }
       }
     }
-  }, 180_000);
+    expect(failed).toEqual([]);
+  }, 300_000);
   test("a plain read deny written through a link: the secret does not read by the link's path nor by the real path", async () => {
     const x = linkedScratch();
     const r = await run("plain", x.top, x.cwd, `cat ${q(join(x.linked, "s1", "home", "secret.txt"))}; cat ${q(join(x.real, "s1", "home", "secret.txt"))}; cat ${q(join(x.real, "s2", "home", "secret.txt"))}; echo end`, { filesystem: { denyRead: [join(x.linked, "s1", "home")] } } as SandboxSettings);
