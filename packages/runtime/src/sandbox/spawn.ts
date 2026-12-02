@@ -517,8 +517,10 @@ export interface RunCommandResult {
   notWritable?: string[];
   /** The write roots named inside a plain deny of `allowWriteWithin` that were NOT re-opened, each with the reason (`writeReopens`): the host is told, never left to assume they are writable. */
   writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[];
-  /** Linux: the deny patterns the caller passed that are anchored at `/` (`/**` + `/.env`, a rule's `**` form): bubblewrap has no patterns, so their matches were found by a walk
-   *  of the command's writable roots only, and a match elsewhere on the disk is NOT masked for this command (Seatbelt matches them everywhere). A host can tell its person. */
+  /** Linux: the caller's read deny patterns whose matches were found by a walk of the command's writable roots only (`linuxSandboxListsFor`): bubblewrap has no patterns,
+   *  so a match elsewhere on the disk is NOT masked for this command (Seatbelt matches them everywhere; the file tools judge them at each call, everywhere). Three shapes
+   *  land here: a pattern anchored at `/` (`/**` + `/.env`, a rule's `**` form); an UNBOUNDED pattern whose own folder holds a writable root (`~/**` + `/.env` with the
+   *  project inside the home); and a `denyReadGlobEntries` entry paired with `/` (or with no folder), or with a folder that holds a writable root. A host can tell its person. */
   denyPatternsNotWalkedEverywhere?: string[];
   /** Linux, when an allowed path inside a read-denied folder was bound: how (`descriptor`, or `path-recheck` where this
    *  machine's bubblewrap can't bind a descriptor safely: see `LinuxAllowBindMode`). */
