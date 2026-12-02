@@ -121,6 +121,10 @@ export interface SandboxSettings {
    *  inner one decides the command's Unix sockets (`unixSockets: "host"`). See `SandboxLauncher`. Set only by a host;
    *  never a way out: the sandbox still holds, and a stage that can't start refuses the run. Ignored on macOS. */
   launcher?: SandboxLauncher;
+  /** macOS: folders inside which a sandboxed command may make and connect to Unix sockets (a browser's profile socket in its
+   *  own scratch folder); the host passes them as data. Every other Unix socket stays refused. On Linux this is the host
+   *  launcher's to decide (`launcher.unixSockets`) and the field is ignored. */
+  unixSocketRoots?: string[];
 }
 
 /**
@@ -749,6 +753,9 @@ export interface SeatbeltProfileInput {
   denyReadGlobEntries?: GlobDenyEntry[];
   /** Resolved network posture -- see resolveNetworkPosture's own header for why this is a plain boolean here. */
   allowNetwork: boolean;
+  /** Folders inside which a command may make and connect to Unix sockets (`SandboxSettings.unixSocketRoots`); everything else
+   *  stays refused by `(deny network*)`. Absolute, real paths; matched on the resolved path, so a link out of one is refused. */
+  unixSocketRoots?: string[];
   /**
    * The real per-user temp dir (`confstr(_CS_DARWIN_USER_TEMP_DIR)`, exposed by `getconf
    * DARWIN_USER_TEMP_DIR` -- resolved by spawn.ts, never by this module, to keep profile.ts
@@ -1062,7 +1069,11 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // incidental).
   const allowDarwinTempFiles = input.darwinUserTempDir ? `(allow file-write* ${regexClause(`^${sbplRegexLiteral(input.darwinUserTempDir)}/[^/]+$`)})` : "";
 
-  const network = input.allowNetwork ? "(allow network*)" : "(deny network*)";
+  // Unix sockets by PATH: after `(deny network*)` the last match wins, so only these folders open. Seatbelt matches the resolved
+  // path of the socket file, so a link to a socket outside is not reached through one inside.
+  const socketRoots = input.allowNetwork ? [] : [...new Set((input.unixSocketRoots ?? []).filter((r) => r.startsWith("/") && r !== "/" && !r.includes("\0")))];
+  const unixSocketRules = socketRoots.length === 0 ? "" : `\n${socketRoots.map((r) => `(allow network-bind (local unix-socket (subpath "${sbplString(r)}")))\n(allow network-inbound (local unix-socket (subpath "${sbplString(r)}")))\n(allow network-outbound (remote unix-socket (subpath "${sbplString(r)}")))`).join("\n")}`;
+  const network = input.allowNetwork ? "(allow network*)" : `(deny network*)${unixSocketRules}`;
 
   // Minimal mach services: deny blanket lookup so open/launchctl/osascript can't ask a privileged,
   // unsandboxed service to act out-of-band on our behalf.
