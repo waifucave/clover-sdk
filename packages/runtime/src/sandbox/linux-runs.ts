@@ -93,7 +93,7 @@ export interface RunReport {
    *  own folder holds a writable root (`~/**` + `/.env`), and an entry paired with `/` or with a folder that holds a writable root (`RunCommandResult`'s field says more). */
   denyPatternsNotWalkedEverywhere?: string[];
   /** The write roots that named a stop but were not served (`RunCommandResult.servedRootsRefused`). */
-  servedRootsRefused?: { root: string; stop: string; why: "stop-is-a-link" | "real-path-outside-the-stop" }[];
+  servedRootsRefused?: { root: string; stop: string; why: "stop-is-a-link" | "stop-through-a-link" | "stop-not-empty" | "stop-not-a-folder" | "stop-is-another-mount" | "real-path-outside-the-stop" }[];
   /** The folders masked whole for reads because a read pattern's walk there could not finish (`RunCommandResult.unfinishedReadWalks`). */
   unfinishedReadWalks?: UnfinishedReadWalk[];
   /** How the allowed paths were bound (`LinuxAllowBindMode`), when any was. */

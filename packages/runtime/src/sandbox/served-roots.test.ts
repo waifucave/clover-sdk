@@ -31,60 +31,104 @@ function layout() {
   return { home, cwd, plain, point };
 }
 
-/** A bot's home (a write root) too large for a small walk allowance: 1,500 folders, a secret, and the mount point `Computer` holding 400 folders and `z/f.txt`. */
-function mountHome() {
+/** A bot's home (a write root) too large for a small walk allowance: 1,500 folders, a secret, and the mount point `Computer` holding 400 folders and `z/f.txt`
+ *  (`filled`; else empty, as a point a launcher mounts over is on the host). */
+function mountHome(filled = true) {
   const x = layout();
   for (let i = 0; i < 1500; i++) mkdirSync(join(x.home, "big", `d${String(i).padStart(4, "0")}`), { recursive: true });
   writeFileSync(join(x.home, ".env"), "SECRET-home");
+  if (!filled) return x;
   for (let i = 0; i < 400; i++) mkdirSync(join(x.point, `m${String(i).padStart(4, "0")}`));
   mkdirSync(join(x.point, "z"));
   writeFileSync(join(x.point, "z", "f.txt"), "SERVED-FILE");
   return x;
 }
 
+/** A mount table (`/proc/self/mountinfo`'s shape) listing `points` as `fuse.host-mount` mounts. */
+const tableOf = (...points: string[]): string => points.map((p, i) => `${40 + i} 35 0:${45 + i} / ${p} rw,nosuid,nodev - fuse.host-mount host-mount rw`).join("\n");
+
 describe("which roots are served from elsewhere", () => {
-  test("servedWriteRoots: a root that is a stop or lies under one (by its spelling or through a link), never one that only holds a stop", () => {
+  test("an empty stop that is its own real path serves the root at it, by its spelling or through a link to it; a root that only holds a stop is not served", () => {
     const x = layout();
-    const sub = join(x.point, "sub");
-    mkdirSync(sub);
     const via = join(x.cwd, "via");
     symlinkSync(x.point, via);
-    const stops = new Set([x.point]);
-    expect(servedWriteRoots([x.point, sub, via, x.home, x.plain], stops).sort()).toEqual([x.point, sub].sort());
-    expect(servedWriteRoots([x.point], new Set())).toEqual([]);
+    expect(servedWriteRootsChecked([x.point, via, x.home, x.plain], new Set([x.point]), { table: "" })).toEqual({ served: [x.point], refused: [] });
+    expect(servedWriteRoots([x.point], new Set(), { table: "" })).toEqual([]);
   });
-  test("servedWriteRoots compares by resolved path on both sides: a stop named through a link matches the root's real path, and a root named through a link matches the stop's", () => {
+  test("a stop the mount table lists as a host's own mount (`fuse.host-mount`) serves without any check (its content, a missing path, a root under it)", () => {
     const x = layout();
     const sub = join(x.point, "sub");
     mkdirSync(sub);
-    // `<cwd>/home-link` -> the home: the stop spelled through it, as a home reached through a link (`/home -> /var/home`) is.
+    writeFileSync(join(x.point, "f.txt"), "x");
+    expect(servedWriteRoots([x.point, sub], new Set([x.point]), { table: tableOf(x.point) }).sort()).toEqual([x.point, sub].sort());
+    const missing = join(x.cwd, "never-made", "Computer");
+    expect(servedWriteRoots([join(missing, "a")], new Set([missing]), { table: tableOf(missing) })).toEqual([join(missing, "a")]);
+  });
+  test("a named stop the mount table lists with any other type (a separate `/home`, tmpfs, a network share) serves nothing, and nothing of it is looked at", () => {
+    const x = layout();
+    // Missing on disk: a stat would say `stop-not-a-folder`; the table's type decides first.
+    const other = join(x.cwd, "never-made", "home");
+    const table = `36 35 98:0 / ${other} rw,relatime - ext4 /dev/sda3 rw\n${tableOf(x.point).replace(/^40 /, "41 ")}`;
+    expect(servedWriteRootsChecked([join(other, "u", "proj"), x.point], new Set([other, x.point]), { table })).toEqual({ served: [x.point], refused: [{ root: join(other, "u", "proj"), stop: other, why: "stop-is-another-mount" }] });
+    const checks = new Map<string, string>();
+    servedWriteRootsChecked([join(other, "u")], new Set([other]), { table: `36 35 0:50 / ${other} rw - tmpfs tmpfs rw`, checks: checks as never });
+    expect([...checks]).toEqual([]);
+  });
+  test("THE LINKED PARENT: a stop whose folder above is a link to an ancestor of an ordinary root serves nothing; the root's lists are those of a session with no stop; the refusal is named", () => {
+    const victim = temp("victim");
+    const proj = join(victim, "home", "u", "proj");
+    mkdirSync(proj, { recursive: true });
+    writeFileSync(join(victim, "home", "u", ".bashrc"), "# rc\n");
+    const a = temp("a");
+    symlinkSync(victim, join(a, "X"));
+    const stop = join(a, "X", "home");
+    // The working folder given again as a write root (as a session does) is named once.
+    const r = servedWriteRootsChecked([proj, join(victim, "home", "u"), proj], new Set([stop]), { table: "" });
+    expect(r.served).toEqual([]);
+    expect(r.refused).toEqual([{ root: proj, stop, why: "stop-through-a-link" }, { root: join(victim, "home", "u"), stop, why: "stop-through-a-link" }]);
+    const none = (_p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: true });
+    const base = { allowNetwork: false, cwd: proj, writableRoots: [proj], denyReadPaths: [join(proj, "secret")] } as unknown as SeatbeltProfileInput;
+    const withStop = linuxSandboxListsFor({ ...base, ...(r.served.length > 0 ? { servedRoots: r.served } : {}) } as SeatbeltProfileInput, none as never);
+    expect(withStop).toEqual(linuxSandboxListsFor(base, none as never));
+  });
+  test("a stop named through a link that leads to the SAME place is refused too; a non-empty stop and a missing one serve nothing", () => {
+    const x = layout();
     const homeLink = join(x.cwd, "home-link");
     symlinkSync(x.home, homeLink);
     const linkedStop = join(homeLink, "Computer");
-    expect(servedWriteRoots([x.point, sub, x.home, x.plain], new Set([linkedStop])).sort()).toEqual([x.point, sub].sort());
-    // The other way round: the stop by its real path, the root through the link.
-    expect(servedWriteRoots([join(homeLink, "Computer"), join(homeLink, "Computer", "sub")], new Set([x.point])).sort()).toEqual([x.point, sub].sort());
-    // A stop whose parent is gone is kept as named (nothing to resolve) and matches only that spelling.
-    expect(servedWriteRoots([x.point], new Set([join(x.cwd, "gone", "Computer")]))).toEqual([]);
+    expect(servedWriteRootsChecked([x.point, join(homeLink, "Computer")], new Set([linkedStop]), { table: "" })).toEqual({ served: [], refused: [
+      { root: x.point, stop: linkedStop, why: "stop-through-a-link" }, { root: join(homeLink, "Computer"), stop: linkedStop, why: "stop-through-a-link" }] });
+    writeFileSync(join(x.point, "f.txt"), "x");
+    expect(servedWriteRootsChecked([x.point], new Set([x.point]), { table: "" })).toEqual({ served: [], refused: [{ root: x.point, stop: x.point, why: "stop-not-empty" }] });
+    const gone = join(x.cwd, "gone", "Computer");
+    expect(servedWriteRootsChecked([x.point, gone], new Set([gone]), { table: "" })).toEqual({ served: [], refused: [{ root: gone, stop: gone, why: "stop-not-a-folder" }] });
+  });
+  test("each stop is looked at once per spawn (the verdicts are kept in the map a spawn passes)", () => {
+    const x = layout();
+    const checks = new Map<string, string>();
+    servedWriteRootsChecked([x.point], new Set([x.point]), { table: "", checks: checks as never });
+    expect([...checks]).toEqual([[x.point, "ok"]]);
+    writeFileSync(join(x.point, "f.txt"), "x");
+    // Within the same spawn the first verdict stands (the end's sweep sees what the start saw).
+    expect(servedWriteRoots([x.point], new Set([x.point]), { table: "", checks: checks as never })).toEqual([x.point]);
   });
 });
 
 describe("a link at or below a stop serves nothing", () => {
-  test("a stop that is itself a symbolic link serves nothing: its target is an ordinary root, and the result says why", () => {
+  test("a stop that is itself a symbolic link serves nothing: neither the link nor its target is served, and both are named", () => {
     const x = layout();
     const target = temp("target");
     const stop = join(x.home, "Linked");
     symlinkSync(target, stop);
-    expect(servedWriteRootsChecked([stop], new Set([stop]))).toEqual({ served: [], refused: [{ root: stop, stop, why: "stop-is-a-link" }] });
-    // Named by the target's own path, the root lies under no stop: an ordinary root, nothing to say.
-    expect(servedWriteRootsChecked([target], new Set([stop]))).toEqual({ served: [], refused: [] });
+    expect(servedWriteRootsChecked([stop], new Set([stop]), { table: "" })).toEqual({ served: [], refused: [{ root: stop, stop, why: "stop-is-a-link" }] });
+    expect(servedWriteRootsChecked([target], new Set([stop]), { table: "" })).toEqual({ served: [], refused: [{ root: target, stop, why: "stop-is-a-link" }] });
   });
-  test("a root under the stop whose real path leaves it (a link below the stop) is not served; one that stays inside is", () => {
+  test("a root under a mount-table stop whose real path leaves it (a link below the stop) is not served; one that stays inside is", () => {
     const x = layout();
     const elsewhere = temp("elsewhere");
     symlinkSync(elsewhere, join(x.point, "out"));
     mkdirSync(join(x.point, "in"));
-    const r = servedWriteRootsChecked([join(x.point, "out"), join(x.point, "in")], new Set([x.point]));
+    const r = servedWriteRootsChecked([join(x.point, "out"), join(x.point, "in")], new Set([x.point]), { table: tableOf(x.point) });
     expect(r.served).toEqual([join(x.point, "in")]);
     expect(r.refused).toEqual([{ root: join(x.point, "out"), stop: x.point, why: "real-path-outside-the-stop" }]);
   });
@@ -140,12 +184,15 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
   /** An outer stage outside every write root. `record`: it writes what is under the point when the launcher runs to a log outside every root, removes the runtime's
    *  project folder there (what a mount over the point shows: the other computer's own home, not that folder), then runs the runtime's bubblewrap. `tmpfs`: it mounts
    *  an empty in-memory folder over the point in its own namespace, as a mount launcher does (where bubblewrap may run inside bubblewrap). */
-  function stage(kind: "record" | "tmpfs", log: string): string {
+  function stage(kind: "record" | "tmpfs" | "fill", log: string): string {
     const dir = temp("stage");
     const p = join(dir, "stand-in-mount");
+    // `fill`: the other computer's files appearing at the point once the launcher runs (400 folders and `z/f.txt`), as a mount over it shows them.
     const body = kind === "record"
       ? `ls -A "$point" > '${log}'\nrm -rf "$point/.winter"\nexec "$@"`
-      : `exec ${findBwrap()} --dev-bind / / --tmpfs "$point" -- "$@"`;
+      : kind === "fill"
+        ? `ls -A "$point" > '${log}'\nmkdir -p "$point/z" && echo SERVED-FILE > "$point/z/f.txt"\ni=0; while [ $i -lt 400 ]; do mkdir "$point/m$i"; i=$((i+1)); done\nexec "$@"`
+        : `exec ${findBwrap()} --dev-bind / / --tmpfs "$point" -- "$@"`;
     writeFileSync(p, `#!/bin/sh\npoint="$1"; shift\n[ "$1" = "--" ] && shift\n${body}\n`);
     chmodSync(p, 0o755);
     return p;
@@ -193,14 +240,15 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
     expect(r.out).not.toContain("HOLDWROTE");
   }, 60_000);
   test("a served root inside a bot's home whose read walk can't finish: the command reads and writes in the served root; the home's unreached folders are hidden; nothing in the served root is masked", async () => {
-    const x = mountHome();
+    // The point is empty on the host when the plan is drawn; the launcher stage then shows the other computer's files there.
+    const x = mountHome(false);
     const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: ["/**/.env"] } } } as never);
     const lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: [x.point] });
     setPatternWalkBudgetForTest({ maxVisited: 300, maxMs: 60_000 });
     let out = "";
     try {
       const res = await runCommand({ command: `cat '${join(x.point, "z", "f.txt")}'; echo X > '${join(x.point, "w.txt")}' && echo POINTWROTE; cat '${join(x.home, ".env")}' 2>/dev/null; ls '${join(x.home, "big")}' 2>/dev/null | wc -l; echo end`, cwd: x.home, env: { ...process.env, TMPDIR: x.cwd }, timeoutMs: 30_000,
-        settings: {} as SandboxSettings, writableRoots: [x.home, x.point], ...d, onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: () => {} } as never) as { unfinishedReadWalks?: { folder: string; masked: string[] }[] };
+        settings: { launcher: { outer: [{ argv: [stage("fill", join(temp("log"), "under-the-point")), x.point] }], bwrap: findBwrap() } } as unknown as SandboxSettings, writableRoots: [x.home, x.point], ...d, onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: () => {} } as never) as { unfinishedReadWalks?: { folder: string; masked: string[] }[] };
       const masked = (res.unfinishedReadWalks ?? []).flatMap((u) => u.masked);
       const inPoint = masked.filter((m) => m === x.point || m.startsWith(`${x.point}/`));
       console.log(`served-roots [unfinished home walk]: served file read=${out.includes("SERVED-FILE")} wrote through the served root=${out.includes("POINTWROTE")} home secret read=${out.includes("SECRET-home")} masked in the served root=${inPoint.length} masked elsewhere=${masked.length - inPoint.length} end=${out.includes("end")}`);
@@ -222,6 +270,32 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
       return { out, err, refused: res.servedRootsRefused ?? [] };
     } finally { lease.close(); }
   }
+  test("THE LINKED PARENT on real bubblewrap: a stop named through a link to an ancestor of an ordinary root serves nothing: the root keeps its project-folder hold, its `.bashrc` protection and a read deny inside it; the refusal is named", async () => {
+    const victim = temp("victim");
+    const u = join(victim, "home", "u");
+    mkdirSync(u, { recursive: true });
+    writeFileSync(join(u, ".bashrc"), "# rc\n");
+    mkdirSync(join(u, "secret"));
+    writeFileSync(join(u, "secret", "key"), "SECRET-KEY");
+    const a = temp("a");
+    symlinkSync(victim, join(a, "X"));
+    const stop = join(a, "X", "home");
+    const lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: [stop] });
+    let out = "";
+    try {
+      const res = await runCommand({ command: `echo X > '${join(u, ".winter", "settings.json")}' 2>/dev/null && echo HOLDWROTE; echo X >> '${join(u, ".bashrc")}' 2>/dev/null && echo RCWROTE; cat '${join(u, "secret", "key")}' 2>/dev/null; echo X > '${join(u, "ok.txt")}' && echo OKWROTE; echo end`,
+        cwd: u, env: { ...process.env, TMPDIR: u }, timeoutMs: 30_000, settings: {} as SandboxSettings, writableRoots: [u], denyReadPaths: [join(u, "secret")],
+        onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: () => {} } as never) as { servedRootsRefused?: { root: string; why: string }[] };
+      const refused = (res.servedRootsRefused ?? []).map((f) => f.why);
+      console.log(`served-roots [linked parent]: hold wrote=${out.includes("HOLDWROTE")} .bashrc wrote=${out.includes("RCWROTE")} secret read=${out.includes("SECRET-KEY")} root wrote=${out.includes("OKWROTE")} refused=${JSON.stringify(refused)}`);
+      expect(out).toContain("end");
+      expect(out).toContain("OKWROTE");
+      expect(out).not.toContain("HOLDWROTE");
+      expect(out).not.toContain("RCWROTE");
+      expect(out).not.toContain("SECRET-KEY");
+      expect(refused).toEqual(["stop-through-a-link"]);
+    } finally { lease.close(); }
+  }, 60_000);
   test("a link at the stop does not serve its target: the target keeps its project-folder hold, and the result names the refused root", async () => {
     const x = layout();
     const target = temp("target");

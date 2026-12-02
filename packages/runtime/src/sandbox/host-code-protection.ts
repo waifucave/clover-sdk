@@ -28,8 +28,9 @@ export interface HostCodeProtection {
    *  A WRITE ROOT that is one of these, or lies under one (Linux, `servedWriteRoots`): the runtime holds NOTHING there. It
    *  creates no folder in it (not even the project folder it makes in every other root), and binds, masks and walks nothing
    *  inside it; the root itself is bound writable. Its content may exist only where the command runs (a launcher stage
-   *  mounts it), and the serving computer guards what it serves (its own control folder, its run-later places). So a host
-   *  names a stop only while its mount is live: a stop named over an ordinary folder leaves a write root there unheld. */
+   *  mounts it), and the serving computer guards what it serves (its own control folder, its run-later places). A stop on a mount
+   *  of another type serves nothing. A stop this process's mount table does not list serves only when no part of its path is a symbolic link and it is an EMPTY folder
+   *  here (`servedWriteRootsChecked`); otherwise every root there keeps every protection and is named on the run's result. */
   walkStops?: readonly string[];
 }
 export class HostCodeProtectionError extends Error {
