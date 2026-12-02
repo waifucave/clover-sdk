@@ -72,7 +72,7 @@ print("spawned=" + spawned, r)
 const OUTWARD = `import socket, errno
 def r(name, f):
     try: f(); out = "OK"
-    except OSError as e: out = "ERR " + errno.errorcode.get(e.errno, e.errno)
+    except OSError as e: out = "ERR " + str(errno.errorcode.get(e.errno, e.errno))
     print(name + " " + out)
 def tcp(fam, a, p):
     def f():
@@ -244,6 +244,7 @@ describe.skipIf(!onLinux || NSENTER === undefined)("Linux: one private network n
       const out = await run(w.work, "python3 outward.py", s);
       for (const l of out.out.split("\n")) note(`Linux ${l}`);
       for (const l of out.out.split("\n")) expect(l).toMatch(/ ERR /);
+      expect(out.out).toContain("dns-example.com ERR"); // a name lookup is one of the lines, and it fails
     } finally { hostLo.close(); hostAny.close(); h.stop(); }
   }, 120_000);
 
