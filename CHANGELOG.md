@@ -4,12 +4,14 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## 0.0.102
+## Unreleased
 
 ### `allowReadWithin` names the host's own glob read denies
 
 - A glob-shaped `allowReadWithin` entry (the same string as the host's `denyRead` glob) lets an `allowRead` inside a match of it count: the host can deny `<root>/**` and open its own subfolder. Host-only (`sandboxFromHost`; a person's identical glob makes it theirs). Precedence in Seatbelt, the bubblewrap plan and the file tools: the host's glob denies, then the host's allows, then every other deny (person, rule, managed, any other pattern, the protection), which an allow never re-opens. An allow reached through a link in a match is dropped; a link in the allowed subpath into another match stays denied. A regex the person's own denies also render (however either was spelled) is the person's, never the host's. New exports: `hostGlobReadRegexes`, `allowFreeOfLinksInGlobDenies`, `globHoldsAllow`.
 - BEHAVIOUR CHANGE on the session path: the wiring already put all of the host's own `denyRead` entries (globs included) into `allowReadWithin` whenever the host sends an `allowRead`, and the glob entries were filtered out at spawn. From this version an existing host's `allowRead` inside one of its OWN glob matches starts to count without the host changing anything (host-only; a person's pattern deny, a rule's and the managed policy's still win). On Linux a glob's matches and the allow are decided once, at spawn.
+
+## 0.0.102
 
 ### `filesystem.allowWriteWithin`: a write root inside a denied folder
 
