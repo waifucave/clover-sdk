@@ -4,6 +4,54 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.98
+
+### Linux: a host launcher chain around bubblewrap (`SandboxSettings.launcher`)
+
+- A host can put its own programs around the sandbox: `launcher.outer` stages run in order BEFORE bubblewrap
+  (`outer[0] … -- bwrap <its argv, unchanged>`), `launcher.inner` stages run inside it, before the command's shell. A
+  stage is `{ argv, fds?, ready? }`; `{fd:K}` and `{ready}` in an argument are replaced by the child's descriptor
+  numbers. Linux only; ignored elsewhere.
+- A stage must be an executable regular file that is not inside, nor above, any writable root of the command, not
+  group- or other-writable along its real path, and owned by root or the user; it is exec'd at the real path that was
+  checked. `launcher.requireRootOwnedStages` (off by default) requires root ownership of the program and every folder
+  up its real path. An argument that is exactly `--` is refused.
+- `launcher.bwrap` is required with an outer stage and must equal the runtime's own bubblewrap path
+  (`launcherBwrapPath()`); otherwise the run is refused. There is no fallback to a plain bubblewrap.
+- A `ready` stage writes one byte just before its last exec. A run that ends with no byte from a ready stage is the
+  sandbox not starting (`RunCommandResult.launcherFailed`, with the stage and its first stderr line), whatever the exit
+  code; a command's own exit code is never taken for it once the byte was seen.
+- The command never holds a launcher descriptor: the shell that runs it closes every one before the command's first
+  word. `launcher.fdsOwned` makes the runtime close the stage descriptors in its own process on every path.
+- `launcher.unixSockets: "host"` (only with an inner stage): the seccomp filter lets stream and seqpacket Unix sockets
+  be made (datagram and raw ones stay refused, by `socket` and by `socketpair`) and the host's inner stage decides every
+  `bind` and `connect`. This trusts that stage completely. Without it, every Unix socket is refused as before.
+- `hostFenced` with a launcher is refused.
+
+### A per-command sandbox from the host (`EngineOptions.sandboxFor`)
+
+- Embedded runtimes only, a host-only function option: called before each sandboxed spawn of a shell command
+  (foreground, background, Monitor, a retry) with `{ toolUseId?, command, cwd, background, attempt }`, it returns the
+  WHOLE `SandboxSettings` for that one spawn. Everything it receives comes from the model or its provider: a host must
+  not key authority on any of it.
+- A callback that throws, does not answer within `sandboxForTimeoutMs` (default 10 s), or returns settings that turn
+  the sandbox off refuses the command; it never runs with the session's settings. An omitted
+  `allowUnsandboxedCommands` in a result is `false`, and a per-command run never honours the model's
+  `dangerouslyDisableSandbox`. With a host Code process broker bound or required, the command is refused.
+- The file tools and the permission evaluator keep the session's settings. `RunCommandResult.applied` says which
+  settings a run used.
+- Host note: a session whose own settings allow unsandboxed commands decides that before the callback is asked. A host
+  that wants every command to pass through `sandboxFor` sets the session's `allowUnsandboxedCommands: false`.
+
+### Host walk stops (`HostCodeProtection.walkStops`)
+
+- Glob, Grep and the walks that expand deny patterns never enter a host's live mount: mounts of type
+  `fuse.host-mount` are skipped on Linux, and a host can name further stops.
+- The walks that draw denies honour a host-named stop only where the mount table shows a mount at exactly that path. A
+  stale or too-broad stop is walked as local disk, so its `.git/hooks` and settings files get their denies. An
+  unreadable mount table means no stop is honoured there. Glob and Grep honour host stops as named.
+- A stop is a literal canonical absolute path; a bad spelling is refused.
+
 ## 0.0.97
 
 ### Linux `path-recheck`: an allowed path with ANY writable ancestor is left out of the shell
