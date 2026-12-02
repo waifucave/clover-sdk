@@ -114,13 +114,14 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
   test("the root named as a walk stop: nothing is made under the point before the launcher runs, the command starts and writes through the root, the ordinary root keeps its project-folder hold", async () => {
     const x = layout();
     const r = await run(x, "record", command(x), [x.point]);
-    console.log(`served-roots [record]: under the point when the launcher ran=${JSON.stringify(r.underThePoint)} started=${r.out.includes("end")} wrote through the root=${r.out.includes("POINTWROTE")} ordinary root hold wrote=${r.out.includes("HOLDWROTE")} ordinary root wrote=${r.out.includes("PLAINWROTE")} project folder held=${existsSync(join(x.plain, ".winter"))} ${r.said}`);
+    console.log(`served-roots [record]: under the point when the launcher ran=${JSON.stringify(r.underThePoint)} started=${r.out.includes("end")} wrote through the root=${r.out.includes("POINTWROTE")} ordinary root hold wrote=${r.out.includes("HOLDWROTE")} ordinary root wrote=${r.out.includes("PLAINWROTE")} ${r.said}`);
     expect(r.underThePoint).toBe("");
     expect([r.out.includes("end"), r.err.includes("Can't find source path")]).toEqual([true, false]);
     expect(r.out).toContain("POINTWROTE");
     expect(r.out).toContain("PLAINWROTE");
+    // The ordinary root's project folder is held (made before the run, read-only to it; the runtime removes it again at the end when it is empty).
     expect(r.out).not.toContain("HOLDWROTE");
-    expect(existsSync(join(x.plain, ".winter"))).toBe(true);
+    expect(r.err).toContain(`${join(x.plain, ".winter", "settings.json")}: Read-only file system`);
   }, 60_000);
   test.skipIf(!nests)("where bubblewrap may run inside bubblewrap: an in-memory mount over the root; the command starts and writes through the mount; nothing is created in the folder under it", async () => {
     const x = layout();
