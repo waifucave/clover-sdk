@@ -4,7 +4,11 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.100
+
+### macOS: `unixSocketRoots` refuses a run where a socket could be moved in
+
+- `SandboxSettings.unixSocketRoots` (macOS) now keeps a command away from sockets it cannot MOVE in: Seatbelt judges a socket by the current path of its file, so a command that can rename or link a socket from another folder it can write into a root reaches it there (measured: 300 of 300). `runCommand` therefore refuses a run, with `SandboxConfigError`, unless every place the profile lets the command write outside the roots (the cwd, each write root, the per-user temp folder's direct children) is on another disk than every socket root. Each socket root must also be the mount point of its own volume (a root nested in a volume is refused: a socket bound elsewhere on that disk could be moved in). The check runs at each spawn: a host must watch the volume and stop that session's commands that use socket roots if it is detached while they run. A host that accepts the limit sets the new `unixSocketRootsAllowMovesIn: true` (host-only, like the roots); a run that has it and socket roots says so in `RunCommandResult.unixSocketMovesInAccepted`. Breaking for a host that passed roots on macOS: add the flag, or put the socket folder on its own disk image.
 
 ### Another name of a denied file is the denied file; `set_additional_directories` rejects what it can't resolve
 
@@ -13,11 +17,16 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `Query.setAdditionalDirectories` / `set_additional_directories`: a folder that can't be resolved (a link loop, a folder no one may search) is rejected with `invalid_directories` instead of being kept as written. The doc lists the limits of the live list (the union with the cwd and rule grants, earlier processes keep their sandbox, the rewind fence is fixed at start).
 - A hard-linked file's key on a case-sensitive volume: the name the caller used wins over the kernel's spelling.
 
-## 0.0.100
+### `Query.setAdditionalDirectories`: a host changes a running session's folders
 
-### macOS: `unixSocketRoots` refuses a run where a socket could be moved in
+- `Query.setAdditionalDirectories(dirs)` (the `set_additional_directories` control request; host-only, optional): REPLACES the session's additional folders and the host's write roots for them together. The permission check and every later spawn read the new list at once; each folder is resolved once when set, and both views hold that form. A folder a settings file put in `allowWrite` stays (one limit: an entry spelled exactly like a folder the host named at session start counts as the host's).
+- Subagents follow the list: a child engine holds the session's live sandbox, so a child started after a withdrawal, and one already running, lose the folder too. What a withdrawn folder still allows: commands already running in the background keep the roots they started with; saved allow rules that name the folder survive (the host withdraws its own); separate processes started earlier (workflow workers, MCP stdio servers, hooks) keep their sandbox; the rewind fence is taken at session start.
+- A per-command `sandboxFor` answer's write roots are joined with the session's live folders, the cwd, rule-derived grants and the temp folder: a host can't make one spawn narrower than the session by its roots.
 
-- `SandboxSettings.unixSocketRoots` (macOS) now keeps a command away from sockets it cannot MOVE in: Seatbelt judges a socket by the current path of its file, so a command that can rename or link a socket from another folder it can write into a root reaches it there (measured: 300 of 300). `runCommand` therefore refuses a run, with `SandboxConfigError`, unless every place the profile lets the command write outside the roots (the cwd, each write root, the per-user temp folder's direct children) is on another disk than every socket root. Each socket root must also be the mount point of its own volume (a root nested in a volume is refused: a socket bound elsewhere on that disk could be moved in). The check runs at each spawn: a host must watch the volume and stop that session's commands that use socket roots if it is detached while they run. A host that accepts the limit sets the new `unixSocketRootsAllowMovesIn: true` (host-only, like the roots); a run that has it and socket roots says so in `RunCommandResult.unixSocketMovesInAccepted`. Breaking for a host that passed roots on macOS: add the flag, or put the socket folder on its own disk image.
+### A hard-linked file resolves to the name the caller used
+
+- macOS and Windows: for a regular file with more than one name, the runtime's real-path answer is now the name the caller used (its folder's real path plus its own name; a link on the way followed, at most 40 hops; the disk's spelling where the volume ignores case), never the kernel's pick of either name. The read-before-edit record, the permission rules, bounds and protected-path checks, the write-roots check and the sandbox profile's path lists are keyed by it; before, they matched or missed at random (measured on macOS: the other name 2 times in 6000). Linux is unchanged and reads nothing extra.
+- A deny written for one name of a file does not see the same file under another name unless it is a LITERAL denied file (the entry above); a sandboxed command cannot make such a link itself (macOS rows pin it: a hard link from a source the command can't write, read-denied or held, is refused).
 
 ## 0.0.99
 
