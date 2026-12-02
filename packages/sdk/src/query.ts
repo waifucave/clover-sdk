@@ -182,6 +182,16 @@ export interface Query extends AsyncGenerator<SdkMessage> {
    */
   setEffort(effort?: EffortLevel | null): Promise<void>;
   /**
+   * WINTER-ONLY, additive, HOST-ONLY: replace the folders the session may work in beside its cwd (`Options.additionalDirectories`) with `directories`, WHOLE and not added to,
+   * and the sandbox's write roots with them in the same step: the previous host folders leave `sandbox.filesystem.allowWrite` and the new ones enter it, while an entry a
+   * settings file put there stays. It applies from the next command a tool spawns (a running one keeps the roots it started with) and from the next permission check; it does not
+   * touch the rewind fence, which is taken when the session starts. Each folder is an absolute path, at most 256 of them. Rejects with `invalid_directories` otherwise,
+   * changing nothing. A model has no way to call it: it is a control request the host sends, never a tool.
+   *
+   * OPTIONAL on the interface, like `compact`: every `Query` this package returns has it, and a host's own structural double keeps type-checking without it.
+   */
+  setAdditionalDirectories?(directories: readonly string[]): Promise<void>;
+  /**
    * WS-23 -- WINTER-ONLY, additive: compact the conversation NOW, on the model the session is live on,
    * and resolve once it has finished (`retainedCount`: the messages kept beside the summary). A host
    * calls it before a switch to another provider whose model cannot hold the conversation, so the model
@@ -1870,6 +1880,10 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
   // WS-23: the same object payload shape as `set_model` -- an omitted argument stays omitted.
   gen.setEffort = async (effort?: EffortLevel | null) => {
     await sendControlRequest("set_effort", effort !== undefined ? { effort } : {});
+  };
+  // HOST-ONLY: Winter's own `set_additional_directories` control subtype; the engine validates and answers `invalid_directories` for anything but absolute paths.
+  gen.setAdditionalDirectories = async (directories: readonly string[]) => {
+    await sendControlRequest("set_additional_directories", { directories: [...directories] });
   };
   // WS-23: Winter's own `compact` control subtype (snake_case payload, like every control payload).
   gen.compact = async (opts?: { customInstructions?: string }) => {
