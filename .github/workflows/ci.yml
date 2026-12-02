@@ -132,6 +132,10 @@ jobs:
         run: bun test packages/runtime/src/sandbox/case-variants.darwin.test.ts packages/runtime/src/sandbox/deny.darwin.test.ts packages/runtime/src/sandbox/violations.darwin.test.ts packages/runtime/src/workflows/worker.darwin.test.ts
       - name: the sandbox, tools and workflow suites whole, on macOS (real Seatbelt rows)
         run: bun test packages/runtime/src/sandbox packages/runtime/src/tools packages/runtime/src/workflows packages/runtime/src/permissions/hard-link-key.test.ts packages/runtime/src/subagents/set-additional-directories.child.test.ts
+      - name: THROWAWAY: the hard-link Write row 30 times (removed before merge)
+        run: |
+          for i in $(seq 1 30); do bun test packages/runtime/src/tools/no-follow-write.test.ts packages/runtime/src/permissions/hard-link-key.test.ts || { echo "FAILED on run $i"; exit 1; }; done
+          echo "30 of 30 passed"
       - run: bun run scripts/build-runtime.ts --platform-package
       - run: ./packages/platform/darwin-arm64/bin/winter --version
       - run: bun run scripts/smoke-installed.ts --runtime=bun   # the EXECUTE path (P9a-5): os/cpu match here
