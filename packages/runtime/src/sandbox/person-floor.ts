@@ -95,5 +95,5 @@ export const SANDBOX_FIELD_POLICY: { [K in keyof SandboxSettings]-?: FieldPolicy
   denyLaunchServices: "floor", hostFenced: "refused", launcher: "answer", unixSocketRoots: "answer", unixSocketRootsAllowMovesIn: "answer",
 };
 export const SANDBOX_FILESYSTEM_FIELD_POLICY: { [K in keyof NonNullable<SandboxSettings["filesystem"]>]-?: FieldPolicy } = {
-  allowWrite: "answer", denyWrite: "floor", allowRead: "answer", allowReadWithin: "answer", denyRead: "floor", allowGitConfig: "floor", enforceWriteRootsInFileTools: "floor", allowHardLinkWrites: "answer",
+  allowWrite: "answer", denyWrite: "floor", allowRead: "answer", allowReadWithin: "answer", allowWriteWithin: "answer", denyRead: "floor", allowGitConfig: "floor", enforceWriteRootsInFileTools: "floor", allowHardLinkWrites: "answer",
 };

@@ -398,6 +398,8 @@ export interface BwrapPlanInput {
    *  count only (profile.ts `linuxSandboxListsFor`): each bound back after its folder is masked. Omitted or empty: the
    *  plan is exactly as before. */
   allowRead?: readonly string[];
+  /** Write roots re-opened inside a plain deny the host named (`allowWriteWithin`, profile.ts `writeReopens`), canonical: each bound writable again after the write side, with the denies nested in it mounted read-only once more. Its own folder entry stays fixed (its parents are read-only mounts). */
+  reopened?: readonly string[];
   /** Opens an allowed path for a bind by descriptor (`openAllowedNoFollow`; the spawn always passes it). Each one opened
    *  is bound with `--bind-fd`/`--ro-bind-fd` at the child's fd `FIRST_ALLOW_FD + i` and returned in `fds` (in that
    *  order, the caller hands them to the child and closes them); one that can't be opened isn't bound. Omitted: bound
@@ -498,6 +500,11 @@ export function buildBwrapPlan(input: BwrapPlanInput): { args: string[]; held: H
     }
   };
   writeSide(() => true);
+  // `allowWriteWithin`: a root inside a denied folder is bound writable again over the read-only deny, deepest last, and the plain denies nested in it are mounted read-only once more.
+  for (const r of [...new Set(input.reopened ?? [])].filter((x) => fs.kind(x) === "dir").sort(byDepth)) {
+    a.push("--bind", r, r);
+    writeSide((p) => p !== r && inside(p, r));
+  }
   // Read denies last: nothing above may show them again. A writable root inside one is bound back after it (it is
   // writable; Seatbelt's write re-permit does the same), and a bind-back mounts the root's real tree over everything
   // mounted inside it before: so the write side inside that root, and the read denies inside it, are mounted again

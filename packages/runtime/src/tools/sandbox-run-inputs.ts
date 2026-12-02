@@ -14,6 +14,7 @@ import { splitDenyPathsByGlobShape, globDenyEntriesOf, type GlobDenyEntry } from
 import type { SandboxBrand } from "../sandbox/profile.ts";
 import { closeOwnedLauncherFds, derivePerCommand, perCommandEnded, perCommandFloorProblem } from "../sandbox/launcher.ts";
 import { resolveExecutionPath } from "../sandbox/spawn.ts";
+import { placeKey } from "../sandbox/profile.ts";
 import { mergeAnswerWithFloor, personFloorOf } from "../sandbox/person-floor.ts";
 import { currentHostCodeProcessClient, hostCodeProcessBrokerRequired } from "../sandbox/host-code-process.ts";
 import { envName } from "@waifucave/clover-agent-sdk";
@@ -147,6 +148,14 @@ export async function perCommandSandbox(ctx: ToolExecutionContext, call: { comma
     if (floor !== undefined) { closeOwned(settings.launcher); perCommandEnded(settings); return { ok: false, reason: `the host's per-command sandbox ${floor}: refused` }; }
     // A per-command run never honours the model's `dangerouslyDisableSandbox` (the caller drops it) and an omitted `allowUnsandboxedCommands` is false.
     // The person's and the policy's denies (and tightenings) of the session stay: the answer can narrow them, never drop them (`mergeAnswerWithFloor`).
+    // `allowWriteWithin` names plain denies of THIS answer: one that names a path the answer does not itself deny is a mistake the host is told about (the command is not run).
+    const within = settings.filesystem?.allowWriteWithin ?? [];
+    if (within.length > 0) {
+      const fold = process.platform === "darwin";
+      const own = new Set((settings.filesystem?.denyWrite ?? []).map((d) => placeKey(d, fold)));
+      const stray = within.filter((w) => !own.has(placeKey(w, fold)));
+      if (stray.length > 0) { closeOwned(settings.launcher); perCommandEnded(settings); return { ok: false, reason: `the host's per-command sandbox names allowWriteWithin ${stray.join(", ")}, which its own filesystem.denyWrite does not contain: refused` }; }
+    }
     const person = personFloorOf(ctx.sandboxSettings);
     if (person === undefined) { closeOwned(settings.launcher); perCommandEnded(settings); return { ok: false, reason: "the session carries no record of the person's and the policy's sandbox settings, so the host's per-command sandbox can't be merged with them: the command was not run" }; }
     const effective = mergeAnswerWithFloor({ ...settings, allowUnsandboxedCommands: false } as typeof settings, person);

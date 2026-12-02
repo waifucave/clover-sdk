@@ -61,6 +61,17 @@ export interface SandboxFilesystemSettings {
    * closed); a host calling `runCommand` itself passes the denies that are its own.
    */
   allowReadWithin?: string[];
+  /**
+   * Writes re-permitted inside a plain `denyWrite` folder (the mirror of `allowRead`/`allowReadWithin`): the plain `denyWrite` paths the HOST names here are the ones inside which an `allowWrite` entry counts. The
+   * host's alone: a settings file's is dropped (`tightenOnlySandbox`), and one naming a path that is not itself in `denyWrite` is refused. With one precedence (`writeReopens`), on both OSes and in the file tools
+   * (`hostCodePathAllowed`):
+   *   - an `allowWrite` entry STRICTLY inside such a path is re-opened for what is inside it; the deepest rule wins, so a plain `denyWrite` nested in it closes its part again. An entry equal to the deny, one reached
+   *     through a link inside the denied folder, one a pattern (glob) deny matches, or one inside a protected path counts for nothing, and the run's result says so (`RunCommandResult.writeNotReopened`);
+   *   - the re-opened folder's CONTENTS are writable, never its own directory entry: it can't be renamed, removed or replaced, nor can its parents up to the denied path, nor any sibling, nor a new name beside it in
+   *     the denied folder; a name made in the denied folder during the command stays refused (Linux: the denied folder is read-only and only the allowed folder is bound back writable);
+   *   - an allow never re-opens a pattern deny, a protected path, a held name or the runtime's own carve-outs (settings, rules files).
+   */
+  allowWriteWithin?: string[];
   denyRead?: string[];
   /**
    * Fix round 16, item 2: `sandbox.filesystem.allowGitConfig` in settings.json (default false) -- when
@@ -689,6 +700,39 @@ export function allowFreeOfLinksInDenies(allow: string, denied: readonly string[
   return true;
 }
 
+export interface WriteReopenResult {
+  /** The write roots re-opened, each with the plain deny it sits in (canonical). */
+  reopened: { root: string; within: string }[];
+  /** The roots that sit inside a plain write deny and were NOT re-opened, with why: the host is told, never left to assume they are writable. */
+  notReopened: { path: string; reason: string }[];
+}
+
+/**
+ * The write roots re-opened inside a plain `denyWrite` (`allowWriteWithin`), one rule for both sandboxes and the file tools. A root counts when it lies STRICTLY inside a plain deny the host named in `within`
+ * (by canonical place, as `hostReadDenyKeys`), inside no `firm` path and no pattern deny (`regexes`, tested on the root's path), and is reached through no link inside a denied folder
+ * (`allowFreeOfLinksInDenies`). A root equal to its deny counts for nothing. Every root that sits inside a plain deny and does not count is named with the reason.
+ */
+export function writeReopens(i: { roots: readonly string[]; denyWrite: readonly string[]; within: readonly string[]; firm?: readonly string[]; regexes?: readonly string[]; fold: boolean }): WriteReopenResult {
+  const reopened: WriteReopenResult["reopened"] = [];
+  const notReopened: WriteReopenResult["notReopened"] = [];
+  const f = (x: string) => (i.fold ? x.toLowerCase() : x);
+  const denies = [...new Set(i.denyWrite.map(canon))];
+  const named = new Set(i.within.map((w) => placeKey(w, i.fold)));
+  const firm = (i.firm ?? []).map(canon);
+  for (const raw of [...new Set(i.roots.map(canon))]) {
+    const holding = denies.filter((d) => underPath(f(raw), f(d)));
+    if (holding.length === 0) continue; // not under a plain deny: an ordinary write root
+    const deepest = holding.reduce((a, b) => (b.length > a.length ? b : a));
+    if (f(deepest) === f(raw)) { notReopened.push({ path: raw, reason: "it is the denied path itself" }); continue; }
+    if (!named.has(placeKey(deepest, i.fold))) continue; // the host did not ask: the root is as it was before this field (no report)
+    if (firm.some((x) => underPath(f(raw), f(x)))) { notReopened.push({ path: raw, reason: "it is inside a protected path" }); continue; }
+    if ((i.regexes ?? []).some((r) => { try { return new RegExp(r, i.fold ? "is" : "s").test(raw); } catch { return true; } })) { notReopened.push({ path: raw, reason: "a pattern deny matches it" }); continue; }
+    if (!allowFreeOfLinksInDenies(raw, holding, i.fold)) { notReopened.push({ path: raw, reason: "it is reached through a link inside the denied folder" }); continue; }
+    reopened.push({ root: raw, within: deepest });
+  }
+  return { reopened, notReopened };
+}
+
 /** `allowRead` as the sandbox takes it: plain absolute paths (a relative one against `cwd`), a glob-shaped one left out. */
 export function plainReadAllows(allowRead: readonly string[] | undefined, cwd: string): string[] {
   if (allowRead === undefined || allowRead.length === 0) return [];
@@ -715,6 +759,10 @@ export interface SeatbeltProfileInput {
   /** `SandboxFilesystemSettings.allowReadWithin`: the `denyReadPaths` entries an allow may sit in. Every other read deny
    *  is the person's (or firm): no allow counts inside it, and it is denied again after the allows. */
   allowReadWithin?: string[];
+  /** `SandboxFilesystemSettings.allowWriteWithin`: the `denyWritePaths` entries an `allowWrite` root may be re-opened inside (see `writeReopens`). */
+  allowWriteWithin?: string[];
+  /** Write denies no allow re-opens (the host's code protection): never a place inside which a root is re-opened. */
+  firmDenyWritePaths?: string[];
   /** The `denyReadPaths` entries no allow ever re-opens (the host's code protection): an allow inside one is dropped,
    *  and each is denied again after the allows. */
   firmDenyReadPaths?: string[];
@@ -926,6 +974,13 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // PREFIX IS canonicalized, through a real symlink and guarded against suspicious resolutions, one
   // level upstream before conversion (`permissions/file-rules.ts`'s `canonicalizeGlobFixedPrefix`/
   // `isSuspiciousRealpathResolution`).
+  // `allowWriteWithin`: a write root inside a plain deny the host named is re-opened (its contents), the deny nested inside it re-applied, its own entry kept (no unlink, no rename). The regex denies below come
+  // after (and the ancestor-rename fence, which also denies creating anywhere under a plain deny, goes first), so a pattern deny always wins: they are written again after the block; one rule for both sandboxes (`writeReopens`).
+  const reopens = writeReopens({ roots: [input.cwd, ...(input.writableRoots ?? [])], denyWrite: input.denyWritePaths ?? [], within: input.allowWriteWithin ?? [], firm: input.firmDenyWritePaths ?? [], regexes: input.denyWriteRegexes ?? [], fold: true });
+  const writeReopenBlock = reopens.reopened.map(({ root }) => {
+    const nested = (input.denyWritePaths ?? []).map(canon).filter((d) => d !== root && d.toLowerCase().startsWith(`${root.toLowerCase()}/`));
+    return [`(allow ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} (subpath "${sbplString(root)}"))`, ...nested.map((d) => `(deny ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} (subpath "${sbplString(d)}"))`), `(deny file-write-unlink file-write-create (literal "${sbplString(root)}"))`].join("\n");
+  }).join("\n");
   const denyWriteRegexRules = (input.denyWriteRegexes ?? []).map((r) => `(deny ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} ${regexClause(r)})`).join("\n");
   const denyReadRegexRules = (input.denyReadRegexes ?? []).map((r) => `(deny file-read* ${regexClause(r)})`).join("\n");
 
@@ -1120,7 +1175,7 @@ ${denyProviderStateReadRule}
 ${writeRules})${caseVariantRootFence === "" ? "" : `\n${caseVariantRootFence}`}
 ${denyWriteRules}
 ${denyWriteRegexRules}
-${denyWriteAncestorRenameBlock}
+${denyWriteAncestorRenameBlock}${writeReopenBlock === "" ? "" : `\n${writeReopenBlock}${denyWriteRegexRules === "" ? "" : `\n${denyWriteRegexRules}`}`}
 ${defaultWriteProtectionBlock}
 ${denyReadKeepInPlaceBlock}
 (allow file-write-data (path "/dev/null") (path "/dev/stdout") (path "/dev/stderr") (path "/dev/dtracehelper"))
@@ -1265,10 +1320,16 @@ export function linuxSandboxListsFor(
   expand: (prefix: string, regexes: readonly RegExp[], hint?: { first?: boolean; remaining?: number }) => string[][] | { found: string[][]; complete: boolean },
   /** `sizeOf`: an earlier walk's entry count for a prefix (linux-bwrap.ts `walkSizes`), to walk the small ones first. */
   o: { sizeOf?: (prefix: string) => number | undefined } = {},
-): { writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[]; allowRead?: string[] } {
+): { writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[]; allowRead?: string[]; reopened?: string[]; writeNotReopened?: { path: string; reason: string }[] } {
   const brand = input.brand ?? WINTER_BRAND;
   const durableRoot = input.storeHome ?? input.winterHome;
-  const roots = [...new Set([input.cwd, ...(input.writableRoots ?? [])].map(canon))];
+  const allRoots = [...new Set([input.cwd, ...(input.writableRoots ?? [])].map(canon))];
+  // `allowWriteWithin` (`writeReopens`): a root the host named a deny for and that does not count is not writable (the same answer as the Seatbelt profile's).
+  const reopening = (input.allowWriteWithin ?? []).length > 0
+    ? writeReopens({ roots: allRoots, denyWrite: input.denyWritePaths ?? [], within: input.allowWriteWithin ?? [], firm: input.firmDenyWritePaths ?? [], regexes: input.denyWriteRegexes ?? [], fold: false })
+    : undefined;
+  const refusedRoots = new Set((reopening?.notReopened ?? []).map((n) => n.path));
+  const roots = allRoots.filter((r) => !refusedRoots.has(r) || r === canon(input.cwd));
   const winterRoot = input.home !== undefined ? canon(join(input.home, brand.homeDirName)) : undefined;
   const anchors = [...new Set([winterRoot, durableRoot !== undefined ? canon(durableRoot) : undefined, input.winterHome !== undefined ? canon(input.winterHome) : undefined].filter((a): a is string => a !== undefined))];
   const denyWrite = new Set<string>();
@@ -1414,5 +1475,5 @@ export function linuxSandboxListsFor(
   const userSet = new Set(userReadDenies);
   const allowRead = readAllowsInsideDenies((input.allowReadPaths ?? []).filter((a) => allowFreeOfLinksInDenies(a, [...denyRead], false)).map(canon), userReadDenies, [...firmRead])
     .filter((a) => [...denyRead].every((e) => !underPath(a, e) || (userSet.has(e) && e !== a)));
-  return { writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}) };
+  return { writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...((reopening?.reopened.length ?? 0) > 0 ? { reopened: reopening!.reopened.map((r) => r.root) } : {}), ...((reopening?.notReopened.length ?? 0) > 0 ? { writeNotReopened: reopening!.notReopened } : {}), ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}) };
 }

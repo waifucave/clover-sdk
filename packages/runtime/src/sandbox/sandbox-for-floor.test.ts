@@ -250,7 +250,7 @@ describe.skipIf(!(seatbelt || bwrap))("the case that broke before: a person's de
 describe("the floor's fields and a settings file's keep list come from one table", () => {
   test("what tightenOnlySandbox keeps from a file is exactly the table's floor fields (network is the policy's only: a file's is dropped)", () => {
     const tight = { enabled: true, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: false, denyLaunchServices: true, excludedCommands: ["x"], hostFenced: true, network: { deniedDomains: ["x"] }, launcher: {}, unixSocketRoots: ["/x"], unixSocketRootsAllowMovesIn: true,
-      filesystem: { allowWrite: ["/a"], denyWrite: ["/b"], allowRead: ["/c"], allowReadWithin: ["/d"], denyRead: ["/e"], allowGitConfig: false, enforceWriteRootsInFileTools: true, allowHardLinkWrites: true } };
+      filesystem: { allowWrite: ["/a"], denyWrite: ["/b"], allowRead: ["/c"], allowReadWithin: ["/d"], allowWriteWithin: ["/f"], denyRead: ["/e"], allowGitConfig: false, enforceWriteRootsInFileTools: true, allowHardLinkWrites: true } };
     for (const k of Object.keys(SANDBOX_FIELD_POLICY)) expect(k in tight, `the probe lacks ${k}`).toBe(true);
     for (const k of Object.keys(SANDBOX_FILESYSTEM_FIELD_POLICY)) expect(k in tight.filesystem, `the probe lacks filesystem.${k}`).toBe(true);
     const kept = (tightenOnlySandbox({ sandbox: tight } as never).values as { sandbox?: Record<string, unknown> & { filesystem?: Record<string, unknown> } }).sandbox ?? {};

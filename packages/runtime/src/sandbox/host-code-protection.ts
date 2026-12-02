@@ -2,7 +2,7 @@ import { lstatSync, statSync } from "node:fs";
 import { isAbsolute, normalize, resolve } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
 import { resolveSymlinkEnds } from "../permissions/paths.ts";
-import { allowFreeOfLinksInDenies, hostReadDenyKeys, placeKey, type SandboxSettings } from "./profile.ts";
+import { allowFreeOfLinksInDenies, canonicalizePath, hostReadDenyKeys, placeKey, writeReopens, type SandboxSettings } from "./profile.ts";
 
 export const HOST_CODE_PROTECTION_CONTRACT_VERSION = 1;
 export const HOST_CODE_PROTECTION_CAPABILITY = "host-code-path-protection-v1";
@@ -98,6 +98,11 @@ export function hostCodePathAllowed(path: string, access: "read" | "write", sett
   // (or a write): exactly the check as before.
   const allows = access === "read" ? (settings?.filesystem?.allowRead ?? []).filter((p) => typeof p === "string" && p.length > 0 && !/[*?[\]{}]/.test(p)).map((p) => (isAbsolute(p) ? p : resolve(cwd, p))) : [];
   if (allows.length > 0) return readAllowedWithAllows(path, settings, cwd, allows);
+  // `allowWriteWithin`: a write inside a re-opened root is judged without the plain denies around that root (`writeReopens`, the one rule the sandbox uses); the denies inside it, the patterns and the host's protection stay.
+  if (access === "write" && (settings?.filesystem?.allowWriteWithin ?? []).length > 0 && isAbsolute(path)) {
+    const lifted = writeLiftedDenies(path, settings!, cwd);
+    if (lifted !== undefined) return hostCodePathAllowed(path, "write", { ...settings, filesystem: { ...settings!.filesystem, allowWriteWithin: [], denyWrite: lifted } }, cwd);
+  }
   const active = currentHostCodeProtectionPaths();
   const paths = [...active[access === "read" ? "denyReadPaths" : "denyWritePaths"], ...(settings?.filesystem?.[access === "read" ? "denyRead" : "denyWrite"] ?? []).map(path => isAbsolute(path) ? path : resolve(cwd, path))];
   if (!paths.length) return true;
@@ -134,6 +139,23 @@ export function hostCodePathAllowed(path: string, access: "read" | "write", sett
     if (isOtherNameOfDeniedFile(ends.target ?? path, [...new Set([...paths, ...split.paths])])) return false;
     return true;
   } catch { return false; }
+}
+/** For a write under an `allowWriteWithin` root: the settings' plain `denyWrite` list without the entries around that root, or undefined when the path is under no re-opened root. */
+function writeLiftedDenies(path: string, settings: SandboxSettings, cwd: string): string[] | undefined {
+  try {
+    const abs = (p: string) => (isAbsolute(p) ? p : resolve(cwd, p));
+    const fs = settings.filesystem ?? {};
+    const denies = (fs.denyWrite ?? []).map(abs);
+    const fold = process.platform === "darwin";
+    const split = splitDenyPathsByGlobShape([...currentHostCodeProtectionPaths().denyWritePaths, ...denies]);
+    const re = writeReopens({ roots: [cwd, ...(fs.allowWrite ?? []).map(abs)], denyWrite: denies, within: (fs.allowWriteWithin ?? []).map(abs), firm: currentHostCodeProtectionPaths().denyWritePaths, regexes: split.regexes, fold });
+    const ends = resolveSymlinkEnds(normalize(path));
+    const targets = [normalize(path), ends.target, ends.chainTarget].filter((v): v is string => v !== undefined).map((v) => (fold ? v.toLowerCase() : v));
+    const hit = re.reopened.find(({ root }) => { const r = (fold ? canonicalizePath(root).toLowerCase() : canonicalizePath(root)); return targets.every((t) => t.startsWith(`${r}/`)); });
+    if (hit === undefined) return undefined;
+    const rk = fold ? canonicalizePath(hit.root).toLowerCase() : canonicalizePath(hit.root);
+    return denies.filter((d) => { const k = fold ? canonicalizePath(d).toLowerCase() : canonicalizePath(d); return !(rk === k || rk.startsWith(`${k}/`)); });
+  } catch { return undefined; }
 }
 /** The device and inode of each literal denied file, read once and kept for a short time: a scan (Glob, Grep) asks about every file it meets, and in a pnpm `node_modules` every file has several names,
  *  so without this each one would stat every denied file again. Keyed by the denied list and the protection generation; short-lived (2 s), so a denied file created later is not missed for long. */
