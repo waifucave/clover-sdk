@@ -4,11 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## 0.0.100
-
-### macOS: `unixSocketRoots` refuses a run where a socket could be moved in
-
-- `SandboxSettings.unixSocketRoots` (macOS) now keeps a command away from sockets it cannot MOVE in: Seatbelt judges a socket by the current path of its file, so a command that can rename or link a socket from another folder it can write into a root reaches it there (measured: 300 of 300). `runCommand` therefore refuses a run, with `SandboxConfigError`, unless every place the profile lets the command write outside the roots (the cwd, each write root, the per-user temp folder's direct children) is on another disk than every socket root. Each socket root must also be the mount point of its own volume (a root nested in a volume is refused: a socket bound elsewhere on that disk could be moved in). The check runs at each spawn: a host must watch the volume and stop that session's commands that use socket roots if it is detached while they run. A host that accepts the limit sets the new `unixSocketRootsAllowMovesIn: true` (host-only, like the roots); a run that has it and socket roots says so in `RunCommandResult.unixSocketMovesInAccepted`. Breaking for a host that passed roots on macOS: add the flag, or put the socket folder on its own disk image.
+## Unreleased
 
 ### The permission evaluator and the rewind know a file by its device and inode too
 
@@ -18,6 +14,12 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `rewind_files` result: a real rewind that declined records names them in `skippedFiles` (beside the `skippedLinks` count). The fence's cwd is the session's START folder, never the live one a command walked to.
 - Still matched BY NAME only: glob and folder rules (`Edit(~/.ssh/**)`, a trailing `/**`); protected files below the top of a root (a nested project's `.bashrc`, `package.json`, lockfiles); the protected path patterns (`.git/**`, `.vscode/**`, the hooks); a Bash READ through a hard link on macOS (the Seatbelt judges the name). Allow rules are not matched by another name of their file.
 - The brand-gate allowlist is keyed by file, enclosing declaration and the line's text, not a line number.
+
+## 0.0.100
+
+### macOS: `unixSocketRoots` refuses a run where a socket could be moved in
+
+- `SandboxSettings.unixSocketRoots` (macOS) now keeps a command away from sockets it cannot MOVE in: Seatbelt judges a socket by the current path of its file, so a command that can rename or link a socket from another folder it can write into a root reaches it there (measured: 300 of 300). `runCommand` therefore refuses a run, with `SandboxConfigError`, unless every place the profile lets the command write outside the roots (the cwd, each write root, the per-user temp folder's direct children) is on another disk than every socket root. Each socket root must also be the mount point of its own volume (a root nested in a volume is refused: a socket bound elsewhere on that disk could be moved in). The check runs at each spawn: a host must watch the volume and stop that session's commands that use socket roots if it is detached while they run. A host that accepts the limit sets the new `unixSocketRootsAllowMovesIn: true` (host-only, like the roots); a run that has it and socket roots says so in `RunCommandResult.unixSocketMovesInAccepted`. Breaking for a host that passed roots on macOS: add the flag, or put the socket folder on its own disk image.
 
 ### Another name of a denied file is the denied file; `set_additional_directories` rejects what it can't resolve
 
