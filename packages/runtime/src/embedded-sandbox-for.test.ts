@@ -6,7 +6,7 @@
 // under the real Seatbelt; Linux: a real outer stage with a ready byte), and a session-level launcher reaching a Worker's
 // spawn too.
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { query, WINTER_BRAND, type SdkMessage } from "@waifucave/clover-agent-sdk";
@@ -252,7 +252,69 @@ async function bashInWorker(o: { cwd: string; command: string; sandboxFor?: Sand
   return { result: parsed[0]?.content ?? "", isError: parsed[0]?.isError ?? true };
 }
 
+/** This process's open descriptors: number → what it is (Linux: its /proc link; macOS: the number only). */
+function openSet(): Map<string, string> {
+  const dir = process.platform === "linux" ? "/proc/self/fd" : "/dev/fd";
+  const out = new Map<string, string>();
+  for (const n of readdirSync(dir)) {
+    let what = "";
+    if (process.platform === "linux") { try { what = readlinkSync(`${dir}/${n}`); } catch { continue; } }
+    out.set(n, what);
+  }
+  return out;
+}
+const extrasOf = (now: Map<string, string>, before: Map<string, string>) => [...now].filter(([n, w]) => before.get(n) !== w).map(([n, w]) => `${n}->${w || "?"}`);
+
+/**
+ * THE DESCRIPTOR LOOP: `n` sandboxed commands in ONE Worker session, each given per-command settings that hand over a
+ * descriptor (`fdsOwned`). The count is read as each command's answer is asked (the one before it has ended), and again
+ * once the Worker has CLOSED (`exited` settled). A per-command leak grows the count by a fixed amount each time; a Worker's
+ * own event loop shows only while it lives. Everything is printed, so the CI log names what is open.
+ */
+async function descriptorLoop(n: number, settingsFor: (fd: number | undefined) => SandboxSettings, hand: boolean) {
+  const before = openSet();
+  const counts: number[] = [];
+  const handed: number[] = [];
+  let ends = 0;
+  let proc: ReturnType<typeof spawnEmbeddedWorker> | undefined;
+  const prompt = Array.from({ length: n }, (_, i) => `CALL Bash ${JSON.stringify({ command: `echo loop-${i}` })}`).join("\n");
+  const messages: SdkMessage[] = [];
+  for await (const m of query({
+    prompt,
+    options: {
+      model: "winter-test/calls", cwd: temp("loop-cwd"), env: sessionEnv(temp("home")), allowedTools: ["Bash"],
+      spawnClaudeCodeProcess: (spawn) => (proc = spawnEmbeddedWorker({ workerEntry: WORKER_ENTRY, spawn, sandboxForEnded: () => { ends++; }, sandboxFor: async () => {
+        counts.push(openSet().size);
+        if (!hand) return settingsFor(undefined);
+        const fd = handOver();
+        handed.push(fd);
+        return settingsFor(fd);
+      } })),
+    } as Parameters<typeof query>[0]["options"],
+  })) messages.push(m);
+  const whileLive = openSet();
+  await proc!.exited;
+  const after = openSet();
+  const result = messages.find((m) => (m as { type?: string }).type === "result") as { result?: string } | undefined;
+  const parsed = JSON.parse(result?.result ?? "[]") as Array<{ isError: boolean; content: string }>;
+  console.log(`[fd loop ${process.platform}] before=${before.size} per-command=${counts.join(",")} live-after=${whileLive.size} closed=${after.size} state=${proc!.state}`);
+  console.log(`[fd loop ${process.platform}] extra while live: ${extrasOf(whileLive, before).join(" ") || "none"}`);
+  console.log(`[fd loop ${process.platform}] extra once closed: ${extrasOf(after, before).join(" ") || "none"}`);
+  return { before, counts, after, handed, ends, parsed };
+}
+
 describe.skipIf(!(process.platform === "darwin" && isSandboxAvailable()))("the real path on macOS (real Seatbelt)", () => {
+  test("the descriptor loop: 20 per-command Seatbelt runs in one Worker; no growth per command, and none left once the Worker has closed", async () => {
+    // macOS has no launcher stages (they are Linux's), so no descriptor is handed over here: what is measured is the
+    // bridge and the per-command Seatbelt path themselves.
+    const r = await descriptorLoop(20, () => ({ filesystem: { allowWrite: [], denyRead: [temp("loop-hidden")] } }) as unknown as SandboxSettings, false);
+    expect(r.parsed.length).toBe(20);
+    expect(r.parsed.every((x) => !x.isError && x.content.includes("loop-")), JSON.stringify(r.parsed.slice(0, 2))).toBe(true);
+    expect(r.ends).toBe(20);
+    expect(r.counts.at(-1)!).toBeLessThanOrEqual(r.counts[1]!); // no growth from the second command to the last
+    expect(r.after.size).toBeLessThanOrEqual(r.before.size); // and nothing left once the Worker has closed
+  }, 120_000);
+
   test("a Worker session's Bash gets a per-command deny its session's settings lack; the spawn's end reaches the host once", async () => {
     const cwd = temp("mac-cwd");
     const secret = join(temp("mac-secret"), "inside");
@@ -302,7 +364,6 @@ describe.skipIf(!(process.platform === "linux" && linuxSandboxReady()))("the rea
     const outer = stage(w.stages, "outer.sh", w.log, "outer-ran", true);
     const ended: SandboxSettings[] = [];
     const fds: number[] = [];
-    const before = openFds();
     const r = await bashInWorker({
       cwd: w.work, command: "echo command-ran",
       sandboxFor: async () => {
@@ -317,8 +378,25 @@ describe.skipIf(!(process.platform === "linux" && linuxSandboxReady()))("the rea
     expect(fds.length).toBe(1);
     expect(isOpen(fds[0]!)).toBe(false);
     expect(ended.length).toBe(1);
-    expect(openFds()).toBeLessThanOrEqual(before);
+    // No descriptor of the handed-over file is left open anywhere in this process. (A count of the whole process's
+    // descriptors is no measure here: the Worker session's own runtime keeps a few of its own after it ends, CI saw +4.)
+    const held = readdirSync("/proc/self/fd").flatMap((n) => { try { return [readlinkSync(`/proc/self/fd/${n}`)]; } catch { return []; } }).filter((t) => t.includes("clover-sbbridge-fd-"));
+    expect(held).toEqual([]);
   }, 60_000);
+
+  test("the descriptor loop: 20 commands in one Worker through an outer stage with a ready byte and a handed-over descriptor; no growth per command, none left once the Worker has closed", async () => {
+    const w = stagesWorld();
+    const outer = stage(w.stages, "outer.sh", w.log, "outer-ran", true);
+    const r = await descriptorLoop(20, (fd) => ({ filesystem: { allowWrite: [w.work] }, launcher: { outer: [{ argv: [outer, "--ready", "{ready}", "{fd:0}"], fds: [fd!], ready: true }], bwrap: launcherBwrapPath(), fdsOwned: true } }) as SandboxSettings, true);
+    expect(r.parsed.length).toBe(20);
+    expect(r.parsed.every((x) => !x.isError && x.content.includes("loop-")), JSON.stringify(r.parsed.slice(0, 2))).toBe(true);
+    expect(r.ends).toBe(20);
+    expect(readFileSync(w.log, "utf8").split("\n").filter((l) => l === "outer-ran").length).toBe(20);
+    const heldNow = [...r.after.values()].filter((t) => t.includes("clover-sbbridge-fd-"));
+    expect(heldNow).toEqual([]); // every handed-over descriptor closed
+    expect(r.counts.at(-1)!).toBeLessThanOrEqual(r.counts[1]!); // no growth from the second command to the last
+    expect(extrasOf(r.after, r.before)).toEqual([]); // nothing left once the Worker has closed
+  }, 120_000);
 
   test("a SESSION-level launcher reaches a Worker's spawns too: its inner stage runs beside the command", async () => {
     const w = stagesWorld();
