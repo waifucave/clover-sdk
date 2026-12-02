@@ -215,9 +215,9 @@ const NSENTER = ["/usr/bin/nsenter", "/bin/nsenter"].find((p) => existsSync(p));
 /** What a host (MOSS) does for a session: one bubblewrap holding a user + network namespace pair, and descriptors for both. The holder's
  *  command is a shell that writes its own pid (no pid namespace: the host's pid) and then waits, so the host opens /proc/<pid>/ns/{user,net}. */
 interface Holder { userFd: number; netFd: number; ns: string; stop: () => void }
-async function holder(): Promise<Holder> {
+async function holder(extra: string[] = []): Promise<Holder> {
   const dir = mkdtempSync(join(base, "holder-"));
-  const child = nodeSpawn(BW!, ["--die-with-parent", "--unshare-user", "--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", dir, dir, "--", "/bin/sh", "-c", `echo $$ > "${dir}/pid.tmp" && mv "${dir}/pid.tmp" "${dir}/ready" && exec /bin/sleep 600`], { stdio: ["ignore", "ignore", "pipe"] });
+  const child = nodeSpawn(BW!, ["--die-with-parent", "--unshare-user", "--unshare-net", ...extra, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", dir, dir, "--", "/bin/sh", "-c", `echo $$ > "${dir}/pid.tmp" && mv "${dir}/pid.tmp" "${dir}/ready" && exec /bin/sleep 600`], { stdio: ["ignore", "ignore", "pipe"] });
   let errText = "";
   child.stderr!.on("data", (d: Buffer) => { errText += d.toString("utf8"); });
   const t0 = Date.now();
@@ -254,6 +254,16 @@ describe.skipIf(!onLinux || NSENTER === undefined)("Linux: one private network n
       stage("holder ns", ["/bin/readlink", `/proc/self/ns/net`]);
       stage("machine", ["/bin/sh", "-c", `${NSENTER!} --version; id; cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns /proc/sys/kernel/unprivileged_userns_clone /proc/sys/user/max_user_namespaces 2>&1 | tr '\\n' ' '; uname -r; readlink /proc/self/ns/user /proc/self/ns/net; grep -i cap /proc/self/status | tr '\\n' ' '`]);
       stage("nsenter user only", [NSENTER!, "--user=/proc/self/fd/{fd:0}", "--preserve-credentials", "--", "/bin/sh", "-c", "readlink /proc/self/ns/user; grep -i cap /proc/self/status | tr '\\n' ' '"]);
+      stage("label after joining the user namespace", [NSENTER!, "--user=/proc/self/fd/{fd:0}", "--preserve-credentials", "--", "/bin/sh", "-c", "cat /proc/self/attr/current 2>&1; id -u; cat /proc/self/uid_map"]);
+      stage("two nsenters, user then net", [NSENTER!, "--user=/proc/self/fd/{fd:0}", "--preserve-credentials", "--", NSENTER!, "--net=/proc/self/fd/{fd:1}", "--", "/bin/true"]);
+      const PY = "import os,sys,fcntl\nU,N=3,4\nown=os.fstat(fcntl.ioctl(N,0xb701,b'    ') if False else N).st_ino\ntry:\n    ow=fcntl.ioctl(N,0xb701)\n    print('net owner userns fd', ow)\nexcept Exception as e:\n    print('owner ioctl', e)\nfor name,fd,flag in (('user',U,0x10000000),('net',N,0x40000000)):\n    try:\n        os.setns(fd,flag); print('setns',name,'ok')\n    except OSError as e:\n        print('setns',name,'failed',e)\n";
+      stage("python setns user then net", ["/usr/bin/python3", "-c", PY]);
+      const root = await holder(["--uid", "0", "--gid", "0"]);
+      try {
+        const a = [NSENTER!, "--user=/proc/self/fd/3", "--net=/proc/self/fd/4", "--", "/bin/sh", "-c", "id -u; readlink /proc/self/ns/net; tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' '"];
+        const r = spawnSync(a[0]!, a.slice(1), { stdio: ["ignore", "pipe", "pipe", root.userFd, root.netFd], encoding: "utf8", timeout: 20_000 });
+        console.log(`[local-binding] stage root-mapped holder, nsenter user+net: exit=${String(r.status)} out="${(r.stdout ?? "").trim().replace(/\n/g, " | ")}" err="${(r.stderr ?? "").trim().slice(0, 300)}"`);
+      } finally { root.stop(); }
       stage("nsenter net only", [NSENTER!, "--net=/proc/self/fd/{fd:1}", "--", "/bin/true"]);
       stage("nsenter net+user as root-in-ns", [NSENTER!, "--user=/proc/self/fd/{fd:0}", "--net=/proc/self/fd/{fd:1}", "--", "/bin/true"]);
       stage("nsenter true", [...ns, "--", "/bin/true"]);
