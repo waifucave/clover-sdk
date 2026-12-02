@@ -141,7 +141,7 @@ describe("the walk goes only as deep as a pattern's first match can lie, and a r
     const out = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd], denyReadRegexes: [x.mossRegex] } as unknown as SeatbeltProfileInput, unfinishedAt(x.base));
     expect(out.denyRead).toContain(x.base);
     expect(out.denyRead).toContain(join(x.base, "s1", "home"));
-    expect(out.unfinishedReadWalks).toEqual([{ folder: x.base, patterns: [x.mossRegex] }]);
+    expect(out.unfinishedReadWalks).toEqual([{ folder: x.base, patterns: [x.mossRegex], masked: [x.base] }]);
     expect(out.writableRoots).toContain(x.cwd);
     // An UNBOUNDED pattern at a folder holding no root (a sibling tree) is walked whole too, and masked the same way when that walk can't finish.
     // (Its glob is written on the top folder: the scratch base's `[e]` would read as a glob class.)
@@ -153,7 +153,7 @@ describe("the walk goes only as deep as a pattern's first match can lie, and a r
     const inRoot = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd, x.top], denyReadRegexes: [x.mossRegex] } as unknown as SeatbeltProfileInput, unfinishedAt(x.top));
     expect(inRoot.writableRoots).not.toContain(x.top);
     expect(inRoot.denyRead).toContain(x.top);
-    expect(inRoot.unfinishedReadWalks).toEqual([{ folder: x.top, patterns: [x.mossRegex] }]);
+    expect(inRoot.unfinishedReadWalks).toEqual([{ folder: x.top, patterns: [x.mossRegex], masked: [x.top] }]);
     // A WRITE pattern's unfinished walk masks nothing for reads (its root is dropped, as before).
     const w = linuxSandboxListsFor({ allowNetwork: false, cwd: x.cwd, writableRoots: [x.cwd, x.top], denyWriteRegexes: [x.mossRegex] } as unknown as SeatbeltProfileInput, unfinishedAt(x.top));
     expect(w.writableRoots).not.toContain(x.top);
@@ -255,7 +255,7 @@ describe("by shape: an unbounded read pattern above a writable root is the resid
     expect(l.denyPatternsNotWalkedEverywhere).toBeUndefined();
     const cut = linuxSandboxListsFor({ allowNetwork: false, cwd: y.proj, writableRoots: [y.proj], ...d } as unknown as SeatbeltProfileInput, ((p: string, rs: readonly RegExp[]) => ({ found: rs.map(() => []), complete: p !== y.h })) as never);
     expect(cut.denyRead).toContain(y.h);
-    expect(cut.unfinishedReadWalks).toEqual([{ folder: y.h, patterns: d.denyReadRegexes! }]);
+    expect(cut.unfinishedReadWalks).toEqual([{ folder: y.h, patterns: d.denyReadRegexes!, masked: [y.h] }]);
     // The project inside it (a write root whose own walk finished whole) stays writable: bubblewrap binds it back over the masked home.
     expect(cut.writableRoots).toContain(y.proj);
   });

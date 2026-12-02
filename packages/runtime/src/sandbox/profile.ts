@@ -123,6 +123,7 @@ export interface SandboxNetworkSettings {
 }
 
 import type { SandboxLauncher } from "./launcher.ts";
+import type { WalkShortfall } from "./linux-bwrap.ts";
 
 export interface SandboxSettings {
   enabled?: boolean;
@@ -1508,7 +1509,7 @@ export function regexMatchDepth(source: string): number | undefined {
  *  that doesn't compile refuses the command (thrown `SyntaxError`): a deny is never dropped. */
 export function linuxSandboxListsFor(
   input: SeatbeltProfileInput,
-  expand: (prefix: string, regexes: readonly RegExp[], hint?: { first?: boolean; remaining?: number; levels?: number }) => string[][] | { found: string[][]; complete: boolean },
+  expand: (prefix: string, regexes: readonly RegExp[], hint?: { first?: boolean; remaining?: number; levels?: number }) => string[][] | { found: string[][]; complete: boolean; unwalked?: string[]; short?: WalkShortfall[]; collapsed?: string[] },
   /** `sizeOf`: an earlier walk's entry count for a prefix (linux-bwrap.ts `walkSizes`), to walk the small ones first. */
   o: { sizeOf?: (prefix: string) => number | undefined } = {},
 ): { writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[]; allowRead?: string[]; reopened?: string[]; writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[]; denyPatternsNotWalkedEverywhere?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[] } {
@@ -1700,6 +1701,9 @@ export function linuxSandboxListsFor(
   // A walk that couldn't finish (`expandPatternsChecked`) left what lies past it unmatched: no writable root that
   // holds that prefix, or lies inside it, is kept, so nothing past the walk is writable (fails closed).
   const unfinished: string[] = [];
+  // What each unfinished walk did not reach (`WalkResult`): the folders it did not enter, why, and the parents put in place of too many of them. An expander that names none
+  // leaves the prefix whole as what it did not reach.
+  const gaps = new Map<string, { unwalked?: string[]; short?: WalkShortfall[]; collapsed?: string[] }>();
   // The working folder's walk first: a command's budget (`perCommandExpander`) goes to where it runs before the rest.
   // Then the prefixes whose size an earlier walk remembers, smallest first (so a giant folder is what drops, not sixty
   // small ones), then the ones never walked, in their order, each on a fair share of what's left (`WalkHint`).
@@ -1717,7 +1721,10 @@ export function linuxSandboxListsFor(
     const levels = list.every((w) => w.levels !== undefined) ? Math.max(...list.map((w) => w.levels!)) : undefined;
     const got = expand(prefix, list.map((w) => w.re), { first: inCwd(prefix), remaining: ordered.length - n, ...(levels !== undefined ? { levels } : {}) });
     const found = Array.isArray(got) ? got : got.found;
-    if (!Array.isArray(got) && !got.complete) unfinished.push(prefix);
+    if (!Array.isArray(got) && !got.complete) {
+      unfinished.push(prefix);
+      gaps.set(prefix, { ...(got.unwalked !== undefined ? { unwalked: got.unwalked } : {}), ...(got.short !== undefined ? { short: got.short } : {}), ...(got.collapsed !== undefined ? { collapsed: got.collapsed } : {}) });
+    }
     list.forEach((w, i) => { for (const p of found[i] ?? []) w.into.add(p); });
   }
   // A root is dropped when a walk that couldn't finish lies AT it or INSIDE it: something in it went unread. A root that
@@ -1727,22 +1734,33 @@ export function linuxSandboxListsFor(
   // at the outer prefix, like the working folder's own protections asked under the working folder alone, left it unread).
   // The outer root is dropped (read-only); the inner one is bound writable inside it.
   const within = (p: string, r: string) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`);
-  // A READ pattern's walk that couldn't finish, anywhere (outside the roots or in one): what it did not reach is unknown, so the WHOLE folder is masked for reads in this
-  // command (fails closed for that folder only) and the run says so (`unfinishedReadWalks`). Never refused (a command that fills its own folder must not be able to refuse
-  // other sessions' commands), never applied in part. Inside a root the root is also dropped below, as for a write pattern.
-  const unfinishedReads: UnfinishedReadWalk[] = [];
-  for (const u of unfinished) {
-    const reads = [...new Set((wanted.get(u) ?? []).filter((w) => readSets.has(w.into)).map((w) => w.source))];
-    if (reads.length === 0) continue;
-    denyRead.add(u);
-    unfinishedReads.push({ folder: u, patterns: reads });
-  }
-  const inUnfinishedRead = (p: string): boolean => unfinishedReads.some((f) => underPath(p, f.folder));
   const walkedWhole =(root: string, outer: string): boolean => {
     if (unfinished.includes(root)) return false;
     const mine = new Set((wanted.get(root) ?? []).map((w) => w.re));
     return (wanted.get(outer) ?? []).every((w) => !mayMatchUnder(regexAnchorDir(w.re.source), root) || mine.has(w.re));
   };
+  // A READ pattern's walk that couldn't finish, anywhere (outside the roots or in one): what it did not reach is unknown, so EACH FOLDER IT DID NOT ENTER is masked for reads
+  // in this command (fails closed for those folders only: what it walked stays readable, the matches it found are masked as any match) and the run says so
+  // (`unfinishedReadWalks`). Never refused (a command that fills its own folder must not be able to refuse other sessions' commands), never applied in part. A folder inside
+  // a write root whose own walk finished whole for every pattern asked here is not masked (that walk reached it). Inside a root the root is also dropped below, as for a write
+  // pattern (the write side's rule). An expander that names no folder leaves the whole prefix as the one masked.
+  const unfinishedReads: UnfinishedReadWalk[] = [];
+  for (const u of unfinished) {
+    const readItems = (wanted.get(u) ?? []).filter((w) => readSets.has(w.into));
+    const reads = [...new Set(readItems.map((w) => w.source))];
+    if (reads.length === 0) continue;
+    const gap = gaps.get(u) ?? {};
+    const reachedElsewhere = (m: string): boolean => roots.some((r) => r !== u && within(r, u) && within(m, r) && walkedWhole(r, u));
+    // Every read pattern here bounded (`regexMatchDepth`): a folder at or below their deepest first match holds none of their matches (the walk went deeper for a write
+    // pattern asked at the same folder), so it is not masked for reads.
+    const readDepth = readItems.every((w) => w.levels !== undefined) ? Math.max(...readItems.map((w) => w.levels!)) : undefined;
+    const levelOf = (m: string): number => (m === u ? 0 : m.slice(u.length).split("/").filter((c) => c !== "").length);
+    const masked = (gap.unwalked ?? [u]).filter((m) => !reachedElsewhere(m) && (readDepth === undefined || levelOf(m) < readDepth));
+    for (const m of masked) denyRead.add(m);
+    const collapsed = (gap.collapsed ?? []).filter((c) => masked.includes(c));
+    unfinishedReads.push({ folder: u, patterns: reads, masked, ...(gap.short !== undefined ? { by: gap.short } : {}), ...(collapsed.length > 0 ? { collapsed } : {}) });
+  }
+  const inUnfinishedRead = (p: string): boolean => unfinishedReads.some((f) => f.masked.some((m) => underPath(p, m)));
   const notHeld = roots.flatMap((root) => {
     const prefix = unfinished.find((u) => within(u, root)) ?? unfinished.find((u) => within(root, u) && !walkedWhole(root, u));
     return prefix === undefined ? [] : [{ root, prefix }];
@@ -1782,6 +1800,9 @@ export function linuxSandboxListsFor(
   return { writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...((reopening?.reopened.length ?? 0) > 0 ? { reopened: reopening!.reopened.map((r) => r.root) } : {}), ...((reopening?.notReopened.length ?? 0) > 0 ? { writeNotReopened: reopening!.notReopened } : {}), ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}), ...(notWalkedEverywhere.size > 0 ? { denyPatternsNotWalkedEverywhere: [...notWalkedEverywhere] } : {}), ...(unfinishedReads.length > 0 ? { unfinishedReadWalks: unfinishedReads } : {}) };
 }
 
-/** Linux: a folder whose walk for a read deny pattern could not finish within one command's allowance (`PATTERN_WALK_PER_COMMAND`): it was masked WHOLE for reads in that
- *  command (what the walk did not reach is unknown, so nothing in it is shown; the matches it did find inside it are masked with it). `patterns`: the read patterns asked there. */
-export interface UnfinishedReadWalk { folder: string; patterns: string[] }
+/** Linux: a folder whose walk for a read deny pattern could not finish within one command's allowance (`PATTERN_WALK_PER_COMMAND`): the part the walk did not reach was masked
+ *  for reads in that command (what lies there is unknown, so nothing in it is shown); what it walked stays readable and the matches it found are masked as any match.
+ *  `patterns`: the read patterns asked there. `masked`: the folders masked, each one the walk did not enter (at most `UNWALKED_MASKS_PER_WALK`; `folder` itself when it entered
+ *  nothing; empty when what it had not reached held no folder). `by`: why the walk stopped (`entries`, `depth`, or `time`: the clock, a backstop). `collapsed`: the folders among
+ *  `masked` put in place of their unwalked children because there were too many to mask one by one (each hides what the walk did read inside it). */
+export interface UnfinishedReadWalk { folder: string; patterns: string[]; masked: string[]; by?: WalkShortfall[]; collapsed?: string[] }
