@@ -1741,7 +1741,7 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
       // must be re-read PER GENERATION (C1/I6) rather than frozen at spawn.
       ...(deps.parentHooks !== undefined ? { hooks: deps.parentHooks } : {}),
       ...(deps.parentIncludeHookEvents !== undefined ? { includeHookEvents: deps.parentIncludeHookEvents } : {}),
-      ...(deps.parentSandbox !== undefined ? { sandbox: deps.parentSandbox } : {}),
+      ...((runCtx.getParentSandbox?.() ?? deps.parentSandbox) !== undefined ? { sandbox: (runCtx.getParentSandbox?.() ?? deps.parentSandbox)! } : {}),
       ...(req.definition?.maxTurns !== undefined ? { maxTurns: req.definition.maxTurns } : {}),
       // Phase 5 Task 3 (R5-10): the child's structured-output contract, straight through to its own
       // generation config -- so Lane W's `agent({schema})` reaches the engine's ONE StructuredOutput

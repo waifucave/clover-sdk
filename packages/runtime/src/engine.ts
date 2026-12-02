@@ -13,7 +13,7 @@ import { createHostCodeProcessClient, installHostCodeProcessClient, requireHostC
 import { homedir, release as osRelease, type as osType } from "node:os";
 // Phase 5 fix wave, I1: `buildBaselineDenyRules` compares the resolved winter root against the
 // literal default, so it needs path resolution.
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import {
   PROTOCOL_VERSION,
   resolveWebToolsConfig,
@@ -152,6 +152,8 @@ import type { HostCredentialChannel } from "./provider/host-credentials.ts";
 // Phase 4 Task 3 (MUST 5/8): the child-spawn seam + host-stream correlation transform, and the
 // messaging router seam's own engine-side hook (children() from the live child roster).
 import { bindRestoredChildren, drainRestoredChildren } from "./subagents/restore.ts";
+import { resolveRealTarget } from "./permissions/paths.ts";
+import { liveSandboxes } from "./subagents/live-sandbox.ts";
 import { getChildEngineFactory, transformChildFrame, type ChildHandle, type ChildEngineDeps, type ChildInheritance, type ParentMcpState, type ParentRuleMirror, type SpawnChildRequest } from "./subagents/child-handle.ts";
 // Phase 4 Task 8: the process-level default messaging runtime Lane D's three tool executors read --
 // see that function's own header for why it is process-level and why the roster is contributed
@@ -367,7 +369,7 @@ import { sessionTempDir, type SessionTempDirPaths } from "./paths/temp.ts";
 // Task 8 (P3 close-out, "Settings threading" MUST): the resolved-once-per-run fallback every real
 // executor (bash.ts, monitor.ts) used to hardcode as a module constant -- see
 // RegistryToolExecutorDeps.sandboxSettings's own comment (registry.ts) for the seam this feeds.
-import { DEFAULT_SANDBOX_SETTINGS, resolveNetworkPosture } from "./sandbox/profile.ts";
+import { DEFAULT_SANDBOX_SETTINGS, resolveNetworkPosture, type SandboxSettings } from "./sandbox/profile.ts";
 // B-H1(a): whether this HOST can actually sandbox -- a session that asked for one on a machine
 // without `sandbox-exec` gets no containment, and therefore earns no auto-allow.
 import { bashCountsAsSandboxed, commandSandboxAvailable, resolveExecutionPath } from "./sandbox/spawn.ts";
@@ -1067,6 +1069,8 @@ export function isProviderTurnError(err: unknown): err is ProviderTurnError {
 export const DEFAULT_MAX_PROVIDER_MESSAGE_BYTES = 4 * 1024 * 1024;
 
 /** Code-mode images: the largest image base64 the per-message cap leaves uncounted (see `assertMessagesWithinCap`). */
+/** The most folders the host may name in `set_additional_directories`. */
+const MAX_ADDITIONAL_DIRECTORIES = 256;
 const MAX_UNCOUNTED_IMAGE_BASE64 = 10 * 1024 * 1024;
 
 /** `content` with every image block's base64 (within `MAX_UNCOUNTED_IMAGE_BASE64`) emptied, for the per-message byte measure only. */
@@ -3423,6 +3427,20 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     resolveRequiredContext(requiredContext!, { sessionId: config.sessionId, ...(config.agentId !== undefined ? { agentId: config.agentId } : {}),
       cwd: currentCwd, purpose, attempt: ++requiredContextAttempt }, signal);
   const extraBoundedRoots: string[] = [];
+  // The host's folders beside the cwd (`Query.setAdditionalDirectories`): `config.additionalDirectories` to start with, replaced WHOLE by the host's `set_additional_directories`
+  // (never added to). The evaluator's bounded roots read it live (`makeEvalCtx`), and so does every spawn's writable-roots list (`computeWritableRoots`), through the one
+  // per-session sandbox settings below. `settingsAllowWrite` (below) is what the settings put in `filesystem.allowWrite`, so a replace keeps those and swaps only the host's folders.
+  let liveAdditionalDirectories: string[] | undefined = config.additionalDirectories;
+  // This session's OWN copy of its sandbox settings (the module default is frozen and the host's object is not ours to write to): the one object the shell tools and the permission
+  // checks hold for the run, so a replaced `filesystem.allowWrite` is what the very next spawn reads.
+  // A CHILD engine whose sandbox is its parent's live object holds that very object (`liveSandboxes`), so the host's later change reaches it, running or not.
+  const sessionSandbox: SandboxSettings = config.sandbox !== undefined && liveSandboxes.has(config.sandbox) ? config.sandbox : {
+    ...(config.sandbox ?? DEFAULT_SANDBOX_SETTINGS),
+    ...((config.sandbox ?? DEFAULT_SANDBOX_SETTINGS).filesystem !== undefined ? { filesystem: { ...(config.sandbox ?? DEFAULT_SANDBOX_SETTINGS).filesystem } } : {}),
+  };
+  liveSandboxes.add(sessionSandbox);
+  // What the settings (not the host's folder list) put in `filesystem.allowWrite`: fixed at the start, so a replace of the host's folders never drops a settings entry that happens to equal one.
+  const settingsAllowWrite: readonly string[] = (sessionSandbox.filesystem?.allowWrite ?? []).filter((r) => !(config.additionalDirectories ?? []).includes(r));
   // RULING P3-L (fix wave, P3 close-out): the engine-owned session root -- see registry.ts's own
   // ToolExecutionContext.session.getSessionRoot doc comment for the exact contract. Starts at
   // `config.cwd`, exactly like `currentCwd`, but is moved ONLY by EnterWorktree/ExitWorktree
@@ -3862,6 +3880,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // so a grandchild can resolve a `subagent_type` the host declared (see
       // ChildEngineRunContext.getParentAgents).
       getParentAgents: () => config.agents,
+      // The session's live sandbox settings, so a child started later (and one running) reads the host's current write roots.
+      getParentSandbox: () => sessionSandbox as never,
     });
   }
   const childRoster: ChildHandle[] = [...(opts.restoredChildren ?? [])];
@@ -3947,7 +3967,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   //
   // Monitor is deliberately EXCLUDED alongside Bash's inclusion, matching the acceptEdits arm's own
   // I2 scoping ("stricter, never looser"): the setting names Bash and nothing else.
-  const sandboxSettingsForSession = config.sandbox ?? DEFAULT_SANDBOX_SETTINGS;
+  const sandboxSettingsForSession = sessionSandbox;
   // Both predicates below READ the Bash tool's own posture table (`resolveExecutionPath`, the one the
   // spawn uses) instead of re-spelling it: a hand copy missed `excludedCommands`, so an allowed
   // excluded command -- which runs UNSANDBOXED -- was auto-allowed as though it were contained.
@@ -3996,8 +4016,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // itself was ever set" contract (Finding 6, P2 fix-wave) — union in extraBoundedRoots WITHOUT
     // making an untouched `extraBoundedRoots` (the common case) start including the key on its own.
     const additionalDirectories =
-      config.additionalDirectories !== undefined || extraBoundedRoots.length > 0
-        ? [...(config.additionalDirectories ?? []), ...extraBoundedRoots]
+      liveAdditionalDirectories !== undefined || extraBoundedRoots.length > 0
+        ? [...(liveAdditionalDirectories ?? []), ...extraBoundedRoots]
         : undefined;
     return {
       policy: policyStateStore.getState(),
@@ -4984,7 +5004,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // would read identically here regardless; `config.cwd` names the invariant this actually is.
       readState: createSessionReadState({ cwd: config.cwd }),
       getTempDir: () => resolveSessionTempPaths().root,
-      sandboxSettings: config.sandbox ?? DEFAULT_SANDBOX_SETTINGS,
+      sandboxSettings: sessionSandbox,
       ...(opts.sandboxFor !== undefined ? { sandboxFor: withSandboxForEnded(opts.sandboxFor, opts.sandboxForEnded), ...(opts.sandboxForTimeoutMs !== undefined ? { sandboxForTimeoutMs: opts.sandboxForTimeoutMs } : {}) } : {}),
       // P7a (D19): every tool executor that names a Winter-owned surface (the project dot-dir a
       // worktree/cron file lives under, the seatbelt's own fences) reads it from here.
@@ -6984,6 +7004,22 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           //
           // PARKED like `set_model`: a turn never runs at two levels, so every assistant message of a
           // turn carries one `perTurnEffort` -- the invariant `withEffortMarkers` derives from.
+          if (cf.subtype === "set_additional_directories") {
+            // HOST-ONLY: the folders the session may work in beside its cwd, replaced WHOLE and for every spawn from here on (a running command keeps what it started with).
+            const named = typeof cf.payload === "object" && cf.payload !== null ? (cf.payload as { directories?: unknown }).directories : undefined;
+            const bad = (message: string): void => { output.write({ type: "control_response", requestId: cf.requestId, ok: false, error: { code: "invalid_directories", message } }); };
+            if (!Array.isArray(named) || named.length > MAX_ADDITIONAL_DIRECTORIES) { bad(`set_additional_directories needs { directories: string[] } with at most ${MAX_ADDITIONAL_DIRECTORIES} entries`); continue; }
+            const rejected = named.find((d) => typeof d !== "string" || d.length === 0 || d.length > 4096 || d.includes("\0") || !isAbsolute(d));
+            if (rejected !== undefined) { bad(`a folder is an absolute path: ${JSON.stringify(rejected).slice(0, 200)}`); continue; }
+            // Each folder is resolved ONCE, here, and that form is the one both the permission checks and the shell's write roots hold (a folder that is or passes through a link names one place).
+            const dirs = [...new Set((named as string[]).map((d) => { try { return resolveRealTarget(d); } catch { return d; } }))];
+            const fs = sessionSandbox.filesystem;
+            const allowWrite = [...settingsAllowWrite, ...dirs.filter((d) => !settingsAllowWrite.includes(d))];
+            if (fs !== undefined || allowWrite.length > 0) sessionSandbox.filesystem = { ...fs, allowWrite };
+            liveAdditionalDirectories = dirs;
+            output.write({ type: "control_response", requestId: cf.requestId, ok: true });
+            continue;
+          }
           if (cf.subtype === "set_effort") {
             const payload = cf.payload;
             const requested = typeof payload === "object" && payload !== null ? (payload as { effort?: unknown }).effort : payload;

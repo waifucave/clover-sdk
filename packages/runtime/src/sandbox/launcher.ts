@@ -246,6 +246,7 @@ export interface SandboxForCall {
  * settings through it is a later piece). A callback that throws, or does not answer within `sandboxForTimeoutMs`
  * (default 10 s), refuses the command with the reason in the tool result: it never runs with the session's settings. The FILE TOOLS
  * and the permission evaluator keep the SESSION's settings: this callback cannot be used to widen what a Write or Edit may write.
+ * The spawn's write roots are the session's LIVE folders (`Query.setAdditionalDirectories`), its temp and outputs folders, UNIONED with the answer's own `allowWrite`: a host cannot narrow a spawn below them.
  */
 export type SandboxFor = (call: SandboxForCall) => Promise<import("./profile.ts").SandboxSettings>;
 
