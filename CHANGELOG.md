@@ -4,6 +4,14 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### `filesystem.allowWriteWithin`: a write root inside a denied folder
+
+- The write mirror of `allowRead`/`allowReadWithin`. A host's `allowWrite` entry inside a plain `denyWrite` folder the host also names in `allowWriteWithin` is re-opened: its contents are writable, a plain `denyWrite` nested in it still holds, and everything else in the denied folder stays read-only (a sibling, a new name beside it). The re-opened folder's own entry, and its parents up to the denied folder, can't be renamed, removed or replaced. Before this an `allowWrite` inside a `denyWrite` was a deny on macOS (the later deny wins) and, on Linux, silently open when the deny lay above every write root.
+- Never re-opened: an entry equal to the deny; one a pattern (glob) deny matches or a protected path (the runtime's own carve-outs, the host's code protection) holds; one whose deny the host did not name. Only the host sets it: a settings file's is dropped, the inline `config.sandbox`'s counts only with `sandboxFromHost: true`, only for a deny the host itself set, and never for one a settings file, a permission rule or the managed policy also denies. A `sandboxFor` answer may carry it, and is refused when it names a path its own `denyWrite` lacks; the person's denies are never re-opened by an answer.
+- What a host is told: `RunCommandResult.writeNotReopened` (path, reason and a typed `code`: denied-path-itself, floor, unnamed-deny, protected, pattern, link, missing) for a root named inside a deny that was not re-opened, on both OSes, and a `[sandbox: allowWriteWithin did not re-open: ...]` line in Bash's note. The file tools (`hostCodePathAllowed`) judge a write by the same rule.
+
 ## 0.0.101
 
 ### The permission evaluator and the rewind know a file by its device and inode too
@@ -14,12 +22,6 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `rewind_files` result: a real rewind that declined records names them in `skippedFiles` (beside the `skippedLinks` count). The fence's cwd is the session's START folder, never the live one a command walked to.
 - Still matched BY NAME only: glob and folder rules (`Edit(~/.ssh/**)`, a trailing `/**`); protected files below the top of a root (a nested project's `.bashrc`, `package.json`, lockfiles); the protected path patterns (`.git/**`, `.vscode/**`, the hooks); a Bash READ through a hard link on macOS (the Seatbelt judges the name). Allow rules are not matched by another name of their file.
 - The brand-gate allowlist is keyed by file, enclosing declaration and the line's text, not a line number.
-
-### `filesystem.allowWriteWithin`: a write root inside a denied folder
-
-- The write mirror of `allowRead`/`allowReadWithin`. A host's `allowWrite` entry inside a plain `denyWrite` folder the host also names in `allowWriteWithin` is re-opened: its contents are writable, a plain `denyWrite` nested in it still holds, and everything else in the denied folder stays read-only (a sibling, a new name beside it). The re-opened folder's own entry, and its parents up to the denied folder, can't be renamed, removed or replaced. Before this an `allowWrite` inside a `denyWrite` was a deny on macOS (the later deny wins) and, on Linux, silently open when the deny lay above every write root.
-- Never re-opened: an entry equal to the deny; one a pattern (glob) deny matches or a protected path (the runtime's own carve-outs, the host's code protection) holds; one whose deny the host did not name. Only the host sets it: a settings file's is dropped, the inline `config.sandbox`'s counts only with `sandboxFromHost: true`, only for a deny the host itself set, and never for one a settings file, a permission rule or the managed policy also denies. A `sandboxFor` answer may carry it, and is refused when it names a path its own `denyWrite` lacks; the person's denies are never re-opened by an answer.
-- What a host is told: `RunCommandResult.writeNotReopened` (path and reason) for a root named inside a deny that was not re-opened, on both OSes, and a `[sandbox: allowWriteWithin did not re-open: ...]` line in Bash's note. The file tools (`hostCodePathAllowed`) judge a write by the same rule.
 
 ### A per-command sandbox answer (`sandboxFor`) no longer drops what the person and the policy set
 
