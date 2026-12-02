@@ -12,6 +12,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Never re-opened: an entry equal to the deny; one a pattern (glob) deny matches or a protected path (the runtime's own carve-outs, the host's code protection) holds; one whose deny the host did not name. Only the host sets it: a settings file's is dropped, the inline `config.sandbox`'s counts only with `sandboxFromHost: true`, only for a deny the host itself set, and never for one a settings file, a permission rule or the managed policy also denies. A `sandboxFor` answer may carry it, and is refused when it names a path its own `denyWrite` lacks; the person's denies are never re-opened by an answer.
 - What a host is told: `RunCommandResult.writeNotReopened` (path, reason and a typed `code`: denied-path-itself, floor, unnamed-deny, protected, pattern, link, missing) for a root named inside a deny that was not re-opened, on both OSes, and a `[sandbox: allowWriteWithin did not re-open: ...]` line in Bash's note. The file tools (`hostCodePathAllowed`) judge a write by the same rule.
 
+### `ruleSandboxPathsFor` for hosts
+
+- `@waifucave/clover-agent-runtime/sandbox` exports `ruleSandboxPathsFor(rules, { cwd, home, sourceHome? })`: the permission rules' paths as the command sandbox takes them (`Edit` allow to `allowWrite`, `Edit` deny to `denyWrite`, `Read` deny to `denyRead`), with the runtime's own anchoring (`//abs`, `~/`, `./`, bare against `cwd`; `/`-anchored against the settings source's root). A host that runs its own sandbox over a session's rules no longer needs a second parser; the session wiring uses the same core. Rules it cannot map come back in `unmapped: { rule, why }[]` (`no-path`, `unresolvable-anchor`, `tool-not-mapped`, `ask`), so a host's fence can tell the person which rule it does not enforce (a session's permission evaluator still does). `allowWrite` is what the Edit allow rules name; a session does not widen its write roots from a settings file's rules.
+
 ## 0.0.101
 
 ### The permission evaluator and the rewind know a file by its device and inode too
