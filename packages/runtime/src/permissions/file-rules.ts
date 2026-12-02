@@ -33,6 +33,7 @@
 // an audit message cites, never the allow/deny/ask verdict, which depends on whether SOME rule in
 // the group matched.
 import { realpathSync } from "node:fs";
+import { hostname } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative, win32 } from "node:path";
 import ignoreFactory from "ignore";
 import { resolveRealTarget } from "./paths.ts";
@@ -647,12 +648,13 @@ export function matchFileRulesGrouped<TEntry>(candidates: readonly FileRuleCandi
       // it (`windowsRootPattern`): the DRIVE group, the path put in the same form below (`windowsDriveForm`). A rule that names no drive (`//Users/x/...`, the
       // macOS spelling) is matched against the path with its drive dropped (`DRIVELESS`): a deny or ask on ANY drive, an allow on the current drive only (the
       // drive `/` stood for before, never wider). A first folder of one letter with no colon (`//c/...`) reads as a drive; for a deny or ask it is ALSO tried
-      // drive-less, so no deny holds less than it did.
+      // drive-less, so no deny holds less than it did. Every deny or ask with no explicit drive is tried in both groups.
       const explicitDrive = /^\/[A-Za-z]:(?:[\\/]|$)/.test(anchor.relativePattern);
       const form = windowsRootPattern(anchor.relativePattern);
       const oneLetter = /^\/[A-Za-z](?:\/|$)/.test(form);
       const compiled = unanchorTrailingDoubleStar(normalizeFileRulePattern(form), isAllow);
-      if (explicitDrive || oneLetter) add(WINDOWS_DRIVE_GROUP, compiled, candidate.entry);
+      // A deny or ask that names no explicit drive is matched in the drive group too (a glob in the drive's place, `//*/Users/x/**`): matching more is the safe side.
+      if (explicitDrive || oneLetter || !isAllow) add(WINDOWS_DRIVE_GROUP, compiled, candidate.entry);
       if (!explicitDrive && (!oneLetter || !isAllow)) add(WINDOWS_DRIVELESS_GROUP, compiled, candidate.entry);
       continue;
     }
@@ -664,12 +666,17 @@ export function matchFileRulesGrouped<TEntry>(candidates: readonly FileRuleCandi
   // Windows: a name with a stream (`a.txt:s`, `a.txt::$DATA`) is the file `a.txt`: each name is matched up to its first colon after the drive.
   const target = windows ? withoutWindowsStreams(windowsLongForm(path)) : path;
   const canonicalOf = opts.canonical ?? ((p: string) => canonicalWindowsPath(p));
-  // The path's canonical form, once: one that is a network or device path (a drive mapped to a share) is refused like such a path given directly.
+  // The path's canonical form, once. One that is a network path because its drive is mapped to a share: a share BACK ONTO THIS COMPUTER (`windowsShareIsLocal`:
+  // an administrative `X$` share, or one on this machine's own name or a loopback address) or a device path is refused like such a path given directly; any
+  // other share is judged by the path as given (its drive form, `z/...`), as before.
   let canonicalTarget: string | undefined;
   const canonicalTargetOf = (): string => {
     if (canonicalTarget === undefined) {
-      canonicalTarget = withoutWindowsStreams(canonicalOf(target));
-      if (isNetworkOrDevicePath(canonicalTarget)) throw new WindowsPathNotJudgeable();
+      const real = withoutWindowsStreams(canonicalOf(target));
+      if (isNetworkOrDevicePath(real)) {
+        if (windowsShareIsLocal(real)) throw new WindowsPathNotJudgeable();
+        canonicalTarget = target;
+      } else canonicalTarget = real;
     }
     return canonicalTarget;
   };
@@ -701,6 +708,23 @@ export function matchFileRulesGrouped<TEntry>(candidates: readonly FileRuleCandi
   return null;
 }
 
+/** Windows: whether a network path names this computer's own files (a share back onto it): an administrative share (`\\\\<host>\\C$`), a share on a loopback
+ *  address or `localhost`, or on this machine's own name; a device path (`\\\\.\\…`, `\\\\?\\Volume{…}`) too. `ownNames`: this machine's names (default `os.hostname()`,
+ *  with and without its domain). */
+export function windowsShareIsLocal(path: string, ownNames: readonly string[] = ownHostNames()): boolean {
+  const unc = windowsLongForm(path).replace(/\//g, "\\");
+  const m = /^\\\\([^\\]+)\\([^\\]+)/.exec(unc);
+  if (m === null) return true;
+  const host = m[1]!.toLowerCase().replace(/^\[|\]$/g, ""), share = m[2]!;
+  if (host === "." || host === "?") return true;
+  if (/^[A-Za-z]\$$/.test(share) || share.toLowerCase() === "admin$") return true;
+  if (host === "localhost" || host === "::1" || host === "0:0:0:0:0:0:0:1" || /^127\./.test(host) || host === "0.0.0.0" || /^0--1\.ipv6-literal\.net$/.test(host)) return true;
+  return ownNames.some((n) => n.toLowerCase() === host || n.toLowerCase().split(".")[0] === host);
+}
+function ownHostNames(): string[] {
+  try { const h = hostname(); return [h, h.split(".")[0]!]; } catch { return []; }
+}
+
 /** The Windows filesystem-root groups' keys (never a real root: a NUL can't be in a path). */
 const WINDOWS_DRIVE_GROUP = "\0windows-drive";
 const WINDOWS_DRIVELESS_GROUP = "\0windows-driveless";
@@ -712,12 +736,13 @@ export function withoutWindowsStreams(path: string): string {
   return rest.includes(":") ? drive + rest.split(/([\\/])/).map((part) => (part === "\\" || part === "/" ? part : part.split(":")[0]!)).join("") : path;
 }
 
-/** Windows: one line per file rule (Read, Edit, Write, NotebookEdit, Glob, Grep) whose spelling can't be placed where its author meant it
+/** Windows: one line per file rule of a tool whose rules are consulted (Read, Edit, and Glob and Grep for their own calls; a Write(...) or NotebookEdit(...)
+ *  rule never is) whose spelling can't be placed where its author meant it
  *  (`windowsFileRulePlacementNotice`), naming the rule and why. */
 export function windowsFileRulePlacementNotices(entries: readonly { rule: { toolName: string; specifier?: { kind: string; source?: string } }; behavior: string }[]): string[] {
   const out: string[] = [];
   for (const e of entries) {
-    if (!["Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep"].includes(e.rule.toolName) || e.rule.specifier?.kind !== "pattern" || e.rule.specifier.source === undefined) continue;
+    if (!["Read", "Edit", "Glob", "Grep"].includes(e.rule.toolName) || e.rule.specifier?.kind !== "pattern" || e.rule.specifier.source === undefined) continue;
     const why = windowsFileRulePlacementNotice(e.rule.specifier.source);
     if (why !== undefined) out.push(`The ${e.behavior} rule ${e.rule.toolName}(${e.rule.specifier.source}) may not hold where it was meant to: ${why}.`);
   }
@@ -731,7 +756,7 @@ export function windowsFileRulePlacementNotice(pattern: string): string | undefi
   if (pattern.startsWith("//")) {
     const rest = pattern.slice(1);
     if (/^\/[A-Za-z]:(?:[\\/]|$)/.test(rest) || /^\/[A-Za-z](?:\/|$)/.test(rest)) return undefined;
-    return "it starts at the filesystem root but names no drive: on Windows a deny or ask holds on every drive and an allow on the current drive only; name the drive (//C:/… or //c/…)";
+    return "it starts at the filesystem root (//) without naming a drive as C: or c: just after it: on Windows a deny or ask is matched with its first folder taken as the drive and also with the drive left out (every drive), and an allow with the drive left out on the current drive only; name the drive (//C:/… or //c/…)";
   }
   if (/^(?:\/|~[\\/]|\.[\\/])?[A-Za-z]:(?:[\\/]|$)/.test(pattern)) return "it names a drive that does not follow //, so it is read relative to a folder, not as that drive: write it as //C:/…";
   return undefined;

@@ -6204,16 +6204,24 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       },
     };
   };
-  // Windows: each file rule whose spelling the matcher can't place where its author meant it (`windowsFileRulePlacementNotice`), said once, right after the
-  // session's first init, as a warning a host can show (the same `informational` message a hook's notice uses). Nothing on other systems.
-  let ruleNoticesSaid = false;
-  const writeSdkInit = (): void => {
-    output.write({ type: "data", ...buildSdkInitMessage() } as Parameters<typeof output.write>[0]);
-    if (ruleNoticesSaid || process.platform !== "win32") return;
-    ruleNoticesSaid = true;
+  // Windows: each file rule whose spelling the matcher can't place where its author meant it (`windowsFileRulePlacementNotice`), said once, as a warning a
+  // host can show (the same `informational` message a hook's notice uses): the session's rules right after its first init, and a rule added later once it is
+  // in force. Nothing on other systems.
+  let ruleNoticesStarted = false;
+  const ruleNoticesSaid = new Set<string>();
+  const sayRuleNotices = (): void => {
+    if (!ruleNoticesStarted || process.platform !== "win32") return;
     for (const content of windowsFileRulePlacementNotices(policyStateStore.getState().rules.entries)) {
+      if (ruleNoticesSaid.has(content)) continue;
+      ruleNoticesSaid.add(content);
       output.write({ type: "data", message: { type: "system", subtype: "informational", content, level: "warning", uuid: randomUUID(), session_id: config.sessionId } } as Parameters<typeof output.write>[0]);
     }
+  };
+  const writeSdkInit = (): void => {
+    output.write({ type: "data", ...buildSdkInitMessage() } as Parameters<typeof output.write>[0]);
+    if (ruleNoticesStarted) return;
+    ruleNoticesStarted = true;
+    sayRuleNotices();
   };
   // `writeSdkInit()` runs once the first-turn MCP wait has settled (WS-24): see below the pump.
 
@@ -10935,6 +10943,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
                   continue;
                 }
                 cancelPendingApprovalsOnModeSwitch(previousMode, policyStateStore.getState().mode);
+                sayRuleNotices();
                 // Phase ruling 2: "applies session-effective immediately AND appends to the
                 // permission journal" — the live application above and the durability journal below
                 // are two independent effects of the SAME update, not a fallback chain; journaling

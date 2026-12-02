@@ -15,6 +15,7 @@ import {
   windowsFileRulePlacementNotice,
   windowsFileRulePlacementNotices,
   windowsRootPattern,
+  windowsShareIsLocal,
   withoutWindowsStreams,
   type FileRuleCandidate,
 } from "./file-rules.ts";
@@ -172,11 +173,29 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
     expect(matchFileRulesGrouped(one("//a/b/**"), "C:\\a\\b\\f", at("C"), "denyAsk")).not.toBeNull();
     expect(matchFileRulesGrouped(one("//a/b/**"), "C:\\a\\b\\f", at("C"), "allow")).toBeNull();
   });
-  test("a path whose CANONICAL form is a network path (a drive mapped to a share) is refused, never left out of a group", () => {
-    const toShare = (p: string) => p.replace(/^Z:/i, "\\\\localhost\\C$");
-    for (const pattern of ["//C:/Users/x/**", "~/notes/**", "*.txt"]) {
-      expect(() => matchFileRulesGrouped(one(pattern), "Z:\\Users\\x\\notes\\a.txt", { ...opts, canonical: toShare }, "denyAsk")).toThrow(WindowsPathNotJudgeable);
+  test("a drive mapped to a share BACK ONTO THIS COMPUTER (an administrative share, a loopback or own name) is refused, whatever the rule", () => {
+    for (const share of ["\\\\localhost\\C$", "\\\\127.0.0.1\\data", "\\\\fileserver\\D$", `\\\\${require("node:os").hostname()}\\data`]) {
+      const toShare = (p: string) => p.replace(/^Z:/i, share);
+      for (const pattern of ["//C:/Users/x/**", "~/notes/**", "*.txt"]) {
+        expect(() => matchFileRulesGrouped(one(pattern), "Z:\\Users\\x\\notes\\a.txt", { ...opts, canonical: toShare }, "denyAsk")).toThrow(WindowsPathNotJudgeable);
+      }
     }
+    expect(windowsShareIsLocal("\\\\thispc.corp.example\\data\\a", ["THISPC.corp.example"])).toBe(true);
+    expect(windowsShareIsLocal("\\\\?\\UNC\\localhost\\data\\a", [])).toBe(true);
+  });
+  test("a drive mapped to ANOTHER computer's share is judged by the path as given (`z/...`): the person's rules match it, an open file there reads", () => {
+    const toShare = (p: string) => p.replace(/^Z:/i, "\\\\fileserver\\team");
+    const o = { ...opts, canonical: toShare, currentDrive: "C" };
+    expect(windowsShareIsLocal("\\\\fileserver\\team\\a", ["THISPC"])).toBe(false);
+    expect(matchFileRulesGrouped(one("//Z:/proj/secret/**"), "Z:\\proj\\secret\\a.txt", o, "denyAsk")).not.toBeNull();
+    expect(matchFileRulesGrouped(one("//Z:/proj/secret/**"), "Z:\\proj\\open\\a.txt", o, "denyAsk")).toBeNull();
+    expect(matchFileRulesGrouped(one("//z/proj/**"), "Z:\\proj\\open\\a.txt", o, "allow")).not.toBeNull();
+    expect(matchFileRulesGrouped(one("**/.env"), "Z:\\proj\\.env", { ...o, cwd: "Z:\\proj" }, "denyAsk")).not.toBeNull();
+  });
+  test("a glob in the drive's place (`//*/Users/x/**`): a deny holds on every drive", () => {
+    for (const path of ["C:\\Users\\x\\a", "D:\\Users\\x\\a", "c:/users/X/a"]) expect([path, matchFileRulesGrouped(one("//*/Users/x/**"), path, opts, "denyAsk") !== null]).toEqual([path, true]);
+    expect(matchFileRulesGrouped(one("//*/Users/x/**"), "C:\\Users\\y\\a", opts, "denyAsk")).toBeNull();
+    expect(windowsFileRulePlacementNotice("//*/Users/x/**")).toContain("without naming a drive");
   });
   test("a stream of a ruled-out file (`a.txt:s`, `a.txt::$DATA`, `a.txt:s:$DATA`) is that file", () => {
     for (const path of ["C:\\Users\\x\\notes\\a.txt:s", "C:\\Users\\x\\notes\\a.txt::$DATA", "C:\\Users\\x\\notes\\a.txt:s:$DATA"]) {
@@ -186,7 +205,7 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
     expect(withoutWindowsStreams("C:\\a\\b.txt")).toBe("C:\\a\\b.txt");
   });
   test("a spelling the matcher can't place where its author meant it is named (a warning when the session starts)", () => {
-    expect(windowsFileRulePlacementNotice("//Users/x/**")).toContain("names no drive");
+    expect(windowsFileRulePlacementNotice("//Users/x/**")).toContain("without naming a drive");
     for (const p of ["/C:/Users/x/**", "C:\\Users\\x\\**", "C:/Users/x/**", "~/C:/x"]) expect([p, windowsFileRulePlacementNotice(p)?.includes("does not follow //")]).toEqual([p, true]);
     for (const p of ["//C:/Users/x/**", "//C:\\Users\\x", "//c/Users/x/**", "~/notes/**", "**/.env", "notes/a.txt"]) expect([p, windowsFileRulePlacementNotice(p)]).toEqual([p, undefined]);
     const lines = windowsFileRulePlacementNotices([
@@ -194,6 +213,7 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
       { rule: { toolName: "Edit", specifier: { kind: "pattern", source: "C:/x/**" } }, behavior: "deny" },
       { rule: { toolName: "Read", specifier: { kind: "pattern", source: "//C:/x/**" } }, behavior: "deny" },
       { rule: { toolName: "Bash", specifier: { kind: "pattern", source: "//Users/x" } }, behavior: "deny" },
+      { rule: { toolName: "Write", specifier: { kind: "pattern", source: "//Users/x/**" } }, behavior: "deny" },
     ]);
     expect(lines).toEqual([
       "The deny rule Read(//Users/x/**) may not hold where it was meant to: " + windowsFileRulePlacementNotice("//Users/x/**") + ".",
@@ -278,6 +298,19 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
         said.push(`${label}: Read=${read} Grep/Glob=${probe}`);
         expect([label, read, probe]).toEqual([label, "deny", "deny"]);
       }
+      // A drive mapped back onto this computer (`net use` to its own administrative share): refused, when the runner can make the mapping.
+      let netDrive: string | undefined;
+      for (const letter of "PONMLK") if (!existsSync(`${letter}:\\`)) { netDrive = letter; break; }
+      const adminShare = `\\\\localhost\\${home.slice(0, 1)}$`;
+      const mapped = netDrive !== undefined && spawnSync("net", ["use", `${netDrive}:`, adminShare], { encoding: "utf8" }).status === 0;
+      try {
+        if (mapped) {
+          const viaShare = `${netDrive}:${home.slice(2)}\\open\\ok.txt`;
+          const r = (await ev.evaluate({ toolName: "Read", input: { file_path: viaShare } }, ctx)).decision;
+          said.push(`a drive mapped to ${adminShare}: Read=${r}`);
+          expect(r).toBe("deny");
+        } else said.push("a drive mapped to this computer's own share: not made on this runner");
+      } finally { if (mapped) spawnSync("net", ["use", `${netDrive}:`, "/delete", "/y"]); }
       const open = (await ev.evaluate({ toolName: "Read", input: { file_path: join(home, "open", "ok.txt") } }, ctx)).decision;
       said.push(`open file: Read=${open}`);
       expect(open).not.toBe("deny");
