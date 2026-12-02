@@ -49,6 +49,8 @@ describe("walk stops", () => {
     const table = `40 35 0:45 / ${stop} rw - nfs host:/x rw\n`;
     expect([...denyWalkStops(table, new Set([stop]))]).toEqual([stop]);
     expect(expandPatternsChecked(root, [hooks], { fs: realBwrapFs, stops: denyWalkStops(table, new Set([stop])) })).toMatchObject({ found: [[]], complete: true });
+    // No table to read (or an empty one): the host stop is NOT honoured, so it is walked and its denies drawn.
+    expect([...denyWalkStops("", new Set([stop]))]).toEqual([]);
     // A mount elsewhere, or at a parent, doesn't make a stop of it; a fuse.host-mount always is one.
     expect([...denyWalkStops(`40 35 0:45 / ${root} rw - ext4 /dev/x rw\n`, new Set([stop]))]).toEqual([]);
     expect([...denyWalkStops(`40 35 0:45 / /m/x rw - fuse.host-mount host-mount rw\n`, new Set())]).toEqual(["/m/x"]);
