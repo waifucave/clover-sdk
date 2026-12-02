@@ -302,3 +302,52 @@ describe("EMPTY (recorded, nothing in it) is not ABSENT (never recorded)", () =>
     expect(lost).toMatchObject({ ok: false });
   });
 });
+
+// Every field the table marks "floor": its tightening is set in a tier through the REAL wiring, an answer LOOSENS exactly that field, and the effective settings keep the tightening. The probes are keyed by the table's
+// own keys, so a field added to the table with no probe here fails loudly (never skipped).
+describe("each floor field of the table survives an answer that loosens exactly it (through the real wiring)", () => {
+  type Probe = { project?: Record<string, unknown>; server?: Record<string, unknown>; answer: Record<string, unknown>; kept: (eff: SandboxSettings, d: string) => boolean; refused?: boolean };
+  const PROBES: Record<string, (d: string) => Probe> = {
+    "enabled": () => ({ project: { enabled: true }, answer: {}, kept: (e) => e.enabled === true }),
+    "autoAllowBashIfSandboxed": () => ({ project: { autoAllowBashIfSandboxed: false }, answer: { autoAllowBashIfSandboxed: true }, kept: (e) => e.autoAllowBashIfSandboxed === false }),
+    "denyLaunchServices": () => ({ project: { denyLaunchServices: true }, answer: { denyLaunchServices: false }, kept: (e) => e.denyLaunchServices === true }),
+    "filesystem.denyWrite": (d) => ({ project: { filesystem: { denyWrite: [d] } }, answer: { filesystem: { denyWrite: [] } }, kept: (e) => (e.filesystem?.denyWrite ?? []).includes(d) }),
+    "filesystem.denyRead": (d) => ({ project: { filesystem: { denyRead: [d] } }, answer: { filesystem: { denyRead: [] } }, kept: (e) => (e.filesystem?.denyRead ?? []).includes(d) }),
+    "filesystem.allowGitConfig": () => ({ project: { filesystem: { allowGitConfig: false } }, answer: { filesystem: { allowGitConfig: true } }, kept: (e) => e.filesystem?.allowGitConfig === false }),
+    "filesystem.enforceWriteRootsInFileTools": () => ({ project: { filesystem: { enforceWriteRootsInFileTools: true } }, answer: { filesystem: { enforceWriteRootsInFileTools: false } }, kept: (e) => e.filesystem?.enforceWriteRootsInFileTools === true }),
+    "network.deniedDomains": () => ({ server: { network: { deniedDomains: ["bad.example"] } }, answer: { network: { deniedDomains: [] } }, kept: (e) => (e.network?.deniedDomains ?? []).includes("bad.example") }),
+    "network.allowedDomains": () => ({ server: { network: { allowedDomains: ["ok.example"] } }, answer: { network: { allowedDomains: ["ok.example", "evil.example"] } }, kept: (e) => JSON.stringify(e.network?.allowedDomains) === JSON.stringify(["ok.example"]) }),
+  };
+  // The table's floor keys, with `filesystem` and `network` as their sub-fields (network has no table of its own: its two keys are named here).
+  const floorKeys = [
+    ...Object.entries(SANDBOX_FIELD_POLICY).filter(([k, v]) => v === "floor" && k !== "filesystem" && k !== "network").map(([k]) => k),
+    ...Object.entries(SANDBOX_FILESYSTEM_FIELD_POLICY).filter(([, v]) => v === "floor").map(([k]) => `filesystem.${k}`),
+    "network.deniedDomains", "network.allowedDomains",
+  ];
+  test("every floor key has a probe, and no probe is for a key the table lacks", () => {
+    for (const k of floorKeys) expect(PROBES[k], `the table marks ${k} as a floor field and no probe exercises it`).toBeDefined();
+    for (const k of Object.keys(PROBES)) expect(floorKeys, `a probe for ${k}, which the table does not mark as floor`).toContain(k);
+  });
+  for (const key of floorKeys) test(`${key}: the tier's tightening survives an answer that loosens it`, async () => {
+    const make = PROBES[key];
+    if (make === undefined) throw new Error(`no probe for floor field ${key}`);
+    const home = temp("phome"), cwd = temp("pcwd"), d = temp("pdeny");
+    const probe = make(d);
+    mkdirSync(join(cwd, WINTER_BRAND.projectDirName), { recursive: true });
+    if (probe.project !== undefined) writeFileSync(join(cwd, WINTER_BRAND.projectDirName, "settings.json"), JSON.stringify({ sandbox: probe.project }));
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s", cwd, model: "winter-test/echo", winterHome: home, settingSources: ["project"], sandboxFromHost: true, sandbox: { filesystem: { allowWrite: [cwd] } }, ...(probe.server !== undefined ? { serverManagedSettings: { sandbox: probe.server } } : {}) } as never,
+      env: {}, winterHome: home,
+    });
+    try {
+      const session = wiring.config.sandbox as SandboxSettings;
+      const r = await perCommandSandbox(fakeCtx(session, { cwd, sandboxFor: async () => probe.answer as SandboxSettings }), { command: "x", background: false });
+      expect(r?.ok, `${key}: ${JSON.stringify(r)}`).toBe(true);
+      if (r?.ok) expect(probe.kept(r.settings, d), `${key} was loosened: ${JSON.stringify(r.settings)}`).toBe(true);
+    } finally { wiring.dispose(); }
+  });
+  test("enabled: an answer that turns the sandbox off is refused outright", async () => {
+    const r = await perCommandSandbox(fakeCtx(attachPersonFloor({}, floor({ enabled: true })), { sandboxFor: async () => ({ enabled: false }) as SandboxSettings }), { command: "x", background: false });
+    expect(r).toMatchObject({ ok: false });
+  });
+});
