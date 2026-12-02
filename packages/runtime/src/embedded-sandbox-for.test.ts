@@ -21,6 +21,7 @@ import { createSessionReadState } from "./tools/read-state.ts";
 import type { ToolExecutionContext } from "./tools/registry.ts";
 import { perCommandSandbox } from "./tools/sandbox-run-inputs.ts";
 import "./tools/impl/bash.ts";
+import { attachPersonFloor } from "./sandbox/person-floor.ts";
 import { getRegisteredTool } from "./tools/registry.ts";
 import { perCommandEnded, withSandboxForEnded } from "./sandbox/launcher.ts";
 
@@ -39,7 +40,7 @@ function fakeCtx(overrides: Partial<ToolExecutionContext> = {}): ToolExecutionCo
   return {
     cwd, home: "/home/test", sessionId: "s1", toolUseId: "tu-1",
     readState: createSessionReadState({ cwd: process.cwd() }), emitFrame: () => {}, permissions: { probeReadAccess: () => "silent" },
-    tempDir: temp("tmp"), sandboxSettings: {},
+    tempDir: temp("tmp"), sandboxSettings: attachPersonFloor({}, { denyRead: [], denyWrite: [] }),
     session: { setCwd() {}, addBoundedRoot() {}, removeBoundedRoot() {}, setPermissionMode() {}, getBoundedRoots: () => [], getPermissionMode: () => "default", getSessionRoot: () => cwd, setSessionRoot() {} },
     ...overrides,
   } as ToolExecutionContext;

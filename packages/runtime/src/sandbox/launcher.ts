@@ -238,8 +238,10 @@ export interface SandboxForCall {
  * to find a pre-approved grant, not on a path in the command), only on its own state.
  *
  * The host's per-command sandbox (EMBEDDED runtimes only; a host-only function option, never in a settings file or the wire config):
- * called before each sandboxed spawn of a shell command, foreground, background or a retry, and returns the WHOLE `SandboxSettings`
- * for that spawn, used INSTEAD of the session's for it alone (fresh launcher descriptors, a per-command deny or grant, ...).
+ * called before each sandboxed spawn of a shell command, foreground, background (Monitor too) or a retry, and returns `SandboxSettings` for that spawn
+ * (fresh launcher descriptors, a per-command deny or grant, ...). The answer is MERGED with the session's floor, never used in place of the session's settings: every deny of the
+ * person's settings files, of the permission rules and of the managed policy, and every tightening a file or policy set, stays, and where both speak the stricter side wins (`sandbox/person-floor.ts`
+ * has the field-by-field table). An answer can add denies and narrow; it cannot drop one. A session that has no recorded floor (one not built by the production wiring) refuses every per-command answer.
  * The runtime applies its floors to the result: a result that turns the sandbox off (`enabled: false`, `hostFenced`,
  * `allowUnsandboxedCommands`, `excludedCommands`) is refused, an omitted `allowUnsandboxedCommands` is `false`, and a per-command run NEVER honours the model's
  * `dangerouslyDisableSandbox`. With a host Code process broker bound the command is refused too (the broker runs with its own settings; passing per-command

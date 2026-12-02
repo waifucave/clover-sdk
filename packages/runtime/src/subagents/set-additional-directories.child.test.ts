@@ -14,6 +14,8 @@ import { resetSpawnLimitsForTest } from "./limits.ts";
 import "../tools/descriptors/index.ts";
 import { createSystemPromptAssembler } from "../context/assembler.ts";
 import { computeWritableRoots, sandboxRunInputs } from "../tools/sandbox-run-inputs.ts";
+import { attachPersonFloor, personFloorOf, type PersonFloor } from "../sandbox/person-floor.ts";
+const FLOOR: PersonFloor = { denyRead: ["/person/secret"], denyWrite: ["/person/fixed"] };
 import { runCommand } from "../sandbox/spawn.ts";
 
 const SPAWN = "SadChildSpawn", PROBE = "SadChildProbe", MARK = "you are the additional-directories child";
@@ -22,12 +24,12 @@ const made: string[] = [];
 const dir = (): string => { const d = realpathSync(mkdtempSync(join(tmpdir(), "winter-sad-child-"))); made.push(d); return d; };
 afterEach(() => { for (const n of [SPAWN, PROBE]) unregisterToolForTest(n); resetChildEngineFactoryForTest(); resetSpawnLimitsForTest(); while (made.length > 0) rmSync(made.pop()!, { recursive: true, force: true }); });
 
-interface Run { childWritable: string[][]; childAllowWrite: string[][]; realWrite: { exitCode: number | null; landed: boolean }[] }
+interface Run { childWritable: string[][]; childAllowWrite: string[][]; realWrite: { exitCode: number | null; landed: boolean }[]; childFloor: (PersonFloor | undefined)[] }
 /** The parent spawns one child (foreground or background); the child calls PROBE once, after `gate` when given. `between` runs after the parent's first turn ended (the child may be running). */
 async function drive(opts: { folder: string; realWrite?: string; withdrawBefore?: boolean; duringChild?: (write: (f: WinterFrame) => void, frames: () => WinterFrame[]) => Promise<void> }): Promise<Run> {
   let write!: (f: WinterFrame) => void; let framesOf!: () => WinterFrame[];
   const cwd = dir();
-  const seen: Run = { childWritable: [], childAllowWrite: [], realWrite: [] };
+  const seen: Run = { childWritable: [], childAllowWrite: [], realWrite: [], childFloor: [] };
   let parentTurns = 0, childTurns = 0;
   const provider: Provider = {
     async generate(input): Promise<ProviderTurn> {
@@ -53,11 +55,12 @@ async function drive(opts: { folder: string; realWrite?: string; withdrawBefore?
       const r = await runCommand({ ...sandboxRunInputs(ctx), command: `echo hi > ${JSON.stringify(target)}`, timeoutMs: 20_000 } as never);
       seen.realWrite.push({ exitCode: r.exitCode, landed: existsSync(target) });
     }
+    seen.childFloor.push(personFloorOf(ctx.sandboxSettings));
     seen.childWritable.push(computeWritableRoots(ctx)); seen.childAllowWrite.push([...(ctx.sandboxSettings.filesystem?.allowWrite ?? [])]);
     return { output: "probed" };
   } } });
   const config = { sessionId: `sad-child-${Math.random().toString(36).slice(2)}`, cwd, model: "prova/main", persistSession: false, permissionMode: "bypassPermissions", allowDangerouslySkipPermissions: true,
-    additionalDirectories: [opts.folder], sandbox: { enabled: true, filesystem: { allowWrite: [opts.folder] } } } as unknown as RuntimeConfig;
+    additionalDirectories: [opts.folder], sandbox: attachPersonFloor({ enabled: true, filesystem: { allowWrite: [opts.folder] } }, FLOOR) } as unknown as RuntimeConfig;
   const assembler = createSystemPromptAssembler({ home: cwd });
   registerDefaultChildEngineFactory({ provider, config, env: {}, systemPromptAssembler: assembler } as never);
   const { host, runtime } = createInMemoryChannel();
@@ -99,6 +102,24 @@ describe("set_additional_directories reaches subagents", () => {
     expect(r.childWritable).toHaveLength(1);
     expect(r.childWritable[0]).not.toContain(folder);
     expect(r.childAllowWrite[0]).not.toContain(folder);
+  });
+
+  test("the person's floor is in a child engine", async () => {
+    const r = await drive({ folder: dir() });
+    expect(r.childFloor[0]).toEqual(FLOOR);
+  });
+
+  test("the floor is still there in a child started after the host replaced the additional folders", async () => {
+    const r = await drive({ folder: dir(), withdrawBefore: true });
+    expect(r.childFloor[0]).toEqual(FLOOR);
+  });
+
+  test("the floor is still there in a running child after the host replaced the additional folders", async () => {
+    const r = await drive({ folder: dir(), duringChild: async (write, frames) => {
+      write({ type: "control_request", requestId: "r2", subtype: "set_additional_directories", payload: { directories: [] } } as WinterFrame);
+      await until(() => frames().some((f) => f.type === "control_response" && (f as { requestId?: unknown }).requestId === "r2"));
+    } });
+    expect(r.childFloor[0]).toEqual(FLOOR);
   });
 });
 
