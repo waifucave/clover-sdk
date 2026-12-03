@@ -61,3 +61,30 @@ describe("buildHttpTransport: Streamable HTTP over a real loopback Bun.serve ser
     }
   });
 });
+
+// GHSA-6prh-2h8m-c8cw (`@modelcontextprotocol/client` 2.3.0): an HTTP MCP server configured with a custom header (no sign-in, so the transport keeps the
+// platform's redirect handling) that redirects to ANOTHER origin: that origin never receives the header, the session id or the request body.
+describe("buildHttpTransport: a cross-origin redirect never carries the configured header or the body to the other origin", () => {
+  for (const status of [302, 307, 308] as const) {
+    test(`a ${status} to another origin (another loopback port): nothing configured reaches it`, async () => {
+      const seen: { key: string | null; session: string | null; body: string }[] = [];
+      const other = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+        seen.push({ key: req.headers.get("x-api-key"), session: req.headers.get("mcp-session-id"), body: await req.text() });
+        return new Response("{}", { status: 400 });
+      } });
+      const first = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(null, { status, headers: { location: `http://127.0.0.1:${other.port}/mcp` } }) });
+      try {
+        const transport = buildHttpTransport({ type: "http", url: `http://127.0.0.1:${first.port}/mcp`, headers: { "X-API-Key": "dummy-redirect-key-1" } });
+        const client = new Client({ name: "redirect-probe", version: "1.0.0" });
+        await client.connect(transport, { timeout: 2000 }).catch(() => {});
+        await client.close().catch(() => {});
+        const leaked = seen.filter((s) => s.key !== null || s.body.includes("initialize"));
+        console.log(`mcp http [cross-origin ${status}]: requests at the other origin=${seen.length} carrying the header or the body=${leaked.length}`);
+        expect(leaked).toEqual([]);
+      } finally {
+        first.stop(true);
+        other.stop(true);
+      }
+    });
+  }
+});
