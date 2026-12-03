@@ -496,6 +496,11 @@ export interface BwrapPlanInput {
   cwd: string;
   /** `--unshare-user --disable-userns` (bwrap 0.8+). */
   disableUserns: boolean;
+  /** A joined network namespace run (`launcher.networkNamespace`): the command is bubblewrap's child inside the user namespace an outer stage joined, where its
+   *  caller is that namespace's root, so without this it would see itself as user id 0 (no capabilities, but `tar`, `cp -a`, a database server and a package
+   *  manager behave differently as root). `--unshare-user --uid U --gid G` (U and G the runtime process's own real ids, which are the person's: the process is
+   *  not in the holder's namespace) shows the command the person's ids; the new user namespace maps them to what the caller is, which the host maps to the person. */
+  showIds?: { uid: number; gid: number };
   /** Pass `--seccomp <SECCOMP_FD>`. */
   seccomp: boolean;
   fs?: BwrapFs;
@@ -544,7 +549,8 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
   const inRoot = (p: string): boolean => roots.some((r) => inside(p, r));
   const a: string[] = [
     "--die-with-parent", "--new-session", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try",
-    ...(input.disableUserns ? ["--unshare-user", "--disable-userns"] : []),
+    ...(input.disableUserns ? ["--unshare-user", "--disable-userns"] : input.showIds !== undefined ? ["--unshare-user"] : []),
+    ...(input.showIds !== undefined ? ["--uid", String(input.showIds.uid), "--gid", String(input.showIds.gid)] : []),
     ...(input.allowNetwork ? [] : ["--unshare-net"]),
     "--cap-drop", "ALL",
     "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",

@@ -59,10 +59,13 @@ export interface SandboxLauncher {
    *  with loopback and no other interface), so a server one command starts is reached by the next command of that session. Bubblewrap
    *  then makes no network namespace of its own. Before the command's bash starts, `/bin/sh` checks that it is not in the engine's own
    *  network namespace and that `lo` is the only interface it sees; a run that fails the check ends with exit 125 and says why, so a stage
-   *  that joined nothing never opens the computer's network. The command's startup variables (`LD_*`, `BASH_ENV`, `ENV`, `SHELLOPTS`,
-   *  `BASHOPTS`, `PS4`, `PROMPT_COMMAND`, `GLIBC_TUNABLES`, exported functions) are held back under other names for the stages, bubblewrap and the
-   *  check, and put back right before the command's bash starts: nothing of the command's environment loads ahead of the verdict, and the
-   *  stages do not see those variables.
+   *  that joined nothing never opens the computer's network. The command's whole environment but `HOME`, `LANG` and
+   *  `TERM` is held back under other names for the stages, bubblewrap and the check (an ALLOW-list: nothing a program reads before the command's first
+   *  word, `LD_*`, `GCONV_PATH`, `BASH_ENV` and the rest, reaches any of them), `PATH` is system folders for them, and everything is put back right before
+   *  the command's bash starts: the stages see no other variable (a stage that needs one takes it as an argument), and the command sees the environment it was given.
+   *  The command sees the person's OWN user and group id, as without the option: bubblewrap is told `--unshare-user --uid <the runtime process's real uid>
+   *  --gid <its real gid>` (the process is not in the holder's namespace, so those are the person's); otherwise the command, bubblewrap's child inside the
+   *  user namespace the stage joined, would see itself as user id 0.
    *  Refused: without an outer stage; with the network allowed (a host chooses loopback only or the whole network); with `hostFenced`.
    *  ORDER of stages: `outer` stages run in array order and each execs the next, so the namespace the command ends in is the one the LAST stage
    *  that changes it leaves; the check runs after all of them and judges that, wherever the network stage stands among a host's other stages

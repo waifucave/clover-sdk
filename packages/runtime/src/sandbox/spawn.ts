@@ -1015,20 +1015,26 @@ export function joinedNetworkCheck(own: string): string {
   ].join("\n");
 }
 
-/** What a shell or the dynamic loader reads from its environment BEFORE the first word of a command runs (and so could run a file of the command's
- *  environment ahead of any check): `LD_*` (`LD_PRELOAD`, `LD_AUDIT`, `LD_LIBRARY_PATH`), bash's `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `PS4`,
- *  `PROMPT_COMMAND`, exported functions (`BASH_FUNC_*`) and glibc's `GLIBC_TUNABLES`. */
-const STARTUP_ENV = /^(LD_[A-Za-z0-9_]*|BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|PROMPT_COMMAND|GLIBC_TUNABLES|BASH_FUNC_.*)$/;
+/** The variables a joined run's stages (the host's own, bubblewrap) and the check still see: ONLY these. Everything else of the command's environment is held
+ *  (below), so nothing the environment can make a program read before the command's first word (`LD_*`, `GCONV_PATH`, `LOCPATH`, `BASH_ENV`, `ENV`, `SHELLOPTS`,
+ *  `PS4`, exported functions, whatever a host's stage or a later glibc reads) reaches any process before the verdict: an ALLOW-list, not a list of the known bad. What
+ *  a host's stages lose: every variable but these (a `TMPDIR`, a proxy, `XDG_*`, a socket path such as `SSH_AUTH_SOCK`, a data folder the host names in the environment);
+ *  a stage needing one takes it as an argument. `PATH` is replaced by system folders (`STAGE_PATH`) for them; the command's own `PATH` is held and restored. */
+const STAGE_ENV_KEPT = new Set(["HOME", "LANG", "TERM"]);
+const STAGE_PATH = "/usr/sbin:/usr/bin:/sbin:/bin";
 const HELD_PREFIX = "__CLOVER_HELD_";
 
-/** A joined run's environment: every startup variable (`STARTUP_ENV`) is renamed to a plain holder, so no process before the check (the host's
- *  stages, bubblewrap, the check's own shell) loads anything it names; the shell puts them back right before it starts the command's bash. */
+/** A joined run's environment: every variable but `STAGE_ENV_KEPT` is renamed to a plain holder (and `PATH` is system folders), so no process before the check (the
+ *  host's stages, bubblewrap, the check's own shell) reads anything of the command's environment; the shell puts every held variable back right before it
+ *  starts the command's bash, so the command sees the environment it was given. */
 export function holdStartupEnv(env: NodeJS.ProcessEnv): { env: NodeJS.ProcessEnv; held: string[] } {
-  const out: NodeJS.ProcessEnv = {};
+  const out: NodeJS.ProcessEnv = { PATH: STAGE_PATH };
   const held: string[] = [];
   for (const [k, v] of Object.entries(env)) {
+    if (v === undefined) continue;
     if (k.startsWith(HELD_PREFIX)) continue; // a name of ours is never taken from outside
-    if (STARTUP_ENV.test(k) && v !== undefined) { out[`${HELD_PREFIX}${held.length}`] = v; held.push(k); } else out[k] = v;
+    if (STAGE_ENV_KEPT.has(k)) out[k] = v;
+    else { out[`${HELD_PREFIX}${held.length}`] = v; held.push(k); }
   }
   return { env: out, held };
 }
@@ -1111,7 +1117,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   // The mode is this bubblewrap's, probed once per binary (`linuxAllowBindMode`: `--bind-fd` known, and a descriptor handed over for a bind stays out of the
   // command), for the write roots as for the allows: every command binds its roots.
   const bindMode = linuxAllowBindMode(bin);
-  const plan = buildBwrapPlan({ ...lists, ...((listsInput.servedRoots ?? []).length > 0 ? { servedRoots: listsInput.servedRoots! } : {}), cwd: opts.cwd, allowNetwork: allowNetwork || joined, disableUserns: bwrapHasDisableUserns(bin), seccomp: true, openAllowed: openAllowedNoFollow, openRoot: openRootNoFollow, rootIds, bindFd: bindMode === "descriptor" });
+  const plan = buildBwrapPlan({ ...lists, ...((listsInput.servedRoots ?? []).length > 0 ? { servedRoots: listsInput.servedRoots! } : {}), cwd: opts.cwd, allowNetwork: allowNetwork || joined, disableUserns: bwrapHasDisableUserns(bin), ...(joined && process.getuid !== undefined && process.getgid !== undefined ? { showIds: { uid: process.getuid(), gid: process.getgid() } } : {}), seccomp: true, openAllowed: openAllowedNoFollow, openRoot: openRootNoFollow, rootIds, bindFd: bindMode === "descriptor" });
   // The plan's descriptors (and the seccomp one) are this process's until the spawn takes them: a throw anywhere before
   // the return closes them all, so none is left open in the engine.
   let fd: number | undefined;
@@ -1300,7 +1306,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   // macOS: the literal denied files that have other names (a host's notice; the command is told only of one its own text names).
   let deniedWithOtherNames: string[] = [];
   // Linux, a host launcher chain (`SandboxSettings.launcher`): its extra descriptors, its ready pipes, what it reports.
-  let spawnEnv: NodeJS.ProcessEnv = opts.env; // a joined run's has its startup variables held (`holdStartupEnv`)
+  let spawnEnv: NodeJS.ProcessEnv = opts.env; // a joined run's has everything but a short list held (`holdStartupEnv`)
   let launcherRun: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } | undefined;
   // Linux: the protected paths the sandbox couldn't hold, checked at the command's end (B1), and where to move them.
   let unheld: UnheldPath[] = [];
