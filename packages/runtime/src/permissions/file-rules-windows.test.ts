@@ -208,6 +208,14 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
     expect(windowsShareIsLocal("\\\\thispc.corp.example\\data\\a", ["THISPC.corp.example"])).toBe(true);
     expect(windowsShareIsLocal("\\\\?\\UNC\\localhost\\data\\a", [])).toBe(true);
   });
+  test("a share back onto this computer named another way: a trailing dot, a LAN address of this machine, an IPv6 literal name, an alias on one of its volumes", () => {
+    const own = { ownAddresses: ["192.168.1.20", "fe80::1%4", "10.1.0.4"], sameVolume: () => false };
+    for (const p of ["\\\\THISPC.\\data\\a", "\\\\localhost.\\data", "\\\\localhost..\\data", "\\\\192.168.1.20\\data", "\\\\192.168.1.20.\\data", "\\\\fe80--1s4.ipv6-literal.net\\data", "\\\\0--1.ipv6-literal.net\\d", "\\\\10.1.0.4\\x"]) {
+      expect([p, windowsShareIsLocal(p, ["THISPC"], own)]).toEqual([p, true]);
+    }
+    expect(windowsShareIsLocal("\\\\nas-alias\\data\\a", ["THISPC"], { ownAddresses: [], sameVolume: () => true })).toBe(true);
+    for (const p of ["\\\\nas-alias\\data\\a", "\\\\192.168.1.21\\data", "\\\\fileserver.corp\\team"]) expect([p, windowsShareIsLocal(p, ["THISPC"], own)]).toEqual([p, false]);
+  });
   test("a drive mapped to ANOTHER computer's share is judged by the path as given (`z/...`): the person's rules match it, an open file there reads", () => {
     const toShare = (p: string) => p.replace(/^Z:/i, "\\\\fileserver\\team");
     const o = { ...opts, canonical: toShare, currentDrive: "C" };
@@ -352,6 +360,36 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
           if (r !== "deny") wrong.push("a drive mapped to this computer's own share");
         } else said.push("a drive mapped to this computer's own share: not made on this runner");
       } finally { if (mapped) spawnSync("net", ["use", `${netDrive}:`, "/delete", "/y"]); }
+      // A share of this computer's own disk (not an administrative one) mapped by its LAN address, by its name with a trailing dot, and by an alias
+      // (a hosts-file name for that address, this runner only): each refused.
+      const { hostname: hn, networkInterfaces: ni } = require("node:os");
+      const lan = Object.values(ni() as Record<string, { address: string; family: string | number; internal: boolean }[]>).flat().find((a) => !a.internal && (a.family === "IPv4" || a.family === 4))?.address;
+      const shareName = `mossprobe${process.pid}`;
+      const hostsPath = "C:\\Windows\\System32\\drivers\\etc\\hosts";
+      const hostsBefore: string | undefined = existsSync(hostsPath) ? require("node:fs").readFileSync(hostsPath, "utf8") : undefined;
+      const shared = spawnSync("net", ["share", `${shareName}=${home}`, "/grant:Everyone,FULL"], { encoding: "utf8" }).status === 0;
+      try {
+        if (!shared || lan === undefined) said.push(`a share of this computer's disk: not made on this runner (shared=${shared} lan=${lan !== undefined})`);
+        else {
+          let aliasMade = false;
+          try { require("node:fs").appendFileSync(hostsPath, `\r\n${lan} moss-share-alias\r\n`); aliasMade = true; } catch { aliasMade = false; }
+          for (const [label, host] of [["its LAN address", lan], ["its name with a trailing dot", `${hn()}.`], ...(aliasMade ? [["an alias of it", "moss-share-alias"]] : [])] as [string, string][]) {
+            let letter: string | undefined;
+            for (const l of "JIHGFE") if (!existsSync(`${l}:\\`)) { letter = l; break; }
+            const made = letter !== undefined && spawnSync("net", ["use", `${letter}:`, `\\\\${host}\\${shareName}`], { encoding: "utf8" }).status === 0;
+            try {
+              if (!made) { said.push(`a share of this computer's disk by ${label}: not mapped on this runner`); continue; }
+              const r = (await ev.evaluate({ toolName: "Read", input: { file_path: `${letter}:\\open\\ok.txt` } }, ctx)).decision;
+              said.push(`a share of this computer's disk by ${label}: Read=${r}`);
+              if (r !== "deny") wrong.push(`a share of this computer's disk by ${label}`);
+            } finally { if (made) spawnSync("net", ["use", `${letter}:`, "/delete", "/y"]); }
+          }
+          if (!aliasMade) said.push("an alias of it: the hosts file could not be written on this runner");
+        }
+      } finally {
+        if (shared) spawnSync("net", ["share", shareName, "/delete", "/y"]);
+        if (hostsBefore !== undefined) { try { require("node:fs").writeFileSync(hostsPath, hostsBefore); } catch { /* left as it was */ } }
+      }
       const open = (await ev.evaluate({ toolName: "Read", input: { file_path: join(home, "open", "ok.txt") } }, ctx)).decision;
       said.push(`open file: Read=${open}`);
       if (open === "deny") wrong.push("the open file");

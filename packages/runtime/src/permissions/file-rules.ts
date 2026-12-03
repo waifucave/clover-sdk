@@ -32,8 +32,8 @@
 // pattern back to its rule, built alongside the `ignore()` instance. That can only change which rule
 // an audit message cites, never the allow/deny/ask verdict, which depends on whether SOME rule in
 // the group matched.
-import { realpathSync } from "node:fs";
-import { hostname } from "node:os";
+import { realpathSync, statSync } from "node:fs";
+import { hostname, networkInterfaces } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative, resolve, win32 } from "node:path";
 import ignoreFactory from "ignore";
 import { resolveRealTarget } from "./paths.ts";
@@ -711,18 +711,44 @@ export function matchFileRulesGrouped<TEntry>(candidates: readonly FileRuleCandi
 /** Windows: whether a network path names this computer's own files (a share back onto it): an administrative share (`\\\\<host>\\C$`), a share on a loopback
  *  address or `localhost`, or on this machine's own name; a device path (`\\\\.\\…`, `\\\\?\\Volume{…}`) too. `ownNames`: this machine's names (default `os.hostname()`,
  *  with and without its domain). */
-export function windowsShareIsLocal(path: string, ownNames: readonly string[] = ownHostNames()): boolean {
+export function windowsShareIsLocal(path: string, ownNames: readonly string[] = ownHostNames(), o: { ownAddresses?: readonly string[]; sameVolume?: (unc: string) => boolean } = {}): boolean {
   const unc = windowsLongForm(path).replace(/\//g, "\\");
   const m = /^\\\\([^\\]+)\\([^\\]+)/.exec(unc);
   if (m === null) return true;
-  const host = m[1]!.toLowerCase().replace(/^\[|\]$/g, ""), share = m[2]!;
-  if (host === "." || host === "?") return true;
+  // A host named with trailing dots (`localhost.`, `THISPC.`) is the same host: Windows drops them.
+  let host = m[1]!.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  const share = m[2]!;
+  if (host === "" || host === "." || host === "?") return true;
+  // An IPv6 address written as a name (`fe80--1s4.ipv6-literal.net`): the address it stands for.
+  const literal = /^(.+)\.ipv6-literal\.net$/.exec(host);
+  if (literal !== null) host = literal[1]!.replace(/-/g, ":").replace(/s.*$/, "");
   if (/^[A-Za-z]\$$/.test(share) || share.toLowerCase() === "admin$") return true;
-  if (host === "localhost" || host === "::1" || host === "0:0:0:0:0:0:0:1" || /^127\./.test(host) || host === "0.0.0.0" || /^0--1\.ipv6-literal\.net$/.test(host)) return true;
-  return ownNames.some((n) => n.toLowerCase() === host || n.toLowerCase().split(".")[0] === host);
+  const ipv6Loopback = host.includes(":") && /^[0:]*:0*1$/.test(host);
+  if (host === "localhost" || ipv6Loopback || /^127\./.test(host) || host === "0.0.0.0" || host === "::") return true;
+  if (ownNames.some((n) => { const name = n.toLowerCase().replace(/\.+$/, ""); return name === host || name.split(".")[0] === host; })) return true;
+  // One of this machine's own addresses (a LAN address of an adapter, IPv4 or IPv6).
+  const addresses = (o.ownAddresses ?? ownHostAddresses()).map((a) => a.toLowerCase().replace(/%.*$/, ""));
+  if (addresses.includes(host)) return true;
+  // Any other name (an alias of this machine, a name a resolver maps here): the share's files on one of this machine's own volumes (the same volume
+  // serial as a local drive) is a share back onto this computer.
+  return (o.sameVolume ?? shareOnALocalVolume)(unc);
 }
 function ownHostNames(): string[] {
   try { const h = hostname(); return [h, h.split(".")[0]!]; } catch { return []; }
+}
+function ownHostAddresses(): string[] {
+  try { return Object.values(networkInterfaces()).flatMap((list) => (list ?? []).map((a) => a.address)); } catch { return []; }
+}
+/** Windows: whether a share path's files sit on one of this machine's own volumes (its volume serial, `stat`'s `dev`, is a local drive's). Off Windows, or
+ *  when either can't be read: false. */
+function shareOnALocalVolume(unc: string): boolean {
+  if (process.platform !== "win32") return false;
+  let dev: number;
+  try { dev = statSync(unc).dev; } catch { return false; }
+  for (const letter of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+    try { if (statSync(`${letter}:\\`).dev === dev) return true; } catch { /* no such drive */ }
+  }
+  return false;
 }
 
 /** The Windows filesystem-root groups' keys (never a real root: a NUL can't be in a path). */

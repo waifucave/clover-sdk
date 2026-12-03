@@ -10,6 +10,12 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 - On Windows a stdio MCP server's command is found as the system finds it: on `PATH` (from the environment the server is given) with each `PATHEXT` extension in order, or, for a command that names a folder, at that place; the current folder is not searched. An `.exe` or `.com` is started directly, as before. A `.cmd` or `.bat` (the `npx`, `pnpm dlx` and `yarn dlx` shims) (its name read as Windows reads it: `npx.cmd.` or `x.bat ` with trailing dots or spaces is a batch file too) is run through `cmd.exe` from the engine's own `SystemRoot` (never one set in the server's configured environment), with every argument passed literally by the quoting of Rust's standard library after CVE-2024-24576. Refused with a plain sentence (`WindowsBatchArgumentError`): an argument that can't be passed literally (a line break or a NUL), a script path holding `"`, `^` or `%` or ending in `\`, a command line past cmd.exe's 8,191 characters, an engine with no absolute `SystemRoot`, and a batch file not found as one (it is never started any other way). Before, such a server failed to start on Windows. Nothing changes on macOS or Linux.
 
+### Windows and Linux: three checks tightened
+
+- Windows: a drive mapped to a share of this computer's own disk is refused by the file tools however the share names this computer: by one of its own addresses (a LAN address, IPv4 or IPv6, an `ipv6-literal.net` name), by its name or `localhost` with trailing dots, or by any other name whose files sit on one of its own volumes (`windowsShareIsLocal`).
+- Linux: what the runtime learns about a bubblewrap (`--bind-fd`, `--disable-userns`, whether it runs, whether a descriptor handed to it stays out of the command) is kept for that binary FILE (its device, inode, size and times), not for its path: one replaced at the same path is probed again.
+- Linux: a write root the sandbox recorded no identity for when it drew its lists (not there, or not a folder, then) refuses the command (`WriteRootChangedError`); it is never bound unchecked.
+
 ### Dependencies
 
 - `@modelcontextprotocol/client` to `^2.3.0` (runtime dependency; resolved 2.4.0): GHSA-6qxp-vccf-f47h, GHSA-6prh-2h8m-c8cw. An HTTP or SSE MCP server that redirects to another origin no longer receives a configured header, the session id or a request body there. Such a server now FAILS to connect (the client refuses the redirect): configure it at its final address. A redirect within the same origin is still followed.
