@@ -146,24 +146,24 @@ export function findBwrap(exists: (p: string) => boolean = existsSync): string |
 }
 
 /** A probe's cache key: the binary's path AND the file it names now (device, inode, size, change time), so a bubblewrap replaced at the same path (an update, a
- *  file put in its place) is probed again. Unreadable: a key no earlier probe holds (probed again). */
-export function bwrapProbeKey(bin: string): string {
+ *  file put in its place) is probed again. Unreadable: undefined, and the probe's answer is not kept (probed again next time; the cache never grows). */
+export function bwrapProbeKey(bin: string): string | undefined {
   try {
     const st = statSync(bin);
     return `${bin}\0${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
   } catch {
-    return `${bin}\0unreadable:${Date.now()}:${Math.random()}`;
+    return undefined;
   }
 }
 const disableUsernsCache = new Map<string, boolean>();
 /** Whether this bubblewrap has `--disable-userns` (0.8.0 and later), from its `--help`, once per binary. */
 export function bwrapHasDisableUserns(bin: string): boolean {
   const key = bwrapProbeKey(bin);
-  let known = disableUsernsCache.get(key);
+  let known = key === undefined ? undefined : disableUsernsCache.get(key);
   if (known === undefined) {
     const r = spawnSync(bin, ["--help"], { encoding: "utf8", timeout: 5_000 });
     known = `${r.stdout ?? ""}${r.stderr ?? ""}`.includes("--disable-userns");
-    disableUsernsCache.set(key, known);
+    if (key !== undefined) disableUsernsCache.set(key, known);
   }
   return known;
 }
@@ -173,12 +173,12 @@ const bindFdCache = new Map<string, boolean>();
  *  binary. Without it an allowed path is bound by path and re-checked right before the spawn (`recheckAllowed`). */
 export function bwrapHasBindFd(bin: string): boolean {
   const key = bwrapProbeKey(bin);
-  let known = bindFdCache.get(key);
+  let known = key === undefined ? undefined : bindFdCache.get(key);
   if (known === undefined) {
     const r = spawnSync(bin, ["--help"], { encoding: "utf8", timeout: 5_000 });
     const help = `${r.stdout ?? ""}${r.stderr ?? ""}`;
     known = help.includes("--bind-fd") && help.includes("--ro-bind-fd");
-    bindFdCache.set(key, known);
+    if (key !== undefined) bindFdCache.set(key, known);
   }
   return known;
 }
@@ -195,7 +195,7 @@ const PROBE_FDS = [...Array.from({ length: 61 }, (_, i) => i + 3), 255];
  */
 export function bwrapDescriptorBindsStayOut(bin: string): boolean {
   const key = bwrapProbeKey(bin);
-  let known = descriptorSafeCache.get(key);
+  let known = key === undefined ? undefined : descriptorSafeCache.get(key);
   if (known === undefined) {
     known = false;
     const dirs: string[] = [];
@@ -217,7 +217,7 @@ export function bwrapDescriptorBindsStayOut(bin: string): boolean {
       for (const fd of fds) closeSync(fd);
       for (const d of dirs) try { rmdirSync(d); } catch { /* left: an empty folder in the temp dir */ }
     }
-    descriptorSafeCache.set(key, known);
+    if (key !== undefined) descriptorSafeCache.set(key, known);
   }
   return known;
 }
@@ -264,11 +264,11 @@ const workingCache = new Map<string, boolean>();
  *  a probe that runs `true` in the base shape, once per binary. */
 export function bwrapWorks(bin: string): boolean {
   const key = bwrapProbeKey(bin);
-  let known = workingCache.get(key);
+  let known = key === undefined ? undefined : workingCache.get(key);
   if (known === undefined) {
     const r = spawnSync(bin, ["--die-with-parent", "--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"], { timeout: 10_000, stdio: "ignore" });
     known = r.status === 0;
-    workingCache.set(key, known);
+    if (key !== undefined) workingCache.set(key, known);
   }
   return known;
 }

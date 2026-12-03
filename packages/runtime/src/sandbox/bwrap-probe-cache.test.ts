@@ -24,5 +24,7 @@ describe.skipIf(process.platform === "win32")("the bubblewrap probe cache", () =
     expect(bwrapProbeKey(bin)).not.toBe(first);
     expect(bwrapHasBindFd(bin)).toBe(false);
     console.log(`bwrap probe cache [replaced at the same path]: first=${true} after=${bwrapHasBindFd(bin)}`);
+    // A binary that can't be read is probed every time and never kept: no key.
+    expect(bwrapProbeKey(join(dir, "gone"))).toBeUndefined();
   });
 });

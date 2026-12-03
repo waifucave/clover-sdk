@@ -33,6 +33,7 @@
 // an audit message cites, never the allow/deny/ask verdict, which depends on whether SOME rule in
 // the group matched.
 import { realpathSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { hostname, networkInterfaces } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative, resolve, win32 } from "node:path";
 import ignoreFactory from "ignore";
@@ -722,6 +723,13 @@ export function windowsShareIsLocal(path: string, ownNames: readonly string[] = 
   // An IPv6 address written as a name (`fe80--1s4.ipv6-literal.net`): the address it stands for.
   const literal = /^(.+)\.ipv6-literal\.net$/.exec(host);
   if (literal !== null) host = literal[1]!.replace(/-/g, ":").replace(/s.*$/, "");
+  // An IPv4 address written in IPv6 (`::ffff:127.0.0.1`, `::ffff:7f00:1`): the IPv4 address it carries.
+  const mapped = /^(?:0{0,4}:){0,5}:?ffff:(.+)$/.exec(host);
+  if (mapped !== null && host.includes(":")) {
+    const tail = mapped[1]!;
+    const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(tail);
+    host = hex !== null ? [parseInt(hex[1]!, 16) >> 8, parseInt(hex[1]!, 16) & 255, parseInt(hex[2]!, 16) >> 8, parseInt(hex[2]!, 16) & 255].join(".") : tail;
+  }
   if (/^[A-Za-z]\$$/.test(share) || share.toLowerCase() === "admin$") return true;
   const ipv6Loopback = host.includes(":") && /^[0:]*:0*1$/.test(host);
   if (host === "localhost" || ipv6Loopback || /^127\./.test(host) || host === "0.0.0.0" || host === "::") return true;
@@ -731,7 +739,7 @@ export function windowsShareIsLocal(path: string, ownNames: readonly string[] = 
   if (addresses.includes(host)) return true;
   // Any other name (an alias of this machine, a name a resolver maps here): the share's files on one of this machine's own volumes (the same volume
   // serial as a local drive) is a share back onto this computer.
-  return (o.sameVolume ?? shareOnALocalVolume)(unc);
+  return (o.sameVolume ?? ((u: string) => shareOnALocalVolume(u)))(unc);
 }
 function ownHostNames(): string[] {
   try { const h = hostname(); return [h, h.split(".")[0]!]; } catch { return []; }
@@ -739,17 +747,42 @@ function ownHostNames(): string[] {
 function ownHostAddresses(): string[] {
   try { return Object.values(networkInterfaces()).flatMap((list) => (list ?? []).map((a) => a.address)); } catch { return []; }
 }
-/** Windows: whether a share path's files sit on one of this machine's own volumes (its volume serial, `stat`'s `dev`, is a local drive's). Off Windows, or
- *  when either can't be read: false. */
-function shareOnALocalVolume(unc: string): boolean {
-  if (process.platform !== "win32") return false;
+/** Windows: whether a share path's files sit on one of this machine's own LOCAL volumes: the share's volume serial (`stat`'s `dev`) is that of a volume this
+ *  machine holds (`localVolumeSerials`: every local volume, a letter or not, never a mapped network drive, which would carry the remote volume's serial). Off
+ *  Windows, or when the share can't be read: false. */
+export function shareOnALocalVolume(unc: string, o: { statDev?: (p: string) => number; localSerials?: () => ReadonlySet<number> } = {}): boolean {
+  if (o.statDev === undefined && process.platform !== "win32") return false;
   let dev: number;
-  try { dev = statSync(unc).dev; } catch { return false; }
-  for (const letter of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
-    try { if (statSync(`${letter}:\\`).dev === dev) return true; } catch { /* no such drive */ }
+  try { dev = (o.statDev ?? ((p: string) => statSync(p).dev))(unc); } catch { return false; }
+  if (o.localSerials !== undefined) return o.localSerials().has(dev);
+  if (localVolumeSerials().has(dev)) return true;
+  // A miss: the list may be older than a volume just mounted; read it again, at most once a second.
+  if (localSerialsCache !== undefined && Date.now() - localSerialsCache.at >= 1_000) {
+    localSerialsCache = undefined;
+    return localVolumeSerials().has(dev);
   }
   return false;
 }
+
+/** Windows: the serials of this machine's LOCAL volumes, read from the volume list (`mountvol`: local volumes only, folder-mounted ones included, never a
+ *  mapped network drive), each by its `\\?\Volume{…}\` path, and kept for a few seconds (a miss re-reads it, at most once a second). No drive letter is
+ *  stat'ed, so a dead or slow mapped drive never holds the check. */
+let localSerialsCache: { serials: Set<number>; at: number } | undefined;
+const LOCAL_SERIALS_TTL_MS = 5_000;
+export function localVolumeSerials(now: number = Date.now()): ReadonlySet<number> {
+  if (localSerialsCache !== undefined && now - localSerialsCache.at < LOCAL_SERIALS_TTL_MS) return localSerialsCache.serials;
+  const serials = new Set<number>();
+  try {
+    const r = spawnSync("mountvol", [], { encoding: "utf8", timeout: 5_000, windowsHide: true });
+    for (const m of `${r.stdout ?? ""}`.matchAll(/\\\\\?\\Volume\{[0-9A-Fa-f-]+\}\\/g)) {
+      try { serials.add(statSync(m[0]).dev); } catch { /* a volume with no file system (a raw or reserved one) */ }
+    }
+  } catch { /* no list: nothing counts as local by its volume */ }
+  localSerialsCache = { serials, at: now };
+  return serials;
+}
+/** @internal Test seam: forget the kept local volume list. */
+export function resetLocalVolumeSerialsForTest(): void { localSerialsCache = undefined; }
 
 /** The Windows filesystem-root groups' keys (never a real root: a NUL can't be in a path). */
 const WINDOWS_DRIVE_GROUP = "\0windows-drive";

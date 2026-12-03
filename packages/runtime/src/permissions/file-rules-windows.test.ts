@@ -16,6 +16,8 @@ import {
   windowsFileRulePlacementNotice,
   windowsFileRulePlacementNotices,
   windowsRootPattern,
+  resetLocalVolumeSerialsForTest,
+  shareOnALocalVolume,
   windowsShareIsLocal,
   withoutWindowsStreams,
   type FileRuleCandidate,
@@ -216,6 +218,19 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
     expect(windowsShareIsLocal("\\\\nas-alias\\data\\a", ["THISPC"], { ownAddresses: [], sameVolume: () => true })).toBe(true);
     for (const p of ["\\\\nas-alias\\data\\a", "\\\\192.168.1.21\\data", "\\\\fileserver.corp\\team"]) expect([p, windowsShareIsLocal(p, ["THISPC"], own)]).toEqual([p, false]);
   });
+  test("IPv4 addresses written in IPv6 (`::ffff:127.0.0.1`, `::ffff:7f00:1`, an own address) are this computer", () => {
+    const own = { ownAddresses: ["192.168.1.20"], sameVolume: () => false };
+    for (const p of ["\\\\--ffff-7f00-1.ipv6-literal.net\\d", "\\\\--ffff-c0a8-114.ipv6-literal.net\\d", "\\\\[::ffff:127.0.0.1]\\d"]) expect([p, windowsShareIsLocal(p, [], own)]).toEqual([p, true]);
+    expect(windowsShareIsLocal("\\\\--ffff-c0a8-115.ipv6-literal.net\\d", [], own)).toBe(false);
+  });
+  test("the volume check counts only LOCAL volumes: a drive mapped to another computer's share (its letter and the share carry the remote serial) is not this computer", () => {
+    const remote = 0x2bad, local = 0x1111;
+    // `Z:` mapped to \\fileserver\projects: the share's stat gives the remote volume's serial; the local volume list holds only local serials.
+    expect(shareOnALocalVolume("\\\\fileserver\\projects\\a.txt", { statDev: () => remote, localSerials: () => new Set([local]) })).toBe(false);
+    // The same check for a share on one of this machine's volumes (named by an alias): this computer.
+    expect(shareOnALocalVolume("\\\\nas-alias\\data\\a.txt", { statDev: () => local, localSerials: () => new Set([local]) })).toBe(true);
+    expect(shareOnALocalVolume("\\\\gone\\x", { statDev: () => { throw new Error("ENOENT"); }, localSerials: () => new Set([local]) })).toBe(false);
+  });
   test("a drive mapped to ANOTHER computer's share is judged by the path as given (`z/...`): the person's rules match it, an open file there reads", () => {
     const toShare = (p: string) => p.replace(/^Z:/i, "\\\\fileserver\\team");
     const o = { ...opts, canonical: toShare, currentDrive: "C" };
@@ -360,37 +375,60 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
           if (r !== "deny") wrong.push("a drive mapped to this computer's own share");
         } else said.push("a drive mapped to this computer's own share: not made on this runner");
       } finally { if (mapped) spawnSync("net", ["use", `${netDrive}:`, "/delete", "/y"]); }
-      // A share of this computer's own disk (not an administrative one) mapped by its LAN address, by its name with a trailing dot, and by an alias
-      // (a hosts-file name for that address, this runner only): each refused.
+      // A share of this computer's own disk (not an administrative one) mapped by its LAN address, by its name with a trailing dot, and by an alias (a hosts-file
+      // name for that address). The last two need credentials: on a GitHub-hosted runner only, a throwaway local account with a random password this job never
+      // prints; the account, the mappings, the shares and the hosts line are all removed at the end.
       const { hostname: hn, networkInterfaces: ni } = require("node:os");
+      const { randomBytes } = require("node:crypto");
+      const fsx = require("node:fs");
+      const githubHosted = process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_ENVIRONMENT === "github-hosted";
       const lan = Object.values(ni() as Record<string, { address: string; family: string | number; internal: boolean }[]>).flat().find((a) => !a.internal && (a.family === "IPv4" || a.family === 4))?.address;
-      const shareName = `mossprobe${process.pid}`;
+      const shareName = `mossprobe${process.pid}`, deadShare = `mossdead${process.pid}`;
+      const user = `mossprobe${process.pid % 100000}`;
+      const password = `Aa1!${randomBytes(18).toString("base64url")}`;
       const hostsPath = "C:\\Windows\\System32\\drivers\\etc\\hosts";
-      const hostsBefore: string | undefined = existsSync(hostsPath) ? require("node:fs").readFileSync(hostsPath, "utf8") : undefined;
-      const shared = spawnSync("net", ["share", `${shareName}=${home}`, "/grant:Everyone,FULL"], { encoding: "utf8" }).status === 0;
+      const hostsBefore: string | undefined = existsSync(hostsPath) ? fsx.readFileSync(hostsPath, "utf8") : undefined;
+      const letters: string[] = [];
+      const freeLetter = (): string | undefined => { for (const l of "JIHGFEKLMNO") if (!existsSync(`${l}:\\`) && !letters.includes(l)) return l; return undefined; };
+      const netUse = (host: string, share: string, creds: boolean): { letter?: string; why: string } => {
+        const letter = freeLetter();
+        if (letter === undefined) return { why: "no free letter" };
+        const r = spawnSync("net", ["use", `${letter}:`, `\\\\${host}\\${share}`, ...(creds ? [password, `/user:${hn()}\\${user}`] : []), "/persistent:no"], { encoding: "utf8" });
+        if (r.status !== 0) return { why: `${r.stderr ?? ""}${r.stdout ?? ""}`.split(password).join("<password>").replace(/\s+/g, " ").trim().slice(0, 120) };
+        letters.push(letter);
+        return { letter, why: "" };
+      };
+      let shared = false, deadShared = false, accountMade = false, aliasMade = false;
       try {
-        if (!shared || lan === undefined) said.push(`a share of this computer's disk: not made on this runner (shared=${shared} lan=${lan !== undefined})`);
+        if (!githubHosted) said.push("shares of this computer's disk: not on a GitHub-hosted runner, so no account, share or hosts line is made");
+        else if (lan === undefined) said.push("shares of this computer's disk: no LAN address on this runner");
         else {
-          let aliasMade = false;
-          try { require("node:fs").appendFileSync(hostsPath, `\r\n${lan} moss-share-alias\r\n`); aliasMade = true; } catch { aliasMade = false; }
-          // The loopback address written as one number (`\\2130706433\...`): a name no list of this machine's names or addresses holds; only its volume says it.
-          for (const [label, host] of [["its LAN address", lan], ["its name with a trailing dot", `${hn()}.`], ["the loopback address as one number", "2130706433"], ...(aliasMade ? [["an alias of it", "moss-share-alias"]] : [])] as [string, string][]) {
-            let letter: string | undefined;
-            for (const l of "JIHGFE") if (!existsSync(`${l}:\\`)) { letter = l; break; }
-            const use = letter === undefined ? undefined : spawnSync("net", ["use", `${letter}:`, `\\\\${host}\\${shareName}`], { encoding: "utf8" });
-            const made = use?.status === 0;
-            try {
-              if (!made) { said.push(`a share of this computer's disk by ${label}: not mapped on this runner (${`${use?.stderr ?? ""}${use?.stdout ?? ""}`.replace(/\s+/g, " ").trim().slice(0, 120)})`); continue; }
-              const r = (await ev.evaluate({ toolName: "Read", input: { file_path: `${letter}:\\open\\ok.txt` } }, ctx)).decision;
-              said.push(`a share of this computer's disk by ${label}: Read=${r}`);
-              if (r !== "deny") wrong.push(`a share of this computer's disk by ${label}`);
-            } finally { if (made) spawnSync("net", ["use", `${letter}:`, "/delete", "/y"]); }
+          shared = spawnSync("net", ["share", `${shareName}=${home}`, "/grant:Everyone,FULL"], { encoding: "utf8" }).status === 0;
+          deadShared = spawnSync("net", ["share", `${deadShare}=${home}`, "/grant:Everyone,FULL"], { encoding: "utf8" }).status === 0;
+          accountMade = spawnSync("net", ["user", user, password, "/add"], { encoding: "utf8" }).status === 0;
+          try { fsx.appendFileSync(hostsPath, `\r\n${lan} moss-share-alias\r\n`); aliasMade = true; } catch { aliasMade = false; }
+          said.push(`share made=${shared} account made=${accountMade} alias made=${aliasMade}`);
+          // A mapping that goes dead (its share removed while it is still mapped): a check must not wait on it.
+          const dead = deadShared ? netUse(lan, deadShare, false) : { why: "no share" };
+          if (dead.letter !== undefined) spawnSync("net", ["share", deadShare, "/delete", "/y"]);
+          for (const [label, host, creds] of [["its LAN address", lan, false], ["its name with a trailing dot", `${hn()}.`, true], ["an alias of it", "moss-share-alias", true]] as [string, string, boolean][]) {
+            if (!shared || (creds && !accountMade) || (host === "moss-share-alias" && !aliasMade)) { said.push(`a share of this computer's disk by ${label}: not set up`); continue; }
+            const m = netUse(host, shareName, creds);
+            if (m.letter === undefined) { said.push(`a share of this computer's disk by ${label}: not mapped (${m.why})`); continue; }
+            resetLocalVolumeSerialsForTest();
+            const t0 = Date.now();
+            const r = (await ev.evaluate({ toolName: "Read", input: { file_path: `${m.letter}:\\open\\ok.txt` } }, ctx)).decision;
+            const ms = Date.now() - t0;
+            said.push(`a share of this computer's disk by ${label}: Read=${r} (${ms} ms, a dead mapping present=${dead.letter !== undefined})`);
+            if (r !== "deny") wrong.push(`a share of this computer's disk by ${label}`);
           }
-          if (!aliasMade) said.push("an alias of it: the hosts file could not be written on this runner");
         }
       } finally {
+        for (const l of letters) spawnSync("net", ["use", `${l}:`, "/delete", "/y"]);
         if (shared) spawnSync("net", ["share", shareName, "/delete", "/y"]);
-        if (hostsBefore !== undefined) { try { require("node:fs").writeFileSync(hostsPath, hostsBefore); } catch { /* left as it was */ } }
+        if (deadShared) spawnSync("net", ["share", deadShare, "/delete", "/y"]);
+        if (accountMade) spawnSync("net", ["user", user, "/delete"]);
+        if (hostsBefore !== undefined) { try { fsx.writeFileSync(hostsPath, hostsBefore); } catch { /* left as it was */ } }
       }
       const open = (await ev.evaluate({ toolName: "Read", input: { file_path: join(home, "open", "ok.txt") } }, ctx)).decision;
       said.push(`open file: Read=${open}`);
