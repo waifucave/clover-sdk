@@ -373,12 +373,14 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
         else {
           let aliasMade = false;
           try { require("node:fs").appendFileSync(hostsPath, `\r\n${lan} moss-share-alias\r\n`); aliasMade = true; } catch { aliasMade = false; }
-          for (const [label, host] of [["its LAN address", lan], ["its name with a trailing dot", `${hn()}.`], ...(aliasMade ? [["an alias of it", "moss-share-alias"]] : [])] as [string, string][]) {
+          // The loopback address written as one number (`\\2130706433\...`): a name no list of this machine's names or addresses holds; only its volume says it.
+          for (const [label, host] of [["its LAN address", lan], ["its name with a trailing dot", `${hn()}.`], ["the loopback address as one number", "2130706433"], ...(aliasMade ? [["an alias of it", "moss-share-alias"]] : [])] as [string, string][]) {
             let letter: string | undefined;
             for (const l of "JIHGFE") if (!existsSync(`${l}:\\`)) { letter = l; break; }
-            const made = letter !== undefined && spawnSync("net", ["use", `${letter}:`, `\\\\${host}\\${shareName}`], { encoding: "utf8" }).status === 0;
+            const use = letter === undefined ? undefined : spawnSync("net", ["use", `${letter}:`, `\\\\${host}\\${shareName}`], { encoding: "utf8" });
+            const made = use?.status === 0;
             try {
-              if (!made) { said.push(`a share of this computer's disk by ${label}: not mapped on this runner`); continue; }
+              if (!made) { said.push(`a share of this computer's disk by ${label}: not mapped on this runner (${`${use?.stderr ?? ""}${use?.stdout ?? ""}`.replace(/\s+/g, " ").trim().slice(0, 120)})`); continue; }
               const r = (await ev.evaluate({ toolName: "Read", input: { file_path: `${letter}:\\open\\ok.txt` } }, ctx)).decision;
               said.push(`a share of this computer's disk by ${label}: Read=${r}`);
               if (r !== "deny") wrong.push(`a share of this computer's disk by ${label}`);
@@ -400,5 +402,5 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
       if (drive !== undefined) spawnSync("subst", [`${drive}:`, "/d"]);
       rm(home, { recursive: true, force: true });
     }
-  });
+  }, 180_000);
 });
