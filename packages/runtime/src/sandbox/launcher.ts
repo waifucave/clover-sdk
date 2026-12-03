@@ -55,6 +55,20 @@ export interface SandboxLauncher {
    *  This TRUSTS THE HOST'S INNER STAGE COMPLETELY: the runtime cannot verify that it traps `bind` and `connect`, or that the command cannot control it (a stage inside the
    *  sandbox as the command's own user must protect itself from the command: not dumpable, no ptrace by the command). */
   unixSockets?: "host";
+  /** `"joined"` (Linux): the host's OUTER stage puts the command in a private network namespace the host holds (one for a whole session,
+   *  with loopback and no other interface), so a server one command starts is reached by the next command of that session. Bubblewrap
+   *  then makes no network namespace of its own. Before the command's bash starts, `/bin/sh` checks that it is not in the engine's own
+   *  network namespace and that `lo` is the only interface it sees; a run that fails the check ends with exit 125 and says why, so a stage
+   *  that joined nothing never opens the computer's network. The command's startup variables (`LD_*`, `BASH_ENV`, `ENV`, `SHELLOPTS`,
+   *  `BASHOPTS`, `PS4`, `PROMPT_COMMAND`, `GLIBC_TUNABLES`, exported functions) are held back under other names for the stages, bubblewrap and the
+   *  check, and put back right before the command's bash starts: nothing of the command's environment loads ahead of the verdict, and the
+   *  stages do not see those variables.
+   *  Refused: without an outer stage; with the network allowed (a host chooses loopback only or the whole network); with `hostFenced`.
+   *  ORDER of stages: `outer` stages run in array order and each execs the next, so the namespace the command ends in is the one the LAST stage
+   *  that changes it leaves; the check runs after all of them and judges that, wherever the network stage stands among a host's other stages
+   *  (a mount stage before it or after it gives the same verdict). A host-code broker's commands go through the same path and so through the
+   *  same check. A command run outside the sandbox on the person's approval has no launcher at all. Ignored on macOS and Windows. */
+  networkNamespace?: "joined";
 }
 
 /** The bubblewrap path a run would use (a host that wants an outer stage reads it first and passes it as `launcher.bwrap`). */
@@ -66,6 +80,8 @@ export interface LauncherReport {
   inner: number;
   /** `host`: an inner stage decides Unix sockets; `blanket`: no Unix socket can be made. */
   unixSockets: "host" | "blanket";
+  /** `joined`: the command ran in the private network namespace the host's outer stage joined (`SandboxLauncher.networkNamespace`). */
+  networkNamespace?: "joined";
 }
 
 export interface ComposedLauncher {
@@ -108,6 +124,8 @@ export function composeLauncher(input: {
   const { launcher } = input;
   const outer = launcher.outer ?? [], inner = launcher.inner ?? [];
   if (launcher.unixSockets !== undefined && launcher.unixSockets !== "host") throw new SandboxConfigError(`sandbox.launcher.unixSockets: only "host" is known`);
+  if (launcher.networkNamespace !== undefined && launcher.networkNamespace !== "joined") throw new SandboxConfigError(`sandbox.launcher.networkNamespace: only "joined" is known`);
+  if (launcher.networkNamespace === "joined" && outer.length === 0) throw new SandboxConfigError(`sandbox.launcher.networkNamespace "joined" needs an outer stage to join the namespace: refused, nothing ran`);
   if (launcher.unixSockets === "host" && inner.length === 0) throw new SandboxConfigError(`sandbox.launcher.unixSockets "host" needs an inner stage to decide the sockets: refused`);
   if (outer.length > 0) {
     if (launcher.bwrap === undefined) throw new SandboxConfigError(`sandbox.launcher.bwrap: an outer stage needs the bubblewrap path it will exec (the runtime found ${input.bwrap}): refused`);
@@ -156,7 +174,7 @@ export function composeLauncher(input: {
     args: all.slice(1),
     stdio,
     ready,
-    report: { outer: outer.length, inner: inner.length, unixSockets: launcher.unixSockets === "host" ? "host" : "blanket" },
+    report: { outer: outer.length, inner: inner.length, unixSockets: launcher.unixSockets === "host" ? "host" : "blanket", ...(launcher.networkNamespace === "joined" ? { networkNamespace: "joined" as const } : {}) },
   };
 }
 

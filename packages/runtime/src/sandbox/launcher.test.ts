@@ -181,3 +181,17 @@ describe("a stage named through a link runs at its CHECKED real path", () => {
     }
   });
 });
+
+describe("a joined network namespace (launcher.networkNamespace)", () => {
+  test("the report says it, and the argv is the outer stage's and bubblewrap's, unchanged", () => {
+    const c = run({ outer: [{ argv: ["/o"] }], bwrap: BWRAP, networkNamespace: "joined" });
+    expect([c.file, ...c.args]).toEqual(["/o", "--", BWRAP, ...head, "--", ...shell]);
+    expect(c.report).toEqual({ outer: 1, inner: 0, unixSockets: "blanket", networkNamespace: "joined" });
+    expect(run({ outer: [{ argv: ["/o"] }], bwrap: BWRAP }).report.networkNamespace).toBeUndefined();
+  });
+  test("refused without an outer stage that could join one, and for any value but \"joined\"", () => {
+    expect(() => run({ networkNamespace: "joined" })).toThrow(SandboxConfigError);
+    expect(() => run({ inner: [{ argv: ["/i"] }], bwrap: BWRAP, networkNamespace: "joined" })).toThrow(/needs an outer stage/);
+    expect(() => run({ outer: [{ argv: ["/o"] }], bwrap: BWRAP, networkNamespace: "shared" as never })).toThrow(/only "joined" is known/);
+  });
+});
