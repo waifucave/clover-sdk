@@ -998,10 +998,10 @@ function ensureProtectedFolders(
           // There now, made by someone else since the chain was read (a sibling spawn's make): judged below like a folder this make created.
           if ((err as { code?: unknown } | null)?.code !== "EEXIST") throw err;
         }
-        linuxSpawnStepForTest?.("mkdir", c);
         // A write root: recorded from the folder itself (`recordRootNow`), or nothing is made inside it. Any other level: a real folder, never a link.
         if (roots.unrecorded.has(c)) { if (!claim(c)) throw new Error("left out"); }
         else if (!isRealDir(c)) throw new Error("not a real folder");
+        linuxSpawnStepForTest?.("mkdir", c);
       }
     } catch {
       failed.push(f);

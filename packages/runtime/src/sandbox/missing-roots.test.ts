@@ -147,7 +147,9 @@ describe.skipIf(skip)("write roots not there when the sandbox is drawn (real bub
     mkdirSync(barrier);
     const root = join(base, "home", "outputs", "s_1");
     const fixture = join(import.meta.dir, "missing-roots-race.fixture.ts");
-    const start = (me: string, other: string) => Bun.spawn([process.execPath, fixture, cwd, root, barrier, me, other], { stdout: "pipe", stderr: "pipe", env: process.env });
+    const winterHome = join(base, "winter-home");
+    mkdirSync(winterHome);
+    const start = (me: string, other: string) => Bun.spawn([process.execPath, fixture, cwd, root, barrier, me, other, winterHome], { stdout: "pipe", stderr: "pipe", env: process.env });
     const procs = [start("A", "B"), start("B", "A")];
     const said = await Promise.all(procs.map(async (p) => { const text = await new Response(p.stdout).text(); await p.exited; return text.trim().split("\n").pop() ?? ""; }));
     console.log(`missing-roots [race]: ${said.map((l) => l.split(base).join("<base>")).join(" | ")}`);
