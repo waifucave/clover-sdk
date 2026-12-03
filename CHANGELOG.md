@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.104
 
 ### Windows: a file rule anchored at the filesystem root (`//`) holds
 
@@ -29,7 +29,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 ### Linux: one private network namespace for a host's session (`launcher.networkNamespace`)
 
 - `config.sandbox.launcher.networkNamespace: "joined"` (Linux): the host's OUTER stage puts the session's commands in ONE private network namespace the host holds (loopback and no other interface), so a server one command starts is reached by the next command of that session and a build tool's daemon is reached by its client. Bubblewrap then makes no network namespace of its own for the command. A command still reaches no other host, and UDP to other hosts, broadcast, name lookups and Unix sockets stay refused; the computer's own listeners and addresses are not in the namespace.
-- Before the command's bash starts, `/bin/sh` checks, as its own process, that it is not in the engine's own network namespace and that `lo` is the only interface it sees; a run that fails the check ends with exit 125 and says why, so a stage that joined nothing never opens the computer's network. The command's startup variables (`LD_*`, `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `PS4`, `PROMPT_COMMAND`, `GLIBC_TUNABLES`, exported functions) are held back under other names while the stages, bubblewrap and the check run, and put back right before the command's bash starts: nothing of the command's environment is loaded ahead of the verdict (the stages do not see those variables).
+- Before the command's bash starts, `/bin/sh` checks, as its own process, that it is not in the engine's own network namespace and that `lo` is the only interface it sees; a run that fails the check ends with exit 125 and says why, so a stage that joined nothing never opens the computer's network. The command's startup variables (`LD_*`, `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `PS4`, `PROMPT_COMMAND`, `GLIBC_TUNABLES`, exported functions) are held back under other names while the stages, bubblewrap and the check run, and put back right before the command's bash starts, so they are not loaded ahead of the verdict (the stages do not see those variables).
 - Refused (`SandboxConfigError`, nothing runs): `joined` without an outer stage; `joined` with the network allowed (a host chooses loopback only or the whole network); `joined` with `hostFenced`. The `outer` stages run in array order and the check judges where the command ends up, so a mount stage before or after the network stage gives the same verdict. A host-code broker's commands go through the same path.
 - Joining the namespace needs the user namespace that OWNS it: a host passes that one to `nsenter` (`ioctl(netFd, NS_GET_USERNS)` on the namespace's descriptor). `RunCommandResult.launcher.networkNamespace` says `joined`. New: `SandboxLauncher.networkNamespace`, `LauncherReport.networkNamespace`.
 - Ignored on macOS and Windows. A process a command leaves running ends with the command, as before.
