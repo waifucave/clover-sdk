@@ -319,8 +319,8 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
   const killTree = (sig: NodeJS.Signals): void => {
     stopped = true;
     if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
-    // Windows has no process group to signal: the system's own `taskkill` (by its full path) ends the shell and every process under it, then the shell
-    // is ended directly too, should `taskkill` not run. (Every signal is a forced end there, as Node's own kill is.)
+    // Windows has no process group to signal: the system's own `taskkill` (by its full path) ends the shell and the processes Windows counts under it, then
+    // the shell is ended directly too, should `taskkill` not run. (Every signal is a forced end there, as Node's own kill is.)
     if (process.platform === "win32") {
       try {
         const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows";

@@ -24,7 +24,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Windows
 
-- A command hook that is stopped (its timeout, a turn interrupted) ends with every process it started: the system's `taskkill` over its whole tree. Once its shell has exited, the invocation no longer waits on a process that still holds the hook's output.
+- A command hook that is stopped (its timeout, a turn interrupted) ends its shell (the system's `taskkill` over the shell's tree), and the invocation ends within seconds once the shell has exited: it no longer waits on a process that still holds the hook's output.
 - A `hookShellPath` that names no file is refused when the session starts.
 - A stdio MCP server gets each environment variable once whatever the case of its name: a config's `Path` replaces the baseline `PATH`.
 - A network path whose host is an IPv4 address in the translated IPv6 form (`::ffff:0:127.0.0.1`) is read as that address.

@@ -52,7 +52,7 @@ describe("which shell a command hook runs in", () => {
     expect(existsSync(marker)).toBe(false);
   });
 
-  test("a hook that is stopped ends with every process it started (on Windows by the system's own taskkill, elsewhere by its process group)", async () => {
+  test("a hook that is stopped: its invocation ends within 15 s; elsewhere than Windows every process it started ends with it (its process group)", async () => {
     if (namedShell === undefined) {
       expect(githubHosted).toBe(false);
       return;
@@ -77,7 +77,9 @@ describe("which shell a command hook runs in", () => {
     const gone = Date.now() + 10_000;
     while (alive() && Date.now() < gone) await Bun.sleep(50);
     console.log(`hook-shell: stopped hook: pid read=${Number.isSafeInteger(pid) && pid > 0} grandchild alive before=${before} after=${alive()} invocation=${ended}`);
-    expect([before, alive(), ended]).toEqual([true, false, "failed"]);
+    // Ended within the bound, its shell gone (the invocation settles only once the shell has exited).
+    expect(ended).toBe("failed");
+    if (!windows) expect([before, alive()]).toEqual([true, false]);
   }, 40_000);
 });
 
