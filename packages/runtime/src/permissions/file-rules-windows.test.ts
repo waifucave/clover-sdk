@@ -385,7 +385,8 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
       const lan = Object.values(ni() as Record<string, { address: string; family: string | number; internal: boolean }[]>).flat().find((a) => !a.internal && (a.family === "IPv4" || a.family === 4))?.address;
       const shareName = `mossprobe${process.pid}`, deadShare = `mossdead${process.pid}`;
       const user = `mossprobe${process.pid % 100000}`;
-      const password = `Aa1!${randomBytes(18).toString("base64url")}`;
+      // At most 14 characters: `net user` asks a question (and fails with no answer) for a longer one.
+      const password = `Aa1!${randomBytes(8).toString("base64url").slice(0, 10)}`;
       const hostsPath = "C:\\Windows\\System32\\drivers\\etc\\hosts";
       const hostsBefore: string | undefined = existsSync(hostsPath) ? fsx.readFileSync(hostsPath, "utf8") : undefined;
       const letters: string[] = [];
@@ -405,7 +406,9 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
         else {
           shared = spawnSync("net", ["share", `${shareName}=${home}`, "/grant:Everyone,FULL"], { encoding: "utf8" }).status === 0;
           deadShared = spawnSync("net", ["share", `${deadShare}=${home}`, "/grant:Everyone,FULL"], { encoding: "utf8" }).status === 0;
-          accountMade = spawnSync("net", ["user", user, password, "/add"], { encoding: "utf8" }).status === 0;
+          const account = spawnSync("net", ["user", user, password, "/add"], { encoding: "utf8", input: "N\r\n" });
+          accountMade = account.status === 0;
+          if (!accountMade) said.push(`account not made (${`${account.stderr ?? ""}${account.stdout ?? ""}`.split(password).join("<password>").replace(/\s+/g, " ").trim().slice(0, 140)})`);
           try { fsx.appendFileSync(hostsPath, `\r\n${lan} moss-share-alias\r\n`); aliasMade = true; } catch { aliasMade = false; }
           said.push(`share made=${shared} account made=${accountMade} alias made=${aliasMade}`);
           // A mapping that goes dead (its share removed while it is still mapped): a check must not wait on it.
