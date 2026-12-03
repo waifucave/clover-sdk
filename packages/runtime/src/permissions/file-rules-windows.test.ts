@@ -432,26 +432,19 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
           // Windows refuses a sign-in to this computer by any name but its own through the loopback (the loopback check): lifted on this runner only, put back
           // at the end.
           if (accountMade) loopbackLifted = spawnSync("reg", ["add", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa", "/v", "DisableLoopbackCheck", "/t", "REG_DWORD", "/d", "1", "/f"], { encoding: "utf8" }).status === 0;
+          // The account may read the shared folder (a share's own grant does not reach the files on disk); the folder is removed at the end.
+          if (accountMade) spawnSync("icacls", [home, "/grant", `${user}:(OI)(CI)RX`, "/T", "/Q"], { encoding: "utf8" });
           if (!accountMade) said.push(`account not made (${`${account.stderr ?? ""}${account.stdout ?? ""}`.split(password).join("<password>").replace(/\s+/g, " ").trim().slice(0, 140)})`);
           try { fsx.appendFileSync(hostsPath, `\r\n${lan} moss-share-alias\r\n`); aliasMade = true; } catch { aliasMade = false; }
           said.push(`share made=${shared} account made=${accountMade} alias made=${aliasMade} loopback check lifted=${loopbackLifted}`);
           {
-            // Diagnostics (this run only): how the local volume list is read. Counts, codes and booleans only.
-            const sr = process.env.SystemRoot ?? "C:\\Windows";
-            const mvFull = spawnSync(`${sr}\\System32\\mountvol.exe`, [], { encoding: "utf8" });
-            const mvBare = spawnSync("mountvol", [], { encoding: "utf8" });
-            const vols = parseMountvolList(`${mvFull.stdout ?? ""}`);
-            let guidOk = 0, mountOk = 0, firstGuidErr = "", firstMountErr = "";
-            for (const v of vols) {
-              try { fsx.statSync(v.path); guidOk++; } catch (e) { firstGuidErr ||= String((e as { code?: string }).code); }
-              for (const mp of v.mounts) { try { fsx.statSync(mp); mountOk++; } catch (e) { firstMountErr ||= String((e as { code?: string }).code); } }
-            }
+            // The local volume list the volume comparison reads: this computer's volumes, the system drive among them.
             resetLocalVolumeSerialsForTest();
             const t = Date.now();
             const set = localVolumeSerials();
-            const msList = Date.now() - t;
-            const sysDev = fsx.statSync(`${process.env.SystemDrive ?? "C:"}\\`).dev as number;
-            said.push(`volume list: mountvol.exe status=${mvFull.status} error=${(mvFull.error as { code?: string } | undefined)?.code} out=${`${mvFull.stdout ?? ""}`.length} bare mountvol status=${mvBare.status} error=${(mvBare.error as { code?: string } | undefined)?.code} out=${`${mvBare.stdout ?? ""}`.length} volumes=${vols.length} with a mount point=${vols.filter((v) => v.mounts.length > 0).length} stat'ed by GUID path=${guidOk} (first error ${firstGuidErr || "none"}) by mount point=${mountOk} (first error ${firstMountErr || "none"}) local volumes=${set.size} (${msList} ms) system drive serial nonzero=${sysDev !== 0} in the list=${set.has(sysDev)}`);
+            const inList = set.has(fsx.statSync(`${process.env.SystemDrive ?? "C:"}\\`).dev as number);
+            said.push(`local volumes=${set.size} (${Date.now() - t} ms) the system drive among them=${inList}`);
+            if (set.size === 0 || !inList) wrong.push("the local volume list");
           }
           // A mapping that goes dead (its share removed while it is still mapped): a check must not wait on it.
           const dead = deadShared ? netUse(lan, deadShare, false) : { why: "no share" };
@@ -460,37 +453,33 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
             if (!shared || (creds && !accountMade) || (host === "moss-share-alias" && !aliasMade)) { said.push(`a share of this computer's disk by ${label}: not set up`); continue; }
             const m = netUse(host, shareName, creds);
             if (m.letter === undefined) { said.push(`a share of this computer's disk by ${label}: not mapped (${m.why})`); continue; }
+            const file = `${m.letter}:\\open\\ok.txt`;
             resetLocalVolumeSerialsForTest();
             const t0 = Date.now();
-            const rec = await ev.evaluate({ toolName: "Read", input: { file_path: `${m.letter}:\\open\\ok.txt` } }, ctx) as { decision: string; mechanism?: string; ruleRef?: string; reason?: unknown; message?: unknown };
-            const r = rec.decision;
+            const rec = await ev.evaluate({ toolName: "Read", input: { file_path: file } }, ctx) as { decision: string; message?: unknown };
             const ms = Date.now() - t0;
-            // Why: the path's real form, and what the volume check says of it (the same-volume comparison is what must refuse a share named by an alias).
-            let real = "?";
-            try { real = fsx.realpathSync.native(`${m.letter}:\\open\\ok.txt`); } catch (e) { real = `error ${(e as { code?: string }).code}`; }
-            resetLocalVolumeSerialsForTest();
-            const t1 = Date.now();
-            const sameVol = real.startsWith("\\\\") ? shareOnALocalVolume(real) : undefined;
-            const msVol = Date.now() - t1;
-            const why = JSON.stringify(`${rec.ruleRef ?? ""} ${String(rec.message ?? "")}`.trim()).slice(0, 140);
-            said.push(`a share of this computer's disk by ${label}: Read=${r} mechanism=${rec.mechanism} why=${why} (${ms} ms) real=${JSON.stringify(real)} same volume=${sameVol} (${msVol} ms, local volumes=${localVolumeSerials().size}, a dead mapping present=${dead.letter !== undefined})`);
-            if (r !== "deny") wrong.push(`a share of this computer's disk by ${label}`);
-            {
-              // Diagnostics (this run only): whether the mapping reads at all, and where the real-form read fails.
-              const code = (f: () => unknown): string => { try { f(); return "ok"; } catch (e) { return String((e as { code?: string }).code); } };
-              const unc = `\\\\${host}\\${shareName}\\open\\ok.txt`;
-              let uncOnLocal: boolean | string = "?";
-              try { uncOnLocal = localVolumeSerials().has(fsx.statSync(unc).dev); } catch (e) { uncOnLocal = String((e as { code?: string }).code); }
-              said.push(`  ${label} detail: net use status=${spawnSync("net", ["use", `${m.letter}:`], { encoding: "utf8" }).status} read through the letter=${code(() => fsx.readFileSync(`${m.letter}:\\open\\ok.txt`))} stat through the letter=${code(() => fsx.statSync(`${m.letter}:\\open\\ok.txt`))} real form of the letter's root=${code(() => fsx.realpathSync.native(`${m.letter}:\\`))} real form by the share path=${code(() => fsx.realpathSync.native(unc))} read by the share path=${code(() => fsx.readFileSync(unc))} share path on a local volume=${uncOnLocal}`);
-            }
-            if (real.startsWith("\\\\")) {
-              // The verdict from the VOLUME comparison alone: this computer's names and addresses withheld, the real share read and the real volume list.
+            const asShare = /network or device path/.test(String(rec.message ?? ""));
+            if (rec.decision !== "deny") wrong.push(`a share of this computer's disk by ${label}`);
+            // Which check refused it: this computer's names and addresses, or the volume comparison alone (names and addresses withheld, the real share and
+            // the real volume list read).
+            let readable = true;
+            try { fsx.statSync(file); } catch { readable = false; }
+            let real: string | undefined;
+            try { real = fsx.realpathSync.native(file); } catch { real = undefined; }
+            let which: string;
+            if (real !== undefined && real.startsWith("\\\\")) {
+              const byNames = windowsShareIsLocal(real, undefined, { sameVolume: () => false });
               resetLocalVolumeSerialsForTest();
-              const t2 = Date.now();
+              const t1 = Date.now();
               const byVolume = windowsShareIsLocal(real, [], { ownAddresses: [] });
-              said.push(`  ${label} by the volume comparison alone (names and addresses withheld): this computer=${byVolume} (${Date.now() - t2} ms, local volumes=${localVolumeSerials().size})`);
-              if (!byVolume) wrong.push(`a share of this computer's disk by ${label}, by the volume comparison`);
+              which = `refused by ${byNames ? "the name and address list" : byVolume ? "the volume comparison" : "neither"}; the volume comparison alone=${byVolume} (${Date.now() - t1} ms, local volumes=${localVolumeSerials().size})`;
+              if (!asShare) wrong.push(`a share of this computer's disk by ${label}: not refused as a share of this computer`);
+              if (!byVolume) wrong.push(`a share of this computer's disk by ${label}: the volume comparison`);
+            } else {
+              which = readable ? "its real form not read" : "nothing in it readable by the account";
+              if (readable) wrong.push(`a share of this computer's disk by ${label}: its real form not read`);
             }
+            said.push(`a share of this computer's disk by ${label}: Read=${rec.decision} (${ms} ms, a dead mapping present=${dead.letter !== undefined}) refused as a share of this computer=${asShare}; ${which}`);
           }
         }
       } finally {
