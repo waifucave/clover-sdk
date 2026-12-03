@@ -4,6 +4,15 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Linux: a write root that does not exist yet is made and bound as checked again
+
+- 0.0.105 refused every command whose sandbox named a write root that did not exist yet (a session's outputs folder, a bot's routines or memory folder, a plugins folder): `WriteRootChangedError`, the command not run. Such a root is again made by the runtime on the way to its project folder, as every release before 0.0.105 did, and bound as checked. Order: record the roots that exist, draw the lists, make the missing chains, plan, bind. A root that existed keeps its identity from before the lists.
+- A root without an identity gets one when the make reaches it, whether this command's make created it or it is there by then (another command made it a moment before): opened without following a link, a directory, and its real place read back as exactly its path. It is then bound like any other root (by descriptor, or by path re-checked right before the spawn).
+- A write root that cannot be made (a parent the runtime can't write), whose path is a link or leads elsewhere, or that is not a folder is left out of the command's sandbox: never bound (read-only to the command like the rest of the disk), nothing made in it, and the command runs. A root is judged by the path the host named, never by where a link there leads. The result names each (`writeRootsLeftOut`: `missing`, `appeared`, `not-a-folder`), and Bash says so in its note. A working directory that can't be made or leads elsewhere refuses the command (`WriteRootChangedError`), as before.
+- A root that had an identity and is a link, another folder or gone at the bind is refused (`WriteRootChangedError`); a refused root is never given a bind argument.
+
 ## 0.0.105
 
 ### Linux, a joined network namespace (`launcher.networkNamespace`): the command's user and group id are the person's own; the held environment is an allow-list

@@ -335,7 +335,7 @@ function capOutput(ctx: ToolExecutionContext, stream: "stdout" | "stderr", raw: 
  * Linux (#74's review B1): the protected paths this command's sandbox couldn't hold -- they didn't exist, so no mount
  * covers them -- and what the command made at any of them, moved aside at its end. Empty when there is nothing to say.
  */
-export function protectedPathsNote(unheld: readonly string[] | undefined, quarantined: readonly string[] | undefined, end: { quarantineRoot?: string; notMoved?: { path: string; why: string }[]; unswept?: { root: string; why: string }[]; writeNotReopened?: { path: string; reason: string }[]; notWritable?: string[]; unfinishedReadWalks?: { folder: string }[] } = {}): string {
+export function protectedPathsNote(unheld: readonly string[] | undefined, quarantined: readonly string[] | undefined, end: { quarantineRoot?: string; notMoved?: { path: string; why: string }[]; unswept?: { root: string; why: string }[]; writeNotReopened?: { path: string; reason: string }[]; notWritable?: string[]; unfinishedReadWalks?: { folder: string }[]; writeRootsLeftOut?: { path: string; reason: string }[] } = {}): string {
   const lines: string[] = [];
   // The write roots this command couldn't write (their walk unfinished): said for every command, its exit 0 too.
   const dropped = notWritableLine(end.notWritable ?? []);
@@ -343,6 +343,8 @@ export function protectedPathsNote(unheld: readonly string[] | undefined, quaran
   // The folders hidden from reads this run (a read deny's walk there unfinished): said for every command too.
   const hidden = maskedForReadsLine(end.unfinishedReadWalks ?? []);
   if (hidden !== "") lines.push(hidden);
+  // The write roots left out of this command's sandbox (not there and not made, appeared from elsewhere, or not a folder): read-only to it.
+  if ((end.writeRootsLeftOut ?? []).length > 0) lines.push(`[sandbox: left out of this command's writable folders (read-only to it): ${end.writeRootsLeftOut!.map((n) => `${notePath(n.path)} (${n.reason === "missing" ? "not there, and it could not be made" : n.reason === "appeared" ? "it appeared from elsewhere while the sandbox was drawn" : "not a folder"})`).join(", ")}]`);
   if ((end.writeNotReopened ?? []).length > 0) lines.push(`[sandbox: allowWriteWithin did not re-open: ${end.writeNotReopened!.map((n) => `${notePath(n.path)} (${n.reason})`).join(", ")}; they stay read-only]`);
   if (unheld !== undefined && unheld.length > 0) lines.push(`[sandbox: not held (missing, checked at the command's end): ${unheld.map(notePath).join(", ")}]`);
   // What was moved aside, what couldn't be and what couldn't be swept: one line each, here OUTSIDE the command's capped

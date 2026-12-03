@@ -236,7 +236,7 @@ jobs:
       - name: what the runtime's probes answer for this bubblewrap
         run: bun scripts/bwrap-probe-line.ts
       - name: the descriptor, swap, link and rename rows on bubblewrap 0.10.0
-        run: bun test packages/runtime/src/sandbox/linux-bwrap.linux.test.ts packages/runtime/src/sandbox/joined-network-namespace.test.ts
+        run: bun test packages/runtime/src/sandbox/linux-bwrap.linux.test.ts packages/runtime/src/sandbox/joined-network-namespace.test.ts packages/runtime/src/sandbox/missing-roots.test.ts
         env:
           WINTER_REQUIRE_LINUX_SANDBOX: "1"
           CLOVER_EXPECT_BWRAP_VERSION: "0.10.0"
@@ -268,12 +268,12 @@ jobs:
       - name: what the runtime's probes answer for this bubblewrap
         run: bun scripts/bwrap-probe-line.ts
       - name: the real-bubblewrap rows, in the probed mode
-        run: bun test packages/runtime/src/sandbox/joined-network-namespace.test.ts packages/runtime/src/sandbox/served-roots.test.ts packages/runtime/src/sandbox/unfinished-read-walk.test.ts packages/runtime/src/sandbox/deny-pattern-walk.test.ts packages/runtime/src/sandbox/allow-read-glob-within.test.ts packages/runtime/src/sandbox/linux-protected.test.ts packages/runtime/src/sandbox/spawn.test.ts packages/runtime/src/embedded-sandbox-for.test.ts
+        run: bun test packages/runtime/src/sandbox/joined-network-namespace.test.ts packages/runtime/src/sandbox/served-roots.test.ts packages/runtime/src/sandbox/unfinished-read-walk.test.ts packages/runtime/src/sandbox/deny-pattern-walk.test.ts packages/runtime/src/sandbox/allow-read-glob-within.test.ts packages/runtime/src/sandbox/linux-protected.test.ts packages/runtime/src/sandbox/spawn.test.ts packages/runtime/src/embedded-sandbox-for.test.ts packages/runtime/src/sandbox/missing-roots.test.ts
         env:
           WINTER_REQUIRE_LINUX_SANDBOX: "1"
           CLOVER_REQUIRE_SANDBOX: "1"
       - name: the same rows, every root and allow forced to by-path
-        run: bun test packages/runtime/src/sandbox/joined-network-namespace.test.ts packages/runtime/src/sandbox/served-roots.test.ts packages/runtime/src/sandbox/unfinished-read-walk.test.ts packages/runtime/src/sandbox/deny-pattern-walk.test.ts packages/runtime/src/sandbox/allow-read-glob-within.test.ts packages/runtime/src/sandbox/linux-protected.test.ts packages/runtime/src/sandbox/spawn.test.ts packages/runtime/src/embedded-sandbox-for.test.ts
+        run: bun test packages/runtime/src/sandbox/joined-network-namespace.test.ts packages/runtime/src/sandbox/served-roots.test.ts packages/runtime/src/sandbox/unfinished-read-walk.test.ts packages/runtime/src/sandbox/deny-pattern-walk.test.ts packages/runtime/src/sandbox/allow-read-glob-within.test.ts packages/runtime/src/sandbox/linux-protected.test.ts packages/runtime/src/sandbox/spawn.test.ts packages/runtime/src/embedded-sandbox-for.test.ts packages/runtime/src/sandbox/missing-roots.test.ts
         env:
           WINTER_REQUIRE_LINUX_SANDBOX: "1"
           CLOVER_REQUIRE_SANDBOX: "1"
@@ -305,7 +305,7 @@ jobs:
         env:
           EXPECT_BIND_MODE: path-recheck
       - name: the real-bubblewrap rows on a bubblewrap without --bind-fd
-        run: bun test packages/runtime/src/sandbox/joined-network-namespace.test.ts packages/runtime/src/sandbox/served-roots.test.ts packages/runtime/src/sandbox/unfinished-read-walk.test.ts packages/runtime/src/sandbox/deny-pattern-walk.test.ts packages/runtime/src/sandbox/allow-read-glob-within.test.ts packages/runtime/src/sandbox/linux-protected.test.ts packages/runtime/src/sandbox/spawn.test.ts packages/runtime/src/embedded-sandbox-for.test.ts
+        run: bun test packages/runtime/src/sandbox/joined-network-namespace.test.ts packages/runtime/src/sandbox/served-roots.test.ts packages/runtime/src/sandbox/unfinished-read-walk.test.ts packages/runtime/src/sandbox/deny-pattern-walk.test.ts packages/runtime/src/sandbox/allow-read-glob-within.test.ts packages/runtime/src/sandbox/linux-protected.test.ts packages/runtime/src/sandbox/spawn.test.ts packages/runtime/src/embedded-sandbox-for.test.ts packages/runtime/src/sandbox/missing-roots.test.ts
         env:
           WINTER_REQUIRE_LINUX_SANDBOX: "1"
           CLOVER_REQUIRE_SANDBOX: "1"
