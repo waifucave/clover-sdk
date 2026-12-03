@@ -229,14 +229,21 @@ export function bwrapDescriptorBindsStayOut(bin: string): boolean {
  *  check and bubblewrap's mount). Said on every Linux run that binds an allow (`RunCommandResult.allowReadBind`). */
 export type LinuxAllowBindMode = "descriptor" | "path-recheck";
 export function linuxAllowBindMode(bin: string): LinuxAllowBindMode {
-  if (forcedBindMode !== undefined) return forcedBindMode;
+  const forced = forcedBindMode ?? stepBindMode;
+  if (forced !== undefined) return forced;
   return bwrapHasBindFd(bin) && bwrapDescriptorBindsStayOut(bin) ? "descriptor" : "path-recheck";
 }
 let forcedBindMode: LinuxAllowBindMode | undefined;
-/** @internal Test seam, not for hosts: the mode `linuxAllowBindMode` answers, whatever the bubblewrap (undefined: as
- *  probed). Not exported from the package's entry points. */
+let stepBindMode: LinuxAllowBindMode | undefined;
+/** @internal Test seam, not for hosts: the mode `linuxAllowBindMode` answers, whatever the bubblewrap (undefined: the
+ *  test run's own mode, `forceStepBindModeForTest`, else as probed). Not exported from the package's entry points. */
 export function forceAllowBindModeForTest(mode: LinuxAllowBindMode | undefined): void {
   forcedBindMode = mode;
+}
+/** @internal Test seam, not for hosts: the mode a whole test run binds in (the test preload's, from a CI step), which a row's own
+ *  `forceAllowBindModeForTest(undefined)` falls back to rather than clearing. */
+export function forceStepBindModeForTest(mode: LinuxAllowBindMode | undefined): void {
+  stepBindMode = mode;
 }
 
 /**

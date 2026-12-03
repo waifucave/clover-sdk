@@ -6,7 +6,7 @@ import { chmodSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, rea
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installHostCodeProtection } from "./host-code-protection.ts";
-import { WriteRootChangedError, buildBwrapPlan, forceAllowBindModeForTest, findBwrap, perCommandExpander, setPatternWalkBudgetForTest } from "./linux-bwrap.ts";
+import { WriteRootChangedError, buildBwrapPlan, forceAllowBindModeForTest, findBwrap, linuxAllowBindMode, perCommandExpander, setPatternWalkBudgetForTest } from "./linux-bwrap.ts";
 import { computeDenyPaths } from "../tools/sandbox-run-inputs.ts";
 import { linuxSandboxListsFor, type SandboxSettings, type SeatbeltProfileInput } from "./profile.ts";
 import { linuxSandboxReady, runCommand, servedWriteRoots, servedWriteRootsChecked, setMountTableForTest } from "./spawn.ts";
@@ -377,6 +377,12 @@ describe.skipIf(skipBwrap)("on real bubblewrap, with a launcher stage in front o
       expect([res.writeRootBind, res.allowReadBind, out.includes("PLAINWROTE"), out.includes("CWDWROTE")]).toEqual(["path-recheck", undefined, true, true]);
     } finally { forceAllowBindModeForTest(undefined); }
   }, 60_000);
+  test("the bind mode a CI step forces for the whole run (`CLOVER_FORCE_BIND_MODE`) is the one in force again after the row above forced its own and let go", () => {
+    const step = process.env.CLOVER_FORCE_BIND_MODE;
+    const answered = linuxAllowBindMode(findBwrap()!);
+    console.log(`served-roots [step mode]: forced=${step ?? "none"} answered=${answered}`);
+    if (step === "path-recheck" || step === "descriptor") expect(answered).toBe(step);
+  });
   /** A command under a lease naming `stops`, with the given roots; what it printed and the result. */
   async function plainRun(cwd: string, roots: string[], stops: string[], command: string) {
     const lease = installHostCodeProtection({ revision: 1, denyReadPaths: [], denyWritePaths: [], walkStops: stops });

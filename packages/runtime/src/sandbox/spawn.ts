@@ -948,8 +948,9 @@ function ensureProtectedFolders(
   make = true,
   /** The write roots that had no identity before the lists (`unrecorded`): each gets one when the make reaches it, made by this make or there already (made by
    *  someone else in the meantime: a sibling spawn's `mkdir` won), through `recordRootNow` (a real folder at its own path, read back). One that fails that check
-   *  gets nothing made inside it (it is left out). `blocked`: a path a root's name now leads to through a link: nothing is made under it either. */
-  roots: { unrecorded: ReadonlySet<string>; blocked: ReadonlySet<string>; onRootRecorded: (root: string, id: { dev: number; ino: number }) => void } = { unrecorded: new Set(), blocked: new Set(), onRootRecorded: () => {} },
+   *  gets nothing made inside it (it is left out). `blocked`: a path a root's name now leads to through a link: nothing is made under it either, unless inside a
+   *  root that has an identity (`held`: another root of the command's that lies there is made for and reported like any). */
+  roots: { unrecorded: ReadonlySet<string>; blocked: ReadonlySet<string>; held: (p: string) => boolean; onRootRecorded: (root: string, id: { dev: number; ino: number }) => void } = { unrecorded: new Set(), blocked: new Set(), held: () => false, onRootRecorded: () => {} },
 ): { failed: string[]; made: string[] } {
   const failed: string[] = [];
   const made: string[] = [];
@@ -977,8 +978,8 @@ function ensureProtectedFolders(
       chain.unshift(at);
       at = dirname(at);
     }
-    // Where a root's name leads through a link now: nothing is made there.
-    if ([...roots.blocked].some((b) => under(at, b))) continue;
+    // Where a root's name leads through a link now: nothing is made there (unless inside another root of the command's, with its identity).
+    if ([...roots.blocked].some((b) => under(at, b)) && !roots.held(at)) continue;
     // A root without an identity that is there now (at or above the nearest existing folder): recorded now if it is a real folder at its own path, else
     // nothing is made inside it.
     if ([...roots.unrecorded].filter((r) => under(at, r)).some((r) => !claim(r))) continue;
@@ -1129,7 +1130,7 @@ export function setHeldFromDeniesOnlyForTest(on: boolean): void { heldFromDenies
 let linuxSpawnStepForTest: ((step: LinuxSpawnStep, path?: string) => void) | undefined;
 export function setLinuxSpawnStepForTest(hook: ((step: LinuxSpawnStep, path?: string) => void) | undefined): void { linuxSpawnStepForTest = hook; }
 
-function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; leftOutRoots: ReadonlySet<string>; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport }; env?: NodeJS.ProcessEnv } {
+function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; recordRoots: { cwd: string; writableRoots: string[] }; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport }; env?: NodeJS.ProcessEnv } {
   const bin = findBwrap();
   const launcherSetting = opts.settings.launcher;
   const hasStages = launcherSetting !== undefined && ((launcherSetting.outer ?? []).length > 0 || (launcherSetting.inner ?? []).length > 0);
@@ -1199,7 +1200,8 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   if (movedRecorded.length > 0) throw new WriteRootChangedError(movedRecorded);
   // The protected folders a mount covers, made now (each root's project folder, the cwd's protected folders). A root without an identity gets one when the make
   // reaches it, made by this make or there by then (another spawn made it), from the folder itself (`recordRootNow`: a real folder at its own path).
-  const made0 = ensureProtectedFolders(lists.ensureFolders, cwdRoot, true, { unrecorded, blocked, onRootRecorded: (root, id) => rootIds.set(root, id) });
+  const heldByRoot = (p: string): boolean => [...rootIds.keys()].some((r) => p === r || p.startsWith(`${r}/`));
+  const made0 = ensureProtectedFolders(lists.ensureFolders, cwdRoot, true, { unrecorded, blocked, held: heldByRoot, onRootRecorded: (root, id) => rootIds.set(root, id) });
   // A root the make never reached that is there now: recorded the same way.
   for (const c of unrecorded) {
     if (rootIds.has(c)) continue;
@@ -1226,9 +1228,13 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     lists.writableRoots.splice(0, lists.writableRoots.length, ...lists.writableRoots.filter(keep));
     if (lists.reopened !== undefined) lists.reopened.splice(0, lists.reopened.length, ...lists.reopened.filter(keep));
   }
-  const failed = made0.failed.filter((f) => !insideLeftOut(f) && ![...blocked].some((b) => f === b || f.startsWith(`${b}/`)));
+  // A protected folder that could not be made is reported (it stays unheld), unless it lies in a left-out root or where a root's name leads now outside every
+  // root with an identity (neither is bound: nothing there needs holding).
+  const failed = made0.failed.filter((f) => !insideLeftOut(f) && !([...blocked].some((b) => f === b || f.startsWith(`${b}/`)) && !heldByRoot(f)));
   // The folders made for this command (its roots, the protected folders in them, the levels above) are kept at its end: the runtime never removes them.
   const made = made0.made;
+  // The roots a crash recovery recomputes this run's protected paths from: each as it was named at the start (its canonical form then), the left-out ones out.
+  const recordRoots = { cwd: cwdRoot, writableRoots: named.slice(1).map(([, c0]) => c0).filter((c0) => !leftOutSet.has(c0)) };
   linuxSpawnStepForTest?.("made");
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,
   // where this machine can't (`linuxAllowBindMode`), by path and re-checked right before the spawn. The mode is said on
@@ -1307,7 +1313,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     if (plan.rootBind !== undefined) report.writeRootBind = plan.rootBind;
     if (plan.leftOut.length > 0) report.allowReadLeftOut = [...plan.leftOut];
     linuxSpawnStepForTest?.("planned");
-    return { file, args, ...(launcher !== undefined ? { launcher } : {}), ...(heldEnv !== undefined ? { env: heldEnv.env } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, leftOutRoots: leftOutSet, quarantineRoot };
+    return { file, args, ...(launcher !== undefined ? { launcher } : {}), ...(heldEnv !== undefined ? { env: heldEnv.env } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, recordRoots, quarantineRoot };
   } catch (error) {
     for (const a of new Set([...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)])) {
       try { closeSync(a); } catch { /* already closed */ }
@@ -1435,7 +1441,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   const runReport: RunReport = { notMoved: [], unswept: [] };
   let failedFolders: string[] = [];
   let madeFolders: string[] = [];
-  let leftOutRoots: ReadonlySet<string> = new Set();
+  let recordRoots: { cwd: string; writableRoots: string[] } | undefined;
   let quarantineRoot: string | undefined;
 
   if (posture === "sandboxed") {
@@ -1470,7 +1476,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         rescanHeld = linux.rescan;
         failedFolders = linux.failed;
         madeFolders = linux.made;
-        leftOutRoots = linux.leftOutRoots;
+        recordRoots = linux.recordRoots;
         quarantineRoot = linux.quarantineRoot;
       }
     } else {
@@ -1570,7 +1576,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   const holder = process.platform === "darwin" && opts.processHolder !== undefined && opts.processHolder !== "" && existsSync(opts.processHolder) ? opts.processHolder : undefined;
   // Linux: the run is live from here (and on disk) until its end, so a sweep or the next start finishes it if its end
   // never comes (`linux-runs.ts`).
-  const endLinuxRun = unheld.length > 0 || madeFolders.length > 0 || heldPaths.length > 0 || rescanHeld !== undefined ? beginLinuxRun({ unheld, held: heldPaths, ...(rescanHeld !== undefined ? { rescan: rescanHeld } : {}), report: runReport, quarantineRoot, made: madeFolders, roots: { cwd: canonicalizePath(opts.cwd), writableRoots: (opts.writableRoots ?? []).filter((r) => !leftOutRoots.has(canonicalizePath(r))), ...(opts.allowGitConfigWrites === true ? { allowGitConfigWrites: true } : {}) } }) : () => [];
+  const endLinuxRun = unheld.length > 0 || madeFolders.length > 0 || heldPaths.length > 0 || rescanHeld !== undefined ? beginLinuxRun({ unheld, held: heldPaths, ...(rescanHeld !== undefined ? { rescan: rescanHeld } : {}), report: runReport, quarantineRoot, made: madeFolders, roots: { ...(recordRoots ?? { cwd: canonicalizePath(opts.cwd), writableRoots: [...(opts.writableRoots ?? [])] }), ...(opts.allowGitConfigWrites === true ? { allowGitConfigWrites: true } : {}) } }) : () => [];
   return new Promise<RunCommandResult>((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
