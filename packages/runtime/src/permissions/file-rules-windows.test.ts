@@ -224,6 +224,9 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
     const own = { ownAddresses: ["192.168.1.20"], sameVolume: () => false };
     for (const p of ["\\\\--ffff-7f00-1.ipv6-literal.net\\d", "\\\\--ffff-c0a8-114.ipv6-literal.net\\d", "\\\\[::ffff:127.0.0.1]\\d"]) expect([p, windowsShareIsLocal(p, [], own)]).toEqual([p, true]);
     expect(windowsShareIsLocal("\\\\--ffff-c0a8-115.ipv6-literal.net\\d", [], own)).toBe(false);
+    // The translated form (`::ffff:0:a.b.c.d`) carries its IPv4 address the same way; `::ffff:0:1` stays the mapped 0.0.0.1, not this computer.
+    for (const p of ["\\\\[::ffff:0:127.0.0.1]\\d", "\\\\[::ffff:0:192.168.1.20]\\d", "\\\\[0:0:0:0:ffff:0:127.0.0.1]\\d"]) expect([p, windowsShareIsLocal(p, [], own)]).toEqual([p, true]);
+    for (const p of ["\\\\[::ffff:0:1]\\d", "\\\\[::ffff:0:192.168.1.21]\\d"]) expect([p, windowsShareIsLocal(p, [], own)]).toEqual([p, false]);
   });
   test("the volume check counts only LOCAL volumes: a drive mapped to another computer's share (its letter and the share carry the remote serial) is not this computer", () => {
     const remote = 0x2bad, local = 0x1111;

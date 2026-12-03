@@ -56,12 +56,20 @@ export const STDIO_BASE_ENV_NAMES = ["HOME", "LOGNAME", "PATH", "SHELL", "TERM",
 // else from the host environment can reach the child through this function, by construction (no
 // `...process.env` spread anywhere in this file). `cfgEnv` (the per-server config's own explicit
 // `env` field) is applied ON TOP: config wins, for both overriding a baseline name and adding a
-// name outside the baseline the host explicitly opted into.
-export function buildStdioEnv(cfgEnv: Record<string, string> | undefined): Record<string, string> {
+// name outside the baseline the host explicitly opted into. On Windows a variable's name is one whatever its case (`Path` and `PATH` are
+// the same variable): a config name replaces a baseline one of any case, so the child gets each variable once, with the config's value.
+export function buildStdioEnv(cfgEnv: Record<string, string> | undefined, platform: NodeJS.Platform = process.platform): Record<string, string> {
   const env: Record<string, string> = {};
   for (const name of STDIO_BASE_ENV_NAMES) {
     const value = process.env[name];
     if (value !== undefined) env[name] = value;
+  }
+  if (platform === "win32") {
+    for (const [k, v] of Object.entries(cfgEnv ?? {})) {
+      for (const existing of Object.keys(env)) if (existing.toLowerCase() === k.toLowerCase()) delete env[existing];
+      env[k] = v;
+    }
+    return env;
   }
   return { ...env, ...(cfgEnv ?? {}) };
 }

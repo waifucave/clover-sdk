@@ -8,6 +8,7 @@ import { hostMessageRequestKind, LINUX_HOST_MESSAGE_SUBTYPES, LINUX_HOST_QUERY_P
 import { sourceReadRestrictionGeneration } from "./sandbox/source-read.ts";
 import { withSandboxForEnded } from "./sandbox/launcher.ts";
 import { randomUUID } from "node:crypto";
+import { statSync } from "node:fs";
 import { assertRuntimeExecutionPosture } from "./guest/execution-posture.ts";
 import { createHostCodeProcessClient, installHostCodeProcessClient, requireHostCodeProcessBroker } from "./sandbox/host-code-process.ts";
 import { homedir, release as osRelease, type as osType } from "node:os";
@@ -3172,6 +3173,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   const hookShellPath = config.hookShellPath;
   if (hookShellPath !== undefined && (typeof hookShellPath !== "string" || hookShellPath.length === 0 || hookShellPath.length > 4096 || hookShellPath.includes("\0") || !isAbsolute(hookShellPath))) {
     throw new Error("hookShellPath must be the absolute path of a shell");
+  }
+  // Named but not there (a typo, a shell since uninstalled): refused now, once, rather than every command hook failing on its own.
+  if (hookShellPath !== undefined && !(() => { try { return statSync(hookShellPath).isFile(); } catch { return false; } })()) {
+    throw new Error("hookShellPath names no file: the shell is not there");
   }
   const hasCommandHooks = allHookEntries.some((e) => e.command !== undefined && e.command.length > 0);
   const hookShellMissing = hasCommandHooks && commandHookShell(hookShellPath) === undefined;
