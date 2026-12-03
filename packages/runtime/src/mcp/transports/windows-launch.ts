@@ -5,12 +5,14 @@
 //     tool on PATH);
 //   - an `.exe`/`.com` (or anything else found) is spawned directly, as before;
 //   - a `.bat`/`.cmd` is run through `cmd.exe` (by its absolute path under `%SystemRoot%\System32`), with every argument passed LITERALLY, quoted by the
-//     algorithm of Rust's standard library after CVE-2024-24576 ("BatBadBut"): `make_bat_command_line` and `append_bat_arg` in
-//     `library/std/src/sys/pal/windows/args.rs` (rust-lang/rust, 1.77.2 and later): `cmd.exe /e:ON /v:OFF /d /c ""<script>" <args>"`; an argument is
-//     quoted when it is empty, ends in `\`, or holds an ASCII character other than a letter, a digit or one of `#$*+-./:?@\_` (or a control character);
-//     inside it `"` is doubled (with the backslashes before it doubled), and each `%` becomes `%%cd:~,%` so `%VAR%` is never expanded; delayed expansion is
-//     off, so `!VAR!` stays as written. An argument it cannot pass literally (a line break or a NUL), or a script path holding `"` or ending in `\`, refuses
-//     the start with a plain sentence: never a best-effort escape.
+//     algorithm of Rust's standard library after CVE-2024-24576 ("BatBadBut"), ported line by line from `make_bat_command_line` and `append_bat_arg` in
+//     `library/std/src/sys/args/windows.rs` of rust-lang/rust at commit 2338216e556b4c91771ea75cf04caab1cce02bb3:
+//     `cmd.exe /e:ON /v:OFF /d /c ""<script>" <args>"` (`/e:ON`: command extensions, which the `%` rule needs; `/v:OFF`: no delayed expansion, so `!VAR!`
+//     stays as written); an argument is quoted when it is empty, ends in `\`, or holds an ASCII character other than a letter, a digit or one of
+//     `#$*+-./:?@\_`, or a control character (so `^`, `&`, `|`, `<`, `>`, `(`, `)`, spaces and tabs are inside quotes; non-ASCII is not quoted by itself);
+//     inside it a `"` is doubled, with the backslashes before it doubled, the backslashes before the closing quote are doubled, and each `%` (and `\r`)
+//     becomes `%%cd:~,%`, so `%VAR%` is never expanded. REFUSED, as the source refuses: an argument holding a line break (`\r`, `\n`) or a NUL, and a script
+//     path holding `"`, `^` or `%` or ending in `\`: the start fails with a plain sentence, never a best-effort escape.
 // Nothing here runs on macOS or Linux.
 import { statSync } from "node:fs";
 import { win32 } from "node:path";
@@ -41,7 +43,9 @@ export function resolveWindowsCommand(command: string, env: Readonly<Record<stri
   const exts = (envValue(env, "PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").split(";").map((e) => e.trim().toLowerCase()).filter((e) => e.startsWith("."));
   const candidates = (base: string): string[] => (exts.includes(win32.extname(base).toLowerCase()) ? [base] : exts.map((e) => base + e));
   if (/[\\/]/.test(command) || /^[A-Za-z]:/.test(command)) {
-    const base = win32.isAbsolute(command) ? command : win32.resolve(cwd ?? process.cwd(), command);
+    // A relative command naming a folder is taken from the server's own working folder; with none given it is not resolved (the start fails as before).
+    if (!win32.isAbsolute(command) && cwd === undefined) return undefined;
+    const base = win32.isAbsolute(command) ? command : win32.resolve(cwd!, command);
     return candidates(base).find(exists);
   }
   for (const dir of (envValue(env, "PATH") ?? "").split(";")) {
@@ -83,7 +87,7 @@ function appendBatArg(arg: string): string {
 /** Rust's `make_bat_command_line` (see the header), without its leading `cmd.exe /e:ON /v:OFF /d /c `: `""<script>" <args>"`. Throws
  *  `WindowsBatchArgumentError` for what can't be passed literally. */
 export function batchCommandLine(script: string, args: readonly string[]): string {
-  if (script.includes("\"") || script.endsWith("\\")) throw new WindowsBatchArgumentError(`the batch file ${JSON.stringify(script)} can't be started: a Windows file name may not hold a double quote or end with a backslash`);
+  if (/["^%]/.test(script) || script.endsWith("\\")) throw new WindowsBatchArgumentError(`the batch file ${JSON.stringify(script)} can't be started: its path holds a double quote, a caret or a percent sign, or ends with a backslash`);
   let line = `""${script}"`;
   args.forEach((arg, i) => {
     if (/[\r\n\0]/.test(arg)) throw new WindowsBatchArgumentError(`argument ${i + 1} can't be passed to the batch file ${JSON.stringify(win32.basename(script))} literally (it holds a line break or a NUL character), so the server was not started`);

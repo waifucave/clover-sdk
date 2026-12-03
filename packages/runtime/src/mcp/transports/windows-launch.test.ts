@@ -48,12 +48,13 @@ describe("the Windows launch, as data (every OS)", () => {
     for (const bad of ["a\nb", "a\rb", "a\0b"]) expect(() => batchCommandLine("C:\\s.cmd", ["ok", bad])).toThrow(WindowsBatchArgumentError);
     expect(() => batchCommandLine("C:\\s.cmd", ["a\nb"])).toThrow("argument 1 can't be passed to the batch file \"s.cmd\" literally");
     expect(() => batchCommandLine("C:\\a\"b.cmd", [])).toThrow(WindowsBatchArgumentError);
+    for (const script of ["C:\\a^b.cmd", "C:\\a%b%.cmd", "C:\\dir\\"]) expect(() => batchCommandLine(script, [])).toThrow(WindowsBatchArgumentError);
   });
 });
 
 describe.skipIf(process.platform !== "win32")("on Windows: a real batch shim, npx, and the PATHEXT order", () => {
-  const ARGS = ["two words", "a&b", "a|b", "a^b", "a<b", "a>b", "(a)", "say \"hi\"", "%PATH%", "%%", "!PATH!", "dir\\", "a\tb", "é中文", "", `x&echo PWNED>pwned.txt`];
-  test("every argument reaches the program behind the shim byte for byte; nothing else runs", async () => {
+  const ARGS = ["two words", "a&b", "a|b", "a^b", "a<b", "a>b", "(a)", "say \"hi\"", "%PATH%", "%CD%", "%%", "!PATH!", "dir\\", "a\tb", "é中文", "", `x&echo PWNED>pwned.txt`];
+  test("every argument (`%CD%` and `%PATH%` among them) reaches the program behind the shim byte for byte; nothing else runs", async () => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mcp-shim-")));
     temps.push(dir);
     const echo = join(dir, "echo.js"), out = join(dir, "argv.json");
