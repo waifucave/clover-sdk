@@ -22,7 +22,7 @@
 // own.
 //
 // WS-23 (MCP TS SDK v2): the framing and the `Transport`/`JSONRPCMessage` types now come from the
-// ROOT of `@modelcontextprotocol/client` 2.1.0, which still exports `ReadBuffer`/`serializeMessage`
+// ROOT of `@modelcontextprotocol/client` 2.x (2.4.0 at this writing), which still exports `ReadBuffer`/`serializeMessage`
 // (v1's `./shared/stdio.js` subpath is gone). v2's own `StdioClientTransport` was re-checked before
 // keeping this file: it still spawns through `cross-spawn` with the same unconditional
 // default-environment merge and no process-group kill, so the two findings above still stand and
@@ -30,11 +30,12 @@
 // transport like this one IN PLACE when `versionNegotiation` is `'auto'` (it can run its sibling-
 // process probe only for its own class), which is why stdio defaults to `'legacy'`
 // (mcp/client.ts's `resolveVersionNegotiation`, which also records what WS-24 made of the opt-in).
-// `cross-spawn` (the reference's own dependency, needed for Windows shell-resolution quirks) is
-// deliberately NOT used -- this repo's own OS floors are macOS/Linux only (CLAUDE.md's "Latest-OS
-// floors" convention, carried from the wider product), so `node:child_process.spawn` alone suffices.
+// `cross-spawn` (the reference's own dependency, for Windows shell resolution) is not used: on Windows
+// this transport finds the command and runs a batch shim through cmd.exe itself, with the argument
+// quoting of Rust's standard library after CVE-2024-24576 (windows-launch.ts).
 import { spawn, type ChildProcess } from "node:child_process";
 import { prepareHostChildLaunch } from "../../sandbox/host-child-floor.ts";
+import { windowsLaunch, type WindowsLaunch } from "./windows-launch.ts";
 import { ReadBuffer, serializeMessage, type JSONRPCMessage, type Transport } from "@modelcontextprotocol/client";
 import type { McpStdioServerConfig } from "@waifucave/clover-agent-sdk";
 import { trackProcessGroup } from "../../process-groups.ts";
@@ -142,8 +143,15 @@ export class WinterStdioTransport implements Transport {
     }
     return new Promise<void>((resolve, reject) => {
       const env = buildStdioEnv(this.opts.env);
-      const launch = prepareHostChildLaunch(this.opts.command, this.opts.args ?? [], { cwd: this.opts.cwd, env });
+      // Windows: the command found as the system finds it, and a batch shim (`npx`, `pnpm`, `yarn`) run through cmd.exe with its arguments passed
+      // literally, or the start refused (windows-launch.ts). Elsewhere nothing changes.
+      let win: WindowsLaunch | undefined;
+      if (process.platform === "win32") {
+        try { win = windowsLaunch(this.opts.command, this.opts.args ?? [], env, { cwd: this.opts.cwd }); } catch (error) { reject(error); return; }
+      }
+      const launch = win !== undefined ? { command: win.file, args: win.args } : prepareHostChildLaunch(this.opts.command, this.opts.args ?? [], { cwd: this.opts.cwd, env });
       const child = spawn(launch.command, launch.args, {
+        ...(win?.verbatim === true ? { windowsVerbatimArguments: true } : {}),
         cwd: this.opts.cwd,
         env,
         // stderr is ALWAYS piped, never inherited -- WS-04 owns exactly two stdio streams already

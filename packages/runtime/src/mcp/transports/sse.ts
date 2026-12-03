@@ -3,7 +3,7 @@
 // StreamableHTTPClientTransport (transports/http.ts), but WS-09 §1.1's own config union still names
 // it as a first-class member Winter must accept (servers mid-migration may only speak SSE).
 //
-// WS-23: v2 (`@modelcontextprotocol/client` 2.1.0) still ships this client, marked `@deprecated` in
+// WS-23: v2 (`@modelcontextprotocol/client` 2.x (2.4.0 at this writing)) still ships this client, marked `@deprecated` in
 // favour of Streamable HTTP, and it is KEPT for exactly the reason above. v2 dropped the SSE SERVER
 // transport, which is why this lane's SSE fixture (mcp/test-fixtures.ts's `withSseFixture`) is now a
 // hand-written wire-level server rather than the SDK's own. Its default era negotiation is

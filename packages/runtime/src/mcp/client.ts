@@ -27,7 +27,7 @@
 // outer timer, unconditionally, rather than trusting any one transport's internal timeout handling.
 //
 // WS-23 (MCP TS SDK v2): everything below comes from the ONE public client package,
-// `@modelcontextprotocol/client` 2.1.0 -- `Client`, the error classes, `Transport` and the in-memory
+// `@modelcontextprotocol/client` 2.x (2.4.0 at this writing) -- `Client`, the error classes, `Transport` and the in-memory
 // pair are all re-exported from its root, so no subpath (and no direct `@modelcontextprotocol/core`
 // import) is needed. The v1 -> v2 renames this file absorbs: `McpError`/`ErrorCode` became
 // `ProtocolError`/`ProtocolErrorCode` for errors that CROSS THE WIRE, and every error the SDK raises
