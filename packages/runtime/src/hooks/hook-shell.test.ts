@@ -1,7 +1,7 @@
 // The shell command hooks run in: the host names it (`hookShellPath`), `/bin/sh` when it names none, and on Windows (no shell to assume) each command hook
 // fails with one sentence that the session is told once. Runs on every system; the Windows rows run on the Windows runner (`ci.yml`'s windows job).
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ControlRequestFrame, RuntimeConfig, WinterFrame, ProtocolSdkMessage as SdkMessage } from "@waifucave/clover-agent-sdk";
@@ -51,6 +51,36 @@ describe("which shell a command hook runs in", () => {
     expect((err as CommandHookError).code).toBe("hook_shell_missing");
     expect(existsSync(marker)).toBe(false);
   });
+
+  test("a hook that is stopped: its invocation ends within 15 s; elsewhere than Windows every process it started ends with it (its process group)", async () => {
+    if (namedShell === undefined) {
+      expect(githubHosted).toBe(false);
+      return;
+    }
+    const dir = fixtureDir();
+    const pidFile = join(dir, "pid").replace(/\\/g, "/");
+    // The grandchild's own process id as this system knows it (Git for Windows' bash keeps its own numbering; `/proc/<n>/winpid` is the Windows one).
+    const command = windows ? `sleep 60 & cat /proc/$!/winpid > '${pidFile}'; sleep 60` : `sleep 60 & echo $! > '${pidFile}'; sleep 60`;
+    const entry: SourcedHookEntry = { id: "PreToolUse:user:0:0", event: "PreToolUse", source: "user", command };
+    const next: HookInvoker = { invoke: async () => ({}) };
+    const invoker = createCommandHookInvoker([entry], { next, cwd: dir, shellPath: namedShell, killGraceMs: 500 });
+    const request: HookInvocationRequest = { hookId: entry.id, event: "PreToolUse", toolName: "t", input: {}, sessionId: "s" } as unknown as HookInvocationRequest;
+    const abort = new AbortController();
+    const settled = invoker.invoke(request, { signal: abort.signal }).then(() => "answered", () => "failed");
+    const until = Date.now() + 20_000;
+    while (!(existsSync(pidFile) && readFileSync(pidFile, "utf8").trim() !== "") && Date.now() < until) await Bun.sleep(20);
+    const pid = Number(readFileSync(pidFile, "utf8").trim());
+    const alive = (): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    const before = alive();
+    abort.abort();
+    const ended = await Promise.race([settled, Bun.sleep(15_000).then(() => "still waiting")]);
+    const gone = Date.now() + 10_000;
+    while (alive() && Date.now() < gone) await Bun.sleep(50);
+    console.log(`hook-shell: stopped hook: pid read=${Number.isSafeInteger(pid) && pid > 0} grandchild alive before=${before} after=${alive()} invocation=${ended}`);
+    // Ended within the bound, its shell gone (the invocation settles only once the shell has exited).
+    expect(ended).toBe("failed");
+    if (!windows) expect([before, alive()]).toEqual([true, false]);
+  }, 40_000);
 });
 
 function textOf(content: string | ContentBlock[]): string {
@@ -140,6 +170,23 @@ describe("the engine: the host's hook shell", () => {
       extraHookEntries: [{ id: "PreToolUse:user:0:0", event: "PreToolUse", source: "user", command: "exit 0" }],
     });
     await expect(started).rejects.toThrow("hookShellPath must be the absolute path of a shell");
+    void draining;
+  });
+
+  test("a hook shell named by an absolute path where no file is is refused when the session starts", async () => {
+    const { host, runtime } = createInMemoryChannel();
+    host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
+    const draining = (async () => { for await (const _ of host.input) { /* nothing to answer */ } })();
+    const missing = join(fixtureDir(), "no-such-shell");
+    const started = runEngine({
+      config: { sessionId: "s-hook-shell-missing", cwd: fixtureDir(), model: "winter-test/echo", persistSession: false, settingSources: [], hookShellPath: missing },
+      input: runtime.input,
+      output: runtime.output,
+      provider: { async generate() { return { kind: "text", text: "x" }; } },
+      tools: { async execute() { return { output: "" }; } },
+      extraHookEntries: [{ id: "PreToolUse:user:0:0", event: "PreToolUse", source: "user", command: "exit 0" }],
+    });
+    await expect(started).rejects.toThrow("hookShellPath names no file: the shell is not there");
     void draining;
   });
 });

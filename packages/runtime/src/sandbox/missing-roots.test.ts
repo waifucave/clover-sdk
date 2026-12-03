@@ -11,6 +11,7 @@ import { WriteRootChangedError, findBwrap, linuxAllowBindMode } from "./linux-bw
 import { linuxSandboxReady, runCommand, setLinuxSpawnStepForTest, type RunCommandResult } from "./spawn.ts";
 import type { EndSaid, EndSide } from "./missing-roots-end.fixture.ts";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
+import { protectedPathsNote } from "../tools/impl/bash.ts";
 
 const TEMP: string[] = [];
 afterAll(() => {
@@ -39,6 +40,19 @@ async function run(cwd: string, writableRoots: string[], command: string): Promi
 }
 
 describe.skipIf(skip)("write roots not there when the sandbox is drawn (real bubblewrap)", () => {
+  // A CI step that puts the temp folders on a given file system (`CLOVER_EXPECT_TEMP_FS`, ci.yml's overlayfs step): the rows below run there, or this fails.
+  test("the temp folders are on the file system the step names, when it names one", () => {
+    const want = process.env.CLOVER_EXPECT_TEMP_FS;
+    const got = Bun.spawnSync(["stat", "-f", "-c", "%T", realpathSync(tmpdir())]).stdout.toString().trim();
+    console.log(`missing-roots [temp file system]: ${got}${want !== undefined ? ` (the step names ${want})` : ""}`);
+    if (want !== undefined) expect(got).toBe(want);
+  });
+  test("the bind mode a CI step forces for the whole run (`CLOVER_FORCE_BIND_MODE`) is the one these rows bind in, whatever ran before them in this process", () => {
+    const step = process.env.CLOVER_FORCE_BIND_MODE;
+    const answered = linuxAllowBindMode(findBwrap()!);
+    console.log(`missing-roots [step mode]: forced=${step ?? "none"} answered=${answered}`);
+    if (step === "path-recheck" || step === "descriptor") expect(answered).toBe(step);
+  });
   test("the host's shape, a fresh bot: its scratch is there; its session's outputs, routines, memory and the plugins folder are not: made, bound as checked, and the command's writes land", async () => {
     const person = temp("person");
     const home = join(person, ".moss");
@@ -63,6 +77,44 @@ describe.skipIf(skip)("write roots not there when the sandbox is drawn (real bub
     });
   }, 60_000);
 
+  for (const order of ["parent first", "child first"] as const) {
+    for (const homeShape of ["the runtime's home is its own folder", "the runtime's home is the product home itself"] as const) {
+      test(`a fresh bot with a nested root and a deny list (${order}; ${homeShape}): every root made and bound; one a write deny covers is named read-only, in the result and in Bash's note`, async () => {
+        const person = temp("nested");
+        const home = join(person, ".moss");
+        const scratch = join(home, "scratch", "luna");
+        mkdirSync(scratch, { recursive: true });
+        const runtimeHome = homeShape === "the runtime's home is its own folder" ? join(home, "sdk") : home;
+        mkdirSync(runtimeHome, { recursive: true });
+        const outputs = join(home, "outputs", "b_luna"), routines = join(home, "routines", "luna"), memory = join(home, "bots", "luna", "memory");
+        const plugins = join(home, "plugins"), plug = join(plugins, "alpha-plug");
+        const nested = order === "parent first" ? [plugins, plug] : [plug, plugins];
+        const writes = [outputs, routines, memory, plug, plugins];
+        const command = `${writes.map((m, i) => `echo W${i} > '${join(m, "p.txt")}' 2>/dev/null && echo OK${i}`).join("; ")}; echo end`;
+        let out = "";
+        const res = await runCommand({ command, cwd: scratch, env: { ...process.env, TMPDIR: scratch }, timeoutMs: 30_000, settings: {}, home: person, winterHome: runtimeHome,
+          writableRoots: [scratch, outputs, routines, memory, ...nested],
+          denyWritePaths: [join(plugins, ".moss-kept-folder"), join(plug, ".moss-kept-folder"), join(plugins, "node_modules")],
+          onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: () => {} } as never) as RunCommandResult;
+        const landed = writes.map((_, i) => out.includes(`OK${i}`));
+        const rel = (v: unknown): string => JSON.stringify(v ?? []).split(person).join("<person>");
+        console.log(`missing-roots [nested, ${order}, ${homeShape}]: exit=${res.exitCode} bound=${res.writeRootBind} left out=${rel(res.writeRootsLeftOut)} read-only=${rel(res.writeRootsReadOnly)} landed=${JSON.stringify(landed)}`);
+        expect(res.exitCode).toBe(0);
+        expect(res.writeRootsLeftOut).toBeUndefined();
+        for (const m of writes) expect(isPlainFolder(m)).toBe(true);
+        if (homeShape === "the runtime's home is its own folder") {
+          expect(landed).toEqual([true, true, true, true, true]);
+          expect(res.writeRootsReadOnly).toBeUndefined();
+        } else {
+          // The runtime's home floor keeps `<its home>/plugins` read-only: both roots there are named, the rest land.
+          expect(landed).toEqual([true, true, true, false, false]);
+          expect((res.writeRootsReadOnly ?? []).map((r) => r.path).sort()).toEqual([plugins, plug].sort());
+          expect(protectedPathsNote(undefined, undefined, res)).toContain("named writable but read-only to this command");
+        }
+      }, 60_000);
+    }
+  }
+
   test("a missing root whose parent the runtime can't write: left out (`missing`), nothing made, the command runs; a write there fails", async () => {
     const base = temp("ro");
     const cwd = join(base, "cwd");
@@ -78,6 +130,25 @@ describe.skipIf(skip)("write roots not there when the sandbox is drawn (real bub
       expect(res.writeRootsLeftOut).toEqual([{ path: root, reason: "missing" }]);
       expect([out.includes("ROOTWROTE"), out.includes("CWDWROTE")]).toEqual([false, true]);
       expect(existsSync(root)).toBe(false);
+    } finally {
+      chmodSync(parent, 0o755);
+    }
+  }, 60_000);
+
+  test("a left-out root is named at the command's start too (`onSpawned`'s start report, a background command's start note), not only on the result", async () => {
+    const base = temp("start-note");
+    const cwd = join(base, "cwd");
+    mkdirSync(cwd);
+    const parent = join(base, "locked");
+    mkdirSync(parent);
+    chmodSync(parent, 0o555);
+    const root = join(parent, "outputs");
+    let started: { writeRootsLeftOut?: unknown } | undefined;
+    try {
+      const res = await runCommand({ command: "true", cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 30_000, settings: {}, writableRoots: [cwd, root], onSpawned: (i: { startReport?: { writeRootsLeftOut?: unknown } }) => { started = i.startReport ?? {}; }, onStdout: () => {}, onStderr: () => {} } as never) as RunCommandResult;
+      console.log(`missing-roots [start report]: exit=${res.exitCode} at start=${JSON.stringify(((started?.writeRootsLeftOut ?? []) as { path: string; reason: string }[]).map((l) => ({ ...l, path: l.path.split(base).join("<base>") })))}`);
+      expect(res.exitCode).toBe(0);
+      expect(started?.writeRootsLeftOut).toEqual([{ path: root, reason: "missing" }]);
     } finally {
       chmodSync(parent, 0o755);
     }
@@ -139,6 +210,56 @@ describe.skipIf(skip)("write roots not there when the sandbox is drawn (real bub
     expect(res.writeRootsLeftOut).toEqual([{ path: root, reason: "appeared" }]);
     expect(out.includes("ROOTWROTE")).toBe(false);
     expect(readdirSync(target)).toEqual([]);
+  }, 60_000);
+
+  test("a missing root whose name comes to lead to a folder holding another root of the command's: that root's protected folder is made and held as any root's; the root that leads there is left out", async () => {
+    const base = temp("lead-to-root");
+    const cwd = join(base, "cwd");
+    mkdirSync(cwd);
+    const there = join(base, "there");
+    const other = join(there, "other");
+    mkdirSync(other, { recursive: true });
+    const late = join(base, "late");
+    const proj = WINTER_BRAND.projectDirName;
+    setLinuxSpawnStepForTest((step) => { if (step === "recorded") symlinkSync(there, late); });
+    const { res, out } = await run(cwd, [cwd, late, other], `mkdir -p '${join(other, proj, "m")}' 2>/dev/null && echo PM; echo Y > '${join(other, "ok")}' && echo OW; echo end`);
+    setLinuxSpawnStepForTest(undefined);
+    console.log(`missing-roots [leads to another root]: exit=${res.exitCode} left out=${JSON.stringify((res.writeRootsLeftOut ?? []).map((l) => ({ ...l, path: l.path.split(base).join("<base>") })))} other root wrote=${out.includes("OW")} its protected folder written=${out.includes("PM")}`);
+    expect(res.exitCode).toBe(0);
+    expect(res.writeRootsLeftOut).toEqual([{ path: late, reason: "appeared" }]);
+    expect([out.includes("OW"), out.includes("PM")]).toEqual([true, false]);
+    expect(existsSync(join(other, proj, "m"))).toBe(false);
+  }, 60_000);
+
+  test("the run's record (what a crash recovery reads) names the roots as they were at the start, a left-out root not among them, however its name leads by then", async () => {
+    const base = temp("record-roots");
+    const cwd = join(base, "cwd");
+    mkdirSync(cwd);
+    const wh = join(base, "wh");
+    mkdirSync(wh);
+    const target = join(base, "target");
+    mkdirSync(target);
+    const kept = join(base, "kept");
+    mkdirSync(kept);
+    const late = join(base, "late");
+    setLinuxSpawnStepForTest((step) => { if (step === "recorded") symlinkSync(target, late); });
+    let record: { roots?: { cwd?: string; writableRoots?: string[] } } | undefined;
+    let records = -1;
+    const res = await runCommand({ command: "echo UP; sleep 0.5; echo end", cwd, winterHome: wh, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 30_000, settings: {}, writableRoots: [cwd, late, kept],
+      onStdout: (c: Buffer) => {
+        if (records >= 0 || !c.toString().includes("UP")) return;
+        const dir = join(wh, "sandbox-runs");
+        const names = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith(".json")) : [];
+        records = names.length;
+        if (names.length === 1) record = JSON.parse(readFileSync(join(dir, names[0]!), "utf8")) as typeof record;
+      }, onStderr: () => {} } as never) as RunCommandResult;
+    setLinuxSpawnStepForTest(undefined);
+    const roots = record?.roots;
+    console.log(`missing-roots [record roots]: exit=${res.exitCode} records=${records} cwd=${roots?.cwd?.split(base).join("<base>")} roots=${JSON.stringify((roots?.writableRoots ?? []).map((r) => r.split(base).join("<base>")))}`);
+    expect(res.exitCode).toBe(0);
+    expect(res.writeRootsLeftOut).toEqual([{ path: late, reason: "appeared" }]);
+    expect(records).toBe(1);
+    expect(roots).toEqual({ cwd, writableRoots: [cwd, kept] });
   }, 60_000);
 
   test("an upper level of a missing root's chain swapped for a link after its make: the root's real place is not its path, so it is left out (`appeared`), nothing bound behind the link, the command runs", async () => {

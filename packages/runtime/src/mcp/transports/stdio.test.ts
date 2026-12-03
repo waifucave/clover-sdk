@@ -205,6 +205,21 @@ describe("fix round 1 (MAJOR M1): env allowlist over a REAL spawned child, via t
       .sort();
     expect(bareKeys).toEqual(expectedKeys);
   });
+
+  test("on Windows a config name replaces a baseline name of any case (`Path` over `PATH`): the child gets each variable once, the config's value; elsewhere names stay as given", () => {
+    const saved = process.env.PATH;
+    process.env.PATH = "C:\\Windows\\System32";
+    try {
+      const win = buildStdioEnv({ Path: "C:\\tools", path: "C:\\later", Extra: "x" }, "win32");
+      expect(Object.keys(win).filter((k) => k.toLowerCase() === "path")).toEqual(["path"]);
+      expect(win.path).toBe("C:\\later");
+      expect(win.Extra).toBe("x");
+      const posix = buildStdioEnv({ Path: "/tools" }, "linux");
+      expect([posix.PATH, posix.Path]).toEqual(["C:\\Windows\\System32", "/tools"]);
+    } finally {
+      if (saved === undefined) delete process.env.PATH; else process.env.PATH = saved;
+    }
+  });
 });
 
 describe("fix round 1 (MAJOR M1): process-GROUP semantics (detached: true) -- genuine RED/GREEN discriminators", () => {

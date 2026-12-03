@@ -61,6 +61,7 @@
 // effective on a real process: on abort it sends SIGTERM, then SIGKILL after a short grace, and it
 // kills in `finally` on every path, so an abandoned hook process can never outlive its invocation.
 import { spawn } from "node:child_process";
+import { win32 } from "node:path";
 import { prepareHostChildLaunch } from "../sandbox/host-child-floor.ts";
 import { envName, type BrandProfile, type HookEvent } from "@waifucave/clover-agent-sdk";
 import { FAIL_CLOSED_EVENTS, HOOK_PROCESS_OUTPUT, type HookInvocationRequest, type HookInvoker, type HookProcessOutput } from "./runner.ts";
@@ -307,8 +308,30 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
   child.once("error", releaseGroup);
 
   let killTimer: ReturnType<typeof setTimeout> | undefined;
+  // Once the hook is stopped and its shell has exited, its output pipes are let go after a short grace: a process outside the tree the stop reached (one that
+  // left it) must not keep the invocation waiting for the pipes to close.
+  let stopped = false;
+  child.once("exit", () => {
+    if (!stopped) return;
+    const t = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, 1_000);
+    t.unref?.();
+  });
   const killTree = (sig: NodeJS.Signals): void => {
+    stopped = true;
     if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+    // Windows has no process group to signal: the system's own `taskkill` (by its full path) ends the shell and the processes Windows counts under it, then
+    // the shell is ended directly too, should `taskkill` not run. (Every signal is a forced end there, as Node's own kill is.)
+    if (process.platform === "win32") {
+      try {
+        const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows";
+        const tk = spawn(win32.join(systemRoot, "System32", "taskkill.exe"), ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+        tk.once("error", () => { try { child.kill(sig); } catch { /* gone */ } });
+        tk.once("close", () => { try { child.kill(sig); } catch { /* gone */ } });
+      } catch {
+        try { child.kill(sig); } catch { /* nothing left to kill */ }
+      }
+      return;
+    }
     try {
       process.kill(-child.pid, sig);
     } catch {

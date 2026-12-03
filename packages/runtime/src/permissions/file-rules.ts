@@ -723,8 +723,8 @@ export function windowsShareIsLocal(path: string, ownNames: readonly string[] = 
   // An IPv6 address written as a name (`fe80--1s4.ipv6-literal.net`): the address it stands for.
   const literal = /^(.+)\.ipv6-literal\.net$/.exec(host);
   if (literal !== null) host = literal[1]!.replace(/-/g, ":").replace(/s.*$/, "");
-  // An IPv4 address written in IPv6 (`::ffff:127.0.0.1`, `::ffff:7f00:1`): the IPv4 address it carries.
-  const mapped = /^(?:0{0,4}:){0,5}:?ffff:(.+)$/.exec(host);
+  // An IPv4 address written in IPv6 (`::ffff:127.0.0.1`, `::ffff:7f00:1`, the translated form `::ffff:0:127.0.0.1`): the IPv4 address it carries.
+  const mapped = /^(?:0{0,4}:){0,5}:?ffff:(?:0{1,4}:(?=\d{1,3}(?:\.\d{1,3}){3}$))?(.+)$/.exec(host);
   if (mapped !== null && host.includes(":")) {
     const tail = mapped[1]!;
     const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(tail);
@@ -756,8 +756,9 @@ export function shareOnALocalVolume(unc: string, o: { statDev?: (p: string) => n
   try { dev = (o.statDev ?? ((p: string) => statSync(p).dev))(unc); } catch { return false; }
   if (o.localSerials !== undefined) return o.localSerials().has(dev);
   if (localVolumeSerials().has(dev)) return true;
-  // A miss: the list may be older than a volume just mounted; read it again, at most once a second.
-  if (localSerialsCache !== undefined && Date.now() - localSerialsCache.at >= 1_000) {
+  // A miss: the list may be older than a volume just mounted; read it again once it is a few seconds old (a share elsewhere misses every time, and must
+  // not cost a list read per check).
+  if (localSerialsCache !== undefined && Date.now() - localSerialsCache.at >= LOCAL_SERIALS_REREAD_MS) {
     localSerialsCache = undefined;
     return localVolumeSerials().has(dev);
   }
@@ -766,21 +767,32 @@ export function shareOnALocalVolume(unc: string, o: { statDev?: (p: string) => n
 
 /** Windows: the serials of this machine's LOCAL volumes, read from the volume list (`mountvol`: local volumes only, folder-mounted ones included, never a
  *  mapped network drive): each volume by its `\\?\Volume{…}\` path, or else by a mount point the list gives for it (a local drive or folder), and kept for a
- *  few seconds (a miss re-reads it, at most once a second). No mapped drive letter is stat'ed, so a dead or slow mapped drive never holds the check. */
+ *  few seconds (a miss re-reads it once it is a few seconds old). No mapped drive letter is stat'ed, so a dead or slow mapped drive never holds the check. An
+ *  empty list (the system's `mountvol` gave none) is said once on stderr: a share is then judged by its name and address alone. */
 let localSerialsCache: { serials: Set<number>; at: number } | undefined;
 const LOCAL_SERIALS_TTL_MS = 5_000;
+const LOCAL_SERIALS_REREAD_MS = 3_000;
+let emptyListSaid = false;
 export function localVolumeSerials(now: number = Date.now(), o: { list?: () => string; statDev?: (p: string) => number } = {}): ReadonlySet<number> {
   if (o.list === undefined && localSerialsCache !== undefined && now - localSerialsCache.at < LOCAL_SERIALS_TTL_MS) return localSerialsCache.serials;
   const serials = new Set<number>();
   const devOf = o.statDev ?? ((p: string) => statSync(p).dev);
   try {
     for (const volume of parseMountvolList((o.list ?? readMountvolList)())) {
+      // By its volume path first; a volume with no mount point (a recovery or system partition) has only that one, and when it can't be read either (no file
+      // system: a raw or reserved volume) it holds no share and is skipped.
       for (const form of [volume.path, ...volume.mounts]) {
-        try { serials.add(devOf(form)); break; } catch { /* the next form; a volume with no file system (a raw or reserved one) has none */ }
+        try { serials.add(devOf(form)); break; } catch { /* the next form */ }
       }
     }
   } catch { /* no list: nothing counts as local by its volume */ }
-  if (o.list === undefined) localSerialsCache = { serials, at: now };
+  if (o.list === undefined) {
+    localSerialsCache = { serials, at: now };
+    if (serials.size === 0 && !emptyListSaid) {
+      emptyListSaid = true;
+      console.error("winter: this computer's volume list came back empty (mountvol); a network path is judged by its host's name and address alone");
+    }
+  }
   return serials;
 }
 /** `mountvol`'s volume list, from the system's own copy (by its full path under this process's system folder). */

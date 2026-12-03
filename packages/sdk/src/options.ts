@@ -505,6 +505,8 @@ export interface Options {
    * The shell command hooks (`{type:"command"}` entries from settings files and plugins) run in, as an absolute path: each runs as `<shell> -c <command>`.
    * Absent: `/bin/sh`. On Windows there is no shell to assume, so a host that wants command hooks there names one (Git for Windows' `bash.exe`, for
    * example); with none named each command hook fails, and the session is told once. The runtime never looks for a shell itself.
+   * A path that names no file is refused when the session starts. A network path (`\\server\share\bash.exe`) is taken as given: each hook then starts the
+   * shell from that share, and fails while the share can't be reached.
    */
   hookShellPath?: string;
 

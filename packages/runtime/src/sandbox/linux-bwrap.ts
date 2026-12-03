@@ -229,14 +229,21 @@ export function bwrapDescriptorBindsStayOut(bin: string): boolean {
  *  check and bubblewrap's mount). Said on every Linux run that binds an allow (`RunCommandResult.allowReadBind`). */
 export type LinuxAllowBindMode = "descriptor" | "path-recheck";
 export function linuxAllowBindMode(bin: string): LinuxAllowBindMode {
-  if (forcedBindMode !== undefined) return forcedBindMode;
+  const forced = forcedBindMode ?? stepBindMode;
+  if (forced !== undefined) return forced;
   return bwrapHasBindFd(bin) && bwrapDescriptorBindsStayOut(bin) ? "descriptor" : "path-recheck";
 }
 let forcedBindMode: LinuxAllowBindMode | undefined;
-/** @internal Test seam, not for hosts: the mode `linuxAllowBindMode` answers, whatever the bubblewrap (undefined: as
- *  probed). Not exported from the package's entry points. */
+let stepBindMode: LinuxAllowBindMode | undefined;
+/** @internal Test seam, not for hosts: the mode `linuxAllowBindMode` answers, whatever the bubblewrap (undefined: the
+ *  test run's own mode, `forceStepBindModeForTest`, else as probed). Not exported from the package's entry points. */
 export function forceAllowBindModeForTest(mode: LinuxAllowBindMode | undefined): void {
   forcedBindMode = mode;
+}
+/** @internal Test seam, not for hosts: the mode a whole test run binds in (the test preload's, from a CI step), which a row's own
+ *  `forceAllowBindModeForTest(undefined)` falls back to rather than clearing. */
+export function forceStepBindModeForTest(mode: LinuxAllowBindMode | undefined): void {
+  stepBindMode = mode;
 }
 
 /**
@@ -531,7 +538,10 @@ const inside = (p: string, root: string): boolean => p === root || p.startsWith(
  *  or left out. */
 export interface BwrapPlan { /** Every path bound read-only to hold it (a write deny that is there, a folder held for a denied name missing in it), and each
    *  existing write deny that gets no mount (a link), by its identity as the bind was decided: what the command's end compares (`swappedHeld`). */
-  heldIds: HeldPath[]; args: string[]; held: HeldFolder[]; unheld: string[]; fds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; leftOut: string[]; rootBind?: "descriptor" | "path-recheck" | "mixed"; allowBinds: number }
+  heldIds: HeldPath[];
+  /** Each write root a write deny at or above it mounts read-only (a home floor's `<home>/plugins`, a host's deny on the root itself), with nothing binding it
+   *  writable again after (`reopened`, a read deny's bind-back): bound, but read-only to the command. */
+  readOnlyRoots: { path: string; deny: string }[]; args: string[]; held: HeldFolder[]; unheld: string[]; fds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; leftOut: string[]; rootBind?: "descriptor" | "path-recheck" | "mixed"; allowBinds: number }
 
 /** bubblewrap's arguments up to (not including) the command (`BwrapPlan`). Every descriptor it opens is closed again when it throws. */
 export function buildBwrapPlan(input: BwrapPlanInput): BwrapPlan {
@@ -600,7 +610,10 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
     if (b.mode === "descriptor") { a.push("--bind-fd", String(FIRST_ALLOW_FD + fds.length), r); fds.push(b.fd!); }
     else a.push("--bind", r, r);
   };
-  for (const r of roots) bindRoot(r);
+  // Shallowest first (roots at one depth keep the order they were given in): a root inside another is mounted after it, so its own (identity-checked) bind is
+  // the one its path shows, never hidden under the outer root's view.
+  const rootDepth = (x: string, y: string): number => x.split("/").length - y.split("/").length;
+  for (const r of [...roots].sort(rootDepth)) bindRoot(r);
 
   // Only what is inside a writable root needs a deny: the rest is read-only already.
   const denyWrite = [...new Set(input.denyWrite)].filter(inRoot);
@@ -768,7 +781,14 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
   if (input.seccomp) a.push("--seccomp", String(SECCOMP_FD));
   const modes = new Set([...rootBinds.values()].map((b) => b.mode).filter((m) => m !== "path" && m !== "refused"));
   const rootBind = modes.size === 0 ? undefined : modes.size > 1 ? "mixed" as const : [...modes][0] as "descriptor" | "path-recheck";
-  return { heldIds: [...heldIds.values()], args: a, held, unheld, fds, recheck, leftOut, ...(rootBind !== undefined ? { rootBind } : {}), allowBinds };
+  const reopenedRoots = new Set((input.reopened ?? []).filter((x) => fs.kind(x) === "dir"));
+  const readOnlyRoots: { path: string; deny: string }[] = [];
+  for (const r of roots) {
+    if (served.has(r) || reopenedRoots.has(r) || readDenied.some((d) => r !== d && inside(r, d))) continue;
+    const covering = denyWrite.filter((d) => inside(r, d) && (fs.kind(d) === "dir" || (d === r && fs.kind(d) === "file")));
+    if (covering.length > 0) readOnlyRoots.push({ path: r, deny: covering.reduce((x, y) => (y.length > x.length ? y : x)) });
+  }
+  return { heldIds: [...heldIds.values()], readOnlyRoots, args: a, held, unheld, fds, recheck, leftOut, ...(rootBind !== undefined ? { rootBind } : {}), allowBinds };
 }
 
 /** The note a command gets on stderr when it failed to write into a held folder (lane C's `heldFolderNote`). */

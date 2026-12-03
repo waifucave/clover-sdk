@@ -14,6 +14,22 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A protected path is moved aside (into the home's quarantine folder) only when no other command is live: none in this process or Worker, and no live run record of another process. Otherwise it is left where it is and said (`notMoved`, "another command still holds it"); the record of a run whose process died is finished by a later start when no other command is live.
 - A root recorded when the make reaches it that this command did not make itself (another command made it a moment before) must also be this user's own folder; one another account made is left out of the command's sandbox (`writeRootsLeftOut`, `appeared`) and recorded like any root by the next command. A root this command made is the runtime's own, whatever owner the file system reports.
 
+### Linux: the run record and the start report
+
+- Write roots are bound shallowest first, whatever order the host gives them in: a root inside another root is mounted after it, so the folder the command sees there is the one checked for that root.
+- A write root that a write deny at or above it keeps read-only (the runtime's home floor on `<winterHome>/plugins`, a host's deny on the root or on a folder above it inside another root), with nothing re-opening it, is named on the result and in the start report (`writeRootsReadOnly`: the root and the deny) and in Bash's note: "named writable but read-only to this command". Before, nothing said it.
+- A run's record (what the next start reads when the process died before the run's end) names the write roots as they were when the sandbox was drawn, a left-out root never among them, however its path leads by the run's end.
+- A write root lying where another root's path now leads (through a link that appeared while the sandbox was drawn) gets its protected folder made and held, or reported as not held, like any root.
+- The write roots left out of a command's sandbox are in its start report too (`onSpawned`, and the host Code broker's reply: `HostCodeProcessStartReport.writeRootsLeftOut`), so a background command's start note names them.
+
+### Windows
+
+- A command hook that is stopped (its timeout, a turn interrupted) ends its shell (the system's `taskkill` over the shell's tree), and the invocation ends within seconds once the shell has exited: it no longer waits on a process that still holds the hook's output.
+- A `hookShellPath` that names no file is refused when the session starts.
+- A stdio MCP server gets each environment variable once whatever the case of its name: a config's `Path` replaces the baseline `PATH`.
+- A network path whose host is an IPv4 address in the translated IPv6 form (`::ffff:0:127.0.0.1`) is read as that address.
+- The local volume list is read again on a miss only once it is a few seconds old; an empty list is said once on stderr.
+
 ## 0.0.106
 
 ### Linux: a write root that does not exist yet is made and bound as checked again
