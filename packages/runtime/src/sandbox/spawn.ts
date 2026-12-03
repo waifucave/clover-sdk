@@ -15,7 +15,7 @@ import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync,
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
-import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath, type WriteRootLeftOut } from "./linux-runs.ts";
+import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath, type WriteRootLeftOut, type WriteRootReadOnly } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
 import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, openRootNoFollow, WriteRootChangedError, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, mountTablePoints, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes, type WalkShortfall } from "./linux-bwrap.ts";
 import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, perCommandEnded, type LauncherReport, type SandboxApplied } from "./launcher.ts";
@@ -282,7 +282,7 @@ export function resolveExecutionPath(input: ResolveExecutionPathInput): Executio
 /** Linux: what the sandbox decided at a command's start, for a caller that reports before the end (`onSpawned`): the write roots it could not hold (`notWritable`), the
  *  folders it hid from reads (`unfinishedReadWalks`) and the write roots left out of the command's sandbox (`writeRootsLeftOut`). The same as the end result's fields of
  *  those names. */
-export interface RunCommandStartReport { notWritable?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[]; writeRootsLeftOut?: WriteRootLeftOut[] }
+export interface RunCommandStartReport { notWritable?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[]; writeRootsLeftOut?: WriteRootLeftOut[]; writeRootsReadOnly?: WriteRootReadOnly[] }
 
 /** The host Code broker's start report, kept only in the shape the runtime makes (strings and the walk entries' fields): anything else is dropped, never trusted as a field. */
 function startReportOf(r: unknown): RunCommandStartReport | undefined {
@@ -303,7 +303,12 @@ function startReportOf(r: unknown): RunCommandStartReport | undefined {
     const e = l as Record<string, unknown>;
     return typeof e.path === "string" && (e.reason === "missing" || e.reason === "appeared" || e.reason === "not-a-folder") ? [{ path: e.path, reason: e.reason }] : [];
   }) : [];
-  const out: RunCommandStartReport = { ...(notWritable !== undefined && notWritable.length > 0 ? { notWritable } : {}), ...(walks.length > 0 ? { unfinishedReadWalks: walks } : {}), ...(leftOut.length > 0 ? { writeRootsLeftOut: leftOut } : {}) };
+  const readOnly = Array.isArray(o.writeRootsReadOnly) && o.writeRootsReadOnly.length <= 100_000 ? o.writeRootsReadOnly.flatMap((l): WriteRootReadOnly[] => {
+    if (l === null || typeof l !== "object") return [];
+    const e = l as Record<string, unknown>;
+    return typeof e.path === "string" && typeof e.deny === "string" ? [{ path: e.path, deny: e.deny }] : [];
+  }) : [];
+  const out: RunCommandStartReport = { ...(notWritable !== undefined && notWritable.length > 0 ? { notWritable } : {}), ...(walks.length > 0 ? { unfinishedReadWalks: walks } : {}), ...(leftOut.length > 0 ? { writeRootsLeftOut: leftOut } : {}), ...(readOnly.length > 0 ? { writeRootsReadOnly: readOnly } : {}) };
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
@@ -561,6 +566,9 @@ export interface RunCommandResult {
    *  the command ran. A root missing when the sandbox was drawn is made by the runtime (its project folder's chain, as every release did) and bound as checked; one
    *  that can't be made (`missing`), that appeared from elsewhere in the meantime (`appeared`), or that is a file or a link (`not-a-folder`) lands here. */
   writeRootsLeftOut?: WriteRootLeftOut[];
+  /** Linux: the write roots bound for the command that a write deny at or above them keeps read-only (the runtime's home floor on `<winterHome>/plugins`, a host's
+   *  deny on the root or a folder above it inside another root), with nothing re-opening them (`allowWriteWithin`): read-only to the command; it ran. */
+  writeRootsReadOnly?: WriteRootReadOnly[];
   /** Linux: the caller's own denies at or inside a served root (its plain paths, and the patterns whose folder lies there), which this command's sandbox did not apply
    *  there: the serving computer applies its own rules to what it serves; the file tools still judge these. Absent when there were none. */
   deniesInServedRoots?: { read: string[]; write: string[] };
@@ -1317,6 +1325,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     };
     if (plan.allowBinds > 0) report.allowReadBind = bindMode;
     if (plan.rootBind !== undefined) report.writeRootBind = plan.rootBind;
+    if (plan.readOnlyRoots.length > 0) report.writeRootsReadOnly = plan.readOnlyRoots;
     if (plan.leftOut.length > 0) report.allowReadLeftOut = [...plan.leftOut];
     linuxSpawnStepForTest?.("planned");
     return { file, args, ...(launcher !== undefined ? { launcher } : {}), ...(heldEnv !== undefined ? { env: heldEnv.env } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, recordRoots, quarantineRoot };
@@ -1672,7 +1681,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       // PID/group is no longer authority to signal anything during that drain.
       stopAll();
     };
-    if (child.pid !== undefined) opts.onSpawned?.({ pid: child.pid, startReport: { ...((runReport.notWritable ?? []).length > 0 ? { notWritable: [...runReport.notWritable!] } : {}), ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: [...runReport.unfinishedReadWalks!] } : {}), ...((runReport.writeRootsLeftOut ?? []).length > 0 ? { writeRootsLeftOut: runReport.writeRootsLeftOut!.map((l) => ({ ...l })) } : {}) }, stopOwnedProcess: () => stopAll(), pauseOutput() { if(hostOutput)hostOutput.pause();else{child.stdout!.pause(); child.stderr!.pause();} }, resumeOutput() { if(hostOutput)hostOutput.resume();else{child.stdout!.resume(); child.stderr!.resume();} } });
+    if (child.pid !== undefined) opts.onSpawned?.({ pid: child.pid, startReport: { ...((runReport.notWritable ?? []).length > 0 ? { notWritable: [...runReport.notWritable!] } : {}), ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: [...runReport.unfinishedReadWalks!] } : {}), ...((runReport.writeRootsLeftOut ?? []).length > 0 ? { writeRootsLeftOut: runReport.writeRootsLeftOut!.map((l) => ({ ...l })) } : {}), ...((runReport.writeRootsReadOnly ?? []).length > 0 ? { writeRootsReadOnly: runReport.writeRootsReadOnly!.map((l) => ({ ...l })) } : {}) }, stopOwnedProcess: () => stopAll(), pauseOutput() { if(hostOutput)hostOutput.pause();else{child.stdout!.pause(); child.stderr!.pause();} }, resumeOutput() { if(hostOutput)hostOutput.resume();else{child.stdout!.resume(); child.stderr!.resume();} } });
     const onChunk = (chunk: Buffer, forward: ((c: Buffer) => void) | undefined) => {
       if (leftBehind !== undefined) return leftBehind.feed(chunk);
       if (streamKilled) return;
@@ -1762,6 +1771,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...((runReport.writeNotReopened ?? []).length > 0 ? { writeNotReopened: runReport.writeNotReopened } : {}),
         ...((runReport.servedRootsRefused ?? []).length > 0 ? { servedRootsRefused: runReport.servedRootsRefused } : {}),
         ...((runReport.writeRootsLeftOut ?? []).length > 0 ? { writeRootsLeftOut: runReport.writeRootsLeftOut } : {}),
+        ...((runReport.writeRootsReadOnly ?? []).length > 0 ? { writeRootsReadOnly: runReport.writeRootsReadOnly } : {}),
         ...(runReport.deniesInServedRoots !== undefined ? { deniesInServedRoots: runReport.deniesInServedRoots } : {}),
         ...((runReport.denyPatternsNotWalkedEverywhere ?? []).length > 0 ? { denyPatternsNotWalkedEverywhere: runReport.denyPatternsNotWalkedEverywhere } : {}),
         ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: runReport.unfinishedReadWalks } : {}),

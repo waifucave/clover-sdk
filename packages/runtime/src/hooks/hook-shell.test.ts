@@ -73,11 +73,11 @@ describe("which shell a command hook runs in", () => {
     const alive = (): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
     const before = alive();
     abort.abort();
-    await settled;
+    const ended = await Promise.race([settled, Bun.sleep(15_000).then(() => "still waiting")]);
     const gone = Date.now() + 10_000;
     while (alive() && Date.now() < gone) await Bun.sleep(50);
-    console.log(`hook-shell: stopped hook: grandchild alive before=${before} after=${alive()}`);
-    expect([before, alive()]).toEqual([true, false]);
+    console.log(`hook-shell: stopped hook: pid read=${Number.isSafeInteger(pid) && pid > 0} grandchild alive before=${before} after=${alive()} invocation=${ended}`);
+    expect([before, alive(), ended]).toEqual([true, false, "failed"]);
   }, 40_000);
 });
 

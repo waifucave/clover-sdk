@@ -1,6 +1,7 @@
 // The Linux sandbox's pure half (linux-bwrap.ts, profile.ts's `linuxSandboxListsFor`), on every OS: the bubblewrap
 // arguments a policy becomes, the seccomp filter's bytes, and the paths the Seatbelt profile's policy maps to. The
 // real runs are linux-bwrap.linux.test.ts.
+import { protectedPathsNote } from "../tools/impl/bash.ts";
 import { describe, expect, test } from "bun:test";
 import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -98,6 +99,34 @@ describe("buildBwrapPlan", () => {
     });
     expect(unheld[0]).toBe("/w/r/.clover");
     expect(unheld.sort()).toEqual(["/w/.idea", "/w/r/.clover", "/w/r/.clover/settings.json"]);
+  });
+
+  test("write roots are bound shallowest first whatever order they are given in: a root inside another is mounted after it", () => {
+    const fs = fakeFs(["/h", "/h/plugins", "/h/plugins/a", "/w"]);
+    for (const writableRoots of [["/w", "/h/plugins/a", "/h/plugins"], ["/w", "/h/plugins", "/h/plugins/a"]]) {
+      const { args } = buildBwrapPlan({ ...base, writableRoots, cwd: "/w", fs, denyRead: [], denyWrite: [] });
+      const binds = pairs(args, "--bind");
+      expect(binds.indexOf("/h/plugins")).toBeGreaterThanOrEqual(0);
+      expect(binds.indexOf("/h/plugins")).toBeLessThan(binds.indexOf("/h/plugins/a"));
+    }
+  });
+
+  test("a write root a write deny at or above it mounts read-only is named with that deny; one re-opened, or with no deny over it, is not", () => {
+    const fs = fakeFs(["/h", "/h/plugins", "/h/plugins/a", "/h/plugins/b", "/w", "/w/own"], ["/w/own/f"]);
+    const { readOnlyRoots, args } = buildBwrapPlan({
+      ...base, writableRoots: ["/w", "/h/plugins/a", "/h/plugins", "/h/plugins/b", "/w/own"], cwd: "/w", fs, denyRead: [],
+      denyWrite: ["/h/plugins", "/w/own", "/h/plugins/a/.kept"], reopened: ["/h/plugins/b"],
+    });
+    expect(readOnlyRoots.sort((x, y) => (x.path < y.path ? -1 : 1))).toEqual([
+      { path: "/h/plugins", deny: "/h/plugins" }, { path: "/h/plugins/a", deny: "/h/plugins" }, { path: "/w/own", deny: "/w/own" },
+    ]);
+    // The deny's read-only mount comes after every root's bind.
+    expect(args.lastIndexOf("/h/plugins")).toBeGreaterThan(args.indexOf("/h/plugins/a"));
+  });
+
+  test("Bash's note names a write root kept read-only by a write deny, in words", () => {
+    const note = protectedPathsNote(undefined, undefined, { writeRootsReadOnly: [{ path: "/h/plugins/a", deny: "/h/plugins" }, { path: "/w/own", deny: "/w/own" }] });
+    expect(note).toContain("[sandbox: named writable but read-only to this command (a write deny covers it): /h/plugins/a (inside the write-denied /h/plugins), /w/own (the folder itself is write-denied)]");
   });
 
   test("read denies: an empty tmpfs over a folder, /dev/null over a file, after every bind; a root inside one is bound back", () => {

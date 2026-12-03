@@ -11,6 +11,7 @@ import { WriteRootChangedError, findBwrap, linuxAllowBindMode } from "./linux-bw
 import { linuxSandboxReady, runCommand, setLinuxSpawnStepForTest, type RunCommandResult } from "./spawn.ts";
 import type { EndSaid, EndSide } from "./missing-roots-end.fixture.ts";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
+import { protectedPathsNote } from "../tools/impl/bash.ts";
 
 const TEMP: string[] = [];
 afterAll(() => {
@@ -75,6 +76,44 @@ describe.skipIf(skip)("write roots not there when the sandbox is drawn (real bub
       expect(isPlainFolder(m)).toBe(true);
     });
   }, 60_000);
+
+  for (const order of ["parent first", "child first"] as const) {
+    for (const homeShape of ["the runtime's home is its own folder", "the runtime's home is the product home itself"] as const) {
+      test(`a fresh bot with a nested root and a deny list (${order}; ${homeShape}): every root made and bound; one a write deny covers is named read-only, in the result and in Bash's note`, async () => {
+        const person = temp("nested");
+        const home = join(person, ".moss");
+        const scratch = join(home, "scratch", "luna");
+        mkdirSync(scratch, { recursive: true });
+        const runtimeHome = homeShape === "the runtime's home is its own folder" ? join(home, "sdk") : home;
+        mkdirSync(runtimeHome, { recursive: true });
+        const outputs = join(home, "outputs", "b_luna"), routines = join(home, "routines", "luna"), memory = join(home, "bots", "luna", "memory");
+        const plugins = join(home, "plugins"), plug = join(plugins, "alpha-plug");
+        const nested = order === "parent first" ? [plugins, plug] : [plug, plugins];
+        const writes = [outputs, routines, memory, plug, plugins];
+        const command = `${writes.map((m, i) => `echo W${i} > '${join(m, "p.txt")}' 2>/dev/null && echo OK${i}`).join("; ")}; echo end`;
+        let out = "";
+        const res = await runCommand({ command, cwd: scratch, env: { ...process.env, TMPDIR: scratch }, timeoutMs: 30_000, settings: {}, home: person, winterHome: runtimeHome,
+          writableRoots: [scratch, outputs, routines, memory, ...nested],
+          denyWritePaths: [join(plugins, ".moss-kept-folder"), join(plug, ".moss-kept-folder"), join(plugins, "node_modules")],
+          onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: () => {} } as never) as RunCommandResult;
+        const landed = writes.map((_, i) => out.includes(`OK${i}`));
+        const rel = (v: unknown): string => JSON.stringify(v ?? []).split(person).join("<person>");
+        console.log(`missing-roots [nested, ${order}, ${homeShape}]: exit=${res.exitCode} bound=${res.writeRootBind} left out=${rel(res.writeRootsLeftOut)} read-only=${rel(res.writeRootsReadOnly)} landed=${JSON.stringify(landed)}`);
+        expect(res.exitCode).toBe(0);
+        expect(res.writeRootsLeftOut).toBeUndefined();
+        for (const m of writes) expect(isPlainFolder(m)).toBe(true);
+        if (homeShape === "the runtime's home is its own folder") {
+          expect(landed).toEqual([true, true, true, true, true]);
+          expect(res.writeRootsReadOnly).toBeUndefined();
+        } else {
+          // The runtime's home floor keeps `<its home>/plugins` read-only: both roots there are named, the rest land.
+          expect(landed).toEqual([true, true, true, false, false]);
+          expect((res.writeRootsReadOnly ?? []).map((r) => r.path).sort()).toEqual([plugins, plug].sort());
+          expect(protectedPathsNote(undefined, undefined, res)).toContain("named writable but read-only to this command");
+        }
+      }, 60_000);
+    }
+  }
 
   test("a missing root whose parent the runtime can't write: left out (`missing`), nothing made, the command runs; a write there fails", async () => {
     const base = temp("ro");

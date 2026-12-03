@@ -16,13 +16,15 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Linux: the run record and the start report
 
+- Write roots are bound shallowest first, whatever order the host gives them in: a root inside another root is mounted after it, so the folder the command sees there is the one checked for that root.
+- A write root that a write deny at or above it keeps read-only (the runtime's home floor on `<winterHome>/plugins`, a host's deny on the root or on a folder above it inside another root), with nothing re-opening it, is named on the result and in the start report (`writeRootsReadOnly`: the root and the deny) and in Bash's note: "named writable but read-only to this command". Before, nothing said it.
 - A run's record (what the next start reads when the process died before the run's end) names the write roots as they were when the sandbox was drawn, a left-out root never among them, however its path leads by the run's end.
 - A write root lying where another root's path now leads (through a link that appeared while the sandbox was drawn) gets its protected folder made and held, or reported as not held, like any root.
 - The write roots left out of a command's sandbox are in its start report too (`onSpawned`, and the host Code broker's reply: `HostCodeProcessStartReport.writeRootsLeftOut`), so a background command's start note names them.
 
 ### Windows
 
-- A command hook that is stopped (its timeout, a turn interrupted) ends with every process it started: the system's `taskkill` over its whole tree.
+- A command hook that is stopped (its timeout, a turn interrupted) ends with every process it started: the system's `taskkill` over its whole tree. Once its shell has exited, the invocation no longer waits on a process that still holds the hook's output.
 - A `hookShellPath` that names no file is refused when the session starts.
 - A stdio MCP server gets each environment variable once whatever the case of its name: a config's `Path` replaces the baseline `PATH`.
 - A network path whose host is an IPv4 address in the translated IPv6 form (`::ffff:0:127.0.0.1`) is read as that address.

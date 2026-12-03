@@ -28,7 +28,7 @@ export interface HostCodeProcessStartReply {
    *  reads because a read deny's walk did not reach them. Absent when there is nothing to say. */
   startReport?: HostCodeProcessStartReport;
 }
-export interface HostCodeProcessStartReport { notWritable?: readonly string[]; unfinishedReadWalks?: readonly { folder: string; patterns: readonly string[]; masked: readonly string[]; by?: readonly ("entries" | "depth" | "time")[]; collapsed?: readonly string[] }[]; writeRootsLeftOut?: readonly { path: string; reason: "missing" | "appeared" | "not-a-folder" }[] }
+export interface HostCodeProcessStartReport { notWritable?: readonly string[]; unfinishedReadWalks?: readonly { folder: string; patterns: readonly string[]; masked: readonly string[]; by?: readonly ("entries" | "depth" | "time")[]; collapsed?: readonly string[] }[]; writeRootsLeftOut?: readonly { path: string; reason: "missing" | "appeared" | "not-a-folder" }[]; writeRootsReadOnly?: readonly { path: string; deny: string }[] }
 export interface HostCodeProcessWrite { handle: HostCodeProcessHandle; dataBase64?: string; end?: true }
 export interface HostCodeProcessSignal { handle: HostCodeProcessHandle; signal: "SIGTERM" | "SIGKILL" }
 export interface HostCodeProcessRelease {
