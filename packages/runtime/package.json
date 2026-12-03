@@ -139,7 +139,7 @@
     }
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "^2.1.0",
+    "@modelcontextprotocol/client": "^2.3.0",
     "@waifucave/clover-agent-sdk": "workspace:*",
     "@waifucave/clover-provider-catalog": "workspace:*",
     "@waifucave/clover-provider-runtime": "workspace:*",
@@ -148,6 +148,6 @@
     "ignore": "7.0.5"
   },
   "devDependencies": {
-    "@modelcontextprotocol/server": "^2.1.0"
+    "@modelcontextprotocol/server": "^2.3.0"
   }
 }

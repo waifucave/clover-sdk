@@ -4,6 +4,14 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Dependencies
+
+- `@modelcontextprotocol/client` to `^2.3.0` (runtime dependency; resolved 2.4.0): GHSA-6qxp-vccf-f47h, GHSA-6prh-2h8m-c8cw. An HTTP or SSE MCP server that redirects to another origin no longer receives a configured header, the session id or a request body there.
+- `@modelcontextprotocol/server` to `^2.3.0` (development only, the test fixtures; not published with the runtime): GHSA-jm63-cq47-j5jp, GHSA-46jr-4wx8-v453, GHSA-rvq5-wwqv-78pq.
+- Transitive, through the MCP client and `ajv`; the published ranges already admit the fixed versions, and this repository's lockfile now requires them (`pnpm.overrides`): `cross-spawn` 7.1.x (GHSA-ghv9-86vm-4v8m), `zod` 4.6.6 or later (GHSA-mrhx-c7xc-m3w5), `fast-uri` 3.1.9 or later (GHSA-hrr3-gc8f-f4qj, GHSA-w74x-v6f9-j3xg, GHSA-xhq7-xmqj-769h, GHSA-wjr9-j795-jxcr, GHSA-333x-w4r6-6crp).
+
 ## 0.0.104
 
 ### Windows: a file rule anchored at the filesystem root (`//`) holds
