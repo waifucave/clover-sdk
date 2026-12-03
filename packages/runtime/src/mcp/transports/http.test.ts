@@ -76,15 +76,58 @@ describe("buildHttpTransport: a cross-origin redirect never carries the configur
       try {
         const transport = buildHttpTransport({ type: "http", url: `http://127.0.0.1:${first.port}/mcp`, headers: { "X-API-Key": "dummy-redirect-key-1" } });
         const client = new Client({ name: "redirect-probe", version: "1.0.0" });
-        await client.connect(transport, { timeout: 2000 }).catch(() => {});
+        let refusal = "";
+        await client.connect(transport, { timeout: 2000 }).then(() => { refusal = "connected"; }, (e: unknown) => { refusal = errorText(e); });
         await client.close().catch(() => {});
         const leaked = seen.filter((s) => s.key !== null || s.body.includes("initialize"));
-        console.log(`mcp http [cross-origin ${status}]: requests at the other origin=${seen.length} carrying the header or the body=${leaked.length}`);
+        console.log(`mcp http [cross-origin ${status}]: requests at the other origin=${seen.length} carrying the header or the body=${leaked.length} connect=${JSON.stringify(refusal.slice(0, 160))}`);
         expect(leaked).toEqual([]);
+        // The connection fails because the redirect was refused (the client's own sentence), not for any other reason.
+        expect(refusal).toMatch(/Redirect to \S+ not followed/);
       } finally {
         first.stop(true);
         other.stop(true);
       }
     });
   }
+});
+
+/** An error's message with those of its causes, one line. */
+function errorText(e: unknown): string {
+  const parts: string[] = [];
+  for (let cur: unknown = e, i = 0; cur instanceof Error && i < 5; cur = (cur as { cause?: unknown }).cause, i++) parts.push(cur.message);
+  return parts.join(" <- ");
+}
+
+describe("buildHttpTransport: a SAME-origin redirect is still followed for a header-configured server", () => {
+  test("a 307 from /old to /mcp on the same origin: the server connects and answers", async () => {
+    const { createFixtureMcpServer, defaultFixtureSpec: spec } = await import("../test-fixtures.ts");
+    const { WebStandardStreamableHTTPServerTransport } = await import("@modelcontextprotocol/server");
+    const { randomUUID } = await import("node:crypto");
+    const server = createFixtureMcpServer(spec());
+    const serverTransport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID() });
+    await server.connect(serverTransport);
+    const seenKeys: (string | null)[] = [];
+    const bun = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
+      const url = new URL(req.url);
+      seenKeys.push(req.headers.get("x-api-key"));
+      if (url.pathname === "/old") return new Response(null, { status: 307, headers: { location: "/mcp" } });
+      return serverTransport.handleRequest(req);
+    } });
+    try {
+      const transport = buildHttpTransport({ type: "http", url: `http://127.0.0.1:${bun.port}/old`, headers: { "X-API-Key": "dummy-same-origin-key" } });
+      const client = new Client({ name: "same-origin-redirect", version: "1.0.0" });
+      try {
+        await client.connect(transport, { timeout: 5000 });
+        const tools = await client.listTools();
+        console.log(`mcp http [same-origin 307]: connected=true tools=${tools.tools.length} header at the server=${seenKeys.includes("dummy-same-origin-key")}`);
+        expect(tools.tools.length).toBeGreaterThan(0);
+      } finally {
+        await client.close().catch(() => {});
+      }
+    } finally {
+      bun.stop(true);
+      await server.close();
+    }
+  });
 });

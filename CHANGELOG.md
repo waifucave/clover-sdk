@@ -6,9 +6,13 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+### Windows: MCP servers configured through a batch shim (npx, pnpm, yarn) start
+
+- On Windows a stdio MCP server's command is found as the system finds it: on `PATH` (from the environment the server is given) with each `PATHEXT` extension in order, or, for a command that names a folder, at that place; the current folder is not searched. An `.exe` or `.com` is started directly, as before. A `.cmd` or `.bat` (the `npx`, `pnpm dlx` and `yarn dlx` shims) is run through `cmd.exe` from `%SystemRoot%\System32`, with every argument passed literally by the quoting of Rust's standard library after CVE-2024-24576; an argument that can't be passed literally (a line break or a NUL) refuses the start with a plain sentence (`WindowsBatchArgumentError`). Before, such a server failed to start on Windows. Nothing changes on macOS or Linux.
+
 ### Dependencies
 
-- `@modelcontextprotocol/client` to `^2.3.0` (runtime dependency; resolved 2.4.0): GHSA-6qxp-vccf-f47h, GHSA-6prh-2h8m-c8cw. An HTTP or SSE MCP server that redirects to another origin no longer receives a configured header, the session id or a request body there.
+- `@modelcontextprotocol/client` to `^2.3.0` (runtime dependency; resolved 2.4.0): GHSA-6qxp-vccf-f47h, GHSA-6prh-2h8m-c8cw. An HTTP or SSE MCP server that redirects to another origin no longer receives a configured header, the session id or a request body there. Such a server now FAILS to connect (the client refuses the redirect): configure it at its final address. A redirect within the same origin is still followed.
 - `@modelcontextprotocol/server` to `^2.3.0` (development only, the test fixtures; not published with the runtime): GHSA-jm63-cq47-j5jp, GHSA-46jr-4wx8-v453, GHSA-rvq5-wwqv-78pq.
 - Transitive, through the MCP client and `ajv`; the published ranges already admit the fixed versions, and this repository's lockfile now requires them (`pnpm.overrides`): `cross-spawn` 7.1.x (GHSA-ghv9-86vm-4v8m), `zod` 4.6.6 or later (GHSA-mrhx-c7xc-m3w5), `fast-uri` 3.1.9 or later (GHSA-hrr3-gc8f-f4qj, GHSA-w74x-v6f9-j3xg, GHSA-xhq7-xmqj-769h, GHSA-wjr9-j795-jxcr, GHSA-333x-w4r6-6crp).
 

@@ -5,7 +5,7 @@
 // schemas -- the high-level `McpServer.registerTool` wants a real zod schema, and zod is not a
 // declared dependency of packages/runtime (it arrives only as the MCP SDK's own dependency).
 //
-// WS-23 (MCP TS SDK v2): the servers come from `@modelcontextprotocol/server` 2.1.0, a DEV
+// WS-23 (MCP TS SDK v2): the servers come from `@modelcontextprotocol/server` 2.x (2.4.0 at this writing), a DEV
 // dependency of this package (the runtime itself ships only the client). v2's low-level `Server` is
 // marked `@deprecated` in favour of `McpServer`, but it is still exported and still the zod-free way
 // to hand-write a server; handlers are keyed by METHOD STRING (v1 keyed them by request schema).

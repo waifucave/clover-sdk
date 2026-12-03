@@ -2,7 +2,7 @@
 // the non-deprecated remote transport `McpHttpServerConfig` names (contrast transports/sse.ts's
 // own deprecated-but-still-supported sibling).
 //
-// WS-23: on the MCP TS SDK v2 (`@modelcontextprotocol/client` 2.1.0). The transport is unchanged in
+// WS-23: on the MCP TS SDK v2 (`@modelcontextprotocol/client` 2.x (2.4.0 at this writing)). The transport is unchanged in
 // shape for this caller; what v2 changes AROUND it -- the `'auto'` era probe it may carry, the
 // `SdkHttpError` it throws on a non-OK answer -- is absorbed in mcp/client.ts.
 import { StreamableHTTPClientTransport, type AuthProvider, type Transport } from "@modelcontextprotocol/client";

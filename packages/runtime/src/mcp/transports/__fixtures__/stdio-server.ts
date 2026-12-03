@@ -12,7 +12,7 @@
 // (a same-process check can only ever prove what the FUNCTION computes, never what a real spawned
 // child actually receives).
 //
-// WS-23: on the v2 server package (`@modelcontextprotocol/server` 2.1.0, a dev dependency), with
+// WS-23: on the v2 server package (`@modelcontextprotocol/server` 2.x (2.4.0 at this writing), a dev dependency), with
 // method-string handler keys. Hand-connected (`server.connect(new StdioServerTransport())`), so it is
 // a LEGACY-era server: it answers the 2025 `initialize` handshake and nothing modern -- exactly the
 // "existing server" an `'auto'` stdio client must still settle on 2025-11-25 against.

@@ -80,3 +80,31 @@ describe("buildSseTransport: legacy SSE over a real loopback node:http server", 
     }
   });
 });
+
+// GHSA-6prh-2h8m-c8cw on the SSE transport: a server configured with a custom header whose SSE stream redirects to ANOTHER origin: that origin never
+// receives the header, and the connection fails with the client's own refusal.
+describe("buildSseTransport: a cross-origin redirect never carries the configured header to the other origin", () => {
+  test("a 307 of the SSE stream to another origin (another loopback port): nothing configured reaches it", async () => {
+    const seen: (string | null)[] = [];
+    const other = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) { seen.push(req.headers.get("x-api-key")); return new Response("", { status: 400 }); } });
+    const first = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(null, { status: 307, headers: { location: `http://127.0.0.1:${other.port}/sse` } }) });
+    try {
+      const transport = buildSseTransport({ type: "sse", url: `http://127.0.0.1:${first.port}/sse`, headers: { "X-API-Key": "dummy-sse-redirect-key" } });
+      const client = new Client({ name: "sse-redirect-probe", version: "1.0.0" });
+      let refusal = "";
+      await client.connect(transport, { timeout: 2000 }).then(() => { refusal = "connected"; }, (e: unknown) => {
+        const parts: string[] = [];
+        for (let cur: unknown = e, i = 0; cur instanceof Error && i < 5; cur = (cur as { cause?: unknown }).cause, i++) parts.push(cur.message);
+        refusal = parts.join(" <- ");
+      });
+      await client.close().catch(() => {});
+      const leaked = seen.filter((k) => k !== null);
+      console.log(`mcp sse [cross-origin 307]: requests at the other origin=${seen.length} carrying the header=${leaked.length} connect=${JSON.stringify(refusal.slice(0, 160))}`);
+      expect(leaked).toEqual([]);
+      expect(refusal).toMatch(/Redirect to \S+ not followed/);
+    } finally {
+      first.stop(true);
+      other.stop(true);
+    }
+  });
+});

@@ -4,7 +4,7 @@
 // "authenticate" tool (spec §1.3: server-supplied metadata must not steer the model into handing the user
 // a URL).
 //
-// THE PROTOCOL IS THE MCP CLIENT'S. Leg 1 is `auth()` (`@modelcontextprotocol/client` 2.1.0): RFC 9728 and
+// THE PROTOCOL IS THE MCP CLIENT'S. Leg 1 is `auth()` (`@modelcontextprotocol/client` 2.x (2.4.0 at this writing)): RFC 9728 and
 // RFC 8414 / OIDC discovery with the legacy metadata-less fallback, the issuer checks (SEP-2352), the
 // RFC 8707 `resource`, PKCE S256, and the registration order CIMD-when-advertised > DCR, through the
 // `OAuthClientProvider` below, which holds the code verifier and the discovery state in MEMORY for the
