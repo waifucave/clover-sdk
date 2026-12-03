@@ -4,11 +4,13 @@
 // leads elsewhere (`appeared`), or that is not a folder is LEFT OUT of the command's sandbox: never bound, nothing made there, the command runs, and the result
 // names it. A root that had an identity and changed before the bind is refused (`WriteRootChangedError`).
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WriteRootChangedError, findBwrap, linuxAllowBindMode } from "./linux-bwrap.ts";
 import { linuxSandboxReady, runCommand, setLinuxSpawnStepForTest, type RunCommandResult } from "./spawn.ts";
+import type { EndSaid, EndSide } from "./missing-roots-end.fixture.ts";
+import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 
 const TEMP: string[] = [];
 afterAll(() => {
@@ -94,6 +96,31 @@ describe.skipIf(skip)("write roots not there when the sandbox is drawn (real bub
     expect(res.writeRootsLeftOut).toBeUndefined();
     expect(out).toContain("ROOTWROTE");
     expect(readFileSync(join(root, "x"), "utf8")).toBe("X\n");
+  }, 60_000);
+
+  // Another account's folder needs `sudo` to make: only on a GitHub-hosted runner (never on a person's machine); elsewhere the row says it did not run.
+  const hosted = process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_ENVIRONMENT === "github-hosted";
+  test("a root another account makes after the record (here root, by sudo on a CI runner): not this user's, so left out (`appeared`), never bound, the command runs", async () => {
+    if (!hosted) { console.log("missing-roots [made elsewhere, another owner]: NOT RUN (needs sudo, only on a GitHub-hosted runner)"); return; }
+    const base = temp("appear-owner");
+    const cwd = join(base, "cwd");
+    mkdirSync(cwd);
+    const root = join(base, "late");
+    let made = -1;
+    setLinuxSpawnStepForTest((step) => { if (step === "recorded") made = Bun.spawnSync(["sudo", "-n", "install", "-d", "-o", "root", "-g", "root", "-m", "0777", root]).exitCode; });
+    try {
+      const { res, out } = await run(cwd, [cwd, root], `echo X > '${join(root, "x")}' 2>/dev/null && echo ROOTWROTE; echo end`);
+      setLinuxSpawnStepForTest(undefined);
+      const owner = existsSync(root) ? statSync(root).uid : -1;
+      console.log(`missing-roots [made elsewhere, another owner]: sudo=${made} owner=${owner} exit=${res.exitCode} left out=${JSON.stringify((res.writeRootsLeftOut ?? []).map((l) => ({ ...l, path: l.path.split(base).join("<base>") })))} root wrote=${out.includes("ROOTWROTE")}`);
+      expect([made, owner]).toEqual([0, 0]);
+      expect(res.exitCode).toBe(0);
+      expect(res.writeRootsLeftOut).toEqual([{ path: root, reason: "appeared" }]);
+      expect(out.includes("ROOTWROTE")).toBe(false);
+    } finally {
+      setLinuxSpawnStepForTest(undefined);
+      Bun.spawnSync(["sudo", "-n", "rm", "-rf", "--", root]);
+    }
   }, 60_000);
 
   test("a root that appears after the record as a symbolic link to another folder: judged by its own path, left out (`appeared`), never bound, nothing made at the target, the command runs", async () => {
@@ -196,5 +223,214 @@ describe.skipIf(skip)("write roots not there when the sandbox is drawn (real bub
     console.log(`missing-roots [there, then swapped]: refused=${got instanceof WriteRootChangedError}`);
     expect(got).toBeInstanceOf(WriteRootChangedError);
     expect(existsSync(join(root, "x"))).toBe(false);
+  }, 60_000);
+});
+
+// Two commands that share a write root or a project. The folders made for a command are kept at its end; a protected folder's identity is taken when it is
+// held, and its end compares it; what would move aside moves only when no other command is live, and is otherwise left and said.
+const END_FIXTURE = join(import.meta.dir, "missing-roots-end.fixture.ts");
+const untilThere = async (p: string): Promise<boolean> => { const end = Date.now() + 30_000; while (!existsSync(p) && Date.now() < end) await Bun.sleep(10); return existsSync(p); };
+type Harness = (a: EndSide) => Promise<EndSaid>;
+const asProcess: Harness = async (a) => {
+  const p = Bun.spawn([process.execPath, END_FIXTURE, JSON.stringify(a)], { stdout: "pipe", stderr: "pipe", env: process.env });
+  const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  const line = out.trim().split("\n").pop() ?? "";
+  try { return JSON.parse(line) as EndSaid; } catch { return { error: `no result: ${line.slice(0, 200)} ${err.slice(-300)}` }; }
+};
+const asWorker: Harness = (a) => new Promise((resolve) => {
+  const w = new Worker(END_FIXTURE);
+  const done = (said: EndSaid): void => { clearTimeout(timer); resolve(said); void w.terminate(); };
+  const timer = setTimeout(() => done({ error: "no result in 60 s" }), 60_000);
+  w.onmessage = (e: MessageEvent<EndSaid>) => done(e.data);
+  w.onerror = (e: ErrorEvent) => done({ error: String(e.message) });
+  w.postMessage(a);
+});
+const HARNESSES = [["two processes", asProcess], ["two Workers in one process", asWorker]] as const;
+const go = (barrier: string, name: string): void => writeFileSync(join(barrier, name), "");
+/** A live run's record of another process (this test's own), so a command's end is not alone. */
+const otherLiveRecord = (wh: string): void => {
+  mkdirSync(join(wh, "sandbox-runs"), { recursive: true, mode: 0o700 });
+  writeFileSync(join(wh, "sandbox-runs", `${process.pid}-0-other.json`), JSON.stringify({ unheld: [], made: [], roots: { cwd: "/", writableRoots: [] } }), { mode: 0o600 });
+  chmodSync(join(wh, "sandbox-runs", `${process.pid}-0-other.json`), 0o600);
+};
+const rel = (base: string, v: unknown): string => JSON.stringify(v).split(base).join("<base>");
+
+describe.skipIf(skip)("commands that share a write root or a project (real bubblewrap)", () => {
+  for (const h of [0, 1] as const) {
+    test(`one command alone${h === 1 ? ", with a home" : ", no home"}: the root and the protected folder made for it are still there at its end, empty`, async () => {
+      const base = temp("end-alone");
+      const cwd = join(base, "cwd");
+      mkdirSync(cwd);
+      const wh = join(base, "wh");
+      mkdirSync(wh);
+      const root = join(base, "home", "bots", "luna", "memory");
+      const proj = join(root, WINTER_BRAND.projectDirName);
+      const res = await runCommand({ command: "true", cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 30_000, settings: {}, writableRoots: [cwd, root], ...(h === 1 ? { winterHome: wh } : {}), onStdout: () => {}, onStderr: () => {} } as never) as RunCommandResult;
+      console.log(`missing-roots [kept, alone, h=${h}]: exit=${res.exitCode} root=${isPlainFolder(root)} project folder=${isPlainFolder(proj)} entries=${JSON.stringify(isPlainFolder(proj) ? readdirSync(proj) : null)}`);
+      expect(res.exitCode).toBe(0);
+      expect([isPlainFolder(root), isPlainFolder(proj)]).toEqual([true, true]);
+      expect(readdirSync(proj)).toEqual([]);
+    }, 60_000);
+  }
+
+  for (const [label, harness] of HARNESSES) {
+    for (const timing of ["B runs while A ends", "A ends inside B's start", "B starts after A ended", "B ends before A"] as const) {
+      for (const h of [0, 1] as const) {
+        test(`${label}, ${timing}${h === 1 ? ", with a home" : ", no home"}: the root and its protected folder stay held for B throughout; B's writes into the root land, a new name in the protected folder does not`, async () => {
+          const base = temp("end-shared");
+          const barrier = join(base, "barrier"), cwdA = join(base, "cwd-a"), cwdB = join(base, "cwd-b"), wh = join(base, "wh");
+          for (const d of [barrier, cwdA, cwdB, wh]) mkdirSync(d);
+          const root = join(base, "home", "bots", "luna", "memory");
+          const proj = join(root, WINTER_BRAND.projectDirName);
+          const forced = process.env.CLOVER_FORCE_BIND_MODE;
+          const common = { root, barrier, ...(h === 1 ? { winterHome: wh } : {}), ...(forced !== undefined ? { forced } : {}) };
+          const bSide: EndSide = { side: "B", cwd: cwdB, probe: join(proj, "m"), ...common, ...(timing === "A ends inside B's start" ? { hold: "made" as const } : {}) };
+          const a = harness({ side: "A", cwd: cwdA, ...common });
+          await untilThere(join(barrier, "A-up"));
+          let saidA: EndSaid, saidB: EndSaid;
+          if (timing === "B starts after A ended") {
+            go(barrier, "A-go"); saidA = await a;
+            const b = harness(bSide); await untilThere(join(barrier, "B-up")); go(barrier, "B-go"); saidB = await b;
+          } else if (timing === "B ends before A") {
+            const b = harness(bSide); await untilThere(join(barrier, "B-up")); go(barrier, "B-go"); saidB = await b;
+            go(barrier, "A-go"); saidA = await a;
+          } else {
+            const b = harness(bSide);
+            await untilThere(join(barrier, timing === "B runs while A ends" ? "B-up" : "B-made"));
+            go(barrier, "A-go"); saidA = await a;
+            go(barrier, "A-ended"); go(barrier, "B-go"); saidB = await b;
+          }
+          console.log(`missing-roots [shared, ${label}, ${timing}, h=${h}]: A=${rel(base, saidA)} B=${rel(base, saidB)} root=${isPlainFolder(root)} project folder=${isPlainFolder(proj)} entries=${JSON.stringify(isPlainFolder(proj) ? readdirSync(proj) : null)}`);
+          expect([saidA.error, saidA.exit, saidB.error, saidB.exit]).toEqual([undefined, 0, undefined, 0]);
+          expect([saidB.wrote, saidB.probed]).toEqual([true, false]);
+          expect([isPlainFolder(root), isPlainFolder(proj)]).toEqual([true, true]);
+          expect(readdirSync(proj)).toEqual([]);
+          expect(readFileSync(join(root, "B"), "utf8")).toBe("B\n");
+        }, 120_000);
+      }
+    }
+  }
+
+  // The protected folder made for B is taken away by another process: before B's plan is drawn (a protected name written there is checked at B's end like any
+  // path missing at the start), once the plan is drawn (B's command does not run; B's end says the folder held for it is gone), or while B's command runs (B's
+  // end compares the folder there with the one held, and moves another aside when no other command is live, else leaves it and says why).
+  for (const [label, harness] of HARNESSES) {
+    for (const when of ["before B's plan is drawn", "once B's plan is drawn", "while B's command runs"] as const) {
+      for (const where of ["with a home, alone", "with a home, another command live", "no home"] as const) {
+        test(`${label}: the protected folder made for B is taken away ${when} (${where}): B's end says what it found and moves aside only when alone`, async () => {
+          const base = temp("end-replaced");
+          const barrier = join(base, "barrier"), cwdB = join(base, "cwd-b"), wh = join(base, "wh");
+          for (const d of [barrier, cwdB, wh]) mkdirSync(d);
+          const root = join(base, "home", "bots", "luna", "memory");
+          const proj = join(root, WINTER_BRAND.projectDirName);
+          const forced = process.env.CLOVER_FORCE_BIND_MODE;
+          if (where === "with a home, another command live") otherLiveRecord(wh);
+          const named = join(proj, "settings.json");
+          const b = harness({ side: "B", cwd: cwdB, root, barrier, alone: true, probe: join(proj, "m"), file: named, ...(where !== "no home" ? { winterHome: wh } : {}), ...(forced !== undefined ? { forced } : {}),
+            ...(when === "once B's plan is drawn" ? { hold: "planned" as const } : when === "before B's plan is drawn" ? { hold: "made" as const } : {}) });
+          if (when === "before B's plan is drawn") {
+            await untilThere(join(barrier, "B-made"));
+            rmdirSync(proj);
+            go(barrier, "A-ended");
+            go(barrier, "B-go");
+          } else if (when === "once B's plan is drawn") {
+            await untilThere(join(barrier, "B-planned"));
+            rmdirSync(proj);
+            go(barrier, "removed");
+            go(barrier, "B-go");
+          } else {
+            await untilThere(join(barrier, "B-up"));
+            rmdirSync(proj);
+            go(barrier, "B-go");
+          }
+          const saidB = await b;
+          const onDisk = existsSync(join(proj, "m"));
+          console.log(`missing-roots [replaced, ${label}, ${when}, ${where}]: exit=${saidB.exit} moved=${rel(base, saidB.quarantined)} left=${rel(base, saidB.notMoved)} gone=${rel(base, saidB.heldGone)} m on disk=${onDisk} settings on disk=${existsSync(named)}`);
+          expect(saidB.error).toBeUndefined();
+          if (when === "before B's plan is drawn") {
+            // Nothing was there to hold: the protected folder B's command made in its place is checked at its end as a path missing at the start, the folder
+            // itself, whatever is in it.
+            expect(saidB.exit).toBe(0);
+            if (where === "with a home, alone") {
+              expect(saidB.quarantined).toContain(proj);
+              expect([existsSync(proj), onDisk]).toEqual([false, false]);
+            } else {
+              expect(saidB.notMoved).toContainEqual({ path: proj, why: where === "no home" ? "there is no quarantine folder to move it to" : "another command still holds it" });
+            }
+          } else if (when === "once B's plan is drawn") {
+            // Nothing took its place and B's command never ran: the end says the folder held for B is gone.
+            expect([saidB.exit === 0, saidB.wrote]).toEqual([false, false]);
+            expect(saidB.heldGone).toContain(proj);
+            expect(onDisk).toBe(false);
+          } else if (where === "with a home, alone") {
+            expect(saidB.quarantined).toContain(proj);
+            expect(onDisk).toBe(false);
+          } else {
+            expect(saidB.notMoved).toContainEqual({ path: proj, why: where === "no home" ? "there is no quarantine folder to move it to" : "another command still holds it" });
+          }
+        }, 120_000);
+      }
+    }
+  }
+
+  // The mutation check for the rows above: with the held identities taken only from the write denies that are there, B's end misses the folder found in the
+  // protected folder's place while B's command ran (the row "while B's command runs, with a home, alone" would fail).
+  test("the check of those rows: held identities taken only from the write denies that are there miss the folder in the protected folder's place", async () => {
+    const base = temp("end-mutation");
+    const barrier = join(base, "barrier"), cwdB = join(base, "cwd-b"), wh = join(base, "wh");
+    for (const d of [barrier, cwdB, wh]) mkdirSync(d);
+    const root = join(base, "home", "bots", "luna", "memory");
+    const proj = join(root, WINTER_BRAND.projectDirName);
+    const forced = process.env.CLOVER_FORCE_BIND_MODE;
+    const b = asProcess({ side: "B", cwd: cwdB, root, barrier, alone: true, probe: join(proj, "m"), winterHome: wh, heldFromDeniesOnly: true, ...(forced !== undefined ? { forced } : {}) });
+    await untilThere(join(barrier, "B-up"));
+    rmdirSync(proj);
+    go(barrier, "B-go");
+    const saidB = await b;
+    console.log(`missing-roots [mutation, held from denies only]: moved=${rel(base, saidB.quarantined)} m on disk=${existsSync(join(proj, "m"))}`);
+    expect(saidB.error).toBeUndefined();
+    expect(saidB.quarantined).not.toContain(proj);
+    expect(existsSync(join(proj, "m"))).toBe(true);
+  }, 120_000);
+
+  // A protected file one command wrote while another holds it read-only: the first command's end does not move it while the other lives, and says so; the
+  // other's command still cannot write it.
+  for (const [label, harness] of HARNESSES) {
+    test(`${label}: a protected file A wrote that B then holds: A's end leaves it while B lives and says why; B cannot write it`, async () => {
+      const base = temp("end-file");
+      const barrier = join(base, "barrier"), project = join(base, "project"), wh = join(base, "wh");
+      for (const d of [barrier, project, wh]) mkdirSync(d);
+      const root = join(base, "home", "outputs");
+      const file = join(project, ".mcp.json");
+      const forced = process.env.CLOVER_FORCE_BIND_MODE;
+      const common = { root, barrier, winterHome: wh, ...(forced !== undefined ? { forced } : {}) };
+      const a = harness({ side: "A", cwd: project, plant: file, ...common });
+      await untilThere(join(barrier, "A-up"));
+      const b = harness({ side: "B", cwd: project, file, ...common });
+      await untilThere(join(barrier, "B-up"));
+      go(barrier, "A-go");
+      const saidA = await a;
+      go(barrier, "B-go");
+      const saidB = await b;
+      console.log(`missing-roots [file held by another, ${label}]: A left=${rel(base, saidA.notMoved)} A moved=${rel(base, saidA.quarantined)} B wrote it=${saidB.filed}`);
+      expect([saidA.error, saidB.error]).toEqual([undefined, undefined]);
+      expect(saidA.notMoved).toContainEqual({ path: file, why: "another command still holds it" });
+      expect(saidA.quarantined).toEqual([]);
+      expect(saidB.filed).toBe(false);
+    }, 120_000);
+  }
+
+  test("the runtime's own bookkeeping in the home (its run records) is write-denied to the command, even with the home a write root", async () => {
+    const base = temp("runs-denied");
+    const cwd = join(base, "cwd");
+    mkdirSync(cwd);
+    const wh = join(base, "wh");
+    mkdirSync(join(wh, "sandbox-runs"), { recursive: true });
+    let out = "";
+    const res = await runCommand({ command: `echo x > '${join(wh, "sandbox-runs", "x.json")}' 2>/dev/null && echo RUNSWROTE; mkdir '${join(wh, "sandbox-runs", "d")}' 2>/dev/null && echo RUNSMADE; echo end`, cwd, winterHome: wh, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 30_000, settings: {}, writableRoots: [cwd, wh],
+      onStdout: (c: Buffer) => { out += c.toString(); }, onStderr: () => {} } as never) as RunCommandResult;
+    console.log(`missing-roots [runs folder]: exit=${res.exitCode} bound=${res.writeRootBind} written=${out.includes("RUNSWROTE")} made=${out.includes("RUNSMADE")}`);
+    expect(res.exitCode).toBe(0);
+    expect([out.includes("RUNSWROTE"), out.includes("RUNSMADE"), existsSync(join(wh, "sandbox-runs", "x.json"))]).toEqual([false, false, false]);
   }, 60_000);
 });

@@ -4,6 +4,16 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Linux: the folders made for a command are kept at its end
+
+- On Linux, folders the sandbox makes so it can protect them (`.vscode`, `.idea`, `.claude/commands`, `.claude/agents`, a root's project folder) are no longer removed when a command ends; an empty one may stay in the project.
+- A write root the runtime made (a bot's memory or routines folder, a session's outputs folder, the plugins folder) stays too, with any folder made above it; the next command would make it again anyway.
+- A protected folder's identity is taken when it is held and compared at the command's end: one that is not there is said (`RunCommandResult.heldGone`, and in Bash's note); another folder in its place is moved aside like any changed protected path. One made for the command that is not there when its sandbox is drawn is checked at its end like any protected path missing at the start: a folder there then is moved aside, whatever is in it.
+- A protected path is moved aside (into the home's quarantine folder) only when no other command is live: none in this process or Worker, and no live run record of another process. Otherwise it is left where it is and said (`notMoved`, "another command still holds it"); the record of a run whose process died is finished by a later start when no other command is live.
+- A root recorded when the make reaches it that this command did not make itself (another command made it a moment before) must also be this user's own folder; one another account made is left out of the command's sandbox (`writeRootsLeftOut`, `appeared`) and recorded like any root by the next command. A root this command made is the runtime's own, whatever owner the file system reports.
+
 ## 0.0.106
 
 ### Linux: a write root that does not exist yet is made and bound as checked again

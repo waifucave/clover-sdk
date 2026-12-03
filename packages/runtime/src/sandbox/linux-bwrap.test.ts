@@ -89,6 +89,17 @@ describe("buildBwrapPlan", () => {
     expect(pairs(args, "--ro-bind")).not.toContain("/w/.git");
   });
 
+  test("a protected folder made for the run that is not there when the plan looks is checked at the end itself, first; one that is there, a write deny or a root is not", () => {
+    const fs = fakeFs(["/w", "/w/r", "/w/.vscode"], []);
+    const { unheld } = buildBwrapPlan({
+      ...base, writableRoots: ["/w", "/w/r"], cwd: "/w", fs, denyRead: [],
+      denyWrite: ["/w/r/.clover/settings.json", "/w/.vscode", "/w/.idea"],
+      ensureFolders: ["/w/r/.clover", "/w/.vscode", "/w/.idea", "/w/r", "/elsewhere/.clover"],
+    });
+    expect(unheld[0]).toBe("/w/r/.clover");
+    expect(unheld.sort()).toEqual(["/w/.idea", "/w/r/.clover", "/w/r/.clover/settings.json"]);
+  });
+
   test("read denies: an empty tmpfs over a folder, /dev/null over a file, after every bind; a root inside one is bound back", () => {
     const fs = fakeFs(["/w", "/h", "/h/.clover", "/h/.clover/run", "/h/.clover/run/s"], ["/w/.env"]);
     const { args } = buildBwrapPlan({ ...base, writableRoots: ["/w", "/h/.clover/run/s"], denyWrite: [], denyRead: ["/h/.clover/run", "/w/.env", "/missing"], cwd: "/w", fs });
