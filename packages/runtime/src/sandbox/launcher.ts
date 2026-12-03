@@ -57,10 +57,17 @@ export interface SandboxLauncher {
   unixSockets?: "host";
   /** `"joined"` (Linux): the host's OUTER stage puts the command in a private network namespace the host holds (one for a whole session,
    *  with loopback and no other interface), so a server one command starts is reached by the next command of that session. Bubblewrap
-   *  then makes no network namespace of its own; the shell checks, before the command's first word, that it is not in the engine's own
-   *  network namespace and that `lo` is the only interface it sees, and a run that fails the check ends with exit 125 and says why: a
-   *  stage that joined nothing never opens the host's network. Refused without an outer stage. The namespace has no way out: anything
-   *  beyond loopback fails as it does today. Ignored on macOS and Windows. */
+   *  then makes no network namespace of its own. Before the command's bash starts, `/bin/sh` checks that it is not in the engine's own
+   *  network namespace and that `lo` is the only interface it sees; a run that fails the check ends with exit 125 and says why, so a stage
+   *  that joined nothing never opens the computer's network. The command's startup variables (`LD_*`, `BASH_ENV`, `ENV`, `SHELLOPTS`,
+   *  `BASHOPTS`, `PS4`, `PROMPT_COMMAND`, `GLIBC_TUNABLES`, exported functions) are held back under other names for the stages, bubblewrap and the
+   *  check, and put back right before the command's bash starts: nothing of the command's environment loads ahead of the verdict, and the
+   *  stages do not see those variables.
+   *  Refused: without an outer stage; with the network allowed (a host chooses loopback only or the whole network); with `hostFenced`.
+   *  ORDER of stages: `outer` stages run in array order and each execs the next, so the namespace the command ends in is the one the LAST stage
+   *  that changes it leaves; the check runs after all of them and judges that, wherever the network stage stands among a host's other stages
+   *  (a mount stage before it or after it gives the same verdict). A host-code broker's commands go through the same path and so through the
+   *  same check. A command run outside the sandbox on the person's approval has no launcher at all. Ignored on macOS and Windows. */
   networkNamespace?: "joined";
 }
 

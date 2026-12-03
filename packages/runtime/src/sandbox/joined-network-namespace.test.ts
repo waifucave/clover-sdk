@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launcherBwrapPath } from "./launcher.ts";
 import { SandboxConfigError, type SandboxSettings } from "./profile.ts";
-import { joinedNetworkCheck, linuxSandboxReady, runCommand } from "./spawn.ts";
+import { holdStartupEnv, joinedNetworkCheck, joinedNetworkRefusal, joinedShell, linuxSandboxReady, runCommand } from "./spawn.ts";
 
 const note = (line: string): void => console.log(`[network-namespace] ${line}`);
 const base = realpathSync(mkdtempSync(join(tmpdir(), "clover-nn-")));
@@ -188,6 +188,59 @@ describe("the check at the head of a joined command", () => {
   });
 });
 
+/** A shared object whose constructor appends to `mark`, built in `dir` when this machine has a C compiler; its path, or undefined. */
+function preloadObject(dir: string, mark: string): string | undefined {
+  const cc = ["/usr/bin/cc", "/usr/bin/gcc"].find((x) => existsSync(x));
+  if (cc === undefined) return undefined;
+  const so = join(dir, "pre.so");
+  writeFileSync(join(dir, "pre.c"), `#include <stdio.h>\n__attribute__((constructor)) static void f(void){ FILE *x = fopen("${mark}", "a"); if (x) { fputs("ran\\n", x); fclose(x); } }\n`);
+  return spawnSync(cc, ["-shared", "-fPIC", "-o", so, join(dir, "pre.c")]).status === 0 ? so : undefined;
+}
+
+describe("the held startup environment and the check's shell", () => {
+  test("every variable a shell or the loader reads before a command's first word is held back under another name, and restored by the shell's own exec", () => {
+    const { env, held } = holdStartupEnv({ PATH: "/usr/bin", HOME: "/h", LD_PRELOAD: "/w/x.so", BASH_ENV: "/w/e.sh", ENV: "/w/e2", SHELLOPTS: "xtrace", PS4: "$(x)", "BASH_FUNC_ls%%": "() { :; }", GLIBC_TUNABLES: "a", LD_LIBRARY_PATH: "/w", __CLOVER_HELD_9: "forged", KEEP: "1" });
+    expect(Object.keys(env).sort()).toEqual(["HOME", "KEEP", "PATH", ...held.map((_, i) => `__CLOVER_HELD_${i}`)].sort());
+    expect(held.sort()).toEqual(["BASH_ENV", "BASH_FUNC_ls%%", "ENV", "GLIBC_TUNABLES", "LD_LIBRARY_PATH", "LD_PRELOAD", "PS4", "SHELLOPTS"]);
+    expect(Object.values(env)).not.toContain("forged");
+    const argv = joinedShell("echo hi; echo 'q'", "net:[1]", ["LD_PRELOAD", "BASH_FUNC_ls%%"]);
+    expect(argv.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
+    expect(argv[4]).toBe("echo hi; echo 'q'"); // the command is an argument, never pasted into the script
+    expect(argv[2]).not.toContain("echo hi");
+    expect(argv[2]).toContain(`exec /usr/bin/env -u __CLOVER_HELD_0 -u __CLOVER_HELD_1 'LD_PRELOAD='"$__CLOVER_HELD_0" 'BASH_FUNC_ls%%='"$__CLOVER_HELD_1" /bin/bash -c "$1"`);
+  });
+  test("the check is plain POSIX shell: dash runs it (no bash-only syntax), and a namespace that is the engine's ends with 125", () => {
+    const sh = ["/bin/dash", "/bin/sh"].find((x) => existsSync(x))!;
+    const r = spawnSync(sh, ["-c", `${joinedNetworkCheck("net:[1]")}\necho passed`], { encoding: "utf8" });
+    note(`the check under ${sh} outside any namespace: exit ${String(r.status)}, stdout "${r.stdout.trim()}"`);
+    expect(r.stdout).not.toContain("passed");
+    expect(r.status).toBe(125);
+  });
+  test("refusals: unknown value, no outer stage, the network allowed; fine with an outer stage and loopback only; nothing set, nothing said", () => {
+    const outer = [{ argv: ["/o"] }];
+    expect(joinedNetworkRefusal(undefined, false)).toBeUndefined();
+    expect(joinedNetworkRefusal({ outer }, true)).toBeUndefined();
+    expect(joinedNetworkRefusal({ outer, networkNamespace: "joined" }, false)).toBeUndefined();
+    expect(joinedNetworkRefusal({ networkNamespace: "joined" }, false)).toContain("needs an outer stage");
+    expect(joinedNetworkRefusal({ inner: [{ argv: ["/i"] }], networkNamespace: "joined" }, false)).toContain("needs an outer stage");
+    expect(joinedNetworkRefusal({ outer, networkNamespace: "shared" as never }, false)).toContain('only "joined" is known');
+    const open = joinedNetworkRefusal({ outer, networkNamespace: "joined" }, true);
+    note(`joined with the network allowed: ${open}`);
+    expect(open).toContain("with the network allowed: refused");
+  });
+});
+
+describe.skipIf(process.platform !== "darwin" || !py)("macOS ignores launcher.networkNamespace (and Windows has no bubblewrap to read it)", () => {
+  test("a command with the setting runs as it does without it", async () => {
+    const w = setup("mac-ignore");
+    const settings = { filesystem: { allowWrite: [w.work] }, launcher: { outer: [{ argv: ["/usr/bin/false"] }], networkNamespace: "joined" } } as SandboxSettings;
+    const r = await run(w.work, "echo ran", settings);
+    note(`macOS with launcher.networkNamespace joined: exit ${String(r.exitCode)}, stdout "${r.out}"`);
+    expect(r.exitCode).toBe(0);
+    expect(r.out).toBe("ran");
+  }, 60_000);
+});
+
 describe.skipIf(!onLinux || NSENTER === undefined)("Linux: one private network namespace for a session, on the real sandbox", () => {
   test("a server one command starts is reached by the NEXT command of the same session; a second session has its own namespace (the same port, no collision)", async () => {
     const h1 = await holder(), h2 = await holder();
@@ -262,4 +315,73 @@ describe.skipIf(!onLinux || NSENTER === undefined)("Linux: one private network n
     await expect(run(w.work, "true", { filesystem: { allowWrite: [w.work] }, launcher: { inner: [{ argv: [noop] }], bwrap: BW, networkNamespace: "joined" } } as SandboxSettings)).rejects.toBeInstanceOf(SandboxConfigError);
     note("Linux 'joined' without an outer stage: refused (SandboxConfigError), nothing ran");
   }, 60_000);
+  test("nothing of the command's environment loads before the verdict: BASH_ENV and LD_PRELOAD pointing at files the command could write do nothing when a stage joined nothing, and both still apply to the command when the namespace is joined", async () => {
+    const w = setup("lin-env");
+    const noop = join(w.work, "..", "noop-env.sh");
+    writeFileSync(noop, `#!/bin/sh\nwhile [ "$1" != "--" ]; do shift; done; shift\nexec "$@"\n`);
+    chmodSync(noop, 0o755);
+    const none = { filesystem: { allowWrite: [w.work] }, launcher: { outer: [{ argv: [noop] }], bwrap: BW, networkNamespace: "joined" } } as SandboxSettings;
+    // BASH_ENV: a file bash would source before the -c text.
+    const bashEnv = join(w.work, "bash-env.sh"), mark1 = join(w.work, "mark-bash-env");
+    writeFileSync(bashEnv, `echo ran > ${mark1}\n`);
+    const a = await run(w.work, "echo the-command-ran", none, { BASH_ENV: bashEnv });
+    note(`Linux BASH_ENV with a stage that joins nothing: exit ${String(a.exitCode)}, marker written ${existsSync(mark1)}`);
+    expect(a.exitCode).toBe(125);
+    expect(a.out).not.toContain("the-command-ran");
+    expect(existsSync(mark1)).toBe(false);
+    // LD_PRELOAD: a shared object whose constructor writes a marker, when this machine has a C compiler; otherwise a path that can't load, whose
+    // loader error every process that reads the variable prints.
+    const mark2 = join(w.work, "mark-preload");
+    const compiled = preloadObject(w.work, mark2);
+    const preload = compiled ?? join(w.work, "missing-preload.so");
+    const b = await run(w.work, "echo the-command-ran", none, { LD_PRELOAD: preload });
+    note(`Linux LD_PRELOAD (${compiled !== undefined ? "a constructor that writes a marker" : "a path that can't load"}) with a stage that joins nothing: exit ${String(b.exitCode)}, marker written ${existsSync(mark2)}, loader said "${b.err.split("\n").filter((l) => l.includes("LD_PRELOAD"))[0] ?? ""}"`);
+    expect(b.exitCode).toBe(125);
+    expect(existsSync(mark2)).toBe(false);
+    expect(b.err).not.toContain("LD_PRELOAD");
+    // Joined for real: the variables are put back for the command's own bash, which sources the file and loads the object.
+    const h = await holder();
+    try {
+      const w2 = setup("lin-env2");
+      const mark3 = join(w2.work, "mark-bash-env2");
+      writeFileSync(join(w2.work, "bash-env.sh"), `echo ran > ${mark3}\n`);
+      const c = await run(w2.work, "echo the-command-ran; echo \"BASH_ENV=$BASH_ENV\"", joinedSettings(w2, h), { BASH_ENV: join(w2.work, "bash-env.sh") });
+      note(`Linux BASH_ENV in a joined namespace: exit ${String(c.exitCode)}, marker written ${existsSync(mark3)}, out ${JSON.stringify(c.out)}`);
+      expect(c.exitCode).toBe(0);
+      expect(existsSync(mark3)).toBe(true);
+      expect(c.out).toContain(`BASH_ENV=${join(w2.work, "bash-env.sh")}`);
+      const mark4 = join(w2.work, "mark-preload2");
+      const preload2 = preloadObject(w2.work, mark4) ?? join(w2.work, "missing-preload.so");
+      const d = await run(w2.work, "echo $__CLOVER_HELD_0$__CLOVER_HELD_1; env | grep -c CLOVER_HELD", joinedSettings(w2, h), { BASH_ENV: join(w2.work, "bash-env.sh"), LD_PRELOAD: preload2 });
+      note(`Linux LD_PRELOAD in a joined namespace: marker written ${existsSync(mark4)} (the object ${preload2.endsWith("pre.so") ? "was built" : "could not be built here"})`);
+      if (preload2.endsWith("pre.so")) expect(existsSync(mark4)).toBe(true);
+      note(`Linux the held names after the restore: ${JSON.stringify(d.out)}`);
+      expect(d.out.split("\n").pop()).toBe("0");
+    } finally { h.stop(); }
+  }, 120_000);
+
+  test("a mount stage and the network stage together: either order gives the same verdict, the command is in the session's namespace; a mount stage alone is refused by the check", async () => {
+    const h = await holder();
+    const w = setup("lin-order");
+    const noop = join(w.work, "..", "noop-order.sh");
+    writeFileSync(noop, `#!/bin/sh\nwhile [ "$1" != "--" ]; do shift; done; shift\nexec "$@"\n`);
+    chmodSync(noop, 0o755);
+    const net = joinedSettings(w, h).launcher!.outer![0]!;
+    try {
+      const results: string[] = [];
+      for (const [label, outer] of [["mount stage, then network stage", [{ argv: [noop] }, net]], ["network stage, then mount stage", [net, { argv: [noop] }]]] as [string, { argv: string[]; fds?: number[] }[]][]) {
+        const s = { ...joinedSettings(w, h), launcher: { ...joinedSettings(w, h).launcher, outer } } as SandboxSettings;
+        const r = await run(w.work, "readlink /proc/self/ns/net; tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' '", s);
+        note(`Linux ${label}: exit ${String(r.exitCode)}, ${r.out.replace(/\n/g, " | ")}`);
+        expect(r.exitCode).toBe(0);
+        expect(r.out.split("\n")[0]).toBe(h.ns);
+        expect(r.out.split("\n")[1]).toBe("lo");
+        results.push(r.out);
+      }
+      expect(results[0]).toBe(results[1]);
+      const only = await run(w.work, "echo the-command-ran", { ...joinedSettings(w, h), launcher: { ...joinedSettings(w, h).launcher, outer: [{ argv: [noop] }] } } as SandboxSettings);
+      note(`Linux a mount stage and no network stage: exit ${String(only.exitCode)}`);
+      expect(only.exitCode).toBe(125);
+    } finally { h.stop(); }
+  }, 120_000);
 });

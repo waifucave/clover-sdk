@@ -1001,21 +1001,68 @@ function engineNetworkNamespace(): string {
   try { return readlinkSync("/proc/self/ns/net"); } catch { throw new SandboxUnavailableError("sandbox.launcher.networkNamespace \"joined\": this process's network namespace can't be read, so a joined one can't be told from the host's: refused, nothing ran"); }
 }
 
-/** The shell's first lines for a joined network namespace: the command is not in `own` (the engine's) and sees no interface but `lo`, or the run ends with 125 before the command's first word. */
+/** The check a joined run makes first, as plain POSIX shell text (it runs in `/bin/sh`, never in the command's bash): the shell is not in `own` (the
+ *  engine's network namespace) and sees no interface but `lo`, or the run ends with 125 before the command's first word. */
 export function joinedNetworkCheck(own: string): string {
   const q = `'${own.replace(/'/g, "'\\''")}'`;
   return [
     `__ns=$(readlink /proc/self/ns/net 2>/dev/null); __bad=`,
-    `{ read -r _; read -r _; while IFS=: read -r __d _; do __d=\${__d// /}; [ "$__d" = lo ] || __bad=1; done; } < /proc/net/dev 2>/dev/null || __bad=1`,
-    `if [ -z "$__ns" ] || [ "$__ns" = ${q} ] || [ -n "$__bad" ]; then echo "[sandbox] this command is not in a private network namespace of the host's (it is in the engine's own, or sees an interface but lo): it was not run" >&2; exit 125; fi; unset __ns __bad __d`,
+    `{ read -r _; read -r _; while IFS=: read -r __d _; do __d=\${__d##* }; [ "$__d" = lo ] || __bad=1; done; } < /proc/net/dev 2>/dev/null || __bad=1`,
+    `if [ -z "$__ns" ] || [ "$__ns" = ${q} ] || [ -n "$__bad" ]; then echo "[sandbox] this command is not in a private network namespace of the host's (it is in the engine's own, or sees an interface but lo): it was not run" >&2; exit 125; fi`,
   ].join("\n");
 }
 
-function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } } {
+/** What a shell or the dynamic loader reads from its environment BEFORE the first word of a command runs (and so could run a file of the command's
+ *  environment ahead of any check): `LD_*` (`LD_PRELOAD`, `LD_AUDIT`, `LD_LIBRARY_PATH`), bash's `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `PS4`,
+ *  `PROMPT_COMMAND`, exported functions (`BASH_FUNC_*`) and glibc's `GLIBC_TUNABLES`. */
+const STARTUP_ENV = /^(LD_[A-Za-z0-9_]*|BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|PROMPT_COMMAND|GLIBC_TUNABLES|BASH_FUNC_.*)$/;
+const HELD_PREFIX = "__CLOVER_HELD_";
+
+/** A joined run's environment: every startup variable (`STARTUP_ENV`) is renamed to a plain holder, so no process before the check (the host's
+ *  stages, bubblewrap, the check's own shell) loads anything it names; the shell puts them back right before it starts the command's bash. */
+export function holdStartupEnv(env: NodeJS.ProcessEnv): { env: NodeJS.ProcessEnv; held: string[] } {
+  const out: NodeJS.ProcessEnv = {};
+  const held: string[] = [];
+  for (const [k, v] of Object.entries(env)) {
+    if (k.startsWith(HELD_PREFIX)) continue; // a name of ours is never taken from outside
+    if (STARTUP_ENV.test(k) && v !== undefined) { out[`${HELD_PREFIX}${held.length}`] = v; held.push(k); } else out[k] = v;
+  }
+  return { env: out, held };
+}
+
+/** The argv a joined run ends with: `/bin/sh` runs the check with nothing of the startup environment loaded, then `exec`s the command's bash with
+ *  the held variables restored (so the command sees the environment it was given). The command is `$1`. */
+export function joinedShell(command: string, own: string, held: string[]): string[] {
+  const q = (t: string): string => `'${t.replace(/'/g, "'\\''")}'`;
+  const restore = held.map((name, i) => `${q(`${name}=`)}"$${HELD_PREFIX}${i}"`);
+  const unset = held.map((_, i) => `-u ${HELD_PREFIX}${i}`);
+  const script = `${joinedNetworkCheck(own)}\nexec /usr/bin/env ${[...unset, ...restore].join(" ")} /bin/bash -c "$1"`;
+  return ["/bin/sh", "-c", script, "sh", command];
+}
+
+/** Why a launcher's `networkNamespace` is refused, or undefined: only "joined" is known; it needs an outer stage to join the namespace; and it is not
+ *  asked for together with an open network (a host chooses loopback only or the whole network, never one chosen for it). */
+export function joinedNetworkRefusal(launcher: SandboxSettings["launcher"], allowNetwork: boolean): string | undefined {
+  const v = launcher?.networkNamespace;
+  if (v === undefined) return undefined;
+  if (v !== "joined") return `sandbox.launcher.networkNamespace: only "joined" is known`;
+  if ((launcher?.outer ?? []).length === 0) return `sandbox.launcher.networkNamespace "joined" needs an outer stage to join the namespace: refused, nothing ran`;
+  if (allowNetwork) return `sandbox.launcher.networkNamespace "joined" with the network allowed: refused (a host chooses loopback only or the whole network), nothing ran`;
+  return undefined;
+}
+
+function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport }; env?: NodeJS.ProcessEnv } {
   const bin = findBwrap();
   const launcherSetting = opts.settings.launcher;
   const hasStages = launcherSetting !== undefined && ((launcherSetting.outer ?? []).length > 0 || (launcherSetting.inner ?? []).length > 0);
   if (launcherSetting !== undefined && hasStages === false && launcherSetting.unixSockets !== undefined) throw new SandboxConfigError(`sandbox.launcher.unixSockets ${JSON.stringify(launcherSetting.unixSockets)} needs an inner stage to decide the sockets: refused`);
+  // A private network namespace the host's outer stage joined (`launcher.networkNamespace`): bubblewrap makes none of its own, and the check runs
+  // first (`joinedShell`). Never the computer's network: "joined" without a stage that joins one is refused here, a stage that joined nothing is
+  // caught by the check, and "joined" with the network open is refused (a host chooses: loopback only, or everything).
+  const joinedRefusal = joinedNetworkRefusal(launcherSetting, allowNetwork);
+  if (joinedRefusal !== undefined) throw new SandboxConfigError(joinedRefusal);
+  const joined = launcherSetting?.networkNamespace === "joined";
+  const heldEnv = joined ? holdStartupEnv(opts.env) : undefined;
   const filter = launcherSetting?.unixSockets === "host" ? hostUnixSocketFilter() : unixSocketFilter();
   if (bin === undefined || filter === null) throw new SandboxUnavailableError(sandboxUnavailableMessage());
   const brand = opts.brand ?? WINTER_BRAND;
@@ -1058,12 +1105,6 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,
   // where this machine can't (`linuxAllowBindMode`), by path and re-checked right before the spawn. The mode is said on
   // the result when an allow is bound.
-  // A private network namespace the host's outer stage joined (`launcher.networkNamespace`): bubblewrap makes none of its own, and the
-  // shell checks first that this one is not the engine's (`joinedNetworkCheck`). Never the host's network: a host that says "joined"
-  // without a stage that joins one is refused here, and a stage that joined nothing is caught by the check.
-  const joined = launcherSetting?.networkNamespace === "joined";
-  if (launcherSetting?.networkNamespace !== undefined && !joined) throw new SandboxConfigError(`sandbox.launcher.networkNamespace: only "joined" is known`);
-  if (joined && (launcherSetting?.outer ?? []).length === 0) throw new SandboxConfigError(`sandbox.launcher.networkNamespace "joined" needs an outer stage to join the namespace: refused, nothing ran`);
   // The mode is this bubblewrap's, probed once per binary (`linuxAllowBindMode`: `--bind-fd` known, and a descriptor handed over for a bind stays out of the
   // command), for the write roots as for the allows: every command binds its roots.
   const bindMode = linuxAllowBindMode(bin);
@@ -1086,7 +1127,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     if (launcherSetting !== undefined && hasStages) {
       // The host's stages around bubblewrap (`launcher.ts`): the runtime's argv goes through unchanged, and the host's
       // descriptors follow the runtime's own (the filter's, then the allowed paths').
-      const composed = composeLauncher({ launcher: launcherSetting, bwrap: bin, bwrapArgsHead: plan.args, shell: ["/bin/bash", "-c", joined ? `${joinedNetworkCheck(engineNetworkNamespace())}\n${opts.command}` : opts.command], firstFd: 3 + 1 + plan.fds.length, writableRoots: lists.writableRoots });
+      const composed = composeLauncher({ launcher: launcherSetting, bwrap: bin, bwrapArgsHead: plan.args, shell: joined ? joinedShell(opts.command, engineNetworkNamespace(), heldEnv!.held) : ["/bin/bash", "-c", opts.command], firstFd: 3 + 1 + plan.fds.length, writableRoots: lists.writableRoots });
       file = composed.file;
       args = composed.args;
       launcher = { stdio: composed.stdio, ready: composed.ready, report: composed.report };
@@ -1140,7 +1181,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     if (plan.allowBinds > 0) report.allowReadBind = bindMode;
     if (plan.rootBind !== undefined) report.writeRootBind = plan.rootBind;
     if (plan.leftOut.length > 0) report.allowReadLeftOut = [...plan.leftOut];
-    return { file, args, ...(launcher !== undefined ? { launcher } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
+    return { file, args, ...(launcher !== undefined ? { launcher } : {}), ...(heldEnv !== undefined ? { env: heldEnv.env } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
   } catch (error) {
     for (const a of new Set([...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)])) {
       try { closeSync(a); } catch { /* already closed */ }
@@ -1256,6 +1297,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   // macOS: the literal denied files that have other names (a host's notice; the command is told only of one its own text names).
   let deniedWithOtherNames: string[] = [];
   // Linux, a host launcher chain (`SandboxSettings.launcher`): its extra descriptors, its ready pipes, what it reports.
+  let spawnEnv: NodeJS.ProcessEnv = opts.env; // a joined run's has its startup variables held (`holdStartupEnv`)
   let launcherRun: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } | undefined;
   // Linux: the protected paths the sandbox couldn't hold, checked at the command's end (B1), and where to move them.
   let unheld: UnheldPath[] = [];
@@ -1280,7 +1322,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
     networkOpen = allowNetwork;
     if (process.platform === "linux") {
       if (opts.settings.hostFenced === true) {
-        if (opts.settings.launcher !== undefined && ((opts.settings.launcher.outer ?? []).length > 0 || (opts.settings.launcher.inner ?? []).length > 0 || opts.settings.launcher.unixSockets !== undefined)) throw new SandboxConfigError("sandbox.launcher: not with hostFenced, which runs the command as it is under the host's own sandbox and never reaches bubblewrap: refused");
+        if (opts.settings.launcher !== undefined && ((opts.settings.launcher.outer ?? []).length > 0 || (opts.settings.launcher.inner ?? []).length > 0 || opts.settings.launcher.unixSockets !== undefined || opts.settings.launcher.networkNamespace !== undefined)) throw new SandboxConfigError("sandbox.launcher: not with hostFenced, which runs the command as it is under the host's own sandbox and never reaches bubblewrap: refused");
         // The host's own sandbox holds this process (verified above, `linuxHostConfinement`): the command runs under it
         // as it is (`SandboxSettings.hostFenced`).
         spawnFile = "/bin/bash";
@@ -1293,6 +1335,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         profile = linux.profile;
         childFds = linux.childFds;
         launcherRun = linux.launcher;
+        if (linux.env !== undefined) spawnEnv = linux.env;
         allowRecheck = linux.recheck;
         heldNote = linux.heldNote;
         unheld = linux.unheld;
@@ -1420,7 +1463,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
           // leader (setsid), so a negative-pid signal below reaps sandbox-exec + bash + any forked or
           // backgrounded grandchildren -- closing every pipe fd so stream collection unblocks promptly.
           detached: true,
-          env: opts.env,
+          env: spawnEnv,
         });
     } catch (error) {
       violationMonitor?.stop(); // never leave a stream behind a command that did not start
