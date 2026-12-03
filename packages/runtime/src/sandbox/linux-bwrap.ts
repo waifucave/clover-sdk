@@ -54,6 +54,7 @@
 // Never silent: with no bubblewrap at a system path, a probe that fails, or an architecture the seccomp filter doesn't
 // know, the command is refused (`SandboxUnavailableError`), as on a Mac without sandbox-exec.
 import { currentHostWalkStops } from "./host-code-protection.ts";
+import { heldPathOf, type HeldPath } from "./linux-runs.ts";
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, opendirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -351,6 +352,8 @@ export interface BwrapFs {
   list(dir: string, max?: number): string[];
   /** The mount points the walks never enter (`HOST_MOUNT_FSTYPE`), read once per walk; none when absent. */
   mountStops?(): ReadonlySet<string>;
+  /** A path's identity (device, inode, kind, its parent's), read in the same look that decides its read-only bind (`BwrapPlan.heldIds`). */
+  held?(path: string): HeldPath | undefined;
 }
 
 /** The file-system type a host's own file server mounts as (FUSE's `subtype=host-mount`): another computer's files
@@ -428,6 +431,7 @@ export function denyWalkStops(table?: string, hostStops: ReadonlySet<string> = c
 }
 
 export const realBwrapFs: BwrapFs = {
+  held: heldPathOf,
   kind(path) {
     try {
       const s = lstatSync(path);
@@ -471,6 +475,9 @@ export interface BwrapPlanInput {
    *  count only (profile.ts `linuxSandboxListsFor`): each bound back after its folder is masked. Omitted or empty: the
    *  plan is exactly as before. */
   allowRead?: readonly string[];
+  /** The protected folders made before the run (profile.ts `linuxSandboxListsFor`'s `ensureFolders`). One inside a root that is not there when the plan looks
+   *  (taken away since the make), and is no write deny itself, is checked at the end as a path missing at the start (`unheld`): the folder, whatever is in it. */
+  ensureFolders?: readonly string[];
   /** Write roots re-opened inside a plain deny the host named (`allowWriteWithin`, profile.ts `writeReopens`), canonical: each bound writable again after the write side, with the denies nested in it mounted read-only once more. Its own folder entry stays fixed (its parents are read-only mounts). */
   reopened?: readonly string[];
   /** Opens an allowed path for a bind by descriptor (`openAllowedNoFollow`; the spawn always passes it). Each one opened
@@ -522,7 +529,9 @@ const inside = (p: string, root: string): boolean => p === root || p.startsWith(
  *  descriptor appears once per bind of that root, so a caller closes each distinct one once); `recheck`, what is bound by path and checked right before the
  *  spawn (`root` for a write root); `rootBind`, how the write roots were bound (absent when none was opened); `allowBinds`, how many allowed paths were bound
  *  or left out. */
-export interface BwrapPlan { args: string[]; held: HeldFolder[]; unheld: string[]; fds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; leftOut: string[]; rootBind?: "descriptor" | "path-recheck" | "mixed"; allowBinds: number }
+export interface BwrapPlan { /** Every path bound read-only to hold it (a write deny that is there, a folder held for a denied name missing in it), and each
+   *  existing write deny that gets no mount (a link), by its identity as the bind was decided: what the command's end compares (`swappedHeld`). */
+  heldIds: HeldPath[]; args: string[]; held: HeldFolder[]; unheld: string[]; fds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; leftOut: string[]; rootBind?: "descriptor" | "path-recheck" | "mixed"; allowBinds: number }
 
 /** bubblewrap's arguments up to (not including) the command (`BwrapPlan`). Every descriptor it opens is closed again when it throws. */
 export function buildBwrapPlan(input: BwrapPlanInput): BwrapPlan {
@@ -602,8 +611,10 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
   // path whose nearest folder is one of those stays creatable, a residual the plan reports (`unheld`).
   const naming = new Set<string>();
   const unheld: string[] = [];
+  const missingAtFirst = new Set<string>();
   for (const d of denyWrite) {
     if (fs.kind(d) !== null) continue;
+    missingAtFirst.add(d);
     let p = dirname(d);
     while (fs.kind(p) === null && p !== dirname(p)) p = dirname(p);
     if (!inRoot(p) || roots.includes(p) || basename(p) === ".git") {
@@ -613,6 +624,9 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
     if (!naming.has(p)) held.push({ folder: p, because: d });
     naming.add(p);
   }
+  // A protected folder made for the run that is gone when the plan looks: nothing can hold it, so the folder itself is checked at the end, first.
+  const gonePlaces = [...new Set(input.ensureFolders ?? [])].filter((f) => inRoot(f) && !roots.includes(f) && !fenced.has(f) && fs.kind(f) === null);
+  unheld.splice(0, 0, ...gonePlaces.filter((f) => !unheld.includes(f)));
   // The ancestor-rename fence: every folder between a root and a denied path (written or read) is a mount point.
   const readDenied = [...new Set(input.denyRead)].filter((d) => fs.kind(d) !== null);
   const holders = new Set<string>();
@@ -625,10 +639,19 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
   const byDepth = (x: string, y: string): number => x.split("/").length - y.split("/").length || (x < y ? -1 : x > y ? 1 : 0);
   /** The write side's mounts for the paths `keep` takes: the ancestor-rename holders, the held folders (their present
    *  children bound back), the write denies read-only. */
+  // Each held path's identity, from the look that decides its bind (the first look wins when a path is mounted again under a re-opened root).
+  const heldIds = new Map<string, HeldPath>();
+  const holdLook = (p: string): "dir" | "file" | "other" | null => {
+    if (fs.held === undefined) return fs.kind(p);
+    const h = heldIds.get(p) ?? fs.held(p);
+    if (h === undefined) return null;
+    if (!heldIds.has(p)) heldIds.set(p, h);
+    return h.kind === "link" ? "other" : h.kind;
+  };
   const writeSide = (keep: (p: string) => boolean): void => {
     for (const h of [...holders].filter(keep).sort(byDepth)) if (fs.kind(h) === "dir") a.push("--bind", h, h);
     for (const n of [...naming].filter(keep).sort(byDepth)) {
-      if (fs.kind(n) !== "dir") continue;
+      if (holdLook(n) !== "dir") continue;
       a.push("--ro-bind", n, n);
       for (const name of fs.list(n).sort()) {
         const c = join(n, name);
@@ -638,8 +661,10 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
       }
     }
     for (const d of [...denyWrite].filter(keep).sort(byDepth)) {
-      const k = fs.kind(d);
+      const k = holdLook(d);
       if (k === "dir" || k === "file") a.push("--ro-bind", d, d);
+      // Gone since the plan first looked: no mount can hold it now, so it is checked at the end as a path missing at the start.
+      else if (k === null && fs.kind(d) === null && !missingAtFirst.has(d) && !unheld.includes(d)) unheld.push(d);
     }
   };
   writeSide(() => true);
@@ -743,7 +768,7 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
   if (input.seccomp) a.push("--seccomp", String(SECCOMP_FD));
   const modes = new Set([...rootBinds.values()].map((b) => b.mode).filter((m) => m !== "path" && m !== "refused"));
   const rootBind = modes.size === 0 ? undefined : modes.size > 1 ? "mixed" as const : [...modes][0] as "descriptor" | "path-recheck";
-  return { args: a, held, unheld, fds, recheck, leftOut, ...(rootBind !== undefined ? { rootBind } : {}), allowBinds };
+  return { heldIds: [...heldIds.values()], args: a, held, unheld, fds, recheck, leftOut, ...(rootBind !== undefined ? { rootBind } : {}), allowBinds };
 }
 
 /** The note a command gets on stderr when it failed to write into a held folder (lane C's `heldFolderNote`). */

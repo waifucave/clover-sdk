@@ -535,6 +535,8 @@ export interface RunCommandResult {
   quarantineRoot?: string;
   /** Linux: a path that should have been moved aside and is still there, and why (never deleted instead). */
   notMoved?: { path: string; why: string }[];
+  /** Linux: the paths held for the command (a protected file or folder bound read-only) that were not there at its end. */
+  heldGone?: string[];
   /** Linux: a root named in `sweepRoots` the end couldn't read through, and why: a new match there may have stayed. */
   unswept?: { root: string; why: string }[];
   /** Linux: the write roots this command could not write, their walk unfinished (`notWritableLine` words it). */
@@ -801,6 +803,8 @@ export function movedAsideNote(paths: readonly string[], quarantineRoot: string 
   for (const n of (report.notMoved ?? []).slice(0, MOVED_ASIDE_NOTE_CAP)) lines.push(`[sandbox] ${notePath(n.path)}: could not move aside (${n.why}); it is still there`);
   if ((report.notMoved?.length ?? 0) > MOVED_ASIDE_NOTE_CAP) lines.push(`[sandbox] and ${report.notMoved!.length - MOVED_ASIDE_NOTE_CAP} more that could not be moved aside`);
   for (const u of report.unswept ?? []) lines.push(`[sandbox] ${notePath(u.root)}: could not be fully checked at the command's end (${u.why}); something it made there may have stayed`);
+  const gone = report.heldGone ?? [];
+  if (gone.length > 0) lines.push(`[sandbox] held read-only for this command and not there at its end: ${gone.slice(0, MOVED_ASIDE_NOTE_CAP).map(notePath).join(", ")}${gone.length > MOVED_ASIDE_NOTE_CAP ? ` and ${gone.length - MOVED_ASIDE_NOTE_CAP} more` : ""}`);
   return lines.length === 0 ? "" : lines.join("\n");
 }
 
@@ -950,10 +954,11 @@ function ensureProtectedFolders(
   const failed: string[] = [];
   const made: string[] = [];
   const decided = new Map<string, boolean>();
-  const claim = (r: string): boolean => {
+  /** `madeHere`: this make's own `mkdir` created it (the runtime's by construction, whatever owner the file system reports); otherwise it must be this user's. */
+  const claim = (r: string, madeHere = false): boolean => {
     let d = decided.get(r);
     if (d === undefined) {
-      const id = recordRootNow(r);
+      const id = recordRootNow(r, !madeHere);
       if (id !== undefined) roots.onRootRecorded(r, id);
       d = id !== undefined;
       decided.set(r, d);
@@ -991,15 +996,17 @@ function ensureProtectedFolders(
     }
     try {
       for (const c of chain) {
+        let madeHere = false;
         try {
           mkdirSync(c, { mode: 0o755 });
           made.push(c);
+          madeHere = true;
         } catch (err) {
-          // There now, made by someone else since the chain was read (a sibling spawn's make): judged below like a folder this make created.
+          // There now, made by someone else since the chain was read (a sibling spawn's make): judged below like a folder this make created, and its owner too.
           if ((err as { code?: unknown } | null)?.code !== "EEXIST") throw err;
         }
         // A write root: recorded from the folder itself (`recordRootNow`), or nothing is made inside it. Any other level: a real folder, never a link.
-        if (roots.unrecorded.has(c)) { if (!claim(c)) throw new Error("left out"); }
+        if (roots.unrecorded.has(c)) { if (!claim(c, madeHere)) throw new Error("left out"); }
         else if (!isRealDir(c)) throw new Error("not a real folder");
         linuxSpawnStepForTest?.("mkdir", c);
       }
@@ -1011,13 +1018,16 @@ function ensureProtectedFolders(
 }
 
 /** A write root's identity taken now, for a root that had none before the lists (made by the runtime a moment ago, or there already): opened without following a
- *  link, a directory, and its descriptor's real place (`/proc/self/fd/<n>`) read back as exactly this path (no link anywhere on the way). Undefined otherwise. */
-function recordRootNow(root: string): { dev: number; ino: number } | undefined {
+ *  link, a directory, and its descriptor's real place (`/proc/self/fd/<n>`) read back as exactly this path (no link anywhere on the way). `owned`: one this spawn
+ *  did not make must also be this user's own (a folder another account made in that moment is left out; it is recorded like any root the next time, when it is
+ *  there before the lists). Undefined otherwise. */
+function recordRootNow(root: string, owned: boolean): { dev: number; ino: number } | undefined {
   const o = openRootNoFollow(root);
   if (o === undefined) return undefined;
   try {
     if (!o.confirmed) return undefined;
     const st = fstatSync(o.fd);
+    if (owned && process.getuid !== undefined && st.uid !== process.getuid()) return undefined;
     return { dev: st.dev, ino: st.ino };
   } finally {
     closeSync(o.fd);
@@ -1110,10 +1120,14 @@ export function joinedNetworkRefusal(launcher: SandboxSettings["launcher"], allo
   return undefined;
 }
 
-/** @internal Test seam: called at two steps of a Linux spawn, after the write roots' identities are recorded (`recorded`) and after the make (`made`), so a row can
- *  change the disk in each window. */
-let linuxSpawnStepForTest: ((step: "recorded" | "mkdir" | "made", path?: string) => void) | undefined;
-export function setLinuxSpawnStepForTest(hook: ((step: "recorded" | "mkdir" | "made", path?: string) => void) | undefined): void { linuxSpawnStepForTest = hook; }
+/** @internal Test seam: called at steps of a Linux spawn, after the write roots' identities are recorded (`recorded`), after each level the make reaches
+ *  (`mkdir`), after the make (`made`) and once the plan is drawn, right before the spawn (`planned`), so a row can change the disk in each window. */
+type LinuxSpawnStep = "recorded" | "mkdir" | "made" | "planned";
+/** @internal Test seam (a row's mutation check): the held identities taken only from the write denies that are there, not from the plan's look. */
+let heldFromDeniesOnlyForTest = false;
+export function setHeldFromDeniesOnlyForTest(on: boolean): void { heldFromDeniesOnlyForTest = on; }
+let linuxSpawnStepForTest: ((step: LinuxSpawnStep, path?: string) => void) | undefined;
+export function setLinuxSpawnStepForTest(hook: ((step: LinuxSpawnStep, path?: string) => void) | undefined): void { linuxSpawnStepForTest = hook; }
 
 function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; leftOutRoots: ReadonlySet<string>; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport }; env?: NodeJS.ProcessEnv } {
   const bin = findBwrap();
@@ -1189,7 +1203,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   // A root the make never reached that is there now: recorded the same way.
   for (const c of unrecorded) {
     if (rootIds.has(c)) continue;
-    const id = lexists(c) ? recordRootNow(c) : undefined;
+    const id = lexists(c) ? recordRootNow(c, true) : undefined;
     if (id !== undefined) rootIds.set(c, id);
   }
   // A root still without an identity: not there (it could not be made: a parent the runtime can't write, a link on the way), a link or a folder whose real
@@ -1213,6 +1227,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     if (lists.reopened !== undefined) lists.reopened.splice(0, lists.reopened.length, ...lists.reopened.filter(keep));
   }
   const failed = made0.failed.filter((f) => !insideLeftOut(f) && ![...blocked].some((b) => f === b || f.startsWith(`${b}/`)));
+  // The folders made for this command (its roots, the protected folders in them, the levels above) are kept at its end: the runtime never removes them.
   const made = made0.made;
   linuxSpawnStepForTest?.("made");
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,
@@ -1245,17 +1260,14 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
       args = composed.args;
       launcher = { stdio: composed.stdio, ready: composed.ready, report: composed.report };
     }
-    // Every held match inside a write root, by its identity now (device, inode) and its parent's: at the command's end an
-    // entry at one of these paths under another parent (the rename: a new folder at the old path), or another folder in the
-    // same parent, is moved aside, whatever the mounts held; a person's atomic save of a held file is left alone
-    // (`linux-runs.ts` `swappedHeld`).
+    // Every path the plan holds inside a write root (a write deny there, a folder held for a denied name missing in it), by its identity (device, inode) and its
+    // parent's, read in the same look that decided its read-only bind (`BwrapPlan.heldIds`): at the command's end an entry at one of these paths under another
+    // parent (the rename: a new folder at the old path), or another folder in the same parent, is moved aside, whatever the mounts held; one that is gone is
+    // said (`heldGone`); a person's atomic save of a held file is left alone (`linux-runs.ts` `swappedHeld`).
     const inRoot = (p: string) => lists.writableRoots.some((r) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`));
-    const held: HeldPath[] = [];
-    for (const d of lists.denyWrite) {
-      if (!inRoot(d)) continue;
-      const h = heldPathOf(d);
-      if (h !== undefined) held.push(h); // not there: an unheld path, checked as one
-    }
+    const held: HeldPath[] = heldFromDeniesOnlyForTest
+      ? lists.denyWrite.filter(inRoot).flatMap((d) => { const h = heldPathOf(d); return h !== undefined ? [h] : []; })
+      : plan.heldIds.filter((h) => inRoot(h.path));
     // A match the command made itself (a new repository's `.git`, a `.husky` in a new folder): a pattern is expanded against
     // the disk at the start, so no mount covers it. OPT-IN PER CALL (`sweepRoots`, default none: a post-hoc sweep can't
     // tell the command's new files from the person's, so it is asked for only where the scope is a folder a command was
@@ -1294,6 +1306,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     if (plan.allowBinds > 0) report.allowReadBind = bindMode;
     if (plan.rootBind !== undefined) report.writeRootBind = plan.rootBind;
     if (plan.leftOut.length > 0) report.allowReadLeftOut = [...plan.leftOut];
+    linuxSpawnStepForTest?.("planned");
     return { file, args, ...(launcher !== undefined ? { launcher } : {}), ...(heldEnv !== undefined ? { env: heldEnv.env } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, leftOutRoots: leftOutSet, quarantineRoot };
   } catch (error) {
     for (const a of new Set([...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)])) {
@@ -1731,6 +1744,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...(quarantined.length > 0 ? { quarantined } : {}),
         ...(quarantineRoot !== undefined && quarantined.length > 0 ? { quarantineRoot } : {}),
         ...(runReport.notMoved.length > 0 ? { notMoved: runReport.notMoved } : {}),
+        ...((runReport.heldGone ?? []).length > 0 ? { heldGone: runReport.heldGone } : {}),
         ...(runReport.unswept.length > 0 ? { unswept: runReport.unswept } : {}),
         ...((runReport.notWritable ?? []).length > 0 ? { notWritable: runReport.notWritable } : {}),
         ...((runReport.writeNotReopened ?? []).length > 0 ? { writeNotReopened: runReport.writeNotReopened } : {}),

@@ -143,10 +143,10 @@ describe("the Linux sandbox (bubblewrap)", () => {
     const r = await run("(echo x > .git/hooks/pre-commit) 2>/dev/null && echo HOOK || echo nohook", repo, { home });
     expect(r.out).toContain("nohook");
     expect(existsSync(join(repo, ".git", "hooks", "pre-commit"))).toBe(false);
-    // Made for the run, and removed at its end while still empty (no other run is live).
-    expect(existsSync(join(repo, ".git", "hooks"))).toBe(false);
-    expect(existsSync(join(repo, ".vscode"))).toBe(false);
-    expect(existsSync(join(repo, ".winter"))).toBe(false);
+    // Made for the run, and kept at its end (empty).
+    expect(readdirSync(join(repo, ".git", "hooks"))).toEqual([]);
+    expect(readdirSync(join(repo, ".vscode"))).toEqual([]);
+    expect(existsSync(join(repo, ".winter"))).toBe(true);
     const bare = temp("clover-a3-lx-cwd-");
     const r2 = await run("mkdir -p .git/hooks && echo x > .git/hooks/pre-commit && echo made", bare, { home });
     expect(r2.out).toContain("made");

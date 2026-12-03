@@ -1,5 +1,5 @@
 // The live sandboxed runs (linux-runs.ts, #74's review check 2): a run's record on disk from before its command starts,
-// its end (plants moved aside, record gone, the folders made for it removed while empty and nothing else is live), the
+// its end (plants moved aside when no other run is live, else left and said; record gone; the folders made for it kept), the
 // realm's sweep (a SIGTERM, SIGINT or embedded abort), and a crashed run finished by the next start. Plain files only:
 // every OS runs these.
 import { afterEach, describe, expect, test } from "bun:test";
@@ -35,7 +35,7 @@ const checkFor = (cwd: string) => (roots: LinuxRunRoots): RecoveryCheck | undefi
 };
 
 describe("live sandboxed runs", () => {
-  test("a run's record is on disk before its command starts; its end moves the plant aside, drops the record, and removes the empty folders made for it", () => {
+  test("a run's record is on disk before its command starts; its end moves the plant aside, drops the record, and keeps the folders made for it", () => {
     const w = setup();
     mkdirSync(join(w.cwd, ".vscode"));
     mkdirSync(join(w.cwd, ".claude"));
@@ -46,25 +46,39 @@ describe("live sandboxed runs", () => {
     expect(end()).toEqual([join(w.cwd, ".mcp.json")]);
     expect(existsSync(join(w.cwd, ".mcp.json"))).toBe(false);
     expect(records(w.runsDir)).toHaveLength(0);
-    expect(existsSync(join(w.cwd, ".vscode"))).toBe(false);
-    expect(existsSync(join(w.cwd, ".claude"))).toBe(false);
+    expect(existsSync(join(w.cwd, ".vscode"))).toBe(true);
+    expect(existsSync(join(w.cwd, ".claude", "commands"))).toBe(true);
     expect(end()).toEqual([]); // once
   });
 
-  test("a made folder that isn't empty stays; none is removed while another run is live", () => {
+  test("while another run is live (in this realm, or another live process's record), a run's end moves nothing aside: it is left and said, then the last run alone moves it", () => {
     const w = setup();
-    mkdirSync(join(w.cwd, ".vscode"));
-    mkdirSync(join(w.cwd, ".idea"));
-    writeFileSync(join(w.cwd, ".idea", "kept.xml"), "x");
+    const report = { notMoved: [] as { path: string; why: string }[], unswept: [] };
     const other = beginLinuxRun({ unheld: [], quarantineRoot: w.quarantineRoot, made: [] });
-    const end = beginLinuxRun({ unheld: [], quarantineRoot: w.quarantineRoot, made: [join(w.cwd, ".vscode"), join(w.cwd, ".idea")] });
-    end();
-    expect(existsSync(join(w.cwd, ".vscode"))).toBe(true);
+    const end = beginLinuxRun({ unheld: w.unheld, report, quarantineRoot: w.quarantineRoot, made: [] });
+    writeFileSync(join(w.cwd, ".mcp.json"), "{}");
+    expect(end()).toEqual([]);
+    expect(existsSync(join(w.cwd, ".mcp.json"))).toBe(true);
+    expect(report.notMoved).toEqual([{ path: join(w.cwd, ".mcp.json"), why: "another command still holds it" }]);
     other();
-    const again = beginLinuxRun({ unheld: [], quarantineRoot: w.quarantineRoot, made: [join(w.cwd, ".vscode"), join(w.cwd, ".idea")] });
-    again();
-    expect(existsSync(join(w.cwd, ".vscode"))).toBe(false);
-    expect(existsSync(join(w.cwd, ".idea", "kept.xml"))).toBe(true);
+    // Another live process's record counts the same way.
+    writeRecord(w.runsDir, `${process.ppid}-0-live.json`, { unheld: [], quarantineRoot: w.quarantineRoot, made: [], roots: { cwd: w.cwd, writableRoots: [] } });
+    const report2 = { notMoved: [] as { path: string; why: string }[], unswept: [] };
+    expect(beginLinuxRun({ unheld: w.unheld, report: report2, quarantineRoot: w.quarantineRoot, made: [] })()).toEqual([]);
+    expect(report2.notMoved.map((n) => n.why)).toEqual(["another command still holds it"]);
+    rmSync(join(w.runsDir, `${process.ppid}-0-live.json`));
+    expect(beginLinuxRun({ unheld: w.unheld, quarantineRoot: w.quarantineRoot, made: [] })()).toEqual([join(w.cwd, ".mcp.json")]);
+    expect(existsSync(join(w.cwd, ".mcp.json"))).toBe(false);
+  });
+
+  test("with no home there is nothing to move to: a run's end leaves the plant and says so", () => {
+    const w = setup();
+    const report = { notMoved: [] as { path: string; why: string }[], unswept: [] };
+    const end = beginLinuxRun({ unheld: w.unheld, report, quarantineRoot: undefined, made: [] });
+    writeFileSync(join(w.cwd, ".mcp.json"), "{}");
+    expect(end()).toEqual([]);
+    expect(existsSync(join(w.cwd, ".mcp.json"))).toBe(true);
+    expect(report.notMoved).toEqual([{ path: join(w.cwd, ".mcp.json"), why: "there is no quarantine folder to move it to" }]);
   });
 
   test("the sweep (SIGTERM, SIGINT, an embedded abort) moves every live run's plants aside at once and keeps the record for the next start", () => {
@@ -77,7 +91,7 @@ describe("live sandboxed runs", () => {
     expect(end()).toEqual([]); // swept: the late end does nothing
   });
 
-  test("a run whose process died before its end is finished by the next start; a live process's record is left alone", () => {
+  test("a run whose process died before its end is finished by the next start that is alone; while another run is live its record waits and nothing moves; the folders made for it are kept", () => {
     const w = setup();
     mkdirSync(w.runsDir, { recursive: true });
     const dead = spawnSync("/bin/sh", ["-c", "exit 0"]).pid!;
@@ -85,10 +99,14 @@ describe("live sandboxed runs", () => {
     writeRecord(w.runsDir, `${dead}-0-dead.json`, { unheld: w.unheld, quarantineRoot: "/somewhere/else", made: [join(w.cwd, ".vscode")], roots: { cwd: w.cwd, writableRoots: [] } });
     writeRecord(w.runsDir, `${process.pid}-9-live.json`, { unheld: [], quarantineRoot: w.quarantineRoot, made: [], roots: { cwd: w.cwd, writableRoots: [] } });
     writeFileSync(join(w.cwd, ".mcp.json"), "{}");
+    expect(recoverCrashedLinuxRuns(w.quarantineRoot, checkFor(w.cwd))).toEqual([]);
+    expect(existsSync(join(w.cwd, ".mcp.json"))).toBe(true);
+    expect(records(w.runsDir).sort()).toEqual([`${dead}-0-dead.json`, `${process.pid}-9-live.json`].sort());
+    rmSync(join(w.runsDir, `${process.pid}-9-live.json`));
     expect(recoverCrashedLinuxRuns(w.quarantineRoot, checkFor(w.cwd))).toEqual([join(w.cwd, ".mcp.json")]);
     expect(existsSync(join(w.cwd, ".mcp.json"))).toBe(false);
-    expect(existsSync(join(w.cwd, ".vscode"))).toBe(false);
-    expect(records(w.runsDir)).toEqual([`${process.pid}-9-live.json`]);
+    expect(existsSync(join(w.cwd, ".vscode"))).toBe(true);
+    expect(records(w.runsDir)).toEqual([]);
     // The record's own quarantine folder is ignored: the current one is used.
     expect(readdirSync(w.quarantineRoot)).toHaveLength(1);
   });

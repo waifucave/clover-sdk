@@ -15,9 +15,11 @@ import type { UnfinishedReadWalk, WriteNotReopenedCode } from "./profile.ts";
 // that is a link, not the user's or not 0600 is skipped, the record's quarantine folder is ignored for the current
 // one, and only entries that recompute as protected paths under the run's roots are acted on (`RecoveryCheck`). The
 // quarantine folder must be a real folder (never a link), and nothing here ever deletes recursively.
-// The protected folders a run made before it started (`ensureProtectedFolders`) are removed at its end when they are
-// still empty and no other sandboxed run is live (none in this realm, no record of a live process).
-import { closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+// The folders made for a run before it started (`ensureProtectedFolders`) are kept: the runtime never removes them.
+// A move aside happens only when the run is ALONE (`aloneNow`): a home (its quarantine folder) is
+// there, no other run is live in this realm, and no record of another live process is; otherwise what would move is
+// left where it is and said (`notMoved`: "another command still holds it").
+import { closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 /** An unheld protected path and its deepest ancestor that existed before the run (its anchor). */
@@ -63,12 +65,13 @@ export function heldPathOf(path: string): HeldPath | undefined {
  * `quarantinePlanted` moves it aside (its parent's identity checked as for any plant). A held path that is gone now has
  * nothing to move.
  */
-export function swappedHeld(held: readonly HeldPath[]): UnheldPath[] {
+export function swappedHeld(held: readonly HeldPath[], gone?: string[]): UnheldPath[] {
   const out: UnheldPath[] = [];
   for (const h of held) {
     const now = heldPathOf(h.path);
-    // The same entry: its device, inode number and kind, and a link's target (`heldPathOf`).
-    if (now === undefined) continue;
+    // The same entry: its device, inode number and kind, and a link's target (`heldPathOf`). One that is gone now was
+    // held for the command and is not there at its end: said (`gone`), nothing to move.
+    if (now === undefined) { gone?.push(h.path); continue; }
     // A link whose target couldn't be read (at the start or now) can't be told apart: moved aside (fails closed).
     const unsure = h.kind === "link" && (h.target === undefined || now.target === undefined);
     if (!unsure && now.dev === h.dev && now.ino === h.ino && now.kind === h.kind && now.target === h.target) continue;
@@ -87,6 +90,8 @@ export interface WriteRootLeftOut { path: string; reason: "missing" | "appeared"
 export interface RunReport {
   /** A path that should have been moved aside and wasn't, and why (left where it is: never deleted). */
   notMoved: { path: string; why: string }[];
+  /** The paths held for the command (a protected file or folder bound read-only) that were not there at its end. */
+  heldGone?: string[];
   /** A swept root the end-of-run sweep couldn't read through, and why: a new match there may have stayed. */
   unswept: { root: string; why: string }[];
   /** The write roots this command's sandbox didn't hold writable (their walk couldn't finish). */
@@ -151,9 +156,8 @@ function quarantineFolder(quarantineRoot: string | undefined): string | undefine
 /**
  * Moves aside whatever the command made at an unheld protected path (lane C's `quarantinePlanted`). It walks from the
  * path's anchor down, never through a link: the first link it meets (one the command made) is what moves, else the
- * path itself. It goes into the home's `quarantine/` folder when that is a real folder; otherwise, at a run's own end, a
- * file or a link is unlinked and an empty folder removed, and a folder with something in it stays; a recovery
- * (`removeWhenStuck: false`) leaves it in place and reports it in `kept`. Never a recursive delete.
+ * path itself. It goes into the home's `quarantine/` folder when that is a real folder and the caller is alone
+ * (`alone`); otherwise it stays where it is and is reported (`kept`, `notMoved`, with why). Nothing is ever deleted.
  */
 /** `renameat(parentfd, name, …)` as Node can say it on Linux: the parent opened as a folder (`O_DIRECTORY |
  *  O_NOFOLLOW`), its identity (device, inode) checked against `walked`, the identity the walk recorded for it, and the
@@ -185,7 +189,7 @@ export function quarantineName(target: string): string {
   return base + tail;
 }
 
-export function quarantinePlanted(unheld: readonly UnheldPath[], quarantineRoot: string | undefined, o: { kept?: string[]; notMoved?: { path: string; why: string }[] } = {}): string[] {
+export function quarantinePlanted(unheld: readonly UnheldPath[], quarantineRoot: string | undefined, o: { kept?: string[]; notMoved?: { path: string; why: string }[]; alone?: boolean } = {}): string[] {
   const planted: string[] = [];
   const folder = quarantineFolder(quarantineRoot);
   for (const { path, anchor } of unheld) {
@@ -229,8 +233,11 @@ export function quarantinePlanted(unheld: readonly UnheldPath[], quarantineRoot:
     };
     let gone = false;
     let why = folder === undefined ? "there is no quarantine folder to move it to" : "it couldn't be moved";
-    if (folder !== undefined && !parentStill()) why = "the folder holding it changed while it was checked";
-    if (folder !== undefined && parentStill() && parentId !== undefined) {
+    // Only a caller alone (`alone`) moves anything.
+    const held = o.alone === false;
+    if (folder !== undefined && held) why = "another command still holds it";
+    if (folder !== undefined && !held && !parentStill()) why = "the folder holding it changed while it was checked";
+    if (folder !== undefined && !held && parentStill() && parentId !== undefined) {
       try {
         renameFromParent(parentReal, parentId, basename(target), join(folder, quarantineName(target)));
         gone = true;
@@ -343,15 +350,10 @@ function otherLiveRecords(dir: string | undefined, own: ReadonlySet<string>): nu
   return n;
 }
 
-/** Removes the folders a run made, deepest first, while each is still an empty real folder. */
-function removeMadeFolders(made: readonly string[]): void {
-  for (const f of [...made].reverse()) {
-    try {
-      const st = lstatSync(f);
-      if (!st.isDirectory() || st.isSymbolicLink()) continue;
-      rmdirSync(f); // fails unless empty
-    } catch { /* not empty, gone, or not ours to remove */ }
-  }
+/** Whether a run ending now may move anything aside: a home's quarantine folder is there, no other run is live in this realm (this Worker or process),
+ *  and no other live process has a record (`own`: this realm's records, the ending run's included). */
+function aloneNow(quarantineRoot: string | undefined, own: ReadonlySet<string>): boolean {
+  return quarantineRoot !== undefined && live.size === 0 && otherLiveRecords(runsDirOf(quarantineRoot), own) === 0;
 }
 
 /** Registers a run before its command starts (and writes its record); the returned end runs at the command's end. */
@@ -392,17 +394,19 @@ function finishRun(entry: LinuxRun & { record?: string }, keepRecord = false): s
   }
   // The literal paths missing at the start, what was swapped, and what was made new: moved aside, never deleted when
   // they can't be (any may be the person's own), each failure said.
-  const notMoved = entry.report ? { notMoved: entry.report.notMoved } : {};
+  const own = new Set([...live.values(), entry].flatMap((r) => (r.record !== undefined ? [r.record] : [])));
+  const alone = aloneNow(entry.quarantineRoot, own);
+  const notMoved = { ...(entry.report ? { notMoved: entry.report.notMoved } : {}), alone };
   const quarantined = quarantinePlanted(entry.unheld, entry.quarantineRoot, notMoved);
-  const swapped = swappedHeld(entry.held ?? []);
+  const gone: string[] = [];
+  const swapped = swappedHeld(entry.held ?? [], gone);
+  if (gone.length > 0 && entry.report !== undefined) entry.report.heldGone = gone;
   const more = quarantinePlanted([...swapped, ...made].filter((u) => !quarantined.includes(u.path)), entry.quarantineRoot, notMoved);
   quarantined.push(...more);
   // The sweep's opened folders get their old modes back, now that the moves out of them are done.
   try { entry.report?.afterMoves?.(); } catch { /* a folder gone meanwhile */ }
   if (keepRecord) return quarantined;
   if (entry.record !== undefined) rmSync(entry.record, { force: true });
-  const own = new Set([...live.values()].flatMap((r) => (r.record !== undefined ? [r.record] : [])));
-  if (live.size === 0 && otherLiveRecords(runsDirOf(entry.quarantineRoot), own) === 0) removeMadeFolders(entry.made);
   return quarantined;
 }
 
@@ -452,6 +456,8 @@ export function recoverCrashedLinuxRuns(quarantineRoot: string | undefined, chec
     return [];
   }
   const out: string[] = [];
+  // A crashed run's entries move only when nothing else is live (this realm's runs, another live process's record).
+  const alone = live.size === 0 && otherLiveRecords(dir, new Set()) === 0;
   for (const name of names) {
     if (!name.endsWith(".json")) continue; // `rejected/`
     const path = join(dir, name);
@@ -464,6 +470,8 @@ export function recoverCrashedLinuxRuns(quarantineRoot: string | undefined, chec
       continue;
     }
     if (!Number.isSafeInteger(pid) || pidAlive(pid, typeof run.start === "string" ? run.start : undefined)) continue;
+    // Another run is live: the crashed run's record waits for a start that is alone, and that is said.
+    if (!alone) { log?.(`sandbox: a crashed run's protected paths are checked by a later start (another command is live): ${name}`); continue; }
     const roots = run.roots;
     const ok = roots !== undefined && typeof roots.cwd === "string" && roots.cwd.startsWith("/") && Array.isArray(roots.writableRoots) && roots.writableRoots.every((r) => typeof r === "string" && r.startsWith("/"));
     const facts = ok ? check({ cwd: roots.cwd, writableRoots: [...roots.writableRoots], ...(roots.allowGitConfigWrites === true ? { allowGitConfigWrites: true } : {}) }) : undefined;
@@ -475,10 +483,7 @@ export function recoverCrashedLinuxRuns(quarantineRoot: string | undefined, chec
       const kept: string[] = [];
       out.push(...quarantinePlanted(unheld, quarantineRoot, { kept }));
       if (kept.length > 0) log?.(`sandbox: a crashed run's protected paths stay where they are (the quarantine folder can't be used): ${kept.join(", ")}`);
-      const made = (Array.isArray(run.made) ? run.made : []).filter((m): m is string =>
-        typeof m === "string" && !facts.roots.includes(m) && [...facts.folders].some((f) => f === m || f.startsWith(`${m}/`))
-        && (facts.roots.some((r) => within(m, r)) || (quarantineRoot !== undefined && within(m, dirname(dirname(quarantineRoot))))));
-      removeMadeFolders(made);
+      // The folders made for it are kept, as at any run's end.
     }
     rmSync(path, { force: true });
   }
