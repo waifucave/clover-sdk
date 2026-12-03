@@ -1006,7 +1006,10 @@ function engineNetworkNamespace(): string {
 export function joinedNetworkCheck(own: string): string {
   const q = `'${own.replace(/'/g, "'\\''")}'`;
   return [
-    `__ns=$(readlink /proc/self/ns/net 2>/dev/null); __bad=`,
+    // `readlink` is the one program the check runs, called by absolute path (PATH is the command's: a folder in it the command can write must not
+    // decide the verdict); none of the two places has it, and the check fails closed.
+    `__rl=; for __p in /usr/bin/readlink /bin/readlink; do if [ -x "$__p" ]; then __rl=$__p; break; fi; done`,
+    `__ns=; if [ -n "$__rl" ]; then __ns=$("$__rl" /proc/self/ns/net 2>/dev/null); fi; __bad=`,
     `{ read -r _; read -r _; while IFS=: read -r __d _; do __d=\${__d##* }; [ "$__d" = lo ] || __bad=1; done; } < /proc/net/dev 2>/dev/null || __bad=1`,
     `if [ -z "$__ns" ] || [ "$__ns" = ${q} ] || [ -n "$__bad" ]; then echo "[sandbox] this command is not in a private network namespace of the host's (it is in the engine's own, or sees an interface but lo): it was not run" >&2; exit 125; fi`,
   ].join("\n");

@@ -384,4 +384,20 @@ describe.skipIf(!onLinux || NSENTER === undefined)("Linux: one private network n
       expect(only.exitCode).toBe(125);
     } finally { h.stop(); }
   }, 120_000);
+  test("the check finds its one program by absolute path: a `readlink` planted early in PATH does not run, and the run still ends with 125 when a stage joined nothing", async () => {
+    const w = setup("lin-path");
+    const noop = join(w.work, "..", "noop-path.sh");
+    writeFileSync(noop, `#!/bin/sh\nwhile [ "$1" != "--" ]; do shift; done; shift\nexec "$@"\n`);
+    chmodSync(noop, 0o755);
+    const bin = join(w.work, "planted-bin"), mark = join(w.work, "mark-readlink");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "readlink"), `#!/bin/sh\necho ran > ${mark}\nexec /usr/bin/readlink "$@"\n`);
+    chmodSync(join(bin, "readlink"), 0o755);
+    const none = { filesystem: { allowWrite: [w.work] }, launcher: { outer: [{ argv: [noop] }], bwrap: BW, networkNamespace: "joined" } } as SandboxSettings;
+    const r = await run(w.work, "echo the-command-ran", none, { PATH: `${bin}:/usr/bin:/bin` });
+    note(`Linux a readlink planted first in PATH, a stage that joins nothing: exit ${String(r.exitCode)}, marker written ${existsSync(mark)}`);
+    expect(r.exitCode).toBe(125);
+    expect(r.out).not.toContain("the-command-ran");
+    expect(existsSync(mark)).toBe(false);
+  }, 60_000);
 });
