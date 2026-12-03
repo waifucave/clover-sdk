@@ -16,6 +16,10 @@ import {
   windowsFileRulePlacementNotice,
   windowsFileRulePlacementNotices,
   windowsRootPattern,
+  localVolumeSerials,
+  parseMountvolList,
+  resetLocalVolumeSerialsForTest,
+  shareOnALocalVolume,
   windowsShareIsLocal,
   withoutWindowsStreams,
   type FileRuleCandidate,
@@ -208,6 +212,46 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
     expect(windowsShareIsLocal("\\\\thispc.corp.example\\data\\a", ["THISPC.corp.example"])).toBe(true);
     expect(windowsShareIsLocal("\\\\?\\UNC\\localhost\\data\\a", [])).toBe(true);
   });
+  test("a share back onto this computer named another way: a trailing dot, a LAN address of this machine, an IPv6 literal name, an alias on one of its volumes", () => {
+    const own = { ownAddresses: ["192.168.1.20", "fe80::1%4", "10.1.0.4"], sameVolume: () => false };
+    for (const p of ["\\\\THISPC.\\data\\a", "\\\\localhost.\\data", "\\\\localhost..\\data", "\\\\192.168.1.20\\data", "\\\\192.168.1.20.\\data", "\\\\fe80--1s4.ipv6-literal.net\\data", "\\\\0--1.ipv6-literal.net\\d", "\\\\10.1.0.4\\x"]) {
+      expect([p, windowsShareIsLocal(p, ["THISPC"], own)]).toEqual([p, true]);
+    }
+    expect(windowsShareIsLocal("\\\\nas-alias\\data\\a", ["THISPC"], { ownAddresses: [], sameVolume: () => true })).toBe(true);
+    for (const p of ["\\\\nas-alias\\data\\a", "\\\\192.168.1.21\\data", "\\\\fileserver.corp\\team"]) expect([p, windowsShareIsLocal(p, ["THISPC"], own)]).toEqual([p, false]);
+  });
+  test("IPv4 addresses written in IPv6 (`::ffff:127.0.0.1`, `::ffff:7f00:1`, an own address) are this computer", () => {
+    const own = { ownAddresses: ["192.168.1.20"], sameVolume: () => false };
+    for (const p of ["\\\\--ffff-7f00-1.ipv6-literal.net\\d", "\\\\--ffff-c0a8-114.ipv6-literal.net\\d", "\\\\[::ffff:127.0.0.1]\\d"]) expect([p, windowsShareIsLocal(p, [], own)]).toEqual([p, true]);
+    expect(windowsShareIsLocal("\\\\--ffff-c0a8-115.ipv6-literal.net\\d", [], own)).toBe(false);
+  });
+  test("the volume check counts only LOCAL volumes: a drive mapped to another computer's share (its letter and the share carry the remote serial) is not this computer", () => {
+    const remote = 0x2bad, local = 0x1111;
+    // `Z:` mapped to \\fileserver\projects: the share's stat gives the remote volume's serial; the local volume list holds only local serials.
+    expect(shareOnALocalVolume("\\\\fileserver\\projects\\a.txt", { statDev: () => remote, localSerials: () => new Set([local]) })).toBe(false);
+    // The same check for a share on one of this machine's volumes (named by an alias): this computer.
+    expect(shareOnALocalVolume("\\\\nas-alias\\data\\a.txt", { statDev: () => local, localSerials: () => new Set([local]) })).toBe(true);
+    expect(shareOnALocalVolume("\\\\gone\\x", { statDev: () => { throw new Error("ENOENT"); }, localSerials: () => new Set([local]) })).toBe(false);
+  });
+  test("the local volume list: each volume by its `\\\\?\\Volume{…}\\` path, or else by a mount point listed under it; a volume with neither adds nothing", () => {
+    const list = [
+      "Possible values for VolumeName along with current mount points are:",
+      "",
+      "    \\\\?\\Volume{11111111-1111-1111-1111-111111111111}\\",
+      "        C:\\",
+      "",
+      "    \\\\?\\Volume{22222222-2222-2222-2222-222222222222}\\",
+      "        D:\\data\\",
+      "",
+      "    \\\\?\\Volume{33333333-3333-3333-3333-333333333333}\\",
+      "        *** NO MOUNT POINTS ***",
+      "",
+    ].join("\r\n");
+    expect(parseMountvolList(list).map((v) => v.mounts)).toEqual([["C:\\"], ["D:\\data\\"], []]);
+    const devs: Record<string, number> = { "C:\\": 0x10, "\\\\?\\Volume{22222222-2222-2222-2222-222222222222}\\": 0x20 };
+    const statDev = (p: string): number => { if (devs[p] === undefined) throw Object.assign(new Error("EISDIR"), { code: "EISDIR" }); return devs[p]!; };
+    expect([...localVolumeSerials(0, { list: () => list, statDev })].sort()).toEqual([0x10, 0x20]);
+  });
   test("a drive mapped to ANOTHER computer's share is judged by the path as given (`z/...`): the person's rules match it, an open file there reads", () => {
     const toShare = (p: string) => p.replace(/^Z:/i, "\\\\fileserver\\team");
     const o = { ...opts, canonical: toShare, currentDrive: "C" };
@@ -352,6 +396,100 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
           if (r !== "deny") wrong.push("a drive mapped to this computer's own share");
         } else said.push("a drive mapped to this computer's own share: not made on this runner");
       } finally { if (mapped) spawnSync("net", ["use", `${netDrive}:`, "/delete", "/y"]); }
+      // A share of this computer's own disk (not an administrative one) mapped by its LAN address, by its name with a trailing dot, and by an alias (a hosts-file
+      // name for that address). The last two need credentials: on a GitHub-hosted runner only, a throwaway local account with a random password this job never
+      // prints; the account, the mappings, the shares and the hosts line are all removed at the end.
+      const { hostname: hn, networkInterfaces: ni } = require("node:os");
+      const { randomBytes } = require("node:crypto");
+      const fsx = require("node:fs");
+      const githubHosted = process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_ENVIRONMENT === "github-hosted";
+      const lan = Object.values(ni() as Record<string, { address: string; family: string | number; internal: boolean }[]>).flat().find((a) => !a.internal && (a.family === "IPv4" || a.family === 4))?.address;
+      const shareName = `mossprobe${process.pid}`, deadShare = `mossdead${process.pid}`;
+      const user = `mossprobe${process.pid % 100000}`;
+      // At most 14 characters: `net user` asks a question (and fails with no answer) for a longer one.
+      const password = `Aa1!${randomBytes(8).toString("base64url").slice(0, 10)}`;
+      const hostsPath = "C:\\Windows\\System32\\drivers\\etc\\hosts";
+      const hostsBefore: string | undefined = existsSync(hostsPath) ? fsx.readFileSync(hostsPath, "utf8") : undefined;
+      const letters: string[] = [];
+      const freeLetter = (): string | undefined => { for (const l of "JIHGFEKLMNO") if (!existsSync(`${l}:\\`) && !letters.includes(l)) return l; return undefined; };
+      const netUse = (host: string, share: string, creds: boolean): { letter?: string; why: string } => {
+        const letter = freeLetter();
+        if (letter === undefined) return { why: "no free letter" };
+        const r = spawnSync("net", ["use", `${letter}:`, `\\\\${host}\\${share}`, ...(creds ? [password, `/user:${process.env.COMPUTERNAME ?? hn()}\\${user}`] : []), "/persistent:no"], { encoding: "utf8" });
+        if (r.status !== 0) return { why: `${r.stderr ?? ""}${r.stdout ?? ""}`.split(password).join("<password>").replace(/\s+/g, " ").trim().slice(0, 120) };
+        letters.push(letter);
+        return { letter, why: "" };
+      };
+      let shared = false, deadShared = false, accountMade = false, aliasMade = false, loopbackLifted = false;
+      try {
+        if (!githubHosted) said.push("shares of this computer's disk: not on a GitHub-hosted runner, so no account, share or hosts line is made");
+        else if (lan === undefined) said.push("shares of this computer's disk: no LAN address on this runner");
+        else {
+          shared = spawnSync("net", ["share", `${shareName}=${home}`, "/grant:Everyone,FULL"], { encoding: "utf8" }).status === 0;
+          deadShared = spawnSync("net", ["share", `${deadShare}=${home}`, "/grant:Everyone,FULL"], { encoding: "utf8" }).status === 0;
+          const account = spawnSync("net", ["user", user, password, "/add"], { encoding: "utf8", input: "N\r\n" });
+          accountMade = account.status === 0;
+          // Windows refuses a sign-in to this computer by any name but its own through the loopback (the loopback check): lifted on this runner only, put back
+          // at the end.
+          if (accountMade) loopbackLifted = spawnSync("reg", ["add", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa", "/v", "DisableLoopbackCheck", "/t", "REG_DWORD", "/d", "1", "/f"], { encoding: "utf8" }).status === 0;
+          // The account may read the shared folder (a share's own grant does not reach the files on disk); the folder is removed at the end.
+          if (accountMade) spawnSync("icacls", [home, "/grant", `${user}:(OI)(CI)RX`, "/T", "/Q"], { encoding: "utf8" });
+          if (!accountMade) said.push(`account not made (${`${account.stderr ?? ""}${account.stdout ?? ""}`.split(password).join("<password>").replace(/\s+/g, " ").trim().slice(0, 140)})`);
+          try { fsx.appendFileSync(hostsPath, `\r\n${lan} moss-share-alias\r\n`); aliasMade = true; } catch { aliasMade = false; }
+          said.push(`share made=${shared} account made=${accountMade} alias made=${aliasMade} loopback check lifted=${loopbackLifted}`);
+          {
+            // The local volume list the volume comparison reads: this computer's volumes, the system drive among them.
+            resetLocalVolumeSerialsForTest();
+            const t = Date.now();
+            const set = localVolumeSerials();
+            const inList = set.has(fsx.statSync(`${process.env.SystemDrive ?? "C:"}\\`).dev as number);
+            said.push(`local volumes=${set.size} (${Date.now() - t} ms) the system drive among them=${inList}`);
+            if (set.size === 0 || !inList) wrong.push("the local volume list");
+          }
+          // A mapping that goes dead (its share removed while it is still mapped): a check must not wait on it.
+          const dead = deadShared ? netUse(lan, deadShare, false) : { why: "no share" };
+          if (dead.letter !== undefined) spawnSync("net", ["share", deadShare, "/delete", "/y"]);
+          for (const [label, host, creds] of [["its LAN address", lan, false], ["its name with a trailing dot", `${hn()}.`, true], ["an alias of it", "moss-share-alias", true]] as [string, string, boolean][]) {
+            if (!shared || (creds && !accountMade) || (host === "moss-share-alias" && !aliasMade)) { said.push(`a share of this computer's disk by ${label}: not set up`); continue; }
+            const m = netUse(host, shareName, creds);
+            if (m.letter === undefined) { said.push(`a share of this computer's disk by ${label}: not mapped (${m.why})`); continue; }
+            const file = `${m.letter}:\\open\\ok.txt`;
+            resetLocalVolumeSerialsForTest();
+            const t0 = Date.now();
+            const rec = await ev.evaluate({ toolName: "Read", input: { file_path: file } }, ctx) as { decision: string; message?: unknown };
+            const ms = Date.now() - t0;
+            const asShare = /network or device path/.test(String(rec.message ?? ""));
+            if (rec.decision !== "deny") wrong.push(`a share of this computer's disk by ${label}`);
+            // Which check refused it: this computer's names and addresses, or the volume comparison alone (names and addresses withheld, the real share and
+            // the real volume list read).
+            let readable = true;
+            try { fsx.statSync(file); } catch { readable = false; }
+            let real: string | undefined;
+            try { real = fsx.realpathSync.native(file); } catch { real = undefined; }
+            let which: string;
+            if (real !== undefined && real.startsWith("\\\\")) {
+              const byNames = windowsShareIsLocal(real, undefined, { sameVolume: () => false });
+              resetLocalVolumeSerialsForTest();
+              const t1 = Date.now();
+              const byVolume = windowsShareIsLocal(real, [], { ownAddresses: [] });
+              which = `refused by ${byNames ? "the name and address list" : byVolume ? "the volume comparison" : "neither"}; the volume comparison alone=${byVolume} (${Date.now() - t1} ms, local volumes=${localVolumeSerials().size})`;
+              if (!asShare) wrong.push(`a share of this computer's disk by ${label}: not refused as a share of this computer`);
+              if (!byVolume) wrong.push(`a share of this computer's disk by ${label}: the volume comparison`);
+            } else {
+              which = readable ? "its real form not read" : "nothing in it readable by the account";
+              if (readable) wrong.push(`a share of this computer's disk by ${label}: its real form not read`);
+            }
+            said.push(`a share of this computer's disk by ${label}: Read=${rec.decision} (${ms} ms, a dead mapping present=${dead.letter !== undefined}) refused as a share of this computer=${asShare}; ${which}`);
+          }
+        }
+      } finally {
+        for (const l of letters) spawnSync("net", ["use", `${l}:`, "/delete", "/y"]);
+        if (shared) spawnSync("net", ["share", shareName, "/delete", "/y"]);
+        if (deadShared) spawnSync("net", ["share", deadShare, "/delete", "/y"]);
+        if (accountMade) spawnSync("net", ["user", user, "/delete"]);
+        if (loopbackLifted) spawnSync("reg", ["delete", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa", "/v", "DisableLoopbackCheck", "/f"]);
+        if (hostsBefore !== undefined) { try { fsx.writeFileSync(hostsPath, hostsBefore); } catch { /* left as it was */ } }
+      }
       const open = (await ev.evaluate({ toolName: "Read", input: { file_path: join(home, "open", "ok.txt") } }, ctx)).decision;
       said.push(`open file: Read=${open}`);
       if (open === "deny") wrong.push("the open file");
@@ -362,5 +500,5 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
       if (drive !== undefined) spawnSync("subst", [`${drive}:`, "/d"]);
       rm(home, { recursive: true, force: true });
     }
-  });
+  }, 180_000);
 });

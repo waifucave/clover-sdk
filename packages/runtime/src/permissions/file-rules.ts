@@ -32,8 +32,9 @@
 // pattern back to its rule, built alongside the `ignore()` instance. That can only change which rule
 // an audit message cites, never the allow/deny/ask verdict, which depends on whether SOME rule in
 // the group matched.
-import { realpathSync } from "node:fs";
-import { hostname } from "node:os";
+import { realpathSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { hostname, networkInterfaces } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative, resolve, win32 } from "node:path";
 import ignoreFactory from "ignore";
 import { resolveRealTarget } from "./paths.ts";
@@ -711,19 +712,96 @@ export function matchFileRulesGrouped<TEntry>(candidates: readonly FileRuleCandi
 /** Windows: whether a network path names this computer's own files (a share back onto it): an administrative share (`\\\\<host>\\C$`), a share on a loopback
  *  address or `localhost`, or on this machine's own name; a device path (`\\\\.\\…`, `\\\\?\\Volume{…}`) too. `ownNames`: this machine's names (default `os.hostname()`,
  *  with and without its domain). */
-export function windowsShareIsLocal(path: string, ownNames: readonly string[] = ownHostNames()): boolean {
+export function windowsShareIsLocal(path: string, ownNames: readonly string[] = ownHostNames(), o: { ownAddresses?: readonly string[]; sameVolume?: (unc: string) => boolean } = {}): boolean {
   const unc = windowsLongForm(path).replace(/\//g, "\\");
   const m = /^\\\\([^\\]+)\\([^\\]+)/.exec(unc);
   if (m === null) return true;
-  const host = m[1]!.toLowerCase().replace(/^\[|\]$/g, ""), share = m[2]!;
-  if (host === "." || host === "?") return true;
+  // A host named with trailing dots (`localhost.`, `THISPC.`) is the same host: Windows drops them.
+  let host = m[1]!.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  const share = m[2]!;
+  if (host === "" || host === "." || host === "?") return true;
+  // An IPv6 address written as a name (`fe80--1s4.ipv6-literal.net`): the address it stands for.
+  const literal = /^(.+)\.ipv6-literal\.net$/.exec(host);
+  if (literal !== null) host = literal[1]!.replace(/-/g, ":").replace(/s.*$/, "");
+  // An IPv4 address written in IPv6 (`::ffff:127.0.0.1`, `::ffff:7f00:1`): the IPv4 address it carries.
+  const mapped = /^(?:0{0,4}:){0,5}:?ffff:(.+)$/.exec(host);
+  if (mapped !== null && host.includes(":")) {
+    const tail = mapped[1]!;
+    const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(tail);
+    host = hex !== null ? [parseInt(hex[1]!, 16) >> 8, parseInt(hex[1]!, 16) & 255, parseInt(hex[2]!, 16) >> 8, parseInt(hex[2]!, 16) & 255].join(".") : tail;
+  }
   if (/^[A-Za-z]\$$/.test(share) || share.toLowerCase() === "admin$") return true;
-  if (host === "localhost" || host === "::1" || host === "0:0:0:0:0:0:0:1" || /^127\./.test(host) || host === "0.0.0.0" || /^0--1\.ipv6-literal\.net$/.test(host)) return true;
-  return ownNames.some((n) => n.toLowerCase() === host || n.toLowerCase().split(".")[0] === host);
+  const ipv6Loopback = host.includes(":") && /^[0:]*:0*1$/.test(host);
+  if (host === "localhost" || ipv6Loopback || /^127\./.test(host) || host === "0.0.0.0" || host === "::") return true;
+  if (ownNames.some((n) => { const name = n.toLowerCase().replace(/\.+$/, ""); return name === host || name.split(".")[0] === host; })) return true;
+  // One of this machine's own addresses (a LAN address of an adapter, IPv4 or IPv6).
+  const addresses = (o.ownAddresses ?? ownHostAddresses()).map((a) => a.toLowerCase().replace(/%.*$/, ""));
+  if (addresses.includes(host)) return true;
+  // Any other name (an alias of this machine, a name a resolver maps here): the share's files on one of this machine's own volumes (the same volume
+  // serial as a local drive) is a share back onto this computer.
+  return (o.sameVolume ?? ((u: string) => shareOnALocalVolume(u)))(unc);
 }
 function ownHostNames(): string[] {
   try { const h = hostname(); return [h, h.split(".")[0]!]; } catch { return []; }
 }
+function ownHostAddresses(): string[] {
+  try { return Object.values(networkInterfaces()).flatMap((list) => (list ?? []).map((a) => a.address)); } catch { return []; }
+}
+/** Windows: whether a share path's files sit on one of this machine's own LOCAL volumes: the share's volume serial (`stat`'s `dev`) is that of a volume this
+ *  machine holds (`localVolumeSerials`: every local volume, a letter or not, never a mapped network drive, which would carry the remote volume's serial). Off
+ *  Windows, or when the share can't be read: false. */
+export function shareOnALocalVolume(unc: string, o: { statDev?: (p: string) => number; localSerials?: () => ReadonlySet<number> } = {}): boolean {
+  if (o.statDev === undefined && process.platform !== "win32") return false;
+  let dev: number;
+  try { dev = (o.statDev ?? ((p: string) => statSync(p).dev))(unc); } catch { return false; }
+  if (o.localSerials !== undefined) return o.localSerials().has(dev);
+  if (localVolumeSerials().has(dev)) return true;
+  // A miss: the list may be older than a volume just mounted; read it again, at most once a second.
+  if (localSerialsCache !== undefined && Date.now() - localSerialsCache.at >= 1_000) {
+    localSerialsCache = undefined;
+    return localVolumeSerials().has(dev);
+  }
+  return false;
+}
+
+/** Windows: the serials of this machine's LOCAL volumes, read from the volume list (`mountvol`: local volumes only, folder-mounted ones included, never a
+ *  mapped network drive): each volume by its `\\?\Volume{…}\` path, or else by a mount point the list gives for it (a local drive or folder), and kept for a
+ *  few seconds (a miss re-reads it, at most once a second). No mapped drive letter is stat'ed, so a dead or slow mapped drive never holds the check. */
+let localSerialsCache: { serials: Set<number>; at: number } | undefined;
+const LOCAL_SERIALS_TTL_MS = 5_000;
+export function localVolumeSerials(now: number = Date.now(), o: { list?: () => string; statDev?: (p: string) => number } = {}): ReadonlySet<number> {
+  if (o.list === undefined && localSerialsCache !== undefined && now - localSerialsCache.at < LOCAL_SERIALS_TTL_MS) return localSerialsCache.serials;
+  const serials = new Set<number>();
+  const devOf = o.statDev ?? ((p: string) => statSync(p).dev);
+  try {
+    for (const volume of parseMountvolList((o.list ?? readMountvolList)())) {
+      for (const form of [volume.path, ...volume.mounts]) {
+        try { serials.add(devOf(form)); break; } catch { /* the next form; a volume with no file system (a raw or reserved one) has none */ }
+      }
+    }
+  } catch { /* no list: nothing counts as local by its volume */ }
+  if (o.list === undefined) localSerialsCache = { serials, at: now };
+  return serials;
+}
+/** `mountvol`'s volume list, from the system's own copy (by its full path under this process's system folder). */
+function readMountvolList(): string {
+  const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows";
+  const r = spawnSync(win32.join(systemRoot, "System32", "mountvol.exe"), [], { encoding: "utf8", timeout: 5_000, windowsHide: true });
+  return `${r.stdout ?? ""}`;
+}
+/** `mountvol`'s volume list as volumes: each `\\?\Volume{…}\` path with the local mount points (`C:\`, `D:\data\`) listed under it. */
+export function parseMountvolList(text: string): { path: string; mounts: string[] }[] {
+  const volumes: { path: string; mounts: string[] }[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const volume = /^\s*(\\\\\?\\Volume\{[0-9A-Fa-f-]+\}\\)\s*$/.exec(line);
+    if (volume !== null) { volumes.push({ path: volume[1]!, mounts: [] }); continue; }
+    const mount = /^\s+([A-Za-z]:\\.*?)\s*$/.exec(line);
+    if (mount !== null && volumes.length > 0) volumes[volumes.length - 1]!.mounts.push(mount[1]!);
+  }
+  return volumes;
+}
+/** @internal Test seam: forget the kept local volume list. */
+export function resetLocalVolumeSerialsForTest(): void { localSerialsCache = undefined; }
 
 /** The Windows filesystem-root groups' keys (never a real root: a NUL can't be in a path). */
 const WINDOWS_DRIVE_GROUP = "\0windows-drive";

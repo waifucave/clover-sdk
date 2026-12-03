@@ -54,7 +54,7 @@
 // Never silent: with no bubblewrap at a system path, a probe that fails, or an architecture the seccomp filter doesn't
 // know, the command is refused (`SandboxUnavailableError`), as on a Mac without sandbox-exec.
 import { currentHostWalkStops } from "./host-code-protection.ts";
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, opendirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, opendirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
@@ -145,14 +145,25 @@ export function findBwrap(exists: (p: string) => boolean = existsSync): string |
   return BWRAP_SYSTEM_PATHS.find((p) => exists(p));
 }
 
+/** A probe's cache key: the binary's path AND the file it names now (device, inode, size, change time), so a bubblewrap replaced at the same path (an update, a
+ *  file put in its place) is probed again. Unreadable: undefined, and the probe's answer is not kept (probed again next time; the cache never grows). */
+export function bwrapProbeKey(bin: string): string | undefined {
+  try {
+    const st = statSync(bin);
+    return `${bin}\0${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+  } catch {
+    return undefined;
+  }
+}
 const disableUsernsCache = new Map<string, boolean>();
 /** Whether this bubblewrap has `--disable-userns` (0.8.0 and later), from its `--help`, once per binary. */
 export function bwrapHasDisableUserns(bin: string): boolean {
-  let known = disableUsernsCache.get(bin);
+  const key = bwrapProbeKey(bin);
+  let known = key === undefined ? undefined : disableUsernsCache.get(key);
   if (known === undefined) {
     const r = spawnSync(bin, ["--help"], { encoding: "utf8", timeout: 5_000 });
     known = `${r.stdout ?? ""}${r.stderr ?? ""}`.includes("--disable-userns");
-    disableUsernsCache.set(bin, known);
+    if (key !== undefined) disableUsernsCache.set(key, known);
   }
   return known;
 }
@@ -161,12 +172,13 @@ const bindFdCache = new Map<string, boolean>();
 /** Whether this bubblewrap binds a descriptor (`--bind-fd`/`--ro-bind-fd`, 0.10.0 and later), from its `--help`, once per
  *  binary. Without it an allowed path is bound by path and re-checked right before the spawn (`recheckAllowed`). */
 export function bwrapHasBindFd(bin: string): boolean {
-  let known = bindFdCache.get(bin);
+  const key = bwrapProbeKey(bin);
+  let known = key === undefined ? undefined : bindFdCache.get(key);
   if (known === undefined) {
     const r = spawnSync(bin, ["--help"], { encoding: "utf8", timeout: 5_000 });
     const help = `${r.stdout ?? ""}${r.stderr ?? ""}`;
     known = help.includes("--bind-fd") && help.includes("--ro-bind-fd");
-    bindFdCache.set(bin, known);
+    if (key !== undefined) bindFdCache.set(key, known);
   }
   return known;
 }
@@ -182,7 +194,8 @@ const PROBE_FDS = [...Array.from({ length: 61 }, (_, i) => i + 3), 255];
  * outside the mask.
  */
 export function bwrapDescriptorBindsStayOut(bin: string): boolean {
-  let known = descriptorSafeCache.get(bin);
+  const key = bwrapProbeKey(bin);
+  let known = key === undefined ? undefined : descriptorSafeCache.get(key);
   if (known === undefined) {
     known = false;
     const dirs: string[] = [];
@@ -204,7 +217,7 @@ export function bwrapDescriptorBindsStayOut(bin: string): boolean {
       for (const fd of fds) closeSync(fd);
       for (const d of dirs) try { rmdirSync(d); } catch { /* left: an empty folder in the temp dir */ }
     }
-    descriptorSafeCache.set(bin, known);
+    if (key !== undefined) descriptorSafeCache.set(key, known);
   }
   return known;
 }
@@ -250,11 +263,12 @@ const workingCache = new Map<string, boolean>();
 /** Whether bubblewrap can start a sandbox here at all (user namespaces allowed, its AppArmor profile in place):
  *  a probe that runs `true` in the base shape, once per binary. */
 export function bwrapWorks(bin: string): boolean {
-  let known = workingCache.get(bin);
+  const key = bwrapProbeKey(bin);
+  let known = key === undefined ? undefined : workingCache.get(key);
   if (known === undefined) {
     const r = spawnSync(bin, ["--die-with-parent", "--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"], { timeout: 10_000, stdio: "ignore" });
     known = r.status === 0;
-    workingCache.set(bin, known);
+    if (key !== undefined) workingCache.set(key, known);
   }
   return known;
 }
@@ -553,7 +567,9 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
       if (o !== undefined) opened.add(o.fd);
       const id = input.rootIds?.get(r);
       if (input.openRoot === undefined || served.has(r)) b = { mode: "path" };
-      else if (o === undefined || (id !== undefined && (() => { const f = fstatSync(o.fd); return f.dev !== id.dev || f.ino !== id.ino; })())) { rootsChanged.push(r); b = { mode: "path" }; }
+      // With identities recorded (the spawn records every root's), a root with none was not there, or not a folder, when the lists were drawn: refused, never
+      // bound unchecked.
+      else if (o === undefined || (input.rootIds !== undefined && id === undefined) || (id !== undefined && (() => { const f = fstatSync(o.fd); return f.dev !== id.dev || f.ino !== id.ino; })())) { rootsChanged.push(r); b = { mode: "path" }; }
       else if (input.bindFd === false || !o.confirmed || descriptorRoots >= ROOT_DESCRIPTORS_MAX) {
         recheck.push({ path: r, fd: o.fd, root: true, ...(o.confirmed ? {} : { identityOnly: true }) });
         b = { fd: o.fd, mode: "path-recheck" };

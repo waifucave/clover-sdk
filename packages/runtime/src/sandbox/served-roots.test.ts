@@ -225,6 +225,14 @@ describe("the lists: nothing created, held, masked or walked in a served root", 
     expect(back).toEqual([inner]);
     expect(masked.fds).toEqual([71, 71]);
     expect(masked.args.join(" ")).toContain(`--bind-fd 5 ${inner}`);
+    // With identities recorded, a root that has none (not there, or not a folder, when the lists were drawn): refused, never bound unchecked.
+    {
+      const fd = openSync(x.plain, "r");
+      expect(() => buildBwrapPlan({ ...base, writableRoots: [x.plain], denyRead: [], openRoot: () => ({ fd, confirmed: true }), rootIds: new Map() } as never)).toThrow(WriteRootChangedError);
+      let closed = false;
+      try { fstatSync(fd); } catch { closed = true; }
+      expect(closed).toBe(true);
+    }
     // A root gone, or another folder than the lists were drawn for: refused with the one type, every descriptor this plan opened closed.
     for (const shape of ["gone", "another folder"] as const) {
       const fd = openSync(x.plain, "r");
