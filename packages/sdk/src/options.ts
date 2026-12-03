@@ -501,6 +501,12 @@ export interface Options {
   // control-plane files) still do. It is not a working directory: no mode allow changes. A
   // subagent gets none: no `$OUTDIR`, and a child's writable set stays narrower than its parent's.
   outputsDir?: string;
+  /**
+   * The shell command hooks (`{type:"command"}` entries from settings files and plugins) run in, as an absolute path: each runs as `<shell> -c <command>`.
+   * Absent: `/bin/sh`. On Windows there is no shell to assume, so a host that wants command hooks there names one (Git for Windows' `bash.exe`, for
+   * example); with none named each command hook fails, and the session is told once. The runtime never looks for a shell itself.
+   */
+  hookShellPath?: string;
 
   // Part B item 1 (fix wave, P3 close-out): registry.ts's own `buildAdvertisedSet` (WS-06 §1.5) has
   // carried `capabilities`/`toolSearchEnabled`/`insideSubagent`/`familyMetadata` input fields since

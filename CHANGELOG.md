@@ -21,6 +21,11 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Linux: what the runtime learns about a bubblewrap (`--bind-fd`, `--disable-userns`, whether it runs, whether a descriptor handed to it stays out of the command) is kept for that binary FILE (its device, inode, size and times), not for its path: one replaced at the same path is probed again.
 - Linux: a write root the sandbox recorded no identity for when it drew its lists (not there, or not a folder, then) refuses the command (`WriteRootChangedError`); it is never bound unchecked.
 
+### Command hooks: a host names the shell they run in; on Windows they need one
+
+- New option `hookShellPath` (`Options` and the runtime config): the absolute path of the shell command hooks (`{type:"command"}` entries from settings files and plugins) run in, each as `<shell> -c <command>`. Absent: `/bin/sh`, as before. The runtime never looks for a shell itself; a path that is not absolute refuses the session at start.
+- Windows: with no shell named there is none to assume, so each command hook fails with one sentence ("On Windows a host must name a shell for command hooks (the hookShellPath option); none was named, so command hooks do not run."), and the session is told it once, as a warning after its first init. What a failing hook means for the call is unchanged. With a shell named (Git for Windows' `bash.exe`, for example) command hooks run, and a PreToolUse hook that exits 2 blocks the call. The hook's shell gets no console window of its own.
+
 ### Dependencies
 
 - `@modelcontextprotocol/client` to `^2.3.0` (runtime dependency; resolved 2.4.0): GHSA-6qxp-vccf-f47h, GHSA-6prh-2h8m-c8cw. An HTTP or SSE MCP server that redirects to another origin no longer receives a configured header, the session id or a request body there. Such a server now FAILS to connect (the client refuses the redirect): configure it at its final address. A redirect within the same origin is still followed.

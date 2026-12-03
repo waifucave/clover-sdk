@@ -739,6 +739,8 @@ export interface RuntimeConfig {
   // byte-identical to every session before this field existed. Inside the winter home it is also
   // outside the protected floor's winter-home part (see `Options.outputsDir`).
   outputsDir?: string;
+  // Options.hookShellPath's wire mirror (see options.ts): the absolute path of the shell command hooks run in. Absent: `/bin/sh`, and none on Windows.
+  hookShellPath?: string;
   // Part B item 1 (fix wave, P3 close-out): Options.capabilities/toolSearchEnabled/insideSubagent/
   // familyMetadata's own wire mirrors -- see options.ts's own comment for the full rationale
   // (registry.ts's buildAdvertisedSet has carried these input fields since T1; engine.ts's one

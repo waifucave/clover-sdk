@@ -77,6 +77,15 @@ const MAX_STDERR_CAPTURE = 4096;
 /** WS-23: the stdout echoed on the host-visible `hook_response` frame, bounded for the same reason. The PARSED output is never truncated. */
 const MAX_STDOUT_ECHO = 16_384;
 
+/** What a command hook fails with on Windows when the host named no shell for command hooks. The session is told it once (engine.ts), not per call. */
+export const HOOK_SHELL_MISSING_MESSAGE =
+  "On Windows a host must name a shell for command hooks (the hookShellPath option); none was named, so command hooks do not run.";
+
+/** Whether command hooks have a shell to run in: one the host named, or `/bin/sh` on any system but Windows. */
+export function commandHookShell(shellPath: string | undefined, platform: NodeJS.Platform = process.platform): string | undefined {
+  return shellPath ?? (platform === "win32" ? undefined : "/bin/sh");
+}
+
 export class CommandHookError extends Error {
   /** Fix round 1 (M3): the failure's machine-readable class -- what a fail-closed denial names instead of this error's message (which embeds the command line). */
   readonly code: string;
@@ -103,8 +112,11 @@ export interface CommandHookInvokerOptions {
   cwd: string;
   /** Environment for the spawned command. Passed explicitly so a caller states which environment governs, matching this codebase's standing rule for env-derived behaviour. */
   env?: Record<string, string | undefined>;
-  /** The shell used to interpret a command string. Overridable for tests; never taken from `$SHELL`, which a repository could influence. */
+  /** The shell used to interpret a command string (`<shell> -c <command>`): the host's `hookShellPath`. Never taken from `$SHELL`, which a repository could
+   *  influence. Absent: `/bin/sh`, except on Windows, where there is none to assume: there each command hook fails with `HOOK_SHELL_MISSING_MESSAGE`. */
   shellPath?: string;
+  /** The system the defaults are for. Overridable for tests; `process.platform` otherwise. */
+  platform?: NodeJS.Platform;
   killGraceMs?: number;
   /** WS-23: `CLAUDE_PROJECT_DIR` (and its brand twin). Defaults to `cwd` -- the session's project directory. */
   projectDir?: string;
@@ -144,7 +156,7 @@ export function createCommandHookInvoker(entries: readonly SourcedHookEntry[], o
     }
   }
   const killGraceMs = opts.killGraceMs ?? COMMAND_HOOK_KILL_GRACE_MS;
-  const shellPath = opts.shellPath ?? "/bin/sh";
+  const shellPath = commandHookShell(opts.shellPath, opts.platform);
   const projectDir = opts.projectDir ?? opts.cwd;
   const asyncHooks = opts.asyncHooks ?? createAsyncHookQueue();
 
@@ -153,6 +165,8 @@ export function createCommandHookInvoker(entries: readonly SourcedHookEntry[], o
     async invoke(request: HookInvocationRequest, invokeOpts: { signal: AbortSignal }): Promise<unknown> {
       const target = commandsById.get(request.hookId);
       if (target === undefined) return opts.next.invoke(request, invokeOpts);
+      // Windows with no shell named: the hook fails as any hook that can't start does (the failure matrix decides what that means), with the one sentence.
+      if (shellPath === undefined) throw new CommandHookError(HOOK_SHELL_MISSING_MESSAGE, null, "", "", "hook_shell_missing");
       const env = commandHookEnv(opts.env ?? process.env, { projectDir, ...(target.pluginRoot !== undefined ? { pluginRoot: target.pluginRoot } : {}), ...(opts.brand !== undefined ? { brand: opts.brand } : {}) });
       const permissionMode = opts.permissionMode?.();
       const input = commandHookInput(request, { cwd: opts.cwd, transcriptPath: opts.transcriptPath ?? "", ...(permissionMode !== undefined ? { permissionMode } : {}) });
@@ -280,6 +294,8 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
     cwd: cfg.cwd,
     env: cfg.env as NodeJS.ProcessEnv,
     stdio: ["pipe", "pipe", "pipe"],
+    // Windows: no console window of its own for the shell (nothing elsewhere).
+    windowsHide: true,
     // Its own process group, so the kill below takes down anything the command itself spawned --
     // otherwise a hook that backgrounds a child leaves it running past the session (the same
     // process-group discipline sandbox/spawn.ts applies).
