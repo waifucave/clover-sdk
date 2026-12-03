@@ -3,7 +3,7 @@
 // command, and the namespace reaches nothing of the computer's. Each row prints its own evidence line (`[network-namespace] ...`).
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawn as nodeSpawn, spawnSync } from "node:child_process";
-import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -198,10 +198,11 @@ function preloadObject(dir: string, mark: string): string | undefined {
 }
 
 describe("the held startup environment and the check's shell", () => {
-  test("every variable a shell or the loader reads before a command's first word is held back under another name, and restored by the shell's own exec", () => {
-    const { env, held } = holdStartupEnv({ PATH: "/usr/bin", HOME: "/h", LD_PRELOAD: "/w/x.so", BASH_ENV: "/w/e.sh", ENV: "/w/e2", SHELLOPTS: "xtrace", PS4: "$(x)", "BASH_FUNC_ls%%": "() { :; }", GLIBC_TUNABLES: "a", LD_LIBRARY_PATH: "/w", __CLOVER_HELD_9: "forged", KEEP: "1" });
-    expect(Object.keys(env).sort()).toEqual(["HOME", "KEEP", "PATH", ...held.map((_, i) => `__CLOVER_HELD_${i}`)].sort());
-    expect(held.sort()).toEqual(["BASH_ENV", "BASH_FUNC_ls%%", "ENV", "GLIBC_TUNABLES", "LD_LIBRARY_PATH", "LD_PRELOAD", "PS4", "SHELLOPTS"]);
+  test("an ALLOW-list: every variable but HOME, LANG and TERM is held back under another name (PATH is system folders for the stages), and restored by the shell's own exec", () => {
+    const { env, held } = holdStartupEnv({ PATH: "/w/bin:/usr/bin", HOME: "/h", LANG: "C", TERM: "xterm", LD_PRELOAD: "/w/x.so", GCONV_PATH: "/w/g", LOCPATH: "/w/l", BASH_ENV: "/w/e.sh", ENV: "/w/e2", SHELLOPTS: "xtrace", PS4: "$(x)", "BASH_FUNC_ls%%": "() { :; }", GLIBC_TUNABLES: "a", LD_LIBRARY_PATH: "/w", TMPDIR: "/w/t", __CLOVER_HELD_9: "forged", KEEP: "1" });
+    expect(env.PATH).toBe("/usr/sbin:/usr/bin:/sbin:/bin");              // never the command's own PATH
+    expect(Object.keys(env).sort()).toEqual(["HOME", "LANG", "PATH", "TERM", ...held.map((_, i) => `__CLOVER_HELD_${i}`)].sort());
+    expect(held.sort()).toEqual(["BASH_ENV", "BASH_FUNC_ls%%", "ENV", "GCONV_PATH", "GLIBC_TUNABLES", "KEEP", "LD_LIBRARY_PATH", "LD_PRELOAD", "LOCPATH", "PATH", "PS4", "SHELLOPTS", "TMPDIR"]);
     expect(Object.values(env)).not.toContain("forged");
     const argv = joinedShell("echo hi; echo 'q'", "net:[1]", ["LD_PRELOAD", "BASH_FUNC_ls%%"]);
     expect(argv.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
@@ -400,4 +401,28 @@ describe.skipIf(!onLinux || NSENTER === undefined)("Linux: one private network n
     expect(r.out).not.toContain("the-command-ran");
     expect(existsSync(mark)).toBe(false);
   }, 60_000);
+  test("a joined command shows the person's OWN user and group id (the runtime process's), has no capabilities, makes files the person owns on the host, extracts a foreign-owner tar as it does without the option; `id -G` printed in both modes", async () => {
+    const h = await holder();
+    const w = setup("lin-ids");
+    try {
+      const archive = join(w.work, "foreign.tar");
+      // A member owned by another user: as root in the command's namespace tar would try to give it that owner and fail ("Invalid argument").
+      const made = spawnSync("tar", ["--owner=12345", "--group=12345", "-cf", archive, "-C", w.work, "srv.py"], { encoding: "utf8" });
+      expect(made.status).toBe(0);
+      const cmd = `echo "uid=$(id -u) gid=$(id -g) groups=$(id -G)"; grep -E '^CapEff' /proc/self/status | tr '\\t' ' '; touch made-here; mkdir -p ex; tar -xf foreign.tar -C ex; echo "tar=$?"; ls ex`;
+      const joined = await run(w.work, cmd, joinedSettings(w, h));
+      const joinedOwner = statSync(join(w.work, "made-here"));
+      rmSync(join(w.work, "made-here")); rmSync(join(w.work, "ex"), { recursive: true, force: true });
+      const plain = await run(w.work, cmd, { filesystem: { allowWrite: [w.work] } } as SandboxSettings);
+      const own = `uid=${process.getuid!()} gid=${process.getgid!()}`;
+      note(`Linux the runtime process is ${own} (groups ${spawnSync("id", ["-G"], { encoding: "utf8" }).stdout.trim()}); a JOINED command: ${joined.out.replace(/\n/g, " | ")}; the file it made is owned on the host by uid ${joinedOwner.uid} gid ${joinedOwner.gid}; with NO launcher: ${plain.out.replace(/\n/g, " | ")}`);
+      expect(joined.exitCode).toBe(0);
+      expect(joined.out.split("\n")[0]!.startsWith(own)).toBe(true);
+      expect(joined.out).toContain("CapEff: 0000000000000000");
+      expect(joinedOwner.uid).toBe(process.getuid!());
+      expect(joinedOwner.gid).toBe(process.getgid!());
+      expect(joined.out).toContain("tar=0");
+      expect(plain.out).toContain("tar=0");          // as without the option
+    } finally { h.stop(); }
+  }, 120_000);
 });
