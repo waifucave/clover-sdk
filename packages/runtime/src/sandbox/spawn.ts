@@ -279,9 +279,10 @@ export function resolveExecutionPath(input: ResolveExecutionPathInput): Executio
 // ---------------------------------------------------------------------------------------------
 
 
-/** Linux: what the sandbox decided at a command's start, for a caller that reports before the end (`onSpawned`): the write roots it could not hold (`notWritable`) and the
- *  folders it hid from reads (`unfinishedReadWalks`). The same as the end result's fields of those names. */
-export interface RunCommandStartReport { notWritable?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[] }
+/** Linux: what the sandbox decided at a command's start, for a caller that reports before the end (`onSpawned`): the write roots it could not hold (`notWritable`), the
+ *  folders it hid from reads (`unfinishedReadWalks`) and the write roots left out of the command's sandbox (`writeRootsLeftOut`). The same as the end result's fields of
+ *  those names. */
+export interface RunCommandStartReport { notWritable?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[]; writeRootsLeftOut?: WriteRootLeftOut[] }
 
 /** The host Code broker's start report, kept only in the shape the runtime makes (strings and the walk entries' fields): anything else is dropped, never trusted as a field. */
 function startReportOf(r: unknown): RunCommandStartReport | undefined {
@@ -297,7 +298,12 @@ function startReportOf(r: unknown): RunCommandStartReport | undefined {
     if (typeof e.folder !== "string" || patterns === undefined || masked === undefined || by === null || (e.collapsed !== undefined && collapsed === undefined)) return [];
     return [{ folder: e.folder, patterns, masked, ...(by !== undefined ? { by } : {}), ...(collapsed !== undefined ? { collapsed } : {}) }];
   }) : [];
-  const out: RunCommandStartReport = { ...(notWritable !== undefined && notWritable.length > 0 ? { notWritable } : {}), ...(walks.length > 0 ? { unfinishedReadWalks: walks } : {}) };
+  const leftOut = Array.isArray(o.writeRootsLeftOut) && o.writeRootsLeftOut.length <= 100_000 ? o.writeRootsLeftOut.flatMap((l): WriteRootLeftOut[] => {
+    if (l === null || typeof l !== "object") return [];
+    const e = l as Record<string, unknown>;
+    return typeof e.path === "string" && (e.reason === "missing" || e.reason === "appeared" || e.reason === "not-a-folder") ? [{ path: e.path, reason: e.reason }] : [];
+  }) : [];
+  const out: RunCommandStartReport = { ...(notWritable !== undefined && notWritable.length > 0 ? { notWritable } : {}), ...(walks.length > 0 ? { unfinishedReadWalks: walks } : {}), ...(leftOut.length > 0 ? { writeRootsLeftOut: leftOut } : {}) };
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
@@ -1666,7 +1672,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       // PID/group is no longer authority to signal anything during that drain.
       stopAll();
     };
-    if (child.pid !== undefined) opts.onSpawned?.({ pid: child.pid, startReport: { ...((runReport.notWritable ?? []).length > 0 ? { notWritable: [...runReport.notWritable!] } : {}), ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: [...runReport.unfinishedReadWalks!] } : {}) }, stopOwnedProcess: () => stopAll(), pauseOutput() { if(hostOutput)hostOutput.pause();else{child.stdout!.pause(); child.stderr!.pause();} }, resumeOutput() { if(hostOutput)hostOutput.resume();else{child.stdout!.resume(); child.stderr!.resume();} } });
+    if (child.pid !== undefined) opts.onSpawned?.({ pid: child.pid, startReport: { ...((runReport.notWritable ?? []).length > 0 ? { notWritable: [...runReport.notWritable!] } : {}), ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: [...runReport.unfinishedReadWalks!] } : {}), ...((runReport.writeRootsLeftOut ?? []).length > 0 ? { writeRootsLeftOut: runReport.writeRootsLeftOut!.map((l) => ({ ...l })) } : {}) }, stopOwnedProcess: () => stopAll(), pauseOutput() { if(hostOutput)hostOutput.pause();else{child.stdout!.pause(); child.stderr!.pause();} }, resumeOutput() { if(hostOutput)hostOutput.resume();else{child.stdout!.resume(); child.stderr!.resume();} } });
     const onChunk = (chunk: Buffer, forward: ((c: Buffer) => void) | undefined) => {
       if (leftBehind !== undefined) return leftBehind.feed(chunk);
       if (streamKilled) return;

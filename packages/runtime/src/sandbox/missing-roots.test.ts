@@ -89,6 +89,25 @@ describe.skipIf(skip)("write roots not there when the sandbox is drawn (real bub
     }
   }, 60_000);
 
+  test("a left-out root is named at the command's start too (`onSpawned`'s start report, a background command's start note), not only on the result", async () => {
+    const base = temp("start-note");
+    const cwd = join(base, "cwd");
+    mkdirSync(cwd);
+    const parent = join(base, "locked");
+    mkdirSync(parent);
+    chmodSync(parent, 0o555);
+    const root = join(parent, "outputs");
+    let started: { writeRootsLeftOut?: unknown } | undefined;
+    try {
+      const res = await runCommand({ command: "true", cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 30_000, settings: {}, writableRoots: [cwd, root], onSpawned: (i: { startReport?: { writeRootsLeftOut?: unknown } }) => { started = i.startReport ?? {}; }, onStdout: () => {}, onStderr: () => {} } as never) as RunCommandResult;
+      console.log(`missing-roots [start report]: exit=${res.exitCode} at start=${JSON.stringify(((started?.writeRootsLeftOut ?? []) as { path: string; reason: string }[]).map((l) => ({ ...l, path: l.path.split(base).join("<base>") })))}`);
+      expect(res.exitCode).toBe(0);
+      expect(started?.writeRootsLeftOut).toEqual([{ path: root, reason: "missing" }]);
+    } finally {
+      chmodSync(parent, 0o755);
+    }
+  }, 60_000);
+
   test("a root another process makes after the record, as a plain folder: recorded when the make reaches it, bound as checked, the write lands", async () => {
     const base = temp("appear-dir");
     const cwd = join(base, "cwd");
