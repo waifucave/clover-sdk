@@ -610,8 +610,9 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
     if (b.mode === "descriptor") { a.push("--bind-fd", String(FIRST_ALLOW_FD + fds.length), r); fds.push(b.fd!); }
     else a.push("--bind", r, r);
   };
-  // Shallowest first: a root inside another is mounted after it, so its own (identity-checked) bind is the one its path shows, never hidden under the outer root's view.
-  const rootDepth = (x: string, y: string): number => x.split("/").length - y.split("/").length || (x < y ? -1 : x > y ? 1 : 0);
+  // Shallowest first (roots at one depth keep the order they were given in): a root inside another is mounted after it, so its own (identity-checked) bind is
+  // the one its path shows, never hidden under the outer root's view.
+  const rootDepth = (x: string, y: string): number => x.split("/").length - y.split("/").length;
   for (const r of [...roots].sort(rootDepth)) bindRoot(r);
 
   // Only what is inside a writable root needs a deny: the rest is read-only already.
