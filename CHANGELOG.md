@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.105
 
 ### Linux, a joined network namespace (`launcher.networkNamespace`): the command's user and group id are the person's own; the held environment is an allow-list
 
@@ -17,7 +17,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Windows and Linux: three checks tightened
 
-- Windows: a drive mapped to a share of this computer's own disk is refused by the file tools however the share names this computer: by one of its own addresses (a LAN address, IPv4 or IPv6, an `ipv6-literal.net` name, an IPv4 address written in IPv6 such as `::ffff:127.0.0.1`), by its name or `localhost` with trailing dots, or by any other name whose files sit on one of its own LOCAL volumes (`windowsShareIsLocal`). That last check reads this machine's local volume list (`mountvol`: local volumes and their own mount points only, kept a few seconds; never a mapped drive, so a mapped network drive is never taken for a local one and a dead mapping never holds the check). A drive mapped to another computer's share keeps working, as before.
+- Windows: a drive mapped to a share of this computer's own disk is refused by the file tools when the share names this computer by one of its own addresses (a LAN address, IPv4 or IPv6, an `ipv6-literal.net` name, an IPv4 address written in IPv6 such as `::ffff:127.0.0.1`), by its name or `localhost` with trailing dots, or by any other name whose files sit on one of its own LOCAL volumes (`windowsShareIsLocal`). That last check reads this machine's local volume list (`mountvol`: local volumes and their own mount points only, kept a few seconds; never a mapped drive, so a mapped network drive is never taken for a local one and a dead mapping never holds the check). A drive mapped to another computer's share keeps working, as before.
 - Linux: what the runtime learns about a bubblewrap (`--bind-fd`, `--disable-userns`, whether it runs, whether a descriptor handed to it stays out of the command) is kept for that binary FILE (its device, inode, size and times), not for its path: one replaced at the same path is probed again.
 - Linux: a write root the sandbox recorded no identity for when it drew its lists (not there, or not a folder, then) refuses the command (`WriteRootChangedError`); it is never bound unchecked.
 
