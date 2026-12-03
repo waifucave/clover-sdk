@@ -564,6 +564,8 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
   // `ROOT_DESCRIPTORS_MAX`, and every root on a bubblewrap that can't bind a descriptor safely (`bindFd` false) is bound by path and re-checked.
   const served = new Set(input.servedRoots ?? []);
   const rootsChanged: string[] = [];
+  // A root recorded as a folder (`rootIds`) that is no longer one now (a link, a file, or gone): a changed root, refused, never silently left unbound.
+  for (const r of new Set(input.writableRoots)) if (!served.has(r) && input.rootIds?.has(r) === true && fs.kind(r) !== "dir") rootsChanged.push(r);
   const rootBinds = new Map<string, { fd?: number; mode: "descriptor" | "path-recheck" | "path" | "refused" }>();
   let descriptorRoots = 0;
   const bindRoot = (r: string): void => {

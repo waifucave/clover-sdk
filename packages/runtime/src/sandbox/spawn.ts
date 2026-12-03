@@ -942,13 +942,24 @@ function ensureProtectedFolders(
   folders: readonly string[],
   cwd: string,
   make = true,
-  /** The write roots that had no identity before the lists (`unrecorded`): one made by this make (its own `mkdir` succeeded for that exact path) gets its identity
-   *  from the made folder itself (`onRootMade`); nothing is made inside one that is there now and was not made here (it appeared from elsewhere: left out). */
-  roots: { unrecorded: ReadonlySet<string>; onRootMade: (root: string, id: { dev: number; ino: number }) => void } = { unrecorded: new Set(), onRootMade: () => {} },
+  /** The write roots that had no identity before the lists (`unrecorded`): each gets one when the make reaches it, made by this make or there already (made by
+   *  someone else in the meantime: a sibling spawn's `mkdir` won), through `recordRootNow` (a real folder at its own path, read back). One that fails that check
+   *  gets nothing made inside it (it is left out). `blocked`: a path a root's name now leads to through a link: nothing is made under it either. */
+  roots: { unrecorded: ReadonlySet<string>; blocked: ReadonlySet<string>; onRootRecorded: (root: string, id: { dev: number; ino: number }) => void } = { unrecorded: new Set(), blocked: new Set(), onRootRecorded: () => {} },
 ): { failed: string[]; made: string[] } {
   const failed: string[] = [];
   const made: string[] = [];
-  const madeRoots = new Set<string>();
+  const decided = new Map<string, boolean>();
+  const claim = (r: string): boolean => {
+    let d = decided.get(r);
+    if (d === undefined) {
+      const id = recordRootNow(r);
+      if (id !== undefined) roots.onRootRecorded(r, id);
+      d = id !== undefined;
+      decided.set(r, d);
+    }
+    return d;
+  };
   const gitHooks = join(cwd, ".git", "hooks");
   const under = (p: string, r: string): boolean => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`);
   for (const f of folders) {
@@ -961,8 +972,11 @@ function ensureProtectedFolders(
       chain.unshift(at);
       at = dirname(at);
     }
-    // Inside a root that had no identity and that this make did not make (it appeared from elsewhere): nothing is made there.
-    if ([...roots.unrecorded].some((r) => !madeRoots.has(r) && under(at, r))) continue;
+    // Where a root's name leads through a link now: nothing is made there.
+    if ([...roots.blocked].some((b) => under(at, b))) continue;
+    // A root without an identity that is there now (at or above the nearest existing folder): recorded now if it is a real folder at its own path, else
+    // nothing is made inside it.
+    if ([...roots.unrecorded].filter((r) => under(at, r)).some((r) => !claim(r))) continue;
     if (!isRealDir(at)) {
       failed.push(f);
       continue;
@@ -977,28 +991,37 @@ function ensureProtectedFolders(
     }
     try {
       for (const c of chain) {
-        mkdirSync(c, { mode: 0o755 });
-        made.push(c);
-        // Made by us a moment ago: still a real folder, never a link someone put in its place.
-        if (!isRealDir(c)) throw new Error("not a real folder");
-        // A write root this make created (an `EEXIST` above means it appeared from elsewhere: it is never recorded here): its identity from the made folder
-        // itself, through a descriptor opened on it without following a link.
-        if (roots.unrecorded.has(c)) {
-          const d = openSync(c, fsConstants.O_RDONLY | fsConstants.O_DIRECTORY | fsConstants.O_NOFOLLOW);
-          try {
-            const st = fstatSync(d);
-            roots.onRootMade(c, { dev: st.dev, ino: st.ino });
-            madeRoots.add(c);
-          } finally {
-            closeSync(d);
-          }
+        try {
+          mkdirSync(c, { mode: 0o755 });
+          made.push(c);
+        } catch (err) {
+          // There now, made by someone else since the chain was read (a sibling spawn's make): judged below like a folder this make created.
+          if ((err as { code?: unknown } | null)?.code !== "EEXIST") throw err;
         }
+        linuxSpawnStepForTest?.("mkdir", c);
+        // A write root: recorded from the folder itself (`recordRootNow`), or nothing is made inside it. Any other level: a real folder, never a link.
+        if (roots.unrecorded.has(c)) { if (!claim(c)) throw new Error("left out"); }
+        else if (!isRealDir(c)) throw new Error("not a real folder");
       }
     } catch {
       failed.push(f);
     }
   }
   return { failed, made };
+}
+
+/** A write root's identity taken now, for a root that had none before the lists (made by the runtime a moment ago, or there already): opened without following a
+ *  link, a directory, and its descriptor's real place (`/proc/self/fd/<n>`) read back as exactly this path (no link anywhere on the way). Undefined otherwise. */
+function recordRootNow(root: string): { dev: number; ino: number } | undefined {
+  const o = openRootNoFollow(root);
+  if (o === undefined) return undefined;
+  try {
+    if (!o.confirmed) return undefined;
+    const st = fstatSync(o.fd);
+    return { dev: st.dev, ino: st.ino };
+  } finally {
+    closeSync(o.fd);
+  }
 }
 
 /**
@@ -1089,8 +1112,8 @@ export function joinedNetworkRefusal(launcher: SandboxSettings["launcher"], allo
 
 /** @internal Test seam: called at two steps of a Linux spawn, after the write roots' identities are recorded (`recorded`) and after the make (`made`), so a row can
  *  change the disk in each window. */
-let linuxSpawnStepForTest: ((step: "recorded" | "made") => void) | undefined;
-export function setLinuxSpawnStepForTest(hook: ((step: "recorded" | "made") => void) | undefined): void { linuxSpawnStepForTest = hook; }
+let linuxSpawnStepForTest: ((step: "recorded" | "mkdir" | "made", path?: string) => void) | undefined;
+export function setLinuxSpawnStepForTest(hook: ((step: "recorded" | "mkdir" | "made", path?: string) => void) | undefined): void { linuxSpawnStepForTest = hook; }
 
 function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; leftOutRoots: ReadonlySet<string>; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport }; env?: NodeJS.ProcessEnv } {
   const bin = findBwrap();
@@ -1128,14 +1151,16 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   // A root served from elsewhere is a stop for every walk too (one from a folder above it never enters it).
   const servedStops = new Set(listsInput.servedRoots ?? []);
   // Each write root's device and inode as the lists are drawn for it: the folder bound later must be this one (`WriteRootChangedError`). A root that is not
-  // there (or not a folder) now has none yet: the make below may create it (`ensureProtectedFolders`, as every release did), and only then does it get one.
+  // there (or not a folder) now has none yet: it gets one when the make below reaches it (`ensureProtectedFolders`: made there, as every release did, or there
+  // by then), or it is left out.
   const rootIds = new Map<string, { dev: number; ino: number }>();
   const unrecorded = new Set<string>();
-  const notAFolder = new Set<string>();
+  const named: [string, string][] = [];
   const cwdRoot = canonicalizePath(opts.cwd);
   for (const r of [opts.cwd, ...(opts.writableRoots ?? [])]) {
     const c = canonicalizePath(r);
-    try { const st = lstatSync(c); if (st.isDirectory()) rootIds.set(c, { dev: st.dev, ino: st.ino }); else { unrecorded.add(c); notAFolder.add(c); } } catch { unrecorded.add(c); }
+    named.push([r, c]);
+    try { const st = lstatSync(c); if (st.isDirectory()) rootIds.set(c, { dev: st.dev, ino: st.ino }); else unrecorded.add(c); } catch { unrecorded.add(c); }
   }
   linuxSpawnStepForTest?.("recorded");
   const lists = linuxSandboxListsFor(listsInput, perCommandExpander({ extraStops: servedStops }), { sizeOf: (p) => walkSizes.get(p) });
@@ -1147,25 +1172,47 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   if ((lists.denyPatternsNotWalkedEverywhere ?? []).length > 0) report.denyPatternsNotWalkedEverywhere = lists.denyPatternsNotWalkedEverywhere!;
   if ((lists.unfinishedReadWalks ?? []).length > 0) report.unfinishedReadWalks = lists.unfinishedReadWalks!;
   if (lists.deniesInServedRoots !== undefined) report.deniesInServedRoots = lists.deniesInServedRoots;
-  // The protected folders a mount covers, made now (each root's project folder, the cwd's protected folders): a root that was missing is made on the way, and
-  // gets its identity from the folder this make created (never by a later look-up of its path).
-  const made0 = ensureProtectedFolders(lists.ensureFolders, cwdRoot, true, { unrecorded, onRootMade: (root, id) => rootIds.set(root, id) });
-  // A root still without an identity: not there (its make failed: a parent the runtime can't write, a link on the way, a file in its place) or there but not
-  // made by this spawn (it appeared from elsewhere after the record). Left out of this command's sandbox (never bound: read-only like the rest of the disk),
-  // the command runs, and the result names it. The working directory can't be left out: the command is refused, as a changed root.
+  // A root judged by the path the host named, never by where a link at that path leads: one whose name leads elsewhere now (a link at it or above it since the
+  // record) is a changed root if it had an identity (refused), and left out if it had none; where it leads (`blocked`) is neither made in nor bound.
+  const blocked = new Set<string>();
+  const movedRecorded: string[] = [];
+  for (const [r, c0] of named) {
+    const c1 = canonicalizePath(r);
+    if (c1 === c0) continue;
+    if (rootIds.has(c0)) movedRecorded.push(c0);
+    else if (!rootIds.has(c1) && !unrecorded.has(c1)) blocked.add(c1);
+  }
+  if (movedRecorded.length > 0) throw new WriteRootChangedError(movedRecorded);
+  // The protected folders a mount covers, made now (each root's project folder, the cwd's protected folders). A root without an identity gets one when the make
+  // reaches it, made by this make or there by then (another spawn made it), from the folder itself (`recordRootNow`: a real folder at its own path).
+  const made0 = ensureProtectedFolders(lists.ensureFolders, cwdRoot, true, { unrecorded, blocked, onRootRecorded: (root, id) => rootIds.set(root, id) });
+  // A root the make never reached that is there now: recorded the same way.
+  for (const c of unrecorded) {
+    if (rootIds.has(c)) continue;
+    const id = lexists(c) ? recordRootNow(c) : undefined;
+    if (id !== undefined) rootIds.set(c, id);
+  }
+  // A root still without an identity: not there (it could not be made: a parent the runtime can't write, a link on the way), a link or a folder whose real
+  // place is not its path (`appeared`), or not a folder. Left out of this command's sandbox (never bound: read-only like the rest of the disk), the command
+  // runs, and the result names it. The working directory can't be left out: the command is refused, as a changed root.
   const leftOutRoots: WriteRootLeftOut[] = [];
   for (const c of unrecorded) {
     if (rootIds.has(c)) continue;
     if (c === cwdRoot) throw new WriteRootChangedError([c]);
-    leftOutRoots.push({ path: c, reason: notAFolder.has(c) ? "not-a-folder" : lexists(c) ? "appeared" : "missing" });
+    let reason: WriteRootLeftOut["reason"] = "missing";
+    try { const st = lstatSync(c); reason = st.isSymbolicLink() || st.isDirectory() ? "appeared" : "not-a-folder"; } catch { /* not there */ }
+    leftOutRoots.push({ path: c, reason });
   }
   const leftOutSet = new Set(leftOutRoots.map((l) => l.path));
   const insideLeftOut = (p: string): boolean => [...leftOutSet].some((r) => p === r || p.startsWith(`${r}/`));
-  if (leftOutRoots.length > 0) {
-    report.writeRootsLeftOut = leftOutRoots;
-    lists.writableRoots.splice(0, lists.writableRoots.length, ...lists.writableRoots.filter((r) => !leftOutSet.has(r)));
+  if (leftOutRoots.length > 0) report.writeRootsLeftOut = leftOutRoots;
+  // Neither a left-out root nor where a root's name leads now is bound: out of the write roots and of the re-opened ones (`allowWriteWithin`).
+  if (leftOutSet.size > 0 || blocked.size > 0) {
+    const keep = (r: string): boolean => !leftOutSet.has(r) && !blocked.has(r);
+    lists.writableRoots.splice(0, lists.writableRoots.length, ...lists.writableRoots.filter(keep));
+    if (lists.reopened !== undefined) lists.reopened.splice(0, lists.reopened.length, ...lists.reopened.filter(keep));
   }
-  const failed = made0.failed.filter((f) => !insideLeftOut(f));
+  const failed = made0.failed.filter((f) => !insideLeftOut(f) && ![...blocked].some((b) => f === b || f.startsWith(`${b}/`)));
   const made = made0.made;
   linuxSpawnStepForTest?.("made");
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,

@@ -1,7 +1,8 @@
-// Write roots that are not there when a command's sandbox is drawn (Linux, real bubblewrap). The runtime makes a missing root on the way to its project folder
-// (`ensureProtectedFolders`, as every release did) and binds it as checked: its identity comes from the folder that make created. A root it can't make
-// (`missing`), one that appears from elsewhere in the meantime (`appeared`) or one that is not a folder is LEFT OUT of the command's sandbox: never bound, nothing
-// made there, the command runs, and the result names it. A root that had an identity and changed before the bind is refused (`WriteRootChangedError`).
+// Write roots that are not there when a command's sandbox is drawn (Linux, real bubblewrap). Such a root gets its identity when the make reaches it: made by the
+// runtime on the way to its project folder (`ensureProtectedFolders`, as every release did), or there by then (another spawn made it); from the folder itself,
+// opened without following a link and read back as its own path. It is then bound as checked. A root that can't be made (`missing`), whose path is a link or
+// leads elsewhere (`appeared`), or that is not a folder is LEFT OUT of the command's sandbox: never bound, nothing made there, the command runs, and the result
+// names it. A root that had an identity and changed before the bind is refused (`WriteRootChangedError`).
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -80,30 +81,83 @@ describe.skipIf(skip)("write roots not there when the sandbox is drawn (real bub
     }
   }, 60_000);
 
-  for (const shape of ["a folder", "a symbolic link to another folder"] as const) {
-    test(`a root that appears from elsewhere after the record, as ${shape}: left out (\`appeared\`), never bound, nothing made there, the command runs`, async () => {
-      const base = temp("appear");
-      const cwd = join(base, "cwd");
-      mkdirSync(cwd);
-      const target = join(base, "target");
-      mkdirSync(target);
-      const root = join(base, "late");
-      setLinuxSpawnStepForTest((step) => {
-        if (step !== "recorded") return;
-        if (shape === "a folder") mkdirSync(root);
-        else symlinkSync(target, root);
-      });
-      const { res, out } = await run(cwd, [cwd, root], `echo X > '${join(root, "x")}' 2>/dev/null && echo ROOTWROTE; echo end`);
-      setLinuxSpawnStepForTest(undefined);
-      console.log(`missing-roots [appeared, ${shape}]: exit=${res.exitCode} left out=${JSON.stringify((res.writeRootsLeftOut ?? []).map((l) => ({ ...l, path: l.path.split(base).join("<base>") })))} root wrote=${out.includes("ROOTWROTE")} target entries=${readdirSync(target).length}`);
-      expect(res.exitCode).toBe(0);
-      expect(out).toContain("end");
-      expect(res.writeRootsLeftOut).toEqual([{ path: root, reason: "appeared" }]);
-      expect(out.includes("ROOTWROTE")).toBe(false);
-      expect(readdirSync(target)).toEqual([]);
-      if (shape === "a folder") expect(readdirSync(root)).toEqual([]);
-    }, 60_000);
-  }
+  test("a root another process makes after the record, as a plain folder: recorded when the make reaches it, bound as checked, the write lands", async () => {
+    const base = temp("appear-dir");
+    const cwd = join(base, "cwd");
+    mkdirSync(cwd);
+    const root = join(base, "late");
+    setLinuxSpawnStepForTest((step) => { if (step === "recorded") mkdirSync(root); });
+    const { res, out } = await run(cwd, [cwd, root], `echo X > '${join(root, "x")}' && echo ROOTWROTE; echo end`);
+    setLinuxSpawnStepForTest(undefined);
+    console.log(`missing-roots [made elsewhere, a folder]: exit=${res.exitCode} left out=${JSON.stringify(res.writeRootsLeftOut ?? [])} roots bound=${res.writeRootBind} root wrote=${out.includes("ROOTWROTE")}`);
+    expect(res.exitCode).toBe(0);
+    expect(res.writeRootsLeftOut).toBeUndefined();
+    expect(out).toContain("ROOTWROTE");
+    expect(readFileSync(join(root, "x"), "utf8")).toBe("X\n");
+  }, 60_000);
+
+  test("a root that appears after the record as a symbolic link to another folder: judged by its own path, left out (`appeared`), never bound, nothing made at the target, the command runs", async () => {
+    const base = temp("appear-link");
+    const cwd = join(base, "cwd");
+    mkdirSync(cwd);
+    const target = join(base, "target");
+    mkdirSync(target);
+    const root = join(base, "late");
+    setLinuxSpawnStepForTest((step) => { if (step === "recorded") symlinkSync(target, root); });
+    const { res, out } = await run(cwd, [cwd, root], `echo X > '${join(root, "x")}' 2>/dev/null && echo ROOTWROTE; echo end`);
+    setLinuxSpawnStepForTest(undefined);
+    console.log(`missing-roots [appeared, a link]: exit=${res.exitCode} left out=${JSON.stringify((res.writeRootsLeftOut ?? []).map((l) => ({ ...l, path: l.path.split(base).join("<base>") })))} root wrote=${out.includes("ROOTWROTE")} target entries=${readdirSync(target).length}`);
+    expect(res.exitCode).toBe(0);
+    expect(out).toContain("end");
+    expect(res.writeRootsLeftOut).toEqual([{ path: root, reason: "appeared" }]);
+    expect(out.includes("ROOTWROTE")).toBe(false);
+    expect(readdirSync(target)).toEqual([]);
+  }, 60_000);
+
+  test("an upper level of a missing root's chain swapped for a link after its make: the root's real place is not its path, so it is left out (`appeared`), nothing bound behind the link, the command runs", async () => {
+    const base = temp("chain-swap");
+    const cwd = join(base, "cwd");
+    mkdirSync(cwd);
+    const elsewhere = join(base, "elsewhere");
+    mkdirSync(elsewhere);
+    const upper = join(base, "a");
+    const root = join(upper, "b", "outputs");
+    let swapped = false;
+    setLinuxSpawnStepForTest((step, path) => {
+      if (step !== "mkdir" || path !== upper || swapped) return;
+      swapped = true;
+      renameSync(upper, join(base, "a-moved"));
+      symlinkSync(elsewhere, upper);
+    });
+    const { res, out } = await run(cwd, [cwd, root], `echo X > '${join(root, "x")}' 2>/dev/null && echo ROOTWROTE; echo end`);
+    setLinuxSpawnStepForTest(undefined);
+    console.log(`missing-roots [upper level swapped]: swapped=${swapped} exit=${res.exitCode} left out=${JSON.stringify((res.writeRootsLeftOut ?? []).map((l) => ({ ...l, path: l.path.split(base).join("<base>") })))} root wrote=${out.includes("ROOTWROTE")} written behind the link=${existsSync(join(elsewhere, "b", "outputs", "x"))}`);
+    expect(swapped).toBe(true);
+    expect(res.exitCode).toBe(0);
+    expect(res.writeRootsLeftOut).toEqual([{ path: root, reason: "appeared" }]);
+    expect(out.includes("ROOTWROTE")).toBe(false);
+    expect(existsSync(join(elsewhere, "b", "outputs", "x"))).toBe(false);
+  }, 60_000);
+
+  test("two spawns in two processes find one root missing and race to make it (a barrier after both recorded): both record it, both commands write into it", async () => {
+    const base = temp("race");
+    const cwd = join(base, "cwd");
+    mkdirSync(cwd);
+    const barrier = join(base, "barrier");
+    mkdirSync(barrier);
+    const root = join(base, "home", "outputs", "s_1");
+    const fixture = join(import.meta.dir, "missing-roots-race.fixture.ts");
+    const start = (me: string, other: string) => Bun.spawn([process.execPath, fixture, cwd, root, barrier, me, other], { stdout: "pipe", stderr: "pipe", env: process.env });
+    const procs = [start("A", "B"), start("B", "A")];
+    const said = await Promise.all(procs.map(async (p) => { const text = await new Response(p.stdout).text(); await p.exited; return text.trim().split("\n").pop() ?? ""; }));
+    console.log(`missing-roots [race]: ${said.map((l) => l.split(base).join("<base>")).join(" | ")}`);
+    for (const line of said) {
+      const r = JSON.parse(line) as { exit?: number | null; leftOut?: unknown[]; wrote?: boolean; error?: string };
+      expect(r.error).toBeUndefined();
+      expect([r.exit, r.leftOut, r.wrote]).toEqual([0, [], true]);
+    }
+    expect([readFileSync(join(root, "A"), "utf8"), readFileSync(join(root, "B"), "utf8")]).toEqual(["A\n", "B\n"]);
+  }, 90_000);
 
   test("a root the runtime made, replaced by a symbolic link before the bind: refused (`WriteRootChangedError`), the link's target untouched", async () => {
     const base = temp("swap-made");
