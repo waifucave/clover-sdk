@@ -765,21 +765,40 @@ export function shareOnALocalVolume(unc: string, o: { statDev?: (p: string) => n
 }
 
 /** Windows: the serials of this machine's LOCAL volumes, read from the volume list (`mountvol`: local volumes only, folder-mounted ones included, never a
- *  mapped network drive), each by its `\\?\Volume{…}\` path, and kept for a few seconds (a miss re-reads it, at most once a second). No drive letter is
- *  stat'ed, so a dead or slow mapped drive never holds the check. */
+ *  mapped network drive): each volume by its `\\?\Volume{…}\` path, or else by a mount point the list gives for it (a local drive or folder), and kept for a
+ *  few seconds (a miss re-reads it, at most once a second). No mapped drive letter is stat'ed, so a dead or slow mapped drive never holds the check. */
 let localSerialsCache: { serials: Set<number>; at: number } | undefined;
 const LOCAL_SERIALS_TTL_MS = 5_000;
-export function localVolumeSerials(now: number = Date.now()): ReadonlySet<number> {
-  if (localSerialsCache !== undefined && now - localSerialsCache.at < LOCAL_SERIALS_TTL_MS) return localSerialsCache.serials;
+export function localVolumeSerials(now: number = Date.now(), o: { list?: () => string; statDev?: (p: string) => number } = {}): ReadonlySet<number> {
+  if (o.list === undefined && localSerialsCache !== undefined && now - localSerialsCache.at < LOCAL_SERIALS_TTL_MS) return localSerialsCache.serials;
   const serials = new Set<number>();
+  const devOf = o.statDev ?? ((p: string) => statSync(p).dev);
   try {
-    const r = spawnSync("mountvol", [], { encoding: "utf8", timeout: 5_000, windowsHide: true });
-    for (const m of `${r.stdout ?? ""}`.matchAll(/\\\\\?\\Volume\{[0-9A-Fa-f-]+\}\\/g)) {
-      try { serials.add(statSync(m[0]).dev); } catch { /* a volume with no file system (a raw or reserved one) */ }
+    for (const volume of parseMountvolList((o.list ?? readMountvolList)())) {
+      for (const form of [volume.path, ...volume.mounts]) {
+        try { serials.add(devOf(form)); break; } catch { /* the next form; a volume with no file system (a raw or reserved one) has none */ }
+      }
     }
   } catch { /* no list: nothing counts as local by its volume */ }
-  localSerialsCache = { serials, at: now };
+  if (o.list === undefined) localSerialsCache = { serials, at: now };
   return serials;
+}
+/** `mountvol`'s volume list, from the system's own copy (by its full path under this process's system folder). */
+function readMountvolList(): string {
+  const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows";
+  const r = spawnSync(win32.join(systemRoot, "System32", "mountvol.exe"), [], { encoding: "utf8", timeout: 5_000, windowsHide: true });
+  return `${r.stdout ?? ""}`;
+}
+/** `mountvol`'s volume list as volumes: each `\\?\Volume{…}\` path with the local mount points (`C:\`, `D:\data\`) listed under it. */
+export function parseMountvolList(text: string): { path: string; mounts: string[] }[] {
+  const volumes: { path: string; mounts: string[] }[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const volume = /^\s*(\\\\\?\\Volume\{[0-9A-Fa-f-]+\}\\)\s*$/.exec(line);
+    if (volume !== null) { volumes.push({ path: volume[1]!, mounts: [] }); continue; }
+    const mount = /^\s+([A-Za-z]:\\.*?)\s*$/.exec(line);
+    if (mount !== null && volumes.length > 0) volumes[volumes.length - 1]!.mounts.push(mount[1]!);
+  }
+  return volumes;
 }
 /** @internal Test seam: forget the kept local volume list. */
 export function resetLocalVolumeSerialsForTest(): void { localSerialsCache = undefined; }

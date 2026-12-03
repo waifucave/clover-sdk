@@ -17,6 +17,7 @@ import {
   windowsFileRulePlacementNotices,
   windowsRootPattern,
   localVolumeSerials,
+  parseMountvolList,
   resetLocalVolumeSerialsForTest,
   shareOnALocalVolume,
   windowsShareIsLocal,
@@ -232,6 +233,25 @@ describe("a filesystem-root rule on Windows (`//`): every spelling of the drive 
     expect(shareOnALocalVolume("\\\\nas-alias\\data\\a.txt", { statDev: () => local, localSerials: () => new Set([local]) })).toBe(true);
     expect(shareOnALocalVolume("\\\\gone\\x", { statDev: () => { throw new Error("ENOENT"); }, localSerials: () => new Set([local]) })).toBe(false);
   });
+  test("the local volume list: each volume by its `\\\\?\\Volume{…}\\` path, or else by a mount point listed under it; a volume with neither adds nothing", () => {
+    const list = [
+      "Possible values for VolumeName along with current mount points are:",
+      "",
+      "    \\\\?\\Volume{11111111-1111-1111-1111-111111111111}\\",
+      "        C:\\",
+      "",
+      "    \\\\?\\Volume{22222222-2222-2222-2222-222222222222}\\",
+      "        D:\\data\\",
+      "",
+      "    \\\\?\\Volume{33333333-3333-3333-3333-333333333333}\\",
+      "        *** NO MOUNT POINTS ***",
+      "",
+    ].join("\r\n");
+    expect(parseMountvolList(list).map((v) => v.mounts)).toEqual([["C:\\"], ["D:\\data\\"], []]);
+    const devs: Record<string, number> = { "C:\\": 0x10, "\\\\?\\Volume{22222222-2222-2222-2222-222222222222}\\": 0x20 };
+    const statDev = (p: string): number => { if (devs[p] === undefined) throw Object.assign(new Error("EISDIR"), { code: "EISDIR" }); return devs[p]!; };
+    expect([...localVolumeSerials(0, { list: () => list, statDev })].sort()).toEqual([0x10, 0x20]);
+  });
   test("a drive mapped to ANOTHER computer's share is judged by the path as given (`z/...`): the person's rules match it, an open file there reads", () => {
     const toShare = (p: string) => p.replace(/^Z:/i, "\\\\fileserver\\team");
     const o = { ...opts, canonical: toShare, currentDrive: "C" };
@@ -415,6 +435,24 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
           if (!accountMade) said.push(`account not made (${`${account.stderr ?? ""}${account.stdout ?? ""}`.split(password).join("<password>").replace(/\s+/g, " ").trim().slice(0, 140)})`);
           try { fsx.appendFileSync(hostsPath, `\r\n${lan} moss-share-alias\r\n`); aliasMade = true; } catch { aliasMade = false; }
           said.push(`share made=${shared} account made=${accountMade} alias made=${aliasMade} loopback check lifted=${loopbackLifted}`);
+          {
+            // Diagnostics (this run only): how the local volume list is read. Counts, codes and booleans only.
+            const sr = process.env.SystemRoot ?? "C:\\Windows";
+            const mvFull = spawnSync(`${sr}\\System32\\mountvol.exe`, [], { encoding: "utf8" });
+            const mvBare = spawnSync("mountvol", [], { encoding: "utf8" });
+            const vols = parseMountvolList(`${mvFull.stdout ?? ""}`);
+            let guidOk = 0, mountOk = 0, firstGuidErr = "", firstMountErr = "";
+            for (const v of vols) {
+              try { fsx.statSync(v.path); guidOk++; } catch (e) { firstGuidErr ||= String((e as { code?: string }).code); }
+              for (const mp of v.mounts) { try { fsx.statSync(mp); mountOk++; } catch (e) { firstMountErr ||= String((e as { code?: string }).code); } }
+            }
+            resetLocalVolumeSerialsForTest();
+            const t = Date.now();
+            const set = localVolumeSerials();
+            const msList = Date.now() - t;
+            const sysDev = fsx.statSync(`${process.env.SystemDrive ?? "C:"}\\`).dev as number;
+            said.push(`volume list: mountvol.exe status=${mvFull.status} error=${(mvFull.error as { code?: string } | undefined)?.code} out=${`${mvFull.stdout ?? ""}`.length} bare mountvol status=${mvBare.status} error=${(mvBare.error as { code?: string } | undefined)?.code} out=${`${mvBare.stdout ?? ""}`.length} volumes=${vols.length} with a mount point=${vols.filter((v) => v.mounts.length > 0).length} stat'ed by GUID path=${guidOk} (first error ${firstGuidErr || "none"}) by mount point=${mountOk} (first error ${firstMountErr || "none"}) local volumes=${set.size} (${msList} ms) system drive serial nonzero=${sysDev !== 0} in the list=${set.has(sysDev)}`);
+          }
           // A mapping that goes dead (its share removed while it is still mapped): a check must not wait on it.
           const dead = deadShared ? netUse(lan, deadShare, false) : { why: "no share" };
           if (dead.letter !== undefined) spawnSync("net", ["share", deadShare, "/delete", "/y"]);
@@ -437,6 +475,22 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
             const why = JSON.stringify(`${rec.ruleRef ?? ""} ${String(rec.message ?? "")}`.trim()).slice(0, 140);
             said.push(`a share of this computer's disk by ${label}: Read=${r} mechanism=${rec.mechanism} why=${why} (${ms} ms) real=${JSON.stringify(real)} same volume=${sameVol} (${msVol} ms, local volumes=${localVolumeSerials().size}, a dead mapping present=${dead.letter !== undefined})`);
             if (r !== "deny") wrong.push(`a share of this computer's disk by ${label}`);
+            {
+              // Diagnostics (this run only): whether the mapping reads at all, and where the real-form read fails.
+              const code = (f: () => unknown): string => { try { f(); return "ok"; } catch (e) { return String((e as { code?: string }).code); } };
+              const unc = `\\\\${host}\\${shareName}\\open\\ok.txt`;
+              let uncOnLocal: boolean | string = "?";
+              try { uncOnLocal = localVolumeSerials().has(fsx.statSync(unc).dev); } catch (e) { uncOnLocal = String((e as { code?: string }).code); }
+              said.push(`  ${label} detail: net use status=${spawnSync("net", ["use", `${m.letter}:`], { encoding: "utf8" }).status} read through the letter=${code(() => fsx.readFileSync(`${m.letter}:\\open\\ok.txt`))} stat through the letter=${code(() => fsx.statSync(`${m.letter}:\\open\\ok.txt`))} real form of the letter's root=${code(() => fsx.realpathSync.native(`${m.letter}:\\`))} real form by the share path=${code(() => fsx.realpathSync.native(unc))} read by the share path=${code(() => fsx.readFileSync(unc))} share path on a local volume=${uncOnLocal}`);
+            }
+            if (real.startsWith("\\\\")) {
+              // The verdict from the VOLUME comparison alone: this computer's names and addresses withheld, the real share read and the real volume list.
+              resetLocalVolumeSerialsForTest();
+              const t2 = Date.now();
+              const byVolume = windowsShareIsLocal(real, [], { ownAddresses: [] });
+              said.push(`  ${label} by the volume comparison alone (names and addresses withheld): this computer=${byVolume} (${Date.now() - t2} ms, local volumes=${localVolumeSerials().size})`);
+              if (!byVolume) wrong.push(`a share of this computer's disk by ${label}, by the volume comparison`);
+            }
           }
         }
       } finally {
