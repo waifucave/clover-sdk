@@ -394,12 +394,12 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
       const netUse = (host: string, share: string, creds: boolean): { letter?: string; why: string } => {
         const letter = freeLetter();
         if (letter === undefined) return { why: "no free letter" };
-        const r = spawnSync("net", ["use", `${letter}:`, `\\\\${host}\\${share}`, ...(creds ? [password, `/user:${hn()}\\${user}`] : []), "/persistent:no"], { encoding: "utf8" });
+        const r = spawnSync("net", ["use", `${letter}:`, `\\\\${host}\\${share}`, ...(creds ? [password, `/user:${process.env.COMPUTERNAME ?? hn()}\\${user}`] : []), "/persistent:no"], { encoding: "utf8" });
         if (r.status !== 0) return { why: `${r.stderr ?? ""}${r.stdout ?? ""}`.split(password).join("<password>").replace(/\s+/g, " ").trim().slice(0, 120) };
         letters.push(letter);
         return { letter, why: "" };
       };
-      let shared = false, deadShared = false, accountMade = false, aliasMade = false;
+      let shared = false, deadShared = false, accountMade = false, aliasMade = false, loopbackLifted = false;
       try {
         if (!githubHosted) said.push("shares of this computer's disk: not on a GitHub-hosted runner, so no account, share or hosts line is made");
         else if (lan === undefined) said.push("shares of this computer's disk: no LAN address on this runner");
@@ -408,9 +408,12 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
           deadShared = spawnSync("net", ["share", `${deadShare}=${home}`, "/grant:Everyone,FULL"], { encoding: "utf8" }).status === 0;
           const account = spawnSync("net", ["user", user, password, "/add"], { encoding: "utf8", input: "N\r\n" });
           accountMade = account.status === 0;
+          // Windows refuses a sign-in to this computer by any name but its own through the loopback (the loopback check): lifted on this runner only, put back
+          // at the end.
+          if (accountMade) loopbackLifted = spawnSync("reg", ["add", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa", "/v", "DisableLoopbackCheck", "/t", "REG_DWORD", "/d", "1", "/f"], { encoding: "utf8" }).status === 0;
           if (!accountMade) said.push(`account not made (${`${account.stderr ?? ""}${account.stdout ?? ""}`.split(password).join("<password>").replace(/\s+/g, " ").trim().slice(0, 140)})`);
           try { fsx.appendFileSync(hostsPath, `\r\n${lan} moss-share-alias\r\n`); aliasMade = true; } catch { aliasMade = false; }
-          said.push(`share made=${shared} account made=${accountMade} alias made=${aliasMade}`);
+          said.push(`share made=${shared} account made=${accountMade} alias made=${aliasMade} loopback check lifted=${loopbackLifted}`);
           // A mapping that goes dead (its share removed while it is still mapped): a check must not wait on it.
           const dead = deadShared ? netUse(lan, deadShare, false) : { why: "no share" };
           if (dead.letter !== undefined) spawnSync("net", ["share", deadShare, "/delete", "/y"]);
@@ -431,6 +434,7 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
         if (shared) spawnSync("net", ["share", shareName, "/delete", "/y"]);
         if (deadShared) spawnSync("net", ["share", deadShare, "/delete", "/y"]);
         if (accountMade) spawnSync("net", ["user", user, "/delete"]);
+        if (loopbackLifted) spawnSync("reg", ["delete", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa", "/v", "DisableLoopbackCheck", "/f"]);
         if (hostsBefore !== undefined) { try { fsx.writeFileSync(hostsPath, hostsBefore); } catch { /* left as it was */ } }
       }
       const open = (await ev.evaluate({ toolName: "Read", input: { file_path: join(home, "open", "ok.txt") } }, ctx)).decision;
