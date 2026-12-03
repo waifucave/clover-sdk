@@ -25,10 +25,29 @@ describe("the Windows launch, as data (every OS)", () => {
     expect(resolveWindowsCommand("C:\\tools\\npx.cmd", env, "C:\\w", exists)).toBe("C:\\tools\\npx.cmd");
   });
   test("an .exe is started directly; a .cmd through cmd.exe under SystemRoot with the command line Rust's algorithm writes", () => {
-    expect(windowsLaunch("node", ["a b"], env, { cwd: "C:\\w", exists })).toEqual({ file: "C:\\bin\\node.exe", args: ["a b"], verbatim: false, resolved: "C:\\bin\\node.exe" });
-    const w = windowsLaunch("npx", ["-y", "pkg@1"], env, { cwd: "C:\\w", exists });
+    const o = { cwd: "C:\\w", exists, engineSystemRoot: "C:\\Windows" };
+    expect(windowsLaunch("node", ["a b"], env, o)).toEqual({ file: "C:\\bin\\node.exe", args: ["a b"], verbatim: false, resolved: "C:\\bin\\node.exe" });
+    const w = windowsLaunch("npx", ["-y", "pkg@1"], env, o);
     expect(w).toEqual({ file: "C:\\Windows\\System32\\cmd.exe", args: ["/e:ON", "/v:OFF", "/d", "/c", "\"\"C:\\tools\\npx.cmd\" -y pkg@1\""], verbatim: true, resolved: "C:\\tools\\npx.cmd" });
-    expect(windowsLaunch("nothere", ["x"], env, { cwd: "C:\\w", exists })).toEqual({ file: "nothere", args: ["x"], verbatim: false });
+    expect(windowsLaunch("nothere", ["x"], env, o)).toEqual({ file: "nothere", args: ["x"], verbatim: false });
+  });
+  test("cmd.exe from the ENGINE'S own SystemRoot: a SystemRoot in the server's environment is never used; none or a relative one refuses", () => {
+    const o = { cwd: "C:\\w", exists };
+    expect(windowsLaunch("npx", [], { ...env, SystemRoot: "C:\\proj" }, { ...o, engineSystemRoot: "C:\\Windows" }).file).toBe("C:\\Windows\\System32\\cmd.exe");
+    for (const root of [undefined, "Windows", ""]) expect(() => windowsLaunch("npx", [], env, { ...o, engineSystemRoot: root })).toThrow(WindowsBatchArgumentError);
+  });
+  test("a batch name with trailing dots or spaces is a batch file (run through cmd.exe); one not found as such is refused, never spawned plainly", () => {
+    const o = { cwd: "C:\\w", exists, engineSystemRoot: "C:\\Windows" };
+    for (const name of ["C:\\tools\\npx.cmd.", "C:\\tools\\npx.cmd  ", "C:\\tools\\npx.cmd. ."]) {
+      const w = windowsLaunch(name, ["a"], env, o);
+      expect([name, w.file, w.resolved]).toEqual([name, "C:\\Windows\\System32\\cmd.exe", "C:\\tools\\npx.cmd"]);
+    }
+    for (const name of ["C:\\nope\\x.cmd.", "x.bat ", "C:\\nope\\y.BAT"]) expect(() => windowsLaunch(name, ["a"], env, o)).toThrow(WindowsBatchArgumentError);
+  });
+  test("a command line past cmd.exe's 8,191 characters is refused before the start", () => {
+    const o = { cwd: "C:\\w", exists, engineSystemRoot: "C:\\Windows" };
+    expect(() => windowsLaunch("npx", ["x".repeat(8_200)], env, o)).toThrow("past cmd.exe's 8191");
+    expect(windowsLaunch("npx", ["x".repeat(7_000)], env, o).verbatim).toBe(true);
   });
   test("each argument as Rust's append_bat_arg writes it", () => {
     const line = (a: string) => batchCommandLine("C:\\s.cmd", [a]).slice("\"\"C:\\s.cmd\" ".length, -1);
@@ -72,6 +91,58 @@ describe.skipIf(process.platform !== "win32")("on Windows: a real batch shim, np
     console.log(`mcp stdio [batch shim, Windows]: start error=${startError instanceof Error ? startError.message : "none"} arrived literally=${same} ran another command=${pwned} got=${JSON.stringify(got)}`);
     expect(pwned).toBe(false);
     expect(same).toBe(true);
+  }, 60_000);
+  /** A shim as npm writes them at `dir`, the arguments it forwards written to `argv.json` there; what the transport did with `command` and `args`. */
+  async function viaShim(dir: string, shimName: string, command: string, args: string[], env: Record<string, string>) {
+    const echo = join(dir, "echo.js"), out = join(dir, "argv.json");
+    writeFileSync(echo, `require("node:fs").writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(2)));`);
+    writeFileSync(join(dir, shimName), `@"${process.execPath}" "${echo}" %*\r\n`);
+    const transport = new WinterStdioTransport({ command, args, env: { PATH: process.env.PATH ?? "", ...env }, cwd: dir });
+    let error: string | undefined;
+    try { await transport.start(); } catch (e) { error = e instanceof Error ? e.message : String(e); }
+    for (let i = 0; i < 100 && error === undefined && !existsSync(out); i++) await new Promise((r) => setTimeout(r, 100));
+    await transport.close().catch(() => {});
+    const got: unknown = existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : undefined;
+    return { error, got, literal: JSON.stringify(got) === JSON.stringify(args), pwned: existsSync(join(dir, "pwned.txt")) };
+  }
+  const HARD = ["a&b", "%PATH%", "x&echo PWNED>pwned.txt", "say \"hi\""];
+  test("a batch name with a trailing dot or space: through the batch path with the arguments literal, or refused; never run another way", async () => {
+    for (const [file, command] of [["shim.cmd", "shim.cmd."], ["shim.bat", "shim.bat "]] as const) {
+      const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mcp-trail-")));
+      temps.push(dir);
+      const r = await viaShim(dir, file, join(dir, command), HARD, {});
+      console.log(`mcp stdio [${JSON.stringify(command)}, Windows]: error=${r.error ?? "none"} arrived literally=${r.literal} ran another command=${r.pwned}`);
+      expect(r.pwned).toBe(false);
+      expect(r.literal || (r.error !== undefined && r.got === undefined)).toBe(true);
+    }
+  }, 60_000);
+  test("a script path with `^` or `%` is refused with the sentence; nothing runs", async () => {
+    for (const name of ["a^b.cmd", "a%b%.cmd"]) {
+      const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mcp-badname-")));
+      temps.push(dir);
+      const r = await viaShim(dir, name, join(dir, name), ["x"], {});
+      console.log(`mcp stdio [script ${name}, Windows]: refused=${r.error ?? "no"} ran=${r.got !== undefined}`);
+      expect(r.error).toContain("can't be started");
+      expect(r.got).toBeUndefined();
+    }
+  }, 60_000);
+  test("`%cd%` and `50%` with `cd` defined in the server's environment arrive literally", async () => {
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mcp-cdvar-")));
+    temps.push(dir);
+    const args = ["%cd%", "50%", "%cd:~0,1%"];
+    const r = await viaShim(dir, "shim.cmd", join(dir, "shim.cmd"), args, { cd: "SERVER-CD-dummy" });
+    console.log(`mcp stdio [cd in the server's environment, Windows]: error=${r.error ?? "none"} arrived literally=${r.literal} got=${JSON.stringify(r.got)}`);
+    expect(r.literal).toBe(true);
+  }, 60_000);
+  test("a SystemRoot in the server's environment pointing at a folder with its own System32\\cmd.exe: the engine's cmd.exe runs", async () => {
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mcp-sysroot-")));
+    temps.push(dir);
+    // A stand-in cmd.exe that is not cmd (it can't run the shim): if it were chosen, the shim would never write its arguments.
+    mkdirSync(join(dir, "fake", "System32"), { recursive: true });
+    copyFileSync(win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "whoami.exe"), join(dir, "fake", "System32", "cmd.exe"));
+    const r = await viaShim(dir, "shim.cmd", join(dir, "shim.cmd"), HARD, { SystemRoot: join(dir, "fake") });
+    console.log(`mcp stdio [server SystemRoot, Windows]: error=${r.error ?? "none"} the shim ran (so the engine's cmd.exe ran)=${r.got !== undefined} arrived literally=${r.literal}`);
+    expect(r.literal).toBe(true);
   }, 60_000);
   test("an argument with a line break refuses the start with the sentence; nothing runs", async () => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mcp-shim-nl-")));
