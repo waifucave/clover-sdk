@@ -16,6 +16,7 @@ import {
   windowsFileRulePlacementNotice,
   windowsFileRulePlacementNotices,
   windowsRootPattern,
+  localVolumeSerials,
   resetLocalVolumeSerialsForTest,
   shareOnALocalVolume,
   windowsShareIsLocal,
@@ -423,9 +424,18 @@ describe.skipIf(process.platform !== "win32")("on Windows, the person's Read rul
             if (m.letter === undefined) { said.push(`a share of this computer's disk by ${label}: not mapped (${m.why})`); continue; }
             resetLocalVolumeSerialsForTest();
             const t0 = Date.now();
-            const r = (await ev.evaluate({ toolName: "Read", input: { file_path: `${m.letter}:\\open\\ok.txt` } }, ctx)).decision;
+            const rec = await ev.evaluate({ toolName: "Read", input: { file_path: `${m.letter}:\\open\\ok.txt` } }, ctx) as { decision: string; mechanism?: string; ruleRef?: string; reason?: unknown; message?: unknown };
+            const r = rec.decision;
             const ms = Date.now() - t0;
-            said.push(`a share of this computer's disk by ${label}: Read=${r} (${ms} ms, a dead mapping present=${dead.letter !== undefined})`);
+            // Why: the path's real form, and what the volume check says of it (the same-volume comparison is what must refuse a share named by an alias).
+            let real = "?";
+            try { real = fsx.realpathSync.native(`${m.letter}:\\open\\ok.txt`); } catch (e) { real = `error ${(e as { code?: string }).code}`; }
+            resetLocalVolumeSerialsForTest();
+            const t1 = Date.now();
+            const sameVol = real.startsWith("\\\\") ? shareOnALocalVolume(real) : undefined;
+            const msVol = Date.now() - t1;
+            const why = JSON.stringify(`${rec.ruleRef ?? ""} ${String(rec.message ?? "")}`.trim()).slice(0, 140);
+            said.push(`a share of this computer's disk by ${label}: Read=${r} mechanism=${rec.mechanism} why=${why} (${ms} ms) real=${JSON.stringify(real)} same volume=${sameVol} (${msVol} ms, local volumes=${localVolumeSerials().size}, a dead mapping present=${dead.letter !== undefined})`);
             if (r !== "deny") wrong.push(`a share of this computer's disk by ${label}`);
           }
         }
