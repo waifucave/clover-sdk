@@ -79,6 +79,10 @@ export function swappedHeld(held: readonly HeldPath[]): UnheldPath[] {
   return out;
 }
 
+/** A write root left out of a command's sandbox (Linux): `missing`, not there and the runtime couldn't make it (a parent it can't write, a link on the way);
+ *  `appeared`, not there when the lists were drawn and there at the make without this spawn having made it; `not-a-folder`, a file or a link in its place. */
+export interface WriteRootLeftOut { path: string; reason: "missing" | "appeared" | "not-a-folder" }
+
 /** What a run's end couldn't do, said as data and in plain lines outside the command's own output (`protectedPathsNote`). */
 export interface RunReport {
   /** A path that should have been moved aside and wasn't, and why (left where it is: never deleted). */
@@ -92,6 +96,8 @@ export interface RunReport {
   /** Linux: the caller's read deny patterns walked under the writable roots only (`linuxSandboxListsFor`): one anchored at `/` (`/**` + `/.env`), an unbounded one whose
    *  own folder holds a writable root (`~/**` + `/.env`), and an entry paired with `/` or with a folder that holds a writable root (`RunCommandResult`'s field says more). */
   denyPatternsNotWalkedEverywhere?: string[];
+  /** The write roots left out of this command's sandbox (`RunCommandResult.writeRootsLeftOut`). */
+  writeRootsLeftOut?: WriteRootLeftOut[];
   /** The write roots that named a stop but were not served (`RunCommandResult.servedRootsRefused`). */
   servedRootsRefused?: { root: string; stop: string; why: "stop-is-a-link" | "stop-through-a-link" | "stop-not-empty" | "stop-not-a-folder" | "stop-is-another-mount" | "stop-holds-a-home" | "real-path-outside-the-stop" }[];
   /** The caller's own denies inside a served root, not applied there (`RunCommandResult.deniesInServedRoots`). */

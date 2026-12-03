@@ -564,7 +564,7 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
   // `ROOT_DESCRIPTORS_MAX`, and every root on a bubblewrap that can't bind a descriptor safely (`bindFd` false) is bound by path and re-checked.
   const served = new Set(input.servedRoots ?? []);
   const rootsChanged: string[] = [];
-  const rootBinds = new Map<string, { fd?: number; mode: "descriptor" | "path-recheck" | "path" }>();
+  const rootBinds = new Map<string, { fd?: number; mode: "descriptor" | "path-recheck" | "path" | "refused" }>();
   let descriptorRoots = 0;
   const bindRoot = (r: string): void => {
     let b = rootBinds.get(r);
@@ -573,9 +573,9 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
       if (o !== undefined) opened.add(o.fd);
       const id = input.rootIds?.get(r);
       if (input.openRoot === undefined || served.has(r)) b = { mode: "path" };
-      // With identities recorded (the spawn records every root's), a root with none was not there, or not a folder, when the lists were drawn: refused, never
-      // bound unchecked.
-      else if (o === undefined || (input.rootIds !== undefined && id === undefined) || (id !== undefined && (() => { const f = fstatSync(o.fd); return f.dev !== id.dev || f.ino !== id.ino; })())) { rootsChanged.push(r); b = { mode: "path" }; }
+      // With identities recorded (the spawn records every root's, before the lists or at its own make), a root with none, one that can't be opened so, or
+      // another folder than the recorded one: refused, and never bound (no argument is added for it; the run is refused below, every descriptor closed).
+      else if (o === undefined || (input.rootIds !== undefined && id === undefined) || (id !== undefined && (() => { const f = fstatSync(o.fd); return f.dev !== id.dev || f.ino !== id.ino; })())) { rootsChanged.push(r); b = { mode: "refused" }; }
       else if (input.bindFd === false || !o.confirmed || descriptorRoots >= ROOT_DESCRIPTORS_MAX) {
         recheck.push({ path: r, fd: o.fd, root: true, ...(o.confirmed ? {} : { identityOnly: true }) });
         b = { fd: o.fd, mode: "path-recheck" };
@@ -585,6 +585,7 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
       }
       rootBinds.set(r, b);
     }
+    if (b.mode === "refused") return;
     if (b.mode === "descriptor") { a.push("--bind-fd", String(FIRST_ALLOW_FD + fds.length), r); fds.push(b.fd!); }
     else a.push("--bind", r, r);
   };
@@ -738,7 +739,7 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
   for (const v of LINUX_UNSET_ENV) a.push("--unsetenv", v);
   a.push("--chdir", input.cwd);
   if (input.seccomp) a.push("--seccomp", String(SECCOMP_FD));
-  const modes = new Set([...rootBinds.values()].map((b) => b.mode).filter((m) => m !== "path"));
+  const modes = new Set([...rootBinds.values()].map((b) => b.mode).filter((m) => m !== "path" && m !== "refused"));
   const rootBind = modes.size === 0 ? undefined : modes.size > 1 ? "mixed" as const : [...modes][0] as "descriptor" | "path-recheck";
   return { args: a, held, unheld, fds, recheck, leftOut, ...(rootBind !== undefined ? { rootBind } : {}), allowBinds };
 }

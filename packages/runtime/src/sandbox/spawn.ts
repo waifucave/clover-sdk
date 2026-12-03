@@ -15,7 +15,7 @@ import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync,
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
-import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath } from "./linux-runs.ts";
+import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath, type WriteRootLeftOut } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
 import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, openRootNoFollow, WriteRootChangedError, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, mountTablePoints, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes, type WalkShortfall } from "./linux-bwrap.ts";
 import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, perCommandEnded, type LauncherReport, type SandboxApplied } from "./launcher.ts";
@@ -549,6 +549,10 @@ export interface RunCommandResult {
   /** Linux: the write roots that named a host's walk stop but are NOT served from elsewhere (`servedWriteRootsChecked`): the stop is a symbolic link, or the root's real path
    *  does not lie under it. Each kept every protection of an ordinary root. */
   servedRootsRefused?: ServedRootRefused[];
+  /** Linux: the write roots left out of this command's sandbox, each with why (`WriteRootLeftOut`): not bound, so read-only to the command like the rest of the disk;
+   *  the command ran. A root missing when the sandbox was drawn is made by the runtime (its project folder's chain, as every release did) and bound as checked; one
+   *  that can't be made (`missing`), that appeared from elsewhere in the meantime (`appeared`), or that is a file or a link (`not-a-folder`) lands here. */
+  writeRootsLeftOut?: WriteRootLeftOut[];
   /** Linux: the caller's own denies at or inside a served root (its plain paths, and the patterns whose folder lies there), which this command's sandbox did not apply
    *  there: the serving computer applies its own rules to what it serves; the file tools still judge these. Absent when there were none. */
   deniesInServedRoots?: { read: string[]; write: string[] };
@@ -934,10 +938,19 @@ function isRealDir(path: string): boolean {
  *  each made link-free (a link on the way refuses that folder), and `.git/hooks` only inside an existing real `.git`
  *  (never a `.git` of our own). Returns the folders that should exist and don't (they stay unheld, reported); with
  *  `make` false nothing is made and the answer is whether each could be (its nearest folder is a writable real one). */
-function ensureProtectedFolders(folders: readonly string[], cwd: string, make = true): { failed: string[]; made: string[] } {
+function ensureProtectedFolders(
+  folders: readonly string[],
+  cwd: string,
+  make = true,
+  /** The write roots that had no identity before the lists (`unrecorded`): one made by this make (its own `mkdir` succeeded for that exact path) gets its identity
+   *  from the made folder itself (`onRootMade`); nothing is made inside one that is there now and was not made here (it appeared from elsewhere: left out). */
+  roots: { unrecorded: ReadonlySet<string>; onRootMade: (root: string, id: { dev: number; ino: number }) => void } = { unrecorded: new Set(), onRootMade: () => {} },
+): { failed: string[]; made: string[] } {
   const failed: string[] = [];
   const made: string[] = [];
+  const madeRoots = new Set<string>();
   const gitHooks = join(cwd, ".git", "hooks");
+  const under = (p: string, r: string): boolean => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`);
   for (const f of folders) {
     if (lexists(f)) continue;
     if (f === gitHooks && !isRealDir(join(cwd, ".git"))) continue; // no repo: what `git init` makes is moved aside
@@ -948,6 +961,8 @@ function ensureProtectedFolders(folders: readonly string[], cwd: string, make = 
       chain.unshift(at);
       at = dirname(at);
     }
+    // Inside a root that had no identity and that this make did not make (it appeared from elsewhere): nothing is made there.
+    if ([...roots.unrecorded].some((r) => !madeRoots.has(r) && under(at, r))) continue;
     if (!isRealDir(at)) {
       failed.push(f);
       continue;
@@ -966,6 +981,18 @@ function ensureProtectedFolders(folders: readonly string[], cwd: string, make = 
         made.push(c);
         // Made by us a moment ago: still a real folder, never a link someone put in its place.
         if (!isRealDir(c)) throw new Error("not a real folder");
+        // A write root this make created (an `EEXIST` above means it appeared from elsewhere: it is never recorded here): its identity from the made folder
+        // itself, through a descriptor opened on it without following a link.
+        if (roots.unrecorded.has(c)) {
+          const d = openSync(c, fsConstants.O_RDONLY | fsConstants.O_DIRECTORY | fsConstants.O_NOFOLLOW);
+          try {
+            const st = fstatSync(d);
+            roots.onRootMade(c, { dev: st.dev, ino: st.ino });
+            madeRoots.add(c);
+          } finally {
+            closeSync(d);
+          }
+        }
       }
     } catch {
       failed.push(f);
@@ -1060,7 +1087,12 @@ export function joinedNetworkRefusal(launcher: SandboxSettings["launcher"], allo
   return undefined;
 }
 
-function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport }; env?: NodeJS.ProcessEnv } {
+/** @internal Test seam: called at two steps of a Linux spawn, after the write roots' identities are recorded (`recorded`) and after the make (`made`), so a row can
+ *  change the disk in each window. */
+let linuxSpawnStepForTest: ((step: "recorded" | "made") => void) | undefined;
+export function setLinuxSpawnStepForTest(hook: ((step: "recorded" | "made") => void) | undefined): void { linuxSpawnStepForTest = hook; }
+
+function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; leftOutRoots: ReadonlySet<string>; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport }; env?: NodeJS.ProcessEnv } {
   const bin = findBwrap();
   const launcherSetting = opts.settings.launcher;
   const hasStages = launcherSetting !== undefined && ((launcherSetting.outer ?? []).length > 0 || (launcherSetting.inner ?? []).length > 0);
@@ -1095,12 +1127,17 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   if (servedRefused.length > 0) report.servedRootsRefused = servedRefused;
   // A root served from elsewhere is a stop for every walk too (one from a folder above it never enters it).
   const servedStops = new Set(listsInput.servedRoots ?? []);
-  // Each write root's device and inode as the lists are drawn for it: the folder bound later must be this one (`WriteRootChangedError`).
+  // Each write root's device and inode as the lists are drawn for it: the folder bound later must be this one (`WriteRootChangedError`). A root that is not
+  // there (or not a folder) now has none yet: the make below may create it (`ensureProtectedFolders`, as every release did), and only then does it get one.
   const rootIds = new Map<string, { dev: number; ino: number }>();
+  const unrecorded = new Set<string>();
+  const notAFolder = new Set<string>();
+  const cwdRoot = canonicalizePath(opts.cwd);
   for (const r of [opts.cwd, ...(opts.writableRoots ?? [])]) {
     const c = canonicalizePath(r);
-    try { const st = lstatSync(c); if (st.isDirectory()) rootIds.set(c, { dev: st.dev, ino: st.ino }); } catch { /* not there: nothing to bind */ }
+    try { const st = lstatSync(c); if (st.isDirectory()) rootIds.set(c, { dev: st.dev, ino: st.ino }); else { unrecorded.add(c); notAFolder.add(c); } } catch { unrecorded.add(c); }
   }
+  linuxSpawnStepForTest?.("recorded");
   const lists = linuxSandboxListsFor(listsInput, perCommandExpander({ extraStops: servedStops }), { sizeOf: (p) => walkSizes.get(p) });
   // A root whose walk couldn't finish isn't writable this run (fails closed). Said on the result (`notWritable`) for every
   // command, whatever its exit, and by Bash in its note outside the output cap (`notWritableLine`): a command that wrote
@@ -1110,7 +1147,27 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   if ((lists.denyPatternsNotWalkedEverywhere ?? []).length > 0) report.denyPatternsNotWalkedEverywhere = lists.denyPatternsNotWalkedEverywhere!;
   if ((lists.unfinishedReadWalks ?? []).length > 0) report.unfinishedReadWalks = lists.unfinishedReadWalks!;
   if (lists.deniesInServedRoots !== undefined) report.deniesInServedRoots = lists.deniesInServedRoots;
-  const { failed, made } = ensureProtectedFolders(lists.ensureFolders, canonicalizePath(opts.cwd));
+  // The protected folders a mount covers, made now (each root's project folder, the cwd's protected folders): a root that was missing is made on the way, and
+  // gets its identity from the folder this make created (never by a later look-up of its path).
+  const made0 = ensureProtectedFolders(lists.ensureFolders, cwdRoot, true, { unrecorded, onRootMade: (root, id) => rootIds.set(root, id) });
+  // A root still without an identity: not there (its make failed: a parent the runtime can't write, a link on the way, a file in its place) or there but not
+  // made by this spawn (it appeared from elsewhere after the record). Left out of this command's sandbox (never bound: read-only like the rest of the disk),
+  // the command runs, and the result names it. The working directory can't be left out: the command is refused, as a changed root.
+  const leftOutRoots: WriteRootLeftOut[] = [];
+  for (const c of unrecorded) {
+    if (rootIds.has(c)) continue;
+    if (c === cwdRoot) throw new WriteRootChangedError([c]);
+    leftOutRoots.push({ path: c, reason: notAFolder.has(c) ? "not-a-folder" : lexists(c) ? "appeared" : "missing" });
+  }
+  const leftOutSet = new Set(leftOutRoots.map((l) => l.path));
+  const insideLeftOut = (p: string): boolean => [...leftOutSet].some((r) => p === r || p.startsWith(`${r}/`));
+  if (leftOutRoots.length > 0) {
+    report.writeRootsLeftOut = leftOutRoots;
+    lists.writableRoots.splice(0, lists.writableRoots.length, ...lists.writableRoots.filter((r) => !leftOutSet.has(r)));
+  }
+  const failed = made0.failed.filter((f) => !insideLeftOut(f));
+  const made = made0.made;
+  linuxSpawnStepForTest?.("made");
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,
   // where this machine can't (`linuxAllowBindMode`), by path and re-checked right before the spawn. The mode is said on
   // the result when an allow is bound.
@@ -1190,7 +1247,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     if (plan.allowBinds > 0) report.allowReadBind = bindMode;
     if (plan.rootBind !== undefined) report.writeRootBind = plan.rootBind;
     if (plan.leftOut.length > 0) report.allowReadLeftOut = [...plan.leftOut];
-    return { file, args, ...(launcher !== undefined ? { launcher } : {}), ...(heldEnv !== undefined ? { env: heldEnv.env } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, quarantineRoot };
+    return { file, args, ...(launcher !== undefined ? { launcher } : {}), ...(heldEnv !== undefined ? { env: heldEnv.env } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, leftOutRoots: leftOutSet, quarantineRoot };
   } catch (error) {
     for (const a of new Set([...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)])) {
       try { closeSync(a); } catch { /* already closed */ }
@@ -1318,6 +1375,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   const runReport: RunReport = { notMoved: [], unswept: [] };
   let failedFolders: string[] = [];
   let madeFolders: string[] = [];
+  let leftOutRoots: ReadonlySet<string> = new Set();
   let quarantineRoot: string | undefined;
 
   if (posture === "sandboxed") {
@@ -1352,6 +1410,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         rescanHeld = linux.rescan;
         failedFolders = linux.failed;
         madeFolders = linux.made;
+        leftOutRoots = linux.leftOutRoots;
         quarantineRoot = linux.quarantineRoot;
       }
     } else {
@@ -1451,7 +1510,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   const holder = process.platform === "darwin" && opts.processHolder !== undefined && opts.processHolder !== "" && existsSync(opts.processHolder) ? opts.processHolder : undefined;
   // Linux: the run is live from here (and on disk) until its end, so a sweep or the next start finishes it if its end
   // never comes (`linux-runs.ts`).
-  const endLinuxRun = unheld.length > 0 || madeFolders.length > 0 || heldPaths.length > 0 || rescanHeld !== undefined ? beginLinuxRun({ unheld, held: heldPaths, ...(rescanHeld !== undefined ? { rescan: rescanHeld } : {}), report: runReport, quarantineRoot, made: madeFolders, roots: { cwd: canonicalizePath(opts.cwd), writableRoots: [...(opts.writableRoots ?? [])], ...(opts.allowGitConfigWrites === true ? { allowGitConfigWrites: true } : {}) } }) : () => [];
+  const endLinuxRun = unheld.length > 0 || madeFolders.length > 0 || heldPaths.length > 0 || rescanHeld !== undefined ? beginLinuxRun({ unheld, held: heldPaths, ...(rescanHeld !== undefined ? { rescan: rescanHeld } : {}), report: runReport, quarantineRoot, made: madeFolders, roots: { cwd: canonicalizePath(opts.cwd), writableRoots: (opts.writableRoots ?? []).filter((r) => !leftOutRoots.has(canonicalizePath(r))), ...(opts.allowGitConfigWrites === true ? { allowGitConfigWrites: true } : {}) } }) : () => [];
   return new Promise<RunCommandResult>((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
@@ -1629,6 +1688,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...((runReport.notWritable ?? []).length > 0 ? { notWritable: runReport.notWritable } : {}),
         ...((runReport.writeNotReopened ?? []).length > 0 ? { writeNotReopened: runReport.writeNotReopened } : {}),
         ...((runReport.servedRootsRefused ?? []).length > 0 ? { servedRootsRefused: runReport.servedRootsRefused } : {}),
+        ...((runReport.writeRootsLeftOut ?? []).length > 0 ? { writeRootsLeftOut: runReport.writeRootsLeftOut } : {}),
         ...(runReport.deniesInServedRoots !== undefined ? { deniesInServedRoots: runReport.deniesInServedRoots } : {}),
         ...((runReport.denyPatternsNotWalkedEverywhere ?? []).length > 0 ? { denyPatternsNotWalkedEverywhere: runReport.denyPatternsNotWalkedEverywhere } : {}),
         ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: runReport.unfinishedReadWalks } : {}),
