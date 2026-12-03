@@ -281,7 +281,7 @@ import { buildHookEntriesFromConfig } from "./hooks/from-config.ts";
 // Phase 5 Task 8 (rider 5): a `{type:"command"}` hook entry from a settings file or a plugin manifest
 // has a real executor now -- see the `allHookEntries` block below for why the invoker and the
 // registry must be built from ONE array.
-import { createCommandHookInvoker } from "./hooks/command-invoker.ts";
+import { commandHookShell, createCommandHookInvoker, HOOK_SHELL_MISSING_MESSAGE } from "./hooks/command-invoker.ts";
 // Phase 5 Task 2 (R5-6 -> RULING P5-A): the seam that replaces this file's own P2-era
 // `const trustedWorkspace = false`. See settings/trust.ts's header for what capture (1) actually
 // found and why the per-tier permissive filter deliberately does NOT live here.
@@ -3168,10 +3168,18 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // engine's store (a bare child TranscriptWriter) states no path, so a subagent's command hooks get
   // `""` here; its own transcript rides SubagentStop's `agent_transcript_path`.
   const hookTranscriptPath = store?.transcriptPath ?? "";
-  const hookInvoker: HookInvoker = allHookEntries.some((e) => e.command !== undefined && e.command.length > 0)
+  // The host's shell for command hooks (`hookShellPath`): an absolute path, or none (`/bin/sh`; on Windows, none at all: see `HOOK_SHELL_MISSING_MESSAGE`).
+  const hookShellPath = config.hookShellPath;
+  if (hookShellPath !== undefined && (typeof hookShellPath !== "string" || hookShellPath.length === 0 || hookShellPath.length > 4096 || hookShellPath.includes("\0") || !isAbsolute(hookShellPath))) {
+    throw new Error("hookShellPath must be the absolute path of a shell");
+  }
+  const hasCommandHooks = allHookEntries.some((e) => e.command !== undefined && e.command.length > 0);
+  const hookShellMissing = hasCommandHooks && commandHookShell(hookShellPath) === undefined;
+  const hookInvoker: HookInvoker = hasCommandHooks
     ? createCommandHookInvoker(allHookEntries, {
         next: bridgeHookInvoker,
         cwd: config.cwd,
+        ...(hookShellPath !== undefined ? { shellPath: hookShellPath } : {}),
         ...(engineEnv !== undefined ? { env: engineEnv } : {}),
         projectDir: config.cwd,
         brand: sessionBrand,
@@ -6222,6 +6230,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (ruleNoticesStarted) return;
     ruleNoticesStarted = true;
     sayRuleNotices();
+    // Command hooks with no shell to run in (Windows, none named by the host): said once, after the first init; each such hook fails with the same sentence.
+    if (hookShellMissing) {
+      output.write({ type: "data", message: { type: "system", subtype: "informational", content: HOOK_SHELL_MISSING_MESSAGE, level: "warning", uuid: randomUUID(), session_id: config.sessionId } } as Parameters<typeof output.write>[0]);
+    }
   };
   // `writeSdkInit()` runs once the first-turn MCP wait has settled (WS-24): see below the pump.
 

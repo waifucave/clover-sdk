@@ -1097,6 +1097,7 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     ...(options.sandbox !== undefined ? { sandbox: options.sandbox } : {}),
     ...(options.sandboxFromHost !== undefined ? { sandboxFromHost: options.sandboxFromHost } : {}),
     ...(options.outputsDir !== undefined ? { outputsDir: options.outputsDir } : {}),
+    ...(options.hookShellPath !== undefined ? { hookShellPath: options.hookShellPath } : {}),
     // Part B item 1 (fix wave, P3 close-out): same pure-passthrough convention as every field above.
     ...(options.capabilities !== undefined ? { capabilities: options.capabilities } : {}),
     ...(options.toolSearchEnabled !== undefined ? { toolSearchEnabled: options.toolSearchEnabled } : {}),
