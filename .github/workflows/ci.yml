@@ -278,6 +278,20 @@ jobs:
           WINTER_REQUIRE_LINUX_SANDBOX: "1"
           CLOVER_REQUIRE_SANDBOX: "1"
           CLOVER_FORCE_BIND_MODE: path-recheck
+      # This runner only: an overlay file system (what a container's own folders are) mounted under the runner's temp folder, and the missing-root rows run with
+      # their temp folders on it, in the probed mode and by path. A root's identity there is read back through its descriptor like anywhere else.
+      - name: the missing-root rows with their folders on overlayfs (this runner only)
+        run: |
+          base="$RUNNER_TEMP/overlay"
+          mkdir -p "$base/lower" "$base/upper" "$base/work" "$base/merged"
+          sudo -n mount -t overlay overlay -o "lowerdir=$base/lower,upperdir=$base/upper,workdir=$base/work" "$base/merged"
+          stat -f -c 'temp folder file system: %T' "$base/merged"
+          TMPDIR="$base/merged" bun test packages/runtime/src/sandbox/missing-roots.test.ts
+          TMPDIR="$base/merged" CLOVER_FORCE_BIND_MODE=path-recheck bun test packages/runtime/src/sandbox/missing-roots.test.ts
+        env:
+          WINTER_REQUIRE_LINUX_SANDBOX: "1"
+          CLOVER_REQUIRE_SANDBOX: "1"
+          CLOVER_EXPECT_TEMP_FS: overlayfs
 
   bwrap-0-9-0-without-bind-fd:
     # A bubblewrap that truly lacks `--bind-fd`: upstream 0.9.0, the newest release before the option (upstream's source has `--bind-fd` from v0.10.0 on, none

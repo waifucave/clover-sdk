@@ -39,6 +39,13 @@ async function run(cwd: string, writableRoots: string[], command: string): Promi
 }
 
 describe.skipIf(skip)("write roots not there when the sandbox is drawn (real bubblewrap)", () => {
+  // A CI step that puts the temp folders on a given file system (`CLOVER_EXPECT_TEMP_FS`, ci.yml's overlayfs step): the rows below run there, or this fails.
+  test("the temp folders are on the file system the step names, when it names one", () => {
+    const want = process.env.CLOVER_EXPECT_TEMP_FS;
+    const got = Bun.spawnSync(["stat", "-f", "-c", "%T", realpathSync(tmpdir())]).stdout.toString().trim();
+    console.log(`missing-roots [temp file system]: ${got}${want !== undefined ? ` (the step names ${want})` : ""}`);
+    if (want !== undefined) expect(got).toBe(want);
+  });
   test("the bind mode a CI step forces for the whole run (`CLOVER_FORCE_BIND_MODE`) is the one these rows bind in, whatever ran before them in this process", () => {
     const step = process.env.CLOVER_FORCE_BIND_MODE;
     const answered = linuxAllowBindMode(findBwrap()!);
