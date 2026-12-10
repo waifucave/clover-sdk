@@ -150,7 +150,7 @@ describe("the Seatbelt profile as a file", () => {
 
   t("a root left out inside the per-user temp folder: its denies left out with it give the same verdict as kept, and nothing is allowed that the full profile refuses", () => {
     const temp = userTemp();
-    for (const shape of ["alone", "holds-a-kept-root"] as const) {
+    for (const shape of ["alone", "holds-a-kept-root", "is-the-temp-folder"] as const) {
     // Three identical layouts, one per profile: the full profile (nothing left out, its long rules joined back into one), the fitted one (the
     // big root left out by `fitSeatbeltProfile` with a small budget, its denies with it), and the same root left out with its denies kept.
     const results: { label: string; verdicts: string[]; inLeftOut: boolean[] }[] = [];
@@ -160,13 +160,16 @@ describe("the Seatbelt profile as a file", () => {
       const cwd = join(base, "cwd");
       // The root to be left out: a folder of the per-user temp folder itself (depth 1 there), holding most of the denies; the kept root beside
       // it, or inside it.
-      const lo = realpathSync(mkdtempSync(join(temp, "sbx-lo-root-")));
-      const keep = shape === "alone" ? join(base, "keep") : join(lo, "keep");
+      // `is-the-temp-folder`: the left-out root is the per-user temp folder itself, holding the kept root (one of its entries) and another entry, `x`, that
+      // holds the denies dropped with it; `x` is what the probes look at there (the temp folder itself is never renamed or written by a probe).
+      const lo = shape === "is-the-temp-folder" ? temp : realpathSync(mkdtempSync(join(temp, "sbx-lo-root-")));
+      const keep = shape === "alone" ? join(base, "keep") : shape === "holds-a-kept-root" ? join(lo, "keep") : realpathSync(mkdtempSync(join(temp, "sbx-lo-keep-")));
+      const at = shape === "is-the-temp-folder" ? realpathSync(mkdtempSync(join(temp, "sbx-lo-x-"))) : lo;
       mkdirSync(cwd);
-      mkdirSync(keep);
-      const loDenies = [join(lo, "d1"), join(lo, "d1b"), ...Array.from({ length: 200 }, (_, i) => join(lo, `p${i}`, "x", "d2"))];
-      mkdirSync(join(lo, "d1"));
-      writeFileSync(join(lo, "d1b"), "x");
+      if (shape !== "is-the-temp-folder") mkdirSync(keep);
+      const loDenies = [join(at, "d1"), join(at, "d1b"), ...Array.from({ length: 200 }, (_, i) => join(at, `p${i}`, "x", "d2"))];
+      mkdirSync(join(at, "d1"));
+      writeFileSync(join(at, "d1b"), "x");
       for (const d of loDenies.slice(2, 12)) mkdirSync(d, { recursive: true });
       const keepDenies = [join(keep, "kd1"), join(keep, "q", "kd2")];
       mkdirSync(join(keep, "kd1"));
@@ -183,7 +186,7 @@ describe("the Seatbelt profile as a file", () => {
       const probe: string[] = [];
       const inLeftOut: boolean[] = [];
       const tryIt = (cmd: string, inLo: boolean) => { probe.push(`(${cmd}) >/dev/null 2>&1 && printf 1 || printf 0`); inLeftOut.push(inLo); };
-      for (const [root, denies, inLo] of [[lo, loDenies.filter((_, i) => i < 4 || i % 50 === 0), true], [keep, keepDenies, false]] as const) {
+      for (const [root, denies, inLo] of [[at, loDenies.filter((_, i) => i < 4 || i % 50 === 0), true], [keep, keepDenies, false]] as const) {
         for (const d of denies) {
           tryIt(`mkdir -p '${d}'`, inLo);
           tryIt(`echo x > '${d}/f'`, inLo);
@@ -203,7 +206,8 @@ describe("the Seatbelt profile as a file", () => {
       const r = spawnSync("/usr/bin/sandbox-exec", ["-f", file, "/bin/bash", "-c", probe.join("; ")], { cwd, encoding: "utf8", timeout: 600_000 });
       expect({ label, status: r.status, stderr: String(r.stderr).slice(0, 300) }).toEqual({ label, status: 0, stderr: "" });
       results.push({ label, verdicts: String(r.stdout).split(""), inLeftOut });
-      rmSync(lo, { recursive: true, force: true });
+      // Only folders this row made (never the temp folder itself).
+      for (const d of shape === "is-the-temp-folder" ? [at, keep] : [lo]) rmSync(d, { recursive: true, force: true });
     }
     checkLeftOut(results, leftOutSeen);
     results.length = 0;

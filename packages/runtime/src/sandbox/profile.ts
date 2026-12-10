@@ -1487,7 +1487,11 @@ export function fitSeatbeltProfile(input: SeatbeltProfileInput, budget = SEATBEL
     // And each left-out root, with its folders that are the per-user temp folder's own entries, is pinned (create and remove denied), as its
     // own denies' enclosing folders were: the one that holds a kept root too.
     const temp = current.darwinUserTempDir !== undefined ? canon(current.darwinUserTempDir).replace(/\/+$/, "") : undefined;
-    const pins = [...drop].flatMap((r) => [r, ...(temp === undefined ? [] : ancestorDirectoriesOf(r).filter((a) => dirname(a) === temp))]);
+    // And every deny dropped with it: each of its enclosing folders that is an entry of the per-user temp folder (that folder's entries are allowed by
+    // a later rule, so only such a pin keeps them in place, as the dropped deny's own enclosing folders did).
+    const tempEntries = (p: string): string[] => (temp === undefined ? [] : [p, ...ancestorDirectoriesOf(p)].filter((a) => dirname(a) === temp));
+    const dropped = (current.denyWritePaths ?? []).filter((d) => !decides(d)).map(canon);
+    const pins = [...[...drop].flatMap((r) => [r, ...tempEntries(r)]), ...dropped.flatMap(tempEntries)];
     current = { ...current, writableRoots: roots.filter((r) => !drop.has(r.real)).map((r) => r.written), denyWritePaths: [...(current.denyWritePaths ?? []).filter(decides), ...asDenies], writePins: [...new Set([...(current.writePins ?? []), ...pins])] };
   }
 }
