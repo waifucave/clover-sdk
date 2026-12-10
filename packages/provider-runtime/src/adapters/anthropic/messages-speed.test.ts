@@ -64,6 +64,12 @@ const limited = (retryAfterSeconds?: number) => (): Response =>
     headers: { "content-type": "application/json", ...(retryAfterSeconds !== undefined ? { "retry-after": String(retryAfterSeconds) } : {}) },
   });
 
+const overloaded = (retryAfterSeconds?: number) => (): Response =>
+  new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }), {
+    status: 529,
+    headers: { "content-type": "application/json", ...(retryAfterSeconds !== undefined ? { "retry-after": String(retryAfterSeconds) } : {}) },
+  });
+
 const catalog = loadCatalog();
 const ctx = (url: string): ProviderContext => ({
   connection: { providerId: "anthropic", baseUrl: url, local: true },
@@ -138,6 +144,35 @@ describe("a faster mode's row on the Messages wire (0.0.108)", () => {
     const events = await run(s.url, "claude-opus-5-5-fast");
     expect(s.seen.map((r) => r.body["speed"])).toEqual(["fast", "fast", undefined]);
     expect(usageOf(events)?.speed).toBe("standard");
+  });
+
+  test("a 529 (overloaded) on a fast request takes the 429 path: one short retry-after is waited out, and the retry runs fast", async () => {
+    const s = start([overloaded(1), ok]);
+    const events = await run(s.url, "claude-opus-5-5-fast");
+    expect(s.seen.map((r) => r.body["speed"])).toEqual(["fast", "fast"]);
+    expect(usageOf(events)?.speed).toBe("fast");
+    expect(events.some((e) => e.type === "error")).toBe(false);
+  });
+
+  test("a 529 on a fast request with no retry-after, or one over 5 s, resends at standard speed with the speed note", async () => {
+    for (const reply of [overloaded(), overloaded(6)]) {
+      const s = start([reply, ok]);
+      const events = await run(s.url, "claude-opus-5-5-fast");
+      expect(s.seen.map((r) => r.body["speed"])).toEqual(["fast", undefined]);
+      expect(s.seen[1]!.body["model"]).toBe("claude-opus-5-5");
+      const usage = usageOf(events);
+      expect(usage?.speed).toBe("standard");
+      expect(usage?.speedNote).toBe("ran at standard speed: the fast limit was reached");
+      expect(events.some((e) => e.type === "error")).toBe(false);
+    }
+  });
+
+  test("a second 529 after the one wait falls back to standard rather than failing the turn", async () => {
+    const s = start([overloaded(1), overloaded(1), ok]);
+    const events = await run(s.url, "claude-opus-5-5-fast");
+    expect(s.seen.map((r) => r.body["speed"])).toEqual(["fast", "fast", undefined]);
+    expect(usageOf(events)?.speed).toBe("standard");
+    expect(usageOf(events)?.speedNote).toBe("ran at standard speed: the fast limit was reached");
   });
 
   test("a provider that served the fast request at standard is reported as standard, with a note", async () => {

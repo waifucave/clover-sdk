@@ -184,6 +184,13 @@ export interface ModelPricing {
   cacheReadPerMTokUsd?: number;
   cacheWritePerMTokUsd?: number;
   /**
+   * A dated (promotional) price: the ISO-8601 instant at which these rates STOP applying (exclusive).
+   * The catalog does not model the successor rate; at this instant the row must be re-read against the
+   * vendor's page, and `pricing-valid-until.test.ts` fails once the date has passed. ABSENT on an
+   * undated price, which is every row before this field.
+   */
+  validUntil?: string;
+  /**
    * 0.0.56 (W4): PROMPT-LENGTH price tiers, for a vendor that charges more for a longer prompt (Claude
    * Haiku 5.5: "a request whose prompt is over 100,000 tokens pays higher prices",
    * https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing; OpenRouter's

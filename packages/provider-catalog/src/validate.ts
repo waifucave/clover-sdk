@@ -429,6 +429,9 @@ function checkPricing(errs: Errors, v: unknown, path: string): void {
   for (const k of ["cacheReadPerMTokUsd", "cacheWritePerMTokUsd"]) {
     if (v[k] !== undefined && !isFiniteNonNegative(v[k])) errs.add(`${path}.${k}`, `expected a finite non-negative number when present, got ${describe(v[k])}`);
   }
+  if (v["validUntil"] !== undefined && (typeof v["validUntil"] !== "string" || !ISO_INSTANT_RE.test(v["validUntil"]) || Number.isNaN(Date.parse(v["validUntil"])))) {
+    errs.add(`${path}.validUntil`, `expected an ISO-8601 instant when present, got ${describe(v["validUntil"])}`);
+  }
   // 0.0.56 (W4): prompt-length tiers. Optional; when present, a non-empty array whose thresholds are
   // positive integers in STRICTLY ascending order -- an unordered or repeated threshold would make
   // "the highest tier the prompt reaches" ambiguous, and the estimator must never have to guess.
