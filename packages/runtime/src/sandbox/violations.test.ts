@@ -454,7 +454,7 @@ describe("the shared stream (one per realm, a tag from newSandboxViolationTag)",
   /** The idle window and lifetime shortened so a row waits milliseconds, not minutes; restored after. */
   function shared(config: { idleMs?: number; lifetimeSeconds?: number } = {}, log: Parameters<typeof fakeLog>[0] = { echoAll: true }) {
     const fake = fakeLog(log);
-    const restoreConfig = configureSharedViolationStreamForTest({ idleMs: 60_000, lifetimeSeconds: 300, ...config });
+    const restoreConfig = configureSharedViolationStreamForTest({ enabled: true, idleMs: 60_000, lifetimeSeconds: 300, ...config });
     return {
       ...fake,
       restore() {
@@ -750,6 +750,28 @@ describe("the shared stream (one per realm, a tag from newSandboxViolationTag)",
       expect(log.streams[0]!.killedWith).toBe("SIGKILL");
     } finally {
       restore();
+      log.restore();
+    }
+  });
+});
+
+describe("the default", () => {
+  test("every command starts a stream of its own, filtered on its full tag, and killed when it is done", async () => {
+    const log = fakeLog({ echoAll: true });
+    try {
+      const a = newSandboxViolationTag();
+      const b = newSandboxViolationTag();
+      const one = await startViolationMonitor(a, { lifetimeSeconds: 125 });
+      log.streams[0]!.line(m("Sandbox: bash(1) deny(1) file-write-create /a", a));
+      expect((await one!.drain()).lines).toEqual(["bash deny(1) file-write-create /a"]);
+      expect(log.streams[0]!.killedWith).toBe("SIGKILL");
+      const two = await startViolationMonitor(b, { lifetimeSeconds: 125 });
+      two!.stop();
+      expect(log.streams).toHaveLength(2);
+      expect(log.streams[0]!.args).toEqual(logStreamArgsFor(a, 125));
+      expect(log.streams[1]!.args).toEqual(logStreamArgsFor(b, 125));
+      expect(log.streams[1]!.killedWith).toBe("SIGKILL");
+    } finally {
       log.restore();
     }
   });

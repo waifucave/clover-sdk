@@ -13,6 +13,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - One assistant entry's provider-state records go down in one write and one fsync, before the entry, in the same order and with the same bytes as one append per record. If the batch fails, each record is written alone as before, with the reasoning retry.
 - Hook-audit lines in the permission journal are written in order without an fsync each; the journal is synced once at a turn's end and when the session closes (a permission-update line still syncs on its own append, which covers every line before it). `readHookAuditJournal` is unchanged.
 
+### macOS: every sandboxed command has its own violations stream again
+
+- The shared violation stream is turned off by default; each sandboxed foreground command starts its own stream, confirmed by its canary before the command runs and stopped at its end, as before 0.0.109 (about 70 ms more per command on macOS).
+
 ## 0.0.109
 
 ### Provider rows: the Responses WebSocket mode and continuity
