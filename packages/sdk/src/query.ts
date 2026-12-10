@@ -75,6 +75,18 @@ export type ControlRequestHandlerResult = { ok: true; payload?: unknown } | { ok
  */
 export type ControlRequestHandler = (payload: unknown, ctx?: { signal: AbortSignal }) => Promise<ControlRequestHandlerResult>;
 
+/** `Query.runCommand`'s request: a command the host already approved, for the session's own `tool`. */
+export interface RunCommandRequest {
+  /** The host's own id for this request: echoed as `host_request_id` on `task_started`; a repeat answers the same task. */
+  id: string;
+  tool: "Bash" | "PowerShell";
+  input: { command: string; timeout?: number; description?: string };
+  /** The command's working folder, inside the session's allowed folders; default the session's. */
+  cwd?: string;
+  /** Tell the model of the task's end, as of any background task of its own. Default false: the host alone hears. */
+  notifyModel?: boolean;
+}
+
 // Winter-only extension beyond the WS-03 §4 pinned Query surface — never part of the upstream
 // drop-in contract (Level 1 compat is measured against interrupt/setPermissionMode/setModel/etc.,
 // not this). Task 8 adds `respondPermission` here for the canUseTool `null` escape; Task 2 ships
@@ -258,6 +270,21 @@ export interface Query extends AsyncGenerator<SdkMessage> {
    * Optional on the interface, like `clearQueuedInput`; every `Query` this package returns has it.
    */
   stopTask?(taskId: string, opts?: { by?: "host" | "assistant" }): Promise<{ message: string; taskId: string; taskType: string; command?: string }>;
+  /**
+   * WINTER-ONLY, additive: start a shell command the HOST has already approved, as a background task of this session,
+   * run exactly as the model's own `run_in_background: true` call of that tool would run: the tool registered under
+   * `tool` in the session (a host's replacement included), the same per-command sandbox request, env, task registry
+   * and output file. No `canUseTool` prompt; the PreToolUse/PostToolUse hooks still run, their input carrying
+   * `host_started: true` and the tool_use id `host:<id>`, and a PreToolUse deny refuses. `cwd` must lie inside the
+   * session's allowed folders. The task's `task_started` frame carries `host_request_id: id`; its `task_notification`
+   * reaches the host only, and nothing about it reaches the model unless `notifyModel` (then it is told as of any
+   * background task of its own). Callable while a turn runs or while idle; it never starts a turn itself.
+   * Idempotent by `id` for the runtime process's life: a repeat resolves the same `taskId`, also after the task ended.
+   * Stop it with `stopTask(taskId)`. A refusal REJECTS with a `WinterRpcError`: `invalid_request`, `cwd_refused`,
+   * `hook_denied`, or `no_task` (the tool started none: its own error); a runtime older than this answers `unknown_subtype`.
+   * Optional on the interface, like `stopTask`; every `Query` this package returns has it.
+   */
+  runCommand?(req: RunCommandRequest): Promise<{ taskId: string }>;
   /**
    * WINTER-ONLY, additive (N2 extensions 4.5): the held-input verbs. Send them ONLY to a runtime that offers `HELD_INPUT_CAPABILITY`
    * (an older runtime refuses an unknown control subtype, and a refusal ends the run). Each names the hold token of the exact hold it is
@@ -2023,6 +2050,19 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     const p = typeof payload === "object" && payload !== null ? (payload as Record<string, unknown>) : {};
     if (typeof p["message"] !== "string" || typeof p["task_type"] !== "string") throw new WinterRpcError("invalid_response", "stop_task: the runtime's answer has no message or task_type");
     return { message: p["message"], taskId, taskType: p["task_type"], ...(typeof p["command"] === "string" ? { command: p["command"] } : {}) };
+  };
+  // `run_command` (snake_case payload, as `stop_task`'s); a malformed answer REJECTS.
+  gen.runCommand = async (req: RunCommandRequest) => {
+    const payload = await sendControlRequest("run_command", {
+      id: req.id,
+      tool: req.tool,
+      input: req.input,
+      ...(req.cwd !== undefined ? { cwd: req.cwd } : {}),
+      ...(req.notifyModel !== undefined ? { notify_model: req.notifyModel } : {}),
+    });
+    const taskId = typeof payload === "object" && payload !== null ? (payload as { task_id?: unknown }).task_id : undefined;
+    if (typeof taskId !== "string" || taskId.length === 0) throw new WinterRpcError("invalid_response", "run_command: the runtime's answer has no task_id");
+    return { taskId };
   };
   // N2 extensions 4.5: the held-input verbs. The wire payload is camelCase like `host_message_*`; the answers are returned as the runtime
   // sent them after a shape check, so a malformed answer REJECTS (it is never read as "nothing happened").

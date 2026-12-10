@@ -278,6 +278,10 @@ export interface ToolCallExecuteOptions {
   signal?: AbortSignal;
   /** The permission decision's `explicitApproval`, when it carried one. */
   explicitApproval?: "prompt" | "rule";
+  /** A host-started call's (`run_command`) own working folder, already checked against the session's folders; absent: the session's cwd. */
+  cwd?: string;
+  /** A host-started call's frame sink, in place of the session's (it tags the task the call starts); absent: the session's. */
+  emitFrame?: (frame: BackgroundTaskMessage) => void;
 }
 
 export interface ToolExecutionContext {
@@ -1916,7 +1920,7 @@ export function buildRegistryToolExecutor(deps: RegistryToolExecutorDeps): Engin
       // `getTempDir`'s own doc comment above.
       const ctx: ToolExecutionContext = {
         ...(deps.executionPosture !== undefined ? { executionPosture: deps.executionPosture } : {}),
-        cwd: deps.getCwd(),
+        cwd: opts?.cwd ?? deps.getCwd(),
         home: deps.home,
         // I1: forwarded so a tool naming Winter's own storage uses the RESOLVED root, not the OS home.
         ...(deps.winterHome !== undefined ? { winterHome: deps.winterHome } : {}),
@@ -1932,7 +1936,7 @@ export function buildRegistryToolExecutor(deps: RegistryToolExecutorDeps): Engin
         ...(deps.editStrength !== undefined ? { editStrength: deps.editStrength() } : {}),
         sessionId: deps.sessionId,
         readState: deps.readState,
-        emitFrame: deps.emitFrame,
+        emitFrame: opts?.emitFrame ?? deps.emitFrame,
         ...(deps.emitToolReference !== undefined ? { emitToolReference: deps.emitToolReference } : {}),
         permissions: { probeReadAccess: deps.probeReadAccess },
         // Phase 6 Task 3 (R6-6): conditionally spread, so a call made with no signal produces a ctx

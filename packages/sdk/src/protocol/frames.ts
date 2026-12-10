@@ -220,6 +220,8 @@ export interface SDKTaskStartedMessage {
   prompt?: string;
   skip_transcript?: boolean;
   ambient?: boolean;
+  /** WINTER-ONLY: the host's own request id, on the task a host's `Query.runCommand` started (its `id`). */
+  host_request_id?: string;
   uuid: string;
   session_id: string;
 }

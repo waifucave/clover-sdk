@@ -3,7 +3,7 @@ export { prepareGuidedQuery, claimGuidedQuery, consumeGuidedQueryCorrelation, cl
 export type { GuidedQueryPreparation, GuidedQueryClaim, GuidedQueryCallbacks, GuidedQueryCorrelation } from "./guided-query-preparation.ts";
 export { claimGuidedGuestIssuer } from "./guided-guest-attestation.ts";
 export type { GuidedGuestIssuer, GuidedGuestMintRequest, GuidedGuestTicket } from "./guided-guest-attestation.ts";
-export type { Query, SdkMessage, SessionMessagingFacet } from "./query.ts";
+export type { Query, SdkMessage, SessionMessagingFacet, RunCommandRequest } from "./query.ts";
 // Task 2 (WS-04 §3.1): the wrapper's control-request handler registry types — QueryInternal is the
 // shape behind the Winter-only `Query.__internal` extension (never part of the WS-03 pinned
 // surface; T8 adds `respondPermission` to it for the canUseTool `null` escape).
@@ -322,6 +322,7 @@ export type {
   BaseHookInput,
   McpToolProvenance,
   WinterMcpServerHookField,
+  HostStartedHookField,
   PreToolUseHookInput,
   PostToolUseHookInput,
   PostToolUseFailureHookInput,
