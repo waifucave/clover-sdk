@@ -31,6 +31,7 @@ import { createAnthropicMessagesAdapter } from "./anthropic/index.ts";
 import { createGoogleGenerateContentAdapter, createVertexGeminiAdapter } from "./google/index.ts";
 import { createBedrockConverseAdapter } from "./bedrock/index.ts";
 import { createResponsesAdapter, createChatCompletionsAdapter, createCodexOauthAdapter, createXaiOauthAdapter } from "./openai/index.ts";
+import { websocketRowsOf } from "./openai/responses-websocket.ts";
 import { createAzureOpenAIAdapter } from "./openai/azure.ts";
 import { createLocalOpenAIAdapter } from "./openai/local.ts";
 
@@ -171,6 +172,8 @@ export function createShippedAdapters(catalog: WinterCatalog): ProviderAdapter[]
       identityHeaders,
       conversationHeaders,
       generatedBaseUrls: generatedBaseUrlsForAdapter(catalog, "winter.openai-responses"),
+      // 2026-12-10: the WebSocket mode's rows from THIS catalog (`websocket` / `continuity`).
+      websocket: { rows: websocketRowsOf(catalog) },
     }),
     // WS-24 (follow-up 2): this adapter serves every OpenAI-compatible dialect (DeepSeek, OpenRouter,
     // Azure's deployment path, the twelve local servers — 159 rows on the current catalog), so it

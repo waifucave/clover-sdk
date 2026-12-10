@@ -11,6 +11,7 @@ import { foldProviderStream } from "../../stream-assembler.ts";
 import { runWithProviderTransport } from "../../http.ts";
 import type { ProviderAdapter, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
 import { createResponsesAdapter, type ResponsesAdapterOptions } from "./responses.ts";
+import { createShippedAdapters } from "../index.ts";
 import { closeResponsesWebSockets, responsesSocketStateForTest } from "./responses-websocket.ts";
 import { FAST_RETRY, collect, descriptor, testContext } from "./testing.ts";
 
@@ -18,7 +19,7 @@ import { FAST_RETRY, collect, descriptor, testContext } from "./testing.ts";
 
 type Out = { type: "text"; text: string } | { type: "call"; name: string; args: string } | { type: "reasoning"; enc: string };
 /** One generation: its outputs, or a failure the socket reports, or a drop after `response.created`. */
-type Step = { out: Out[]; failOnSocket?: boolean; dropAfterCreated?: boolean; hold?: boolean };
+type Step = { out: Out[]; failOnSocket?: boolean; dropAfterCreated?: boolean; hold?: boolean; silentOnSocket?: boolean };
 
 interface Recorded {
   transport: "http" | "ws";
@@ -79,7 +80,7 @@ function eventsFor(id: string, outs: Out[]): Array<Record<string, unknown>> {
   return events;
 }
 
-function startFake(opts: { refuse?: boolean; redirectUpgradeTo?: () => string; script: (n: number) => Step }): Fake {
+function startFake(opts: { refuse?: boolean; hangUpgrade?: boolean; redirectUpgradeTo?: () => string; script: (n: number) => Step }): Fake {
   const recorded: Recorded[] = [];
   const sockets = new Set<{ ws: { send(s: string): void; close(): void }; state: ConnState }>();
   let generations = 0;
@@ -99,6 +100,8 @@ function startFake(opts: { refuse?: boolean; redirectUpgradeTo?: () => string; s
       if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
         upgrades++;
         if (opts.refuse === true) return new Response("upgrade required", { status: 426 });
+        // A handshake that never completes: the upgrade request is never answered.
+        if (opts.hangUpgrade === true) return new Promise<Response>(() => {});
         if (opts.redirectUpgradeTo !== undefined) return new Response(null, { status: 307, headers: { location: opts.redirectUpgradeTo() } });
         // The handshake carries the request's own credential header (a dummy value here).
         if (req.headers.get("authorization") !== "Bearer test-key-openai-0000") return new Response("no key", { status: 401 });
@@ -147,6 +150,8 @@ function startFake(opts: { refuse?: boolean; redirectUpgradeTo?: () => string; s
           } else context = [...input];
           rec.context = context;
           const step = nextStep();
+          // A socket that took the request and never answers it.
+          if (step.silentOnSocket === true) return;
           if (step.failOnSocket === true) {
             // A failed same-lane turn evicts the id it continued from.
             if (typeof previous === "string") state.last = undefined;
@@ -475,6 +480,45 @@ describe("Responses WebSocket mode: fallbacks", () => {
     expect(responsesSocketStateForTest().every((s) => s.httpOnly && !s.open)).toBe(true);
   });
 
+  test("a handshake that never completes: the turn goes over HTTP within the connect timeout, and later turns do not try the socket", async () => {
+    const ws = fake({ hangUpgrade: true, script: toolRound });
+    const a = adapterFor(ws, { websocket: { rows: () => ({ api: ws.base }), connectTimeoutMs: 200 } });
+    const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
+    const started = performance.now();
+    const events = await turn(a, history);
+    const took = performance.now() - started;
+    expect(events.some((e) => e.type === "done")).toBe(true);
+    expect(took).toBeLessThan(2_000);
+    await turn(a, history);
+    await turn(a, history);
+    expect(ws.upgrades).toBe(1);
+    expect(http(ws)).toHaveLength(3);
+    expect(responsesSocketStateForTest().every((s) => s.httpOnly)).toBe(true);
+  });
+
+  test("the connect timeout defaults to 5 seconds", async () => {
+    const { DEFAULT_CONNECT_TIMEOUT_MS } = await import("./responses-websocket.ts");
+    expect(DEFAULT_CONNECT_TIMEOUT_MS).toBe(5_000);
+  });
+
+  test("a socket that opens but never sends an event: that turn goes over HTTP after the first-event timeout, and later turns do not try the socket", async () => {
+    const ws = fake({ script: (n) => (n === 0 ? { ...toolRound(n), silentOnSocket: true } : toolRound(n)) });
+    const a = adapterFor(ws, { headerTimeoutMs: 300 });
+    const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
+    const started = performance.now();
+    const events = await turn(a, history);
+    const took = performance.now() - started;
+    expect(events.some((e) => e.type === "done")).toBe(true);
+    expect(took).toBeGreaterThanOrEqual(250);
+    expect(took).toBeLessThan(3_000);
+    await turn(a, history);
+    await turn(a, history);
+    expect(wsFrames(ws)).toHaveLength(1);
+    expect(http(ws)).toHaveLength(3);
+    expect(ws.upgrades).toBe(1);
+    expect(responsesSocketStateForTest().every((s) => s.httpOnly && !s.open)).toBe(true);
+  });
+
   test("a handshake answered with a redirect is not followed: the other server receives nothing, and the conversation goes over HTTP", async () => {
     const other = fake({ script: toolRound });
     const ws = fake({ redirectUpgradeTo: () => `${other.base.replace("/v1", "")}/v1/responses`, script: toolRound });
@@ -536,6 +580,24 @@ describe("Responses WebSocket mode: when the socket is not used", () => {
     const a = createResponsesAdapter({ generatedBaseUrl: ws.base, retry: { ...FAST_RETRY, maxRetries: 0 }, descriptors: (model) => descriptor({ key: `openai/${model}` }) });
     await turn(a, [{ role: "user", content: "start" }]);
     expect(ws.upgrades).toBe(0);
+  });
+
+  test("createShippedAdapters takes the rows of the catalog it is given", async () => {
+    const ws = fake({ script: () => ({ out: [{ type: "text", text: "Hello." }] }) });
+    const catalog = loadCatalog();
+    const given = { ...catalog, providers: catalog.providers.map((p) => (p.id === "openai" ? { ...p, defaultEndpoints: { ...p.defaultEndpoints, api: ws.base } } : p)) };
+    const adapter = createShippedAdapters(given).find((x) => x.id === "winter.openai-responses")!;
+    const model = catalog.models.find((m) => m.providerId === "openai" && m.endpoints.includes("responses") && (m as { variant?: unknown }).variant === undefined)!;
+    const history: ProviderMessageLike[] = [{ role: "user", content: "hi" }];
+    for (let i = 0; i < 2; i++) {
+      const events = await collect(adapter.streamTurn({ model: model.upstreamId, messages: history, cacheKey: "conv-shipped" }, testContext()));
+      expect(events.some((e) => e.type === "done")).toBe(true);
+      history.push({ role: "assistant", content: "Hello." }, { role: "user", content: `more ${i}` });
+    }
+    expect(ws.upgrades).toBe(1);
+    expect(http(ws)).toHaveLength(0);
+    expect(wsFrames(ws)).toHaveLength(2);
+    expect(typeof wsFrames(ws)[1]!.body["previous_response_id"]).toBe("string");
   });
 
   test("no conversation key: HTTP", async () => {

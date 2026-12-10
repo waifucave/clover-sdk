@@ -24,12 +24,13 @@
 //   - `previous_response_not_found` on a delta -> one full request on the same socket;
 //   - the socket closed before the turn's first event (a drop, the 60-minute limit) -> one full request on
 //     a new socket;
-//   - any other failure before the first event (an `error` frame, a timeout) -> the turn runs over HTTP,
+//   - no first event within the header timeout -> the turn runs over HTTP and the conversation stays there;
+//   - any other failure before the first event (an `error` frame) -> the turn runs over HTTP,
 //     exactly as it would have without the socket, with every recovery that path has; two such turns in a
 //     row (a model that does not take the mode) keep the conversation on HTTP;
-//   - a handshake that does not open (a refused upgrade -- Bun reports a 426 only as an error before
-//     `open`, indistinguishable from a network failure -- or a timeout) -> HTTP for the rest of the
-//     conversation;
+//   - a handshake that does not open within `connectTimeoutMs` (a refused upgrade -- Bun reports a 426
+//     only as an error before `open`, indistinguishable from a network failure -- or a timeout) -> HTTP
+//     for the rest of the conversation;
 //   - AFTER the first event, a dropped socket ends the turn the way a dropped HTTP stream does: the stream
 //     ended before `response.completed`, a non-retryable error (bytes flowed, nothing is replayed). The
 //     next turn is a full request on a new socket.
@@ -57,18 +58,30 @@ export interface ResponsesWebSocketOptions {
   idleCloseMs?: number;
   /** A socket is replaced before a turn once it is this old (OpenAI closes at 60 minutes, xAI at 59). Default 50 minutes. */
   maxConnectionAgeMs?: number;
+  /** How long the handshake may take before the turn goes over HTTP (and the conversation stays there). Default 5 seconds. */
+  connectTimeoutMs?: number;
   /** `false` turns the mode off for this adapter. */
   enabled?: boolean;
 }
 
 export const DEFAULT_IDLE_CLOSE_MS = 5 * 60_000;
 export const DEFAULT_MAX_CONNECTION_AGE_MS = 50 * 60_000;
+export const DEFAULT_CONNECT_TIMEOUT_MS = 5_000;
 /** Turns in a row that fail on the socket before their first event before the conversation stays on HTTP. */
 const MAX_PRE_EVENT_FAILURES = 2;
 /** Conversations whose socket state is kept at once; the least recently used idle one is closed past it. */
 const MAX_CONVERSATIONS = 32;
 
 let bundledRows: Map<string, string> | undefined;
+
+/** A catalog's WebSocket rows as the `rows` option: the providers with `websocket: "responses"` and `continuity: "previous-response"`, each with its api base. */
+export function websocketRowsOf(catalog: WinterCatalog): (providerId: string) => { api: string } | undefined {
+  const rows = catalogRows(catalog);
+  return (providerId) => {
+    const api = rows.get(providerId);
+    return api === undefined ? undefined : { api };
+  };
+}
 
 /** The bundled catalog's WebSocket rows: provider id -> api base. */
 function catalogRows(catalog: WinterCatalog): Map<string, string> {
@@ -125,6 +138,7 @@ export function socketTurnFor(options: ResponsesWebSocketOptions, req: SocketTur
   return new ResponsesSocketTurn(chain, socketUrl, req, {
     idleCloseMs: options.idleCloseMs ?? DEFAULT_IDLE_CLOSE_MS,
     maxConnectionAgeMs: options.maxConnectionAgeMs ?? DEFAULT_MAX_CONNECTION_AGE_MS,
+    connectTimeoutMs: options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS,
   });
 }
 
@@ -374,7 +388,7 @@ function parseToolArguments(argumentsJson: string): unknown {
   }
 }
 
-type FirstFrame = { ok: true; frame: string } | { ok: false; reason: "not-found" | "closed" | "other" };
+type FirstFrame = { ok: true; frame: string } | { ok: false; reason: "not-found" | "closed" | "silent" | "other" };
 
 /** What the last turn sent: the body's own size, and whether it chained (`previous_response_id`). For tests and the measurement. */
 export interface SocketTurnSent {
@@ -408,7 +422,7 @@ export class ResponsesSocketTurn {
     private readonly chain: Chain,
     private readonly socketUrl: string,
     private readonly req: SocketTurnRequest,
-    private readonly limits: { idleCloseMs: number; maxConnectionAgeMs: number },
+    private readonly limits: { idleCloseMs: number; maxConnectionAgeMs: number; connectTimeoutMs: number },
   ) {
     chain.busy = true;
     if (chain.idleTimer !== undefined) clearTimeout(chain.idleTimer);
@@ -439,6 +453,8 @@ export class ResponsesSocketTurn {
     }
     if (!first.ok) {
       this.chain.last = undefined;
+      // A socket that opened but sent no first event in time: one strike, the conversation stays on HTTP.
+      if (first.reason === "silent") this.chain.httpOnly = true;
       // A provider or model that does not take the mode answers every turn with an error before any event;
       // twice in a row and the conversation stays on HTTP rather than paying a failed frame each turn.
       if (this.req.signal?.aborted !== true && ++this.chain.preEventFailures >= MAX_PRE_EVENT_FAILURES) {
@@ -459,7 +475,7 @@ export class ResponsesSocketTurn {
     const current = this.chain.socket;
     if (current !== undefined && (current.closed || this.chain.socketIdentity !== identity || Date.now() - current.openedAt >= this.limits.maxConnectionAgeMs)) closeChainSocket(this.chain);
     if (this.chain.socket !== undefined) return true;
-    const socket = await ResponsesSocket.open(this.socketUrl, handshakeHeaders(this.req.headers), this.req.headerTimeoutMs, this.req.signal);
+    const socket = await ResponsesSocket.open(this.socketUrl, handshakeHeaders(this.req.headers), this.limits.connectTimeoutMs, this.req.signal);
     if (socket === undefined) {
       // Refused, failed or timed out before `open` (Bun reports a refused upgrade only as an error before
       // `open`): HTTP for the rest of this conversation. An abort is not a refusal.
@@ -500,7 +516,7 @@ export class ResponsesSocketTurn {
     } catch {
       // A timeout or an abort before anything streamed: the response may still be running.
       closeChainSocket(this.chain);
-      return { ok: false, reason: "other" };
+      return { ok: false, reason: this.req.signal?.aborted === true ? "other" : "silent" };
     }
     if (text === undefined) {
       this.inFlight = false;
