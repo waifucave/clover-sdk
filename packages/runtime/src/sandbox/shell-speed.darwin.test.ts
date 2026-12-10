@@ -171,4 +171,29 @@ describe("L4-SHELL: what a sandboxed foreground command costs (real Seatbelt, re
     },
     60_000,
   );
+
+  t(
+    "where a sandboxed command's own time goes: sandbox-exec with the real profile vs bash alone (spawnSync), and the rest",
+    async () => {
+      const cwd = dir("l4-shell-cwd-");
+      const result = await runCommand({ command: "true", cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 120_000, settings: {} });
+      expect(result.exitCode).toBe(0);
+      const profile = result.profile!;
+      const timed = (file: string, args: string[]) => {
+        const started = performance.now();
+        const run = spawnSync(file, args, { cwd, env: { ...process.env, TMPDIR: cwd } });
+        expect(run.status).toBe(0);
+        return performance.now() - started;
+      };
+      const bashAlone: number[] = [];
+      const underSeatbelt: number[] = [];
+      for (let i = 0; i < N; i++) {
+        bashAlone.push(timed("/bin/bash", ["-c", "true"]));
+        underSeatbelt.push(timed("/usr/bin/sandbox-exec", ["-p", profile, "/bin/bash", "-c", "true"]));
+      }
+      print(`spawnSync bash -c true: ${stats(bashAlone)}`);
+      print(`spawnSync sandbox-exec -p <the real profile, ${profile.length} chars> bash -c true: ${stats(underSeatbelt)}`);
+    },
+    120_000,
+  );
 });
