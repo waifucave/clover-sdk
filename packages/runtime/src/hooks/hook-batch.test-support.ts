@@ -51,6 +51,8 @@ export function openSession(opts: {
   hop?: Hop;
   extraEntries?: SourcedHookEntry[];
   cwd?: string;
+  /** False: the host has no `hook_batch` handler although the runtime was told it has (it answers `unhandled_subtype`). */
+  hostAnswersBatch?: boolean;
   /** Each frame the host receives waits one timer turn first: a host whose main thread is busy with other work. */
   hostTurn?: boolean;
   /** Re-orders what the registry matched (by hook id), to place a hook where the source ranking alone never would. */
@@ -59,7 +61,7 @@ export function openSession(opts: {
   const hop = opts.hop ?? "microtask";
   const handlers: Record<string, ReturnType<typeof makeHookHandler>> = {
     hook: makeHookHandler(opts.hooks, opts.cwd ?? "/work", undefined),
-    hook_batch: makeHookBatchHandler(opts.hooks, opts.cwd ?? "/work", undefined),
+    ...(opts.hostAnswersBatch === false ? {} : { hook_batch: makeHookBatchHandler(opts.hooks, opts.cwd ?? "/work", undefined) }),
   };
   const counts = { hook: 0, hook_batch: 0 };
   const requests: ControlRequestFrame[] = [];

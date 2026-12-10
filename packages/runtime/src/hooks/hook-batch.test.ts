@@ -272,7 +272,7 @@ describe("hook_batch: negotiation and wire", () => {
 });
 
 describe("hook_batch: a host that never answers", () => {
-  test("the runner's backstop ends the wait: the first callback is a timeout, as each is one by one", async () => {
+  test("the runner's backstop ends the wait once: every callback of the batch is a timeout, as each is one by one", async () => {
     const { createRpcBridge } = await import("../rpc/bridge.ts");
     const { createBridgeHookInvoker } = await import("./bridge-invoker.ts");
     const { buildHookRegistry } = await import("./registry.ts");
@@ -281,8 +281,9 @@ describe("hook_batch: a host that never answers", () => {
     for (const batch of [false, true]) {
       const subtypes: string[] = [];
       const bridge = createRpcBridge({ write: (f) => void (f.type === "control_request" && subtypes.push((f as { subtype: string }).subtype)), end() {} });
-      const entries: SourcedHookEntry[] = [0, 1].map((i) => ({ id: `PreToolUse:sdk:0:${i}`, event: "PreToolUse", source: "sdk", timeoutMs: 50 }));
+      const entries: SourcedHookEntry[] = [0, 1, 2].map((i) => ({ id: `PreToolUse:sdk:0:${i}`, event: "PreToolUse", source: "sdk", timeoutMs: 50 }));
       const audit: string[] = [];
+      const t0 = Date.now();
       await runHooks("PreToolUse", READ, {
         registry: buildHookRegistry(entries, { trustedWorkspace: true }),
         invoker: createBridgeHookInvoker(bridge, { batch }),
@@ -292,9 +293,27 @@ describe("hook_batch: a host that never answers", () => {
         mcpProvenance: () => undefined,
       });
       outcomes[batch ? "batched" : "one-by-one"] = audit;
-      expect(subtypes).toEqual(batch ? ["hook_batch", "hook"] : ["hook", "hook"]);
+      expect(subtypes).toEqual(batch ? ["hook_batch"] : ["hook", "hook", "hook"]);
+      // One backstop (3 x 50 ms + slack + the cancel grace), never one per callback.
+      if (batch) expect(Date.now() - t0).toBeLessThan(6_000);
     }
     expect(outcomes["batched"]).toEqual(outcomes["one-by-one"]!);
-    expect(outcomes["one-by-one"]).toEqual(["timeout", "timeout"]);
-  }, 10_000);
+    expect(outcomes["one-by-one"]).toEqual(["timeout", "timeout", "timeout"]);
+  }, 15_000);
+});
+
+describe("hook_batch: a session that refuses the subtype", () => {
+  test("a host without the handler answers unhandled_subtype: nothing ran, the run goes one by one, and later runs never try again", async () => {
+    const results: Record<string, unknown> = {};
+    for (const variant of ["one-by-one", "refused"] as const) {
+      const ran: Ran[] = [];
+      const s = openSession({ hooks: { PreToolUse: [{ hooks: [cb(ran, "a", {}), cb(ran, "b", pre({ additionalContext: "b" })), cb(ran, "c", {})] }] }, batch: variant === "refused", hostAnswersBatch: false });
+      const first = await s.run("PreToolUse", READ);
+      const second = await s.run("PreToolUse", READ);
+      s.close();
+      results[variant] = { first, second, ran, seen: normalise(s, null) };
+      if (variant === "refused") expect(s.requests.map((r) => r.subtype)).toEqual(["hook_batch", "hook", "hook", "hook", "hook", "hook", "hook"]);
+    }
+    expect(results["refused"]).toEqual(results["one-by-one"]);
+  });
 });

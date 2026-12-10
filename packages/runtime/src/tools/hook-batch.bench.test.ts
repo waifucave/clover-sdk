@@ -8,8 +8,8 @@
 // the round-trip count, which no slow runner can change.
 import { expect, test } from "bun:test";
 import type { HookJSONOutput } from "@waifucave/clover-agent-sdk";
-import { openSession } from "./hook-batch.test-support.ts";
-import type { RunHooksCallInfo } from "./runner.ts";
+import { openSession } from "../hooks/hook-batch.test-support.ts";
+import type { RunHooksCallInfo } from "../hooks/runner.ts";
 
 const N = 40;
 const WARMUP = 5;

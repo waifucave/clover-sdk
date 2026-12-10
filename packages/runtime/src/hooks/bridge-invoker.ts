@@ -34,7 +34,7 @@
 // hook call crosses the Worker boundary as one message either way, and this was the one thing a direct
 // call would have bought).
 import { HOOK_BATCH_SUBTYPE, WinterRpcError, type HookBatchInvocationPayload, type HookBatchItemResult, type HookBatchResponsePayload } from "@waifucave/clover-agent-sdk";
-import type { HookBatchInvocation, HookBatchItemOutcome, HookInvocationRequest, HookInvoker } from "./runner.ts";
+import { HOOK_BATCH_UNSUPPORTED, type HookBatchInvocation, type HookBatchItemOutcome, type HookInvocationRequest, type HookInvoker } from "./runner.ts";
 import type { RpcBridge } from "../rpc/bridge.ts";
 
 /** How long a cancelled `hook_batch` waits for the host's answer (what finished) before it stops waiting. */
@@ -46,6 +46,8 @@ export interface BridgeHookInvokerOptions {
 }
 
 export function createBridgeHookInvoker(bridge: RpcBridge, options: BridgeHookInvokerOptions = {}): HookInvoker {
+  // Latched: once the session refused `hook_batch` as a subtype, every later run goes one by one at once.
+  let refused = false;
   return {
     async invoke(request: HookInvocationRequest, opts: { signal: AbortSignal }): Promise<unknown> {
       // invokeWithTimeout always hands this a fresh, not-yet-aborted signal, so the request is always
@@ -53,16 +55,28 @@ export function createBridgeHookInvoker(bridge: RpcBridge, options: BridgeHookIn
       // any more (the runner's own race already resolved on its timer).
       return bridge.request("hook", request, { requestId: request.requestId, signal: opts.signal });
     },
-    ...(options.batch === true ? { invokeBatch: (items: HookBatchInvocation[], opts: { signal: AbortSignal }) => invokeHookBatch(bridge, items, opts.signal) } : {}),
+    ...(options.batch === true
+      ? {
+          invokeBatch: async (items: HookBatchInvocation[], opts: { signal: AbortSignal }) => {
+            if (refused) return HOOK_BATCH_UNSUPPORTED;
+            const outcomes = await invokeHookBatch(bridge, items, opts.signal);
+            if (outcomes === HOOK_BATCH_UNSUPPORTED) refused = true;
+            return outcomes;
+          },
+        }
+      : {}),
   };
 }
+
+// A subtype nobody answers on this session (the bridge's allow-list, a host without the handler): nothing ran.
+const SUBTYPE_REFUSALS: ReadonlySet<string> = new Set(["unsupported_subtype", "unhandled_subtype"]);
 
 // 0.0.109: one `hook_batch` request (runner.ts's invokeBatch contract). Each callback keeps its own
 // requestId (its audit record names it); the batch envelope gets its own. A rejection of the whole
 // request is the FIRST callback's rejection, with the same error a lone `hook` request would carry, and
 // the runner asks again for the rest -- so a pre-aborted turn, a closed bridge or a host refusal reads
 // per callback exactly as it does one by one.
-async function invokeHookBatch(bridge: RpcBridge, items: HookBatchInvocation[], signal: AbortSignal): Promise<HookBatchItemOutcome[]> {
+async function invokeHookBatch(bridge: RpcBridge, items: HookBatchInvocation[], signal: AbortSignal): Promise<HookBatchItemOutcome[] | typeof HOOK_BATCH_UNSUPPORTED> {
   if (signal.aborted) return [{ kind: "rejected", error: new WinterRpcError("cancelled", "the 'hook' request was cancelled before it was issued"), durationMs: 0 }];
   const payload: HookBatchInvocationPayload = { requests: items.map(({ request, timeoutMs }) => ({ ...request, timeoutMs })) };
   const started = Date.now();
@@ -72,6 +86,7 @@ async function invokeHookBatch(bridge: RpcBridge, items: HookBatchInvocation[], 
   } catch (err) {
     // The grace ran out with no answer from the host: the callback in flight is the first one we know of.
     if (signal.aborted && err instanceof WinterRpcError && err.code === "cancelled") return [{ kind: "cancelled", durationMs: Date.now() - started }];
+    if (err instanceof WinterRpcError && SUBTYPE_REFUSALS.has(err.code)) return HOOK_BATCH_UNSUPPORTED;
     return [{ kind: "rejected", error: rewordForHook(err), durationMs: Date.now() - started }];
   }
   const results = (answer as Partial<HookBatchResponsePayload> | undefined)?.results;

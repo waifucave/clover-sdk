@@ -168,9 +168,10 @@ export interface HookInvoker {
    * its own `invoke`. Contract: resolves (never rejects, though runHooks tolerates it) with results for
    * a PREFIX of `items`, in order, at least one; the host stopped after the last one (the stop rule is
    * the sdk's `hookBatchStopsAfter`). `signal` cancels the request: the host answers at once with what
-   * finished and `cancelled` for the callback in flight.
+   * finished and `cancelled` for the callback in flight. `HOOK_BATCH_UNSUPPORTED`: the request was refused
+   * as a subtype nobody answers (nothing ran); the runner then asks one by one.
    */
-  invokeBatch?(items: HookBatchInvocation[], opts: { signal: AbortSignal }): Promise<HookBatchItemOutcome[]>;
+  invokeBatch?(items: HookBatchInvocation[], opts: { signal: AbortSignal }): Promise<HookBatchItemOutcome[] | typeof HOOK_BATCH_UNSUPPORTED>;
   /**
    * WS-24: the session's background (async) hooks, when this invoker can run any -- only the command
    * invoker can (hooks/async-hooks.ts). The engine drains it at each safe point and disposes it at
@@ -191,6 +192,9 @@ export type HookBatchItemOutcome =
   | { kind: "rejected"; error: unknown; durationMs: number }
   | { kind: "timeout"; durationMs: number }
   | { kind: "cancelled"; durationMs: number };
+
+/** What `invokeBatch` answers when the session will not carry `hook_batch` (the bridge's subtype list, or a host without the handler): nothing ran. */
+export const HOOK_BATCH_UNSUPPORTED = "unsupported" as const;
 
 /** The error a one-by-one `hook` request in flight rejects with when the turn aborts (rpc/bridge.ts): a batched callback in flight gets the same. */
 const HOOK_CANCELLED_IN_FLIGHT = (): WinterRpcError => new WinterRpcError("cancelled", "the 'hook' request was cancelled: the runtime stopped waiting for it");
@@ -943,12 +947,13 @@ export const HOOK_BATCH_BACKSTOP_SLACK_MS = 1_000;
 // abort and the backstop both cancel the request; the host then answers at once with what finished
 // (bridge-invoker.ts waits a short grace for that answer), so a finished hook keeps its real result.
 // A callback still in flight at the turn's abort is `rejected` exactly as the one-by-one path's
-// cancelled request is; at the backstop it is a `timeout`, as the runner's own timer would have made it.
+// cancelled request is; at the backstop it and every callback after it are a `timeout`, as the runner's
+// own timer would have made each.
 async function invokeBatchWithBackstop(
   invoker: HookInvoker,
   items: HookBatchInvocation[],
   outer: AbortSignal | undefined,
-): Promise<Array<{ invocation: InvocationResult; durationMs: number }>> {
+): Promise<Array<{ invocation: InvocationResult; durationMs: number }> | typeof HOOK_BATCH_UNSUPPORTED> {
   const controller = new AbortController();
   const onOuter = () => controller.abort();
   if (outer?.aborted) controller.abort();
@@ -960,7 +965,8 @@ async function invokeBatchWithBackstop(
     controller.abort();
   }, backstopMs);
   timer.unref?.();
-  let outcomes: HookBatchItemOutcome[];
+  const started = Date.now();
+  let outcomes: HookBatchItemOutcome[] | typeof HOOK_BATCH_UNSUPPORTED;
   try {
     outcomes = await invoker.invokeBatch!(items, { signal: controller.signal });
   } catch (err) {
@@ -969,11 +975,19 @@ async function invokeBatchWithBackstop(
     clearTimeout(timer);
     outer?.removeEventListener("abort", onOuter);
   }
+  if (outcomes === HOOK_BATCH_UNSUPPORTED) return outcomes;
   if (outcomes.length === 0) outcomes = [{ kind: "rejected", error: new Error("hook_batch answered no result"), durationMs: 0 }];
+  if (backstopFired) {
+    // The host did not answer within the sum of the timeouts: every callback it gave no result for is a
+    // timeout now, as the runner's own timer makes each one by one -- not asked again, one backstop each.
+    const finished = outcomes.filter((o) => o.kind !== "cancelled").slice(0, items.length);
+    const waited = Date.now() - started;
+    outcomes = [...finished, ...items.slice(finished.length).map((): HookBatchItemOutcome => ({ kind: "timeout", durationMs: waited }))];
+  }
   return outcomes.slice(0, items.length).map((o) => {
     if (o.kind === "resolved") return { invocation: { kind: "resolved", value: o.value }, durationMs: o.durationMs };
     if (o.kind === "timeout") return { invocation: { kind: "timeout" }, durationMs: o.durationMs };
-    if (o.kind === "cancelled") return { invocation: backstopFired ? { kind: "timeout" } : rejectionOf(HOOK_CANCELLED_IN_FLIGHT()), durationMs: o.durationMs };
+    if (o.kind === "cancelled") return { invocation: rejectionOf(HOOK_CANCELLED_IN_FLIGHT()), durationMs: o.durationMs };
     return { invocation: rejectionOf(o.error), durationMs: o.durationMs };
   });
 }
@@ -1125,7 +1139,8 @@ export async function runHooks(event: HookEvent, call: RunHooksCallInfo, ctx: Ru
     return advanced;
   };
 
-  const batchable = (entry: SourcedHookEntry): boolean => ctx.invoker.invokeBatch !== undefined && isHostCallbackEntry(entry);
+  let batchRefused = false;
+  const batchable = (entry: SourcedHookEntry): boolean => !batchRefused && ctx.invoker.invokeBatch !== undefined && isHostCallbackEntry(entry);
 
   let index = 0;
   while (index < matched.length) {
@@ -1148,6 +1163,16 @@ export async function runHooks(event: HookEvent, call: RunHooksCallInfo, ctx: Ru
       const items = run.map((e) => ({ request: buildRequest(e, event, call, ctx, currentInput, provenance, mcpServer), timeoutMs: defaultTimeoutMsFor(event, e, ctx.timeouts) }));
       announce(run[0]!);
       const answered = await invokeBatchWithBackstop(ctx.invoker, items, ctx.signal);
+      if (answered === HOOK_BATCH_UNSUPPORTED) {
+        // Nothing ran: this run goes one by one (its first hook is already announced, so it is not announced again).
+        batchRefused = true;
+        const request = buildRequest(entry, event, call, ctx, currentInput, provenance, mcpServer);
+        const started = Date.now();
+        const invocation = await invokeWithTimeout(ctx.invoker, request, defaultTimeoutMsFor(event, entry, ctx.timeouts), ctx.signal);
+        await settle(entry, request, invocation, Date.now() - started);
+        index += 1;
+        continue;
+      }
       for (let k = 0; k < answered.length; k += 1) {
         if (k > 0) announce(run[k]!);
         const advanced = await settle(run[k]!, items[k]!.request, answered[k]!.invocation, answered[k]!.durationMs);
