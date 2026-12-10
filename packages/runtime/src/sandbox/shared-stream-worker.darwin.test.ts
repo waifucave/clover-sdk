@@ -40,13 +40,16 @@ test.skipIf(!logStreamWorks)(
         cwd: temp("cwd"),
         env: { PATH: process.env.PATH ?? "/usr/bin:/bin", WINTER_HOME: temp("home"), WINTER_DISABLE_GIT_INSTRUCTIONS: "1" },
         allowedTools: ["Bash"],
+        // No approval card to answer here: the command runs, and the Seatbelt (unchanged by the mode) refuses its write.
+        permissionMode: "bypassPermissions",
+        allowDangerouslySkipPermissions: true,
         spawnClaudeCodeProcess: (spawn) => (proc = spawnEmbeddedWorker({ workerEntry: WORKER_ENTRY, spawn, killGraceMs: 10_000 })),
       } as Parameters<typeof query>[0]["options"],
     })) messages.push(m);
     const result = messages.find((m) => (m as { type?: string }).type === "result") as { result?: string } | undefined;
     const parsed = JSON.parse(result?.result ?? "[]") as Array<{ content: string }>;
     expect(existsSync(target)).toBe(false);
-    expect(parsed[0]?.content ?? "").toContain(`bash deny(1) file-write-create ${target}`);
+    expect(parsed[0]?.content ?? "", JSON.stringify(parsed)).toContain(`bash deny(1) file-write-create ${target}`);
     expect(await proc!.exited).toEqual({ code: 0, signal: null });
     expect(proc!.processGroups()).toEqual([]);
   },
