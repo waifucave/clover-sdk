@@ -7,12 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { query, type Query } from "./query.ts";
 import { WinterRpcError } from "./errors.ts";
-import type { HookInput } from "./permissions/types.ts";
+import type { HookCallback, HookInput } from "./permissions/types.ts";
 import { inMemoryProcess } from "@waifucave/clover-agent-runtime/testing";
 import type { Provider } from "@waifucave/clover-agent-runtime";
 
 type Frame = { type: string; subtype?: string; task_id?: string; status?: string; host_request_id?: string };
-type HookCallback = (input: HookInput) => Promise<Record<string, unknown>>;
 
 /** One idle session (its first turn answered), drained in the background so the test may await control requests. */
 function session(hooks?: { pre?: HookCallback; post?: HookCallback }) {
@@ -92,7 +91,7 @@ test("runCommand(): the hooks see host_started and tool_use_id host:<id>; a PreT
   const s = session({
     pre: async (input) => {
       seen.push(input);
-      return deny ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "not this one" } } : {};
+      return deny ? { hookSpecificOutput: { hookEventName: "PreToolUse" as const, permissionDecision: "deny" as const, permissionDecisionReason: "not this one" } } : {};
     },
     post: async (input) => (seen.push(input), {}),
   });
