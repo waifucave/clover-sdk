@@ -1720,6 +1720,32 @@ export function linuxSandboxListsFor(
     return c;
   };
   const distinct = (prefixes: readonly string[]): string[] => [...new Set(prefixes.map(canonOnce))];
+  // The prefix lists every pattern of one kind is asked under (`distinct(roots)`, and the given prefixes with the roots), drawn once (the same
+  // list each time), each with an index of its prefixes, so a pattern finds the prefixes it may match under (`mayMatchUnder`) without a scan.
+  const indexed = new WeakMap<readonly string[], { keys: Map<string, number[]>; sorted: string[]; at: Map<string, number[]> }>();
+  const once = new Map<readonly string[], string[]>();
+  const distinctOnce = (key: readonly string[], prefixes: () => readonly string[]): string[] => {
+    let d = once.get(key);
+    if (d === undefined) {
+      d = distinct(prefixes());
+      once.set(key, d);
+      const keys = new Map<string, number[]>();
+      d.forEach((p, i) => { const k = p.endsWith("/") ? p : `${p}/`; keys.set(k, [...(keys.get(k) ?? []), i]); });
+      indexed.set(d, { keys, sorted: [...keys.keys()].sort(), at: keys });
+    }
+    return d;
+  };
+  /** The indexes (ascending) of the prefixes in an indexed list that `mayMatchUnder(anchorDir, prefix)` holds for. */
+  const prefixesUnder = (ix: { keys: Map<string, number[]>; sorted: string[] }, anchorDir: string): number[] => {
+    const hit = new Set<number>();
+    // A prefix at or above the anchor's folder: its key ("<prefix>/") is the anchor's text up to one of its "/".
+    for (let i = anchorDir.indexOf("/"); i !== -1; i = anchorDir.indexOf("/", i + 1)) for (const n of ix.keys.get(anchorDir.slice(0, i + 1)) ?? []) hit.add(n);
+    // A prefix below it: its key starts with the anchor's text (a range of the sorted keys).
+    let lo = 0, hi = ix.sorted.length;
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (ix.sorted[mid]! < anchorDir) lo = mid + 1; else hi = mid; }
+    for (let j = lo; j < ix.sorted.length && ix.sorted[j]!.startsWith(anchorDir); j++) for (const n of ix.keys.get(ix.sorted[j]!)!) hit.add(n);
+    return [...hit].sort((a, b) => a - b);
+  };
   // Only under a prefix the pattern can match there: a regex is `^` and a literal path first (`regexAnchorDir`), so a
   // match is a path under that literal, and a prefix beside it holds none (`/a/x/(.*/)?\.git` never matches under `/a/y`).
   // The walk tested every pattern on every entry under every prefix; now each prefix gets its own patterns only.
@@ -1736,7 +1762,8 @@ export function linuxSandboxListsFor(
     const re = linked === undefined ? new RegExp(source, "s") : new LiteralFormRegExp(source, linked.real, linked.literal);
     const anchorDir = regexAnchorDir(source);
     const key = `${readSets.has(into) ? "r" : "w"}\0${source}`;
-    for (const prefix of prefixes) {
+    const ix = linked === undefined && anchorDir !== undefined ? indexed.get(prefixes) : undefined;
+    for (const prefix of ix !== undefined ? prefixesUnder(ix, anchorDir!).map((i) => prefixes[i]!) : prefixes) {
       if (isServed(prefix)) continue;
       if (linked === undefined && !mayMatchUnder(anchorDir, prefix)) continue;
       const seen = asked.get(prefix) ?? new Set<string>();
@@ -1769,7 +1796,7 @@ export function linuxSandboxListsFor(
       const at = own === undefined || levels === undefined ? undefined : { prefix: own, levels };
       // Its folder reached through a link, inside a root: walked there by the literal form (below, for reads), first, so the root's literal-only ask is not the one kept.
       if (literal !== undefined && own !== undefined && own !== literal && insideARoot(own)) expandUnder([own], source, into, at, { real: own, literal });
-      expandUnder(distinct([...given, ...roots]), source, into, at);
+      expandUnder(distinctOnce(given, () => [...given, ...roots]), source, into, at);
       return;
     }
     // READ only (the write side above needs no walk outside the roots, so it never refuses: the asymmetry is deliberate): a regex that names no folder can't be
@@ -1780,7 +1807,7 @@ export function linuxSandboxListsFor(
     }
     if (anchorDir === "/") {
       notWalkedEverywhere.add(source);
-      expandUnder(distinct(roots), source, into);
+      expandUnder(distinctOnce(roots, () => roots), source, into);
       return;
     }
     const literal = anchorDir.replace(/\/+$/, "") || "/";
@@ -1799,7 +1826,7 @@ export function linuxSandboxListsFor(
     if (levels === undefined && holdsARoot(own)) {
       notWalkedEverywhere.add(source);
       if (linked !== undefined) expandUnder(roots.filter((r) => r === own || r.startsWith(`${own}/`)), source, into, undefined, linked);
-      expandUnder(distinct(roots), source, into);
+      expandUnder(distinctOnce(roots, () => roots), source, into);
       return;
     }
     // Every other read pattern (bounded, or at a folder that holds no root) is walked whole; if that walk can't finish, its folder is masked whole for reads (below).
@@ -1826,14 +1853,14 @@ export function linuxSandboxListsFor(
     // started at `/` and read the whole disk until its share of the command's allowance ran out, masking whatever it had reached by then).
     if (e.fixedPrefix === "/" || e.fixedPrefix === "" || regexAnchorDir(e.regex) === "/") {
       notWalkedEverywhere.add(e.regex);
-      expandUnder(distinct(roots), e.regex, readInto(e.regex));
+      expandUnder(distinctOnce(roots, () => roots), e.regex, readInto(e.regex));
       continue;
     }
     // A regex that names its folder: the same rules as above (its own folder, its depth, the residual for an unbounded one above a root, a link).
     if (regexAnchorDir(e.regex) !== undefined) { callerPattern(e.regex, [], readInto(e.regex), "read"); continue; }
     // One that names none, paired with a folder: walked there; an entry folder that holds a writable root is the residual (roots only, reported).
     const f = canonOnce(e.fixedPrefix);
-    if (holdsARoot(f)) { notWalkedEverywhere.add(e.regex); expandUnder(distinct(roots), e.regex, readInto(e.regex)); continue; }
+    if (holdsARoot(f)) { notWalkedEverywhere.add(e.regex); expandUnder(distinctOnce(roots, () => roots), e.regex, readInto(e.regex)); continue; }
     expandUnder([f], e.regex, readInto(e.regex));
   }
   // `allowRead`: the user's plain read denies (not the firm ones), for the allows that count (below, once every deny is in).
