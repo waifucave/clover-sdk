@@ -17,6 +17,12 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 - The shared violation stream is turned off by default; each sandboxed foreground command starts its own stream, confirmed by its canary before the command runs and stopped at its end, as before 0.0.109 (about 70 ms more per command on macOS).
 
+### Hooks: one host round trip for a run of host callbacks
+
+- A run of two or more consecutive matched `Options.hooks` callbacks is sent to the host as ONE `hook_batch` control request instead of one `hook` request each. The host runs them in order, each with its own input, signal and timeout, and answers one result per callback with its duration. It stops after any answer that could deny the call or rewrite its input (`hookBatchStopsAfter`: on PreToolUse and PermissionRequest, a throw, a timeout, an `updatedInput`, a `toolResult`, a deny or anything not plainly inert); the runtime interprets each result exactly as a single answer and asks for the rest with the input it then holds. Results, the deny short-circuit, the input chain, fail-closed, the audit records and the `hook_started`/`hook_response` frames are the same as one request per callback; the one difference is that a batched callback after the first is announced (`hook_started`) when the batch answers, not while it runs.
+- Negotiated: the wrapper sends `RuntimeConfig.hookBatch: true` beside `hooks`; a host that does not gets one `hook` request per callback, unchanged. A lone callback, a command hook and anything not from the host break a run. An interrupted turn cancels the batch: the host answers at once with what finished, the callback in flight reads as a cancelled `hook` request does, and nothing after it runs. A host that never answers is stopped by a backstop of the per-callback timeouts' sum plus one second.
+- Three PreToolUse and two PostToolUse callbacks of a call are two host round trips instead of five.
+
 ## 0.0.109
 
 ### Provider rows: the Responses WebSocket mode and continuity
