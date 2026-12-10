@@ -25,7 +25,8 @@
 //   - the socket closed before the turn's first event (a drop, the 60-minute limit) -> one full request on
 //     a new socket;
 //   - any other failure before the first event (an `error` frame, a timeout) -> the turn runs over HTTP,
-//     exactly as it would have without the socket, with every recovery that path has;
+//     exactly as it would have without the socket, with every recovery that path has; two such turns in a
+//     row (a model that does not take the mode) keep the conversation on HTTP;
 //   - a handshake that does not open (a refused upgrade -- Bun reports a 426 only as an error before
 //     `open`, indistinguishable from a network failure -- or a timeout) -> HTTP for the rest of the
 //     conversation;
@@ -54,14 +55,16 @@ export interface ResponsesWebSocketOptions {
   rows?: (providerId: string) => { api: string } | undefined;
   /** An idle socket is closed after this long. Default 5 minutes. */
   idleCloseMs?: number;
-  /** A socket is replaced before a turn once it is this old (OpenAI closes at 60 minutes, xAI at 59). Default 55 minutes. */
+  /** A socket is replaced before a turn once it is this old (OpenAI closes at 60 minutes, xAI at 59). Default 50 minutes. */
   maxConnectionAgeMs?: number;
   /** `false` turns the mode off for this adapter. */
   enabled?: boolean;
 }
 
 export const DEFAULT_IDLE_CLOSE_MS = 5 * 60_000;
-export const DEFAULT_MAX_CONNECTION_AGE_MS = 55 * 60_000;
+export const DEFAULT_MAX_CONNECTION_AGE_MS = 50 * 60_000;
+/** Turns in a row that fail on the socket before their first event before the conversation stays on HTTP. */
+const MAX_PRE_EVENT_FAILURES = 2;
 /** Conversations whose socket state is kept at once; the least recently used idle one is closed past it. */
 const MAX_CONVERSATIONS = 32;
 
@@ -155,8 +158,10 @@ interface Chain {
   socketIdentity: string | undefined;
   last: ChainLink | undefined;
   busy: boolean;
-  /** The handshake was refused: HTTP for the rest of the conversation. */
+  /** The handshake was refused, or the socket failed turns before their first event twice in a row: HTTP for the rest of the conversation. */
   httpOnly: boolean;
+  /** Turns in a row the socket failed before their first event (other than not-found and a close). */
+  preEventFailures: number;
   idleTimer: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -169,7 +174,7 @@ function chainFor(key: string): Chain {
     chains.set(key, chain);
     return chain;
   }
-  chain = { key, socket: undefined, socketIdentity: undefined, last: undefined, busy: false, httpOnly: false, idleTimer: undefined };
+  chain = { key, socket: undefined, socketIdentity: undefined, last: undefined, busy: false, httpOnly: false, preEventFailures: 0, idleTimer: undefined };
   chains.set(key, chain);
   if (chains.size > MAX_CONVERSATIONS) {
     for (const old of chains.values()) {
@@ -434,10 +439,17 @@ export class ResponsesSocketTurn {
     }
     if (!first.ok) {
       this.chain.last = undefined;
+      // A provider or model that does not take the mode answers every turn with an error before any event;
+      // twice in a row and the conversation stays on HTTP rather than paying a failed frame each turn.
+      if (this.req.signal?.aborted !== true && ++this.chain.preEventFailures >= MAX_PRE_EVENT_FAILURES) {
+        this.chain.httpOnly = true;
+        closeChainSocket(this.chain);
+      }
       // A response may still be running on it: closing is the only documented way to stop it.
       if (this.inFlight) closeChainSocket(this.chain);
       return false;
     }
+    this.chain.preEventFailures = 0;
     this.first = first.frame;
     return true;
   }

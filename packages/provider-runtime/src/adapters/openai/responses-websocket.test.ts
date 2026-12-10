@@ -79,7 +79,7 @@ function eventsFor(id: string, outs: Out[]): Array<Record<string, unknown>> {
   return events;
 }
 
-function startFake(opts: { refuse?: boolean; script: (n: number) => Step }): Fake {
+function startFake(opts: { refuse?: boolean; redirectUpgradeTo?: () => string; script: (n: number) => Step }): Fake {
   const recorded: Recorded[] = [];
   const sockets = new Set<{ ws: { send(s: string): void; close(): void }; state: ConnState }>();
   let generations = 0;
@@ -99,6 +99,7 @@ function startFake(opts: { refuse?: boolean; script: (n: number) => Step }): Fak
       if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
         upgrades++;
         if (opts.refuse === true) return new Response("upgrade required", { status: 426 });
+        if (opts.redirectUpgradeTo !== undefined) return new Response(null, { status: 307, headers: { location: opts.redirectUpgradeTo() } });
         // The handshake carries the request's own credential header (a dummy value here).
         if (req.headers.get("authorization") !== "Bearer test-key-openai-0000") return new Response("no key", { status: 401 });
         const state: ConnState = { id: ++conns, last: undefined, queue: Promise.resolve() };
@@ -461,6 +462,31 @@ describe("Responses WebSocket mode: fallbacks", () => {
     expect(http(ws).map((r) => r.bytes)).toEqual(http(ref).map((r) => r.bytes));
   });
 
+  test("a model that does not take the mode (an error before the first event, turn after turn): HTTP for the conversation after two", async () => {
+    const ws = fake({ script: (n) => ({ ...toolRound(n), failOnSocket: true }) });
+    const a = adapterFor(ws);
+    const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
+    for (let i = 0; i < 4; i++) {
+      const events = await turn(a, history);
+      expect(events.some((e) => e.type === "error")).toBe(false);
+    }
+    expect(wsFrames(ws)).toHaveLength(2);
+    expect(http(ws)).toHaveLength(4);
+    expect(responsesSocketStateForTest().every((s) => s.httpOnly && !s.open)).toBe(true);
+  });
+
+  test("a handshake answered with a redirect is not followed: the other server receives nothing, and the conversation goes over HTTP", async () => {
+    const other = fake({ script: toolRound });
+    const ws = fake({ redirectUpgradeTo: () => `${other.base.replace("/v1", "")}/v1/responses`, script: toolRound });
+    const a = adapterFor(ws);
+    const events = await turn(a, [{ role: "user", content: "start" }]);
+    expect(events.some((e) => e.type === "done")).toBe(true);
+    expect(other.upgrades).toBe(0);
+    expect(other.recorded).toHaveLength(0);
+    expect(ws.upgrades).toBe(1);
+    expect(http(ws)).toHaveLength(1);
+  });
+
   test("abort mid-stream closes the socket, and the next turn is full on a new one", async () => {
     const script = (n: number): Step => (n === 1 ? { ...toolRound(n), out: [{ type: "text", text: "partial answer" }], hold: true } : toolRound(n));
     const ws = fake({ script });
@@ -518,6 +544,23 @@ describe("Responses WebSocket mode: when the socket is not used", () => {
     await collect(a.streamTurn({ ...request([{ role: "user", content: "start" }]), cacheKey: undefined } as TurnRequest, testContext()));
     expect(ws.upgrades).toBe(0);
     expect(http(ws)).toHaveLength(1);
+  });
+
+  test("a session's reviewed endpoint (the row's api the runtime copies into the connection) takes the socket", async () => {
+    const ws = fake({ script: toolRound });
+    const a = createResponsesAdapter({ retry: { ...FAST_RETRY, maxRetries: 0 }, descriptors: (model) => descriptor({ key: `openai/${model}` }), websocket: { rows: () => ({ api: ws.base }) } });
+    const base = testContext();
+    const ctx = { ...base, connection: { ...base.connection, baseUrl: ws.base, endpointOrigin: "reviewed" as const, local: true } };
+    const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
+    for (let i = 0; i < 2; i++) {
+      const events = await collect(a.streamTurn(request(history), ctx));
+      const folded = await foldProviderStream((async function* () { yield* events; })());
+      history.push({ role: "assistant", content: (folded.content ?? folded.text ?? "") as ProviderMessageLike["content"], ...(folded.nativeState !== undefined ? { nativeState: folded.nativeState } : {}) });
+      if (folded.kind === "tool_use") history.push({ role: "user", content: folded.calls.map((c) => ({ type: "tool_result" as const, tool_use_id: c.id, content: "ok" })) });
+    }
+    expect(http(ws)).toHaveLength(0);
+    expect(wsFrames(ws)).toHaveLength(2);
+    expect(typeof wsFrames(ws)[1]!.body["previous_response_id"]).toBe("string");
   });
 
   test("a user-entered endpoint (connection baseUrl) is not the row's own: HTTP", async () => {
