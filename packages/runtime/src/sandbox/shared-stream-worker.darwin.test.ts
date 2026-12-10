@@ -27,11 +27,12 @@ const temp = (label: string): string => {
 };
 
 test.skipIf(!logStreamWorks)(
-  "a clean close of a Worker session right after a sandboxed command lists no process group; the command's denial was reported",
+  "a Worker session's Bash, its approval answered yes: Seatbelt still refuses the write, the block reports it, the Worker exits cleanly, and no process group is listed",
   async () => {
     const outside = temp("outside");
     const target = join(outside, "x.txt");
     let proc: ReturnType<typeof spawnEmbeddedWorker> | undefined;
+    let approvals = 0;
     const messages: SdkMessage[] = [];
     for await (const m of query({
       prompt: `CALL Bash ${JSON.stringify({ command: `echo hi > ${target}` })}`,
@@ -40,14 +41,17 @@ test.skipIf(!logStreamWorks)(
         cwd: temp("cwd"),
         env: { PATH: process.env.PATH ?? "/usr/bin:/bin", WINTER_HOME: temp("home"), WINTER_DISABLE_GIT_INSTRUCTIONS: "1" },
         allowedTools: ["Bash"],
-        // No approval card to answer here: the command runs, and the Seatbelt (unchanged by the mode) refuses its write.
-        permissionMode: "bypassPermissions",
-        allowDangerouslySkipPermissions: true,
+        // The approval is answered yes; the Seatbelt still refuses the write.
+        canUseTool: async (_tool: string, input: Record<string, unknown>) => {
+          approvals++;
+          return { behavior: "allow" as const, updatedInput: input };
+        },
         spawnClaudeCodeProcess: (spawn) => (proc = spawnEmbeddedWorker({ workerEntry: WORKER_ENTRY, spawn, killGraceMs: 10_000 })),
       } as Parameters<typeof query>[0]["options"],
     })) messages.push(m);
     const result = messages.find((m) => (m as { type?: string }).type === "result") as { result?: string } | undefined;
     const parsed = JSON.parse(result?.result ?? "[]") as Array<{ content: string }>;
+    expect(approvals).toBeGreaterThanOrEqual(1); // the card was asked and answered
     expect(existsSync(target)).toBe(false);
     expect(parsed[0]?.content ?? "", JSON.stringify(parsed)).toContain(`bash deny(1) file-write-create ${target}`);
     expect(await proc!.exited).toEqual({ code: 0, signal: null });
