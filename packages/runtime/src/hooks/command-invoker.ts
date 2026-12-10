@@ -163,6 +163,8 @@ export function createCommandHookInvoker(entries: readonly SourcedHookEntry[], o
 
   return {
     asyncHooks,
+    // 0.0.110: a run of host callbacks goes to the host in one request; the runner never puts a command hook in one.
+    ...(opts.next.invokeBatch !== undefined ? { invokeBatch: opts.next.invokeBatch.bind(opts.next) } : {}),
     async invoke(request: HookInvocationRequest, invokeOpts: { signal: AbortSignal }): Promise<unknown> {
       const target = commandsById.get(request.hookId);
       if (target === undefined) return opts.next.invoke(request, invokeOpts);

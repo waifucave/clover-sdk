@@ -626,3 +626,68 @@ export interface HookInvocationPayload {
   hookId: string;
   hookName?: string;
 }
+
+// --- 0.0.110: ONE host round trip for a run of consecutive SDK callbacks (`hook_batch`) ----------
+//
+// The runtime asks the host ONCE for a run of consecutive matched SDK callbacks (registered by this
+// host through `Options.hooks`) instead of once per callback. Negotiated: the wrapper states
+// `RuntimeConfig.hookBatch: true` at initialize (only when it registers a hook handler at all); a host
+// that does not say so keeps the one-`hook`-request-per-callback wire unchanged.
+//
+// The host runs the requests IN ORDER, each with its own timeout, and answers one result per callback
+// it ran. It STOPS after any callback whose answer might deny the call or rewrite its input
+// (`hookBatchStopsAfter`): only the runtime can interpret an answer (schema checks, fail-closed), so the
+// host never runs a callback whose input or whose very running depends on that interpretation. The
+// runtime interprets the results exactly as it does single answers, then asks for the rest.
+export const HOOK_BATCH_SUBTYPE = "hook_batch";
+
+export interface HookBatchInvocationRequest extends HookInvocationPayload {
+  /** This callback's own timeout: on expiry its signal aborts and its result is `timeout`. */
+  timeoutMs: number;
+}
+
+export interface HookBatchInvocationPayload {
+  requests: HookBatchInvocationRequest[];
+}
+
+/** One callback's result. `durationMs` is the callback's own time on the host. */
+export type HookBatchItemResult =
+  | { kind: "resolved"; output: unknown; durationMs: number }
+  | { kind: "rejected"; code: string; message: string; durationMs: number }
+  | { kind: "timeout"; durationMs: number }
+  /** In flight when the runtime cancelled the batch: not awaited, its signal aborted. */
+  | { kind: "cancelled"; durationMs: number };
+
+export interface HookBatchResponsePayload {
+  results: HookBatchItemResult[];
+}
+
+const HOOK_BATCH_DECIDING_EVENTS: ReadonlySet<string> = new Set(["PreToolUse", "PermissionRequest"]);
+const isPlainRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Whether the host must stop a batch after this result. Only PreToolUse and PermissionRequest answers
+ * can deny a call or rewrite its input (the runtime's loop stops on a deny and hands the next callback
+ * the rewritten input), so every other event never stops. On those two, the batch goes on only after a
+ * plainly inert answer: an object, not `async`, no top-level `decision` but `approve`, and either no
+ * `hookSpecificOutput` or one naming this event with no `updatedInput`, no `toolResult`, no
+ * PermissionRequest `decision`, and (PreToolUse) a `permissionDecision` of allow/ask/defer if any. A
+ * throw, a timeout or anything else stops it: stopping early costs a round trip, never a result.
+ */
+export function hookBatchStopsAfter(event: string, result: HookBatchItemResult): boolean {
+  if (result.kind === "cancelled") return true;
+  if (!HOOK_BATCH_DECIDING_EVENTS.has(event)) return false;
+  if (result.kind !== "resolved") return true;
+  const out = result.output;
+  if (!isPlainRecord(out)) return true;
+  if (out["async"] === true) return true;
+  if (out["decision"] !== undefined && out["decision"] !== "approve") return true;
+  const hso = out["hookSpecificOutput"];
+  if (hso === undefined) return false;
+  if (!isPlainRecord(hso)) return true;
+  if (hso["hookEventName"] !== event) return true;
+  if (hso["updatedInput"] !== undefined || hso["toolResult"] !== undefined) return true;
+  if (event === "PermissionRequest") return hso["decision"] !== undefined;
+  const pd = hso["permissionDecision"];
+  return pd !== undefined && pd !== "allow" && pd !== "ask" && pd !== "defer";
+}

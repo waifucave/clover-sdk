@@ -2539,6 +2539,20 @@ test("WS-23: a fail-closed matcher carries `failClosed: true` onto --config-json
   expect(groups[1]).not.toHaveProperty("failClosed");
 });
 
+test("hook_batch: a host with hooks says it answers hook_batch (`hookBatch: true` beside `hooks`); a host without hooks sends neither key", async () => {
+  const withHooks = captureConfigJson();
+  for await (const _msg of query({ prompt: "ping", options: { hooks: { PreToolUse: [{ hooks: [async () => ({})] }] }, spawnClaudeCodeProcess: withHooks.hook } })) {
+    /* drain */
+  }
+  expect(withHooks.get()["hookBatch"]).toBe(true);
+  const without = captureConfigJson();
+  for await (const _msg of query({ prompt: "ping", options: { spawnClaudeCodeProcess: without.hook } })) {
+    /* drain */
+  }
+  expect(without.get()).not.toHaveProperty("hookBatch");
+  expect(without.get()).not.toHaveProperty("hooks");
+});
+
 // --- WS-25 (MCP OAuth): the host's refresh door, and reconnectMcpServer ----------------------------
 
 describe("WS-25: mcp_oauth_refresh", () => {

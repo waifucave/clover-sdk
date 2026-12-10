@@ -22,9 +22,14 @@ import type {
   HookInput,
   HookJSONOutput,
   HookInvocationPayload,
+  HookBatchInvocationPayload,
+  HookBatchInvocationRequest,
+  HookBatchItemResult,
+  HookBatchResponsePayload,
   McpServerIdentity,
   WinterMcpServerHookField,
 } from "./permissions/types.ts";
+import { HOOK_BATCH_SUBTYPE, hookBatchStopsAfter } from "./permissions/types.ts";
 import { resolveRuntimeExecutable, defaultSpawn, type SpawnRuntimeOptions, type SpawnedRuntimeProcess } from "./transport.ts";
 import { HOST_CODE_PROCESS_SUBTYPES } from "./host-code-process.ts";
 import { ResultError, CLIConnectionError, ProtocolDecodeError, ProcessError, AbortError, WinterRpcError, InvalidBrandError, BrandRequiredError } from "./errors.ts";
@@ -428,7 +433,7 @@ interface SdkMcpCallRequestPayload {
  * the late answer is how the runtime learns the in-process tool has actually stopped: it keeps the call
  * pending for a bounded grace after its cancel, and keeps the tool's concurrency lane held until then.
  */
-const ANSWERED_AFTER_CANCEL: ReadonlySet<string> = new Set(["sdk_mcp_call"]);
+const ANSWERED_AFTER_CANCEL: ReadonlySet<string> = new Set(["sdk_mcp_call", HOOK_BATCH_SUBTYPE]);
 
 function makeSdkMcpCallHandler(mcpServers: Record<string, McpServerConfig>): ControlRequestHandler {
   return async (payload: unknown, handlerCtx?: { signal: AbortSignal }): Promise<ControlRequestHandlerResult> => {
@@ -772,7 +777,7 @@ function buildHookInput(req: HookInvocationPayload, cwd: string): HookInput {
 // identical wire outcome). Locates the target callback by `req.hookId`'s deterministic positional
 // identity, built ONCE from the SAME Options.hooks the runtime independently derived its own
 // registry entries from (hookIdFor above == the runtime side's own formula).
-function makeHookHandler(hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>>, cwd: string, abortController: AbortController | undefined): ControlRequestHandler {
+function hookCallbacksById(hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>>): Map<string, HookCallback> {
   const byId = new Map<string, HookCallback>();
   for (const [event, groups] of Object.entries(hooks)) {
     (groups ?? []).forEach((group, groupIndex) => {
@@ -781,6 +786,12 @@ function makeHookHandler(hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>
       });
     });
   }
+  return byId;
+}
+
+/** Exported for the batch-equivalence tests only (not on the package index). */
+export function makeHookHandler(hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>>, cwd: string, abortController: AbortController | undefined): ControlRequestHandler {
+  const byId = hookCallbacksById(hooks);
 
   return async (payload: unknown, handlerCtx?: { signal: AbortSignal }): Promise<ControlRequestHandlerResult> => {
     const req = payload as HookInvocationPayload;
@@ -827,6 +838,93 @@ function makeHookHandler(hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>
     }
     return { ok: true, payload: output };
   };
+}
+
+// 0.0.110: the `hook_batch` handler -- ONE answer for a run of consecutive callbacks (permissions/types.ts's
+// HOOK_BATCH_SUBTYPE says why). Each callback is run exactly as `makeHookHandler` runs one: the same input,
+// the same signal (the query's abort and the runtime's cancel), the same `hook_threw` on a throw. On top:
+// its own timer (the runner's per-hook timeout, which the runtime can no longer race per callback: on
+// expiry the callback's signal aborts and its result is `timeout`), its own `durationMs`, and the stop
+// rule `hookBatchStopsAfter`. A runtime cancel (an interrupted turn, or the runtime's backstop) answers AT
+// ONCE with what finished and `cancelled` for the callback in flight, never awaiting it, and runs nothing
+// further: the subtype is in ANSWERED_AFTER_CANCEL so the finished results still reach their audit rows.
+/** Exported for the batch-equivalence tests only (not on the package index). */
+export function makeHookBatchHandler(
+  hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>>,
+  cwd: string,
+  abortController: AbortController | undefined,
+  revoked: () => boolean = () => false,
+): ControlRequestHandler {
+  const byId = hookCallbacksById(hooks);
+  return async (payload: unknown, handlerCtx?: { signal: AbortSignal }): Promise<ControlRequestHandlerResult> => {
+    const requests = (payload as HookBatchInvocationPayload | undefined)?.requests;
+    if (!Array.isArray(requests)) return { ok: false, error: { code: "malformed_hook_batch", message: "hook_batch payload has no requests array" } };
+    const cancelled = handlerCtx?.signal;
+    const results: HookBatchItemResult[] = [];
+    for (const req of requests) {
+      if (cancelled?.aborted === true || revoked()) break;
+      const callback = byId.get(req.hookId);
+      let result: HookBatchItemResult;
+      if (!callback) {
+        result = { kind: "rejected", code: "unknown_hook_id", message: `no SDK-callback hook registered for hookId '${req.hookId}'`, durationMs: 0 };
+      } else {
+        result = await runOneBatchedHook(callback, req, cwd, abortController, cancelled);
+      }
+      results.push(result);
+      if (hookBatchStopsAfter(req.event, result)) break;
+    }
+    const answer: HookBatchResponsePayload = { results };
+    return { ok: true, payload: answer };
+  };
+}
+
+async function runOneBatchedHook(
+  callback: HookCallback,
+  req: HookBatchInvocationRequest,
+  cwd: string,
+  abortController: AbortController | undefined,
+  cancelled: AbortSignal | undefined,
+): Promise<HookBatchItemResult> {
+  const controller = new AbortController();
+  const detach: Array<() => void> = [];
+  const follow = (signal: AbortSignal | undefined, onAbort?: () => void): void => {
+    if (signal === undefined) return;
+    const fire = () => { controller.abort(); onAbort?.(); };
+    if (signal.aborted) { fire(); return; }
+    signal.addEventListener("abort", fire, { once: true });
+    detach.push(() => signal.removeEventListener("abort", fire));
+  };
+  const started = Date.now();
+  let settle!: (r: HookBatchItemResult) => void;
+  const outcome = new Promise<HookBatchItemResult>((resolve) => { settle = resolve; });
+  follow(abortController?.signal);
+  // The runtime's cancel: answer now, without the callback (exactly as the runtime stops waiting on one `hook`).
+  follow(cancelled, () => settle({ kind: "cancelled", durationMs: Date.now() - started }));
+  const timer = setTimeout(() => {
+    controller.abort();
+    settle({ kind: "timeout", durationMs: Date.now() - started });
+  }, Math.max(0, req.timeoutMs));
+  timer.unref?.();
+  if (cancelled?.aborted !== true) {
+    const input = buildHookInput(req, cwd);
+    void (async () => {
+      try {
+        const output = await callback(input, req.toolUseID, { signal: controller.signal });
+        settle({ kind: "resolved", output, durationMs: Date.now() - started });
+      } catch (err) {
+        // The same report as makeHookHandler's: the runner decides what a throw means (fail-closed or not).
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`winter: hook callback threw for '${req.event}' (hookId '${req.hookId}'): ${message}`);
+        settle({ kind: "rejected", code: "hook_threw", message, durationMs: Date.now() - started });
+      }
+    })();
+  }
+  try {
+    return await outcome;
+  } finally {
+    clearTimeout(timer);
+    for (const d of detach) d();
+  }
 }
 
 // WS-13c §7 (P6.6 Lane C): the minimal structural guard for `list_model_families`' control-response
@@ -1117,7 +1215,8 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     // buildRuntimeHooksConfig's own header) + the public-lifecycle-stream gate. An absent/empty
     // Options.hooks serializes to an ABSENT `hooks` key (never `{}`), keeping every existing
     // hooks-free scenario's wire trace byte-identical to before this task.
-    ...(runtimeHooksConfig !== undefined ? { hooks: runtimeHooksConfig } : {}),
+    // 0.0.110: and that this host answers `hook_batch` (registered beside `hook`, below).
+    ...(runtimeHooksConfig !== undefined ? { hooks: runtimeHooksConfig, hookBatch: true } : {}),
     ...(options.includeHookEvents !== undefined ? { includeHookEvents: options.includeHookEvents } : {}),
     // Phase 4 Task 2 (WS-09 derived-shapes item (a)/(c)/(d)): same pure-passthrough convention as
     // every field above -- query.ts never interprets these itself (see options.ts's own comment on
@@ -1549,6 +1648,7 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
   // own registration guard immediately above).
   if (options.hooks && Object.keys(options.hooks).length > 0) {
     controlRequestHandlers.set("hook", makeHookHandler(options.hooks, config.cwd, options.abortController));
+    controlRequestHandlers.set(HOOK_BATCH_SUBTYPE, makeHookBatchHandler(options.hooks, config.cwd, options.abortController, revoked));
   }
   // Phase 4 Task 3 (WS-04 addendum): registered whenever AT LEAST ONE configured server is
   // `type: "sdk"` -- regardless of whether ITS OWN instance turns out callable, since
