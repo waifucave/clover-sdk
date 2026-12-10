@@ -1442,7 +1442,6 @@ export function fitSeatbeltProfile(input: SeatbeltProfileInput): { profile: stri
   if (firstCount <= SEATBELT_PATH_FILTERS_BUDGET) return { profile: first, filters: firstCount, leftOut: [] };
   const inside = (p: string, r: string): boolean => p === r || p.startsWith(r === "/" ? "/" : `${r}/`);
   const cwd = canon(input.cwd);
-  const temp = input.darwinUserTempDir !== undefined ? canon(input.darwinUserTempDir) : undefined;
   let current: SeatbeltProfileInput = { ...input, compact: true };
   const leftOut: string[] = [];
   for (;;) {
@@ -1468,12 +1467,13 @@ export function fitSeatbeltProfile(input: SeatbeltProfileInput): { profile: stri
     }
     leftOut.push(...drop);
     const kept = [cwd, ...roots.filter((r) => !drop.has(r.real)).map((r) => r.real)];
-    // A plain write deny that only a left-out root held: nothing there is writable any more, so it decides nothing. One in or above a kept root,
-    // or in the per-user temp folder (whose own files a later rule allows), stays.
+    // A plain write deny inside a left-out root and in or above no kept root decides nothing any more: no rule allows writing there. (The per-user
+    // temp folder's own entries are allowed by a rule AFTER every deny here, so a deny's filters on them never decided them either.) One in or
+    // above a kept root stays.
     const decides = (d: string): boolean => {
       const c = canon(d);
       if (![...drop].some((r) => inside(c, r))) return true;
-      return kept.some((r) => inside(c, r) || inside(r, c)) || (temp !== undefined && inside(c, temp));
+      return kept.some((r) => inside(c, r) || inside(r, c));
     };
     current = { ...current, writableRoots: roots.filter((r) => !drop.has(r.real)).map((r) => r.written), denyWritePaths: (current.denyWritePaths ?? []).filter(decides) };
   }
