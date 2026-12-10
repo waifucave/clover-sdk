@@ -281,7 +281,9 @@ export interface Query extends AsyncGenerator<SdkMessage> {
    * background task of its own). Callable while a turn runs or while idle; it never starts a turn itself.
    * Idempotent by `id` for the runtime process's life: a repeat resolves the same `taskId`, also after the task ended.
    * Stop it with `stopTask(taskId)`. A refusal REJECTS with a `WinterRpcError`: `invalid_request`, `cwd_refused`,
-   * `hook_denied`, or `no_task` (the tool started none: its own error); a runtime older than this answers `unknown_subtype`.
+   * `hook_denied`, or `no_task` (the tool started none: its own error; or the session's `tool` is the host's own, an SDK
+   * server's replacement, which is refused before anything runs: the host starts and tracks that command itself); a
+   * runtime older than this answers `unknown_subtype`.
    * Optional on the interface, like `stopTask`; every `Query` this package returns has it.
    */
   runCommand?(req: RunCommandRequest): Promise<{ taskId: string }>;

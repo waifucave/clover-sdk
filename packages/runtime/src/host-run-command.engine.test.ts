@@ -32,6 +32,9 @@ interface SessionOptions {
   onHook?: (payload: { event: string; toolUseID?: string; payload?: Record<string, unknown>; input?: Record<string, unknown> }) => unknown;
   tools?: { execute(call: Executed, opts?: ExecOpts): Promise<{ output: string; isError?: boolean }> };
   sandboxFor?: SandboxFor;
+  /** A host's in-process servers (`RuntimeConfig.mcpServers`) and the built-ins the session is offered. */
+  mcpServers?: Record<string, unknown>;
+  offeredTools?: string[];
   /** The session's own sandbox (default off here, so the rows run anywhere). */
   sandboxEnabled?: boolean;
   /** The model's first answer waits for this (a turn that is running while the host calls). */
@@ -46,6 +49,8 @@ function session(o: SessionOptions = {}) {
       sessionId: `s-host-run-${Math.random().toString(36).slice(2)}`, cwd: dir, model: "anthropic/claude-sonnet-5-5", permissionMode: "default",
       sandbox: { enabled: o.sandboxEnabled === true },
       ...(o.hooks !== undefined ? { hooks: o.hooks } : {}),
+      ...(o.mcpServers !== undefined ? { mcpServers: o.mcpServers } : {}),
+      ...(o.offeredTools !== undefined ? { tools: o.offeredTools } : {}),
     },
     input: runtime.input,
     output: runtime.output,
@@ -291,6 +296,25 @@ describe("run_command", () => {
       expect(err.code).toBe("no_task");
       expect(err.message).toContain("no sandbox here");
       expect(asked).toMatchObject([{ toolUseId: "host:h10", command: "echo hi", background: true, cwd: dir }]);
+      expect(s.system("task_started")).toEqual([]);
+    } finally {
+      await s.close();
+    }
+  });
+
+  test("a host-served Bash (an SDK server's replacement) is refused no_task before anything runs: no hook, no call of the host's tool, no task", async () => {
+    const s = session({
+      hooks: { PreToolUse: [{ hookCount: 1, source: "sdk" }], PostToolUse: [{ hookCount: 1, source: "sdk" }] },
+      mcpServers: { host_shell: { type: "sdk", name: "host_shell", tools: [{ name: "Bash", inputSchema: { type: "object" }, _meta: { "anthropic/alwaysLoad": true } }], toolNames: { Bash: "Bash" } } },
+      offeredTools: ["Read"],
+    });
+    try {
+      const err = errorOf(await s.runCommand("h11", "echo hi"));
+      expect(err.code).toBe("no_task");
+      expect(err.message).toContain("nothing was run");
+      await new Promise((r) => setTimeout(r, 50));
+      const asked = s.frames.filter((f) => f.type === "control_request").map((f) => (f as ControlRequestFrame).subtype);
+      expect(asked.filter((t) => t === "hook" || t === "sdk_mcp_call")).toEqual([]);
       expect(s.system("task_started")).toEqual([]);
     } finally {
       await s.close();

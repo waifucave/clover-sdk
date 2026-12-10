@@ -5140,6 +5140,11 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // `run_command` (tools/host-run-command.ts): the session-bound parts of a host-started command.
   const hostRunCommandDeps: HostRunCommandDeps = {
     sessionId: config.sessionId,
+    // A tool the runtime does not run itself (a host's in-process server's tool, as a replaced Bash, or another MCP server's).
+    hostServed: (toolName) => {
+      const source = getRegisteredTool(toolName)?.descriptor.source;
+      return source !== undefined && source !== "builtin";
+    },
     currentCwd: () => currentCwd,
     // The folders a `cd` of the tool's own carries to (bash.ts `computeCwdCarryAllowedRoots`): the session's root and its bounded folders.
     allowedFolders: () => [sessionRoot, ...boundedRoots(makeEvalCtx())],

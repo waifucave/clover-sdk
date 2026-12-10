@@ -8,7 +8,9 @@
 //   - `cwd` (optional) must lie inside the session's allowed working folders, as a `cd` the tool carries must;
 //   - the task's `task_started` carries `host_request_id`, and its end is the HOST's to hear: nothing about it is
 //     queued for the model unless the host asks (`notifyModel`). It never starts a model turn itself;
-//   - idempotent by `id` for the life of this process: a repeat answers the same task id, also after the task ended.
+//   - idempotent by `id` for the life of this process: a repeat answers the same task id, also after the task ended;
+//   - a tool the HOST serves under that name (an SDK server's replacement) is refused `no_task` before anything runs:
+//     the host starts and tracks such a command itself (running it here first would run it twice).
 //
 // The engine supplies the session-bound parts (`HostRunCommandDeps`); this file holds the order of the steps.
 import { existsSync, statSync } from "node:fs";
@@ -77,6 +79,12 @@ export type HostPreToolUseOutcome = { refuse: string } | { input?: Record<string
 
 export interface HostRunCommandDeps {
   sessionId: string;
+  /**
+   * Is the tool registered under this name served by the HOST (an in-process SDK server's tool, or any MCP server's),
+   * not run by the runtime? Such a tool can start no runtime task, so the request is refused before anything runs:
+   * the host starts and tracks that command itself.
+   */
+  hostServed(toolName: string): boolean;
   /** The session's live working folder (a relative `cwd` resolves against it). */
   currentCwd(): string;
   /** Every folder a working directory may be in: the session's own and its added folders. */
@@ -129,6 +137,8 @@ function checkCwd(cwd: string | undefined, deps: HostRunCommandDeps): string | u
 }
 
 async function start(req: HostRunCommandRequest, deps: HostRunCommandDeps): Promise<{ taskId: string }> {
+  // First, before the cwd check, the hooks or the tool: a host-served tool is never called from here.
+  if (deps.hostServed(req.tool)) throw new HostRunCommandRefusal("no_task", `run_command: ${req.tool} in this session is the host's own tool, which runs no runtime background task; nothing was run`);
   const cwd = checkCwd(req.cwd, deps);
   const toolUseId = `host:${req.id}`;
   const approved: Record<string, unknown> = { ...req.input, run_in_background: true };
