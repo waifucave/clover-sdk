@@ -165,7 +165,7 @@ import { createHostMessagingPort } from "./messaging/host-port.ts";
 import { computeChildPolicy } from "./permissions/auto/inheritance.ts";
 import { currentToolName as resolveCurrentToolName, inheritDefinitionTools } from "./tools/current-tool-name.ts";
 import { PolicyStateStore, WinterPermissionError, assertKnownPermissionMode, isPermissionMode, BUBBLE_PERMISSION_MODE } from "./permissions/policy-state.ts";
-import { emptyRuleSet, buildSdkSourcedEntries, sourceRule, type SourcedRuleEntry } from "./permissions/ruleset.ts";
+import { emptyRuleSet, buildSdkSourcedEntries, flushHookAuditJournals, sourceRule, type SourcedRuleEntry } from "./permissions/ruleset.ts";
 import { escapeFileRulePathSegment, FileRuleCompileError, fileRuleRootAnchor, windowsFileRulePlacementNotices } from "./permissions/file-rules.ts";
 import { createBridgePromptStage } from "./permissions/prompt-stage.ts";
 import {
@@ -1516,6 +1516,8 @@ export interface SessionPersistence {
    * double) simply never gets asked, and the session keeps an in-memory chain only.
    */
   recordProviderState?(record: ProviderStateRecordInput): void | Promise<void>;
+  /** The records of ONE assistant entry, in order, durable when it resolves (one fsync with the file sink). Optional; without it each goes through `recordProviderState`. */
+  recordProviderStates?(records: readonly ProviderStateRecordInput[]): void | Promise<void>;
   /** R6-7: the chain, oldest-first, for a resumed session. `undefined`/absent means "no durable chain", which degrades every resumed assistant message to summary-level with a `continuity_warning`. */
   loadProviderState?(): Promise<ProviderStateRecord[]>;
   /**
@@ -4367,10 +4369,23 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         records.push({ sessionId: config.sessionId, anchorUuid: uuid, provider: rejection.provider, model: rejection.model, family: rejection.family, itemIndex: records.length, kind: "feature-rejected", payload: { feature: rejection.feature } });
       }
       const unsaved: string[] = [];
-      for (const input of records) {
-        // The record's own uuid is minted ONCE, so a retry is the same record (an external store upserts
-        // on it) rather than a second one.
-        const record: ProviderStateRecordInput = { ...input, uuid: randomUUID() };
+      // The record's own uuid is minted ONCE, so a retry is the same record (an external store upserts
+      // on it) rather than a second one.
+      const minted: ProviderStateRecordInput[] = records.map((input) => ({ ...input, uuid: randomUUID() }));
+      // All of this entry's records in one durable write when the store can; if that fails, each goes
+      // alone below, with the reasoning retry (a partly written batch then repeats records under the
+      // same uuids, and a later record of the same kind and anchor is the one the reader keeps).
+      let batched = false;
+      if (store.recordProviderStates !== undefined) {
+        try {
+          await store.recordProviderStates(minted);
+          batched = true;
+          if (minted.some((record) => record.kind === "effort")) effortInSidecar = true;
+        } catch {
+          /* the per-record path below */
+        }
+      }
+      for (const record of batched ? [] : minted) {
         try {
           await store.recordProviderState(record);
           // Review r1, M-5: the entry leaves its effort fields to the sidecar only once the record is IN it.
@@ -4442,6 +4457,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     return { uuid, ...(moved !== undefined ? { moved } : {}) };
   };
   const flushStore = async (): Promise<void> => {
+    // The hook-audit lines written since the last turn's end, synced once here rather than once per hook callback.
+    try {
+      flushHookAuditJournals();
+    } catch {
+      /* auxiliary — see comment above */
+    }
     if (!store?.flush) return;
     try {
       await store.flush();

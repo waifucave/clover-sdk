@@ -50,6 +50,7 @@ import { createFileAutoCounterStore, type AutoCounterStore } from "../permission
 import {
   PROVIDER_STATE_SUBPATH,
   appendProviderState,
+  appendProviderStateBatch,
   coerceProviderStateRecord,
   providerStateSidecarPath,
   readProviderState,
@@ -72,6 +73,8 @@ import {
 // the store's own".
 export interface ProviderStateSink {
   append(input: ProviderStateRecordInput): Promise<ProviderStateRecord>;
+  /** One assistant entry's records in one durable write (the file sink); absent, each is appended alone. */
+  appendBatch?(inputs: readonly ProviderStateRecordInput[]): Promise<ProviderStateRecord[]>;
   load(): Promise<ProviderStateRecord[]>;
 }
 
@@ -80,6 +83,9 @@ export function createFileProviderStateSink(sidecarPath: string, guard?: Durable
   const sink: ProviderStateSink = {
     async append(input) {
       return appendProviderState(sidecarPath, input);
+    },
+    async appendBatch(inputs) {
+      return appendProviderStateBatch(sidecarPath, inputs);
     },
     async load() {
       return readProviderState(sidecarPath);
@@ -801,6 +807,17 @@ export class TranscriptWriter implements SessionPersistence {
     await this.providerStateSink?.append(record);
   }
 
+  /** One assistant entry's records, written together and durable before this resolves (one fsync with the file sink). */
+  async recordProviderStates(records: readonly ProviderStateRecordInput[]): Promise<void> {
+    const sink = this.providerStateSink;
+    if (sink === undefined) return;
+    if (sink.appendBatch !== undefined) {
+      await sink.appendBatch(records);
+      return;
+    }
+    for (const record of records) await sink.append(record);
+  }
+
   async loadProviderState(): Promise<ProviderStateRecord[]> {
     return (await this.providerStateSink?.load()) ?? [];
   }
@@ -1010,12 +1027,13 @@ export class TranscriptWriter implements SessionPersistence {
     await this.store.append(this.key, [{ type: "agent_metadata", ...metadata }]);
   }
 
-  // No-op: every record*Entry call above already awaits store.append() before resolving, so there
-  // is nothing buffered to flush at P1. Kept as a real method (not simply omitted) so a caller that
-  // always calls store.flush?.() unconditionally (engine.ts does) sees consistent behavior whether
-  // or not a store happens to buffer in some future revision.
+  // Every record*Entry call above already awaits store.append() before resolving, and the transcript
+  // line itself is fsynced there. What the built-in store keeps back is the summary sidecar's counts,
+  // written at most once per flush (session-store.ts): the engine flushes at a turn's end, so this is
+  // where they go to disk. A store without that method (an external one) has nothing to flush.
   async flush(): Promise<void> {
-    /* no-op — see comment above */
+    const store = this.store as SessionStore & { flushSessionSummary?(key: { projectKey: string; sessionId: string }): Promise<void> };
+    if (this.key.subpath === undefined) await store.flushSessionSummary?.({ projectKey: this.key.projectKey, sessionId: this.key.sessionId });
   }
 
   // Every append carries the dialect record ALONGSIDE the real entry: stateless (no "is this the
@@ -1147,6 +1165,7 @@ function withPermissionJournal(writer: TranscriptWriter, location: { winterHome:
     // forward would silently drop every attachment).
     recordAttachmentEntry: (attachment) => writer.recordAttachmentEntry(attachment),
     recordProviderState: (record) => writer.recordProviderState(record),
+    recordProviderStates: (records) => writer.recordProviderStates(records),
     loadProviderState: () => writer.loadProviderState(),
     loadProviderIdentity: () => writer.loadProviderIdentity(),
     setProviderIdentity: (identity) => writer.setProviderIdentity(identity),

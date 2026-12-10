@@ -19,6 +19,8 @@ import {
   statSync,
   openSync,
   fsyncSync,
+  fstatSync,
+  readSync,
   closeSync,
   renameSync,
   rmSync,
@@ -86,6 +88,8 @@ export type SessionSummaryEntry = {
   projectDirName?: string;
   name?: string;
   tags?: string[];
+  /** The jsonl's byte length the mechanical fields were computed from (see "The summary sidecar is written at most once per flush"). Absent in a summary written before it existed. */
+  coveredBytes?: number;
   [key: string]: unknown;
 };
 
@@ -259,19 +263,23 @@ function ensureSecureDir(path: string): void {
 const APPEND_FLAGS = fsConstants.O_WRONLY | fsConstants.O_APPEND | fsConstants.O_CREAT | fsConstants.O_NOFOLLOW;
 const RW_EXISTING_FLAGS = fsConstants.O_RDWR | fsConstants.O_NOFOLLOW;
 
-function appendLinesAtomically(path: string, lines: string[]): void {
+/** Returns the file's byte length before and after this append (the writer holds the lease, so nothing else appends between). */
+function appendLinesAtomically(path: string, lines: string[]): { before: number; after: number } {
   const data = Buffer.from(
     lines.map((l) => l + "\n").join(""),
     "utf8",
   );
   const fd = openSync(path, APPEND_FLAGS, 0o600);
+  let after: number;
   try {
     writeAllSync(fd, data);
     fsyncSync(fd);
+    after = fstatSync(fd).size;
   } finally {
     closeSync(fd);
   }
   chmodSync(path, 0o600); // self-heal — a pre-existing file's mode isn't affected by the open() mode arg
+  return { before: after - data.length, after };
 }
 
 function quarantineTornTail(jsonlPath: string, tornRaw: Buffer): void {
@@ -325,6 +333,15 @@ function readJsonIfExists<T>(path: string): T | null {
     // (the jsonl is) — WS-03 §11's "session-store failures are auxiliary, not fatal" posture:
     // treat as absent rather than blocking the caller on data that was never load-bearing.
     return null;
+  }
+}
+
+function currentSize(path: string): number {
+  try {
+    return statSync(path).size;
+  } catch (err) {
+    if ((err as { code?: unknown }).code === "ENOENT") return 0;
+    throw err;
   }
 }
 
@@ -431,40 +448,145 @@ function walkResourceStems(dir: string, prefix: string, out: Set<string>): void 
   }
 }
 
-// Task 8: `dialectExtra` (when given) is the DIALECT_RECORD_ENTRY_TYPE entry's own fields, minus
-// its `type` discriminator — folded in ALONGSIDE the mechanical fields below, never replacing them.
-// Spread order is load-bearing: `...previous` first (so anything not touched this call — dialect
-// fields included — survives untouched), then `...dialectExtra` (a fresh dialect record always
-// wins over a stale previous one), then the mechanical fields LAST and unconditionally (they must
-// never be shadowed by a caller-supplied `dialectExtra`, even a maliciously/accidentally colliding
-// one — hence computing `mechanical` into its own object rather than trusting spread order alone
-// across three sources). `newEntries` can be empty here (a dialect-only append, append()'s guard
-// allows calling this with zero native entries) — guarded so a dialect-only fold neither derefs a
-// nonexistent lastEntry nor bumps entryCount/lastEntryType/lastTimestamp for entries that don't
-// exist.
-function foldSummary(
-  summaryPath: string,
-  sessionId: string,
-  newEntries: SessionStoreEntry[],
-  dialectExtra?: Record<string, unknown>,
-): void {
-  const previous = readJsonIfExists<Partial<SessionSummaryEntry>>(summaryPath) ?? {};
-  const mechanical: Partial<SessionSummaryEntry> = {};
-  if (newEntries.length > 0) {
-    const lastEntry = newEntries[newEntries.length - 1]!;
-    mechanical.entryCount = (previous.entryCount ?? 0) + newEntries.length;
-    mechanical.lastEntryType = lastEntry.type;
-    if (lastEntry.timestamp !== undefined) mechanical.lastTimestamp = lastEntry.timestamp;
+// ---------------------------------------------------------------------------------------------
+// The summary sidecar is written at most once per flush, not on every append.
+//
+// The jsonl is the source of truth and keeps its fsync on every append. The summary's MECHANICAL fields
+// (entryCount, lastEntryType, lastTimestamp, mtime) are derived from it, so the store keeps them in
+// memory between flushes and writes the sidecar when: the dialect fields change (and on this store's
+// first append to the session, so a session always has a summary with its producer and identity from
+// its first entry on); the writer flushes (a turn's end, through TranscriptWriter.flush); the lease is
+// released; metadata is merged; or anything reads a summary through this store.
+//
+// `coveredBytes` (added; an older reader ignores it) is the jsonl's byte length the mechanical fields
+// were computed from. A reader that finds the jsonl at another length (a crash between an append and the
+// next flush, or a writer mid-turn in another process) recomputes the mechanical fields from the jsonl
+// instead of trusting them, from `coveredBytes` on when the file only grew. A summary without the field
+// (written before this change) is trusted as it always was: its writer folded it on every append.
+//
+// Fold rule, unchanged: `...previous` first (so name/tags and anything else survive), then the dialect
+// fields, then the mechanical fields LAST and unconditionally. `lastTimestamp` moves only when the last
+// entry of a batch has one; the writer sends one entry per batch, so the per-line recompute below gives
+// the same answer.
+// ---------------------------------------------------------------------------------------------
+
+interface PendingSummary {
+  sessionId: string;
+  jsonlPath: string;
+  /** jsonl length before the first append not yet in the sidecar. */
+  baseBytes: number;
+  /** jsonl length after the last append. */
+  endBytes: number;
+  count: number;
+  lastEntryType?: string;
+  lastTimestamp?: string;
+  dialectExtra?: Record<string, unknown>;
+}
+
+interface MechanicalFold {
+  count: number;
+  lastEntryType?: string;
+  lastTimestamp?: string;
+}
+
+/** Folds the complete, parseable lines of `jsonlPath` from byte `from` to its end. A torn final line is not counted (load() drops it too). */
+function scanJsonl(jsonlPath: string, from: number): { fold: MechanicalFold; size: number; mtimeMs: number } | null {
+  let fd: number;
+  try {
+    fd = openSync(jsonlPath, "r");
+  } catch (err) {
+    if ((err as { code?: unknown }).code === "ENOENT") return null;
+    throw err;
   }
-  // `dialectExtra`'s values are runtime-arbitrary (Record<string, unknown> — append() partitions it
-  // generically, without statically knowing dialect.ts's specific field names) — an `as` cast here
-  // mirrors readJsonIfExists's own "trust the runtime shape" cast just above in this file, rather
-  // than fighting exactOptionalPropertyTypes over an assignment TS cannot verify structurally.
+  try {
+    const st = fstatSync(fd);
+    const size = st.size;
+    const fold: MechanicalFold = { count: 0 };
+    if (from >= size) return { fold, size, mtimeMs: st.mtimeMs };
+    const buf = Buffer.alloc(size - from);
+    let got = 0;
+    while (got < buf.length) {
+      const n = readSync(fd, buf, got, buf.length - got, from + got);
+      if (n === 0) break;
+      got += n;
+    }
+    const text = buf.subarray(0, got).toString("utf8");
+    const lines = text.split("\n");
+    lines.pop(); // the part after the last newline: empty, or a torn line
+    for (const line of lines) {
+      if (line.length === 0) continue;
+      let entry: SessionStoreEntry;
+      try {
+        entry = JSON.parse(line) as SessionStoreEntry;
+      } catch {
+        continue;
+      }
+      fold.count += 1;
+      fold.lastEntryType = entry.type;
+      if (entry.timestamp !== undefined) fold.lastTimestamp = entry.timestamp;
+    }
+    return { fold, size, mtimeMs: st.mtimeMs };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** The mechanical fields of `summary` made true for the jsonl as it is on disk now, or `summary` itself when they already are (or it predates `coveredBytes`). Never writes. */
+function reconcileSummary(summary: SessionSummaryEntry, jsonlPath: string): SessionSummaryEntry {
+  const covered = summary.coveredBytes;
+  if (typeof covered !== "number") return summary;
+  let size: number;
+  try {
+    size = statSync(jsonlPath).size;
+  } catch (err) {
+    if ((err as { code?: unknown }).code === "ENOENT") return summary;
+    throw err;
+  }
+  if (size === covered) return summary;
+  const grew = size > covered;
+  const scanned = scanJsonl(jsonlPath, grew ? covered : 0);
+  if (scanned === null) return summary;
+  const { fold } = scanned;
+  return {
+    ...summary,
+    entryCount: (grew ? (summary.entryCount ?? 0) : 0) + fold.count,
+    ...(fold.lastEntryType !== undefined ? { lastEntryType: fold.lastEntryType } : {}),
+    ...(fold.lastTimestamp !== undefined ? { lastTimestamp: fold.lastTimestamp } : {}),
+    coveredBytes: scanned.size,
+    mtime: Math.max(summary.mtime ?? 0, scanned.mtimeMs),
+  };
+}
+
+/** Writes `pending` into the sidecar at `summaryPath` by read-modify-write (the caller holds the lease). */
+function writePendingSummary(summaryPath: string, pending: PendingSummary): void {
+  const previous = readJsonIfExists<Partial<SessionSummaryEntry>>(summaryPath);
+  const mechanical: Partial<SessionSummaryEntry> = {};
+  const consistent =
+    previous === null ? pending.baseBytes === 0 : typeof previous.coveredBytes === "number" ? previous.coveredBytes === pending.baseBytes : true; // no field: a summary folded per append, trusted as before
+  if (consistent) {
+    if (pending.count > 0) {
+      mechanical.entryCount = (previous?.entryCount ?? 0) + pending.count;
+      if (pending.lastEntryType !== undefined) mechanical.lastEntryType = pending.lastEntryType;
+      if (pending.lastTimestamp !== undefined) mechanical.lastTimestamp = pending.lastTimestamp;
+    }
+  } else {
+    // The sidecar does not cover the jsonl up to where this store's appends began (a crash before an
+    // earlier flush, or a deleted/corrupt sidecar): recompute from the jsonl itself.
+    const grew = previous !== null && typeof previous.coveredBytes === "number" && previous.coveredBytes <= pending.baseBytes;
+    const scanned = scanJsonl(pending.jsonlPath, grew ? (previous!.coveredBytes as number) : 0);
+    if (scanned !== null && (scanned.fold.count > 0 || !grew)) {
+      mechanical.entryCount = (grew ? (previous!.entryCount ?? 0) : 0) + scanned.fold.count;
+      if (scanned.fold.lastEntryType !== undefined) mechanical.lastEntryType = scanned.fold.lastEntryType;
+      if (scanned.fold.lastTimestamp !== undefined) mechanical.lastTimestamp = scanned.fold.lastTimestamp;
+    }
+  }
+  // `dialectExtra`'s values are runtime-arbitrary (Record<string, unknown>), hence the cast, as before.
   const updated = {
-    ...previous,
-    ...dialectExtra,
-    sessionId,
+    ...(previous ?? {}),
+    ...pending.dialectExtra,
+    sessionId: pending.sessionId,
     ...mechanical,
+    coveredBytes: pending.endBytes,
     mtime: Date.now(),
   } as SessionSummaryEntry;
   writeJsonAtomically(summaryPath, updated);
@@ -482,6 +604,10 @@ export class WinterCompatibilitySessionStore implements SessionStore {
   private readonly leaseIdentity: LeaseIdentityOptions;
   /** Trusted constructor dependency, never a RuntimeConfig/SDK option or store file. */
   private readonly sessionAuthority: SessionStoreAuthority | undefined;
+  /** Main-key summaries whose mechanical fields this store has not written yet, by summary path. */
+  private readonly pendingSummaries = new Map<string, PendingSummary>();
+  /** The dialect fields this store last wrote into each summary, serialized; a change is written at once. */
+  private readonly writtenDialect = new Map<string, string>();
 
   constructor(opts: { winterHome: string; leaseIdentity?: LeaseIdentityOptions; sessionAuthority?: SessionStoreAuthority }) {
     this.winterHome = opts.winterHome;
@@ -555,8 +681,9 @@ export class WinterCompatibilitySessionStore implements SessionStore {
       }
     }
 
+    let appended: { before: number; after: number } | undefined;
     if (nativeEntries.length > 0) {
-      appendLinesAtomically(jsonlPath, nativeEntries.map((e) => JSON.stringify(e)));
+      appended = appendLinesAtomically(jsonlPath, nativeEntries.map((e) => JSON.stringify(e)));
     }
     if (latestMetadata !== undefined) {
       writeJsonAtomically(metaPath, latestMetadata);
@@ -566,8 +693,76 @@ export class WinterCompatibilitySessionStore implements SessionStore {
     // entry sent on a subpath key is partitioned out of its jsonl above and then silently dropped
     // here, same as it would be for any other summary-only metadata on a subkey.
     if (key.subpath === undefined && (nativeEntries.length > 0 || dialectExtra !== undefined)) {
-      foldSummary(`${sessionStem(this.winterHome, key.projectKey, key.sessionId)}.summary.json`, key.sessionId, nativeEntries, dialectExtra);
+      const summaryPath = `${sessionStem(this.winterHome, key.projectKey, key.sessionId)}.summary.json`;
+      let pending = this.pendingSummaries.get(summaryPath);
+      if (pending === undefined) {
+        const size = appended?.before ?? currentSize(jsonlPath);
+        pending = { sessionId: key.sessionId, jsonlPath, baseBytes: size, endBytes: size, count: 0 };
+        this.pendingSummaries.set(summaryPath, pending);
+      }
+      if (appended !== undefined) {
+        const lastEntry = nativeEntries[nativeEntries.length - 1]!;
+        pending.count += nativeEntries.length;
+        pending.endBytes = appended.after;
+        pending.lastEntryType = lastEntry.type;
+        if (lastEntry.timestamp !== undefined) pending.lastTimestamp = lastEntry.timestamp;
+      }
+      let dialectChanged = false;
+      if (dialectExtra !== undefined) {
+        pending.dialectExtra = dialectExtra;
+        dialectChanged = this.writtenDialect.get(summaryPath) !== JSON.stringify(dialectExtra);
+      }
+      // Written at once when the dialect fields change (including this store's first append to the
+      // session) or when there is no summary on disk yet; otherwise at the next flush.
+      if (dialectChanged || !existsSync(summaryPath)) this.writeSummaryNow(summaryPath);
     }
+  }
+
+  /** Writes one pending summary (the lease is held by the caller's path) and forgets it. */
+  private writeSummaryNow(summaryPath: string): void {
+    const pending = this.pendingSummaries.get(summaryPath);
+    if (pending === undefined) return;
+    this.pendingSummaries.delete(summaryPath);
+    writePendingSummary(summaryPath, pending);
+    if (pending.dialectExtra !== undefined) this.writtenDialect.set(summaryPath, JSON.stringify(pending.dialectExtra));
+  }
+
+  /**
+   * Writes this store's pending summary for `key`'s session (or for every session, without a key)
+   * under the session's writer lease. The writer calls it at a turn's end; release, merge and every
+   * summary read through this store call it too. A no-op when nothing is pending. Not part of the
+   * pinned `SessionStore` type.
+   */
+  async flushSessionSummary(key?: { projectKey: string; sessionId: string }): Promise<void> {
+    if (key === undefined) {
+      let first: unknown;
+      for (const [summaryPath, pending] of [...this.pendingSummaries]) {
+        try {
+          this.flushPendingUnderLease(summaryPath, pending.sessionId);
+        } catch (err) {
+          first ??= err;
+        }
+      }
+      if (first !== undefined) throw first;
+      return;
+    }
+    this.sessionAuthority?.assertAccess(key.sessionId);
+    const summaryPath = `${sessionStem(this.winterHome, key.projectKey, key.sessionId)}.summary.json`;
+    this.flushPendingUnderLease(summaryPath, key.sessionId);
+  }
+
+  private flushPendingUnderLease(summaryPath: string, _sessionId: string): void {
+    if (!this.pendingSummaries.has(summaryPath)) return;
+    const lockPath = `${summaryPath.slice(0, -".summary.json".length)}.lock`;
+    try {
+      acquireLease(lockPath, this.leaseIdentity);
+    } catch (err) {
+      // Another live writer holds the session now: what is pending is no longer this store's to write
+      // (the jsonl is on disk; a reader recomputes the counts from it).
+      this.pendingSummaries.delete(summaryPath);
+      throw err;
+    }
+    this.writeSummaryNow(summaryPath);
   }
 
   async load(key: SessionKey): Promise<SessionStoreEntry[] | null> {
@@ -684,9 +879,11 @@ export class WinterCompatibilitySessionStore implements SessionStore {
     for (const name of names) {
       if (!name.endsWith(".summary.json")) continue;
       if (this.sessionAuthority && name !== `${this.sessionAuthority.sessionId}.summary.json`) continue;
-      const parsed = readJsonIfExists<SessionSummaryEntry>(join(dir, name));
+      const summaryPath = join(dir, name);
+      this.flushPendingQuietly(summaryPath);
+      const parsed = readJsonIfExists<SessionSummaryEntry>(summaryPath);
       if (this.sessionAuthority && parsed !== null && parsed.sessionId !== this.sessionAuthority.sessionId) continue;
-      if (parsed !== null) result.push(parsed);
+      if (parsed !== null) result.push(reconcileSummary(parsed, `${summaryPath.slice(0, -".summary.json".length)}.jsonl`));
     }
     return result;
   }
@@ -706,6 +903,9 @@ export class WinterCompatibilitySessionStore implements SessionStore {
       // rmSync's recursive removal is inherently symlink-safe (WS-05 §13): it unlinks a symlink it
       // encounters rather than following it, so a planted symlink inside the tree can never cause
       // deletion of anything outside the owned session directory.
+      // Nothing pending may write the summary back after the session is gone.
+      this.pendingSummaries.delete(`${stem}.summary.json`);
+      this.writtenDialect.delete(`${stem}.summary.json`);
       rmIfExists(`${stem}.jsonl`);
       rmIfExists(`${stem}.jsonl.tail-quarantine`);
       rmIfExists(`${stem}.lock`);
@@ -827,7 +1027,21 @@ export class WinterCompatibilitySessionStore implements SessionStore {
     this.sessionAuthority?.assertAccess(key.sessionId);
     assertSafeSingleSegment(key.projectKey, "projectKey");
     assertSafeSingleSegment(key.sessionId, "sessionId");
-    return readJsonIfExists<SessionSummaryEntry>(`${sessionStem(this.winterHome, key.projectKey, key.sessionId)}.summary.json`);
+    const stem = sessionStem(this.winterHome, key.projectKey, key.sessionId);
+    this.flushPendingQuietly(`${stem}.summary.json`);
+    const parsed = readJsonIfExists<SessionSummaryEntry>(`${stem}.summary.json`);
+    return parsed === null ? null : reconcileSummary(parsed, `${stem}.jsonl`);
+  }
+
+  /** A read flushes what this store has pending first; a failure there leaves the read to recompute from the jsonl. */
+  private flushPendingQuietly(summaryPath: string): void {
+    const pending = this.pendingSummaries.get(summaryPath);
+    if (pending === undefined) return;
+    try {
+      this.flushPendingUnderLease(summaryPath, pending.sessionId);
+    } catch {
+      /* the jsonl stays the truth; reconcileSummary recomputes */
+    }
   }
 
   async mergeSessionMetadata(key: { projectKey: string; sessionId: string }, patch: { name?: string; tags?: string[] }): Promise<void> {
@@ -838,6 +1052,7 @@ export class WinterCompatibilitySessionStore implements SessionStore {
     chmodSync(lockPath, 0o600);
 
     const summaryPath = `${stem}.summary.json`;
+    this.writeSummaryNow(summaryPath); // what this store has pending goes in first; the lease is held
     const previous = readJsonIfExists<Partial<SessionSummaryEntry>>(summaryPath) ?? {};
     const updated = {
       ...previous,
@@ -890,7 +1105,18 @@ export class WinterCompatibilitySessionStore implements SessionStore {
    */
   async releaseSessionLease(key: { projectKey: string; sessionId: string }): Promise<boolean> {
     this.sessionAuthority?.assertAccess(key.sessionId);
-    const lockPath = `${sessionStem(this.winterHome, key.projectKey, key.sessionId)}.lock`;
+    const stem = sessionStem(this.winterHome, key.projectKey, key.sessionId);
+    const lockPath = `${stem}.lock`;
+    // The summary this store still has pending is written while the lease is still its own.
+    const summaryPath = `${stem}.summary.json`;
+    const held = readLeaseInfo(lockPath);
+    try {
+      if (held !== null && isLeaseOwnedByCurrentProcess(held, this.leaseIdentity)) this.writeSummaryNow(summaryPath);
+    } catch {
+      /* auxiliary: the jsonl is on disk and a reader recomputes the counts from it; the release goes on */
+    }
+    this.pendingSummaries.delete(summaryPath);
+    this.writtenDialect.delete(summaryPath);
     return releaseLease(lockPath, this.leaseIdentity);
   }
 }

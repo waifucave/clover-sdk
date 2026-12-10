@@ -673,16 +673,51 @@ function ensureJournalDirChain(location: { winterHome: string; projectKey: strin
 // (O_APPEND|O_CREAT|O_WRONLY|O_NOFOLLOW, full write, fsync, close, then a self-healing chmod 0600 —
 // see that function for the identical shape). Directory creation/validation happens separately, in
 // ensureJournalDirChain, before this is ever called.
-function appendJsonLine(path: string, value: unknown): void {
+//
+// `durable: false` (hook-audit lines only) skips the per-line fsync: the line is written in order like
+// every other, and the file joins `unsyncedJournals` until `flushHookAuditJournals` (the engine's
+// turn-end flush) or the next durable line, whose fsync covers everything written before it, syncs it.
+// Permission-update lines stay durable on every append.
+const unsyncedJournals = new Set<string>();
+
+function appendJsonLine(path: string, value: unknown, opts: { durable: boolean } = { durable: true }): void {
   const data = Buffer.from(JSON.stringify(value) + "\n", "utf8");
   const fd = openSync(path, APPEND_FLAGS, 0o600);
   try {
     writeAllSync(fd, data);
-    fsyncSync(fd);
+    if (opts.durable) {
+      fsyncSync(fd);
+      unsyncedJournals.delete(path);
+    } else {
+      unsyncedJournals.add(path);
+    }
   } finally {
     closeSync(fd);
   }
   chmodSync(path, 0o600);
+}
+
+/**
+ * Fsyncs every journal this process appended hook-audit lines to since its last sync. Called once at a
+ * turn's end (engine.ts's flushStore) instead of once per hook callback. A journal that has gone (the
+ * session was deleted) is simply forgotten.
+ */
+export function flushHookAuditJournals(): void {
+  for (const path of [...unsyncedJournals]) {
+    unsyncedJournals.delete(path);
+    let fd: number;
+    try {
+      fd = openSync(path, fsConstants.O_WRONLY | fsConstants.O_NOFOLLOW);
+    } catch (err) {
+      if ((err as { code?: unknown }).code === "ENOENT") continue;
+      throw err;
+    }
+    try {
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  }
 }
 
 // Fix round 1, MAJOR: every journal line is an ENVELOPE, never the bare update. Serializing the
@@ -775,7 +810,7 @@ export interface HookAuditJournalEnvelope {
 export function appendHookAuditJournal(location: { winterHome: string; projectKey: string; sessionId: string }, entry: HookAuditJournalRecord): void {
   ensureJournalDirChain(location);
   const envelope: HookAuditJournalEnvelope = { kind: "hookAudit", at: new Date().toISOString(), entry };
-  appendJsonLine(journalPath(location), envelope);
+  appendJsonLine(journalPath(location), envelope, { durable: false });
 }
 
 // ---------------------------------------------------------------------------------------------

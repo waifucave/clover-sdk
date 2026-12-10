@@ -220,6 +220,32 @@ export function appendProviderState(path: string, input: ProviderStateRecordInpu
   return record;
 }
 
+/**
+ * Appends one assistant entry's records together: the same lines, in the same order, as one
+ * `appendProviderState` call per record would write, with ONE write and ONE `fsync` for the batch.
+ *
+ * The write-ahead ordering is unchanged: the caller appends the entry only after this returns, so every
+ * record is durable before the entry that names it. A crash during the write can leave a prefix of the
+ * batch (records with no entry, which `buildContinuationChain` ignores) or a torn last line (which the
+ * reader skips, and the next append closes off with a newline, as for a single record).
+ */
+export function appendProviderStateBatch(path: string, inputs: readonly ProviderStateRecordInput[]): ProviderStateRecord[] {
+  const records = inputs.map(toProviderStateRecord);
+  if (records.length === 0) return records;
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 }); // see appendProviderState
+  const closeTorn = endsMidLine(path) ? "\n" : "";
+  const data = Buffer.from(`${closeTorn}${records.map((record) => `${JSON.stringify(record)}\n`).join("")}`, "utf8");
+  const fd = openSync(path, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_APPEND | fsConstants.O_NOFOLLOW, 0o600);
+  try {
+    let written = 0;
+    while (written < data.length) written += writeSync(fd, data, written, data.length - written);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  return records;
+}
+
 /** Does the file end without its trailing newline (a torn final line)? `false` for an absent or empty file. */
 function endsMidLine(path: string): boolean {
   let fd: number;
