@@ -33,6 +33,7 @@ export interface ModelPricing {
     outputPerMTokUsd: number;
     cacheReadPerMTokUsd?: number;
     cacheWritePerMTokUsd?: number;
+    validUntil?: string;
     longContextTiers?: PricingTier[];
 }
 

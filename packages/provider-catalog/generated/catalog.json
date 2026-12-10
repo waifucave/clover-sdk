@@ -94535,6 +94535,7 @@
           "outputPerMTokUsd": 120,
           "cacheReadPerMTokUsd": 1.2,
           "cacheWritePerMTokUsd": 30,
+          "validUntil": "2027-03-01T00:00:00Z",
           "longContextTiers": [
             {
               "minPromptTokens": 272001,
@@ -95179,6 +95180,7 @@
           "outputPerMTokUsd": 30,
           "cacheReadPerMTokUsd": 0.3,
           "cacheWritePerMTokUsd": 7.5,
+          "validUntil": "2027-03-01T00:00:00Z",
           "longContextTiers": [
             {
               "minPromptTokens": 272001,
