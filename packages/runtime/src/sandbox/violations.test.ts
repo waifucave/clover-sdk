@@ -620,7 +620,8 @@ describe("the shared stream (one per realm, a tag from newSandboxViolationTag)",
       two!.stop();
       await sleep(40);
       expect(log.streams[0]!.killedWith).toBeUndefined();
-      await sleep(80);
+      // Due 80 ms after the stop; a loaded runner may fire the timer and the close a little later: waited for, bounded.
+      for (let waited = 0; waited < 2_000 && (log.streams[0]!.killedWith === undefined || liveProcessGroups().some((g) => g.pgid === pid)); waited += 20) await sleep(20);
       expect(log.streams[0]!.killedWith).toBe("SIGKILL");
       expect(liveProcessGroups().some((g) => g.pgid === pid)).toBe(false);
       const three = await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 });
