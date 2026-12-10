@@ -14,6 +14,7 @@ export type {
   GeminiThinkingLevel,
   ModelFamilyDescriptor,
   ModelPricing,
+  ModelVariant,
   ModelStrength,
   PricingTier,
   ModelStatus,

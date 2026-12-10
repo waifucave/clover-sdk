@@ -155,6 +155,28 @@ export interface ReasoningCapabilities {
   perMessageEffort?: CapabilityEvidence<PerMessageEffortMechanism>;
 }
 
+/**
+ * 0.0.108: what makes a row a faster mode of another (`WinterModelDescriptor.variant`).
+ *
+ *   - `of`: the base row's `upstreamId` (same provider) -- the model id sent on the wire;
+ *   - `label`: the PROVIDER's own word for the mode, which is also the row id's ending (a closed vocabulary,
+ *     `CATALOG_VOCABULARIES.variantLabels`: Anthropic's and OpenAI's "fast", OpenAI's "ultrafast");
+ *   - `field` / `value`: the request knob (`.variantFields`, `.variantValues`): Anthropic's body `speed: "fast"`;
+ *     OpenAI's body `service_tier: "fast"` / `"ultrafast"`; the Codex backend's `service_tier` as its own model
+ *     list names the tier (`"priority"` for Fast, as codex-rs sends it; `"ultrafast"`);
+ *   - `beta`: an `anthropic-beta` header the mode needs on this model (`.variantBetas`);
+ *   - `accountListed`: the mode is offered only where the provider's OWN model list shows the tier for the
+ *     signed-in account (the Codex backend's per-plan tiers); otherwise the request runs at standard speed.
+ */
+export interface ModelVariant {
+  of: string;
+  label: string;
+  field: "speed" | "service_tier";
+  value: string;
+  beta?: string;
+  accountListed?: true;
+}
+
 /** List prices, USD per million tokens. R6-H: the ONLY price source Winter has — an unpriced model reports `0` / `costBasis: "unknown"`, never an invented number. */
 export interface ModelPricing {
   inputPerMTokUsd: number;
@@ -387,6 +409,16 @@ export interface WinterModelDescriptor {
    * Claude Fable 5 / 5.1. An adapter refuses such a request typed instead of sending it. Absent = unknown.
    */
   assistantPrefill?: CapabilityEvidence<boolean>;
+  /**
+   * 0.0.108: this row is a FASTER MODE of another row of the same provider -- the same model run at the provider's
+   * own faster setting (Anthropic's fast mode, https://platform.claude.com/docs/en/build-with-claude/fast-mode;
+   * OpenAI's fast and ultrafast service tiers, https://developers.openai.com/api/docs/guides/fast-mode and
+   * .../ultrafast-mode; the Codex backend's tiers). A session runs it like any model, and picking it is a model
+   * switch (the provider's prompt cache splits by speed anyway). The row's id is the base row's id plus `-<label>`,
+   * its `pricing` is the mode's own price, and an adapter sends the BASE row's id on the wire with the mode's knob.
+   * ABSENT on every ordinary row.
+   */
+  variant?: CapabilityEvidence<ModelVariant>;
   reasoning?: ReasoningCapabilities;
   pricing?: CapabilityEvidence<ModelPricing>;
   /** R6-14: set only after the safety corpus passes live. A worker with no configured classifier route serves only when this is true AND `structuredOutput.confidence === "verified"`. */

@@ -286,6 +286,49 @@ describe("validateCatalog — evidence integrity", () => {
     expectRejected(baseCatalog({ models: [baseModel({ inlineToolDefinitions: evidence({ beta: "inline-tools-2026-09-15", mcp: true }) } as never)] }), "unknown key");
   });
 
+  test("0.0.108: a faster mode's row names its base, the provider's own word and a closed request knob", () => {
+    const evidence = (value: unknown) => ({ value, source: "official-doc", confidence: "declared", sourceRef: "https://platform.claude.com/docs/en/build-with-claude/fast-mode", observedAt: "2026-12-10T00:00:00Z" });
+    const base = baseModel();
+    const fast = (variant: Record<string, unknown>, over: Partial<WinterModelDescriptor> = {}) =>
+      baseModel({ key: `${base.providerId}/${base.upstreamId}-fast`, upstreamId: `${base.upstreamId}-fast`, aliases: [], variant: evidence({ of: base.upstreamId, label: "fast", field: "speed", value: "fast", ...variant }), ...over } as never);
+    expect(validateCatalog(baseCatalog({ models: [base, fast({})] })).ok).toBe(true);
+    expect(validateCatalog(baseCatalog({ models: [base, fast({ beta: "fast-mode-2026-02-01", accountListed: true })] })).ok).toBe(true);
+    expectRejected(baseCatalog({ models: [fast({})] }), "for this variant to be a mode of");
+    expectRejected(baseCatalog({ models: [base, fast({ label: "turbo" })] }), "unknown variant label");
+    expectRejected(baseCatalog({ models: [base, fast({ field: "tier" })] }), "unknown variant request field");
+    expectRejected(baseCatalog({ models: [base, fast({ value: "flex" })] }), "unknown variant request value");
+    expectRejected(baseCatalog({ models: [base, fast({ beta: "fast-mode-2099-01-01" })] }), "unknown variant beta");
+    expectRejected(baseCatalog({ models: [base, fast({ accountListed: false })] }), "expected true when present");
+    expectRejected(baseCatalog({ models: [base, fast({ extra: 1 })] }), "unknown key");
+    // The id is the base's plus "-<label>", the provider's own word.
+    expectRejected(baseCatalog({ models: [base, fast({ label: "ultrafast" })] }), "a variant row's id is its base's id plus");
+    // A variant of a variant is refused.
+    const second = baseModel({ key: `${base.providerId}/${base.upstreamId}-fast-fast`, upstreamId: `${base.upstreamId}-fast-fast`, aliases: [], variant: evidence({ of: `${base.upstreamId}-fast`, label: "fast", field: "speed", value: "fast" }) } as never);
+    expectRejected(baseCatalog({ models: [base, fast({}), second] }), "is itself a variant");
+  });
+
+  test("0.0.108: the shipped faster modes are the ones the providers document", () => {
+    const shipped = loadCatalog();
+    const variantsOf = (key: string) => shipped.models.filter((m) => m.variant !== undefined && `${m.providerId}/${m.variant.value.of}` === key).map((m) => `${m.upstreamId}:${m.variant!.value.field}=${m.variant!.value.value}`);
+    expect(variantsOf("anthropic/claude-opus-5-5")).toEqual(["claude-opus-5-5-fast:speed=fast"]);
+    expect(variantsOf("console/claude-fable-5-2")).toEqual(["claude-fable-5-2-fast:speed=fast"]);
+    // Opus 5's fast mode is a waitlisted research preview: not offered.
+    expect(variantsOf("anthropic/claude-opus-5")).toEqual([]);
+    expect(variantsOf("openai/gpt-6.2-sol")).toEqual(["gpt-6.2-sol-fast:service_tier=fast", "gpt-6.2-sol-ultrafast:service_tier=ultrafast"]);
+    expect(variantsOf("openai/gpt-6-luna")).toEqual(["gpt-6-luna-fast:service_tier=fast"]);
+    expect(variantsOf("codex-oauth/gpt-6.2-sol")).toEqual(["gpt-6.2-sol-fast:service_tier=priority", "gpt-6.2-sol-ultrafast:service_tier=ultrafast"]);
+    // Only Anthropic's and OpenAI's own fast modes: a "priority" tier sold as reliability is no faster mode here.
+    for (const m of shipped.models) if (m.variant !== undefined) expect(["anthropic", "console", "openai", "codex-oauth"]).toContain(m.providerId);
+    for (const m of shipped.models.filter((r) => r.providerId === "codex-oauth" && r.variant !== undefined)) expect(m.variant!.value.accountListed).toBe(true);
+    const opusFast = shipped.models.find((m) => m.key === "anthropic/claude-opus-5-5-fast")!;
+    expect(opusFast.pricing?.value).toEqual({ inputPerMTokUsd: 8, outputPerMTokUsd: 40, cacheReadPerMTokUsd: 0.4, cacheWritePerMTokUsd: 10 });
+    // The same model: its canonical id, family and strength are the base's.
+    const opus = shipped.models.find((m) => m.key === "anthropic/claude-opus-5-5")!;
+    expect([opusFast.canonicalModelId, opusFast.modelFamily, opusFast.strength]).toEqual([opus.canonicalModelId, opus.modelFamily, opus.strength]);
+    // A slot always means the base row.
+    expect(rowsForCanonicalId(shipped, opus.canonicalModelId).some((m) => m.variant !== undefined)).toBe(false);
+  });
+
   test("rejects a defaultEffort the model's own `efforts` does not contain", () => {
     expectRejected(
       baseCatalog({
@@ -602,6 +645,11 @@ describe("JSON Schema / validator enum parity (Minor 9)", () => {
     ["perMessageEffortItems", "$defs.evidencePerMessageEffort.properties.value.oneOf.1.properties.item"],
     ["midConversationToolChangeBetas", "$defs.evidenceMidConversationToolChanges.properties.value.properties.beta"],
     ["inlineToolDefinitionBetas", "$defs.evidenceInlineToolDefinitions.properties.value.properties.beta"],
+    // 0.0.108: a faster mode's row (`variant`).
+    ["variantLabels", "$defs.evidenceVariant.properties.value.properties.label"],
+    ["variantFields", "$defs.evidenceVariant.properties.value.properties.field"],
+    ["variantValues", "$defs.evidenceVariant.properties.value.properties.value"],
+    ["variantBetas", "$defs.evidenceVariant.properties.value.properties.beta"],
     ["pricingBases", "$defs.WinterProviderDescriptor.properties.pricingBasis"],
     ["admissionBases", "$defs.WinterProviderDescriptor.properties.admission.properties.basis"],
     ["admissionTiers", "$defs.WinterProviderDescriptor.properties.admission.properties.tier"],

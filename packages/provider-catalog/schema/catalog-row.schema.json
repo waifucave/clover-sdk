@@ -166,6 +166,9 @@
         "pricing": {
           "$ref": "#/$defs/evidencePricing"
         },
+        "variant": {
+          "$ref": "#/$defs/evidenceVariant"
+        },
         "reasoning": {
           "type": "object",
           "additionalProperties": false,
@@ -633,6 +636,59 @@
             "silent-degradation",
             "not-required"
           ]
+        }
+      }
+    },
+    "evidenceVariant": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/evidenceBase"
+        }
+      ],
+      "properties": {
+        "value": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "of",
+            "label",
+            "field",
+            "value"
+          ],
+          "description": "0.0.108: this row is a faster mode of the row `of` (same provider): the base's id is sent on the wire with the mode's request knob; the row's own id is the base's plus `-<label>`, the provider's own word for the mode.",
+          "properties": {
+            "of": {
+              "type": "string",
+              "minLength": 1
+            },
+            "label": {
+              "enum": [
+                "fast",
+                "ultrafast"
+              ]
+            },
+            "field": {
+              "enum": [
+                "speed",
+                "service_tier"
+              ]
+            },
+            "value": {
+              "enum": [
+                "fast",
+                "priority",
+                "ultrafast"
+              ]
+            },
+            "beta": {
+              "enum": [
+                "fast-mode-2026-02-01"
+              ]
+            },
+            "accountListed": {
+              "const": true
+            }
+          }
         }
       }
     }

@@ -149,9 +149,12 @@ export function modelFamilyOf(catalog: WinterCatalog, providerId: string, modelK
  * holds `unknown` JSON it has already shape-checked, not a narrowed row.
  */
 export function isSlotServableRow(
-  row: { status: string; endpoints: readonly string[]; providerId?: string },
+  row: { status: string; endpoints: readonly string[]; providerId?: string; variant?: unknown },
   blockedProviderIds: ReadonlySet<string> = new Set(),
 ): boolean {
+  // 0.0.108: a faster mode's row is the same model at a premium; a slot ("opus", a family's lineup) always means the
+  // base row, and the faster mode is picked by its own id.
+  if (row.variant !== undefined) return false;
   // A row of a BLOCKED PROVIDER is as unservable as a blocked row: the registry refuses the provider
   // before the row is reached (cat34 blocked four dead providers that still carry extracted rows).
   if (row.providerId !== undefined && blockedProviderIds.has(row.providerId)) return false;
