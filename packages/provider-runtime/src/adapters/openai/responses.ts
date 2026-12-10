@@ -31,6 +31,8 @@ import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createHash } from "node:crypto";
 import { parseSse } from "../../sse.ts";
 import { isWinterBookkeepingItem } from "../../continuity/reasoning-blocks.ts";
+import { ProviderRequestError } from "../../http.ts";
+import { FAST_RETRY_MAX_MS, sleepFor, speedDowngradeNote, speedLimitNote, variantOf, wireModelIdFor } from "../speed.ts";
 import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
 import {
   EventQueue,
@@ -554,8 +556,12 @@ export function buildResponsesBody(
   const clientToolSearch = descriptor?.clientToolSearch?.value === true && (req.tools ?? []).some((t) => t.toolSearch === true);
   // A forced choice outranks a restriction (see `allowedToolsChoice`).
   const toolChoice = (req.allowedTools !== undefined && req.toolChoice?.type !== "tool" ? allowedToolsChoice(req) : undefined) ?? mapToolChoice(req.toolChoice);
+  // 0.0.108: a faster mode's row runs its BASE model with the mode's `service_tier` (OpenAI's "fast" / "ultrafast", the
+  // Codex backend's own tier id); every other row sends its own id and no tier.
+  const variant = variantOf(descriptor);
   return {
-    model: req.model,
+    model: wireModelIdFor(req.model, descriptor),
+    ...(variant?.field === "service_tier" ? { service_tier: variant.value } : {}),
     ...(req.system !== undefined && req.system.length > 0 ? { instructions: req.system } : {}),
     input: mapResponsesInput(req.messages, {
       ...(opts.configurationUpdatePlacement !== undefined ? { configurationUpdatePlacement: opts.configurationUpdatePlacement } : {}),
@@ -710,6 +716,8 @@ function partKey(payload: Record<string, unknown>, indexField: "summary_index" |
 }
 
 export class ResponsesStreamMapper {
+  /** 0.0.108: the completed response's own `service_tier`, when it carried one. */
+  serviceTier: string | undefined;
   /**
    * `completionEvent`: the event this stream's descriptor says completes a response. `readableState`:
    * the descriptor's own reading of what the model's reasoning TEXT is (WS-23 fix round 1, M1) — it
@@ -1064,6 +1072,9 @@ export class ResponsesStreamMapper {
       events.push({ type: "native_state", items: [...sorted.map((entry) => entry.item), ...(layout !== undefined ? [layout] : [])] });
     }
 
+    // 0.0.108: the tier that really served the request ("When a request is downgraded, the response contains
+    // `service_tier: \"default\"`", https://developers.openai.com/api/docs/guides/fast-mode).
+    if (typeof record.service_tier === "string") this.serviceTier = record.service_tier;
     const usage = record.usage;
     if (usage !== null && typeof usage === "object") {
       const u = usage as { input_tokens?: unknown; output_tokens?: unknown; input_tokens_details?: unknown; output_tokens_details?: unknown };
@@ -1177,6 +1188,11 @@ export interface ResponsesTurnPlan {
   queue?: EventQueue;
   /** WS-23 (midconv): how this request's tools come back from the stream (`responsesStreamTools`). */
   streamTools?: ResponsesStreamTools;
+  /**
+   * 0.0.108: set when a faster mode's request was built WITHOUT its tier before it went out (the Codex account's own
+   * list does not show the tier): the words its usage then carries, and the request runs at standard speed.
+   */
+  speedNote?: string;
 }
 
 /**
@@ -1203,6 +1219,35 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
   if (summaryRefusedRecently(summaryKey)) body = withoutReasoningSummary(body) ?? body;
   let droppedReplay = false;
   let droppedSummary = false;
+  // 0.0.108: a faster mode's row (`../speed.ts`). `tierSent` is whether the body still asks for the mode; a 429 on it
+  // waits out ONE short `retry-after`, else the request goes again at once without the tier.
+  const variant = variantOf(descriptor);
+  let tierSent = variant?.field === "service_tier" && plan.speedNote === undefined;
+  let speedNote = plan.speedNote;
+  let waitedForSpeed = false;
+  const onSpeedLimited = async (refusal: ProviderRequestError): Promise<string | undefined> => {
+    if (variant === undefined || !tierSent) return undefined;
+    if (!waitedForSpeed && refusal.retryAfterMs !== undefined && refusal.retryAfterMs <= FAST_RETRY_MAX_MS) {
+      waitedForSpeed = true;
+      if (!(await sleepFor(refusal.retryAfterMs, signal))) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
+      return body;
+    }
+    const stripped = withoutServiceTier(body);
+    if (stripped === undefined) return undefined;
+    body = stripped;
+    tierSent = false;
+    speedNote = speedLimitNote(variant.label);
+    plan.ctx.log({ kind: "provider.speed_fallback", providerId: plan.ctx.connection.providerId, model: plan.model, detail: { status: refusal.status ?? 0 } });
+    return body;
+  };
+  /** The usage event, with what really ran on a faster mode's row. */
+  const withSpeed = (event: ProviderEvent): ProviderEvent => {
+    if (event.type !== "usage" || variant === undefined) return event;
+    const servedStandard = tierSent && mapper.serviceTier !== undefined && STANDARD_SERVICE_TIERS.has(mapper.serviceTier);
+    const ran = tierSent && !servedStandard ? variant.label : "standard";
+    const note = speedNote ?? (servedStandard ? speedDowngradeNote(variant.label) : undefined);
+    return { ...event, speed: ran, ...(note !== undefined ? { speedNote: note } : {}) };
+  };
   for (;;) {
     try {
       response = yield* pumpEvents(
@@ -1219,6 +1264,7 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
             ...(plan.beforeAttempt !== undefined ? { beforeAttempt: plan.beforeAttempt } : {}),
             ...(plan.recover !== undefined ? { recover: plan.recover } : {}),
             ...(plan.onRefused !== undefined ? { onRefused: plan.onRefused } : {}),
+            ...(variant !== undefined ? { onSpeedLimited } : {}),
           },
           policy,
           (event) => {
@@ -1292,13 +1338,13 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
       onBytes: (n) => plan.ctx.log({ kind: "provider.stream", providerId: plan.ctx.connection.providerId, bytes: n }),
     })) {
       policy.commit();
-      for (const event of mapper.map(sse.data)) yield event;
+      for (const event of mapper.map(sse.data)) yield withSpeed(event);
       // Anything an observer queued while the stream was running (a quota state change) gets out
       // HERE: `pumpEvents` only pumps while `openStream` is in flight, so a push after that point
       // has no other door.
       for (const event of queue.drain()) yield event;
     }
-    for (const event of mapper.finish()) yield event;
+    for (const event of mapper.finish()) yield withSpeed(event);
     plan.onSuccess?.();
     // The recovery observation is pushed BY `onSuccess`, i.e. after the pump has already returned.
     // Without this drain it was queued and never yielded — the "your account is serving again"
@@ -1308,6 +1354,22 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
   } catch (err) {
     yield errorEvent(err);
   }
+}
+
+/** 0.0.108: the `service_tier` values that mean the request was served at the provider's standard speed. */
+const STANDARD_SERVICE_TIERS: ReadonlySet<string> = new Set(["default", "auto", "standard", "flex"]);
+
+/** 0.0.108: the request body without its `service_tier` (a faster mode's fallback), or `undefined` when it has none. */
+export function withoutServiceTier(body: string): string | undefined {
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(body) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  if (parsed["service_tier"] === undefined) return undefined;
+  delete parsed["service_tier"];
+  return JSON.stringify(parsed);
 }
 
 /**

@@ -17996,10 +17996,11 @@
         },
         "continuationDomain": {
           "value": [
-            "anthropic/claude-fable-5-2"
+            "anthropic/claude-fable-5-2",
+            "anthropic/claude-fable-5-2-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "BOTH halves. Own-state acceptance and why the domain is NARROW: https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2 — \"Only Claude Fable 5.2 and Claude Mythos 5.2 read Claude Fable 5.2 thinking blocks\": a switch from it to any other model drops the earlier turns' reasoning. The domain is this one row (Mythos 5.2, which also reads them, is not in the catalog). Thinking blocks also stay with the account that produced them.",
+          "sourceRef": "BOTH halves. Own-state acceptance and why the domain is NARROW: https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2 — \"Only Claude Fable 5.2 and Claude Mythos 5.2 read Claude Fable 5.2 thinking blocks\": a switch from it to any other model drops the earlier turns' reasoning. The domain is this one row (Mythos 5.2, which also reads them, is not in the catalog). Thinking blocks also stay with the account that produced them. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-11-18T12:00:00Z"
         },
@@ -19701,10 +19702,11 @@
         },
         "continuationDomain": {
           "value": [
-            "anthropic/claude-opus-5-5"
+            "anthropic/claude-opus-5-5",
+            "anthropic/claude-opus-5-5-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §4.4, BOTH halves. Own-state acceptance: the model's own `thinking` blocks are replayed to it unchanged, in order, with their signatures intact (§4.4's replay rules and its worked request). Why the domain is NARROW: \"when changing Claude models, prior `thinking` and `redacted_thinking` blocks should be stripped because they are tied to the model that produced them. Therefore 'same provider' is not automatically 'same continuation domain.'\" The domain is this model alone, never the Anthropic provider.",
+          "sourceRef": "continuity report §4.4, BOTH halves. Own-state acceptance: the model's own `thinking` blocks are replayed to it unchanged, in order, with their signatures intact (§4.4's replay rules and its worked request). Why the domain is NARROW: \"when changing Claude models, prior `thinking` and `redacted_thinking` blocks should be stripped because they are tied to the model that produced them. Therefore 'same provider' is not automatically 'same continuation domain.'\" The domain is this model alone, never the Anthropic provider. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-09-05T00:00:00Z"
         },
@@ -35818,10 +35820,11 @@
         },
         "continuationDomain": {
           "value": [
-            "codex-oauth/gpt-6-astra"
+            "codex-oauth/gpt-6-astra",
+            "codex-oauth/gpt-6-astra-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-09-06T00:00:00Z"
         }
@@ -35962,10 +35965,11 @@
         },
         "continuationDomain": {
           "value": [
-            "codex-oauth/gpt-6-astra"
+            "codex-oauth/gpt-6-astra",
+            "codex-oauth/gpt-6-astra-ultrafast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-09-06T00:00:00Z"
         }
@@ -36237,10 +36241,11 @@
         },
         "continuationDomain": {
           "value": [
-            "codex-oauth/gpt-6-luna"
+            "codex-oauth/gpt-6-luna",
+            "codex-oauth/gpt-6-luna-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-09-06T00:00:00Z"
         }
@@ -36512,10 +36517,11 @@
         },
         "continuationDomain": {
           "value": [
-            "codex-oauth/gpt-6-sol"
+            "codex-oauth/gpt-6-sol",
+            "codex-oauth/gpt-6-sol-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-09-06T00:00:00Z"
         }
@@ -36794,10 +36800,11 @@
         },
         "continuationDomain": {
           "value": [
-            "codex-oauth/gpt-6.1-sol"
+            "codex-oauth/gpt-6.1-sol",
+            "codex-oauth/gpt-6.1-sol-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-09-06T00:00:00Z"
         }
@@ -36945,10 +36952,11 @@
         },
         "continuationDomain": {
           "value": [
-            "codex-oauth/gpt-6.1-sol"
+            "codex-oauth/gpt-6.1-sol",
+            "codex-oauth/gpt-6.1-sol-ultrafast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-09-06T00:00:00Z"
         }
@@ -37241,10 +37249,11 @@
         },
         "continuationDomain": {
           "value": [
-            "codex-oauth/gpt-6.1-terra"
+            "codex-oauth/gpt-6.1-terra",
+            "codex-oauth/gpt-6.1-terra-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-10-29T12:00:00Z"
         }
@@ -37516,10 +37525,11 @@
         },
         "continuationDomain": {
           "value": [
-            "codex-oauth/gpt-6.2-astra"
+            "codex-oauth/gpt-6.2-astra",
+            "codex-oauth/gpt-6.2-astra-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-11-18T12:00:00Z"
         }
@@ -37660,10 +37670,11 @@
         },
         "continuationDomain": {
           "value": [
-            "codex-oauth/gpt-6.2-astra"
+            "codex-oauth/gpt-6.2-astra",
+            "codex-oauth/gpt-6.2-astra-ultrafast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-11-18T12:00:00Z"
         }
@@ -37935,10 +37946,11 @@
         },
         "continuationDomain": {
           "value": [
-            "codex-oauth/gpt-6.2-sol"
+            "codex-oauth/gpt-6.2-sol",
+            "codex-oauth/gpt-6.2-sol-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-11-18T12:00:00Z"
         }
@@ -38079,10 +38091,11 @@
         },
         "continuationDomain": {
           "value": [
-            "codex-oauth/gpt-6.2-sol"
+            "codex-oauth/gpt-6.2-sol",
+            "codex-oauth/gpt-6.2-sol-ultrafast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-11-18T12:00:00Z"
         }
@@ -39504,10 +39517,11 @@
         },
         "continuationDomain": {
           "value": [
-            "console/claude-fable-5-2"
+            "console/claude-fable-5-2",
+            "console/claude-fable-5-2-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "BOTH halves. Own-state acceptance and why the domain is NARROW: https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2 — \"Only Claude Fable 5.2 and Claude Mythos 5.2 read Claude Fable 5.2 thinking blocks\": a switch from it to any other model drops the earlier turns' reasoning. The domain is this one row (Mythos 5.2, which also reads them, is not in the catalog). Thinking blocks also stay with the account that produced them.",
+          "sourceRef": "BOTH halves. Own-state acceptance and why the domain is NARROW: https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2 — \"Only Claude Fable 5.2 and Claude Mythos 5.2 read Claude Fable 5.2 thinking blocks\": a switch from it to any other model drops the earlier turns' reasoning. The domain is this one row (Mythos 5.2, which also reads them, is not in the catalog). Thinking blocks also stay with the account that produced them. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-11-18T12:00:00Z"
         },
@@ -41202,10 +41216,11 @@
         },
         "continuationDomain": {
           "value": [
-            "console/claude-opus-5-5"
+            "console/claude-opus-5-5",
+            "console/claude-opus-5-5-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §4.4, BOTH halves. Own-state acceptance: the model's own `thinking` blocks are replayed to it unchanged, in order, with their signatures intact (§4.4's replay rules and its worked request). Why the domain is NARROW: \"when changing Claude models, prior `thinking` and `redacted_thinking` blocks should be stripped because they are tied to the model that produced them. Therefore 'same provider' is not automatically 'same continuation domain.'\" The domain is this model alone, never the Anthropic provider.",
+          "sourceRef": "continuity report §4.4, BOTH halves. Own-state acceptance: the model's own `thinking` blocks are replayed to it unchanged, in order, with their signatures intact (§4.4's replay rules and its worked request). Why the domain is NARROW: \"when changing Claude models, prior `thinking` and `redacted_thinking` blocks should be stripped because they are tied to the model that produced them. Therefore 'same provider' is not automatically 'same continuation domain.'\" The domain is this model alone, never the Anthropic provider. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-09-05T00:00:00Z"
         },
@@ -87483,10 +87498,11 @@
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
-            "openai/gpt-5"
+            "openai/gpt-5",
+            "openai/gpt-5-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
         },
@@ -87889,10 +87905,11 @@
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
-            "openai/gpt-5.1"
+            "openai/gpt-5.1",
+            "openai/gpt-5.1-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
         },
@@ -88169,10 +88186,11 @@
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
-            "openai/gpt-5.2"
+            "openai/gpt-5.2",
+            "openai/gpt-5.2-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
         },
@@ -88572,10 +88590,11 @@
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
-            "openai/gpt-5.3-codex"
+            "openai/gpt-5.3-codex",
+            "openai/gpt-5.3-codex-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
         },
@@ -88906,10 +88925,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-5.4"
+            "openai/gpt-5.4",
+            "openai/gpt-5.4-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
         },
@@ -89284,10 +89304,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-5.4-mini"
+            "openai/gpt-5.4-mini",
+            "openai/gpt-5.4-mini-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
         },
@@ -89989,10 +90010,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-5.5"
+            "openai/gpt-5.5",
+            "openai/gpt-5.5-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
         },
@@ -90671,6 +90693,16 @@
           "sourceRef": "https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-05) — reasoning summaries are opt-in on the Responses API through `reasoning.summary`: \"To access the most detailed summarizer available for a model, set the value of this parameter to `auto`.\" Only `auto` is recorded: the guide says summarizer support differs per model, and `auto` is the value it gives for every one. The same field on the same wire as `codex-oauth/gpt-5.6-*` and `openai/o4-mini`. The guide also notes an organization \"may need to complete organization verification\" for summaries.",
           "confidence": "declared",
           "observedAt": "2026-10-05T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "openai/gpt-5.6-luna",
+            "openai/gpt-5.6-luna-fast"
+          ],
+          "source": "official-doc",
+          "sourceRef": "0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's). The own-state acceptance and its narrowness are the base row's (openai/gpt-5.6-luna): the same endpoint replays its own completed reasoning to the same model id, and to nothing else.",
+          "observedAt": "2026-12-10T00:00:00Z",
+          "confidence": "declared"
         }
       },
       "pricing": {
@@ -91007,6 +91039,16 @@
           "sourceRef": "https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-05) — reasoning summaries are opt-in on the Responses API through `reasoning.summary`: \"To access the most detailed summarizer available for a model, set the value of this parameter to `auto`.\" Only `auto` is recorded: the guide says summarizer support differs per model, and `auto` is the value it gives for every one. The same field on the same wire as `codex-oauth/gpt-5.6-*` and `openai/o4-mini`. The guide also notes an organization \"may need to complete organization verification\" for summaries.",
           "confidence": "declared",
           "observedAt": "2026-10-05T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "openai/gpt-5.6-sol",
+            "openai/gpt-5.6-sol-fast"
+          ],
+          "source": "official-doc",
+          "sourceRef": "0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's). The own-state acceptance and its narrowness are the base row's (openai/gpt-5.6-sol): the same endpoint replays its own completed reasoning to the same model id, and to nothing else.",
+          "observedAt": "2026-12-10T00:00:00Z",
+          "confidence": "declared"
         }
       },
       "pricing": {
@@ -91343,6 +91385,16 @@
           "sourceRef": "https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-05) — reasoning summaries are opt-in on the Responses API through `reasoning.summary`: \"To access the most detailed summarizer available for a model, set the value of this parameter to `auto`.\" Only `auto` is recorded: the guide says summarizer support differs per model, and `auto` is the value it gives for every one. The same field on the same wire as `codex-oauth/gpt-5.6-*` and `openai/o4-mini`. The guide also notes an organization \"may need to complete organization verification\" for summaries.",
           "confidence": "declared",
           "observedAt": "2026-10-05T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "openai/gpt-5.6-terra",
+            "openai/gpt-5.6-terra-fast"
+          ],
+          "source": "official-doc",
+          "sourceRef": "0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's). The own-state acceptance and its narrowness are the base row's (openai/gpt-5.6-terra): the same endpoint replays its own completed reasoning to the same model id, and to nothing else.",
+          "observedAt": "2026-12-10T00:00:00Z",
+          "confidence": "declared"
         }
       },
       "pricing": {
@@ -91725,10 +91777,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-6-astra"
+            "openai/gpt-6-astra",
+            "openai/gpt-6-astra-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-09-06T00:00:00Z"
         },
@@ -91934,10 +91987,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-6-astra"
+            "openai/gpt-6-astra",
+            "openai/gpt-6-astra-ultrafast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-09-06T00:00:00Z"
         },
@@ -92342,10 +92396,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-6-luna"
+            "openai/gpt-6-luna",
+            "openai/gpt-6-luna-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-09-06T00:00:00Z"
         },
@@ -92750,10 +92805,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-6-sol"
+            "openai/gpt-6-sol",
+            "openai/gpt-6-sol-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-09-06T00:00:00Z"
         },
@@ -93165,10 +93221,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-6.1-sol"
+            "openai/gpt-6.1-sol",
+            "openai/gpt-6.1-sol-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6-sol).",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6-sol). 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-10-07T09:00:00Z"
         },
@@ -93383,10 +93440,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-6.1-sol"
+            "openai/gpt-6.1-sol",
+            "openai/gpt-6.1-sol-ultrafast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6-sol).",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6-sol). 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-10-07T09:00:00Z"
         },
@@ -93809,10 +93867,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-6.1-terra"
+            "openai/gpt-6.1-terra",
+            "openai/gpt-6.1-terra-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6.1-sol).",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6.1-sol). 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-10-29T12:00:00Z"
         },
@@ -94233,10 +94292,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-6.2-astra"
+            "openai/gpt-6.2-astra",
+            "openai/gpt-6.2-astra-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6-sol).",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6-sol). 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-11-18T12:00:00Z"
         },
@@ -94451,10 +94511,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-6.2-astra"
+            "openai/gpt-6.2-astra",
+            "openai/gpt-6.2-astra-ultrafast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6-sol).",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6-sol). 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-11-18T12:00:00Z"
         },
@@ -94875,10 +94936,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-6.2-sol"
+            "openai/gpt-6.2-sol",
+            "openai/gpt-6.2-sol-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6-sol).",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6-sol). 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-11-18T12:00:00Z"
         },
@@ -95093,10 +95155,11 @@
         },
         "continuationDomain": {
           "value": [
-            "openai/gpt-6.2-sol"
+            "openai/gpt-6.2-sol",
+            "openai/gpt-6.2-sol-ultrafast"
           ],
           "source": "official-doc",
-          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6-sol).",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model.  WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row (not even openai/gpt-6-sol). 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-11-18T12:00:00Z"
         },
@@ -95444,10 +95507,11 @@
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
-            "openai/o3"
+            "openai/o3",
+            "openai/o3-fast"
           ],
           "source": "official-doc",
-          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there. 0.0.108: a faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain (the base's key and the variant's).",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
         },

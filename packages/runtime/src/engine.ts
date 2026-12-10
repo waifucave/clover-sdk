@@ -782,6 +782,11 @@ export interface ModelDescription {
   readsImages?: boolean;
   /** 0.0.80: the row's hand-set class (`strength`) for the file tools' read-before-edit rule. Absent: weak. */
   strength?: "strong" | "medium" | "weak";
+  /**
+   * 0.0.108: on a faster mode's row (its `variant` field, never its id's ending), the BASE row's qualified key and the
+   * mode's own word: a generation that ran at standard speed is priced and recorded under the base.
+   */
+  variantOf?: { key: string; label: string };
 }
 
 // --- Phase 5 Task 2 (R5-3): the provider seam extension -------------------------------------------
@@ -1107,6 +1112,14 @@ export interface ProviderUsage {
    * of `outputTokens`. Anthropic reports no separate count and leaves this absent.
    */
   reasoningTokens?: number;
+  /**
+   * 0.0.108: on a faster mode's row (the catalog's `variant`), the speed the request really ran at -- the mode's own
+   * word, or `"standard"` when the provider served it at standard speed or the mode's limit was reached. A
+   * `"standard"` generation is priced and recorded under the BASE row (`ModelDescription.variantOf`).
+   */
+  speed?: string;
+  /** 0.0.108: why a faster mode's request ran at standard speed; the turn shows it as a notice. */
+  speedNote?: string;
 }
 
 // Phase 6 Task 3 (R6-3): both production kinds gain `usage`/`stopReason`/`thinking`/`nativeState`,
@@ -3684,7 +3697,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // `pricedUnder === undefined`: an inner pass on the session's own model hands `currentModel`
     // back as its key (`SessionModelHandle.model`) and must land on the same row as the main loop.
     // A stated inner model arrives already qualified and passes through untouched.
-    const modelKey = stated === currentModel && currentProviderIdentity !== undefined ? currentProviderIdentity.modelKey : stated;
+    const liveKey = stated === currentModel && currentProviderIdentity !== undefined ? currentProviderIdentity.modelKey : stated;
+    // 0.0.108: a faster mode's generation that RAN at standard speed is what it was -- the base model at its price.
+    const modelKey = usage.speed === "standard" ? (describeModel?.(liveKey, currentProviderIdentity?.providerId)?.variantOf?.key ?? liveKey) : liveKey;
     const priced = priceUsage(modelKey, usage);
     if (priced !== undefined) {
       foldPricedGeneration({ modelKey, usage, priced });
@@ -9695,6 +9710,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // the sum of THIS turn's main-loop generations -- not a subagent's, not a tool's inner pass, which
     // land on `modelUsage` instead. Stamped on this turn's terminal result, priced row or not.
     const turnUsage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation_1h_input_tokens: 0, reasoning_tokens: 0 };
+    // 0.0.108: the speed this turn's latest generation on a faster mode's row really ran at (absent: standard), and the
+    // notes already shown this turn (each once).
+    let turnSpeed: WireResultUsage["speed"] = "standard";
+    const turnSpeedNotes = new Set<string>();
     // Clover 0.0.65 (lane D's compaction): the LAST main-loop generation's whole prompt this turn, which the
     // terminal result states as `context_tokens` beside `usage`'s sums (frames.ts). Overwritten per generation.
     let turnContextTokens = 0;
@@ -9718,7 +9737,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       cache_creation: { ephemeral_1h_input_tokens: turnUsage.cache_creation_1h_input_tokens, ephemeral_5m_input_tokens: turnUsage.cache_creation_input_tokens - turnUsage.cache_creation_1h_input_tokens },
       inference_geo: "",
       iterations: [],
-      speed: "standard",
+      speed: turnSpeed,
       ...(turnCacheMisses.length > 0 ? { cache_misses: [...turnCacheMisses] } : {}),
     });
 
@@ -10114,6 +10133,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           turnUsage.cache_creation_input_tokens += turn.usage.cacheWriteTokens ?? 0;
           turnUsage.cache_creation_1h_input_tokens += Math.min(turn.usage.cacheWrite1hTokens ?? 0, turn.usage.cacheWriteTokens ?? 0);
           turnUsage.reasoning_tokens += turn.usage.reasoningTokens ?? 0;
+          // 0.0.108: what really ran on a faster mode's row, and why it ran at standard when it did (once per turn).
+          if (turn.usage.speed !== undefined) turnSpeed = turn.usage.speed === "fast" || turn.usage.speed === "ultrafast" ? turn.usage.speed : "standard";
+          if (turn.usage.speedNote !== undefined && !turnSpeedNotes.has(turn.usage.speedNote)) {
+            turnSpeedNotes.add(turn.usage.speedNote);
+            output.write({ type: "data", message: { type: "system", subtype: "informational", content: turn.usage.speedNote, level: "notice", uuid: randomUUID(), session_id: config.sessionId } } as Parameters<typeof output.write>[0]);
+          }
           if (turn.usage.cacheMiss !== undefined || turn.usage.thinkingBlocksDropped !== undefined) {
             turnCacheMisses.push({
               ...(turn.usage.cacheMiss !== undefined ? { type: turn.usage.cacheMiss.type } : {}),

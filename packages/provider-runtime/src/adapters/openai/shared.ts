@@ -769,6 +769,12 @@ export interface StreamingRequestPlan {
    * present or absent.
    */
   onRefused?: (response: Response) => void;
+  /**
+   * 0.0.108: a faster mode's request that the provider refused for its limit (a 429). Given the refusal, answers the
+   * body to send next -- the same one after waiting out a short `retry-after`, or one without the mode -- and it goes
+   * out at once, outside the retry budget; `undefined` lets the refusal take the ordinary path. See `../speed.ts`.
+   */
+  onSpeedLimited?: (refusal: ProviderRequestError) => Promise<string | undefined>;
 }
 
 /**
@@ -787,13 +793,15 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
   // bearer) has to survive into the NEXT attempt. Re-reading `plan.headers` per attempt sent the
   // stale credential again, drawing a second 401 and a redundant refresh on every retry.
   let headers = plan.headers;
+  // 0.0.108: hoisted for the same reason -- a faster mode's fallback body holds for every later attempt.
+  let body = plan.body;
   return withRetry(
     async (attempt) => {
       await plan.beforeAttempt?.(attempt);
       let response = await boundedFetch(plan.url, {
         method: "POST",
         headers,
-        body: plan.body,
+        body,
         policy: plan.policy,
         maxBodyBytes,
         timeoutMs,
@@ -809,13 +817,32 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
           response = await boundedFetch(plan.url, {
             method: "POST",
             headers,
-            body: plan.body,
+            body,
             policy: plan.policy,
             maxBodyBytes,
             timeoutMs,
             ...(plan.signal !== undefined ? { signal: plan.signal } : {}),
           });
         }
+      }
+      while (!response.ok && plan.onSpeedLimited !== undefined && response.status === 429) {
+        const refusal = await httpErrorFrom(response);
+        const next = await plan.onSpeedLimited(refusal);
+        if (next === undefined) {
+          // The ordinary path's observer still sees it (it reads headers only, which outlive the read body).
+          plan.onRefused?.(response);
+          throw refusal;
+        }
+        body = next;
+        response = await boundedFetch(plan.url, {
+          method: "POST",
+          headers,
+          body,
+          policy: plan.policy,
+          maxBodyBytes,
+          timeoutMs,
+          ...(plan.signal !== undefined ? { signal: plan.signal } : {}),
+        });
       }
       if (!response.ok) {
         // BEFORE the body is read: `httpErrorFrom` consumes the response.

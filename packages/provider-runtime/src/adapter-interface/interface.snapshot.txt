@@ -42,6 +42,16 @@ export type ModelStatus = "candidate" | "experimental" | "supported" | "deprecat
 // packages/provider-catalog/src/types.ts ModelStrength
 export type ModelStrength = "strong" | "medium" | "weak";
 
+// packages/provider-catalog/src/types.ts ModelVariant
+export interface ModelVariant {
+    of: string;
+    label: string;
+    field: "speed" | "service_tier";
+    value: string;
+    beta?: string;
+    accountListed?: true;
+}
+
 // packages/provider-catalog/src/types.ts PerMessageEffortMechanism
 export type PerMessageEffortMechanism = {
     beta: "mid-conversation-output-config-2026-07-01";
@@ -121,6 +131,7 @@ export interface WinterModelDescriptor {
     allowedToolsChoice?: CapabilityEvidence<boolean>;
     undeclaredToolCalls?: CapabilityEvidence<boolean>;
     assistantPrefill?: CapabilityEvidence<boolean>;
+    variant?: CapabilityEvidence<ModelVariant>;
     reasoning?: ReasoningCapabilities;
     pricing?: CapabilityEvidence<ModelPricing>;
     classifierEligible?: CapabilityEvidence<boolean>;
@@ -350,6 +361,7 @@ export interface ModelCatalogResult {
         displayName?: string;
         contextWindow?: number;
         inputModalities?: string[];
+        serviceTiers?: string[];
     }>;
     partial: boolean;
     cached: boolean;
@@ -438,6 +450,8 @@ export type ProviderEvent = {
     thinkingBlocksDropped?: number;
     reasoningTokens?: number;
     reportedCostUsd?: number;
+    speed?: string;
+    speedNote?: string;
 } | {
     type: "rate_limit";
     kind: "subscription-quota";
