@@ -94,17 +94,27 @@ test("Linux cannot steal an unidentified foreign writer using its local PID name
   expect(()=>acquireLease(lock,{identityProbe:probe})).toThrow("live process");expect(readFileSync(lock,"utf8")).toBe(bytes);
   expect(acquireLease(lock,{identityProbe:probe,confirmLegacyLeaseTerminated:()=>true}).processIdentity).toEqual(current);
 });
+// acquireLease reads the lease first: the holder releasing it before that read, and again (twice) between
+// each later EEXIST and its read, is a missing lease every time, retried through atomic exposure.
 test("repeated release/acquire ENOENT races remain missing, not corruption", () => {
   const lock=path();const bytes=JSON.stringify({pid:process.pid,startTimeMs:1,processIdentity:current});writeFileSync(lock,bytes);
   const originalRead=fs.readFileSync, originalLink=fs.linkSync;let releases=0, links=0;
   const read=spyOn(fs,"readFileSync").mockImplementation(((...args:Parameters<typeof fs.readFileSync>)=>{
-    if(args[0]===lock && releases<2 && existsSync(lock)){unlinkSync(lock);releases++;}return originalRead(...args);
+    if(args[0]===lock && releases<3 && existsSync(lock)){unlinkSync(lock);releases++;}return originalRead(...args);
   }) as typeof fs.readFileSync);
   const link=spyOn(fs,"linkSync").mockImplementation((source,destination)=>{
-    if(destination===lock && ++links===2)writeFileSync(lock,bytes);originalLink(source,destination);
+    if(destination===lock && ++links<=2)writeFileSync(lock,bytes);originalLink(source,destination);
   });
-  try {expect(acquireLease(lock,{identityProbe:probe}).processIdentity).toEqual(current);expect(releases).toBe(2);expect(links).toBe(3);}
+  try {expect(acquireLease(lock,{identityProbe:probe}).processIdentity).toEqual(current);expect(releases).toBe(3);expect(links).toBe(3);}
   finally {read.mockRestore();link.mockRestore();}
+});
+test("a lease this process already holds is returned as it is, with no temporary lease written or linked", () => {
+  const lock=path();const bytes=JSON.stringify({pid:process.pid,startTimeMs:1,processIdentity:current});writeFileSync(lock,bytes);
+  const link=spyOn(fs,"linkSync");const open=spyOn(fs,"openSync");
+  try {
+    expect(acquireLease(lock,{identityProbe:probe})).toEqual({pid:process.pid,startTimeMs:1,processIdentity:current});
+    expect(link).not.toHaveBeenCalled();expect(open).not.toHaveBeenCalled();expect(readFileSync(lock,"utf8")).toBe(bytes);
+  } finally {link.mockRestore();open.mockRestore();}
 });
 test("lease read errors never become missing or corrupt recovery",()=>{
   const lock=path();const bytes=JSON.stringify({pid:process.pid,startTimeMs:1,processIdentity:current});writeFileSync(lock,bytes);const originalRead=fs.readFileSync;

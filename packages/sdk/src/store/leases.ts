@@ -19,7 +19,21 @@
 // acquireLease or releaseLease would silently break that guarantee for every caller; such a change
 // needs an explicit in-process lock around the callers, not just around here.
 import { openSync, readFileSync, writeSync, fsyncSync, closeSync, renameSync, linkSync, unlinkSync } from "node:fs";
-import { defaultLeaseIdentityProbe, sameLeaseProcessIdentity, type LeaseIdentityProbe, type LeaseProcessIdentity } from "./process-identity.ts";
+import { defaultLeaseIdentityProbe, readLinuxProcessIdentity, sameLeaseProcessIdentity, type LeaseIdentityProbe, type LeaseProcessIdentity } from "./process-identity.ts";
+
+// This process's own boot id and start ticks never change while it runs, so the DEFAULT Linux probe's
+// answer for `process.pid` is read once and kept (a successful read only; a failed one is asked again).
+// A probe a caller injects is always asked, as before.
+let ownLinuxIdentity: LeaseProcessIdentity | undefined;
+function ownIdentity(probe: LeaseIdentityProbe): LeaseProcessIdentity | null {
+  if (probe !== readLinuxProcessIdentity) return probe(process.pid);
+  if (ownLinuxIdentity === undefined) {
+    const read = probe(process.pid);
+    if (read === null) return null;
+    ownLinuxIdentity = read;
+  }
+  return ownLinuxIdentity;
+}
 
 // Phase 10b Lane S, S8 (W18-5): the sibling of `acquireLease` this repo never needed until a router
 // destination could give a lease AWAY mid-session (a handoff to a winter destination -- the write-
@@ -64,7 +78,7 @@ export function isLeaseOwnedByCurrentProcess(info: LeaseInfo, opts: LeaseIdentit
   if (info.pid !== process.pid) return false;
   const probe = opts.identityProbe ?? defaultLeaseIdentityProbe();
   if (!probe) return info.processIdentity === undefined; // cannot claim a foreign kernel identity
-  const current = probe(process.pid);
+  const current = ownIdentity(probe);
   return current !== null && info.processIdentity !== undefined && sameLeaseProcessIdentity(current, info.processIdentity);
 }
 export function isLeaseHolderAlive(info: LeaseInfo, opts: LeaseIdentityOptions = {}): boolean {
@@ -72,7 +86,7 @@ export function isLeaseHolderAlive(info: LeaseInfo, opts: LeaseIdentityOptions =
   if (!probe && info.processIdentity !== undefined) return true; // e.g. macOS reading a Linux lease
   if (probe && info.processIdentity === undefined) return opts.confirmLegacyLeaseTerminated?.(Object.freeze({ ...info })) !== true;
   if (probe && info.processIdentity !== undefined) {
-    const current = probe(process.pid);
+    const current = ownIdentity(probe);
     if (!current) return true; // cannot establish which kernel owns this namespace
     if (current.bootId !== info.processIdentity.bootId) {
       return opts.confirmPreviousBootTerminated?.(Object.freeze({ ...info, processIdentity: Object.freeze({ ...info.processIdentity }) }), Object.freeze({ ...current })) !== true;
@@ -206,9 +220,17 @@ function writeLeaseInfoReplacing(lockPath: string, info: LeaseInfo): void {
 // Throws WinterStoreLeaseError when a DIFFERENT, still-live pid holds it.
 export function acquireLease(lockPath: string, opts: LeaseIdentityOptions = {}): LeaseInfo {
   const probe = opts.identityProbe ?? defaultLeaseIdentityProbe();
-  const identity = probe?.(process.pid);
+  const identity = probe ? ownIdentity(probe) : undefined;
   if (probe && !identity) throw new WinterStoreLeaseError("cannot establish this Linux process's boot/start identity; refusing a session writer", process.pid);
   const fresh: LeaseInfo = { pid: process.pid, startTimeMs: Date.now(), ...(identity ? { processIdentity: identity } : {}) };
+
+  // The writer re-verifies its lease before EVERY append, and it nearly always already holds it. Read
+  // first: a lease that is valid and this process's own is returned as it is -- exactly what the loop
+  // below returns after its exclusive create fails with EEXIST and it reads the same file -- without
+  // writing, fsyncing, linking and unlinking a temporary lease first. Every other state (missing,
+  // corrupt, another holder, alive or dead) goes through the loop below unchanged.
+  const current = readLeaseSnapshot(lockPath);
+  if (current.kind === "valid" && isLeaseOwnedByCurrentProcess(current.info, opts)) return current.info;
 
   // A holder may normally release between EEXIST and our read. Retry missing paths through
   // atomic exposure; never mislabel that release race as corrupt, or overwrite a new holder.
