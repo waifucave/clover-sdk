@@ -3174,7 +3174,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   const hookRegistry = buildHookRegistry(allHookEntries, { trustedWorkspace });
   // The bridge invoker stays the fallback for every entry with no `command` (an SDK callback the
   // host answers), so a session with no command hooks behaves exactly as it did before this wiring.
-  const bridgeHookInvoker: HookInvoker = createBridgeHookInvoker(bridge);
+  const bridgeHookInvoker: HookInvoker = createBridgeHookInvoker(bridge, { batch: config.hookBatch === true });
   // WS-23: claude's command-hook wire needs three session facts a command's stdin/env carries --
   // the transcript path (`transcript_path`: the STORE's own, `SessionPersistence.transcriptPath`, so a
   // resume found under another project directory names the right file; `""` when there is no durable

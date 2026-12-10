@@ -712,6 +712,9 @@ export interface RuntimeConfig {
   // absent/empty config behaves byte-identically to the pre-hooks engine (every event resolves
   // no-opinion), which is what keeps hooks default-off from touching any existing wire trace.
   hooks?: RuntimeHooksConfig;
+  // 0.0.109: the host answers `hook_batch` (permissions/types.ts): one request for a run of consecutive
+  // SDK callbacks. Sent only beside `hooks`; absent, the runtime asks one `hook` request per callback.
+  hookBatch?: boolean;
   // Task 10 (WS-08 §9): Options.includeHookEvents's own wire mirror -- see that field's comment
   // (options.ts) for the gate's exact semantics and the SessionStart/Setup exemption.
   includeHookEvents?: boolean;

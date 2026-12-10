@@ -33,10 +33,19 @@
 // item 5 closed that as moot: the daemon's callbacks are closures on its main thread, so an embedded
 // hook call crosses the Worker boundary as one message either way, and this was the one thing a direct
 // call would have bought).
-import type { HookInvocationRequest, HookInvoker } from "./runner.ts";
+import { HOOK_BATCH_SUBTYPE, WinterRpcError, type HookBatchInvocationPayload, type HookBatchItemResult, type HookBatchResponsePayload } from "@waifucave/clover-agent-sdk";
+import type { HookBatchInvocation, HookBatchItemOutcome, HookInvocationRequest, HookInvoker } from "./runner.ts";
 import type { RpcBridge } from "../rpc/bridge.ts";
 
-export function createBridgeHookInvoker(bridge: RpcBridge): HookInvoker {
+/** How long a cancelled `hook_batch` waits for the host's answer (what finished) before it stops waiting. */
+export const HOOK_BATCH_CANCEL_GRACE_MS = 1_000;
+
+export interface BridgeHookInvokerOptions {
+  /** 0.0.109: the host said at initialize that it answers `hook_batch` (`RuntimeConfig.hookBatch`). Absent/false: one `hook` request per callback, unchanged. */
+  batch?: boolean;
+}
+
+export function createBridgeHookInvoker(bridge: RpcBridge, options: BridgeHookInvokerOptions = {}): HookInvoker {
   return {
     async invoke(request: HookInvocationRequest, opts: { signal: AbortSignal }): Promise<unknown> {
       // invokeWithTimeout always hands this a fresh, not-yet-aborted signal, so the request is always
@@ -44,5 +53,46 @@ export function createBridgeHookInvoker(bridge: RpcBridge): HookInvoker {
       // any more (the runner's own race already resolved on its timer).
       return bridge.request("hook", request, { requestId: request.requestId, signal: opts.signal });
     },
+    ...(options.batch === true ? { invokeBatch: (items: HookBatchInvocation[], opts: { signal: AbortSignal }) => invokeHookBatch(bridge, items, opts.signal) } : {}),
   };
+}
+
+// 0.0.109: one `hook_batch` request (runner.ts's invokeBatch contract). Each callback keeps its own
+// requestId (its audit record names it); the batch envelope gets its own. A rejection of the whole
+// request is the FIRST callback's rejection, with the same error a lone `hook` request would carry, and
+// the runner asks again for the rest -- so a pre-aborted turn, a closed bridge or a host refusal reads
+// per callback exactly as it does one by one.
+async function invokeHookBatch(bridge: RpcBridge, items: HookBatchInvocation[], signal: AbortSignal): Promise<HookBatchItemOutcome[]> {
+  if (signal.aborted) return [{ kind: "rejected", error: new WinterRpcError("cancelled", "the 'hook' request was cancelled before it was issued"), durationMs: 0 }];
+  const payload: HookBatchInvocationPayload = { requests: items.map(({ request, timeoutMs }) => ({ ...request, timeoutMs })) };
+  const started = Date.now();
+  let answer: unknown;
+  try {
+    answer = await bridge.request(HOOK_BATCH_SUBTYPE, payload, { signal, cancelGraceMs: HOOK_BATCH_CANCEL_GRACE_MS });
+  } catch (err) {
+    // The grace ran out with no answer from the host: the callback in flight is the first one we know of.
+    if (signal.aborted && err instanceof WinterRpcError && err.code === "cancelled") return [{ kind: "cancelled", durationMs: Date.now() - started }];
+    return [{ kind: "rejected", error: rewordForHook(err), durationMs: Date.now() - started }];
+  }
+  const results = (answer as Partial<HookBatchResponsePayload> | undefined)?.results;
+  if (!Array.isArray(results) || results.length === 0) {
+    if (signal.aborted) return [{ kind: "cancelled", durationMs: Date.now() - started }];
+    return [{ kind: "rejected", error: new WinterRpcError("malformed_hook_batch", "the host's hook_batch answer carried no results"), durationMs: Date.now() - started }];
+  }
+  const out: HookBatchItemOutcome[] = [];
+  for (const raw of results.slice(0, items.length) as HookBatchItemResult[]) {
+    const durationMs = typeof raw?.durationMs === "number" && Number.isFinite(raw.durationMs) && raw.durationMs >= 0 ? raw.durationMs : 0;
+    if (raw?.kind === "resolved") out.push({ kind: "resolved", value: raw.output, durationMs });
+    else if (raw?.kind === "rejected") out.push({ kind: "rejected", error: new WinterRpcError(typeof raw.code === "string" ? raw.code : "unknown_error", typeof raw.message === "string" ? raw.message : "control request failed"), durationMs });
+    else if (raw?.kind === "timeout") out.push({ kind: "timeout", durationMs });
+    else if (raw?.kind === "cancelled") { out.push({ kind: "cancelled", durationMs }); break; }
+    else { out.push({ kind: "rejected", error: new WinterRpcError("malformed_hook_batch", "the host's hook_batch answer carried a malformed result"), durationMs }); break; }
+  }
+  return out;
+}
+
+// A whole-request rejection names the subtype in its text (rpc/bridge.ts); a lone `hook` request's says 'hook'.
+function rewordForHook(err: unknown): unknown {
+  if (!(err instanceof WinterRpcError) || !err.message.includes(`'${HOOK_BATCH_SUBTYPE}'`)) return err;
+  return new WinterRpcError(err.code, err.message.split(`'${HOOK_BATCH_SUBTYPE}'`).join("'hook'"));
 }

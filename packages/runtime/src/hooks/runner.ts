@@ -42,7 +42,7 @@
 //     `decision: "block"` of UserPromptSubmit/Stop/SubagentStop/PostToolUse now have readers
 //     (`applyEnvelope`, the dedicated interpreters below) instead of falling through to "no opinion".
 import { randomUUID } from "node:crypto";
-import type { HookEvent, HookPermissionDecision, McpServerIdentity, PermissionUpdate } from "@waifucave/clover-agent-sdk";
+import { WinterRpcError, type HookEvent, type HookPermissionDecision, type McpServerIdentity, type PermissionUpdate } from "@waifucave/clover-agent-sdk";
 import { MATCHER_SUBJECT_FIELD, type HookRegistry, type SourcedHookEntry } from "./registry.ts";
 import { reduceHookOutcomes, type HookComposite, type HookOutcome, type HookOutcomeEntry } from "./reducer.ts";
 import { capHookText } from "./bounds.ts";
@@ -163,12 +163,37 @@ export const MCP_SERVER_IDENTITY_EVENTS: ReadonlySet<HookEvent> = new Set<HookEv
 export interface HookInvoker {
   invoke(request: HookInvocationRequest, opts: { signal: AbortSignal }): Promise<unknown>;
   /**
+   * 0.0.109: ONE host round trip for a run of consecutive host callbacks (`hook_batch`). Present only
+   * when the host said at initialize that it answers it (bridge-invoker.ts); absent, every callback is
+   * its own `invoke`. Contract: resolves (never rejects, though runHooks tolerates it) with results for
+   * a PREFIX of `items`, in order, at least one; the host stopped after the last one (the stop rule is
+   * the sdk's `hookBatchStopsAfter`). `signal` cancels the request: the host answers at once with what
+   * finished and `cancelled` for the callback in flight.
+   */
+  invokeBatch?(items: HookBatchInvocation[], opts: { signal: AbortSignal }): Promise<HookBatchItemOutcome[]>;
+  /**
    * WS-24: the session's background (async) hooks, when this invoker can run any -- only the command
    * invoker can (hooks/async-hooks.ts). The engine drains it at each safe point and disposes it at
    * session end; a callback-only session has none.
    */
   readonly asyncHooks?: AsyncHookQueue;
 }
+
+/** 0.0.109: one callback of a `hook_batch` request, with the timeout the host enforces for it. */
+export interface HookBatchInvocation {
+  request: HookInvocationRequest;
+  timeoutMs: number;
+}
+
+/** 0.0.109: one callback's result in a `hook_batch` answer; `durationMs` is its own time. A rejection carries the error a single `hook` request would have rejected with. */
+export type HookBatchItemOutcome =
+  | { kind: "resolved"; value: unknown; durationMs: number }
+  | { kind: "rejected"; error: unknown; durationMs: number }
+  | { kind: "timeout"; durationMs: number }
+  | { kind: "cancelled"; durationMs: number };
+
+/** The error a one-by-one `hook` request in flight rejects with when the turn aborts (rpc/bridge.ts): a batched callback in flight gets the same. */
+const HOOK_CANCELLED_IN_FLIGHT = (): WinterRpcError => new WinterRpcError("cancelled", "the 'hook' request was cancelled: the runtime stopped waiting for it");
 
 // --- HookAuditRecorder — the P2-A audit seam (WS-08 §9's Amended text) -----------------------------
 //
@@ -862,6 +887,12 @@ function buildRequest(
 
 type InvocationResult = { kind: "resolved"; value: unknown } | { kind: "rejected"; reason?: string; code: string; processOutput?: HookProcessOutput } | { kind: "timeout" };
 
+function rejectionOf(err: unknown): InvocationResult {
+  const reason = err instanceof Error ? err.message : typeof err === "string" ? err : undefined;
+  const processOutput = processOutputOf(err);
+  return { kind: "rejected", code: failureCodeOf(err), ...(reason !== undefined ? { reason } : {}), ...(processOutput !== undefined ? { processOutput } : {}) };
+}
+
 // Races the invoker against a hard timer that ALWAYS resolves (never rejects) — the invoker's own
 // promise is defensively `.catch()`-ed into a determinate value too, so this function itself never
 // throws; a caller that ignores an eventual real answer arriving after the timeout does so safely
@@ -889,17 +920,62 @@ async function invokeWithTimeout(invoker: HookInvoker, request: HookInvocationRe
     // WS-23: the rejection's own message is kept -- a fail-closed denial names WHY the hook failed.
     // A command hook's failure also carries its process output (command-invoker.ts), for the
     // lifecycle frame.
-    .catch((err: unknown): InvocationResult => {
-      const reason = err instanceof Error ? err.message : typeof err === "string" ? err : undefined;
-      const processOutput = processOutputOf(err);
-      return { kind: "rejected", code: failureCodeOf(err), ...(reason !== undefined ? { reason } : {}), ...(processOutput !== undefined ? { processOutput } : {}) };
-    });
+    .catch(rejectionOf);
   try {
     return await Promise.race([invokePromise, timeoutPromise]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
     outer?.removeEventListener("abort", onOuter);
   }
+}
+
+/** 0.0.109: a host callback -- what `hook_batch` may carry. A command hook (settings, plugin) never: it runs here. */
+function isHostCallbackEntry(entry: SourcedHookEntry): boolean {
+  return entry.source === "sdk" && (entry.command === undefined || entry.command.length === 0);
+}
+
+/** Past the sum of a batch's per-hook timeouts (the host enforces each), how long the runner waits before it stops waiting. */
+export const HOOK_BATCH_BACKSTOP_SLACK_MS = 1_000;
+
+// 0.0.109: one `hook_batch` round trip. The HOST times each callback (it alone can tell where one ends);
+// the runner keeps a backstop over the whole request for a host that never answers -- the sum of the
+// per-hook timeouts plus slack, since a live host answers within that by construction. The turn's
+// abort and the backstop both cancel the request; the host then answers at once with what finished
+// (bridge-invoker.ts waits a short grace for that answer), so a finished hook keeps its real result.
+// A callback still in flight at the turn's abort is `rejected` exactly as the one-by-one path's
+// cancelled request is; at the backstop it is a `timeout`, as the runner's own timer would have made it.
+async function invokeBatchWithBackstop(
+  invoker: HookInvoker,
+  items: HookBatchInvocation[],
+  outer: AbortSignal | undefined,
+): Promise<Array<{ invocation: InvocationResult; durationMs: number }>> {
+  const controller = new AbortController();
+  const onOuter = () => controller.abort();
+  if (outer?.aborted) controller.abort();
+  else outer?.addEventListener("abort", onOuter, { once: true });
+  let backstopFired = false;
+  const backstopMs = items.reduce((sum, item) => sum + item.timeoutMs, 0) + HOOK_BATCH_BACKSTOP_SLACK_MS;
+  const timer = setTimeout(() => {
+    backstopFired = true;
+    controller.abort();
+  }, backstopMs);
+  timer.unref?.();
+  let outcomes: HookBatchItemOutcome[];
+  try {
+    outcomes = await invoker.invokeBatch!(items, { signal: controller.signal });
+  } catch (err) {
+    outcomes = [{ kind: "rejected", error: err, durationMs: 0 }];
+  } finally {
+    clearTimeout(timer);
+    outer?.removeEventListener("abort", onOuter);
+  }
+  if (outcomes.length === 0) outcomes = [{ kind: "rejected", error: new Error("hook_batch answered no result"), durationMs: 0 }];
+  return outcomes.slice(0, items.length).map((o) => {
+    if (o.kind === "resolved") return { invocation: { kind: "resolved", value: o.value }, durationMs: o.durationMs };
+    if (o.kind === "timeout") return { invocation: { kind: "timeout" }, durationMs: o.durationMs };
+    if (o.kind === "cancelled") return { invocation: backstopFired ? { kind: "timeout" } : rejectionOf(HOOK_CANCELLED_IN_FLIGHT()), durationMs: o.durationMs };
+    return { invocation: rejectionOf(o.error), durationMs: o.durationMs };
+  });
 }
 
 function defaultTimeoutMsFor(event: HookEvent, entry: SourcedHookEntry, timeouts: HookTimeoutConfig | undefined): number {
@@ -953,24 +1029,19 @@ export async function runHooks(event: HookEvent, call: RunHooksCallInfo, ctx: Ru
   // the reducer's retrospective discard.
   let currentInput = call.input;
 
-  for (const entry of matched) {
-    if (denied) {
-      // WS-08 §4 rule 2: a committed deny short-circuits — never invoked, recorded `skipped`.
-      results.push({ participant: entry, outcome: { kind: "skipped" } });
-      await ctx.audit.record(buildAuditRecord(entry, event, ctx, call, { outcome: "skipped" }));
-      continue;
-    }
-
-    const request = buildRequest(entry, event, call, ctx, currentInput, provenance, mcpServer);
-    const timeoutMs = defaultTimeoutMsFor(event, entry, ctx.timeouts);
-    // T10 (WS-08 §9): "hook_started" fires for every hook actually invoked (never a skipped one,
-    // handled above) — BEFORE the invocation, so a slow/hanging hook shows up in-flight on the
-    // public stream, not just retroactively once it settles.
+  // T10 (WS-08 §9): "hook_started" fires for every hook actually invoked (never a skipped one) -- BEFORE
+  // the invocation, so a slow/hanging hook shows up in-flight on the public stream, not just
+  // retroactively once it settles. (In a batch, only the batch's first hook is announced before the
+  // request; each later one is announced when the batch's answer arrives, in the same order.)
+  const announce = (entry: SourcedHookEntry): void => {
     ctx.lifecycle?.started({ hookId: entry.id, ...(entry.name !== undefined ? { hookName: entry.name } : {}), hookEvent: event, sessionId: ctx.sessionId });
-    const started = Date.now();
-    const invocation = await invokeWithTimeout(ctx.invoker, request, timeoutMs, ctx.signal);
-    const durationMs = Date.now() - started;
+  };
 
+  // Everything after ONE hook's invocation settled: interpretation, fail-closed, the input chain, the
+  // audit record, the lifecycle response and the `denied` short-circuit. The one-by-one path and the
+  // batch path both go through here, so a hook's answer means exactly the same thing on either.
+  // Returns whether the input chain advanced.
+  const settle = async (entry: SourcedHookEntry, request: HookInvocationRequest, invocation: InvocationResult, durationMs: number): Promise<boolean> => {
     // Fix round 1 (I2): a fail-closed hook on a gating event is held to a STRICTER shape. Shapes
     // that are merely "no opinion" for an ordinary hook -- an `async` answer, a `hookSpecificOutput`
     // naming another event (so its deny is silently ignored), a command hook's non-JSON stdout
@@ -1022,8 +1093,10 @@ export async function runHooks(event: HookEvent, call: RunHooksCallInfo, ctx: Ru
     const processOutput = invocation.kind === "resolved" ? processOutputOf(invocation.value) : invocation.kind === "rejected" ? invocation.processOutput : undefined;
     const suppressStdout = (outcome.kind === "decision" || outcome.kind === "none") && outcome.suppressOutput === true;
 
+    let advanced = false;
     if ((outcome.kind === "decision" || outcome.kind === "none") && outcome.transformedInput !== undefined) {
       currentInput = outcome.transformedInput; // invocation-time chain advances regardless of the reducer's later, retrospective decision
+      advanced = true;
     }
 
     await ctx.audit.record(
@@ -1049,6 +1122,50 @@ export async function runHooks(event: HookEvent, call: RunHooksCallInfo, ctx: Ru
 
     results.push({ participant: entry, outcome });
     if (outcome.kind === "decision" && outcome.decision === "deny") denied = true;
+    return advanced;
+  };
+
+  const batchable = (entry: SourcedHookEntry): boolean => ctx.invoker.invokeBatch !== undefined && isHostCallbackEntry(entry);
+
+  let index = 0;
+  while (index < matched.length) {
+    const entry = matched[index]!;
+    if (denied) {
+      // WS-08 §4 rule 2: a committed deny short-circuits — never invoked, recorded `skipped`.
+      results.push({ participant: entry, outcome: { kind: "skipped" } });
+      await ctx.audit.record(buildAuditRecord(entry, event, ctx, call, { outcome: "skipped" }));
+      index += 1;
+      continue;
+    }
+
+    // 0.0.109: a run of two or more consecutive host callbacks goes to the host as ONE `hook_batch`.
+    let runEnd = index;
+    if (batchable(entry)) while (runEnd + 1 < matched.length && batchable(matched[runEnd + 1]!)) runEnd += 1;
+    if (runEnd > index) {
+      const run = matched.slice(index, runEnd + 1);
+      // Every request carries the SAME input: the host stops after any answer that could rewrite it
+      // (or deny), and the rest is asked again below with the input the runner then holds.
+      const items = run.map((e) => ({ request: buildRequest(e, event, call, ctx, currentInput, provenance, mcpServer), timeoutMs: defaultTimeoutMsFor(event, e, ctx.timeouts) }));
+      announce(run[0]!);
+      const answered = await invokeBatchWithBackstop(ctx.invoker, items, ctx.signal);
+      for (let k = 0; k < answered.length; k += 1) {
+        if (k > 0) announce(run[k]!);
+        const advanced = await settle(run[k]!, items[k]!.request, answered[k]!.invocation, answered[k]!.durationMs);
+        index += 1;
+        // Never reached with results left over (the host stops at the same answers), but if it were, a
+        // later result was produced against an input or a run the runner no longer has: it is dropped.
+        if (denied || advanced) break;
+      }
+      continue;
+    }
+
+    const request = buildRequest(entry, event, call, ctx, currentInput, provenance, mcpServer);
+    const timeoutMs = defaultTimeoutMsFor(event, entry, ctx.timeouts);
+    announce(entry);
+    const started = Date.now();
+    const invocation = await invokeWithTimeout(ctx.invoker, request, timeoutMs, ctx.signal);
+    await settle(entry, request, invocation, Date.now() - started);
+    index += 1;
   }
 
   return reduceHookOutcomes(results);

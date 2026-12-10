@@ -356,7 +356,12 @@ export type {
   HookCallback,
   HookCallbackMatcher,
   HookInvocationPayload,
+  HookBatchInvocationRequest,
+  HookBatchInvocationPayload,
+  HookBatchItemResult,
+  HookBatchResponsePayload,
 } from "./permissions/types.ts";
+export { HOOK_BATCH_SUBTYPE, hookBatchStopsAfter } from "./permissions/types.ts";
 
 // --- Lane L1b (WS-21 §6.3 item 7 / §8 step 5): plugins, catalog, checkpoints -------------------
 //
