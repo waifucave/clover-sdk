@@ -1,8 +1,7 @@
 // The `<sandbox_violations>` mechanism, platform-free: the profile tagging, the log-line parsing and
-// attribution, the block's bounds, and the streams' lifecycle against a FAKE `log stream`: the
-// per-command stream (readiness only on the echoed canary, the ready timeout, an abort, the drain window
-// and cap, the read cap, the process-group ledger) and the realm's shared one (routing by full tag,
-// concurrency, per-command caps, the idle window, the lifetime hand-over, the fallback). The real-`sandbox-exec` + real-`log stream` proof lives in
+// attribution, the block's bounds, and the per-command stream's lifecycle against a FAKE `log stream`
+// (readiness only on the echoed canary, the ready timeout, an abort, the drain window and cap, the read
+// cap, the process-group ledger). The real-`sandbox-exec` + real-`log stream` proof lives in
 // violations.darwin.test.ts.
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
@@ -10,14 +9,12 @@ import { PassThrough } from "node:stream";
 import { liveProcessGroups } from "../process-groups.ts";
 import { buildSeatbeltProfile } from "./profile.ts";
 import {
-  configureSharedViolationStreamForTest,
   formatSandboxViolations,
   logStreamArgsFor,
   newSandboxViolationTag,
   parseSandboxViolations,
   SandboxViolationCollector,
   setViolationMonitorSpawnersForTest,
-  sharedLogStreamArgsFor,
   startViolationMonitor,
   tagSeatbeltDenials,
   VIOLATION_BLOCK_MAX_BYTES,
@@ -140,8 +137,7 @@ describe("tagSeatbeltDenials", () => {
     const a = newSandboxViolationTag();
     const b = newSandboxViolationTag();
     expect(a).not.toBe(b);
-    expect(a).toMatch(/^winter-sbx-[0-9a-f]{16}-[0-9a-f]{12}$/);
-    expect(b.slice(-13)).toBe(a.slice(-13)); // one realm part per realm: what its shared stream filters on
+    expect(a).toMatch(/^winter-sbx-[0-9a-f]{16}$/);
     expect(tagSeatbeltDenials("(deny default)", a)).toBe(`(deny default (with message "${a}"))`);
   });
 });
@@ -285,8 +281,8 @@ class FakeStream extends EventEmitter implements ViolationStreamProcess {
   }
 }
 
-/** A fake `log` whose header arrives at once and which echoes canary number `echoOn` (1-based), or every canary (`echoAll`), after `delayMs`. */
-function fakeLog(opts: { echoOn?: number; echoAll?: boolean; delayMs?: number; header?: boolean } = {}) {
+/** A fake `log` whose header arrives at once and which echoes canary number `echoOn` (1-based) after `delayMs`. */
+function fakeLog(opts: { echoOn?: number; delayMs?: number; header?: boolean } = {}) {
   const streams: FakeStream[] = [];
   let canaries = 0;
   const restore = setViolationMonitorSpawnersForTest({
@@ -298,10 +294,7 @@ function fakeLog(opts: { echoOn?: number; echoAll?: boolean; delayMs?: number; h
     },
     canary(message) {
       canaries++;
-      if (opts.echoAll === true || (opts.echoOn !== undefined && canaries === opts.echoOn)) {
-        const target = streams.find((s) => s.args.at(-1)!.includes(`"${message}"`)) ?? streams.at(-1)!;
-        setTimeout(() => target.line(message), opts.delayMs ?? 0);
-      }
+      if (opts.echoOn !== undefined && canaries === opts.echoOn) setTimeout(() => streams.at(-1)!.line(message), opts.delayMs ?? 0);
     },
   });
   return { streams, canaries: () => canaries, restore };
@@ -446,333 +439,5 @@ describe("startViolationMonitor", () => {
     expect(args.at(-1)).toBe(
       `(sender == "Sandbox" AND eventMessage ENDSWITH "${TAG}" AND NOT (eventMessage CONTAINS "mach-lookup com.apple.diagnosticd")) OR eventMessage == "${TAG}-ready"`,
     );
-  });
-});
-
-describe("the shared stream (one per realm, a tag from newSandboxViolationTag)", () => {
-  const denied = (path: string, tag: string) => m(`Sandbox: bash(1) deny(1) file-write-create ${path}`, tag);
-  /** The idle window and lifetime shortened so a row waits milliseconds, not minutes; restored after. */
-  function shared(config: { idleMs?: number; lifetimeSeconds?: number } = {}, log: Parameters<typeof fakeLog>[0] = { echoAll: true }) {
-    const fake = fakeLog(log);
-    const restoreConfig = configureSharedViolationStreamForTest({ enabled: true, idleMs: 60_000, lifetimeSeconds: 300, ...config });
-    return {
-      ...fake,
-      restore() {
-        restoreConfig();
-        fake.restore();
-      },
-    };
-  }
-
-  test("commands in a row share one confirmed stream: the second starts with no new stream and no new canary", async () => {
-    const log = shared();
-    try {
-      const a = newSandboxViolationTag();
-      const first = await startViolationMonitor(a, { lifetimeSeconds: 125 });
-      expect(first).toBeDefined();
-      expect(log.streams).toHaveLength(1);
-      const canaries = log.canaries();
-      expect(canaries).toBeGreaterThanOrEqual(1);
-      const args = log.streams[0]!.args;
-      const canary = /eventMessage == "([^"]+)"/.exec(args.at(-1)!)![1]!;
-      expect(args).toEqual(sharedLogStreamArgsFor(a.slice(-12), canary, 300));
-      first!.stop();
-      const started = performance.now();
-      const second = await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 });
-      expect(performance.now() - started).toBeLessThan(20);
-      expect(second).toBeDefined();
-      expect(log.streams).toHaveLength(1);
-      expect(log.canaries()).toBe(canaries);
-      expect(log.streams[0]!.killedWith).toBeUndefined();
-      second!.stop();
-    } finally {
-      log.restore();
-    }
-  });
-
-  test("the filter: this realm's tags only (ENDSWITH its realm part), the stream's own canary, diagnosticd dropped in logd", () => {
-    expect(sharedLogStreamArgsFor("a1b2c3d4e5f6", "winter-sbx-00-ready", 301.5)).toEqual([
-      "stream",
-      "--style",
-      "ndjson",
-      "--no-backtrace",
-      "--timeout",
-      "302",
-      "--predicate",
-      `(sender == "Sandbox" AND eventMessage ENDSWITH "-a1b2c3d4e5f6" AND NOT (eventMessage CONTAINS "mach-lookup com.apple.diagnosticd")) OR eventMessage == "winter-sbx-00-ready"`,
-    ]);
-  });
-
-  test("a denial of command 1 is in command 1's report and not in command 2's", async () => {
-    const log = shared();
-    try {
-      const a = newSandboxViolationTag();
-      const one = await startViolationMonitor(a, { lifetimeSeconds: 125 });
-      log.streams[0]!.line(denied("/one", a));
-      const first = await one!.drain();
-      expect(first.lines).toEqual(["bash deny(1) file-write-create /one"]);
-      const b = newSandboxViolationTag();
-      const two = await startViolationMonitor(b, { lifetimeSeconds: 125 });
-      log.streams[0]!.line(denied("/one-again", a)); // command 1 is over: its line (a process it left) is dropped
-      log.streams[0]!.line(denied("/two", b));
-      const second = await two!.drain();
-      expect(second.lines).toEqual(["bash deny(1) file-write-create /two"]);
-      expect(log.streams).toHaveLength(1);
-    } finally {
-      log.restore();
-    }
-  });
-
-  test("two concurrent commands each get only their own denials, and both start on ONE stream start", async () => {
-    const log = shared();
-    try {
-      const a = newSandboxViolationTag();
-      const b = newSandboxViolationTag();
-      const [one, two] = await Promise.all([startViolationMonitor(a, { lifetimeSeconds: 125 }), startViolationMonitor(b, { lifetimeSeconds: 125 })]);
-      expect(log.streams).toHaveLength(1);
-      const stream = log.streams[0]!;
-      stream.line(denied("/a1", a));
-      stream.line(denied("/b1", b));
-      stream.line(m("Sandbox: bash(1) deny(1) file-write-create /a1", `${a.slice(0, -12)}ffffffffffff`)); // same command part, another realm: not theirs
-      stream.line(denied("/a2", a));
-      const [reportA, reportB] = await Promise.all([one!.drain(), two!.drain()]);
-      expect(reportA.lines).toEqual(["bash deny(1) file-write-create /a1", "bash deny(1) file-write-create /a2"]);
-      expect(reportB.lines).toEqual(["bash deny(1) file-write-create /b1"]);
-    } finally {
-      log.restore();
-    }
-  });
-
-  test("baseline denials are still dropped, and drain keeps its quiet window and cap per command", async () => {
-    const log = shared();
-    try {
-      const a = newSandboxViolationTag();
-      const b = newSandboxViolationTag();
-      const one = await startViolationMonitor(a, { lifetimeSeconds: 125 });
-      const two = await startViolationMonitor(b, { lifetimeSeconds: 125 });
-      const stream = log.streams[0]!;
-      stream.line(m("Sandbox: bash(1) deny(1) mach-lookup com.apple.system.opendirectoryd.libinfo", a));
-      stream.line(m("Sandbox: bash(1) deny(1) file-ioctl path:/dev/dtracehelper fd:3", a));
-      setTimeout(() => stream.line(denied("/late", a)), 60);
-      // Another command's lines keep coming: they never extend this command's quiet window.
-      const storm = setInterval(() => stream.line(denied("/b-storm", b)), 10);
-      const started = performance.now();
-      const report = await one!.drain();
-      const took = performance.now() - started;
-      clearInterval(storm);
-      expect(report).toEqual({ lines: ["bash deny(1) file-write-create /late"], truncated: false });
-      expect(took).toBeGreaterThanOrEqual(150);
-      expect(took).toBeLessThan(VIOLATION_DRAIN_CAP_MS + 100);
-      const own = setInterval(() => stream.line(m(`Sandbox: open(1) deny(1) mach-lookup com.apple.lsd.modifydb ${performance.now()}`, b)), 10);
-      const capped = performance.now();
-      await two!.drain();
-      clearInterval(own);
-      expect(performance.now() - capped).toBeLessThan(VIOLATION_DRAIN_CAP_MS + 100);
-    } finally {
-      log.restore();
-    }
-  });
-
-  test(`a command's read cap (${VIOLATION_READ_MAX_BYTES} bytes) is its own: its report is incomplete, the other command's is whole, and the stream stops when both are done`, async () => {
-    const log = shared();
-    try {
-      const a = newSandboxViolationTag();
-      const b = newSandboxViolationTag();
-      const one = await startViolationMonitor(a, { lifetimeSeconds: 125 });
-      const two = await startViolationMonitor(b, { lifetimeSeconds: 125 });
-      const stream = log.streams[0]!;
-      stream.line(m("Sandbox: open(1) deny(1) mach-lookup com.apple.lsd.mapdb", a));
-      const filler = m(`Sandbox: open(1) deny(1) mach-lookup com.apple.lsd.modifydb ${"x".repeat(4_000)}`, a);
-      for (let written = 0; written <= VIOLATION_READ_MAX_BYTES; written += filler.length) stream.line(filler);
-      stream.line(denied("/b", b));
-      await sleep(20);
-      const reportA = await one!.drain();
-      expect(reportA.truncated).toBe(true);
-      expect(reportA.lines[0]).toBe("open deny(1) mach-lookup com.apple.lsd.mapdb");
-      expect(stream.killedWith).toBeUndefined(); // command 2 still reads
-      const reportB = await two!.drain();
-      expect(reportB).toEqual({ lines: ["bash deny(1) file-write-create /b"], truncated: false });
-      await sleep(20);
-      expect(stream.killedWith).toBe("SIGKILL");
-      // The next command gets a fresh stream.
-      const three = await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 });
-      expect(log.streams).toHaveLength(2);
-      three!.stop();
-    } finally {
-      log.restore();
-    }
-  });
-
-  test("the idle window: a command inside it reuses the stream; none, and the stream is killed and leaves the ledger", async () => {
-    const log = shared({ idleMs: 80 });
-    try {
-      const one = await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 });
-      const pid = log.streams[0]!.pid;
-      expect(liveProcessGroups().some((g) => g.pgid === pid)).toBe(true);
-      one!.stop();
-      await sleep(40);
-      const two = await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 });
-      expect(log.streams).toHaveLength(1);
-      await sleep(100); // a command running past the window keeps the stream
-      expect(log.streams[0]!.killedWith).toBeUndefined();
-      two!.stop();
-      await sleep(40);
-      expect(log.streams[0]!.killedWith).toBeUndefined();
-      await sleep(80);
-      expect(log.streams[0]!.killedWith).toBe("SIGKILL");
-      expect(liveProcessGroups().some((g) => g.pgid === pid)).toBe(false);
-      const three = await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 });
-      expect(log.streams).toHaveLength(2);
-      three!.stop();
-    } finally {
-      log.restore();
-    }
-  });
-
-  test("a command that would outlive the stream's --timeout gets a fresh stream; the old one stops when its own command is done", async () => {
-    const log = shared({ lifetimeSeconds: 10 });
-    try {
-      const one = await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 8 });
-      expect(log.streams[0]!.args).toContain("10");
-      const longer = await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 });
-      expect(log.streams).toHaveLength(2);
-      expect(log.streams[1]!.args.slice(4, 6)).toEqual(["--timeout", "125"]);
-      expect(log.streams[0]!.killedWith).toBeUndefined();
-      one!.stop();
-      await sleep(10);
-      expect(log.streams[0]!.killedWith).toBe("SIGKILL");
-      longer!.stop();
-    } finally {
-      log.restore();
-    }
-  });
-
-  test("a shared stream that dies before it confirms: that command falls back to its own stream within the same budget, and the next ones go straight to their own", async () => {
-    const log = shared({}, {});
-    try {
-      const a = newSandboxViolationTag();
-      const pending = startViolationMonitor(a, { lifetimeSeconds: 125, readyTimeoutMs: 2_000 });
-      await sleep(10);
-      expect(log.streams).toHaveLength(1);
-      log.streams[0]!.close(); // the shared `log` exited
-      await sleep(10);
-      // The fallback: a stream of this command alone, filtered on its full tag.
-      expect(log.streams).toHaveLength(2);
-      expect(log.streams[1]!.args).toEqual(logStreamArgsFor(a, 125));
-      log.streams[1]!.line(`${a}-ready`);
-      const monitor = await pending;
-      expect(monitor).toBeDefined();
-      log.streams[1]!.line(denied("/x", a));
-      expect((await monitor!.drain()).lines).toEqual(["bash deny(1) file-write-create /x"]);
-      expect(log.streams[1]!.killedWith).toBe("SIGKILL");
-      // Inside the retry window: straight to a command's own stream.
-      const b = newSandboxViolationTag();
-      const next = startViolationMonitor(b, { lifetimeSeconds: 125, readyTimeoutMs: 2_000 });
-      await sleep(10);
-      expect(log.streams).toHaveLength(3);
-      expect(log.streams[2]!.args).toEqual(logStreamArgsFor(b, 125));
-      log.streams[2]!.line(`${b}-ready`);
-      (await next)!.stop();
-    } finally {
-      log.restore();
-    }
-  });
-
-  test("a shared stream that never confirms: the command runs unreported after the ONE budget (no second wait), and nothing is left running", async () => {
-    const log = shared({}, {});
-    try {
-      const started = performance.now();
-      expect(await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125, readyTimeoutMs: 80 })).toBeUndefined();
-      expect(performance.now() - started).toBeLessThan(400);
-      expect(log.streams).toHaveLength(1);
-      expect(log.streams[0]!.killedWith).toBe("SIGKILL");
-    } finally {
-      log.restore();
-    }
-    const failing = setViolationMonitorSpawnersForTest({
-      stream() {
-        throw new Error("spawn failed");
-      },
-      canary() {},
-    });
-    try {
-      expect(await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 })).toBeUndefined();
-    } finally {
-      failing();
-    }
-  });
-
-  test("one command's abort while the stream confirms leaves it for the others", async () => {
-    const log = shared({}, { echoAll: true, delayMs: 60 });
-    try {
-      const turn = new AbortController();
-      const aborted = startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125, signal: turn.signal });
-      const other = startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 });
-      setTimeout(() => turn.abort(), 10);
-      expect(await aborted).toBeUndefined();
-      const monitor = await other;
-      expect(monitor).toBeDefined();
-      expect(log.streams).toHaveLength(1);
-      expect(log.streams[0]!.killedWith).toBeUndefined();
-      monitor!.stop();
-    } finally {
-      log.restore();
-    }
-  });
-
-  test("a stream that dies mid-command ends that command's drain at once with what it read; the next command starts a new one", async () => {
-    const log = shared();
-    try {
-      const a = newSandboxViolationTag();
-      const one = await startViolationMonitor(a, { lifetimeSeconds: 125 });
-      log.streams[0]!.line(denied("/a", a));
-      await sleep(5);
-      log.streams[0]!.close();
-      await sleep(5);
-      expect((await one!.drain()).lines).toEqual(["bash deny(1) file-write-create /a"]);
-      const two = await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 });
-      expect(two).toBeDefined();
-      expect(log.streams).toHaveLength(2);
-      two!.stop();
-    } finally {
-      log.restore();
-    }
-  });
-
-  test("turned off (the test seam), every command uses its own stream as before", async () => {
-    const log = fakeLog({ echoAll: true });
-    const restore = configureSharedViolationStreamForTest({ enabled: false });
-    try {
-      const a = newSandboxViolationTag();
-      const one = await startViolationMonitor(a, { lifetimeSeconds: 125 });
-      expect(log.streams[0]!.args).toEqual(logStreamArgsFor(a, 125));
-      one!.stop();
-      expect(log.streams[0]!.killedWith).toBe("SIGKILL");
-    } finally {
-      restore();
-      log.restore();
-    }
-  });
-});
-
-describe("the default", () => {
-  test("every command starts a stream of its own, filtered on its full tag, and killed when it is done", async () => {
-    const log = fakeLog({ echoAll: true });
-    try {
-      const a = newSandboxViolationTag();
-      const b = newSandboxViolationTag();
-      const one = await startViolationMonitor(a, { lifetimeSeconds: 125 });
-      log.streams[0]!.line(m("Sandbox: bash(1) deny(1) file-write-create /a", a));
-      expect((await one!.drain()).lines).toEqual(["bash deny(1) file-write-create /a"]);
-      expect(log.streams[0]!.killedWith).toBe("SIGKILL");
-      const two = await startViolationMonitor(b, { lifetimeSeconds: 125 });
-      two!.stop();
-      expect(log.streams).toHaveLength(2);
-      expect(log.streams[0]!.args).toEqual(logStreamArgsFor(a, 125));
-      expect(log.streams[1]!.args).toEqual(logStreamArgsFor(b, 125));
-      expect(log.streams[1]!.killedWith).toBe("SIGKILL");
-    } finally {
-      log.restore();
-    }
   });
 });

@@ -1,10 +1,10 @@
 // What a sandboxed foreground command costs on macOS, measured on a REAL Seatbelt with a real `log stream`, and
-// printed (prefix `L4-SHELL `) so the macOS CI job's log carries the numbers. Every command is `true` in a temp
+// printed (prefix `shell-cost `) so the macOS CI job's log carries the numbers. Every command is `true` in a temp
 // folder this file made; nothing writes anywhere else, nothing opens an app or a window. The rows assert only that
 // the commands worked: the numbers are a measurement, not a gate (a shared CI runner's timings vary too much).
 //
 // Skipped (visibly) where there is no Seatbelt or `log stream` is refused, as violations.darwin.test.ts is.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -15,7 +15,7 @@ import { runEngine, type Provider } from "../engine.ts";
 import { createInMemoryChannel } from "../protocol/channel.ts";
 import { onProcessGroupChange } from "../process-groups.ts";
 import { isSandboxAvailable, runCommand } from "./spawn.ts";
-import { configureSharedViolationStreamForTest, setViolationMonitorSpawnersForTest } from "./violations.ts";
+import { setViolationMonitorSpawnersForTest } from "./violations.ts";
 
 const logStreamWorks =
   isSandboxAvailable() &&
@@ -23,13 +23,6 @@ const logStreamWorks =
 const t = test.skipIf(!logStreamWorks);
 
 const N = 25;
-
-// The shared stream is off by default; this file measures it against the per-command stream, so it turns it on.
-let restoreShared: () => void = () => {};
-beforeAll(() => {
-  restoreShared = configureSharedViolationStreamForTest({ enabled: true });
-});
-afterAll(() => restoreShared());
 
 function dir(prefix: string): string {
   return realpathSync(mkdtempSync(join(tmpdir(), prefix)));
@@ -42,13 +35,7 @@ function stats(values: number[]): string {
 }
 
 function print(line: string): void {
-  console.log(`L4-SHELL ${line}`);
-}
-
-/** Each command on a stream of its own (the design before the shared stream), for comparison in the same run. */
-function perCommandStreams<T>(fn: () => Promise<T>): Promise<T> {
-  const restore = configureSharedViolationStreamForTest({ enabled: false });
-  return fn().finally(restore);
+  console.log(`shell-cost ${line}`);
 }
 
 /** A stream spawner that refuses: the command runs with no monitor (what a run costs without the stream). */
@@ -63,7 +50,7 @@ function withoutMonitor<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 async function timeRunCommand(settings: { enabled?: boolean }, reportViolations: boolean): Promise<number> {
-  const cwd = dir("l4-shell-cwd-");
+  const cwd = dir("shell-cost-cwd-");
   const started = performance.now();
   const result = await runCommand({ command: "true", cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 120_000, settings, reportViolations });
   const elapsed = performance.now() - started;
@@ -81,7 +68,7 @@ interface RoundTimes {
 }
 
 async function toolRounds(sandbox: { enabled: boolean }): Promise<RoundTimes> {
-  const cwd = dir("l4-shell-engine-");
+  const cwd = dir("shell-cost-engine-");
   const generateAt: number[] = [];
   const resultAt: number[] = [];
   const releases: number[] = [];
@@ -98,7 +85,7 @@ async function toolRounds(sandbox: { enabled: boolean }): Promise<RoundTimes> {
     },
   };
   const { host, runtime } = createInMemoryChannel();
-  const config = { sessionId: "l4-shell", cwd, model: "winter-test/echo", persistSession: false, permissionMode: "bypassPermissions", allowDangerouslySkipPermissions: true, sandbox } as unknown as RuntimeConfig;
+  const config = { sessionId: "shell-cost", cwd, model: "winter-test/echo", persistSession: false, permissionMode: "bypassPermissions", allowDangerouslySkipPermissions: true, sandbox } as unknown as RuntimeConfig;
   const done = runEngine({ config, input: runtime.input, output: runtime.output, provider });
   host.output.write({ type: "user", text: "go" });
   host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
@@ -120,24 +107,17 @@ async function toolRounds(sandbox: { enabled: boolean }): Promise<RoundTimes> {
   return times;
 }
 
-describe("L4-SHELL: what a sandboxed foreground command costs (real Seatbelt, real log stream)", () => {
+describe("shell-cost: what a sandboxed foreground command costs (real Seatbelt, real log stream)", () => {
   t(
-    "runCommand('true'): unsandboxed, sandboxed without a stream, sandboxed with the violations stream (first and warm)",
+    "runCommand('true'): unsandboxed, sandboxed without a stream, sandboxed with the violations stream",
     async () => {
-      const firstOwn = await perCommandStreams(() => timeRunCommand({}, true));
-      print(`runCommand sandboxed+own stream (before) first: ${firstOwn.toFixed(1)}ms`);
-      configureSharedViolationStreamForTest({})(); // no shared stream left by an earlier row: this one starts it
-      const first = await timeRunCommand({}, true);
-      print(`runCommand sandboxed+shared stream first: ${first.toFixed(1)}ms`);
-      const runs: Record<string, number[]> = { unsandboxed: [], "sandboxed, no stream": [], "sandboxed+own stream (before)": [], "sandboxed+shared stream warm": [] };
-      // One mode at a time: turning the shared stream off and on stops it, so interleaving would make every "warm" run cold.
-      for (let i = 0; i < N; i++) runs.unsandboxed!.push(await timeRunCommand({ enabled: false }, true));
-      for (let i = 0; i < N; i++) runs["sandboxed, no stream"]!.push(await timeRunCommand({}, false));
-      await perCommandStreams(async () => {
-        for (let i = 0; i < N; i++) runs["sandboxed+own stream (before)"]!.push(await timeRunCommand({}, true));
-      });
-      print(`runCommand sandboxed+shared stream first after a switch: ${(await timeRunCommand({}, true)).toFixed(1)}ms`);
-      for (let i = 0; i < N; i++) runs["sandboxed+shared stream warm"]!.push(await timeRunCommand({}, true));
+      print(`runCommand sandboxed+stream first: ${(await timeRunCommand({}, true)).toFixed(1)}ms`);
+      const runs: Record<string, number[]> = { unsandboxed: [], "sandboxed, no stream": [], "sandboxed+stream": [] };
+      for (let i = 0; i < N; i++) {
+        runs.unsandboxed!.push(await timeRunCommand({ enabled: false }, true));
+        runs["sandboxed, no stream"]!.push(await timeRunCommand({}, false));
+        runs["sandboxed+stream"]!.push(await timeRunCommand({}, true));
+      }
       for (const [name, values] of Object.entries(runs)) print(`runCommand ${name}: ${stats(values)}`);
     },
     300_000,
@@ -149,8 +129,7 @@ describe("L4-SHELL: what a sandboxed foreground command costs (real Seatbelt, re
       const modes: Array<[string, () => Promise<RoundTimes>]> = [
         ["sandbox off", () => toolRounds({ enabled: false })],
         ["sandboxed, no stream", () => withoutMonitor(() => toolRounds({ enabled: true }))],
-        ["sandboxed+own stream (before)", () => perCommandStreams(() => toolRounds({ enabled: true }))],
-        ["sandboxed+shared stream", () => toolRounds({ enabled: true })],
+        ["sandboxed+stream", () => toolRounds({ enabled: true })],
       ];
       for (const [name, run] of modes) {
         const times = await run();
@@ -163,26 +142,9 @@ describe("L4-SHELL: what a sandboxed foreground command costs (real Seatbelt, re
   );
 
   t(
-    "what the shared stream costs while it waits: its CPU time over 10 s idle",
-    async () => {
-      configureSharedViolationStreamForTest({})();
-      await timeRunCommand({}, true);
-      const ps = () => spawnSync("/bin/ps", ["-axo", "pid=,ppid=,time=,command="], { encoding: "utf8" }).stdout.split("\n").map((l) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(l)).find((m) => m !== null && Number(m[2]) === process.pid && m[4]!.includes("log stream") && m[4]!.includes("winter-sbx-"));
-      const before = ps();
-      expect(before).toBeDefined();
-      await new Promise((resolve) => setTimeout(resolve, 10_000));
-      const after = ps();
-      expect(after?.[1]).toBe(before![1]);
-      print(`shared stream idle: cpu time ${before![3]} after its first command, ${after![3]} after 10 s idle (pid ${before![1]})`);
-      configureSharedViolationStreamForTest({})();
-    },
-    60_000,
-  );
-
-  t(
     "where a sandboxed command's own time goes: sandbox-exec with the real profile vs bash alone (spawnSync), and the rest",
     async () => {
-      const cwd = dir("l4-shell-cwd-");
+      const cwd = dir("shell-cost-cwd-");
       const result = await runCommand({ command: "true", cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 120_000, settings: {} });
       expect(result.exitCode).toBe(0);
       const profile = result.profile!;

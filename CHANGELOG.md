@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### macOS: one violation stream per sandboxed command
+
+- The per-command violation stream is the only one; the unused shared-stream path is removed (with its test seam and the embedded Worker's call to stop it). Each sandboxed foreground command starts its own `log stream`, confirmed by its canary before the command runs and killed at its end, as in 0.0.110.
+
 ## 0.0.110
 
 ### Saving the transcript costs fewer fsyncs
