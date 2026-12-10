@@ -194,7 +194,7 @@ describe("the Bash tool shows a failed sandboxed command's own Seatbelt denials 
   t(
     "a successful command gets no block; the stream stays for the idle window after it, then is gone",
     async () => {
-      const restore = configureSharedViolationStreamForTest({ idleMs: 1_500 });
+      const restore = configureSharedViolationStreamForTest({ enabled: true, idleMs: 1_500 });
       try {
         const ok = await bash({ command: "echo fine" }, ctxFor(dir("winter-violations-cwd-")));
         expect(ok).toContain("[exit 0]");
@@ -255,7 +255,7 @@ describe("one shared stream serves a realm's commands (real sandbox-exec + log s
   t(
     "a denied write in command 1 is in command 1's block and not in command 2's",
     async () => {
-      const restore = configureSharedViolationStreamForTest({});
+      const restore = configureSharedViolationStreamForTest({ enabled: true });
       try {
         const cwd = dir("winter-violations-cwd-");
         const outside = dir("winter-violations-outside-");
@@ -274,7 +274,7 @@ describe("one shared stream serves a realm's commands (real sandbox-exec + log s
   t(
     "two concurrent sandboxed commands each get only their own denials",
     async () => {
-      const restore = configureSharedViolationStreamForTest({});
+      const restore = configureSharedViolationStreamForTest({ enabled: true });
       try {
         const cwd = dir("winter-violations-cwd-");
         const outside = dir("winter-violations-outside-");
@@ -294,23 +294,21 @@ describe("one shared stream serves a realm's commands (real sandbox-exec + log s
   );
 
   t(
-    "a denial as a command's very first act on an already-confirmed stream is in its block, every time (25 commands, one after an idle pause)",
+    "with the default (each command on a stream of its own), a denial as a command's very first act is in its block, every time (25 commands, one after an idle pause), and no stream outlives its command",
     async () => {
-      const restore = configureSharedViolationStreamForTest({});
+      const restore = configureSharedViolationStreamForTest({}); // the default, with nothing left by an earlier row
       try {
         const cwd = dir("winter-violations-cwd-");
         const outside = dir("winter-violations-outside-");
-        expect((await runCommand({ ...base(cwd), command: "true" })).exitCode).toBe(0); // the stream is started and confirmed here
-        const [stream] = violationStreamsOf(process.pid);
         let reported = 0;
         for (let i = 0; i < 25; i++) {
-          if (i === 12) await new Promise((resolve) => setTimeout(resolve, 3_000)); // idle, inside the window
+          if (i === 12) await new Promise((resolve) => setTimeout(resolve, 3_000));
           const result = await runCommand({ ...base(cwd), command: `: > ${outside}/f${i}` });
           expect(result.exitCode).not.toBe(0);
           if (result.sandboxViolations?.lines.includes(`bash deny(1) file-write-create ${outside}/f${i}`) === true) reported++;
         }
         expect(reported).toBe(25);
-        expect(violationStreamsOf(process.pid)).toEqual([stream!]); // the same stream served all of them
+        expect(await until(() => violationStreamsOf(process.pid).length === 0, 2_000)).toBe(true);
       } finally {
         restore();
       }
@@ -322,6 +320,7 @@ describe("one shared stream serves a realm's commands (real sandbox-exec + log s
     "the shared stream cannot start: the command falls back to a stream of its own, and its denial is reported",
     async () => {
       let calls = 0;
+      const restoreShared = configureSharedViolationStreamForTest({ enabled: true });
       const restore = setViolationMonitorSpawnersForTest({
         stream(args): ViolationStreamProcess {
           calls++;
@@ -342,6 +341,7 @@ describe("one shared stream serves a realm's commands (real sandbox-exec + log s
         expect(await until(() => violationStreamsOf(process.pid).length === 0, 2_000)).toBe(true); // the command's own stream ends with it
       } finally {
         restore();
+        restoreShared();
       }
     },
     SLOW,
@@ -354,7 +354,7 @@ describe("no `log stream` outlives its bounds (real processes)", () => {
   t(
     "an interrupted command: nothing is reported, and the stream is gone after the idle window",
     async () => {
-      const restore = configureSharedViolationStreamForTest({ idleMs: 1_000 });
+      const restore = configureSharedViolationStreamForTest({ enabled: true, idleMs: 1_000 });
       try {
         const cwd = dir("winter-violations-cwd-");
         const seconds = marker();
@@ -377,7 +377,7 @@ describe("no `log stream` outlives its bounds (real processes)", () => {
   t(
     "a timed-out command: drained, then the stream is gone after the idle window",
     async () => {
-      const restore = configureSharedViolationStreamForTest({ idleMs: 1_000 });
+      const restore = configureSharedViolationStreamForTest({ enabled: true, idleMs: 1_000 });
       try {
         const cwd = dir("winter-violations-cwd-");
         const pending = runCommand({ command: `exec sleep ${marker()}`, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 1_500, settings: {}, reportViolations: true });
@@ -403,6 +403,8 @@ describe("no `log stream` outlives its bounds (real processes)", () => {
         [
           `import { runCommand } from ${JSON.stringify(join(import.meta.dir, "spawn.ts"))};`,
           `import { liveProcessGroups } from ${JSON.stringify(join(import.meta.dir, "..", "process-groups.ts"))};`,
+          `import { configureSharedViolationStreamForTest } from ${JSON.stringify(join(import.meta.dir, "violations.ts"))};`,
+          `configureSharedViolationStreamForTest({ enabled: true });`,
           `const cwd = ${JSON.stringify(work)};`,
           `const result = await runCommand({ command: "true", cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 8_000, settings: {}, reportViolations: true });`,
           // The stream still waits for a next command here (its idle window): its group is in the ledger.
@@ -446,8 +448,8 @@ describe("no `log stream` outlives its bounds (real processes)", () => {
         [
           `import { runCommand } from ${JSON.stringify(join(import.meta.dir, "spawn.ts"))};`,
           `import { configureSharedViolationStreamForTest } from ${JSON.stringify(join(import.meta.dir, "violations.ts"))};`,
-          // A short shared lifetime, so the row waits seconds: the stream's --timeout is then the command's own lifetime.
-          `configureSharedViolationStreamForTest({ lifetimeSeconds: 1 });`,
+          // The shared stream (turned on here), with a short shared lifetime so the row waits seconds: its --timeout is then the command's own lifetime.
+          `configureSharedViolationStreamForTest({ enabled: true, lifetimeSeconds: 1 });`,
           `const cwd = ${JSON.stringify(work)};`,
           `await runCommand({ command: "exec sleep ${seconds}", cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: ${timeoutMs}, settings: {}, reportViolations: true, onSpawned: () => console.log("SPAWNED") });`,
         ].join("\n"),

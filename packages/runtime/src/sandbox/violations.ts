@@ -14,7 +14,9 @@
 // (2026-10-19, real `sandbox-exec`): the modifier works on `(deny default)`, on `(deny network*)` and
 // on explicit path denies, placed before or after the filters, and it does not change what is denied.
 //
-// COLLECTION -- a `log stream` subscribed BEFORE the command starts. Each tag is `winter-sbx-<command
+// COLLECTION -- a `log stream` subscribed BEFORE the command starts. BY DEFAULT each command has a stream of its
+// own (the per-command stream, at the end of this file); the shared stream described next is OFF (`sharedConfig`)
+// and runs only behind the test seam. Each tag is `winter-sbx-<command
 // part>-<realm part>`: the command part is fresh and unguessable per command, the realm part per realm (a
 // whole runtime process, or one embedded session's Worker). ONE stream per realm serves its commands:
 // `log stream --predicate '(sender == "Sandbox" AND eventMessage ENDSWITH "-<realm part>" AND NOT
@@ -404,7 +406,9 @@ export const VIOLATION_SHARED_LIFETIME_SECONDS = 300;
 /** After a shared stream could not start or confirm, commands use their own stream for this long. */
 export const VIOLATION_SHARED_RETRY_AFTER_MS = 60_000;
 
-let sharedConfig = { enabled: true, idleMs: VIOLATION_SHARED_IDLE_MS, lifetimeSeconds: VIOLATION_SHARED_LIFETIME_SECONDS };
+// OFF by default: every command uses a stream of its own (the per-command stream below), as before 0.0.109. The
+// shared stream is turned on only through the test seam.
+let sharedConfig = { enabled: false, idleMs: VIOLATION_SHARED_IDLE_MS, lifetimeSeconds: VIOLATION_SHARED_LIFETIME_SECONDS };
 /** The stream new commands join; an older one may still serve the commands it already has (retired). */
 let currentShared: SharedStream | undefined;
 const liveShared = new Set<SharedStream>();

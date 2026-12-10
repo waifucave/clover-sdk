@@ -4,7 +4,7 @@
 // the commands worked: the numbers are a measurement, not a gate (a shared CI runner's timings vary too much).
 //
 // Skipped (visibly) where there is no Seatbelt or `log stream` is refused, as violations.darwin.test.ts is.
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -23,6 +23,13 @@ const logStreamWorks =
 const t = test.skipIf(!logStreamWorks);
 
 const N = 25;
+
+// The shared stream is off by default; this file measures it against the per-command stream, so it turns it on.
+let restoreShared: () => void = () => {};
+beforeAll(() => {
+  restoreShared = configureSharedViolationStreamForTest({ enabled: true });
+});
+afterAll(() => restoreShared());
 
 function dir(prefix: string): string {
   return realpathSync(mkdtempSync(join(tmpdir(), prefix)));
@@ -119,7 +126,7 @@ describe("L4-SHELL: what a sandboxed foreground command costs (real Seatbelt, re
     async () => {
       const firstOwn = await perCommandStreams(() => timeRunCommand({}, true));
       print(`runCommand sandboxed+own stream (before) first: ${firstOwn.toFixed(1)}ms`);
-      configureSharedViolationStreamForTest({})(); // no shared stream left by an earlier file: this one starts it
+      configureSharedViolationStreamForTest({})(); // no shared stream left by an earlier row: this one starts it
       const first = await timeRunCommand({}, true);
       print(`runCommand sandboxed+shared stream first: ${first.toFixed(1)}ms`);
       const runs: Record<string, number[]> = { unsandboxed: [], "sandboxed, no stream": [], "sandboxed+own stream (before)": [], "sandboxed+shared stream warm": [] };
