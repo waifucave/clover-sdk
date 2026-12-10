@@ -26,6 +26,7 @@ import { runEmbeddedSession } from "./embedded.ts";
 import { copyHostCodeProtection, type HostCodeProtection, type HostCodeProtectionLease } from "./sandbox/host-code-protection.ts";
 import type { EmbeddedHostMessage, EmbeddedWorkerMessage } from "./embedded-protocol.ts";
 import { liveProcessGroups, onProcessGroupChange } from "./process-groups.ts";
+import { stopSharedViolationStreams } from "./sandbox/violations.ts";
 import { workerSandboxForBridge, type WorkerSandboxForBridge } from "./embedded-sandbox-for-worker.ts";
 import { closeSync } from "node:fs";
 
@@ -117,6 +118,9 @@ function installEmbeddedWorker(): void {
     }
     // The session is over: a request still open is refused, and an answer arriving for it is closed here.
     sandboxFor?.close("the session ended");
+    // macOS: the violations stream waiting for a next sandboxed command (its idle window) goes now, so a clean exit
+    // lists no group.
+    stopSharedViolationStreams();
     await groupsSettled();
     post({ kind: "exit", code });
     process.exit(code);
