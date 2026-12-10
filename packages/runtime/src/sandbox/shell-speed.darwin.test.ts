@@ -15,7 +15,7 @@ import { runEngine, type Provider } from "../engine.ts";
 import { createInMemoryChannel } from "../protocol/channel.ts";
 import { onProcessGroupChange } from "../process-groups.ts";
 import { isSandboxAvailable, runCommand } from "./spawn.ts";
-import { setViolationMonitorSpawnersForTest } from "./violations.ts";
+import { configureSharedViolationStreamForTest, setViolationMonitorSpawnersForTest } from "./violations.ts";
 
 const logStreamWorks =
   isSandboxAvailable() &&
@@ -36,6 +36,12 @@ function stats(values: number[]): string {
 
 function print(line: string): void {
   console.log(`L4-SHELL ${line}`);
+}
+
+/** Each command on a stream of its own (the design before the shared stream), for comparison in the same run. */
+function perCommandStreams<T>(fn: () => Promise<T>): Promise<T> {
+  const restore = configureSharedViolationStreamForTest({ enabled: false });
+  return fn().finally(restore);
 }
 
 /** A stream spawner that refuses: the command runs with no monitor (what a run costs without the stream). */
@@ -111,14 +117,20 @@ describe("L4-SHELL: what a sandboxed foreground command costs (real Seatbelt, re
   t(
     "runCommand('true'): unsandboxed, sandboxed without a stream, sandboxed with the violations stream (first and warm)",
     async () => {
+      const firstOwn = await perCommandStreams(() => timeRunCommand({}, true));
+      print(`runCommand sandboxed+own stream (before) first: ${firstOwn.toFixed(1)}ms`);
+      configureSharedViolationStreamForTest({})(); // no shared stream left by an earlier file: this one starts it
       const first = await timeRunCommand({}, true);
-      print(`runCommand sandboxed+stream first: ${first.toFixed(1)}ms`);
-      const runs: Record<string, number[]> = { unsandboxed: [], "sandboxed, no stream": [], "sandboxed+stream warm": [] };
-      for (let i = 0; i < N; i++) {
-        runs.unsandboxed!.push(await timeRunCommand({ enabled: false }, true));
-        runs["sandboxed, no stream"]!.push(await timeRunCommand({}, false));
-        runs["sandboxed+stream warm"]!.push(await timeRunCommand({}, true));
-      }
+      print(`runCommand sandboxed+shared stream first: ${first.toFixed(1)}ms`);
+      const runs: Record<string, number[]> = { unsandboxed: [], "sandboxed, no stream": [], "sandboxed+own stream (before)": [], "sandboxed+shared stream warm": [] };
+      // One mode at a time: turning the shared stream off and on stops it, so interleaving would make every "warm" run cold.
+      for (let i = 0; i < N; i++) runs.unsandboxed!.push(await timeRunCommand({ enabled: false }, true));
+      for (let i = 0; i < N; i++) runs["sandboxed, no stream"]!.push(await timeRunCommand({}, false));
+      await perCommandStreams(async () => {
+        for (let i = 0; i < N; i++) runs["sandboxed+own stream (before)"]!.push(await timeRunCommand({}, true));
+      });
+      print(`runCommand sandboxed+shared stream first after a switch: ${(await timeRunCommand({}, true)).toFixed(1)}ms`);
+      for (let i = 0; i < N; i++) runs["sandboxed+shared stream warm"]!.push(await timeRunCommand({}, true));
       for (const [name, values] of Object.entries(runs)) print(`runCommand ${name}: ${stats(values)}`);
     },
     300_000,
@@ -130,7 +142,8 @@ describe("L4-SHELL: what a sandboxed foreground command costs (real Seatbelt, re
       const modes: Array<[string, () => Promise<RoundTimes>]> = [
         ["sandbox off", () => toolRounds({ enabled: false })],
         ["sandboxed, no stream", () => withoutMonitor(() => toolRounds({ enabled: true }))],
-        ["sandboxed+stream", () => toolRounds({ enabled: true })],
+        ["sandboxed+own stream (before)", () => perCommandStreams(() => toolRounds({ enabled: true }))],
+        ["sandboxed+shared stream", () => toolRounds({ enabled: true })],
       ];
       for (const [name, run] of modes) {
         const times = await run();
@@ -140,5 +153,22 @@ describe("L4-SHELL: what a sandboxed foreground command costs (real Seatbelt, re
       }
     },
     300_000,
+  );
+
+  t(
+    "what the shared stream costs while it waits: its CPU time over 10 s idle",
+    async () => {
+      configureSharedViolationStreamForTest({})();
+      await timeRunCommand({}, true);
+      const ps = () => spawnSync("/bin/ps", ["-axo", "pid=,ppid=,time=,command="], { encoding: "utf8" }).stdout.split("\n").map((l) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(l)).find((m) => m !== null && Number(m[2]) === process.pid && m[4]!.includes("log stream") && m[4]!.includes("winter-sbx-"));
+      const before = ps();
+      expect(before).toBeDefined();
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
+      const after = ps();
+      expect(after?.[1]).toBe(before![1]);
+      print(`shared stream idle: cpu time ${before![3]} after its first command, ${after![3]} after 10 s idle (pid ${before![1]})`);
+      configureSharedViolationStreamForTest({})();
+    },
+    60_000,
   );
 });

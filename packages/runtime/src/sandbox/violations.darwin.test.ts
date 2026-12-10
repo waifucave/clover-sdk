@@ -1,5 +1,5 @@
 // The `<sandbox_violations>` block end to end on a REAL macOS Seatbelt: the Bash tool runs each
-// command under real `sandbox-exec`, with a real `log stream` for its tag subscribed before it starts.
+// command under real `sandbox-exec`, with a real `log stream` for its realm's tags subscribed before it starts.
 // Every probe is harmless even if it unexpectedly succeeded: a write into a temp dir this test made, a
 // LaunchServices lookup of a bundle id that does not exist (`open -b`, which can launch nothing), a
 // connection attempt to the discard port on loopback, and `swiftc -typecheck` of a one-line file.
@@ -20,7 +20,7 @@ import "../tools/impl/bash.ts";
 import { getRegisteredTool, type ToolExecutionContext } from "../tools/registry.ts";
 import { createSessionReadState } from "../tools/read-state.ts";
 import { isSandboxAvailable, runCommand } from "./spawn.ts";
-import { setViolationMonitorSpawnersForTest, VIOLATION_STREAM_MARGIN_SECONDS } from "./violations.ts";
+import { configureSharedViolationStreamForTest, setViolationMonitorSpawnersForTest, VIOLATION_STREAM_MARGIN_SECONDS, type ViolationStreamProcess } from "./violations.ts";
 
 const logStreamWorks =
   isSandboxAvailable() &&
@@ -192,12 +192,18 @@ describe("the Bash tool shows a failed sandboxed command's own Seatbelt denials 
   );
 
   t(
-    "a successful command gets no block, and its stream is gone when it returns",
+    "a successful command gets no block; the stream stays for the idle window after it, then is gone",
     async () => {
-      const ok = await bash({ command: "echo fine" }, ctxFor(dir("winter-violations-cwd-")));
-      expect(ok).toContain("[exit 0]");
-      expect(ok).not.toContain("sandbox_violations");
-      expect(await until(() => violationStreamsOf(process.pid).length === 0, 2_000)).toBe(true);
+      const restore = configureSharedViolationStreamForTest({ idleMs: 1_500 });
+      try {
+        const ok = await bash({ command: "echo fine" }, ctxFor(dir("winter-violations-cwd-")));
+        expect(ok).toContain("[exit 0]");
+        expect(ok).not.toContain("sandbox_violations");
+        expect(violationStreamsOf(process.pid)).toHaveLength(1);
+        expect(await until(() => violationStreamsOf(process.pid).length === 0, 5_000)).toBe(true);
+      } finally {
+        restore();
+      }
     },
     SLOW,
   );
@@ -243,43 +249,193 @@ describe("the Bash tool shows a failed sandboxed command's own Seatbelt denials 
   );
 });
 
-describe("no `log stream` outlives its command (real processes)", () => {
+describe("one shared stream serves a realm's commands (real sandbox-exec + log stream)", () => {
+  const base = (cwd: string) => ({ cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 8_000, settings: {}, reportViolations: true as const });
+
+  t(
+    "a denied write in command 1 is in command 1's block and not in command 2's",
+    async () => {
+      const restore = configureSharedViolationStreamForTest({});
+      try {
+        const cwd = dir("winter-violations-cwd-");
+        const outside = dir("winter-violations-outside-");
+        const one = await runCommand({ ...base(cwd), command: `echo hi > ${outside}/one` });
+        const two = await runCommand({ ...base(cwd), command: `echo hi > ${outside}/two` });
+        expect(one.sandboxViolations?.lines).toEqual([`bash deny(1) file-write-create ${outside}/one`]);
+        expect(two.sandboxViolations?.lines).toEqual([`bash deny(1) file-write-create ${outside}/two`]);
+        expect(violationStreamsOf(process.pid)).toHaveLength(1); // both on one stream
+      } finally {
+        restore();
+      }
+    },
+    SLOW,
+  );
+
+  t(
+    "two concurrent sandboxed commands each get only their own denials",
+    async () => {
+      const restore = configureSharedViolationStreamForTest({});
+      try {
+        const cwd = dir("winter-violations-cwd-");
+        const outside = dir("winter-violations-outside-");
+        for (let round = 0; round < 5; round++) {
+          const [a, b] = await Promise.all([
+            runCommand({ ...base(cwd), command: `echo hi > ${outside}/a${round}; sleep 0.2; echo hi > ${outside}/a${round}-late` }),
+            runCommand({ ...base(cwd), command: `echo hi > ${outside}/b${round}; sleep 0.2; echo hi > ${outside}/b${round}-late` }),
+          ]);
+          expect(a.sandboxViolations?.lines).toEqual([`bash deny(1) file-write-create ${outside}/a${round}`, `bash deny(1) file-write-create ${outside}/a${round}-late`]);
+          expect(b.sandboxViolations?.lines).toEqual([`bash deny(1) file-write-create ${outside}/b${round}`, `bash deny(1) file-write-create ${outside}/b${round}-late`]);
+        }
+      } finally {
+        restore();
+      }
+    },
+    SLOW,
+  );
+
+  t(
+    "a denial as a command's very first act on an already-confirmed stream is in its block, every time (25 commands, one after an idle pause)",
+    async () => {
+      const restore = configureSharedViolationStreamForTest({});
+      try {
+        const cwd = dir("winter-violations-cwd-");
+        const outside = dir("winter-violations-outside-");
+        expect((await runCommand({ ...base(cwd), command: "true" })).exitCode).toBe(0); // the stream is started and confirmed here
+        const [stream] = violationStreamsOf(process.pid);
+        let reported = 0;
+        for (let i = 0; i < 25; i++) {
+          if (i === 12) await new Promise((resolve) => setTimeout(resolve, 3_000)); // idle, inside the window
+          const result = await runCommand({ ...base(cwd), command: `: > ${outside}/f${i}` });
+          expect(result.exitCode).not.toBe(0);
+          if (result.sandboxViolations?.lines.includes(`bash deny(1) file-write-create ${outside}/f${i}`) === true) reported++;
+        }
+        expect(reported).toBe(25);
+        expect(violationStreamsOf(process.pid)).toEqual([stream!]); // the same stream served all of them
+      } finally {
+        restore();
+      }
+    },
+    SLOW,
+  );
+
+  t(
+    "the shared stream cannot start: the command falls back to a stream of its own, and its denial is reported",
+    async () => {
+      let calls = 0;
+      const restore = setViolationMonitorSpawnersForTest({
+        stream(args): ViolationStreamProcess {
+          calls++;
+          // The shared stream's `log` exits at once; the next one is a real stream for the command alone.
+          if (calls === 1) return spawn("/usr/bin/true", [], { stdio: ["ignore", "pipe", "ignore"], detached: true });
+          return spawn("/usr/bin/log", [...args], { stdio: ["ignore", "pipe", "ignore"], detached: true });
+        },
+        canary(message) {
+          spawn("/usr/bin/logger", [message], { stdio: "ignore" }).on("error", () => {});
+        },
+      });
+      try {
+        const cwd = dir("winter-violations-cwd-");
+        const outside = dir("winter-violations-outside-");
+        const result = await runCommand({ ...base(cwd), command: `echo hi > ${outside}/x` });
+        expect(calls).toBe(2);
+        expect(result.sandboxViolations?.lines).toEqual([`bash deny(1) file-write-create ${outside}/x`]);
+        expect(await until(() => violationStreamsOf(process.pid).length === 0, 2_000)).toBe(true); // the command's own stream ends with it
+      } finally {
+        restore();
+      }
+    },
+    SLOW,
+  );
+});
+
+describe("no `log stream` outlives its bounds (real processes)", () => {
   const marker = () => `30.${randomBytes(3).readUIntBE(0, 3)}`;
 
   t(
-    "an interrupted command: the stream is gone",
+    "an interrupted command: nothing is reported, and the stream is gone after the idle window",
     async () => {
-      const cwd = dir("winter-violations-cwd-");
-      const seconds = marker();
-      const turn = new AbortController();
-      const pending = runCommand({ command: `exec sleep ${seconds}`, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 20_000, settings: {}, reportViolations: true, signal: turn.signal });
-      expect(await until(() => violationStreamsOf(process.pid).length === 1, 5_000)).toBe(true);
-      const [stream] = violationStreamsOf(process.pid);
-      turn.abort();
-      const result = await pending;
-      expect(result.aborted).toBe(true);
-      expect(result.sandboxViolations).toBeUndefined();
-      expect(await until(() => !alive(stream!), 2_000)).toBe(true);
+      const restore = configureSharedViolationStreamForTest({ idleMs: 1_000 });
+      try {
+        const cwd = dir("winter-violations-cwd-");
+        const seconds = marker();
+        const turn = new AbortController();
+        const pending = runCommand({ command: `exec sleep ${seconds}`, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 20_000, settings: {}, reportViolations: true, signal: turn.signal });
+        expect(await until(() => violationStreamsOf(process.pid).length === 1, 5_000)).toBe(true);
+        const [stream] = violationStreamsOf(process.pid);
+        turn.abort();
+        const result = await pending;
+        expect(result.aborted).toBe(true);
+        expect(result.sandboxViolations).toBeUndefined();
+        expect(await until(() => !alive(stream!), 4_000)).toBe(true);
+      } finally {
+        restore();
+      }
     },
     SLOW,
   );
 
   t(
-    "a timed-out command: drained, then the stream is gone",
+    "a timed-out command: drained, then the stream is gone after the idle window",
     async () => {
-      const cwd = dir("winter-violations-cwd-");
-      const pending = runCommand({ command: `exec sleep ${marker()}`, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 1_500, settings: {}, reportViolations: true });
-      expect(await until(() => violationStreamsOf(process.pid).length === 1, 5_000)).toBe(true);
-      const [stream] = violationStreamsOf(process.pid);
-      const result = await pending;
-      expect(result.timedOut).toBe(true);
-      expect(await until(() => !alive(stream!), 2_000)).toBe(true);
+      const restore = configureSharedViolationStreamForTest({ idleMs: 1_000 });
+      try {
+        const cwd = dir("winter-violations-cwd-");
+        const pending = runCommand({ command: `exec sleep ${marker()}`, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 1_500, settings: {}, reportViolations: true });
+        expect(await until(() => violationStreamsOf(process.pid).length === 1, 5_000)).toBe(true);
+        const [stream] = violationStreamsOf(process.pid);
+        const result = await pending;
+        expect(result.timedOut).toBe(true);
+        expect(await until(() => !alive(stream!), 4_000)).toBe(true);
+      } finally {
+        restore();
+      }
     },
     SLOW,
   );
 
   t(
-    "the parent runtime SIGKILLed mid-command: the stream ends by its own --timeout (command timeout + margin)",
+    "a one-shot run exits as soon as its command is done (the waiting stream holds nothing open), and its stream goes with it",
+    async () => {
+      const work = dir("winter-violations-oneshot-");
+      const script = join(work, "oneshot.ts");
+      writeFileSync(
+        script,
+        [
+          `import { runCommand } from ${JSON.stringify(join(import.meta.dir, "spawn.ts"))};`,
+          `import { liveProcessGroups } from ${JSON.stringify(join(import.meta.dir, "..", "process-groups.ts"))};`,
+          `const cwd = ${JSON.stringify(work)};`,
+          `const result = await runCommand({ command: "true", cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 8_000, settings: {}, reportViolations: true });`,
+          // The stream still waits for a next command here (its idle window): its group is in the ledger.
+          `console.log("DONE " + result.exitCode + " GROUPS " + liveProcessGroups().map((g) => g.pgid).join(","));`,
+        ].join("\n"),
+      );
+      const child = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "inherit"] });
+      let out = "";
+      let doneAt = 0;
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (chunk: string) => {
+        out += chunk;
+        if (doneAt === 0 && out.includes("DONE")) doneAt = Date.now();
+      });
+      try {
+        const code = await new Promise<number | null>((resolve) => child.once("close", (c) => resolve(c)));
+        const exitedAt = Date.now();
+        expect(code).toBe(0);
+        const match = /DONE 0 GROUPS ([\d,]+)/.exec(out);
+        expect(match).not.toBeNull();
+        const streams = match![1]!.split(",").map(Number);
+        expect(streams).toHaveLength(1);
+        expect(exitedAt - doneAt).toBeLessThan(3_000); // not the 30 s idle window
+        expect(await until(() => !alive(streams[0]!), 2_000)).toBe(true);
+      } finally {
+        child.kill("SIGKILL");
+      }
+    },
+    SLOW,
+  );
+
+  t(
+    "the parent runtime SIGKILLed mid-command: the stream ends by its own --timeout",
     async () => {
       const work = dir("winter-violations-parent-");
       const seconds = marker();
@@ -289,6 +445,9 @@ describe("no `log stream` outlives its command (real processes)", () => {
         script,
         [
           `import { runCommand } from ${JSON.stringify(join(import.meta.dir, "spawn.ts"))};`,
+          `import { configureSharedViolationStreamForTest } from ${JSON.stringify(join(import.meta.dir, "violations.ts"))};`,
+          // A short shared lifetime, so the row waits seconds: the stream's --timeout is then the command's own lifetime.
+          `configureSharedViolationStreamForTest({ lifetimeSeconds: 1 });`,
           `const cwd = ${JSON.stringify(work)};`,
           `await runCommand({ command: "exec sleep ${seconds}", cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: ${timeoutMs}, settings: {}, reportViolations: true, onSpawned: () => console.log("SPAWNED") });`,
         ].join("\n"),

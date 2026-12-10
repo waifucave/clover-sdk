@@ -14,31 +14,49 @@
 // (2026-10-19, real `sandbox-exec`): the modifier works on `(deny default)`, on `(deny network*)` and
 // on explicit path denies, placed before or after the filters, and it does not change what is denied.
 //
-// COLLECTION -- a `log stream` for this one command, subscribed BEFORE the command starts.
-// `startViolationMonitor` spawns `log stream --predicate '(sender == "Sandbox" AND eventMessage
-// ENDSWITH "<tag>" AND NOT <diagnosticd>) OR eventMessage == "<tag>-ready"'` and the command is
-// spawned only once the stream has echoed back a CANARY (`/usr/bin/logger "<tag>-ready"`, re-sent
-// every 50 ms until it arrives). The stream's own header is NOT a ready signal: measured, a command
-// started on the header lost its early denials in 3 of 16 runs (they were in the log store, the
-// stream was not yet subscribed); with the canary, 0 of 32. Measured under this Mac's normal load
-// (load average 5-14), through `runCommand`:
-//   - a successful `true` pays ~10 ms median over an unreported one (p90 ~12 ms; ~10 ms after a 60 s
-//     idle pause too) -- the stream's start-up and the canary round trip, after which the stream is
-//     SIGKILLed without waiting;
-//   - a failed command's denials have arrived by the time it exits; `drain` waits until no tagged line
-//     for `VIOLATION_DRAIN_QUIET_MS`, hard-capped at `VIOLATION_DRAIN_CAP_MS` (measured ~101 ms median
-//     and max across writes, `open -b` and `nc`).
+// COLLECTION -- a `log stream` subscribed BEFORE the command starts. Each tag is `winter-sbx-<command
+// part>-<realm part>`: the command part is fresh and unguessable per command, the realm part per realm (a
+// whole runtime process, or one embedded session's Worker). ONE stream per realm serves its commands:
+// `log stream --predicate '(sender == "Sandbox" AND eventMessage ENDSWITH "-<realm part>" AND NOT
+// <diagnosticd>) OR eventMessage == "<stream canary>"'`, and each line is routed to the live command whose
+// full tag it carries (a line of no live command -- a finished command's left-behind process -- is dropped
+// unread). The stream is confirmed once, at its start, by a CANARY (`/usr/bin/logger "<canary>"`, re-sent
+// every 50 ms until the stream echoes it); a command waits for that confirmation, never for the stream's
+// header. Measured: a command started on the header lost its early denials in 3 of 16 runs (they were in
+// the log store, the stream was not yet subscribed); with the canary, 0 of 32. A command that joins a
+// stream already confirmed starts at once: the subscription is live, and every denial logged after it
+// reaches the stream (violations.darwin.test.ts: a denial as a command's very first act, on a warm stream,
+// is in its block every time).
+//   - The last command out starts an IDLE WINDOW (`VIOLATION_SHARED_IDLE_MS`, 30 s): a sandboxed command in
+//     it reuses the stream; none, and the stream is SIGKILLed. Tool rounds of one turn are a model reply
+//     apart, a few seconds to tens of seconds, so 30 s keeps a turn's commands on one stream while an idle
+//     session runs no `log` at all half a minute after its last command.
+//   - A stream lives at most its own `--timeout` (`VIOLATION_SHARED_LIFETIME_SECONDS`, 300 s, or a longer
+//     command's own timeout plus `VIOLATION_STREAM_MARGIN_SECONDS`); a command joins only a stream that will
+//     outlive the command's own timeout plus that margin, else a fresh stream (same handshake) takes over and
+//     the old one stops when its commands are done.
+//   - A failed command's denials have arrived by the time it exits; `drain` waits until no line of THAT
+//     command for `VIOLATION_DRAIN_QUIET_MS`, hard-capped at `VIOLATION_DRAIN_CAP_MS` (measured ~101 ms median
+//     and max across writes, `open -b` and `nc`). `VIOLATION_READ_MAX_BYTES` and `VIOLATION_TRACKED_MAX_LINES`
+//     are per command; a command past its read cap reads no more (its report says so), and the stream takes
+//     no new command and stops when the others are done.
+//   - A shared stream that cannot start or confirm is killed and the command falls back to a stream of its
+//     own (a tag of no realm's shape: `ENDSWITH "<full tag>"`, canary `<tag>-ready`, killed at the command's
+//     end) within what is left of the same `VIOLATION_STREAM_READY_TIMEOUT_MS`; commands use their own
+//     streams for `VIOLATION_SHARED_RETRY_AFTER_MS` after that. A stream that cannot confirm in time leaves
+//     the command without a block -- never a failed command.
 // The previous design, a `log show` run after the failure, was rejected on measurement: real failures
 // arrive minutes apart, so the query ran cold, 1.7-5 s with outliers of 9-11 s.
-// A stream that cannot confirm in `VIOLATION_STREAM_READY_TIMEOUT_MS` is killed and the command runs
-// without a block -- never a failed command. NO ORPHANS: the stream is its own process group,
-// recorded in the process-group ledger (an embedded session's host reaps it if the Worker dies), and
-// `log stream --timeout` ends it by itself at the command's timeout plus a margin even if every
-// parent is SIGKILLed (a stream filtered on a unique tag never writes, so it would never see SIGPIPE).
-// Nothing runs while idle: a stream lives exactly as long as its command.
-// Disclosed limits: one extra `log` process (and one `logger` line in the unified log) per sandboxed
-// foreground command; the host Code broker path (`runBrokeredCommand`) builds its profile in the host
-// and reports no violations.
+// NO ORPHANS: every stream is its own process group, recorded in the process-group ledger (an embedded
+// session's host reaps it if the Worker dies), stopped when this process exits, and `log stream --timeout`
+// ends it by itself even if every parent is SIGKILLed (a stream filtered on unguessable tags never writes,
+// so it would never see SIGPIPE). Between commands the shared stream holds no event-loop reference: a
+// one-shot run exits as soon as its work is done.
+// Disclosed limits: one `log` process per realm while sandboxed commands run and for the idle window after
+// the last one (its `logger` canary lines in the unified log, one per stream start); after a SIGKILL of the
+// whole process the stream ends by its `--timeout`, up to `VIOLATION_SHARED_LIFETIME_SECONDS` (or the
+// longest command's timeout plus the margin) after it started; the host Code broker path
+// (`runBrokeredCommand`) builds its profile in the host and reports no violations.
 //
 // NOISE -- every sandboxed process hits the same harmless denials at start-up (`true`, `whoami`,
 // `mktemp` and `ls /nonexistent` all produced them), so a block built from them would tell the model
@@ -70,9 +88,15 @@ export const VIOLATION_TRACKED_MAX_LINES = 200;
 const TAG_PREFIX = "winter-sbx-";
 const TAG_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** A fresh tag for one command: unguessable, so no other command's denials can carry it. */
+/** This realm's own part of every tag it makes (the shared stream's filter): unguessable, fixed for the realm's life. */
+const REALM_PART = randomBytes(6).toString("hex");
+
+/**
+ * A fresh tag for one command: `winter-sbx-<command part>-<realm part>`. The command part is unguessable, so no
+ * other command's denials can carry the whole tag; the realm part is what this realm's shared stream filters on.
+ */
 export function newSandboxViolationTag(): string {
-  return `${TAG_PREFIX}${randomBytes(8).toString("hex")}`;
+  return `${TAG_PREFIX}${randomBytes(8).toString("hex")}-${REALM_PART}`;
 }
 
 /**
@@ -246,7 +270,7 @@ export function formatSandboxViolations(report: SandboxViolationReport): string 
 }
 
 // ---------------------------------------------------------------------------------------------
-// The per-command stream
+// The streams: one shared per realm, and the per-command one it falls back to
 // ---------------------------------------------------------------------------------------------
 
 /** The slice of a child process the monitor uses (a real `ChildProcess`, or a test's fake). */
@@ -256,6 +280,8 @@ export interface ViolationStreamProcess {
   kill(signal?: NodeJS.Signals | number): boolean;
   once(event: "close", listener: () => void): unknown;
   once(event: "error", listener: (error: Error) => void): unknown;
+  /** A real child: stop it alone from holding the event loop open (the shared stream, while it waits for the next command). */
+  unref?(): void;
 }
 
 /** How the monitor starts its two helpers. Replaceable for tests only. */
@@ -284,16 +310,20 @@ const defaultSpawners: ViolationMonitorSpawners = {
 
 let spawners: ViolationMonitorSpawners = defaultSpawners;
 
-/** TEST-ONLY seam: replace how the stream and the canary start. Returns the restore function. */
+/** TEST-ONLY seam: replace how the stream and the canary start. Returns the restore function. Both ends stop the shared stream. */
 export function setViolationMonitorSpawnersForTest(replacement: ViolationMonitorSpawners): () => void {
   const previous = spawners;
+  resetSharedViolationStream();
   spawners = replacement;
   return () => {
+    resetSharedViolationStream();
     spawners = previous;
   };
 }
 
-/** The `log stream` arguments for one command's tag. */
+const DIAGNOSTICD_FILTER = `NOT (eventMessage CONTAINS "mach-lookup com.apple.diagnosticd")`;
+
+/** The `log stream` arguments for one command's tag (the per-command stream). */
 export function logStreamArgsFor(tag: string, lifetimeSeconds: number): string[] {
   return [
     "stream",
@@ -305,29 +335,398 @@ export function logStreamArgsFor(tag: string, lifetimeSeconds: number): string[]
     "--predicate",
     // diagnosticd is baseline noise that comes in storms (830 of `open -b`'s 1,257 reports): logd drops
     // it before it is ever written to the pipe.
-    `(sender == "Sandbox" AND eventMessage ENDSWITH "${tag}" AND NOT (eventMessage CONTAINS "mach-lookup com.apple.diagnosticd")) OR eventMessage == "${tag}-ready"`,
+    `(sender == "Sandbox" AND eventMessage ENDSWITH "${tag}" AND ${DIAGNOSTICD_FILTER}) OR eventMessage == "${tag}-ready"`,
   ];
 }
 
-/** A command's live stream: `stop` when the command succeeded (or was interrupted), `drain` when it failed. */
+/**
+ * The shared stream's `log stream` arguments: every tag of this realm ends with `-<realmPart>`, so one
+ * stream sees exactly this realm's commands' denials (each still carries its own command's full tag), and
+ * `canary` is this stream's own ready echo.
+ */
+export function sharedLogStreamArgsFor(realmPart: string, canary: string, lifetimeSeconds: number): string[] {
+  return [
+    "stream",
+    "--style",
+    "ndjson",
+    "--no-backtrace",
+    "--timeout",
+    String(Math.max(1, Math.ceil(lifetimeSeconds))),
+    "--predicate",
+    `(sender == "Sandbox" AND eventMessage ENDSWITH "-${realmPart}" AND ${DIAGNOSTICD_FILTER}) OR eventMessage == "${canary}"`,
+  ];
+}
+
+/** A command's live monitor: `stop` when the command succeeded (or was interrupted), `drain` when it failed. */
 export interface ViolationMonitor {
   readonly tag: string;
-  /** Kill the stream now; report nothing. Idempotent. */
+  /** Stop reading for this command now; report nothing. Idempotent. */
   stop(): void;
-  /** Collect the trailing denials (quiet window, hard cap), kill the stream, and report. */
+  /** Collect the trailing denials (quiet window, hard cap), stop reading for this command, and report. */
   drain(): Promise<SandboxViolationReport>;
 }
 
 /**
- * Start `tag`'s stream and resolve once it has echoed its canary -- or `undefined` (stream killed)
- * when it cannot: no `log`, a refusal, `readyTimeoutMs` passed, or `signal` aborted. Never throws.
- * The caller spawns its command only after this resolves, and must `stop` or `drain` the monitor.
+ * Start (or join) the stream for `tag` and resolve once it is confirmed -- or `undefined` when it cannot
+ * be: no `log`, a refusal, `readyTimeoutMs` passed, or `signal` aborted. Never throws. The caller spawns
+ * its command only after this resolves, and must `stop` or `drain` the monitor.
+ *
+ * A tag from `newSandboxViolationTag` joins this realm's SHARED stream (started, with the canary
+ * handshake, if none is live or the live one would end before this command's own lifetime); any other
+ * tag, a shared stream that cannot start or confirm, and the `VIOLATION_SHARED_RETRY_AFTER_MS` after
+ * that, use a stream for this command alone, within what is left of the same ready budget.
  */
 export async function startViolationMonitor(
   tag: string,
   opts: { lifetimeSeconds: number; readyTimeoutMs?: number; signal?: AbortSignal },
 ): Promise<ViolationMonitor | undefined> {
   if (!TAG_SHAPE.test(tag) || opts.signal?.aborted) return undefined;
+  const budget = opts.readyTimeoutMs ?? VIOLATION_STREAM_READY_TIMEOUT_MS;
+  if (sharedConfig.enabled && tag.endsWith(`-${REALM_PART}`) && Date.now() >= sharedRetryAt) {
+    const started = performance.now();
+    const joined = await joinSharedStream(tag, opts.lifetimeSeconds, budget, opts.signal);
+    if (joined !== "fallback") return joined;
+    const remaining = Math.floor(budget - (performance.now() - started));
+    if (remaining <= 0 || opts.signal?.aborted) return undefined;
+    return startCommandStream(tag, { ...opts, readyTimeoutMs: remaining });
+  }
+  return startCommandStream(tag, opts);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The shared stream
+// ---------------------------------------------------------------------------------------------
+
+/** How long the shared stream waits for the next sandboxed command after the last one ended, then stops. */
+export const VIOLATION_SHARED_IDLE_MS = 30_000;
+/** The shared stream's own `--timeout` (or a longer command's own lifetime): what bounds it if this process dies. */
+export const VIOLATION_SHARED_LIFETIME_SECONDS = 300;
+/** After a shared stream could not start or confirm, commands use their own stream for this long. */
+export const VIOLATION_SHARED_RETRY_AFTER_MS = 60_000;
+
+let sharedConfig = { enabled: true, idleMs: VIOLATION_SHARED_IDLE_MS, lifetimeSeconds: VIOLATION_SHARED_LIFETIME_SECONDS };
+/** The stream new commands join; an older one may still serve the commands it already has (retired). */
+let currentShared: SharedStream | undefined;
+const liveShared = new Set<SharedStream>();
+let sharedRetryAt = 0;
+let exitHookInstalled = false;
+
+/** Stop every shared stream of this realm and forget a failed start (the test seams' reset). */
+function resetSharedViolationStream(): void {
+  for (const stream of [...liveShared]) stream.kill();
+  currentShared = undefined;
+  sharedRetryAt = 0;
+}
+
+/**
+ * TEST-ONLY seam: turn the shared stream off (every command uses its own, as before it existed) or shorten
+ * its idle window and lifetime. Stops any live shared stream now and again on restore.
+ */
+export function configureSharedViolationStreamForTest(overrides: { enabled?: boolean; idleMs?: number; lifetimeSeconds?: number }): () => void {
+  const previous = sharedConfig;
+  resetSharedViolationStream();
+  sharedConfig = { ...sharedConfig, ...overrides };
+  return () => {
+    resetSharedViolationStream();
+    sharedConfig = previous;
+  };
+}
+
+interface Subscriber {
+  readonly collector: SandboxViolationCollector;
+  /** Bytes of this command's own lines read so far (`VIOLATION_READ_MAX_BYTES` is per command). */
+  bytes: number;
+  /** Its read cap passed: nothing more is read for it, and its report says so. */
+  cut: boolean;
+  onActivity?: (() => void) | undefined;
+  onClosed?: (() => void) | undefined;
+}
+
+type ReadyOutcome = "ready" | "timeout" | "aborted" | "closed";
+
+class SharedStream {
+  closed = false;
+  killed = false;
+  ready = false;
+  /** No new command joins it; it stops once the commands it has are done. */
+  retired = false;
+  /** When its own `--timeout` ends it, counted from before the spawn (so never later than the real end). */
+  readonly endsAt: number;
+  readonly subscribers = new Map<string, Subscriber>();
+  private pending = "";
+  private canaryTimer: ReturnType<typeof setInterval> | undefined;
+  private idleTimer: ReturnType<typeof setTimeout> | undefined;
+  private releaseGroup: () => void;
+  private readonly readyWaiters = new Set<(ok: boolean) => void>();
+
+  constructor(
+    private readonly proc: ViolationStreamProcess,
+    private readonly canary: string,
+    lifetimeSeconds: number,
+    startedAt: number,
+  ) {
+    this.endsAt = startedAt + lifetimeSeconds * 1000;
+    liveShared.add(this);
+    // WS-24's ledger: an embedded session's host SIGKILLs this group if the Worker dies first.
+    this.releaseGroup = proc.pid !== undefined ? trackProcessGroup(proc.pid, "command") : () => {};
+    proc.once("close", () => this.markClosed());
+    proc.once("error", () => this.markClosed());
+    // Between commands the stream must not keep a one-shot process alive: the process's exit stops it (below).
+    proc.unref?.();
+    const stdout = proc.stdout;
+    if (stdout === null) {
+      this.kill();
+      this.markClosed();
+      return;
+    }
+    (stdout as { unref?: () => void }).unref?.();
+    stdout.setEncoding("utf8");
+    stdout.on("data", (chunk: string) => this.read(chunk));
+    stdout.on("error", () => {});
+  }
+
+  kill(): void {
+    this.stopCanary();
+    if (this.idleTimer !== undefined) clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    this.retired = true;
+    if (currentShared === this) currentShared = undefined;
+    if (this.killed) return;
+    this.killed = true;
+    try {
+      this.proc.kill("SIGKILL");
+    } catch {
+      /* already gone */
+    }
+  }
+
+  private markClosed(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.retired = true;
+    if (currentShared === this) currentShared = undefined;
+    liveShared.delete(this);
+    this.stopCanary();
+    if (this.idleTimer !== undefined) clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    this.releaseGroup();
+    this.releaseGroup = () => {};
+    for (const waiter of [...this.readyWaiters]) waiter(false);
+    for (const subscriber of [...this.subscribers.values()]) subscriber.onClosed?.();
+  }
+
+  private stopCanary(): void {
+    if (this.canaryTimer !== undefined) clearInterval(this.canaryTimer);
+    this.canaryTimer = undefined;
+  }
+
+  private sendCanary = (): void => {
+    try {
+      spawners.canary(this.canary);
+    } catch {
+      /* the next tick tries again; the ready timeout bounds it */
+    }
+  };
+
+  private read(chunk: string): void {
+    if (this.killed) return;
+    // The first output (the stream's header) means `log` is up: start the canary, and re-send it until the stream
+    // echoes one -- that echo, not the header, is the proof the subscription is live.
+    if (this.canaryTimer === undefined && !this.ready) {
+      this.sendCanary();
+      this.canaryTimer = setInterval(this.sendCanary, VIOLATION_CANARY_INTERVAL_MS);
+    }
+    this.pending += chunk;
+    let newline: number;
+    while ((newline = this.pending.indexOf("\n")) !== -1) {
+      const line = this.pending.slice(0, newline);
+      this.pending = this.pending.slice(newline + 1);
+      this.handleLine(line);
+      if (this.killed) return;
+    }
+    // A unified-log line is far smaller than this; a "line" that is not is not one, and the stream is not trusted further.
+    if (this.pending.length > VIOLATION_READ_MAX_BYTES) this.kill();
+  }
+
+  private handleLine(line: string): void {
+    if (!line.startsWith("{")) return;
+    // Whose line it is, before parsing it: a line of no live command (a finished command's left-behind process) is dropped unread.
+    let tag: string | undefined;
+    let subscriber: Subscriber | undefined;
+    for (const [candidate, entry] of this.subscribers) {
+      if (line.includes(candidate)) {
+        tag = candidate;
+        subscriber = entry;
+        break;
+      }
+    }
+    if (subscriber === undefined && (this.ready || !line.includes(this.canary))) return;
+    let message: unknown;
+    try {
+      message = (JSON.parse(line) as { eventMessage?: unknown }).eventMessage;
+    } catch {
+      return;
+    }
+    if (typeof message !== "string") return;
+    if (message === this.canary) {
+      if (!this.ready) {
+        this.ready = true;
+        this.stopCanary();
+        for (const waiter of [...this.readyWaiters]) waiter(true);
+      }
+      return;
+    }
+    if (subscriber === undefined || tag === undefined || subscriber.cut) return;
+    subscriber.bytes += Buffer.byteLength(line, "utf8") + 1;
+    if (subscriber.bytes > VIOLATION_READ_MAX_BYTES) {
+      // This command read all it may: its report says so; the stream takes no new command and stops once the others are done.
+      subscriber.collector.markTruncated();
+      subscriber.cut = true;
+      this.retired = true;
+      if (currentShared === this) currentShared = undefined;
+      subscriber.onActivity?.();
+      this.leave(tag);
+      return;
+    }
+    if (subscriber.collector.add(message)) subscriber.onActivity?.();
+  }
+
+  join(tag: string): Subscriber {
+    if (this.idleTimer !== undefined) clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    const subscriber: Subscriber = { collector: new SandboxViolationCollector(tag), bytes: 0, cut: false };
+    this.subscribers.set(tag, subscriber);
+    return subscriber;
+  }
+
+  /** `tag`'s command reads no more. The last one out starts the idle window (or stops a retired stream now). */
+  leave(tag: string): void {
+    this.subscribers.delete(tag);
+    if (this.subscribers.size > 0 || this.closed) return;
+    if (this.retired || Date.now() >= this.endsAt) return this.kill();
+    if (this.idleTimer !== undefined) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => this.kill(), sharedConfig.idleMs);
+    (this.idleTimer as { unref?: () => void }).unref?.();
+  }
+
+  whenReady(timeoutMs: number, signal: AbortSignal | undefined): Promise<ReadyOutcome> {
+    if (this.ready) return Promise.resolve("ready");
+    if (this.closed) return Promise.resolve("closed");
+    if (signal?.aborted) return Promise.resolve("aborted");
+    return new Promise<ReadyOutcome>((resolve) => {
+      const settle = (outcome: ReadyOutcome) => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
+        this.readyWaiters.delete(waiter);
+        resolve(outcome);
+      };
+      const timer = setTimeout(() => settle("timeout"), timeoutMs);
+      const abort = () => settle("aborted");
+      const waiter = (ok: boolean) => settle(ok ? "ready" : "closed");
+      signal?.addEventListener("abort", abort, { once: true });
+      this.readyWaiters.add(waiter);
+    });
+  }
+}
+
+function startSharedStream(lifetimeSeconds: number): SharedStream | undefined {
+  const canary = `${TAG_PREFIX}${randomBytes(8).toString("hex")}-ready`;
+  const lifetime = Math.max(Math.ceil(lifetimeSeconds), sharedConfig.lifetimeSeconds);
+  const startedAt = Date.now();
+  let proc: ViolationStreamProcess;
+  try {
+    proc = spawners.stream(sharedLogStreamArgsFor(REALM_PART, canary, lifetime));
+  } catch {
+    return undefined;
+  }
+  if (!exitHookInstalled) {
+    exitHookInstalled = true;
+    // This process ending (a one-shot run, an embedded session's Worker exit) stops its streams with it; a kill
+    // that skips this is what `--timeout` and the ledger are for.
+    process.once("exit", () => {
+      for (const stream of [...liveShared]) stream.kill();
+    });
+  }
+  const stream = new SharedStream(proc, canary, lifetime, startedAt);
+  return stream.closed ? undefined : stream;
+}
+
+async function joinSharedStream(tag: string, lifetimeSeconds: number, budgetMs: number, signal: AbortSignal | undefined): Promise<ViolationMonitor | undefined | "fallback"> {
+  let stream = currentShared;
+  // A stream that would end before this command could (its own `--timeout`) takes no new command: a fresh one does.
+  if (stream !== undefined && (stream.closed || stream.retired || stream.endsAt - Date.now() < lifetimeSeconds * 1000)) {
+    stream.retired = true;
+    if (stream.subscribers.size === 0) stream.kill();
+    currentShared = stream = undefined;
+  }
+  if (stream === undefined) {
+    stream = startSharedStream(lifetimeSeconds);
+    if (stream === undefined) {
+      sharedRetryAt = Date.now() + VIOLATION_SHARED_RETRY_AFTER_MS;
+      return "fallback";
+    }
+    currentShared = stream;
+  }
+  const subscriber = stream.join(tag);
+  const outcome = await stream.whenReady(budgetMs, signal);
+  if (outcome === "ready" && !stream.closed) return sharedMonitor(stream, tag, subscriber);
+  stream.leave(tag);
+  if (outcome === "aborted") return undefined;
+  if (!stream.ready) {
+    // It never confirmed: it is not used again, and the next commands use their own streams for a while.
+    stream.kill();
+    sharedRetryAt = Date.now() + VIOLATION_SHARED_RETRY_AFTER_MS;
+  }
+  return "fallback";
+}
+
+function sharedMonitor(stream: SharedStream, tag: string, subscriber: Subscriber): ViolationMonitor {
+  let left = false;
+  const leave = () => {
+    if (left) return;
+    left = true;
+    subscriber.onActivity = undefined;
+    subscriber.onClosed = undefined;
+    stream.leave(tag);
+  };
+  let draining: Promise<SandboxViolationReport> | undefined;
+  return {
+    tag,
+    stop: leave,
+    drain() {
+      draining ??= new Promise<SandboxViolationReport>((resolve) => {
+        let quiet: ReturnType<typeof setTimeout> | undefined;
+        let cap: ReturnType<typeof setTimeout> | undefined;
+        const done = () => {
+          if (quiet !== undefined) clearTimeout(quiet);
+          if (cap !== undefined) clearTimeout(cap);
+          leave();
+          resolve(subscriber.collector.report());
+        };
+        if (left || stream.closed || subscriber.cut) return done();
+        const arm = () => {
+          if (quiet !== undefined) clearTimeout(quiet);
+          quiet = setTimeout(done, VIOLATION_DRAIN_QUIET_MS);
+        };
+        cap = setTimeout(done, VIOLATION_DRAIN_CAP_MS);
+        subscriber.onActivity = () => (subscriber.cut ? done() : arm());
+        subscriber.onClosed = done;
+        arm();
+      });
+      return draining;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The per-command stream (a tag of no realm, or the fallback)
+// ---------------------------------------------------------------------------------------------
+
+async function startCommandStream(
+  tag: string,
+  opts: { lifetimeSeconds: number; readyTimeoutMs?: number; signal?: AbortSignal },
+): Promise<ViolationMonitor | undefined> {
+  if (opts.signal?.aborted) return undefined;
   const canaryMessage = `${tag}-ready`;
   let proc: ViolationStreamProcess;
   try {

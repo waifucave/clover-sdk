@@ -19,6 +19,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A user-entered endpoint, a request without a cache key, a second request of a conversation while one is in flight, and a call running inside `runWithProviderTransport` use HTTP. Idle sockets close after five minutes; `closeResponsesWebSockets()` closes them all. `createResponsesAdapter` takes `websocket` options (`enabled: false` turns the mode off); `createShippedAdapters` passes the rows of the catalog it is given.
 - Proven against a loopback fake written from the OpenAI and xAI documents only; nothing was run against a real account.
 
+### macOS: a sandboxed command starts sooner
+
+- The `<sandbox_violations>` block's `log stream` is now one per runtime process (an embedded session: per Worker) instead of one per sandboxed foreground command. It starts at the first such command with the same canary handshake, every command keeps its own unguessable tag (its block holds only its own denials, with the same bounds, drain window and read cap), and it stops 30 s after the last command (the idle window). Its own `--timeout` (300 s, or a longer command's timeout plus 5 s) and the process-group ledger still end it if the process dies, and the process's exit stops it. A stream that cannot start or confirm falls back to a stream for that command alone within the same 1 s budget. What the sandbox allows or denies is unchanged.
+
 ## 0.0.108
 
 ### Faster modes are their own model rows
