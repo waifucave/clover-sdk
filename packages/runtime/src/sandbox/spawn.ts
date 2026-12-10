@@ -23,6 +23,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   buildSeatbeltProfile,
+  fitSeatbeltProfile,
+  SEATBELT_PATH_FILTERS_BUDGET,
   plainReadAllows,
   hostGlobReadRegexes,
   linuxSandboxListsFor,
@@ -69,7 +71,8 @@ export function seatbeltProfileDir(): string {
       /* gone: made again below */
     }
   }
-  const made = mkdtempSync(join(tmpdir(), "sandbox-profiles-"));
+  // macOS: under `/private/tmp`, never the per-user temp folder, where every profile lets a command make and remove the folder's own entries.
+  const made = mkdtempSync(join(process.platform === "darwin" && existsSync("/private/tmp") ? "/private/tmp" : tmpdir(), "sandbox-profiles-"));
   chmodSync(made, 0o700);
   seatbeltProfileFolder = canonicalizePath(made);
   return seatbeltProfileFolder;
@@ -1608,7 +1611,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         }
       }
       profileDir = seatbeltProfileDir();
-      profile = buildSeatbeltProfile({
+      const profileInput: SeatbeltProfileInput = {
         ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths], protection.denyReadPaths),
         ...writeReopenInput(opts, [...protection.denyWritePaths, ...write.paths]),
         cwd: opts.cwd,
@@ -1634,7 +1637,13 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...(opts.allowGitConfigWrites !== undefined ? { allowGitConfigWrites: opts.allowGitConfigWrites } : {}),
         ...(caseSensitiveWriteRoots.length > 0 ? { caseSensitiveWriteRoots } : {}),
         ...(opts.settings.denyLaunchServices === true ? { denyLaunchServices: true } : {}),
-      });
+      };
+      // Kept within what Seatbelt compiles (`fitSeatbeltProfile`): drawn compact, then without the write roots holding the most filters (said on the
+      // result, `too-many-mounts`); when the working directory alone is past it, refused naming the limit, never a command that can't start.
+      const fit = fitSeatbeltProfile(profileInput);
+      if (fit.filters > SEATBELT_PATH_FILTERS_BUDGET) throw new SandboxUnavailableError(`sandbox: this command's sandbox needs ${fit.filters} path rules for its working directory alone (its protected paths), past the ${SEATBELT_PATH_FILTERS_BUDGET} the macOS sandbox is given (its compiler refuses much larger profiles): refused, nothing ran (fewer protected paths in the working directory, or a smaller working directory, lets it run)`);
+      if (fit.leftOut.length > 0) runReport.writeRootsLeftOut = [...(runReport.writeRootsLeftOut ?? []), ...fit.leftOut.map((path) => ({ path, reason: "too-many-mounts" as const }))];
+      profile = fit.profile;
       spawnProfile = profile;
       const literalDenied = [...(opts.denyReadPaths ?? []), ...(opts.denyWritePaths ?? []), ...protection.denyReadPaths, ...protection.denyWritePaths];
       // The macOS note is told only when THIS run was refused at the file: the tagged denials (`reportViolations`) name it, so it is built when they have drained (`refusedNote`, below). A run with no

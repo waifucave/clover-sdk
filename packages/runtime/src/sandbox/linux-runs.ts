@@ -84,7 +84,7 @@ export function swappedHeld(held: readonly HeldPath[], gone?: string[]): UnheldP
 
 /** A write root left out of a command's sandbox (Linux): `missing`, not there and the runtime couldn't make it (a parent it can't write, a link on the way);
  *  `appeared`, not there when the lists were drawn and there at the make without this spawn having made it; `not-a-folder`, a file or a link in its place. */
-/** `too-many-mounts`: left out so the command's bubblewrap arguments fit its limit (`BWRAP_MAX_ARGS`), the roots with the most mounts first. */
+/** `too-many-mounts`: left out so the command's sandbox fits its limit (Linux: bubblewrap's arguments, `BWRAP_MAX_ARGS`; macOS: the profile's path filters, `SEATBELT_PATH_FILTERS_BUDGET`), the roots with the most first. */
 export interface WriteRootLeftOut { path: string; reason: "missing" | "appeared" | "not-a-folder" | "too-many-mounts" }
 /** A write root a write deny at or above it keeps read-only (`deny`: the deepest such deny, the runtime's own home floor or the host's), with nothing re-opening it. */
 export interface WriteRootReadOnly { path: string; deny: string }

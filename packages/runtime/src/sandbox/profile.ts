@@ -314,6 +314,20 @@ const literalClause = (p: string): string => `(literal "${sbplString(p)}")`;
  * first added, and renders them under a header: two-space indented lines, the closing `)` on the last
  * one. An empty collection renders as "" so the caller's slot is left blank.
  */
+/** The most filters one rule of a drawn profile holds (`ClauseBlock.render`): Seatbelt's compiler refuses one rule of about 16,000 ("profile compilation failed"). */
+export const SEATBELT_RULE_FILTERS_MAX = 1000;
+/**
+ * The most path filters (`subpath`, `literal`, `regex`) a drawn profile holds (`fitSeatbeltProfile`). Seatbelt's compiler has limits of its own past this order of
+ * size (measured on macOS 15: 8,000 literal filters fail with "data object length ... exceeds maximum (65535)"; a rule of 16,000 with "profile compilation
+ * failed"), and the compile time grows faster than the filter count (about 2 s at 2,000 filters, many more past it), paid by every command.
+ */
+export const SEATBELT_PATH_FILTERS_BUDGET = 6000;
+
+/** How many path filters a profile holds (`SEATBELT_PATH_FILTERS_BUDGET`). */
+export function seatbeltPathFilterCount(profile: string): number {
+  return (profile.match(/\((subpath|literal|regex|path) /g) ?? []).length;
+}
+
 class ClauseBlock {
   private readonly seen = new Set<string>();
   private readonly clauses: string[] = [];
@@ -326,9 +340,15 @@ class ClauseBlock {
 
   render(header: string): string {
     if (this.clauses.length === 0) return "";
-    const lines = this.clauses.map((c) => `  ${c}`);
-    lines[lines.length - 1] += ")";
-    return [header, ...lines].join("\n");
+    // Past `SEATBELT_RULE_FILTERS_MAX` filters, several rules with the same header, one after another: the union of their filters, as one rule
+    // would be (no rule between them), and each small enough for Seatbelt's compiler, which refuses a rule of many thousands of filters.
+    const rules: string[] = [];
+    for (let at = 0; at < this.clauses.length; at += SEATBELT_RULE_FILTERS_MAX) {
+      const lines = this.clauses.slice(at, at + SEATBELT_RULE_FILTERS_MAX).map((c) => `  ${c}`);
+      lines[lines.length - 1] += ")";
+      rules.push([header, ...lines].join("\n"));
+    }
+    return rules.join("\n");
   }
 }
 
@@ -378,13 +398,22 @@ function linkedAnchorPins(regexes: readonly string[]): string[] {
 
 /** Fix round 12: the ancestor-rename fence -- denies create/unlink of each denied path and of every directory above it. `pins`: further
  *  places kept in place the same way (`linkedAnchorPins`). */
-function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globFixedPrefixes: readonly string[], pins: readonly string[] = []): string {
+function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globFixedPrefixes: readonly string[], pins: readonly string[] = [], compact?: { roots: readonly string[] }): string {
   const block = new ClauseBlock();
+  // `compact` (the write side of a profile past `SEATBELT_PATH_FILTERS_BUDGET`, `fitSeatbeltProfile`): the filters that decide nothing are left out. Seatbelt
+  // takes the LAST rule that matches; a deny filter here decides only where no later rule matches, and then, without it, the last EARLIER rule that matches
+  // decides instead. So, with the same verdict for every path:
+  //  - a plain denied path's own subpath: its own rule earlier (`denyWriteRules`, `file-write*` and both of this rule's operations, the same path) is
+  //    followed by deny rules only up to here, so it denies the same;
+  //  - an enclosing directory outside every write root: no earlier rule allows creating or removing it (the write allows are the roots', and the
+  //    create/remove re-permit is the roots' too), so `(deny default)` and the earlier denies decide the same.
+  // The written spellings' pins are kept whole.
+  const insideARoot = (p: string): boolean => compact === undefined || compact.roots.some((r) => p === r || p.startsWith(r === "/" ? "/" : `${r}/`));
   // A plain denied path: the path itself (and everything below it), then each enclosing directory.
   for (const entry of plainDenyPaths) {
     const path = canon(entry);
-    block.add(subpathClause(path));
-    for (const dir of ancestorDirectoriesOf(path)) block.add(literalClause(dir));
+    if (compact === undefined) block.add(subpathClause(path));
+    for (const dir of ancestorDirectoriesOf(path)) if (insideARoot(dir)) block.add(literalClause(dir));
     // Written through a link: the written spelling's own entries too (a link on it is pinned: it can't be removed or replaced, so
     // the deny, resolved again at the next spawn, stays where it is).
     for (const dir of writtenSpellingPins(entry, path)) block.add(literalClause(dir));
@@ -394,8 +423,8 @@ function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globF
   for (const prefix of globFixedPrefixes) {
     const real = canon(prefix);
     for (const spelled of real === (normalize(prefix).replace(/\/+$/, "") || "/") ? [prefix] : [prefix, real]) {
-      block.add(literalClause(spelled));
-      for (const dir of ancestorDirectoriesOf(spelled)) block.add(literalClause(dir));
+      if (insideARoot(spelled)) block.add(literalClause(spelled));
+      for (const dir of ancestorDirectoriesOf(spelled)) if (insideARoot(dir)) block.add(literalClause(dir));
     }
     for (const pin of writtenSpellingPins(prefix, real)) block.add(literalClause(pin));
   }
@@ -1059,6 +1088,9 @@ export interface SeatbeltProfileInput {
    * profile is byte-identical to one built without this field.
    */
   caseSensitiveWriteRoots?: string[];
+  /** The write side's ancestor-rename block without the filters that decide nothing (`buildAncestorRenameBypassBlock`'s `compact`), the same verdict for every path.
+   *  Set by `fitSeatbeltProfile` only for a profile past `SEATBELT_PATH_FILTERS_BUDGET`; omitted: the profile is byte-identical to before. */
+  compact?: boolean;
   /**
    * `SandboxSettings.denyLaunchServices`: denies the paths to launchd (`LAUNCH_SERVICES_DENIES`), last, so no allow
    * above re-opens them. The profile's mach-lookup is already allow-listed, so the service denies only hold that line
@@ -1226,7 +1258,7 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // write side and the read side each get their own block, built from their own deny lists.
   // Each written through a link keeps that link in place (`linkedAnchorPins`, the plain denies' and glob prefixes' written spellings in the block itself): a command can't re-point it, so the deny's real
   // spelling, drawn again at the next spawn, stays where it is.
-  const denyWriteAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyWritePaths ?? [], input.denyWriteGlobFixedPrefixes ?? [], linkedAnchorPins(input.denyWriteRegexes ?? []));
+  const denyWriteAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyWritePaths ?? [], input.denyWriteGlobFixedPrefixes ?? [], linkedAnchorPins(input.denyWriteRegexes ?? []), input.compact === true ? { roots } : undefined);
   const denyReadAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyReadPaths ?? [], input.denyReadGlobFixedPrefixes ?? []);
 
   // Fix round 14: the write-root create/unlink re-permit -- see `WRITE_OPS_SURVIVING_READ_DENY_REPERMIT`'s
@@ -1396,6 +1428,55 @@ ${denyRulesFileRegex}
 ${denySettingsFileRegex}
 ${denySettingsLocalFileRegex}
 ${launchServicesDenies}`;
+}
+
+/**
+ * The profile for a command, kept within `SEATBELT_PATH_FILTERS_BUDGET` so Seatbelt compiles it: as drawn when it fits (byte-identical to
+ * `buildSeatbeltProfile`); past it, drawn `compact` (the same verdict for every path); and if that is still past it, the write roots holding the
+ * most filters are left out of this command's sandbox (`leftOut`, canonical: not writable to it, like the rest of the disk), each with the plain
+ * write denies only it held, until it fits. Never the working directory: when it alone is past the budget, `filters` says so and the caller refuses.
+ */
+export function fitSeatbeltProfile(input: SeatbeltProfileInput): { profile: string; filters: number; leftOut: string[] } {
+  const first = buildSeatbeltProfile(input);
+  const firstCount = seatbeltPathFilterCount(first);
+  if (firstCount <= SEATBELT_PATH_FILTERS_BUDGET) return { profile: first, filters: firstCount, leftOut: [] };
+  const inside = (p: string, r: string): boolean => p === r || p.startsWith(r === "/" ? "/" : `${r}/`);
+  const cwd = canon(input.cwd);
+  const temp = input.darwinUserTempDir !== undefined ? canon(input.darwinUserTempDir) : undefined;
+  let current: SeatbeltProfileInput = { ...input, compact: true };
+  const leftOut: string[] = [];
+  for (;;) {
+    const profile = buildSeatbeltProfile(current);
+    const filters = seatbeltPathFilterCount(profile);
+    if (filters <= SEATBELT_PATH_FILTERS_BUDGET) return { profile, filters, leftOut };
+    const roots = (current.writableRoots ?? []).map((r) => ({ written: r, real: canon(r) })).filter((r) => r.real !== cwd);
+    if (roots.length === 0) return { profile, filters, leftOut };
+    // Each filter's path counted for the deepest root that holds it (the working directory's are never left out).
+    const all = [cwd, ...roots.map((r) => r.real)].sort((a, b) => b.length - a.length);
+    const count = new Map<string, number>();
+    for (const m of profile.matchAll(/\((?:subpath|literal) "((?:[^"\\]|\\.)*)"\)/g)) {
+      const path = m[1]!.replace(/\\(.)/g, "$1");
+      const r = all.find((x) => inside(path, x));
+      if (r !== undefined) count.set(r, (count.get(r) ?? 0) + 1);
+    }
+    let over = filters - SEATBELT_PATH_FILTERS_BUDGET;
+    const drop = new Set<string>();
+    for (const r of [...roots].sort((a, b) => (count.get(b.real) ?? 0) - (count.get(a.real) ?? 0) || (a.real < b.real ? -1 : a.real > b.real ? 1 : 0))) {
+      drop.add(r.real);
+      over -= Math.max(1, count.get(r.real) ?? 0);
+      if (over <= 0) break;
+    }
+    leftOut.push(...drop);
+    const kept = [cwd, ...roots.filter((r) => !drop.has(r.real)).map((r) => r.real)];
+    // A plain write deny that only a left-out root held: nothing there is writable any more, so it decides nothing. One in or above a kept root,
+    // or in the per-user temp folder (whose own files a later rule allows), stays.
+    const decides = (d: string): boolean => {
+      const c = canon(d);
+      if (![...drop].some((r) => inside(c, r))) return true;
+      return kept.some((r) => inside(c, r) || inside(r, c)) || (temp !== undefined && inside(c, temp));
+    };
+    current = { ...current, writableRoots: roots.filter((r) => !drop.has(r.real)).map((r) => r.written), denyWritePaths: (current.denyWritePaths ?? []).filter(decides) };
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
