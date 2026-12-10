@@ -411,6 +411,14 @@ const liveShared = new Set<SharedStream>();
 let sharedRetryAt = 0;
 let exitHookInstalled = false;
 
+/**
+ * Stop this realm's shared streams now (the session is over: an embedded session's Worker calls this before it
+ * reports its exit, so no idle stream is left in its process-group list). A later sandboxed command starts a new one.
+ */
+export function stopSharedViolationStreams(): void {
+  resetSharedViolationStream();
+}
+
 /** Stop every shared stream of this realm and forget a failed start (the test seams' reset). */
 function resetSharedViolationStream(): void {
   for (const stream of [...liveShared]) stream.kill();
