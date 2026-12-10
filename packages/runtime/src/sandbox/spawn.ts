@@ -56,8 +56,8 @@ const REAL_SANDBOX_EXEC_PATH = "/usr/bin/sandbox-exec";
 
 /**
  * macOS: the folder this process writes each command's Seatbelt profile to (`sandbox-exec -f`; `-p` put the profile on the command line, where a
- * profile over the argument limit, about 1 MB, could not start at all). One folder per process, 0700, made again if it is gone or is no longer
- * this process's own folder. Every profile drawn here write-denies it (and, as for every plain deny, renames of it and its ancestors), so a
+ * profile over the argument limit, about 1 MB, could not start at all). One folder per process, made like `mkdtemp` (a random name, mode 0700),
+ * checked before every use (a real folder, not a link, owned by this user, mode 0700) and made afresh when a check fails or it is gone. Every profile drawn here write-denies it (and, as for every plain deny, renames of it and its ancestors), so a
  * sandboxed command can't replace a profile between its write and `sandbox-exec`'s read. Each file is mode 600 and removed after its spawn
  * on every path (`writeSeatbeltProfileFile`, and the run's end).
  */
@@ -78,7 +78,12 @@ export function seatbeltProfileDir(): string {
   return seatbeltProfileFolder;
 }
 
-/** Writes one command's profile to a new file (mode 600) in `seatbeltProfileDir`; returns its path. */
+/** Tests only: the folder `seatbeltProfileDir` checks next (as if made earlier), or none. */
+export function setSeatbeltProfileDirForTest(dir: string | undefined): void {
+  seatbeltProfileFolder = dir;
+}
+
+/** Writes one command's profile to a new file (mode 600, created exclusively) in `seatbeltProfileDir`; returns its path. */
 function writeSeatbeltProfileFile(dir: string, profile: string): string {
   const file = join(dir, `${randomUUID()}.sb`);
   writeFileSync(file, profile, { mode: 0o600, flag: "wx" });
