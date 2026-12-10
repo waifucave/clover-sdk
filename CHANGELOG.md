@@ -6,6 +6,13 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## 0.0.109
 
+### Saving the transcript costs fewer fsyncs
+
+- The transcript (`<session>.jsonl`) is still appended and fsynced on every entry, exactly as before. What changed is the work around it: the writer lease is read before anything is created, so a writer that already holds it no longer writes, fsyncs, links and unlinks a temporary lease file on every append (a second writer is refused and a dead writer's lease taken over exactly as before; on Linux the process's own boot id and start ticks are read once).
+- The summary sidecar's counts (`entryCount`, `lastEntryType`, `lastTimestamp`) are written once per flush (a turn's end, a lease release, a metadata merge, any summary read through the store) instead of on every append; a change to the dialect fields (producer, provider identity, model history) and a session's first append are still written at once. The summary gains `coveredBytes`, the transcript length its counts cover; an older reader ignores it. A reader that finds the transcript at another length (a crash between an append and the next flush, or a turn still running in another process) recomputes the counts from the transcript, from `coveredBytes` on; the next writer's flush writes them right again. A summary without the field is trusted as before.
+- One assistant entry's provider-state records go down in one write and one fsync, before the entry, in the same order and with the same bytes as one append per record. If the batch fails, each record is written alone as before, with the reasoning retry.
+- Hook-audit lines in the permission journal are written in order without an fsync each; the journal is synced once at a turn's end (a permission-update line still syncs on its own append, which covers every line before it). `readHookAuditJournal` is unchanged.
+
 ### Provider rows: the Responses WebSocket mode and continuity
 
 - A provider row may say that its Responses API takes the WebSocket mode (`websocket: "responses"`, at the `wss:` form of its api endpoint plus `/responses`) and how an adapter may send only a turn's new input (`continuity`: `"previous-response"`, the Responses `previous_response_id` over the socket's own cache with `store: false` kept, or `"message-threads"`, Anthropic's message threads). The validator ties each value to the row's protocol; the schema states both.

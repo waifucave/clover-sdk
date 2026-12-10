@@ -94,7 +94,7 @@ export type SessionSummaryEntry = {
 };
 
 // Task 8: a reserved SessionStoreEntry.type recognized by append() alongside "agent_metadata" —
-// its fields are folded into the summary sidecar (see foldSummary) and it is NEVER written to the
+// its fields are folded into the summary sidecar (see writePendingSummary) and it is NEVER written to the
 // jsonl or returned by load(). dialect.ts (packages/runtime/src/store/dialect.ts) is the only
 // intended producer; exported so it never hand-copies the string.
 export const DIALECT_RECORD_ENTRY_TYPE = "winter_dialect_record";
@@ -628,7 +628,7 @@ export class WinterCompatibilitySessionStore implements SessionStore {
 
   // Fix round 1 (reviewer #2, minor): LOAD-BEARING INVARIANT, stated once here and mirrored at
   // `releaseSessionLease` below and in `leases.ts`'s own module header. From `acquireLease` through
-  // the last synchronous fs write (`appendLinesAtomically`/`writeJsonAtomically`/`foldSummary`), this
+  // the last synchronous fs write (`appendLinesAtomically`/`writeJsonAtomically`/`writeSummaryNow`), this
   // method's body contains NO `await` at all -- every one of those calls is a plain synchronous fs
   // operation. JS's run-to-completion semantics are what make that matter: once this synchronous
   // stretch starts, nothing else queued on THIS PROCESS's event loop (a same-process
@@ -960,9 +960,9 @@ export class WinterCompatibilitySessionStore implements SessionStore {
   // concrete class. A minimal store addition (flagged in task-10-report.md) so the standalone
   // session-management API's renameSession/tagSession (../sessions.ts) can merge caller-supplied
   // metadata into the summary sidecar under the SAME writer lease + atomic-write discipline
-  // append()/foldSummary already use for that exact file — rather than a second,
+  // append()/writePendingSummary already use for that exact file — rather than a second,
   // independently-implemented read-modify-write in a different module racing the real one.
-  // Lease-guarded (unlike a bare read+writeJsonAtomically) because foldSummary's own read-modify-
+  // Lease-guarded (unlike a bare read+writeJsonAtomically) because writePendingSummary's own read-modify-
   // write only ever runs already inside append()'s held lease — an unleased merge here could lose
   // an update raced against a live engine session actively appending to the same summary file.
   // `patch`'s own conditional keys naturally implement "only touch the field being set" (an
