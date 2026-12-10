@@ -9,12 +9,18 @@
 // Across every request the `tools`, `system`, top-level `output_config`, `thinking` and the
 // `anthropic-beta` header are byte-identical, and each request's messages (with the one moving
 // `cache_control` set aside) are a byte-identical prefix of the next one's.
+//
+// 2026-12-10 (message threads): that property is proven on a catalog whose `anthropic` row has NO
+// `continuity` (the request exactly as without threads). The compiled row asks for message threads, so
+// the same scenario on it proves the thread path through the real engine: one create, then continues
+// that carry only the new messages, and the whole conversation each continue stands for is exactly the
+// request the plain run sent.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RuntimeConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
-import { loadCatalog } from "@waifucave/clover-provider-catalog";
+import { loadCatalog, type WinterCatalog } from "@waifucave/clover-provider-catalog";
 import { createInMemoryChannel } from "../protocol/channel.ts";
 import { runEngine, type EngineOptions } from "../engine.ts";
 import { buildSessionProvider } from "../provider/session-provider.ts";
@@ -67,7 +73,7 @@ const SCRIPT: Array<[Block[], "end_turn" | "tool_use"]> = [
 
 let server: ReturnType<typeof Bun.serve>;
 const captured: Captured[] = [];
-let home: string;
+let root: string;
 let cwd: string;
 
 beforeAll(() => {
@@ -81,7 +87,7 @@ beforeAll(() => {
       return new Response(sse(captured.length - 1, blocks, stop), { headers: { "content-type": "text/event-stream" } });
     },
   });
-  home = mkdtempSync(join(tmpdir(), "winter-ws23-prefix-home-"));
+  root = mkdtempSync(join(tmpdir(), "winter-ws23-prefix-root-"));
   cwd = mkdtempSync(join(tmpdir(), "winter-ws23-prefix-cwd-"));
   registerMcpServerTools(SERVER, [{ name: "lookup", description: "Look something up.", inputSchema: { type: "object" } }], { deferredDefault: true });
   replaceExecutor(DEFERRED, { async execute() { return { output: "found it" }; } });
@@ -93,63 +99,94 @@ beforeAll(() => {
 afterAll(() => {
   server.stop(true);
   unregisterMcpServerTools(SERVER);
-  rmSync(home, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true });
   rmSync(cwd, { recursive: true, force: true });
 });
 
 const strip = (value: unknown): string => JSON.stringify(JSON.parse(JSON.stringify(value), (key, v) => (key === "cache_control" ? undefined : v)));
 
+/**
+ * One run of the scenario: two turns, a tool round, a ToolSearch load, a hook tail and an effort
+ * switch. Every run uses the SAME home path, cwd and session id, so two runs differ only in the catalog.
+ */
+async function runScenario(catalog: WinterCatalog): Promise<Captured[]> {
+  captured.length = 0;
+  const home = join(root, "home");
+  rmSync(home, { recursive: true, force: true });
+  const config: RuntimeConfig = {
+    sessionId: "ws23-prefix-wire",
+    cwd,
+    model: "anthropic/claude-opus-5-5",
+    effort: "high",
+    winterHome: home,
+    // No user `baseUrl`: the loopback is the row's OWN endpoint (`onCatalog` below), which the runtime
+    // copies in as a reviewed endpoint -- the only kind message threads are used on.
+    provider: { providerId: "anthropic", authRef: { kind: "inline", value: "test-key" }, connection: { local: true } },
+    permissionMode: "bypassPermissions",
+    allowDangerouslySkipPermissions: true,
+    toolSearchEnabled: true,
+    capabilities: ["winter.mcp"],
+  };
+  const wiring = buildSessionProvider({ config, env: {}, catalog });
+  const identity = wiring.identity!;
+  const { host, runtime } = createInMemoryChannel();
+  const done = runEngine({
+    config,
+    input: runtime.input,
+    output: runtime.output,
+    provider: wiring.provider,
+    providerIdentity: { providerId: identity.providerId, modelKey: identity.modelKey, family: String(wiring.resolved!.adapter.family), ...(identity.continuationDomain !== undefined ? { continuationDomain: identity.continuationDomain } : {}) },
+    describeModel: (model: string, providerId?: string) => describeCatalogModel(catalog, model, providerId),
+    systemPromptAssembler: createSystemPromptAssembler({ home, settings: () => ({}) }),
+    mcpServerStateSource: createFakeMcpServerStateSource([{ name: SERVER, state: "connected", toolNames: [] }]),
+    providerSupportsToolSearch: true,
+    deferrableContextShare: 100,
+    attachmentProducers: [async ({ phase }) => (phase === "tool-round" ? [{ type: HOOK_TAIL }] : [])],
+  } as EngineOptions);
+  const frames: WinterFrame[] = [];
+  const reader = (async () => {
+    for await (const f of host.input) frames.push(f);
+  })();
+  const results = (): number => frames.filter((f) => f.type === "data" && (f as { message: { type: string } }).message.type === "result").length;
+  const send = async (text: string, n: number): Promise<void> => {
+    host.output.write({ type: "user", text });
+    for (let i = 0; i < 3000 && results() < n; i++) await new Promise((r) => setTimeout(r, 2));
+  };
+  await send("turn one", 1);
+  host.output.write({ type: "control_request", requestId: "e", subtype: "set_effort", payload: { effort: "low" } });
+  for (let i = 0; i < 500 && !frames.some((f) => f.type === "control_response"); i++) await new Promise((r) => setTimeout(r, 2));
+  await send("turn two", 2);
+  host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
+  await done;
+  await reader;
+  return captured.splice(0);
+}
+
+/** The compiled catalog with the loopback as `anthropic`'s own endpoint (`defaultEndpoints.api`). */
+function onCatalog(): WinterCatalog {
+  const compiled = loadCatalog();
+  const api = `http://127.0.0.1:${server.port}`;
+  return { ...compiled, providers: compiled.providers.map((p) => (p.id === "anthropic" ? { ...p, defaultEndpoints: { ...p.defaultEndpoints, api } } : p)) };
+}
+
+/** The same with no provider asking for message threads: every request is the whole conversation. */
+function withoutThreads(): WinterCatalog {
+  const catalog = onCatalog();
+  return { ...catalog, providers: catalog.providers.map(({ continuity: _drop, ...p }) => p) };
+}
+
+const PLAIN_BETAS = ["inline-tools-2026-09-15", "mid-conversation-output-config-2026-07-01", "thinking-binding-controls-2026-08-01"];
+let plainRun: Captured[] = [];
+
 describe("the cached prefix on the wire, turns 1 -> 2 with a tool round, a ToolSearch load, a hook tail and an effort switch (WS-23 items 3, 5, 10)", () => {
   test("tools, system, output_config, thinking and the beta header never move; every request's messages prefix the next", async () => {
-    const catalog = loadCatalog();
-    const config: RuntimeConfig = {
-      sessionId: "ws23-prefix-wire",
-      cwd,
-      model: "anthropic/claude-opus-5-5",
-      effort: "high",
-      winterHome: home,
-      provider: { providerId: "anthropic", authRef: { kind: "inline", value: "test-key" }, connection: { baseUrl: `http://127.0.0.1:${server.port}`, local: true } },
-      permissionMode: "bypassPermissions",
-      allowDangerouslySkipPermissions: true,
-      toolSearchEnabled: true,
-      capabilities: ["winter.mcp"],
-    };
-    const wiring = buildSessionProvider({ config, env: {}, catalog });
-    const identity = wiring.identity!;
-    const { host, runtime } = createInMemoryChannel();
-    const done = runEngine({
-      config,
-      input: runtime.input,
-      output: runtime.output,
-      provider: wiring.provider,
-      providerIdentity: { providerId: identity.providerId, modelKey: identity.modelKey, family: String(wiring.resolved!.adapter.family), ...(identity.continuationDomain !== undefined ? { continuationDomain: identity.continuationDomain } : {}) },
-      describeModel: (model: string, providerId?: string) => describeCatalogModel(catalog, model, providerId),
-      systemPromptAssembler: createSystemPromptAssembler({ home, settings: () => ({}) }),
-      mcpServerStateSource: createFakeMcpServerStateSource([{ name: SERVER, state: "connected", toolNames: [] }]),
-      providerSupportsToolSearch: true,
-      deferrableContextShare: 100,
-      attachmentProducers: [async ({ phase }) => (phase === "tool-round" ? [{ type: HOOK_TAIL }] : [])],
-    } as EngineOptions);
-    const frames: WinterFrame[] = [];
-    const reader = (async () => {
-      for await (const f of host.input) frames.push(f);
-    })();
-    const results = (): number => frames.filter((f) => f.type === "data" && (f as { message: { type: string } }).message.type === "result").length;
-    const send = async (text: string, n: number): Promise<void> => {
-      host.output.write({ type: "user", text });
-      for (let i = 0; i < 3000 && results() < n; i++) await new Promise((r) => setTimeout(r, 2));
-    };
-    await send("turn one", 1);
-    host.output.write({ type: "control_request", requestId: "e", subtype: "set_effort", payload: { effort: "low" } });
-    for (let i = 0; i < 500 && !frames.some((f) => f.type === "control_response"); i++) await new Promise((r) => setTimeout(r, 2));
-    await send("turn two", 2);
-    host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
-    await done;
-    await reader;
+    plainRun = await runScenario(withoutThreads());
+    const captured = plainRun;
 
     expect(captured).toHaveLength(4);
     const [first] = captured;
     for (const { body, beta } of captured) {
+      expect("thread" in body).toBe(false);
       expect(JSON.stringify(body["tools"])).toBe(JSON.stringify(first!.body["tools"]));
       expect(JSON.stringify(body["system"])).toBe(JSON.stringify(first!.body["system"]));
       expect(body["output_config"]).toEqual({ effort: "high" });
@@ -160,7 +197,7 @@ describe("the cached prefix on the wire, turns 1 -> 2 with a tool round, a ToolS
     // WS-23 midconv: the tool-change beta rides every request too -- the inline one, which "covers all
     // reference-based changes" (the row documents tools defined by value). No progress-updates beta: since
     // 0.0.48 the row asks for `display: "summarized"`, which needs none.
-    expect(first!.beta!.split(",").sort()).toEqual(["inline-tools-2026-09-15", "mid-conversation-output-config-2026-07-01", "thinking-binding-controls-2026-08-01"]);
+    expect(first!.beta!.split(",").sort()).toEqual(PLAIN_BETAS);
     // The deferred tool is declared up front, and stays declared the same way after it loads.
     expect((first!.body["tools"] as Block[]).find((t) => t["name"] === DEFERRED)).toMatchObject({ defer_loading: true });
 
@@ -197,5 +234,39 @@ describe("the cached prefix on the wire, turns 1 -> 2 with a tool round, a ToolS
       { role: "system", content: [], output_config: { effort: "low" } },
     ]);
     expect(wire[3]!.indexOf(systems[1]!)).toBe(wire[3]!.length - 2);
+  });
+
+  test("message threads through the real engine: one create, then continues carrying only the new messages, each standing for exactly the plain request", async () => {
+    expect(plainRun).toHaveLength(4);
+    const threaded = await runScenario(onCatalog());
+    expect(threaded).toHaveLength(4);
+    const [create] = threaded;
+    const thread = (c: Captured) => c.body["thread"] as { type: string; previous_message_id?: string } | undefined;
+    // The create: the plain first request plus `thread`, with the thread beta added to the same set.
+    expect(thread(create!)).toEqual({ type: "create" });
+    expect(create!.beta!.split(",").sort()).toEqual([...PLAIN_BETAS, "message-threads-2026-08-12"].sort());
+    const { thread: _t, ...createRest } = create!.body;
+    expect(JSON.stringify(createRest)).toBe(JSON.stringify(plainRun[0]!.body));
+    // What the thread holds after each request: everything it stood for, plus the scripted reply.
+    const replyOf = (i: number): Block => ({
+      role: "assistant",
+      content: SCRIPT[i]![0].map((b) => (b["type"] === "thinking" ? { type: "thinking", thinking: b["thinking"], signature: b["signature"] } : b["type"] === "tool_use" ? { type: "tool_use", id: b["id"], name: b["name"], input: b["input"] } : { type: "text", text: b["text"] })),
+    });
+    let held = [...(create!.body["messages"] as Block[]), replyOf(0)];
+    for (let i = 1; i < 4; i++) {
+      const { body, beta } = threaded[i]!;
+      expect(thread(threaded[i]!)).toEqual({ type: "continue", previous_message_id: `msg_${i - 1}` });
+      expect("system" in body).toBe(false);
+      expect("tools" in body).toBe(false);
+      expect(beta).toBe(create!.beta);
+      expect(body["output_config"]).toEqual({ effort: "high" });
+      expect(body["thinking"]).toEqual(create!.body["thinking"]);
+      const added = body["messages"] as Block[];
+      expect(added.length).toBeGreaterThan(0);
+      expect(added.length).toBeLessThan((plainRun[i]!.body["messages"] as Block[]).length);
+      // The whole conversation this continue stands for is the plain run's request, byte for byte (markers aside).
+      expect(strip([...held, ...added])).toBe(strip(plainRun[i]!.body["messages"]));
+      held = [...held, ...added, replyOf(i)];
+    }
   });
 });

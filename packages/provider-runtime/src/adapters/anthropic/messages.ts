@@ -64,6 +64,7 @@ import { containsImage } from "../content-blocks.ts";
 import { contentWithReasoningBlocks } from "../../continuity/reasoning-blocks.ts";
 import { parseSse, type SseEvent } from "../../sse.ts";
 import { FAST_RETRY_MAX_MS, isSpeedLimitStatus, sleepFor, speedDowngradeNote, speedLimitNote, variantOf, wireModelIdFor } from "../speed.ts";
+import { MESSAGE_THREAD_MODELS, MessageThreadBook, ReplyFold, messageThreadsEnabled, onCatalogEndpoint, type ThreadTurn } from "./threads.ts";
 import { ANTHROPIC_BEARER_PROVIDER_IDS, ANTHROPIC_CONSOLE_CREDENTIAL_ACCOUNT, CONSOLE_BEARER } from "./console-oauth.ts";
 import type {
   ContentBlockLike,
@@ -1179,7 +1180,18 @@ function assertToolChanges(req: TurnRequest, descriptor: WinterModelDescriptor |
  * `fake.requests`, which is `provider-conformance`'s job for the actual wire proof (this file's own
  * header comment).
  */
-export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescriptor | undefined, opts: AnthropicAdapterOptions, purpose: "generate" | "count" = "generate", onThinkingRewrite?: () => void): Record<string, unknown> {
+/** 2026-12-10 (message threads): what `buildRequestBody` decided on the way, for `prepare()` -- the wire messages before any cache marker, and how this request marks them. */
+export interface RequestBodyParts {
+  wire?: WireMessage[];
+  /** The rolling breakpoint's lifetime, when this request places message breakpoints at all. */
+  rollingTtl?: CacheTtl;
+  /** The `system` breakpoints this request carries; on a thread they count again on every continue request. */
+  systemBreakpoints?: number;
+  /** Renders a message list exactly as this request's messages were rendered (the same referable tools). */
+  render?: (messages: ProviderMessageLike[]) => WireMessage[];
+}
+
+export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescriptor | undefined, opts: AnthropicAdapterOptions, purpose: "generate" | "count" = "generate", onThinkingRewrite?: () => void, parts?: RequestBodyParts): Record<string, unknown> {
   // Tools: WS-13 §8.1's three states. `emulated` is disabled for agent modes and `none` fails
   // negotiation -- neither is a reason to drop the tools and continue as plain chat.
   if (req.tools !== undefined && req.tools.length > 0 && descriptor !== undefined) {
@@ -1308,6 +1320,12 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
   // 0.0.56 (W3): each breakpoint's lifetime, refused typed when it would break the vendor's
   // longer-before-shorter order. Only where breakpoints are placed at all.
   const ttls = caching ? resolveCacheTtls(req, systemBreakpoints > 0) : undefined;
+  if (parts !== undefined) {
+    parts.wire = wireMessages;
+    parts.systemBreakpoints = systemBreakpoints;
+    if (ttls !== undefined) parts.rollingTtl = ttls.rolling;
+    parts.render = (messages) => toWireMessages(messages, { referableTools, declaredTools: declaredToolNames(req) });
+  }
   return {
     model: anthropicWireModelId(wireModelIdFor(req.model, descriptor)),
     max_tokens: maxTokens,
@@ -1826,6 +1844,13 @@ function speedRan(reported: string | undefined, sent: string): string {
   return reported === "fast" || reported === "standard" ? reported : sent;
 }
 
+/** What the thread wrapper and one turn's stream share. */
+interface TurnHolder {
+  thread?: ThreadTurn;
+  fold: ReplyFold;
+  fallbackModel: boolean;
+}
+
 export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {}): ProviderAdapter {
   // LAZY: `loadCatalog()` validates every row, and an adapter constructed in a fixture that supplies
   // its own catalog must never pay for (or depend on) the compiled one.
@@ -1845,6 +1870,8 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
   const timeoutMs = opts.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const maxBodyBytes = opts.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   let loggedThinkingRewrite = false;
+  // 2026-12-10: message threads, per conversation key (`./threads.ts`). One book per adapter instance.
+  const threads = new MessageThreadBook();
 
   /**
    * Everything that must be decided BEFORE the network: the descriptor, the endpoint policy, the
@@ -1854,22 +1881,57 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
    * matters to a consumer: a thrown value loses the normalized `code`, and `capability` is exactly
    * the code that says "no request was made and none would have helped".
    */
-  async function prepare(req: TurnRequest, ctx: ProviderContext): Promise<{ endpoint: Endpoint; body: Record<string, unknown>; headers: Record<string, string>; captureEvent: "block-stop" | "message-stop"; descriptor: WinterModelDescriptor | undefined }> {
+  async function prepare(req: TurnRequest, ctx: ProviderContext): Promise<{ endpoint: Endpoint; body: Record<string, unknown>; headers: Record<string, string>; captureEvent: "block-stop" | "message-stop"; descriptor: WinterModelDescriptor | undefined; thread: ThreadTurn }> {
     // CHECKED HERE, not left to `boundedFetch`: preparing a request can itself reach the network
     // (the Vertex transport exchanges a signed assertion for an access token), and an already-aborted
     // caller must not cause a credential exchange for a turn that will never be sent.
     if (req.signal?.aborted === true) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
     const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
     const endpoint = resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
-    const body = buildRequestBody(req, descriptor, opts, "generate", () => {
-      // Review M-6: an explicit `disabled` the row forced back on is logged ONCE per adapter instance
-      // (the runtime builds one registry, and so one adapter, per session): ids only, never content.
-      if (loggedThinkingRewrite) return;
-      loggedThinkingRewrite = true;
-      ctx.log({ kind: "provider.thinking_rewrite.disabled_to_adaptive", providerId: ctx.connection.providerId, model: req.model });
-    });
+    const parts: RequestBodyParts = {};
+    const body = buildRequestBody(
+      req,
+      descriptor,
+      opts,
+      "generate",
+      () => {
+        // Review M-6: an explicit `disabled` the row forced back on is logged ONCE per adapter instance
+        // (the runtime builds one registry, and so one adapter, per session): ids only, never content.
+        if (loggedThinkingRewrite) return;
+        loggedThinkingRewrite = true;
+        ctx.log({ kind: "provider.thinking_rewrite.disabled_to_adaptive", providerId: ctx.connection.providerId, model: req.model });
+      },
+      parts,
+    );
     const headers = await headersFor(req, ctx, endpoint, body, descriptor);
-    return { endpoint, body, headers, captureEvent: anthropicCaptureEvent(descriptor), descriptor };
+    // 2026-12-10: message threads where the provider row asks for them and the page lists the model.
+    // The thread's own body and headers are derived from THIS body and these headers at send time
+    // (`ThreadTurn.request`), so every beta is still computed from the whole conversation.
+    const rollingTtl = parts.rollingTtl;
+    const thread = threads.begin({
+      key: req.cacheKey,
+      eligible:
+        descriptor !== undefined &&
+        parts.wire !== undefined &&
+        messageThreadsEnabled(catalogOf(), ctx.connection.providerId) &&
+        onCatalogEndpoint(catalogOf(), ctx.connection, endpoint.base) &&
+        MESSAGE_THREAD_MODELS.has(String(body["model"])),
+      wire: parts.wire ?? [],
+      markerTtl: rollingTtl,
+      // ONE breakpoint per continue request, on the last block of its NEW messages that may carry one
+      // (never a `system` message: `lastMarkable`). The create request's breakpoints on `system` count
+      // again on every continue; those on its messages do not (the page's "Prompt caching on a thread").
+      markNew: (messages) => {
+        if (rollingTtl === undefined || (parts.systemBreakpoints ?? 0) >= MAX_CACHE_BREAKPOINTS) return messages;
+        const out = messages as WireMessage[];
+        const at = lastMarkable(out, out.length);
+        if (at !== undefined) markAt(out, at, rollingTtl);
+        return out;
+      },
+      expectedAfter: (reply) => parts.render!([...req.messages, { role: "assistant", content: reply }]),
+      now: Date.now(),
+    });
+    return { endpoint, body, headers, captureEvent: anthropicCaptureEvent(descriptor), descriptor, thread };
   }
 
   /** The request's headers, from its body: re-built when a faster mode's fallback takes the mode (and its beta) out. */
@@ -1877,7 +1939,32 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     return buildHeaders(ctx, [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)], endpoint.policy, opts, true, identityForTurn(ctx, req.cacheKey));
   }
 
+  /**
+   * 2026-12-10: one turn, observed for its thread -- the reply as the runtime will fold it, its id and
+   * its stop -- and the chain recorded (or dropped) in a `finally`, which also runs when the consumer
+   * stops reading early.
+   */
   async function* streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncGenerator<ProviderEvent> {
+    const holder: TurnHolder = { fold: new ReplyFold(), fallbackModel: false };
+    let responseId: string | undefined;
+    let stopReason: string | undefined;
+    let complete = false;
+    try {
+      for await (const event of streamTurnOnce(req, ctx, holder)) {
+        holder.fold.observe(event);
+        if (event.type === "message_start" && event.id !== undefined) responseId = event.id;
+        else if (event.type === "done") {
+          stopReason = event.stopReason;
+          complete = true;
+        } else if (event.type === "error") complete = false;
+        yield event;
+      }
+    } finally {
+      holder.thread?.finish({ complete, responseId, stopReason, reply: complete ? holder.fold.reply() : undefined, fallbackModel: holder.fallbackModel });
+    }
+  }
+
+  async function* streamTurnOnce(req: TurnRequest, ctx: ProviderContext, holder: TurnHolder): AsyncGenerator<ProviderEvent> {
     // BEFORE the network, always: a capability refusal here means `fake.requests` is empty, which is
     // the only observable difference between "rejected before the request" and "rejected after it".
     let endpoint: Endpoint;
@@ -1885,8 +1972,10 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     let headers: Record<string, string>;
     let captureEvent: "block-stop" | "message-stop";
     let descriptor: WinterModelDescriptor | undefined;
+    let thread: ThreadTurn;
     try {
-      ({ endpoint, body, headers, captureEvent, descriptor } = await prepare(req, ctx));
+      ({ endpoint, body, headers, captureEvent, descriptor, thread } = await prepare(req, ctx));
+      holder.thread = thread;
     } catch (err) {
       yield { type: "error", error: normalizeThrown(err) };
       return;
@@ -1914,16 +2003,28 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
           bytes = 0;
           let res: Response;
           for (;;) {
+            const sent = thread.request(body, headers);
             res = await boundedFetch(`${endpoint.base}/v1/messages`, {
               method: "POST",
-              headers,
-              body: JSON.stringify(body),
+              headers: sent.headers,
+              body: JSON.stringify(sent.body),
               timeoutMs,
               maxBodyBytes,
               policy: endpoint.policy,
               ...(req.signal !== undefined ? { signal: req.signal } : {}),
             });
-            if (res.ok || variant === undefined || body["speed"] === undefined || !isSpeedLimitStatus(res.status)) break;
+            const speedLimited = !res.ok && variant !== undefined && body["speed"] !== undefined && isSpeedLimitStatus(res.status);
+            // 2026-12-10: a threaded request the API refused goes one step down the ladder (continue,
+            // a full create, then the request exactly as without threads) at once, outside the retry
+            // budget. Anything the ladder does not take is thrown below as before.
+            if (!res.ok && !speedLimited && thread.kind !== "plain") {
+              const text = await res.text();
+              const tooLong = isAnthropicPromptTooLong(res.status, text);
+              if (thread.fallBack(res.status, text, tooLong, (entry) => ctx.log({ kind: entry.kind, providerId: ctx.connection.providerId, model: req.model, detail: entry.detail }))) continue;
+              const normalized = normalizeHttpError(res.status, res.headers, text);
+              throw tooLong ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : new ProviderRequestError(normalized);
+            }
+            if (!speedLimited) break;
             const limited = normalizeHttpError(res.status, res.headers, await res.text());
             if (!waitedForSpeed && limited.retryAfterMs !== undefined && limited.retryAfterMs <= FAST_RETRY_MAX_MS) {
               waitedForSpeed = true;
@@ -1931,6 +2032,8 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
               continue;
             }
             delete body["speed"];
+            // The mode's beta leaves with it, so the thread's beta set changes: a new create.
+            thread.leaveContinue();
             headers = await headersFor(req, ctx, endpoint, body, descriptor);
             speedNote = speedLimitNote(variant.label);
             ctx.log({ kind: "provider.speed_fallback", providerId: ctx.connection.providerId, model: req.model, detail: { status: res.status } });
@@ -2048,6 +2151,8 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             const index = typeof payload["index"] === "number" ? payload["index"] : -1;
             const block = (payload["content_block"] ?? {}) as Record<string, unknown>;
             const blockType = typeof block["type"] === "string" ? block["type"] : "text";
+            // A block this adapter does not surface is missing from the runtime's copy of the reply.
+            if (blockType !== "text" && blockType !== "thinking" && blockType !== "redacted_thinking" && blockType !== "tool_use") holder.fold.markOpaque();
             const open: OpenBlock = {
               type: blockType,
               thinking: typeof block["thinking"] === "string" ? block["thinking"] : "",
@@ -2138,6 +2243,8 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             if (typeof usage?.["output_tokens"] === "number") outputTokens = usage["output_tokens"];
             if (typeof usage?.["input_tokens"] === "number") inputTokens = usage["input_tokens"];
             if (typeof usage?.["speed"] === "string") reportedSpeed = usage["speed"];
+            // A reply a fallback model wrote is not stored in the thread (the page's "Use fallbacks with a thread").
+            if (Array.isArray(usage?.["iterations"]) && (usage["iterations"] as unknown[]).some((i) => i !== null && typeof i === "object" && (i as Record<string, unknown>)["type"] === "fallback_message")) holder.fallbackModel = true;
             break;
           }
           case "message_stop":
