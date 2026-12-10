@@ -22,9 +22,9 @@ function plainDenies(roots: readonly string[], count: number): string[] {
 }
 
 async function run(command: string, cwd: string, o: { writableRoots?: string[]; denyWritePaths?: string[]; signal?: AbortSignal; timeoutMs?: number } = {}) {
-  let stdout = "";
-  const r = await runCommand({ command, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: o.timeoutMs ?? 600_000, settings: {}, onStdout: (c) => { stdout += c.toString(); }, ...o });
-  return { ...r, stdout };
+  let stdout = "", stderr = "";
+  const r = await runCommand({ command, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: o.timeoutMs ?? 600_000, settings: {}, onStdout: (c) => { stdout += c.toString(); }, onStderr: (c) => { stderr += c.toString(); }, ...o });
+  return { ...r, stdout, stderr };
 }
 
 const profileFiles = (): string[] => readdirSync(seatbeltProfileDir());
@@ -41,9 +41,10 @@ describe("the Seatbelt profile as a file", () => {
         // Some denied folders exist (a write inside one is refused), the rest don't (making one is refused).
         for (const d of denies.slice(0, 20)) mkdirSync(d, { recursive: true });
         const ok = await run("true", cwd, { writableRoots: roots, denyWritePaths: denies });
-        expect(ok.exitCode).toBe(0);
+        expect({ exitCode: ok.exitCode, stderr: ok.stderr.slice(0, 400) }).toEqual({ exitCode: 0, stderr: "" });
         expect(Buffer.byteLength(ok.profile ?? "")).toBeGreaterThan(count * 50);
-        const probes = [...denies.slice(0, 10), ...denies.slice(-10)];
+        // A few probes: each command compiles the whole profile again (seconds at these sizes).
+        const probes = [denies[0]!, denies[7]!, denies[count - 1]!];
         for (const d of probes) {
           const r = await run(`mkdir -p '${d}' 2>/dev/null; echo x > '${d}/f' 2>/dev/null; test -e '${d}/f' && echo WROTE || echo REFUSED`, cwd, { writableRoots: roots, denyWritePaths: denies });
           expect(`${d} ${r.stdout.trim()}`).toBe(`${d} REFUSED`);
