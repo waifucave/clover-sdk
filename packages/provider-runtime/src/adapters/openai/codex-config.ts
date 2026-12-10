@@ -91,6 +91,13 @@ export const CODEX_MODELS: ReadonlyArray<{ id: string; contextWindow: number; su
 
 export const DEFAULT_CODEX_MODEL = "gpt-5.6-sol";
 
+/**
+ * 0.0.108: the `client_version` the backend's model list (`GET {backendUrl}/models?client_version=…`, codex-rs's
+ * `ModelsResponse`) is asked with -- the Codex client version the catalog's own `codex-oauth/*` rows were read
+ * against (their `reasoning.supported` evidence names it). The list is read only for a faster mode's tiers.
+ */
+export const CODEX_MODELS_CLIENT_VERSION = "0.169.0";
+
 /** The Keychain account a codex credential occupies: `codex-oauth:<accountId>` (R6-10's one-record-per-provider/account rule). */
 export function codexCredentialAccount(accountId: string): string {
   return `codex-oauth:${accountId}`;

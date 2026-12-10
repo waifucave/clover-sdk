@@ -128,6 +128,11 @@ const PER_MESSAGE_EFFORT_BETAS = ["mid-conversation-output-config-2026-07-01"] a
 const PER_MESSAGE_EFFORT_ITEMS = ["configuration_update"] as const;
 const MID_CONVERSATION_TOOL_CHANGE_BETAS = ["mid-conversation-tool-changes-2026-07-01"] as const;
 const INLINE_TOOL_DEFINITION_BETAS = ["inline-tools-2026-09-15"] as const;
+/** 0.0.108: `WinterModelDescriptor.variant` -- the providers' own mode words, the request fields, their values and the Anthropic beta. */
+const VARIANT_LABELS = ["fast", "ultrafast"] as const;
+const VARIANT_FIELDS = ["speed", "service_tier"] as const;
+const VARIANT_VALUES = ["fast", "priority", "ultrafast"] as const;
+const VARIANT_BETAS = ["fast-mode-2026-02-01"] as const;
 
 /**
  * The closed vocabularies, exported as ONE object so the JSON Schema can be checked against the
@@ -175,6 +180,10 @@ export const CATALOG_VOCABULARIES = {
   perMessageEffortItems: PER_MESSAGE_EFFORT_ITEMS,
   midConversationToolChangeBetas: MID_CONVERSATION_TOOL_CHANGE_BETAS,
   inlineToolDefinitionBetas: INLINE_TOOL_DEFINITION_BETAS,
+  variantLabels: VARIANT_LABELS,
+  variantFields: VARIANT_FIELDS,
+  variantValues: VARIANT_VALUES,
+  variantBetas: VARIANT_BETAS,
 } as const satisfies Record<string, readonly string[]>;
 
 // --- secrets floor (WS-13 §6/§13, R6-10: "descriptors never contain secrets; a catalog test greps
@@ -364,6 +373,50 @@ function checkEvidence(errs: Errors, value: unknown, path: string, checkValue: (
 
 const isPositiveInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
 const isFiniteNonNegative = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+
+/**
+ * 0.0.108: `variant` -- a closed `label` / `field` / `value` (and beta), and the row's own id is the base's plus
+ * `-<label>`. That the base row exists in the same provider, and is not itself a variant, is `checkVariantBases`'.
+ */
+function checkVariant(errs: Errors, v: unknown, path: string, upstreamId: string | undefined): void {
+  if (!isRecord(v)) {
+    errs.add(path, `expected a variant object, got ${describe(v)}`, "variant-invalid");
+    return;
+  }
+  for (const key of Object.keys(v)) {
+    if (!["of", "label", "field", "value", "beta", "accountListed"].includes(key)) errs.add(`${path}.${key}`, "unknown key", "variant-invalid");
+  }
+  const of = v["of"];
+  const label = v["label"];
+  if (typeof of !== "string" || of.length === 0) errs.add(`${path}.of`, `expected the base row's upstreamId, got ${describe(of)}`, "variant-invalid");
+  if (typeof label !== "string" || !(VARIANT_LABELS as readonly string[]).includes(label)) errs.add(`${path}.label`, `unknown variant label ${describe(label)} — allowed: ${VARIANT_LABELS.join(", ")}`, "variant-invalid");
+  if (typeof v["field"] !== "string" || !(VARIANT_FIELDS as readonly string[]).includes(v["field"])) errs.add(`${path}.field`, `unknown variant request field ${describe(v["field"])} — allowed: ${VARIANT_FIELDS.join(", ")}`, "variant-invalid");
+  if (typeof v["value"] !== "string" || !(VARIANT_VALUES as readonly string[]).includes(v["value"])) errs.add(`${path}.value`, `unknown variant request value ${describe(v["value"])} — allowed: ${VARIANT_VALUES.join(", ")}`, "variant-invalid");
+  if (v["beta"] !== undefined && (typeof v["beta"] !== "string" || !(VARIANT_BETAS as readonly string[]).includes(v["beta"]))) errs.add(`${path}.beta`, `unknown variant beta ${describe(v["beta"])}`, "variant-invalid");
+  if (v["accountListed"] !== undefined && v["accountListed"] !== true) errs.add(`${path}.accountListed`, `expected true when present, got ${describe(v["accountListed"])}`, "variant-invalid");
+  if (typeof of === "string" && typeof label === "string" && upstreamId !== undefined && upstreamId !== `${of}-${label}`) {
+    errs.add(`${path}.of`, `a variant row's id is its base's id plus "-${label}": expected ${JSON.stringify(`${of}-${label}`)}, got ${JSON.stringify(upstreamId)}`, "variant-invalid");
+  }
+}
+
+/** 0.0.108: every variant row's base is a row of the SAME provider that is not itself a variant. */
+function checkVariantBases(errs: Errors, rows: readonly unknown[], pathOf: (i: number) => string): void {
+  const byProvider = new Map<string, Map<string, Record<string, unknown>>>();
+  for (const row of rows) {
+    if (!isRecord(row) || typeof row["providerId"] !== "string" || typeof row["upstreamId"] !== "string") continue;
+    const own = byProvider.get(row["providerId"]) ?? new Map<string, Record<string, unknown>>();
+    byProvider.set(row["providerId"], own);
+    own.set(row["upstreamId"], row);
+  }
+  rows.forEach((row, i) => {
+    if (!isRecord(row) || !isRecord(row["variant"]) || !isRecord(row["variant"]["value"])) return;
+    const of = row["variant"]["value"]["of"];
+    if (typeof of !== "string" || typeof row["providerId"] !== "string") return;
+    const base = byProvider.get(row["providerId"])?.get(of);
+    if (base === undefined) errs.add(`${pathOf(i)}.variant.of`, `no row ${JSON.stringify(of)} of provider ${JSON.stringify(row["providerId"])} for this variant to be a mode of`, "variant-base-missing");
+    else if (base["variant"] !== undefined) errs.add(`${pathOf(i)}.variant.of`, `${JSON.stringify(of)} is itself a variant; a variant's base is an ordinary row`, "variant-base-missing");
+  });
+}
 
 function checkPricing(errs: Errors, v: unknown, path: string): void {
   if (!isRecord(v)) {
@@ -839,6 +892,7 @@ function checkModel(errs: Errors, v: unknown, path: string): void {
   checkEvidence(errs, v["assistantPrefill"], `${path}.assistantPrefill`, evidenceBoolean, false);
   checkEvidence(errs, v["classifierEligible"], `${path}.classifierEligible`, evidenceBoolean, false);
   checkEvidence(errs, v["pricing"], `${path}.pricing`, (val, p) => checkPricing(errs, val, p), false);
+  checkEvidence(errs, v["variant"], `${path}.variant`, (val, p) => checkVariant(errs, val, p, upstreamId), false);
   if (v["reasoning"] !== undefined) checkReasoning(errs, v["reasoning"], `${path}.reasoning`);
 }
 
@@ -949,6 +1003,7 @@ export function validateCatalog(json: unknown): CatalogValidationResult {
   const namesByProvider = new Map<string, Set<string>>();
   if (!Array.isArray(models)) errs.add("models", `expected an array, got ${describe(models)}`);
   else {
+    checkVariantBases(errs, models, (i) => `models[${i}]`);
     for (let i = 0; i < models.length; i++) {
       const path = `models[${i}]`;
       checkModel(errs, models[i], path);
@@ -1116,6 +1171,7 @@ export function validateCatalogRows(rows: unknown, opts: { providerId?: string }
       }
     }
   }
+  checkVariantBases(errs, rows, (i) => `rows[${i}]`);
   for (const finding of scanForSecrets(rows, "rows")) {
     const split = finding.indexOf(": ");
     errs.list.push({ code: "secret", path: split > 0 ? finding.slice(0, split) : "<rows>", message: finding });

@@ -51,6 +51,10 @@ export interface AssembledUsage {
   reasoningTokens?: number;
   /** 0.0.56 (W5): the provider's own reported cost in USD (OpenRouter's `usage.cost`), when it reported one. */
   reportedCostUsd?: number;
+  /** 0.0.108: on a faster mode's row, the speed the request really ran at (the `usage` event's). */
+  speed?: string;
+  /** 0.0.108: why a faster mode's request ran at standard speed. */
+  speedNote?: string;
 }
 
 /** What a turn reports about its own reasoning. `blocks` are in-dialect (Anthropic-family) and complete; `summary`/`exposed` are foreign and never enter the content. */
@@ -307,6 +311,8 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
             ...(event.thinkingBlocksDropped !== undefined ? { thinkingBlocksDropped: event.thinkingBlocksDropped } : {}),
             ...(event.reasoningTokens !== undefined ? { reasoningTokens: event.reasoningTokens } : {}),
             ...(event.reportedCostUsd !== undefined ? { reportedCostUsd: event.reportedCostUsd } : {}),
+            ...(event.speed !== undefined ? { speed: event.speed } : {}),
+            ...(event.speedNote !== undefined ? { speedNote: event.speedNote } : {}),
           };
           break;
         case "retry":

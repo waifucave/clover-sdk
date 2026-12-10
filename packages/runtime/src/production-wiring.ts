@@ -722,6 +722,8 @@ export function describeCatalogModel(catalog: WinterCatalog, model: string, prov
     ...(Array.isArray(row.inputModalities?.value) && !row.inputModalities.value.includes("image") ? { readsImages: false as const } : {}),
     // 0.0.80: the row's hand-set class for the read-before-edit rule (absent: weak).
     ...(row.strength !== undefined ? { strength: row.strength } : {}),
+    // 0.0.108: a faster mode's row names its base, by its `variant` field alone.
+    ...(row.variant !== undefined ? { variantOf: { key: `${row.providerId}/${row.variant.value.of}`, label: row.variant.value.label } } : {}),
   };
   return Object.keys(description).length > 0 ? description : undefined;
 }

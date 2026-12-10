@@ -4,6 +4,16 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Faster modes are their own model rows
+
+- A catalog row may be a faster mode of another row of the same provider: its `variant` field names the base row (`of`), the provider's own word for the mode (`label`, also the row id's ending), the request knob (`field` / `value`), an `anthropic-beta` where one is needed, and whether the account's own model list must show the tier (`accountListed`). A row is a mode of another ONLY by this field, never by its id's ending: real models named `…-fast` or `…-flash` stay ordinary models. The base row must exist in the same provider and not be a variant itself; the row schema gains the field (an additive change, still version 1).
+- Shipped modes: Anthropic's fast mode on Claude Fable 5.2 and Claude Opus 5.5 (`anthropic/…-fast`, `console/…-fast`; `speed: "fast"`); OpenAI's fast on its documented models and ultrafast on GPT-6.2 Astra, GPT-6.2 Sol, GPT-6 Astra and GPT-6.1 Sol (`openai/…-fast`, `…-ultrafast`; `service_tier`); the Codex backend's Fast (`"priority"`) and Ultrafast tiers (`codex-oauth/…-fast`, `…-ultrafast`). Opus 5's waitlisted fast mode and the providers' "priority" tiers are not modes. Each priced row carries the mode's own price; a variant shares its base's canonical id, family, strength and continuation domain, and a family slot always means the base row.
+- A session runs a variant like any model, and picking it is a model switch. On the wire it sends the base model id with the mode's knob. A 429 (Anthropic's 529 too) on such a request waits out one `retry-after` of at most 5 seconds, else the request is sent again at once at standard speed; any other refusal is reported as it is. The Codex tiers go out only where the account's own model list (`GET /models`) shows them, read once per account for ten minutes; otherwise the request runs at standard speed.
+- The `usage` event says what really ran on a variant (`speed`: the mode's word or `"standard"`) and why a faster request ran at standard (`speedNote`); OpenAI's quiet downgrade (`service_tier: "default"`) and Anthropic's `usage.speed` are read. The engine prices a generation that ran at standard under the base row, sets `result.usage.speed` (now also `"ultrafast"`), and shows the note once per turn as a `system/informational` notice. `ModelDescription.variantOf` names the base.
+- The Codex adapter's `listModels` reports each model's service tiers for the account (`serviceTiers`, a new optional field of a discovered model).
+
 ## 0.0.107
 
 ### Linux: the folders made for a command are kept at its end

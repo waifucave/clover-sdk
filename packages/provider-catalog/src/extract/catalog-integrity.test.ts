@@ -28,6 +28,12 @@ const catalog = loadCatalog();
 const TAG_OBJECT = "6f5d4e00e817bc01b2ac16fdd66db3840c296416";
 const PEELED_COMMIT = "5458026c216f77a3da68ea49152dc33470cfe2cb";
 
+/**
+ * 0.0.108: the continuation domain a row owns -- its own key; a faster mode's row (its `variant` field) runs the SAME
+ * model id on the wire as its base, so it shares the base's domain: the base's key and its own.
+ */
+const ownDomain = (m: WinterModelDescriptor): string[] => (m.variant !== undefined ? [`${m.providerId}/${m.variant.value.of}`, m.key] : [m.key]);
+
 describe("the seed is fully replaced", () => {
   test("the catalog version names the upstream release and the extractor revision, not `0.0.0-seed`", () => {
     expect(catalog.catalogVersion).not.toBe("0.0.0-seed");
@@ -257,7 +263,7 @@ describe("pricing (R6-H, R6-9)", () => {
   const priced = catalog.models.filter((m) => m.pricing !== undefined);
 
   test("the cohort is priced, and every price is `official-doc` with a page URL and an instant", () => {
-    expect(priced.map((m) => m.key).sort()).toEqual([
+    expect(priced.filter((m) => m.variant === undefined).map((m) => m.key).sort()).toEqual([
       // 2026-09-25 refresh: regenerated from the shipped catalog after the first-party provider refresh (Codex-mapped,
       // Claude-reviewed evidence; every price is an `official-doc` page with its URL and instant, CNY rows converted with the rate stated in sourceRef).
       // cat34 (2026-09-27, SDK 0.0.34): regenerated again after the catalog refresh -- filled prices on existing rows, new rows (DeepInfra, gateway/host gaps, new providers); every new price is the SERVING provider's own page or public list, CNY/EUR converted at the rate its sourceRef states.
@@ -1071,6 +1077,39 @@ describe("pricing (R6-H, R6-9)", () => {
       "zhipu/glm-5.3-flash",
       "zhipu/glm-5.3-flashx",
     ]);
+    // 0.0.108: the faster modes' own rows, each at the mode's own price (Codex's are subscription-priced: none).
+    expect(priced.filter((m) => m.variant !== undefined).map((m) => m.key).sort()).toEqual([
+      "anthropic/claude-fable-5-2-fast",
+      "anthropic/claude-opus-5-5-fast",
+      "console/claude-fable-5-2-fast",
+      "console/claude-opus-5-5-fast",
+      "openai/gpt-4.1-fast",
+      "openai/gpt-4.1-mini-fast",
+      "openai/gpt-4o-fast",
+      "openai/gpt-4o-mini-fast",
+      "openai/gpt-5-fast",
+      "openai/gpt-5.1-fast",
+      "openai/gpt-5.2-fast",
+      "openai/gpt-5.3-codex-fast",
+      "openai/gpt-5.4-fast",
+      "openai/gpt-5.4-mini-fast",
+      "openai/gpt-5.5-fast",
+      "openai/gpt-5.6-luna-fast",
+      "openai/gpt-5.6-sol-fast",
+      "openai/gpt-5.6-terra-fast",
+      "openai/gpt-6-astra-fast",
+      "openai/gpt-6-astra-ultrafast",
+      "openai/gpt-6-luna-fast",
+      "openai/gpt-6-sol-fast",
+      "openai/gpt-6.1-sol-fast",
+      "openai/gpt-6.1-sol-ultrafast",
+      "openai/gpt-6.1-terra-fast",
+      "openai/gpt-6.2-astra-fast",
+      "openai/gpt-6.2-astra-ultrafast",
+      "openai/gpt-6.2-sol-fast",
+      "openai/gpt-6.2-sol-ultrafast",
+      "openai/o3-fast",
+    ]);
     for (const model of priced) {
       const pricing = model.pricing!;
       // `costBasis: "list"` is only reachable through `official-doc` evidence — the estimator pins
@@ -1462,7 +1501,7 @@ describe("review round 1 — the three Importants, pinned where they broke", () 
       expect([model.key, ["declared", "inferred"].includes(domain.confidence)]).toEqual([model.key, true]);
       expect([model.key, domain.source]).toEqual([model.key, "official-doc"]);
       expect(domain.sourceRef).toMatch(/own-state acceptance|BOTH halves/);
-      expect(domain.value).toEqual([model.key]);
+      expect(domain.value).toEqual(ownDomain(model));
     }
   });
 
@@ -2092,9 +2131,10 @@ describe("WS-13c: model families and slots", () => {
 // catalog did not carry -- a typed `unknown-model` refusal, on two of the four options the family
 // advertises, with `codex-oauth` leading `vendorProviders` precisely so it is tried first.
 describe("SDK 0.0.4: codex-oauth serves the whole GPT-5.6 slot row", () => {
+  // 0.0.108: the provider's MODELS; its faster modes' rows (`variant`) are pinned in validate.test.ts.
   const codexKeys = () =>
     catalog.models
-      .filter((m) => m.providerId === "codex-oauth")
+      .filter((m) => m.providerId === "codex-oauth" && m.variant === undefined)
       .map((m) => m.key)
       .sort();
 
@@ -2193,7 +2233,7 @@ test("WS-20: every anthropic/<id> row has a console/<id> twin, structurally equa
     expect([a.key, c !== undefined]).toEqual([a.key, true]);
     expect(c!.providerId).toBe("console");
     expect(strip(c!)).toEqual(strip(a));
-    if (c!.reasoning?.continuationDomain) expect(c!.reasoning.continuationDomain.value).toEqual([c!.key]);
+    if (c!.reasoning?.continuationDomain) expect(c!.reasoning.continuationDomain.value).toEqual(ownDomain(c!));
   }
   // Both directions: no orphan console/<id> without an anthropic/<id> sibling.
   expect(catalog.models.filter((m) => m.providerId === "console").length).toBe(anthropicRows.length);
@@ -2351,7 +2391,7 @@ describe("0.0.61 + the 2026-10-29 audit: every OpenRouter reasoning row replays 
     expect(reasoning.filter((m) => m.key.startsWith("openrouter/meta/")).length).toBeGreaterThanOrEqual(4);
     for (const m of reasoning) {
       expect([m.key, m.reasoning!.continuation]).toEqual([m.key, "opaque-provider-state"]);
-      expect([m.key, m.reasoning!.continuationDomain?.value]).toEqual([m.key, [m.key]]);
+      expect([m.key, m.reasoning!.continuationDomain?.value]).toEqual([m.key, ownDomain(m)]);
     }
     // Meta-served Muse rows rest on OpenRouter's and Meta's docs read together (inferred); the open-weight
     // Muse rows are served by third-party hosts and carry OpenRouter's generic evidence (declared).
@@ -2383,7 +2423,7 @@ describe("2026-10-29 continuation audit: each provider family's documented repla
     for (const m of rows) {
       expect([m.key, m.reasoning!.continuation]).toEqual([m.key, continuation]);
       // The domain is the row's own route: stated as `[key]`, or absent (the registry then derives the key).
-      if (continuation !== "none") expect([m.key, m.reasoning!.continuationDomain?.value ?? [m.key]]).toEqual([m.key, [m.key]]);
+      if (continuation !== "none") expect([m.key, m.reasoning!.continuationDomain?.value ?? [m.key]]).toEqual([m.key, ownDomain(m)]);
     }
   };
 

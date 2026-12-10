@@ -69,7 +69,12 @@ export interface WireResultUsage {
   cache_creation: { ephemeral_1h_input_tokens: number; ephemeral_5m_input_tokens: number };
   inference_geo: string;
   iterations: unknown[];
-  speed: "standard" | "fast";
+  /**
+   * 0.0.108: the speed the turn's latest generation REALLY ran at on a faster mode's row (the catalog's `variant`):
+   * `"fast"`, `"ultrafast"` (Winter-only: claude has no such value), or `"standard"` -- also when the provider served
+   * the request at standard speed or the mode's limit was reached (a `system/informational` notice says which).
+   */
+  speed: "standard" | "fast" | "ultrafast";
   /**
    * WS-23 -- WINTER-ONLY, additive, present only when there is something to say: each generation of
    * this turn whose provider reported where its prompt prefix diverged from the previous request

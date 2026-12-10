@@ -63,6 +63,7 @@ import { THINKING_ENABLED_NEEDS_BUDGET } from "../refusals.ts";
 import { containsImage } from "../content-blocks.ts";
 import { contentWithReasoningBlocks } from "../../continuity/reasoning-blocks.ts";
 import { parseSse, type SseEvent } from "../../sse.ts";
+import { FAST_RETRY_MAX_MS, isSpeedLimitStatus, sleepFor, speedDowngradeNote, speedLimitNote, variantOf, wireModelIdFor } from "../speed.ts";
 import { ANTHROPIC_BEARER_PROVIDER_IDS, ANTHROPIC_CONSOLE_CREDENTIAL_ACCOUNT, CONSOLE_BEARER } from "./console-oauth.ts";
 import type {
   ContentBlockLike,
@@ -1126,7 +1127,12 @@ export function thinkingDisplayUpdatesBetaFor(body: Record<string, unknown>): st
 
 /** Every body-derived beta, in a fixed order. One list, so `prepare()` and `countTokens()` cannot disagree about which ride. */
 function bodyBetas(body: Record<string, unknown>, descriptor: WinterModelDescriptor | undefined, req?: Pick<TurnRequest, "toolChanges">): string[] {
-  return [perMessageEffortBetaFor(body, descriptor), toolChangesBetaFor(body, descriptor, req?.toolChanges === true), thinkingDisplayUpdatesBetaFor(body)].filter((b): b is string => b !== undefined);
+  return [perMessageEffortBetaFor(body, descriptor), toolChangesBetaFor(body, descriptor, req?.toolChanges === true), thinkingDisplayUpdatesBetaFor(body), speedBetaFor(body, descriptor)].filter((b): b is string => b !== undefined);
+}
+
+/** 0.0.108: the faster mode's `anthropic-beta`, where its row names one -- only while the body still asks for the mode. */
+export function speedBetaFor(body: Record<string, unknown>, descriptor: WinterModelDescriptor | undefined): string | undefined {
+  return body["speed"] !== undefined ? variantOf(descriptor)?.beta : undefined;
 }
 
 /**
@@ -1277,7 +1283,7 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     // the field is unverified -- sending it would be an unevidenced capability claim on an endpoint
     // this adapter has no fixture proving it against.
     return {
-      model: anthropicWireModelId(req.model),
+      model: anthropicWireModelId(wireModelIdFor(req.model, descriptor)),
       // An effort-only marker renders nothing and `output_config` is deliberately off a count body
       // (above), so the markers are dropped here rather than sent to an endpoint with no fixture.
       messages: toWireMessages(req.messages.filter((m) => !isEffortOnlyMarker(m)), { referableTools, declaredTools: declaredToolNames(req) }),
@@ -1303,7 +1309,7 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
   // longer-before-shorter order. Only where breakpoints are placed at all.
   const ttls = caching ? resolveCacheTtls(req, systemBreakpoints > 0) : undefined;
   return {
-    model: anthropicWireModelId(req.model),
+    model: anthropicWireModelId(wireModelIdFor(req.model, descriptor)),
     max_tokens: maxTokens,
     messages: caching ? withMessageCacheMarkers(wireMessages, MAX_CACHE_BREAKPOINTS - systemBreakpoints, { rolling: ttls!.rolling, lookback: ttls!.lookback }) : wireMessages,
     stream: true,
@@ -1317,6 +1323,9 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     // than a merge -- a future second producer of `output_config` must merge into this key, not
     // overwrite it, exactly as a later reader of this comment is being told now.
     ...(thinking.outputConfigEffort !== undefined ? { output_config: { effort: thinking.outputConfigEffort } } : {}),
+    // 0.0.108: a faster mode's row runs its base model with the mode's own knob (`speed: "fast"`,
+    // https://platform.claude.com/docs/en/build-with-claude/fast-mode). A fallback to standard speed deletes it.
+    ...(variantOf(descriptor)?.field === "speed" ? { speed: variantOf(descriptor)!.value } : {}),
     // WS-23: cache diagnostics, Claude API only ("Not available on Amazon Bedrock or Google Cloud",
     // https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics) -- and not the
     // Anthropic-DIALECT sibling rows either, which are other vendors' endpoints. GA, no header.
@@ -1812,6 +1821,11 @@ function malformed(detail: string): ProviderError {
   return { code: "bad_request", message: `the provider stream carried a frame this adapter could not decode: ${detail}`, retryable: false };
 }
 
+/** 0.0.108: the speed a faster mode's request ran at: the provider's own word when it reported one, else what was sent. */
+function speedRan(reported: string | undefined, sent: string): string {
+  return reported === "fast" || reported === "standard" ? reported : sent;
+}
+
 export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {}): ProviderAdapter {
   // LAZY: `loadCatalog()` validates every row, and an adapter constructed in a fixture that supplies
   // its own catalog must never pay for (or depend on) the compiled one.
@@ -1840,7 +1854,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
    * matters to a consumer: a thrown value loses the normalized `code`, and `capability` is exactly
    * the code that says "no request was made and none would have helped".
    */
-  async function prepare(req: TurnRequest, ctx: ProviderContext): Promise<{ endpoint: Endpoint; body: Record<string, unknown>; headers: Record<string, string>; captureEvent: "block-stop" | "message-stop" }> {
+  async function prepare(req: TurnRequest, ctx: ProviderContext): Promise<{ endpoint: Endpoint; body: Record<string, unknown>; headers: Record<string, string>; captureEvent: "block-stop" | "message-stop"; descriptor: WinterModelDescriptor | undefined }> {
     // CHECKED HERE, not left to `boundedFetch`: preparing a request can itself reach the network
     // (the Vertex transport exchanges a signed assertion for an access token), and an already-aborted
     // caller must not cause a credential exchange for a turn that will never be sent.
@@ -1854,8 +1868,13 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
       loggedThinkingRewrite = true;
       ctx.log({ kind: "provider.thinking_rewrite.disabled_to_adaptive", providerId: ctx.connection.providerId, model: req.model });
     });
-    const headers = await buildHeaders(ctx, [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)], endpoint.policy, opts, true, identityForTurn(ctx, req.cacheKey));
-    return { endpoint, body, headers, captureEvent: anthropicCaptureEvent(descriptor) };
+    const headers = await headersFor(req, ctx, endpoint, body, descriptor);
+    return { endpoint, body, headers, captureEvent: anthropicCaptureEvent(descriptor), descriptor };
+  }
+
+  /** The request's headers, from its body: re-built when a faster mode's fallback takes the mode (and its beta) out. */
+  function headersFor(req: TurnRequest, ctx: ProviderContext, endpoint: Endpoint, body: Record<string, unknown>, descriptor: WinterModelDescriptor | undefined): Promise<Record<string, string>> {
+    return buildHeaders(ctx, [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)], endpoint.policy, opts, true, identityForTurn(ctx, req.cacheKey));
   }
 
   async function* streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncGenerator<ProviderEvent> {
@@ -1865,8 +1884,9 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     let body: Record<string, unknown>;
     let headers: Record<string, string>;
     let captureEvent: "block-stop" | "message-stop";
+    let descriptor: WinterModelDescriptor | undefined;
     try {
-      ({ endpoint, body, headers, captureEvent } = await prepare(req, ctx));
+      ({ endpoint, body, headers, captureEvent, descriptor } = await prepare(req, ctx));
     } catch (err) {
       yield { type: "error", error: normalizeThrown(err) };
       return;
@@ -1882,20 +1902,39 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     // `retry` events) replays the request. Nothing had been yielded: `message_start` and `ping` are
     // buffered, never forwarded, until the stream commits. Past that point every failure is final.
     let opened: { frames: AsyncGenerator<SseEvent>; buffered: SseEvent[] };
+    // 0.0.108: a faster mode's request whose limit is reached waits out ONE short `retry-after`, else runs at standard
+    // speed (`../speed.ts`); `speedNote` is what the usage event then says.
+    const variant = variantOf(descriptor);
+    let waitedForSpeed = false;
+    let speedNote: string | undefined;
     try {
       opened = await withRetry(
         async () => {
           // M-8: the stream log counts the COMMITTED attempt's bytes, not every abandoned retry's too.
           bytes = 0;
-          const res = await boundedFetch(`${endpoint.base}/v1/messages`, {
-            method: "POST",
-            headers,
-            body: JSON.stringify(body),
-            timeoutMs,
-            maxBodyBytes,
-            policy: endpoint.policy,
-            ...(req.signal !== undefined ? { signal: req.signal } : {}),
-          });
+          let res: Response;
+          for (;;) {
+            res = await boundedFetch(`${endpoint.base}/v1/messages`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify(body),
+              timeoutMs,
+              maxBodyBytes,
+              policy: endpoint.policy,
+              ...(req.signal !== undefined ? { signal: req.signal } : {}),
+            });
+            if (res.ok || variant === undefined || body["speed"] === undefined || !isSpeedLimitStatus(res.status)) break;
+            const limited = normalizeHttpError(res.status, res.headers, await res.text());
+            if (!waitedForSpeed && limited.retryAfterMs !== undefined && limited.retryAfterMs <= FAST_RETRY_MAX_MS) {
+              waitedForSpeed = true;
+              if (!(await sleepFor(limited.retryAfterMs, req.signal))) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
+              continue;
+            }
+            delete body["speed"];
+            headers = await headersFor(req, ctx, endpoint, body, descriptor);
+            speedNote = speedLimitNote(variant.label);
+            ctx.log({ kind: "provider.speed_fallback", providerId: ctx.connection.providerId, model: req.model, detail: { status: res.status } });
+          }
           if (!res.ok) {
             const text = await res.text();
             const normalized = normalizeHttpError(res.status, res.headers, text);
@@ -1941,6 +1980,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     let stopReason: AnthropicStopReason = "end_turn";
     let stopDetails: { category: string | null; explanation: string | null } | undefined;
     let sawMessageStop = false;
+    let reportedSpeed: string | undefined;
 
     const { frames, buffered } = opened;
     async function* replayThenRest(): AsyncGenerator<SseEvent> {
@@ -1983,6 +2023,8 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             }
             if (typeof usage?.["input_tokens"] === "number") inputTokens = usage["input_tokens"];
             if (typeof usage?.["output_tokens"] === "number") outputTokens = usage["output_tokens"];
+            // 0.0.108: "The response `usage` object includes a `speed` field" (fast-mode page).
+            if (typeof usage?.["speed"] === "string") reportedSpeed = usage["speed"];
             // PROMPT-CACHING COUNTERS. Anthropic reports them as two separate fields on the same
             // usage object, and they are what makes cost accounting honest for a cached prompt.
             if (typeof usage?.["cache_read_input_tokens"] === "number") cacheReadTokens = usage["cache_read_input_tokens"];
@@ -2095,6 +2137,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             const usage = payload["usage"] as Record<string, unknown> | undefined;
             if (typeof usage?.["output_tokens"] === "number") outputTokens = usage["output_tokens"];
             if (typeof usage?.["input_tokens"] === "number") inputTokens = usage["input_tokens"];
+            if (typeof usage?.["speed"] === "string") reportedSpeed = usage["speed"];
             break;
           }
           case "message_stop":
@@ -2145,6 +2188,10 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
       ...(cacheWriteTokens !== undefined ? { cacheWriteTokens } : {}),
       ...(cacheWrite1hTokens !== undefined ? { cacheWrite1hTokens } : {}),
       ...cacheVerdict,
+      // 0.0.108: on a faster mode's row, what really ran -- the provider's own `usage.speed` when it said, else what was
+      // sent (the mode, or standard after the fallback).
+      ...(variant !== undefined ? { speed: speedRan(reportedSpeed, body["speed"] !== undefined ? variant.label : "standard") } : {}),
+      ...(speedNote !== undefined ? { speedNote } : variant !== undefined && body["speed"] !== undefined && reportedSpeed === "standard" ? { speedNote: speedDowngradeNote(variant.label) } : {}),
     };
     // `stopDetails` rides a refusal ONLY: the vendor documents the field as populated for
     // `stop_reason: "refusal"` and `null` for every other reason.

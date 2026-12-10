@@ -27,7 +27,9 @@
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { CredentialMaterial, CredentialRef, CredentialStatus, CredentialStore, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
 import { parseRetryAfterMs } from "../../errors.ts";
-import { CODEX, CODEX_MODELS, codexCredentialAccount } from "./codex-config.ts";
+import { CODEX, CODEX_MODELS, CODEX_MODELS_CLIENT_VERSION, codexCredentialAccount } from "./codex-config.ts";
+import { boundedFetch } from "../../http.ts";
+import { speedListUnreadNote, speedNotListedNote, variantOf } from "../speed.ts";
 import { refreshTokens, runLoginFlow, type OAuthTokens } from "./pkce.ts";
 import { refreshOauthMaterial } from "../oauth/refresh.ts";
 import { QuotaManager, quotaEvent } from "./quota.ts";
@@ -140,6 +142,8 @@ export function createCodexOauthAdapter(options: CodexAdapterOptions): ProviderA
     throw new TypeError(`the codex originator ${JSON.stringify(options.originator)} must be a lowercase token of 1-32 chars that names no first party`);
   }
   const quota = options.quota ?? new QuotaManager();
+  // 0.0.108: the account's service tiers per model, from the backend's own model list, kept a short while per account.
+  const tierCache: TierCache = new Map();
 
   return {
     id: "winter.codex-oauth",
@@ -160,20 +164,30 @@ export function createCodexOauthAdapter(options: CodexAdapterOptions): ProviderA
       return { ok: true, ...(material.accountId !== undefined ? { accountId: material.accountId } : {}) };
     },
 
-    async listModels(_ctx: DiscoveryContext): Promise<ModelCatalogResult> {
+    async listModels(ctx: DiscoveryContext): Promise<ModelCatalogResult> {
       // A STATIC set, and `partial: false` is the honest value: the backend answers only these slugs
       // for a ChatGPT account, so this is the whole catalog for this credential rather than a page
       // of it. Its date lives in `codex-config.ts` beside the numbers it certifies.
+      //
+      // 0.0.108: each model also carries the service tiers the ACCOUNT's own model list shows for it
+      // (`serviceTiers`), read live when the sign-in is at hand: what decides which faster-mode rows (the catalog's
+      // `variant` rows, matched by their `of` and `value`) this account is offered. Unread: no `serviceTiers`.
+      const tiers = await accountTiersFor(ctx, options, tierCache).catch(() => undefined);
       return {
-        models: CODEX_MODELS.map((model) => ({ id: model.id, contextWindow: model.contextWindow, inputModalities: model.supportsVision ? ["text", "image"] : ["text"] })),
+        models: CODEX_MODELS.map((model) => ({
+          id: model.id,
+          contextWindow: model.contextWindow,
+          inputModalities: model.supportsVision ? ["text", "image"] : ["text"],
+          ...(tiers?.get(model.id) !== undefined ? { serviceTiers: [...tiers.get(model.id)!] } : {}),
+        })),
         partial: false,
         cached: false,
-        warnings: [],
+        warnings: tiers === undefined ? ["the account's model list (its service tiers) could not be read"] : [],
       };
     },
 
     streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
-      return codexTurn(req, ctx, options, quota);
+      return codexTurn(req, ctx, options, quota, tierCache);
     },
 
     mapEffort(effort: TurnRequest["effort"], model: WinterModelDescriptor) {
@@ -185,7 +199,7 @@ export function createCodexOauthAdapter(options: CodexAdapterOptions): ProviderA
   };
 }
 
-async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: CodexAdapterOptions, quota: QuotaManager): AsyncIterable<ProviderEvent> {
+async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: CodexAdapterOptions, quota: QuotaManager, tierCache: TierCache): AsyncIterable<ProviderEvent> {
   const queue = new EventQueue();
   let plan: ResponsesTurnPlan;
   let tokens: Extract<CredentialMaterial, { kind: "oauth" }>;
@@ -213,6 +227,18 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
     if (auth.material === null) throw new CodexAuthRefusal("not signed in to a ChatGPT account — run the host's codex sign-in");
     if (auth.material.kind !== "oauth") throw new CodexAuthRefusal(`codex-oauth needs an oauth credential, not "${auth.material.kind}"`);
     tokens = auth.material;
+    const body = buildResponsesBody(req, reasoning, descriptor, { requireToolFields: true, toolResultImages: toolResultImagesFor("codex-oauth") });
+    // 0.0.108: a faster mode's tier goes out only where THIS account's own model list shows it for the model; otherwise
+    // the request runs at standard speed and its usage says why.
+    let speedNote: string | undefined;
+    const variant = variantOf(descriptor);
+    if (variant?.accountListed === true && body["service_tier"] !== undefined) {
+      const tiers = await accountTiers(ctx, options, tierCache, endpoint, tokens, req.signal).catch(() => undefined);
+      if (tiers?.get(variant.of)?.has(variant.value) !== true) {
+        delete body["service_tier"];
+        speedNote = tiers === undefined ? speedListUnreadNote(variant.label) : speedNotListedNote(variant.label);
+      }
+    }
     plan = {
       model: req.model,
       url: `${endpoint.baseUrl}/responses`,
@@ -224,7 +250,8 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
       // header) — the one surface `buildResponsesBody` does not omit it for.
       // Code-mode images: the Codex backend takes a tool result's image inside `function_call_output`
       // (`toolResultImagesFor`).
-      body: JSON.stringify(buildResponsesBody(req, reasoning, descriptor, { requireToolFields: true, toolResultImages: toolResultImagesFor("codex-oauth") })),
+      body: JSON.stringify(body),
+      ...(speedNote !== undefined ? { speedNote } : {}),
       streamTools: responsesStreamTools(req, descriptor),
       queue,
       beforeAttempt: async () => {
@@ -305,6 +332,84 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
   } finally {
     quota.release();
   }
+}
+
+/** 0.0.108: per account id, when its model list was read and the service tier ids it shows per model slug. */
+type TierCache = Map<string, { at: number; tiers: Map<string, Set<string>> }>;
+
+/** How long an account's tier list is kept before it is read again. */
+const TIER_LIST_TTL_MS = 10 * 60_000;
+/** The model list is small; anything larger is not read. */
+const TIER_LIST_MAX_BYTES = 2 * 1024 * 1024;
+const TIER_LIST_MAX_MODELS = 500;
+const TIER_LIST_MAX_TIERS = 16;
+const TIER_LIST_TIMEOUT_MS = 10_000;
+/** The deprecated `additional_speed_tiers` entry for Fast, and the tier id it stands for (codex-rs `SPEED_TIER_FAST`, `ServiceTier::Fast.request_value()`). */
+const LEGACY_FAST_SPEED_TIER = "fast";
+const FAST_TIER_ID = "priority";
+
+/**
+ * 0.0.108: the service tier ids the backend's own model list shows for each model, for THIS account (codex-rs
+ * `ModelsResponse { models: [ModelInfo { slug, service_tiers: [{ id }], additional_speed_tiers }] }`). Kept per account
+ * for `TIER_LIST_TTL_MS`. Throws when the list can't be read; bounded in bytes, models and tiers.
+ */
+async function accountTiers(
+  ctx: ProviderContext,
+  options: CodexAdapterOptions,
+  cache: TierCache,
+  endpoint: ResponsesTurnPlan["endpoint"],
+  tokens: Extract<CredentialMaterial, { kind: "oauth" }>,
+  signal?: AbortSignal,
+): Promise<Map<string, Set<string>>> {
+  const account = tokens.accountId ?? "";
+  const kept = cache.get(account);
+  if (kept !== undefined && Date.now() - kept.at < TIER_LIST_TTL_MS) return kept.tiers;
+  const headers = { ...codexHeaders(endpoint.policy, tokens, ctx, options), accept: "application/json" };
+  const res = await boundedFetch(`${endpoint.baseUrl}/models?client_version=${encodeURIComponent(CODEX_MODELS_CLIENT_VERSION)}`, {
+    method: "GET",
+    headers,
+    policy: endpoint.policy,
+    maxBodyBytes: TIER_LIST_MAX_BYTES,
+    timeoutMs: TIER_LIST_TIMEOUT_MS,
+    ...(signal !== undefined ? { signal } : {}),
+  });
+  if (!res.ok) {
+    void res.body?.cancel().catch(() => {});
+    throw new Error(`the codex model list answered ${res.status}`);
+  }
+  const tiers = parseAccountTiers(await res.json());
+  cache.set(account, { at: Date.now(), tiers });
+  return tiers;
+}
+
+/** The discovery door's reading of the same list: the sign-in from the discovery context. */
+async function accountTiersFor(ctx: DiscoveryContext, options: CodexAdapterOptions, cache: TierCache): Promise<Map<string, Set<string>> | undefined> {
+  const auth = await resolveAuth(ctx, "bearer");
+  if (auth.material === null || auth.material.kind !== "oauth") return undefined;
+  const endpoint = resolveEndpoint(ctx, options, CODEX.backendUrl);
+  return accountTiers(ctx, options, cache, endpoint, auth.material, ctx.signal);
+}
+
+/** Reads `{ models: [{ slug, service_tiers: [{ id }], additional_speed_tiers }] }` defensively, within the bounds. */
+export function parseAccountTiers(json: unknown): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const models = json !== null && typeof json === "object" ? (json as { models?: unknown }).models : undefined;
+  if (!Array.isArray(models)) return out;
+  for (const model of models.slice(0, TIER_LIST_MAX_MODELS)) {
+    if (model === null || typeof model !== "object") continue;
+    const m = model as { slug?: unknown; service_tiers?: unknown; additional_speed_tiers?: unknown };
+    if (typeof m.slug !== "string" || m.slug.length === 0 || m.slug.length > 200) continue;
+    const ids = new Set<string>();
+    if (Array.isArray(m.service_tiers)) {
+      for (const tier of m.service_tiers.slice(0, TIER_LIST_MAX_TIERS)) {
+        const id = tier !== null && typeof tier === "object" ? (tier as { id?: unknown }).id : undefined;
+        if (typeof id === "string" && id.length > 0 && id.length <= 64) ids.add(id);
+      }
+    }
+    if (Array.isArray(m.additional_speed_tiers) && m.additional_speed_tiers.includes(LEGACY_FAST_SPEED_TIER)) ids.add(FAST_TIER_ID);
+    out.set(m.slug, ids);
+  }
+  return out;
 }
 
 /** A codex auth refusal, shaped so `normalizeThrown` classifies it as `auth` rather than a bare network error. */

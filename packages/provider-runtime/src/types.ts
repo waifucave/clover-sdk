@@ -405,6 +405,15 @@ export type ProviderEvent =
        * never in place of it.
        */
       reportedCostUsd?: number;
+      /**
+       * 0.0.108: on a FASTER MODE's row (`variant`), the speed the request really ran at: the mode's own word
+       * (`"fast"`, `"ultrafast"`) or `"standard"` when it ran at standard speed -- a provider's own downgrade, or the
+       * fallback when the mode's limit was reached (`adapters/speed.ts`). A `"standard"` generation is priced at the
+       * base row. Absent on every other row.
+       */
+      speed?: string;
+      /** 0.0.108: why a faster mode's request ran at standard speed, in words (`adapters/speed.ts`). */
+      speedNote?: string;
     }
   /**
    * R6-B: SUBSCRIPTION-QUOTA states ONLY, and the `kind` discriminant is what says so at the type
@@ -522,7 +531,12 @@ export interface DiscoveryContext extends ProviderContext {
 
 export interface ModelCatalogResult {
   /** Model ids and names are UNTRUSTED display/input data (WS-13 §7) — never interpolated into a path, a command, or a log line unescaped. */
-  models: Array<{ id: string; displayName?: string; contextWindow?: number; inputModalities?: string[] }>;
+  /**
+   * 0.0.108: `serviceTiers` -- the service tier ids the provider's own model list shows for this model for THIS
+   * account (the Codex backend's per-plan tiers); a catalog `variant` row whose `of` is the model and whose `value` is
+   * among them is offered to the account. Absent: not read, or the provider has no such list.
+   */
+  models: Array<{ id: string; displayName?: string; contextWindow?: number; inputModalities?: string[]; serviceTiers?: string[] }>;
   /** True when the provider returned a page/subset rather than its whole catalog: the caller must NOT treat absence as removal. */
   partial: boolean;
   cached: boolean;
