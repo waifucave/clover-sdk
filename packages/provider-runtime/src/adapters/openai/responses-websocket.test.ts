@@ -103,7 +103,7 @@ function startFake(opts: { refuse?: boolean; redirectUpgradeTo?: () => string; s
         // The handshake carries the request's own credential header (a dummy value here).
         if (req.headers.get("authorization") !== "Bearer test-key-openai-0000") return new Response("no key", { status: 401 });
         const state: ConnState = { id: ++conns, last: undefined, queue: Promise.resolve() };
-        if (srv.upgrade(req, { data: state })) return undefined;
+        if (srv.upgrade(req, { data: state as never })) return undefined;
         return new Response("upgrade failed", { status: 400 });
       }
       const text = await req.text();
@@ -121,14 +121,14 @@ function startFake(opts: { refuse?: boolean; redirectUpgradeTo?: () => string; s
     },
     websocket: {
       open(ws) {
-        sockets.add({ ws, state: ws.data as ConnState });
+        sockets.add({ ws, state: ws.data as unknown as ConnState });
       },
       close(ws) {
         closes++;
         for (const s of sockets) if (s.ws === ws) sockets.delete(s);
       },
       message(ws, raw) {
-        const state = ws.data as ConnState;
+        const state = ws.data as unknown as ConnState;
         // One response at a time per connection: a second `response.create` waits (xAI: "will queue, not multiplex").
         state.queue = state.queue.then(async () => {
           const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
@@ -541,7 +541,8 @@ describe("Responses WebSocket mode: when the socket is not used", () => {
   test("no conversation key: HTTP", async () => {
     const ws = fake({ script: toolRound });
     const a = adapterFor(ws);
-    await collect(a.streamTurn({ ...request([{ role: "user", content: "start" }]), cacheKey: undefined } as TurnRequest, testContext()));
+    const { cacheKey: _key, ...withoutKey } = request([{ role: "user", content: "start" }]);
+    await collect(a.streamTurn(withoutKey, testContext()));
     expect(ws.upgrades).toBe(0);
     expect(http(ws)).toHaveLength(1);
   });
