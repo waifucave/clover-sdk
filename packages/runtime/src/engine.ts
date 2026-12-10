@@ -11624,6 +11624,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // the pump's `finally` rejected every pending bridge request, so a brokered link fails fast; the worst
   // case is one connect bounded by MCP_TIMEOUT, as when the pump awaited it inline.
   await mcpControlChain;
+  // The session is closing: the hook-audit lines written since the last turn's end (SessionEnd's own
+  // among them) are synced, and the store's pending summary written, here as at every turn's end.
+  await flushStore();
   // Phase 4 Task 3 (registry singleton hygiene): unregisters every SDK-MCP-server tool this run
   // registered at startup -- the module-level tool registry (tools/registry.ts) is a process-wide
   // singleton every in-memory-leg run in one process shares (registry.ts's own header), so a

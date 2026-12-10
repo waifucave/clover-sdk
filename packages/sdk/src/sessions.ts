@@ -150,9 +150,9 @@ export async function getSessionInfo(
   const summary = summaries.find((s) => s.sessionId === sessionId);
 
   // entryCount source (task-10-report.md has the full "pick + why"): the summary sidecar is
-  // PRIMARY -- foldSummary runs unconditionally inside append() on every main-key append with
-  // native entries (session-store.ts), so it is accurate by construction, not an approximation,
-  // and far cheaper than a full load()+tail-repair pass for what is fundamentally a listing-surface
+  // PRIMARY -- the store writes its counts once per flush and `listSessionSummaries` recounts them
+  // from the jsonl past the summary's `coveredBytes` whenever the jsonl is longer (session-store.ts),
+  // so it is accurate for what is on disk, not an approximation, and far cheaper than a full load()+tail-repair pass for what is fundamentally a listing-surface
   // read. load() is the FALLBACK for the one real gap: a summary sidecar that is missing (deleted,
   // corrupted-and-dropped by readJsonIfExists's aux-not-fatal posture) even though the session's
   // jsonl genuinely exists -- never silently reports 0 for a session that has real entries.
