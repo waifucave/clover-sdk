@@ -5,6 +5,9 @@
 // running handler, and a cancelled request is answered afterwards only for `hook_batch` (query.ts's
 // ANSWERED_AFTER_CANCEL). Two hops: a microtask (the rows) and a real `MessageChannel` (structured clone
 // and an event-loop turn per frame, as a Worker's postMessage; the bench).
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { MessageChannel } from "node:worker_threads";
 import type { ControlRequestFrame, ControlResponseFrame, HookCallbackMatcher, HookEvent, RuntimeHooksConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
 import { makeHookBatchHandler, makeHookHandler } from "../../../sdk/src/query.ts";
@@ -117,8 +120,10 @@ export function openSession(opts: {
     matching: (event, subject) => [...ranked.matching(event, subject)].sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)),
   };
   const bridgeInvoker = createBridgeHookInvoker(bridge, { batch: opts.batch });
-  const invoker: HookInvoker = (opts.extraEntries ?? []).some((e) => e.command !== undefined)
-    ? createCommandHookInvoker(entries, { next: bridgeInvoker, cwd: opts.cwd ?? process.cwd(), env: { PATH: process.env["PATH"] } })
+  // A command hook runs in a folder this session owns (removed at close), never the test runner's cwd.
+  const commandDir = (opts.extraEntries ?? []).some((e) => e.command !== undefined) ? mkdtempSync(join(tmpdir(), "winter-hook-batch-")) : undefined;
+  const invoker: HookInvoker = commandDir !== undefined
+    ? createCommandHookInvoker(entries, { next: bridgeInvoker, cwd: commandDir, env: { PATH: process.env["PATH"] } })
     : bridgeInvoker;
   const audit: HookAuditRecord[] = [];
   const lifecycle: Session["lifecycle"] = [];
@@ -145,6 +150,7 @@ export function openSession(opts: {
     close: () => {
       channel?.port1.close();
       channel?.port2.close();
+      if (commandDir !== undefined) rmSync(commandDir, { recursive: true, force: true });
     },
   };
 }
