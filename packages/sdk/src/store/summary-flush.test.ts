@@ -48,10 +48,10 @@ describe("a normal session", () => {
     expect(typeof mtime).toBe("number");
     expect(rest).toEqual({
       producerRuntime: "winter-agent", producerEngineVersion: "9.9.9", dialectFamily: "claude-code-jsonl", projectDirName: "proj", providerId: "p", modelKey: "p/m",
-      sessionId: "s1", entryCount: 7, lastEntryType: "user", lastTimestamp: "2026-12-10T00:00:06.000Z", coveredBytes: statSync(paths(home).jsonl).size,
+      sessionId: "s1", entryCount: 7, lastEntryType: "user", lastTimestamp: "2026-12-10T00:00:06.000Z", coveredBytes: statSync(paths(home).jsonl).size, coveredEntries: 7,
     });
     // Key order is the fold's own: previous fields, dialect fields, sessionId, mechanical, then coveredBytes and mtime.
-    expect(Object.keys(summary)).toEqual(["producerRuntime", "producerEngineVersion", "dialectFamily", "projectDirName", "providerId", "modelKey", "sessionId", "entryCount", "lastEntryType", "lastTimestamp", "coveredBytes", "mtime"]);
+    expect(Object.keys(summary)).toEqual(["producerRuntime", "producerEngineVersion", "dialectFamily", "projectDirName", "providerId", "modelKey", "sessionId", "entryCount", "lastEntryType", "lastTimestamp", "coveredBytes", "coveredEntries", "mtime"]);
   });
 
   test("the summary exists from the first append, with the dialect fields; a changed dialect field is written at once", async () => {
@@ -166,6 +166,23 @@ describe("a crash between an append and the next flush", () => {
     expect(onDisk(home)).toMatchObject({ entryCount: 3, coveredBytes: statSync(paths(home).jsonl).size });
   });
 
+  test("an older runtime that folded more entries onto the summary (count moved, coverage carried along) makes readers recount from the start", async () => {
+    const home = freshHome();
+    const store = new WinterCompatibilitySessionStore({ winterHome: home });
+    await writeSession(store, 0, 3);
+    await store.flushSessionSummary(KEY);
+    await store.releaseSessionLease(KEY);
+    // What an older runtime does on two appends: the jsonl grows and entryCount moves, coveredBytes/coveredEntries untouched.
+    appendFileSync(paths(home).jsonl, `${JSON.stringify(entry(3))}\n${JSON.stringify(entry(4))}\n`);
+    writeFileSync(paths(home).summary, JSON.stringify({ ...onDisk(home), entryCount: 5, lastEntryType: "user" }));
+    const reader = new WinterCompatibilitySessionStore({ winterHome: home });
+    expect((await reader.readSessionSummary(KEY))?.entryCount).toBe(5);
+    const next = new WinterCompatibilitySessionStore({ winterHome: home });
+    await writeSession(next, 5, 6);
+    await next.flushSessionSummary(KEY);
+    expect(onDisk(home)).toMatchObject({ entryCount: 6, coveredEntries: 6, coveredBytes: statSync(paths(home).jsonl).size });
+  });
+
   test("a deleted summary is rebuilt from the jsonl at the next append", async () => {
     const home = freshHome();
     const store = new WinterCompatibilitySessionStore({ winterHome: home });
@@ -175,6 +192,26 @@ describe("a crash between an append and the next flush", () => {
     await writeSession(store, 3, 4);
     expect(onDisk(home)).toMatchObject({ entryCount: 4, providerId: "p", coveredBytes: statSync(paths(home).jsonl).size });
   });
+});
+
+describe("two store instances of one process (the lease lets both in)", () => {
+  for (const order of ["a first", "b first"] as const) {
+    test(`appends A, B, A, then both flush (${order}): the summary counts every line, and a fresh reader agrees`, async () => {
+      const home = freshHome();
+      const a = new WinterCompatibilitySessionStore({ winterHome: home });
+      const b = new WinterCompatibilitySessionStore({ winterHome: home });
+      await a.append(KEY, [entry(0), dialect()]);
+      await a.append(KEY, [entry(1), dialect()]);
+      await b.append(KEY, [entry(2), dialect()]);
+      await b.append(KEY, [entry(3), dialect()]);
+      await a.append(KEY, [entry(4), dialect()]);
+      const [first, second] = order === "a first" ? [a, b] : [b, a];
+      await first.flushSessionSummary(KEY);
+      await second.flushSessionSummary(KEY);
+      expect(onDisk(home)).toMatchObject({ entryCount: 5, coveredBytes: statSync(paths(home).jsonl).size });
+      expect((await new WinterCompatibilitySessionStore({ winterHome: home }).readSessionSummary(KEY))?.entryCount).toBe(5);
+    });
+  }
 });
 
 describe("the writer lease", () => {

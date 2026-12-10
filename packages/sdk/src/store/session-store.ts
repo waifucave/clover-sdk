@@ -90,6 +90,8 @@ export type SessionSummaryEntry = {
   tags?: string[];
   /** The jsonl's byte length the mechanical fields were computed from (see "The summary sidecar is written at most once per flush"). Absent in a summary written before it existed. */
   coveredBytes?: number;
+  /** The `entryCount` written with `coveredBytes`. A writer that does not know the field (an older runtime) moves `entryCount` and not this, which tells a reader the coverage no longer holds. */
+  coveredEntries?: number;
   [key: string]: unknown;
 };
 
@@ -458,8 +460,10 @@ function walkResourceStems(dir: string, prefix: string, out: Set<string>): void 
 // its first entry on); the writer flushes (a turn's end, through TranscriptWriter.flush); the lease is
 // released; metadata is merged; or anything reads a summary through this store.
 //
-// `coveredBytes` (added; an older reader ignores it) is the jsonl's byte length the mechanical fields
-// were computed from. A reader that finds the jsonl at another length (a crash between an append and the
+// `coveredBytes` and `coveredEntries` (added; an older reader ignores them) are the jsonl's byte length
+// the mechanical fields were computed from and the entryCount written with it. The coverage holds only
+// while `entryCount` still equals `coveredEntries`: an older runtime's per-append fold moves the count
+// and carries the coverage along untouched, and then a reader counts the whole jsonl again. A reader that finds the jsonl at another length (a crash between an append and the
 // next flush, or a writer mid-turn in another process) recomputes the mechanical fields from the jsonl
 // instead of trusting them, from `coveredBytes` on when the file only grew. A summary without the field
 // (written before this change) is trusted as it always was: its writer folded it on every append.
@@ -481,6 +485,14 @@ interface PendingSummary {
   lastEntryType?: string;
   lastTimestamp?: string;
   dialectExtra?: Record<string, unknown>;
+  /** Something else (another store instance of this process, which the lease lets in) appended between this store's appends: the flush recounts from the jsonl. */
+  interleaved?: boolean;
+}
+
+/** The coverage a summary records, when it still holds (see above); `undefined` for a summary without it or one an older writer has moved on. */
+function coverageOf(summary: Partial<SessionSummaryEntry>): number | undefined {
+  if (typeof summary.coveredBytes !== "number" || typeof summary.coveredEntries !== "number") return undefined;
+  return summary.coveredEntries === (summary.entryCount ?? 0) ? summary.coveredBytes : undefined;
 }
 
 interface MechanicalFold {
@@ -533,8 +545,8 @@ function scanJsonl(jsonlPath: string, from: number): { fold: MechanicalFold; siz
 
 /** The mechanical fields of `summary` made true for the jsonl as it is on disk now, or `summary` itself when they already are (or it predates `coveredBytes`). Never writes. */
 function reconcileSummary(summary: SessionSummaryEntry, jsonlPath: string): SessionSummaryEntry {
-  const covered = summary.coveredBytes;
-  if (typeof covered !== "number") return summary;
+  if (typeof summary.coveredBytes !== "number") return summary; // written before the field existed: trusted as before
+  const covered = coverageOf(summary) ?? -1; // a coverage an older writer moved on: recount everything
   let size: number;
   try {
     size = statSync(jsonlPath).size;
@@ -543,7 +555,7 @@ function reconcileSummary(summary: SessionSummaryEntry, jsonlPath: string): Sess
     throw err;
   }
   if (size === covered) return summary;
-  const grew = size > covered;
+  const grew = covered >= 0 && size > covered;
   const scanned = scanJsonl(jsonlPath, grew ? covered : 0);
   if (scanned === null) return summary;
   const { fold } = scanned;
@@ -553,6 +565,7 @@ function reconcileSummary(summary: SessionSummaryEntry, jsonlPath: string): Sess
     ...(fold.lastEntryType !== undefined ? { lastEntryType: fold.lastEntryType } : {}),
     ...(fold.lastTimestamp !== undefined ? { lastTimestamp: fold.lastTimestamp } : {}),
     coveredBytes: scanned.size,
+    coveredEntries: (grew ? (summary.entryCount ?? 0) : 0) + fold.count,
     mtime: Math.max(summary.mtime ?? 0, scanned.mtimeMs),
   };
 }
@@ -561,8 +574,11 @@ function reconcileSummary(summary: SessionSummaryEntry, jsonlPath: string): Sess
 function writePendingSummary(summaryPath: string, pending: PendingSummary): void {
   const previous = readJsonIfExists<Partial<SessionSummaryEntry>>(summaryPath);
   const mechanical: Partial<SessionSummaryEntry> = {};
+  const coverage = previous === null ? undefined : coverageOf(previous);
   const consistent =
-    previous === null ? pending.baseBytes === 0 : typeof previous.coveredBytes === "number" ? previous.coveredBytes === pending.baseBytes : true; // no field: a summary folded per append, trusted as before
+    pending.interleaved !== true &&
+    (previous === null ? pending.baseBytes === 0 : typeof previous.coveredBytes === "number" ? coverage === pending.baseBytes : true); // no field: a summary folded per append, trusted as before
+  let coveredBytes = pending.endBytes;
   if (consistent) {
     if (pending.count > 0) {
       mechanical.entryCount = (previous?.entryCount ?? 0) + pending.count;
@@ -572,8 +588,9 @@ function writePendingSummary(summaryPath: string, pending: PendingSummary): void
   } else {
     // The sidecar does not cover the jsonl up to where this store's appends began (a crash before an
     // earlier flush, or a deleted/corrupt sidecar): recompute from the jsonl itself.
-    const grew = previous !== null && typeof previous.coveredBytes === "number" && previous.coveredBytes <= pending.baseBytes;
-    const scanned = scanJsonl(pending.jsonlPath, grew ? (previous!.coveredBytes as number) : 0);
+    const grew = coverage !== undefined && coverage <= pending.baseBytes;
+    const scanned = scanJsonl(pending.jsonlPath, grew ? coverage : 0);
+    if (scanned !== null) coveredBytes = scanned.size;
     if (scanned !== null && (scanned.fold.count > 0 || !grew)) {
       mechanical.entryCount = (grew ? (previous!.entryCount ?? 0) : 0) + scanned.fold.count;
       if (scanned.fold.lastEntryType !== undefined) mechanical.lastEntryType = scanned.fold.lastEntryType;
@@ -586,7 +603,8 @@ function writePendingSummary(summaryPath: string, pending: PendingSummary): void
     ...pending.dialectExtra,
     sessionId: pending.sessionId,
     ...mechanical,
-    coveredBytes: pending.endBytes,
+    coveredBytes,
+    coveredEntries: mechanical.entryCount ?? previous?.entryCount ?? 0,
     mtime: Date.now(),
   } as SessionSummaryEntry;
   writeJsonAtomically(summaryPath, updated);
@@ -701,6 +719,7 @@ export class WinterCompatibilitySessionStore implements SessionStore {
         this.pendingSummaries.set(summaryPath, pending);
       }
       if (appended !== undefined) {
+        if (appended.before !== pending.endBytes) pending.interleaved = true;
         const lastEntry = nativeEntries[nativeEntries.length - 1]!;
         pending.count += nativeEntries.length;
         pending.endBytes = appended.after;

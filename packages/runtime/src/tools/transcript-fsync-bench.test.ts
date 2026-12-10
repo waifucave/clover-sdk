@@ -7,7 +7,7 @@
 // It lives under tools/ so the macOS job (`build-platform`, which runs packages/runtime/src/tools) prints
 // it too, beside the Linux `build` job.
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WinterCompatibilitySessionStore, type ControlRequestFrame, type RuntimeConfig, type RuntimeHooksConfig, type WinterFrame } from "@waifucave/clover-agent-sdk";
@@ -125,7 +125,20 @@ for (const persist of [false, true]) {
       say(`round persist=${persist ? "on" : "off"} hooks=${hooks ? 5 : 0}: ${stats(rounds)}`);
       expect(rounds.length).toBe(ROUNDS - 1);
       expect(existsSync(join(home, "projects"))).toBe(persist);
-      void sessionId;
+      if (!persist) return;
+      // The engine's turn-end flush reached disk: the summary covers the whole transcript and counts every line.
+      const [projectKey] = readdirSync(join(home, "projects"));
+      const dir = join(home, "projects", projectKey!);
+      const lines = (name: string): number => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8").split("\n").filter(Boolean).length : 0);
+      const summary = JSON.parse(readFileSync(join(dir, `${sessionId}.summary.json`), "utf8")) as { entryCount?: number; coveredBytes?: number };
+      const transcriptLines = lines(`${sessionId}.jsonl`);
+      const sidecarLines = lines(`${sessionId}.provider-state.jsonl`);
+      const journalLines = lines(`${sessionId}.permission-journal.jsonl`);
+      say(`files persist=on hooks=${hooks ? 5 : 0}: transcript=${transcriptLines} summary.entryCount=${summary.entryCount} coveredBytes=${summary.coveredBytes}/${statSync(join(dir, `${sessionId}.jsonl`)).size} provider-state=${sidecarLines} journal=${journalLines}`);
+      expect(summary.entryCount).toBe(transcriptLines);
+      expect(summary.coveredBytes).toBe(statSync(join(dir, `${sessionId}.jsonl`)).size);
+      expect(sidecarLines).toBeGreaterThanOrEqual(ROUNDS);
+      if (hooks) expect(journalLines).toBeGreaterThanOrEqual(ROUNDS * CALLS);
     }, 60_000);
   }
 }
