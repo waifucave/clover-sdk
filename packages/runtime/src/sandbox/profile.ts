@@ -1475,7 +1475,11 @@ export function fitSeatbeltProfile(input: SeatbeltProfileInput, budget = SEATBEL
       if (![...drop].some((r) => inside(c, r))) return true;
       return kept.some((r) => inside(c, r) || inside(r, c));
     };
-    current = { ...current, writableRoots: roots.filter((r) => !drop.has(r.real)).map((r) => r.written), denyWritePaths: (current.denyWritePaths ?? []).filter(decides) };
+    // Each left-out root is itself a write deny now (a few filters, where its own held many): nothing under it was writable once it left, and Seatbelt
+    // refuses to rename or remove a folder that holds a denied path, as it did while the root's own denies were there (the per-user temp folder's
+    // entries can be renamed otherwise). Not one that holds a kept root: that root's own denies are under it, and the root stays writable.
+    const asDenies = [...drop].filter((r) => !kept.some((k) => k !== r && inside(k, r)));
+    current = { ...current, writableRoots: roots.filter((r) => !drop.has(r.real)).map((r) => r.written), denyWritePaths: [...(current.denyWritePaths ?? []).filter(decides), ...asDenies] };
   }
 }
 
