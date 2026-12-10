@@ -1436,10 +1436,10 @@ ${launchServicesDenies}`;
  * most filters are left out of this command's sandbox (`leftOut`, canonical: not writable to it, like the rest of the disk), each with the plain
  * write denies only it held, until it fits. Never the working directory: when it alone is past the budget, `filters` says so and the caller refuses.
  */
-export function fitSeatbeltProfile(input: SeatbeltProfileInput): { profile: string; filters: number; leftOut: string[] } {
+export function fitSeatbeltProfile(input: SeatbeltProfileInput, budget = SEATBELT_PATH_FILTERS_BUDGET): { profile: string; filters: number; leftOut: string[] } {
   const first = buildSeatbeltProfile(input);
   const firstCount = seatbeltPathFilterCount(first);
-  if (firstCount <= SEATBELT_PATH_FILTERS_BUDGET) return { profile: first, filters: firstCount, leftOut: [] };
+  if (firstCount <= budget) return { profile: first, filters: firstCount, leftOut: [] };
   const inside = (p: string, r: string): boolean => p === r || p.startsWith(r === "/" ? "/" : `${r}/`);
   const cwd = canon(input.cwd);
   let current: SeatbeltProfileInput = { ...input, compact: true };
@@ -1447,7 +1447,7 @@ export function fitSeatbeltProfile(input: SeatbeltProfileInput): { profile: stri
   for (;;) {
     const profile = buildSeatbeltProfile(current);
     const filters = seatbeltPathFilterCount(profile);
-    if (filters <= SEATBELT_PATH_FILTERS_BUDGET) return { profile, filters, leftOut };
+    if (filters <= budget) return { profile, filters, leftOut };
     const roots = (current.writableRoots ?? []).map((r) => ({ written: r, real: canon(r) })).filter((r) => r.real !== cwd);
     if (roots.length === 0) return { profile, filters, leftOut };
     // Each filter's path counted for the deepest root that holds it (the working directory's are never left out).
@@ -1458,7 +1458,7 @@ export function fitSeatbeltProfile(input: SeatbeltProfileInput): { profile: stri
       const r = all.find((x) => inside(path, x));
       if (r !== undefined) count.set(r, (count.get(r) ?? 0) + 1);
     }
-    let over = filters - SEATBELT_PATH_FILTERS_BUDGET;
+    let over = filters - budget;
     const drop = new Set<string>();
     for (const r of [...roots].sort((a, b) => (count.get(b.real) ?? 0) - (count.get(a.real) ?? 0) || (a.real < b.real ? -1 : a.real > b.real ? 1 : 0))) {
       drop.add(r.real);

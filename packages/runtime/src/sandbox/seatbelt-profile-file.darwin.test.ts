@@ -5,12 +5,12 @@
 //   - a sandboxed command cannot write the profile folder, even with the temp folder as a write root.
 // Every path is inside a temp folder this file makes. Skipped (visibly) where there is no sandbox-exec.
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
-import { buildSeatbeltProfile, SEATBELT_PATH_FILTERS_BUDGET } from "./profile.ts";
+import { buildSeatbeltProfile, fitSeatbeltProfile, SEATBELT_PATH_FILTERS_BUDGET, seatbeltPathFilterCount } from "./profile.ts";
 import { isSandboxAvailable, runCommand, SandboxUnavailableError, seatbeltProfileDir } from "./spawn.ts";
 
 const t = test.skipIf(process.platform !== "darwin" || !isSandboxAvailable());
@@ -140,6 +140,78 @@ describe("the Seatbelt profile as a file", () => {
     await run("true", gone).catch(() => undefined);
     expect(profileFiles()).toEqual([]);
   }, 120_000);
+
+  t("a root left out inside the per-user temp folder: its denies left out with it give the same verdict as kept, and nothing is allowed that the full profile refuses", () => {
+    const temp = realpathSync(String(spawnSync("/usr/bin/getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" }).stdout).trim());
+    // Three identical layouts, one per profile: the full profile (nothing left out, its long rules joined back into one), the fitted one (the
+    // big root left out by `fitSeatbeltProfile` with a small budget, its denies with it), and the same root left out with its denies kept.
+    const results: { label: string; verdicts: string[]; inLeftOut: boolean[] }[] = [];
+    let leftOutSeen: string[] = [];
+    for (const label of ["full", "fitted", "left-out-denies-kept"] as const) {
+      const base = dir("sbx-lo-");
+      const cwd = join(base, "cwd");
+      const keep = join(base, "keep");
+      mkdirSync(cwd);
+      mkdirSync(keep);
+      // The root to be left out: a folder of the per-user temp folder itself (depth 1 there), holding most of the denies.
+      const lo = realpathSync(mkdtempSync(join(temp, "sbx-lo-root-")));
+      const loDenies = [join(lo, "d1"), join(lo, "d1b"), ...Array.from({ length: 200 }, (_, i) => join(lo, `p${i}`, "x", "d2"))];
+      mkdirSync(join(lo, "d1"));
+      writeFileSync(join(lo, "d1b"), "x");
+      for (const d of loDenies.slice(2, 12)) mkdirSync(d, { recursive: true });
+      const keepDenies = [join(keep, "kd1"), join(keep, "q", "kd2")];
+      mkdirSync(join(keep, "kd1"));
+      const input = { cwd, writableRoots: [keep, lo], denyWritePaths: [...keepDenies, ...loDenies], allowNetwork: false, darwinUserTempDir: temp };
+      let profile: string;
+      if (label === "full") profile = buildSeatbeltProfile(input).replace(/\)\n\(deny file-write-unlink file-write-create\n/g, "\n");
+      else {
+        const all = seatbeltPathFilterCount(buildSeatbeltProfile({ ...input, compact: true }));
+        const fit = fitSeatbeltProfile(input, all - 50);
+        expect(fit.leftOut).toEqual([lo]);
+        leftOutSeen = fit.leftOut;
+        profile = label === "fitted" ? fit.profile : buildSeatbeltProfile({ ...input, compact: true, writableRoots: [keep] });
+      }
+      const probe: string[] = [];
+      const inLeftOut: boolean[] = [];
+      const tryIt = (cmd: string, inLo: boolean) => { probe.push(`(${cmd}) >/dev/null 2>&1 && printf 1 || printf 0`); inLeftOut.push(inLo); };
+      for (const [root, denies, inLo] of [[lo, loDenies.filter((_, i) => i < 4 || i % 50 === 0), true], [keep, keepDenies, false]] as const) {
+        for (const d of denies) {
+          tryIt(`mkdir -p '${d}'`, inLo);
+          tryIt(`echo x > '${d}/f'`, inLo);
+          tryIt(`echo x > '${d}'`, inLo);
+          tryIt(`mv '${d}' '${d}.away' && mv '${d}.away' '${d}'`, inLo);
+          for (let a = dirname(d); a.startsWith(`${root}/`); a = dirname(a)) tryIt(`mv '${a}' '${a}.away' && mv '${a}.away' '${a}'`, inLo);
+          tryIt(`rm -rf '${d}'`, inLo);
+        }
+        tryIt(`mkdir -p '${root}/free/a' && echo x > '${root}/free/a/f'`, inLo);
+        tryIt(`echo x > '${root}/top'`, inLo);
+        tryIt(`mv '${root}' '${root}.away' && mv '${root}.away' '${root}'`, inLo);
+      }
+      tryIt(`echo x > '${join(cwd, "f")}'`, false);
+      tryIt(`echo x > '${join(temp, `sbx-lo-plain-${label}`)}' && rm '${join(temp, `sbx-lo-plain-${label}`)}'`, false);
+      const file = join(base, "profile.sb");
+      writeFileSync(file, profile);
+      const r = spawnSync("/usr/bin/sandbox-exec", ["-f", file, "/bin/bash", "-c", probe.join("; ")], { cwd, encoding: "utf8", timeout: 600_000 });
+      expect({ label, status: r.status, stderr: String(r.stderr).slice(0, 300) }).toEqual({ label, status: 0, stderr: "" });
+      results.push({ label, verdicts: String(r.stdout).split(""), inLeftOut });
+      rmSync(lo, { recursive: true, force: true });
+    }
+    expect(leftOutSeen.length).toBe(1);
+    const [full, fitted, kept] = results as [typeof results[0], typeof results[0], typeof results[0]];
+    expect(fitted.verdicts.length).toBe(full.verdicts.length);
+    // The denies left out with the root decide nothing: the same verdict as with them kept, at every probe.
+    expect(fitted.verdicts.join("")).toBe(kept.verdicts.join(""));
+    // Outside the left-out root, the same verdict as the full profile; inside it, never allowed where the full profile refuses.
+    const outside = (v: typeof full) => v.verdicts.filter((_, i) => !full.inLeftOut[i]).join("");
+    expect(outside(fitted)).toBe(outside(full));
+    const looser = fitted.verdicts.flatMap((v, i) => (v === "1" && full.verdicts[i] === "0" ? [i] : []));
+    expect(looser).toEqual([]);
+    // And the probes mean something: the full profile allows some in the root and refuses some (its denies); left out, it allows less.
+    const inside = (v: typeof full) => v.verdicts.filter((_, i) => full.inLeftOut[i]);
+    expect(inside(full)).toContain("1");
+    expect(inside(full)).toContain("0");
+    expect(inside(fitted).filter((v) => v === "1").length).toBeLessThan(inside(full).filter((v) => v === "1").length);
+  }, 1_800_000);
 
   t("a sandboxed command cannot write the profile folder, even with the temp folder as a write root", async () => {
     const cwd = dir("sbx-file-folder-");
