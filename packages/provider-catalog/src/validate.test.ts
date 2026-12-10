@@ -677,6 +677,9 @@ describe("JSON Schema / validator enum parity (Minor 9)", () => {
     // wire, so the schema admitting a name the validator refuses (or the reverse) is a row that
     // passes one gate and fails the other.
     ["identityHeaderNames", "$defs.WinterProviderDescriptor.properties.identityHeaders.propertyNames"],
+    // 2026-12-10: the two provider-row modes.
+    ["providerWebsocketModes", "$defs.WinterProviderDescriptor.properties.websocket"],
+    ["providerContinuityModes", "$defs.WinterProviderDescriptor.properties.continuity"],
   ];
 
   test("every vocabulary the validator enforces is the SAME SET the schema declares", () => {
@@ -803,6 +806,33 @@ describe("WS-13b §1: rows are evidence", () => {
       const result = validateCatalog(baseCatalog({ providers: [baseProvider({ conversationIdHeader: bad as never })] }));
       expect([bad, result.ok]).toEqual([bad, false]);
       if (!result.ok) expect(result.errors.map((e) => e.code)).toContain("conversation-id-header-invalid");
+    }
+  });
+
+  test("2026-12-10: a Responses row may take the WebSocket mode and previous-response continuity", () => {
+    const row = baseProvider({ protocols: ["openai-responses"], adapterId: "winter.openai-responses", websocket: "responses", continuity: "previous-response" });
+    expect(validateCatalog(baseCatalog({ providers: [row] })).ok).toBe(true);
+  });
+
+  test("2026-12-10: an Anthropic Messages row may take message-threads continuity", () => {
+    const row = baseProvider({ protocols: ["anthropic-messages"], adapterId: "winter.anthropic-messages", family: "anthropic", defaultEndpoints: { api: "https://api.anthropic.example" }, continuity: "message-threads" });
+    expect(validateCatalog(baseCatalog({ providers: [row] })).ok).toBe(true);
+  });
+
+  test("2026-12-10: websocket and continuity values that do not fit the row are refused", () => {
+    const responses = { protocols: ["openai-responses"] as WinterProviderDescriptor["protocols"], adapterId: "winter.openai-responses" };
+    const cases: Array<[Partial<WinterProviderDescriptor>, string]> = [
+      [{ ...responses, websocket: "chat" as never }, "websocket-invalid"],
+      [{ websocket: "responses" }, "websocket-invalid"],
+      [{ ...responses, websocket: "responses", defaultEndpoints: { api: "http://127.0.0.1:8080/v1" } }, "websocket-invalid"],
+      [{ ...responses, continuity: "previous-response" }, "continuity-invalid"],
+      [{ ...responses, websocket: "responses", continuity: "message-threads" }, "continuity-invalid"],
+      [{ ...responses, websocket: "responses", continuity: "threads" as never }, "continuity-invalid"],
+    ];
+    for (const [over, code] of cases) {
+      const result = validateCatalog(baseCatalog({ providers: [baseProvider(over)] }));
+      expect([over, result.ok]).toEqual([over, false]);
+      if (!result.ok) expect(result.errors.map((e) => e.code)).toContain(code);
     }
   });
 

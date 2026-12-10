@@ -257,6 +257,14 @@
           "type": "string",
           "pattern": "^x-[a-z0-9][a-z0-9-]{0,45}$",
           "description": "2026-11-18: the NAME of a request header that carries the conversation's stable opaque id (the session id, plus the agent id for a subagent) for a vendor whose docs ask a client for one. The adapter sends it on a turn that has a cache key and nothing otherwise. The in-repo validator also refuses a name containing auth, key, token, secret, password, cookie or credential."
+        },
+        "websocket": {
+          "enum": ["responses"],
+          "description": "2026-12-10: the provider's Responses API also takes the documented WebSocket mode at the `wss:` form of `defaultEndpoints.api` plus `/responses`. The adapter falls back to plain HTTP when the handshake is refused. The in-repo validator requires the `openai-responses` protocol and an `https:` api endpoint. Absent: HTTP only."
+        },
+        "continuity": {
+          "enum": ["previous-response", "message-threads"],
+          "description": "2026-12-10: how the adapter may send only a turn's new input. `previous-response`: the Responses `previous_response_id` against the WebSocket connection's own cache, with `store: false` kept; the validator requires `websocket: \"responses\"`. `message-threads`: Anthropic's message threads; the validator requires the `anthropic-messages` protocol. Any miss sends a full request. Absent: every turn sends the whole input."
         }
       }
     },
