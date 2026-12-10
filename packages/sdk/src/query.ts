@@ -840,7 +840,7 @@ export function makeHookHandler(hooks: Partial<Record<HookEvent, HookCallbackMat
   };
 }
 
-// 0.0.109: the `hook_batch` handler -- ONE answer for a run of consecutive callbacks (permissions/types.ts's
+// 0.0.110: the `hook_batch` handler -- ONE answer for a run of consecutive callbacks (permissions/types.ts's
 // HOOK_BATCH_SUBTYPE says why). Each callback is run exactly as `makeHookHandler` runs one: the same input,
 // the same signal (the query's abort and the runtime's cancel), the same `hook_threw` on a throw. On top:
 // its own timer (the runner's per-hook timeout, which the runtime can no longer race per callback: on
@@ -1215,7 +1215,7 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     // buildRuntimeHooksConfig's own header) + the public-lifecycle-stream gate. An absent/empty
     // Options.hooks serializes to an ABSENT `hooks` key (never `{}`), keeping every existing
     // hooks-free scenario's wire trace byte-identical to before this task.
-    // 0.0.109: and that this host answers `hook_batch` (registered beside `hook`, below).
+    // 0.0.110: and that this host answers `hook_batch` (registered beside `hook`, below).
     ...(runtimeHooksConfig !== undefined ? { hooks: runtimeHooksConfig, hookBatch: true } : {}),
     ...(options.includeHookEvents !== undefined ? { includeHookEvents: options.includeHookEvents } : {}),
     // Phase 4 Task 2 (WS-09 derived-shapes item (a)/(c)/(d)): same pure-passthrough convention as

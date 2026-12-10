@@ -1,4 +1,4 @@
-// 0.0.109 (`hook_batch`): a run of consecutive host callbacks costs ONE host round trip, and nothing else
+// 0.0.110 (`hook_batch`): a run of consecutive host callbacks costs ONE host round trip, and nothing else
 // changes. Each row runs the same callbacks twice -- through a host that answers `hook_batch` and through
 // one that does not -- with the runtime's real runner/bridge and the SDK's real host handlers
 // (hook-batch.test-support.ts), and compares everything a caller can observe: the composite, which

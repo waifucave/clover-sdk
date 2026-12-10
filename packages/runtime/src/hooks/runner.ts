@@ -163,7 +163,7 @@ export const MCP_SERVER_IDENTITY_EVENTS: ReadonlySet<HookEvent> = new Set<HookEv
 export interface HookInvoker {
   invoke(request: HookInvocationRequest, opts: { signal: AbortSignal }): Promise<unknown>;
   /**
-   * 0.0.109: ONE host round trip for a run of consecutive host callbacks (`hook_batch`). Present only
+   * 0.0.110: ONE host round trip for a run of consecutive host callbacks (`hook_batch`). Present only
    * when the host said at initialize that it answers it (bridge-invoker.ts); absent, every callback is
    * its own `invoke`. Contract: resolves (never rejects, though runHooks tolerates it) with results for
    * a PREFIX of `items`, in order, at least one; the host stopped after the last one (the stop rule is
@@ -180,13 +180,13 @@ export interface HookInvoker {
   readonly asyncHooks?: AsyncHookQueue;
 }
 
-/** 0.0.109: one callback of a `hook_batch` request, with the timeout the host enforces for it. */
+/** 0.0.110: one callback of a `hook_batch` request, with the timeout the host enforces for it. */
 export interface HookBatchInvocation {
   request: HookInvocationRequest;
   timeoutMs: number;
 }
 
-/** 0.0.109: one callback's result in a `hook_batch` answer; `durationMs` is its own time. A rejection carries the error a single `hook` request would have rejected with. */
+/** 0.0.110: one callback's result in a `hook_batch` answer; `durationMs` is its own time. A rejection carries the error a single `hook` request would have rejected with. */
 export type HookBatchItemOutcome =
   | { kind: "resolved"; value: unknown; durationMs: number }
   | { kind: "rejected"; error: unknown; durationMs: number }
@@ -933,7 +933,7 @@ async function invokeWithTimeout(invoker: HookInvoker, request: HookInvocationRe
   }
 }
 
-/** 0.0.109: a host callback -- what `hook_batch` may carry. A command hook (settings, plugin) never: it runs here. */
+/** 0.0.110: a host callback -- what `hook_batch` may carry. A command hook (settings, plugin) never: it runs here. */
 function isHostCallbackEntry(entry: SourcedHookEntry): boolean {
   return entry.source === "sdk" && (entry.command === undefined || entry.command.length === 0);
 }
@@ -941,7 +941,7 @@ function isHostCallbackEntry(entry: SourcedHookEntry): boolean {
 /** Past the sum of a batch's per-hook timeouts (the host enforces each), how long the runner waits before it stops waiting. */
 export const HOOK_BATCH_BACKSTOP_SLACK_MS = 1_000;
 
-// 0.0.109: one `hook_batch` round trip. The HOST times each callback (it alone can tell where one ends);
+// 0.0.110: one `hook_batch` round trip. The HOST times each callback (it alone can tell where one ends);
 // the runner keeps a backstop over the whole request for a host that never answers -- the sum of the
 // per-hook timeouts plus slack, since a live host answers within that by construction. The turn's
 // abort and the backstop both cancel the request; the host then answers at once with what finished
@@ -1153,7 +1153,7 @@ export async function runHooks(event: HookEvent, call: RunHooksCallInfo, ctx: Ru
       continue;
     }
 
-    // 0.0.109: a run of two or more consecutive host callbacks goes to the host as ONE `hook_batch`.
+    // 0.0.110: a run of two or more consecutive host callbacks goes to the host as ONE `hook_batch`.
     let runEnd = index;
     if (batchable(entry)) while (runEnd + 1 < matched.length && batchable(matched[runEnd + 1]!)) runEnd += 1;
     if (runEnd > index) {

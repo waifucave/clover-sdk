@@ -1,4 +1,4 @@
-// 0.0.109 (`hook_batch`): the harness the batch-equivalence rows and the L4-HOOKS bench share. It joins the
+// 0.0.110 (`hook_batch`): the harness the batch-equivalence rows and the L4-HOOKS bench share. It joins the
 // runtime's REAL hook runner, rpc bridge and bridge invoker to the SDK's REAL host handlers (query.ts's
 // `makeHookHandler` / `makeHookBatchHandler`) through a frame hop, the way a spawned child or an embedded
 // Worker joins them: every frame crosses the hop in each direction, a `control_cancel_request` aborts the

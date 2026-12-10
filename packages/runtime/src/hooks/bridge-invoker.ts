@@ -41,7 +41,7 @@ import type { RpcBridge } from "../rpc/bridge.ts";
 export const HOOK_BATCH_CANCEL_GRACE_MS = 1_000;
 
 export interface BridgeHookInvokerOptions {
-  /** 0.0.109: the host said at initialize that it answers `hook_batch` (`RuntimeConfig.hookBatch`). Absent/false: one `hook` request per callback, unchanged. */
+  /** 0.0.110: the host said at initialize that it answers `hook_batch` (`RuntimeConfig.hookBatch`). Absent/false: one `hook` request per callback, unchanged. */
   batch?: boolean;
 }
 
@@ -71,7 +71,7 @@ export function createBridgeHookInvoker(bridge: RpcBridge, options: BridgeHookIn
 // A subtype nobody answers on this session (the bridge's allow-list, a host without the handler): nothing ran.
 const SUBTYPE_REFUSALS: ReadonlySet<string> = new Set(["unsupported_subtype", "unhandled_subtype"]);
 
-// 0.0.109: one `hook_batch` request (runner.ts's invokeBatch contract). Each callback keeps its own
+// 0.0.110: one `hook_batch` request (runner.ts's invokeBatch contract). Each callback keeps its own
 // requestId (its audit record names it); the batch envelope gets its own. A rejection of the whole
 // request is the FIRST callback's rejection, with the same error a lone `hook` request would carry, and
 // the runner asks again for the rest -- so a pre-aborted turn, a closed bridge or a host refusal reads

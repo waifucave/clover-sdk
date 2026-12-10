@@ -627,7 +627,7 @@ export interface HookInvocationPayload {
   hookName?: string;
 }
 
-// --- 0.0.109: ONE host round trip for a run of consecutive SDK callbacks (`hook_batch`) ----------
+// --- 0.0.110: ONE host round trip for a run of consecutive SDK callbacks (`hook_batch`) ----------
 //
 // The runtime asks the host ONCE for a run of consecutive matched SDK callbacks (registered by this
 // host through `Options.hooks`) instead of once per callback. Negotiated: the wrapper states

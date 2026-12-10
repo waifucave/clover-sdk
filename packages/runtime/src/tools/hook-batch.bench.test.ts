@@ -1,4 +1,4 @@
-// 0.0.109 (`hook_batch`): the L4-HOOKS measurement. A Read call's hooks as an embedded host's bot registers them --
+// 0.0.110 (`hook_batch`): the L4-HOOKS measurement. A Read call's hooks as an embedded host's bot registers them --
 // three PreToolUse and two PostToolUse callbacks -- run through the runtime's real runner and bridge and
 // the SDK's real host handlers, joined by a real MessageChannel (structured clone and an event-loop turn
 // per frame, as an embedded Worker's postMessage), one request per callback versus one `hook_batch` per
