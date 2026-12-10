@@ -11,6 +11,14 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A provider row may say that its Responses API takes the WebSocket mode (`websocket: "responses"`, at the `wss:` form of its api endpoint plus `/responses`) and how an adapter may send only a turn's new input (`continuity`: `"previous-response"`, the Responses `previous_response_id` over the socket's own cache with `store: false` kept, or `"message-threads"`, Anthropic's message threads). The validator ties each value to the row's protocol; the schema states both.
 - Set on `openai` and `xai` (`websocket: "responses"`, `continuity: "previous-response"`) and on `anthropic` and `console` (`continuity: "message-threads"`). No other row changes.
 
+### OpenAI and xAI: the Responses WebSocket mode
+
+- The plain Responses adapter (`winter.openai-responses`) sends a conversation's turns over one WebSocket to the provider's own endpoint (`wss:` form of the turn URL) when the provider's row takes the mode (`openai`, `xai`). A conversation is the request's `cacheKey`; `store: false` is kept.
+- After a turn that completed on the socket, the next one sends `previous_response_id` and only the input items after that response, when every other field of the request is unchanged and the input extends the previous input and the previous response as the engine replays it. Anything else sends the whole input.
+- `previous_response_not_found` resends the whole input on the same socket; a socket closed before the turn's first event (a drop, the connection limit) resends it on a new socket; any other failure before the first event runs the turn over HTTP as before; a handshake that does not open within `connectTimeoutMs` (5 seconds), a socket that sends no first event within the header timeout, or two turns in a row answered with an error before their first event keep the conversation on HTTP. A socket is replaced before a turn once it is 50 minutes old. A socket that drops after the first event ends the turn as a dropped HTTP stream does. Abort closes the socket.
+- A user-entered endpoint, a request without a cache key, a second request of a conversation while one is in flight, and a call running inside `runWithProviderTransport` use HTTP. Idle sockets close after five minutes; `closeResponsesWebSockets()` closes them all. `createResponsesAdapter` takes `websocket` options (`enabled: false` turns the mode off); `createShippedAdapters` passes the rows of the catalog it is given.
+- Proven against a loopback fake written from the OpenAI and xAI documents only; nothing was run against a real account.
+
 ## 0.0.108
 
 ### Faster modes are their own model rows

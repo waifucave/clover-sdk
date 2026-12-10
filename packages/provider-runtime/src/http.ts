@@ -39,6 +39,14 @@ export function runWithProviderTransport<T>(transport: ProviderTransport, fn: ()
   return transports.run(transport, fn);
 }
 
+/**
+ * True while the call runs inside `runWithProviderTransport`. A path that cannot go through the transport (the
+ * Responses WebSocket mode) must not be taken then: every request of such a call goes through the transport.
+ */
+export function providerTransportActive(): boolean {
+  return transports.getStore() !== undefined;
+}
+
 /** Following more than this many hops is a loop, not a route. */
 export const DEFAULT_MAX_REDIRECTS = 5;
 

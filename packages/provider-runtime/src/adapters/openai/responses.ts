@@ -32,6 +32,7 @@ import { createHash } from "node:crypto";
 import { parseSse } from "../../sse.ts";
 import { isWinterBookkeepingItem } from "../../continuity/reasoning-blocks.ts";
 import { ProviderRequestError } from "../../http.ts";
+import { socketTurnFor, type ResponsesSocketTurn, type ResponsesWebSocketOptions } from "./responses-websocket.ts";
 import { FAST_RETRY_MAX_MS, sleepFor, speedDowngradeNote, speedLimitNote, variantOf, wireModelIdFor } from "../speed.ts";
 import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
 import {
@@ -67,6 +68,8 @@ import {
   type ReasoningPlan,
   type ResolvedEndpoint,
   normalizedPromptUsage,
+  DEFAULT_HEADER_TIMEOUT_MS,
+  DEFAULT_STREAM_BODY_BYTES,
 } from "./shared.ts";
 
 export const OPENAI_API_BASE_URL = "https://api.openai.com/v1";
@@ -1193,6 +1196,11 @@ export interface ResponsesTurnPlan {
    * list does not show the tier): the words its usage then carries, and the request runs at standard speed.
    */
   speedNote?: string;
+  /**
+   * 2026-12-10: the conversation's Responses WebSocket for this turn (`responses-websocket.ts`), when the row
+   * takes the mode. The turn is sent on it first; anything that fails before the first event runs over HTTP.
+   */
+  socket?: ResponsesSocketTurn;
 }
 
 /**
@@ -1248,6 +1256,24 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
     const note = speedNote ?? (servedStandard ? speedDowngradeNote(variant.label) : undefined);
     return { ...event, speed: ran, ...(note !== undefined ? { speedNote: note } : {}) };
   };
+  // 2026-12-10: the WebSocket first, with the body exactly as the first HTTP attempt would send it. `false`
+  // (nothing of the turn reached the caller) runs the turn over HTTP below, with every recovery it has.
+  const socket = plan.socket;
+  let socketFrames: AsyncIterable<string> | undefined;
+  if (socket !== undefined) {
+    let started = false;
+    try {
+      started = await socket.start(body);
+    } catch {
+      started = false;
+    }
+    if (started) socketFrames = socket.frames();
+    else socket.finish();
+  }
+  if (socketFrames !== undefined) {
+    yield* consumeResponsesFrames(socketFrames, plan, policy, mapper, queue, withSpeed, socket);
+    return;
+  }
   for (;;) {
     try {
       response = yield* pumpEvents(
@@ -1330,21 +1356,56 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
     return;
   }
 
+  const body_ = response.body;
+  yield* consumeResponsesFrames(
+    (async function* () {
+      for await (const sse of parseSse(body_, {
+        stallTimeoutMs: plan.ctx.stallTimeoutMs,
+        ...(signal !== undefined ? { signal } : {}),
+        // Telemetry counts BYTES, never content (Global Constraints).
+        onBytes: (n) => plan.ctx.log({ kind: "provider.stream", providerId: plan.ctx.connection.providerId, bytes: n }),
+      })) {
+        yield sse.data;
+      }
+    })(),
+    plan,
+    policy,
+    mapper,
+    queue,
+    withSpeed,
+    undefined,
+  );
+}
+
+/**
+ * The stream's frames (the SSE `data` payloads, or the WebSocket's messages: the same JSON events) -> the
+ * normalized events. `socket`, when the frames come from one, sees every event and is finished at the end.
+ */
+async function* consumeResponsesFrames(
+  frames: AsyncIterable<string>,
+  plan: ResponsesTurnPlan,
+  policy: ReturnType<typeof makeRetryPolicy>,
+  mapper: ResponsesStreamMapper,
+  queue: EventQueue,
+  withSpeed: (event: ProviderEvent) => ProviderEvent,
+  socket: ResponsesSocketTurn | undefined,
+): AsyncGenerator<ProviderEvent> {
   try {
-    for await (const sse of parseSse(response.body, {
-      stallTimeoutMs: plan.ctx.stallTimeoutMs,
-      ...(signal !== undefined ? { signal } : {}),
-      // Telemetry counts BYTES, never content (Global Constraints).
-      onBytes: (n) => plan.ctx.log({ kind: "provider.stream", providerId: plan.ctx.connection.providerId, bytes: n }),
-    })) {
+    for await (const data of frames) {
       policy.commit();
-      for (const event of mapper.map(sse.data)) yield withSpeed(event);
+      for (const event of mapper.map(data)) {
+        socket?.observe(event);
+        yield withSpeed(event);
+      }
       // Anything an observer queued while the stream was running (a quota state change) gets out
       // HERE: `pumpEvents` only pumps while `openStream` is in flight, so a push after that point
       // has no other door.
       for (const event of queue.drain()) yield event;
     }
-    for (const event of mapper.finish()) yield withSpeed(event);
+    for (const event of mapper.finish()) {
+      socket?.observe(event);
+      yield withSpeed(event);
+    }
     plan.onSuccess?.();
     // The recovery observation is pushed BY `onSuccess`, i.e. after the pump has already returned.
     // Without this drain it was queued and never yielded — the "your account is serving again"
@@ -1352,7 +1413,10 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
     // passed anyway.
     for (const event of queue.drain()) yield event;
   } catch (err) {
+    socket?.observe({ type: "error", error: { code: "network", message: "stream failed", retryable: false } });
     yield errorEvent(err);
+  } finally {
+    socket?.finish();
   }
 }
 
@@ -1511,7 +1575,16 @@ function withoutReplayedReasoning(body: string): string | undefined {
 
 // --- the adapter -------------------------------------------------------------------------------------------
 
-export function createResponsesAdapter(options: OpenAiAdapterOptions): ProviderAdapter {
+/**
+ * The plain Responses adapter's options: the family's, plus the WebSocket mode (2026-12-10). The mode is on for
+ * every provider whose catalog row takes it (`responses-websocket.ts`); `websocket: { enabled: false }` turns it
+ * off, and a test points it at a loopback fake with `rows`.
+ */
+export interface ResponsesAdapterOptions extends OpenAiAdapterOptions {
+  websocket?: ResponsesWebSocketOptions;
+}
+
+export function createResponsesAdapter(options: ResponsesAdapterOptions): ProviderAdapter {
   return {
     id: "winter.openai-responses",
     version: "1",
@@ -1533,7 +1606,7 @@ export function createResponsesAdapter(options: OpenAiAdapterOptions): ProviderA
     },
 
     streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
-      return responsesTurn(req, ctx, optionsForProvider(options, ctx), vendorFallbackFor(ctx), (base) => `${base}/responses`);
+      return responsesTurn(req, ctx, optionsForProvider(options, ctx), vendorFallbackFor(ctx), (base) => `${base}/responses`, {}, options.websocket ?? {});
     },
 
     mapEffort(effort: TurnRequest["effort"], model: WinterModelDescriptor) {
@@ -1567,6 +1640,8 @@ export async function* responsesTurn(
   fallbackBaseUrl: string | undefined,
   urlFor: (baseUrl: string) => string,
   extraProtocolHeaders: Record<string, string> = {},
+  /** 2026-12-10: the WebSocket mode, which only the plain Responses adapter passes (`createResponsesAdapter`). */
+  websocket?: ResponsesWebSocketOptions,
 ): AsyncIterable<ProviderEvent> {
   let plan: ResponsesTurnPlan;
   try {
@@ -1599,7 +1674,29 @@ export async function* responsesTurn(
       identity: identityForTurn(options, ctx, req.cacheKey),
       userSupplied: ctx.connection.headers,
     });
-    plan = { model: req.model, url: urlFor(endpoint.baseUrl), headers, endpoint, ctx, options, body: JSON.stringify(buildResponsesBody(req, reasoning, descriptor, { toolResultImages: toolResultImagesFor(ctx.connection.providerId) })), streamTools: responsesStreamTools(req, descriptor) };
+    const inputOptions: ResponsesInputOptions = { toolResultImages: toolResultImagesFor(ctx.connection.providerId) };
+    plan = { model: req.model, url: urlFor(endpoint.baseUrl), headers, endpoint, ctx, options, body: JSON.stringify(buildResponsesBody(req, reasoning, descriptor, inputOptions)), streamTools: responsesStreamTools(req, descriptor) };
+    if (websocket !== undefined) {
+      // How this request renders an assistant message: the same options `buildResponsesBody` used.
+      const clientToolSearch = descriptor?.clientToolSearch?.value === true && (req.tools ?? []).some((t) => t.toolSearch === true);
+      const renderOptions: ResponsesInputOptions = { ...inputOptions, ...(clientToolSearch ? { clientToolSearch: true, tools: req.tools } : {}) };
+      const providerId = ctx.connection.providerId;
+      const socket = socketTurnFor(websocket, {
+        providerId,
+        cacheKey: req.cacheKey,
+        endpoint,
+        url: plan.url,
+        headers,
+        headerTimeoutMs: options.headerTimeoutMs ?? DEFAULT_HEADER_TIMEOUT_MS,
+        stallTimeoutMs: ctx.stallTimeoutMs,
+        maxBodyBytes: options.maxBodyBytes ?? DEFAULT_STREAM_BODY_BYTES,
+        signal: req.signal,
+        onBytes: (n) => ctx.log({ kind: "provider.stream", providerId, bytes: n }),
+        render: (assistant) => mapResponsesInput([assistant], renderOptions),
+        terminalEvents: new Set([responsesCompletionEvent(descriptor), "response.incomplete"]),
+      });
+      if (socket !== undefined) plan.socket = socket;
+    }
   } catch (err) {
     yield errorEvent(err);
     return;
