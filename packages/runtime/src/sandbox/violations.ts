@@ -14,13 +14,11 @@
 // (2026-10-19, real `sandbox-exec`): the modifier works on `(deny default)`, on `(deny network*)` and
 // on explicit path denies, placed before or after the filters, and it does not change what is denied.
 //
-// COLLECTION -- a `log stream` subscribed BEFORE the command starts. BY DEFAULT each command has a stream of its
-// own (the per-command stream, at the end of this file); the shared stream described next is OFF (`sharedConfig`)
-// and runs only behind the test seam. Each tag is `winter-sbx-<command
+// COLLECTION -- a `log stream` subscribed BEFORE the command starts. Each tag is `winter-sbx-<command
 // part>-<realm part>`: the command part is fresh and unguessable per command, the realm part per realm (a
 // whole runtime process, or one embedded session's Worker). ONE stream per realm serves its commands:
 // `log stream --predicate '(sender == "Sandbox" AND eventMessage ENDSWITH "-<realm part>" AND NOT
-// <diagnosticd>) OR eventMessage == "<stream canary>"'`, and each line is routed to the live command whose
+// <diagnosticd>) OR eventMessage == "<stream canary>" OR <this realm's drain canaries>'`, and each line is routed to the live command whose
 // full tag it carries (a line of no live command -- a finished command's left-behind process -- is dropped
 // unread). The stream is confirmed once, at its start, by a CANARY (`/usr/bin/logger "<canary>"`, re-sent
 // every 50 ms until the stream echoes it); a command waits for that confirmation, never for the stream's
@@ -37,10 +35,12 @@
 //     command's own timeout plus `VIOLATION_STREAM_MARGIN_SECONDS`); a command joins only a stream that will
 //     outlive the command's own timeout plus that margin, else a fresh stream (same handshake) takes over and
 //     the old one stops when its commands are done.
-//   - A failed command's denials have arrived by the time it exits; `drain` waits until no line of THAT
-//     command for `VIOLATION_DRAIN_QUIET_MS`, hard-capped at `VIOLATION_DRAIN_CAP_MS` (measured ~101 ms median
-//     and max across writes, `open -b` and `nc`). `VIOLATION_READ_MAX_BYTES` and `VIOLATION_TRACKED_MAX_LINES`
-//     are per command; a command past its read cap reads no more (its report says so), and the stream takes
+//   - A FAILED command first puts its own drain canary in the unified log (`drain-<its tag>`, re-sent every
+//     50 ms) and waits for it to come back on the stream, at most `VIOLATION_DRAIN_ECHO_TIMEOUT_MS`, then
+//     drains as before; a canary that does not come back in time changes nothing else. A successful command
+//     sends none. `drain` waits until no line of THAT command for `VIOLATION_DRAIN_QUIET_MS`, hard-capped at
+//     `VIOLATION_DRAIN_CAP_MS` (measured ~101 ms median and max across writes, `open -b` and `nc`).
+//     `VIOLATION_READ_MAX_BYTES` and `VIOLATION_TRACKED_MAX_LINES` are per command; a command past its read cap reads no more (its report says so), and the stream takes
 //     no new command and stops when the others are done.
 //   - A shared stream that cannot start or confirm is killed and the command falls back to a stream of its
 //     own (a tag of no realm's shape: `ENDSWITH "<full tag>"`, canary `<tag>-ready`, killed at the command's
@@ -55,7 +55,8 @@
 // so it would never see SIGPIPE). Between commands the shared stream holds no event-loop reference: a
 // one-shot run exits as soon as its work is done.
 // Disclosed limits: one `log` process per realm while sandboxed commands run and for the idle window after
-// the last one (its `logger` canary lines in the unified log, one per stream start); after a SIGKILL of the
+// the last one; its `logger` canary lines in the unified log (one or more per stream start, and one or more
+// per failed command); after a SIGKILL of the
 // whole process the stream ends by its `--timeout`, up to `VIOLATION_SHARED_LIFETIME_SECONDS` (or the
 // longest command's timeout plus the margin) after it started; the host Code broker path
 // (`runBrokeredCommand`) builds its profile in the host and reports no violations.
@@ -76,6 +77,8 @@ export const VIOLATION_BLOCK_MAX_BYTES = 4_096;
 export const VIOLATION_STREAM_READY_TIMEOUT_MS = 1_000;
 /** How often the canary is re-sent while the stream has not echoed it yet. */
 export const VIOLATION_CANARY_INTERVAL_MS = 50;
+/** A failed command on the shared stream: how long its drain waits for its drain canary's echo before draining anyway. */
+export const VIOLATION_DRAIN_ECHO_TIMEOUT_MS = 500;
 /** After a failure: stop once no tagged line arrived for this long ... */
 export const VIOLATION_DRAIN_QUIET_MS = 100;
 /** ... and never wait longer than this. */
@@ -355,8 +358,16 @@ export function sharedLogStreamArgsFor(realmPart: string, canary: string, lifeti
     "--timeout",
     String(Math.max(1, Math.ceil(lifetimeSeconds))),
     "--predicate",
-    `(sender == "Sandbox" AND eventMessage ENDSWITH "-${realmPart}" AND ${DIAGNOSTICD_FILTER}) OR eventMessage == "${canary}"`,
+    `(sender == "Sandbox" AND eventMessage ENDSWITH "-${realmPart}" AND ${DIAGNOSTICD_FILTER}) OR eventMessage == "${canary}" OR (eventMessage BEGINSWITH "${DRAIN_MARK}${TAG_PREFIX}" AND eventMessage ENDSWITH "-${realmPart}")`,
   ];
+}
+
+/** The start of a failed command's drain canary on the shared stream: `drain-<its full tag>` (`drainCanaryFor`). */
+const DRAIN_MARK = "drain-";
+
+/** The message a failed command puts in the unified log before its drain: only that command's routing sees it. */
+export function drainCanaryFor(tag: string): string {
+  return `${DRAIN_MARK}${tag}`;
 }
 
 /** A command's live monitor: `stop` when the command succeeded (or was interrupted), `drain` when it failed. */
@@ -406,9 +417,7 @@ export const VIOLATION_SHARED_LIFETIME_SECONDS = 300;
 /** After a shared stream could not start or confirm, commands use their own stream for this long. */
 export const VIOLATION_SHARED_RETRY_AFTER_MS = 60_000;
 
-// OFF by default: every command uses a stream of its own (the per-command stream below), as before 0.0.109. The
-// shared stream is turned on only through the test seam.
-let sharedConfig = { enabled: false, idleMs: VIOLATION_SHARED_IDLE_MS, lifetimeSeconds: VIOLATION_SHARED_LIFETIME_SECONDS };
+let sharedConfig = { enabled: true, idleMs: VIOLATION_SHARED_IDLE_MS, lifetimeSeconds: VIOLATION_SHARED_LIFETIME_SECONDS };
 /** The stream new commands join; an older one may still serve the commands it already has (retired). */
 let currentShared: SharedStream | undefined;
 const liveShared = new Set<SharedStream>();
@@ -452,6 +461,8 @@ interface Subscriber {
   cut: boolean;
   onActivity?: (() => void) | undefined;
   onClosed?: (() => void) | undefined;
+  /** Its drain canary came back on the stream: its drain starts the quiet window and cap now. */
+  onDrainEcho?: (() => void) | undefined;
 }
 
 type ReadyOutcome = "ready" | "timeout" | "aborted" | "closed";
@@ -589,6 +600,10 @@ class SharedStream {
       return;
     }
     if (subscriber === undefined || tag === undefined || subscriber.cut) return;
+    if (message === drainCanaryFor(tag)) {
+      subscriber.onDrainEcho?.();
+      return;
+    }
     subscriber.bytes += Buffer.byteLength(line, "utf8") + 1;
     if (subscriber.bytes > VIOLATION_READ_MAX_BYTES) {
       // This command read all it may: its report says so; the stream takes no new command and stops once the others are done.
@@ -709,7 +724,16 @@ function sharedMonitor(stream: SharedStream, tag: string, subscriber: Subscriber
       draining ??= new Promise<SandboxViolationReport>((resolve) => {
         let quiet: ReturnType<typeof setTimeout> | undefined;
         let cap: ReturnType<typeof setTimeout> | undefined;
+        let resend: ReturnType<typeof setInterval> | undefined;
+        let echoWait: ReturnType<typeof setTimeout> | undefined;
+        const stopBarrier = () => {
+          if (resend !== undefined) clearInterval(resend);
+          if (echoWait !== undefined) clearTimeout(echoWait);
+          resend = echoWait = undefined;
+          subscriber.onDrainEcho = undefined;
+        };
         const done = () => {
+          stopBarrier();
           if (quiet !== undefined) clearTimeout(quiet);
           if (cap !== undefined) clearTimeout(cap);
           leave();
@@ -720,10 +744,32 @@ function sharedMonitor(stream: SharedStream, tag: string, subscriber: Subscriber
           if (quiet !== undefined) clearTimeout(quiet);
           quiet = setTimeout(done, VIOLATION_DRAIN_QUIET_MS);
         };
-        cap = setTimeout(done, VIOLATION_DRAIN_CAP_MS);
-        subscriber.onActivity = () => (subscriber.cut ? done() : arm());
+        // The quiet window and cap, as a command's own stream had them, from the canary's echo on.
+        const quietDrain = () => {
+          stopBarrier();
+          cap = setTimeout(done, VIOLATION_DRAIN_CAP_MS);
+          subscriber.onActivity = () => (subscriber.cut ? done() : arm());
+          arm();
+        };
+        // THE DRAIN CANARY: a failed command logs its own canary after it ended and waits for it to come back on the
+        // stream before draining. Re-sent like the start canary; if it has not come back in
+        // `VIOLATION_DRAIN_ECHO_TIMEOUT_MS`, the drain goes on as it would have without it.
+        const canary = drainCanaryFor(tag);
+        const send = () => {
+          try {
+            spawners.canary(canary);
+          } catch {
+            /* the next tick tries again; the budget bounds it */
+          }
+        };
+        subscriber.onActivity = () => {
+          if (subscriber.cut) done();
+        };
         subscriber.onClosed = done;
-        arm();
+        subscriber.onDrainEcho = quietDrain;
+        echoWait = setTimeout(quietDrain, VIOLATION_DRAIN_ECHO_TIMEOUT_MS);
+        send();
+        resend = setInterval(send, VIOLATION_CANARY_INTERVAL_MS);
       });
       return draining;
     },

@@ -13,9 +13,9 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - One assistant entry's provider-state records go down in one write and one fsync, before the entry, in the same order and with the same bytes as one append per record. If the batch fails, each record is written alone as before, with the reasoning retry.
 - Hook-audit lines in the permission journal are written in order without an fsync each; the journal is synced once at a turn's end and when the session closes (a permission-update line still syncs on its own append, which covers every line before it). `readHookAuditJournal` is unchanged.
 
-### macOS: every sandboxed command has its own violations stream again
+### macOS: a failed sandboxed command waits for its own canary before draining
 
-- The shared violation stream is turned off by default; each sandboxed foreground command starts its own stream, confirmed by its canary before the command runs and stopped at its end, as before 0.0.109 (about 70 ms more per command on macOS).
+- The violations `log stream` stays one per runtime process (shared by its sandboxed commands, as in 0.0.109). A sandboxed command that fails now puts its own drain canary in the unified log and waits for it to come back on the stream (at most 500 ms; it is re-sent every 50 ms), then drains as before (100 ms quiet, 300 ms cap). If the canary does not come back in time, the drain goes on as before. A command that succeeds sends nothing and waits for nothing.
 
 ## 0.0.109
 

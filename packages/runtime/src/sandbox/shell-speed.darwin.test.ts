@@ -1,5 +1,5 @@
 // What a sandboxed foreground command costs on macOS, measured on a REAL Seatbelt with a real `log stream`, and
-// printed (prefix `L4-SHELL `) so the macOS CI job's log carries the numbers. Every command is `true` in a temp
+// printed (prefix `shell-cost `) so the macOS CI job's log carries the numbers. Every command is `true` in a temp
 // folder this file made; nothing writes anywhere else, nothing opens an app or a window. The rows assert only that
 // the commands worked: the numbers are a measurement, not a gate (a shared CI runner's timings vary too much).
 //
@@ -24,7 +24,7 @@ const t = test.skipIf(!logStreamWorks);
 
 const N = 25;
 
-// The shared stream is off by default; this file measures it against the per-command stream, so it turns it on.
+// This file measures the shared stream against the per-command one: it turns the shared stream on whatever the default.
 let restoreShared: () => void = () => {};
 beforeAll(() => {
   restoreShared = configureSharedViolationStreamForTest({ enabled: true });
@@ -42,7 +42,7 @@ function stats(values: number[]): string {
 }
 
 function print(line: string): void {
-  console.log(`L4-SHELL ${line}`);
+  console.log(`shell-cost ${line}`);
 }
 
 /** Each command on a stream of its own (the design before the shared stream), for comparison in the same run. */
@@ -120,7 +120,7 @@ async function toolRounds(sandbox: { enabled: boolean }): Promise<RoundTimes> {
   return times;
 }
 
-describe("L4-SHELL: what a sandboxed foreground command costs (real Seatbelt, real log stream)", () => {
+describe("shell-cost: what a sandboxed foreground command costs (real Seatbelt, real log stream)", () => {
   t(
     "runCommand('true'): unsandboxed, sandboxed without a stream, sandboxed with the violations stream (first and warm)",
     async () => {

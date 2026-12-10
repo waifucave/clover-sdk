@@ -13,7 +13,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, realpathSync, existsSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { tmpdir } from "node:os";
+import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BackgroundTaskMessage } from "@waifucave/clover-agent-sdk";
 import "../tools/impl/bash.ts";
@@ -294,9 +294,9 @@ describe("one shared stream serves a realm's commands (real sandbox-exec + log s
   );
 
   t(
-    "with the default (each command on a stream of its own), a denial as a command's very first act is in its block, every time (25 commands, one after an idle pause), and no stream outlives its command",
+    "with the shared stream turned off (each command on a stream of its own), a denial as a command's very first act is in its block, every time (25 commands, one after an idle pause), and no stream outlives its command",
     async () => {
-      const restore = configureSharedViolationStreamForTest({}); // the default, with nothing left by an earlier row
+      const restore = configureSharedViolationStreamForTest({ enabled: false });
       try {
         const cwd = dir("winter-violations-cwd-");
         const outside = dir("winter-violations-outside-");
@@ -307,6 +307,7 @@ describe("one shared stream serves a realm's commands (real sandbox-exec + log s
           expect(result.exitCode).not.toBe(0);
           if (result.sandboxViolations?.lines.includes(`bash deny(1) file-write-create ${outside}/f${i}`) === true) reported++;
         }
+        console.log(`own streams, 25 commands: reported ${reported} of 25`);
         expect(reported).toBe(25);
         expect(await until(() => violationStreamsOf(process.pid).length === 0, 2_000)).toBe(true);
       } finally {
@@ -314,6 +315,58 @@ describe("one shared stream serves a realm's commands (real sandbox-exec + log s
       }
     },
     SLOW,
+  );
+
+  t(
+    "a denial as a command's very first act on an already-confirmed shared stream is in its block, every time (25 commands, one after an idle pause)",
+    async () => {
+      const restore = configureSharedViolationStreamForTest({ enabled: true });
+      try {
+        const cwd = dir("winter-violations-cwd-");
+        const outside = dir("winter-violations-outside-");
+        expect((await runCommand({ ...base(cwd), command: "true" })).exitCode).toBe(0); // the stream is started and confirmed here
+        const [stream] = violationStreamsOf(process.pid);
+        const missed: number[] = [];
+        for (let i = 0; i < 25; i++) {
+          if (i === 12) await new Promise((resolve) => setTimeout(resolve, 3_000)); // idle, inside the window
+          const result = await runCommand({ ...base(cwd), command: `: > ${outside}/f${i}` });
+          expect(result.exitCode).not.toBe(0);
+          if (result.sandboxViolations?.lines.includes(`bash deny(1) file-write-create ${outside}/f${i}`) !== true) missed.push(i);
+        }
+        console.log(`shared stream, 25 commands: missed ${missed.length} (${missed.join(",") || "none"})`);
+        expect(missed).toEqual([]);
+        expect(violationStreamsOf(process.pid)).toEqual([stream!]); // the same stream served all of them
+      } finally {
+        restore();
+      }
+    },
+    SLOW,
+  );
+
+  t(
+    "under CPU load this row makes itself: a failed command's denial on an already-confirmed stream is in its block, every time (50 commands)",
+    async () => {
+      const restore = configureSharedViolationStreamForTest({ enabled: true });
+      // One busy loop per CPU, started here and stopped by pid below: the stream and logd compete with them.
+      const busy = Array.from({ length: Math.max(2, cpus().length) }, () => spawn("/bin/sh", ["-c", "while :; do :; done"], { stdio: "ignore" }));
+      try {
+        const cwd = dir("winter-violations-cwd-");
+        const outside = dir("winter-violations-outside-");
+        expect((await runCommand({ ...base(cwd), command: "true" })).exitCode).toBe(0); // the stream is started and confirmed here
+        const missed: number[] = [];
+        for (let i = 0; i < 50; i++) {
+          const result = await runCommand({ ...base(cwd), command: `: > ${outside}/g${i}` });
+          expect(result.exitCode).not.toBe(0);
+          if (result.sandboxViolations?.lines.includes(`bash deny(1) file-write-create ${outside}/g${i}`) !== true) missed.push(i);
+        }
+        console.log(`shared stream under load, 50 commands: missed ${missed.length} (${missed.join(",") || "none"}) with ${busy.length} busy loops`);
+        expect(missed).toEqual([]);
+      } finally {
+        for (const child of busy) child.kill("SIGKILL");
+        restore();
+      }
+    },
+    120_000,
   );
 
   t(

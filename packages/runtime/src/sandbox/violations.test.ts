@@ -18,6 +18,8 @@ import {
   SandboxViolationCollector,
   setViolationMonitorSpawnersForTest,
   sharedLogStreamArgsFor,
+  drainCanaryFor,
+  VIOLATION_DRAIN_ECHO_TIMEOUT_MS,
   startViolationMonitor,
   tagSeatbeltDenials,
   VIOLATION_BLOCK_MAX_BYTES,
@@ -490,7 +492,7 @@ describe("the shared stream (one per realm, a tag from newSandboxViolationTag)",
     }
   });
 
-  test("the filter: this realm's tags only (ENDSWITH its realm part), the stream's own canary, diagnosticd dropped in logd", () => {
+  test("the filter: this realm's tags only (ENDSWITH its realm part), the stream's own canary, this realm's drain canaries, diagnosticd dropped in logd", () => {
     expect(sharedLogStreamArgsFor("a1b2c3d4e5f6", "winter-sbx-00-ready", 301.5)).toEqual([
       "stream",
       "--style",
@@ -499,7 +501,7 @@ describe("the shared stream (one per realm, a tag from newSandboxViolationTag)",
       "--timeout",
       "302",
       "--predicate",
-      `(sender == "Sandbox" AND eventMessage ENDSWITH "-a1b2c3d4e5f6" AND NOT (eventMessage CONTAINS "mach-lookup com.apple.diagnosticd")) OR eventMessage == "winter-sbx-00-ready"`,
+      `(sender == "Sandbox" AND eventMessage ENDSWITH "-a1b2c3d4e5f6" AND NOT (eventMessage CONTAINS "mach-lookup com.apple.diagnosticd")) OR eventMessage == "winter-sbx-00-ready" OR (eventMessage BEGINSWITH "drain-winter-sbx-" AND eventMessage ENDSWITH "-a1b2c3d4e5f6")`,
     ]);
   });
 
@@ -755,9 +757,10 @@ describe("the shared stream (one per realm, a tag from newSandboxViolationTag)",
   });
 });
 
-describe("the default", () => {
+describe("the shared stream turned off", () => {
   test("every command starts a stream of its own, filtered on its full tag, and killed when it is done", async () => {
     const log = fakeLog({ echoAll: true });
+    const restoreConfig = configureSharedViolationStreamForTest({ enabled: false });
     try {
       const a = newSandboxViolationTag();
       const b = newSandboxViolationTag();
@@ -771,6 +774,107 @@ describe("the default", () => {
       expect(log.streams[0]!.args).toEqual(logStreamArgsFor(a, 125));
       expect(log.streams[1]!.args).toEqual(logStreamArgsFor(b, 125));
       expect(log.streams[1]!.killedWith).toBe("SIGKILL");
+    } finally {
+      restoreConfig();
+      log.restore();
+    }
+  });
+});
+
+describe("a failed command on the shared stream waits for its own canary echo before draining", () => {
+  const denied = (path: string, tag: string) => m(`Sandbox: bash(1) deny(1) file-write-create ${path}`, tag);
+
+  test("its drain canary goes out first; a denial that arrives late but before the echo is in its report", async () => {
+    const sent: string[] = [];
+    const streams: FakeStream[] = [];
+    let echoDrainAfterMs = 0;
+    const restoreSpawners = setViolationMonitorSpawnersForTest({
+      stream(args) {
+        const stream = new FakeStream(args);
+        streams.push(stream);
+        setImmediate(() => stream.stdout.write("header\n"));
+        return stream;
+      },
+      canary(message) {
+        sent.push(message);
+        setTimeout(() => streams.at(-1)!.line(message), message.startsWith("drain-") ? echoDrainAfterMs : 0);
+      },
+    });
+    const restoreConfig = configureSharedViolationStreamForTest({ enabled: true, idleMs: 60_000 });
+    try {
+      const a = newSandboxViolationTag();
+      const monitor = await startViolationMonitor(a, { lifetimeSeconds: 125 });
+      echoDrainAfterMs = 250;
+      const started = performance.now();
+      // The command's denial comes 200 ms after its drain began (past the 100 ms quiet window), before the echo.
+      setTimeout(() => streams[0]!.line(denied("/late", a)), 200);
+      const report = await monitor!.drain();
+      expect(report.lines).toEqual(["bash deny(1) file-write-create /late"]);
+      expect(sent.filter((c) => c === drainCanaryFor(a)).length).toBeGreaterThanOrEqual(1);
+      expect(performance.now() - started).toBeGreaterThanOrEqual(250 + VIOLATION_DRAIN_QUIET_MS - 5);
+    } finally {
+      restoreConfig();
+      restoreSpawners();
+    }
+  });
+
+  test("a successful command sends no drain canary", async () => {
+    const log = fakeLog({ echoAll: true });
+    const restoreConfig = configureSharedViolationStreamForTest({ enabled: true, idleMs: 60_000 });
+    try {
+      const monitor = await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 });
+      const before = log.canaries();
+      monitor!.stop();
+      await sleep(120);
+      expect(log.canaries()).toBe(before);
+    } finally {
+      restoreConfig();
+      log.restore();
+    }
+  });
+
+  test(`no echo in ${VIOLATION_DRAIN_ECHO_TIMEOUT_MS} ms: the drain goes on as it would have, with what it has, bounded`, async () => {
+    const streams: FakeStream[] = [];
+    const restoreSpawners = setViolationMonitorSpawnersForTest({
+      stream(args) {
+        const stream = new FakeStream(args);
+        streams.push(stream);
+        setImmediate(() => stream.stdout.write("header\n"));
+        return stream;
+      },
+      canary(message) {
+        if (!message.startsWith("drain-")) setTimeout(() => streams.at(-1)!.line(message), 0); // the drain canary is never echoed
+      },
+    });
+    const restoreConfig = configureSharedViolationStreamForTest({ enabled: true, idleMs: 60_000 });
+    try {
+      const a = newSandboxViolationTag();
+      const monitor = await startViolationMonitor(a, { lifetimeSeconds: 125 });
+      streams[0]!.line(denied("/a", a));
+      const started = performance.now();
+      const report = await monitor!.drain();
+      const took = performance.now() - started;
+      expect(report).toEqual({ lines: ["bash deny(1) file-write-create /a"], truncated: false });
+      expect(took).toBeGreaterThanOrEqual(VIOLATION_DRAIN_ECHO_TIMEOUT_MS - 5);
+      expect(took).toBeLessThan(VIOLATION_DRAIN_ECHO_TIMEOUT_MS + VIOLATION_DRAIN_CAP_MS + 150);
+    } finally {
+      restoreConfig();
+      restoreSpawners();
+    }
+  });
+});
+
+describe("the default", () => {
+  test("commands of this realm share one stream, with no seam set", async () => {
+    const log = fakeLog({ echoAll: true });
+    try {
+      const one = await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 });
+      one!.stop();
+      const two = await startViolationMonitor(newSandboxViolationTag(), { lifetimeSeconds: 125 });
+      two!.stop();
+      expect(log.streams).toHaveLength(1);
+      expect(log.streams[0]!.args.at(-1)).toContain('OR eventMessage == "');
+      expect(log.streams[0]!.killedWith).toBeUndefined();
     } finally {
       log.restore();
     }
