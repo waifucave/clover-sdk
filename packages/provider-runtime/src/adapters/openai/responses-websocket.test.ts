@@ -226,7 +226,7 @@ async function turn(adapter: ProviderAdapter, history: ProviderMessageLike[], ov
   );
   history.push({
     role: "assistant",
-    content: folded.content ?? folded.text ?? "",
+    content: (folded.content ?? folded.text ?? "") as ProviderMessageLike["content"],
     ...(folded.nativeState !== undefined ? { nativeState: { ...folded.nativeState, family: "openai", continuationDomain: "openai/o4-mini" } } : {}),
   });
   if (folded.kind === "tool_use") history.push({ role: "user", content: folded.calls.map((c) => ({ type: "tool_result" as const, tool_use_id: c.id, content: `${result} for ${c.id}` })) });
@@ -581,7 +581,7 @@ describe("Responses WebSocket mode: measured on loopback", () => {
         events.push(e);
       }
       const folded = await foldProviderStream((async function* () { yield* events; })());
-      history.push({ role: "assistant", content: folded.content ?? folded.text ?? "", ...(folded.nativeState !== undefined ? { nativeState: folded.nativeState } : {}) });
+      history.push({ role: "assistant", content: (folded.content ?? folded.text ?? "") as ProviderMessageLike["content"], ...(folded.nativeState !== undefined ? { nativeState: folded.nativeState } : {}) });
       if (folded.kind === "tool_use") history.push({ role: "user", content: folded.calls.map((c) => ({ type: "tool_result" as const, tool_use_id: c.id, content: big })) });
       return at;
     };
