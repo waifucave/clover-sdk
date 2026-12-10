@@ -533,6 +533,24 @@ export interface WinterProviderDescriptor {
    */
   conversationIdHeader?: string;
   /**
+   * 2026-12-10: the provider's Responses API also takes the documented WebSocket mode, at the `wss:` form
+   * of `defaultEndpoints.api` plus `/responses`. `"responses"` is the only value. The adapter derives
+   * the socket URL from the same vetted https base it would POST to, never from anything else, and
+   * falls back to plain HTTP when the handshake is refused. Absent (the normal case): HTTP only.
+   * The validator requires the `openai-responses` protocol and an `https:` api endpoint.
+   */
+  websocket?: "responses";
+  /**
+   * 2026-12-10: how the adapter may send only the NEW input of a conversation's next turn instead of the
+   * whole history.
+   *   - `previous-response`: the Responses API's `previous_response_id`, resolved against the
+   *     WebSocket connection's own in-memory cache, so `store: false` is kept. Requires
+   *     `websocket: "responses"`.
+   *   - `message-threads`: Anthropic's message threads. Requires the `anthropic-messages` protocol.
+   * Any miss falls back to a full request. Absent (the normal case): every turn sends the whole input.
+   */
+  continuity?: "previous-response" | "message-threads";
+  /**
    * P7a carry (Lane D): a PER-TENANT provider whose API endpoint is the customer's own resource, so
    * the row ships with NO usable `defaultEndpoints.api` at all (`azure-ai`, `oci`).
    *

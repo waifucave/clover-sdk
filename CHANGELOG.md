@@ -4,6 +4,13 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Provider rows: the Responses WebSocket mode and continuity
+
+- A provider row may say that its Responses API takes the WebSocket mode (`websocket: "responses"`, at the `wss:` form of its api endpoint plus `/responses`) and how an adapter may send only a turn's new input (`continuity`: `"previous-response"`, the Responses `previous_response_id` over the socket's own cache with `store: false` kept, or `"message-threads"`, Anthropic's message threads). The validator ties each value to the row's protocol; the schema states both.
+- Set on `openai` and `xai` (`websocket: "responses"`, `continuity: "previous-response"`) and on `anthropic` and `console` (`continuity: "message-threads"`). No other row changes.
+
 ## 0.0.108
 
 ### Faster modes are their own model rows

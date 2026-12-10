@@ -90,6 +90,9 @@ const FAMILY_STATUSES: readonly ModelFamilyDescriptor["status"][] = ["candidate"
  */
 export const WINTER_IDENTITY_HEADER_NAMES: readonly string[] = ["Client-Agent"];
 
+/** 2026-12-10: the values a provider row's `websocket` and `continuity` may take (the schema restates both). */
+export const PROVIDER_WEBSOCKET_MODES = ["responses"] as const;
+export const PROVIDER_CONTINUITY_MODES = ["previous-response", "message-threads"] as const;
 /** The shape of a provider row's `conversationIdHeader` (2026-11-18). */
 const CONVERSATION_ID_HEADER_RE = /^x-[a-z0-9][a-z0-9-]{0,45}$/;
 /** A name that could carry a credential is refused even when it fits the shape. */
@@ -169,6 +172,9 @@ export const CATALOG_VOCABULARIES = {
   // the row, discovered by whoever is furthest from the change. Being a member here is what makes
   // the "every vocabulary is covered" test DEMAND a parity case for it.
   identityHeaderNames: WINTER_IDENTITY_HEADER_NAMES,
+  // 2026-12-10: the Responses WebSocket mode and the continuity mechanism (provider rows).
+  providerWebsocketModes: PROVIDER_WEBSOCKET_MODES,
+  providerContinuityModes: PROVIDER_CONTINUITY_MODES,
   continuations: CONTINUATIONS,
   readableStates: READABLE_STATES,
   replayScopes: REPLAY_SCOPES,
@@ -711,6 +717,37 @@ function checkProvider(errs: Errors, v: unknown, path: string): void {
   if (conversationIdHeader !== undefined) {
     if (typeof conversationIdHeader !== "string" || !CONVERSATION_ID_HEADER_RE.test(conversationIdHeader) || CONVERSATION_ID_HEADER_DENY.test(conversationIdHeader)) {
       errs.add(`${path}.conversationIdHeader`, `expected a lowercase \`x-\` header name (letters, digits, hyphens; at most 48 characters) that is not an auth/key/token/secret header, got ${describe(conversationIdHeader)}`, "conversation-id-header-invalid");
+    }
+  }
+
+  // 2026-12-10: the Responses WebSocket mode and the conversation continuity mechanism. Each value is
+  // tied to the wire protocol that can carry it, so a row cannot ask an adapter for a mode its
+  // protocol does not have.
+  const protocols = Array.isArray(v["protocols"]) ? (v["protocols"] as unknown[]) : [];
+  const websocket = v["websocket"];
+  if (websocket !== undefined) {
+    if (!(PROVIDER_WEBSOCKET_MODES as readonly unknown[]).includes(websocket)) {
+      errs.add(`${path}.websocket`, `expected one of ${PROVIDER_WEBSOCKET_MODES.map((m) => JSON.stringify(m)).join(", ")}, got ${describe(websocket)}`, "websocket-invalid");
+    } else {
+      if (!protocols.includes("openai-responses")) errs.add(`${path}.websocket`, "`websocket: \"responses\"` needs the `openai-responses` protocol on the row", "websocket-invalid");
+      const api = isRecord(endpoints) ? endpoints["api"] : undefined;
+      let https = false;
+      try {
+        https = typeof api === "string" && new URL(api).protocol === "https:";
+      } catch {
+        https = false;
+      }
+      if (!https) errs.add(`${path}.websocket`, "`websocket` needs an `https:` `defaultEndpoints.api`: the socket URL is its `wss:` form", "websocket-invalid");
+    }
+  }
+  const continuity = v["continuity"];
+  if (continuity !== undefined) {
+    if (!(PROVIDER_CONTINUITY_MODES as readonly unknown[]).includes(continuity)) {
+      errs.add(`${path}.continuity`, `expected one of ${PROVIDER_CONTINUITY_MODES.map((m) => JSON.stringify(m)).join(", ")}, got ${describe(continuity)}`, "continuity-invalid");
+    } else if (continuity === "previous-response" && websocket !== "responses") {
+      errs.add(`${path}.continuity`, "`previous-response` resolves against the WebSocket connection's cache (store stays false), so it needs `websocket: \"responses\"`", "continuity-invalid");
+    } else if (continuity === "message-threads" && !protocols.includes("anthropic-messages")) {
+      errs.add(`${path}.continuity`, "`message-threads` needs the `anthropic-messages` protocol on the row", "continuity-invalid");
     }
   }
 
