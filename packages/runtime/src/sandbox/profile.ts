@@ -398,17 +398,19 @@ function linkedAnchorPins(regexes: readonly string[]): string[] {
 
 /** Fix round 12: the ancestor-rename fence -- denies create/unlink of each denied path and of every directory above it. `pins`: further
  *  places kept in place the same way (`linkedAnchorPins`). */
-function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globFixedPrefixes: readonly string[], pins: readonly string[] = [], compact?: { roots: readonly string[] }): string {
+function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globFixedPrefixes: readonly string[], pins: readonly string[] = [], compact?: { roots: readonly string[]; tempDir?: string }): string {
   const block = new ClauseBlock();
   // `compact` (the write side of a profile past `SEATBELT_PATH_FILTERS_BUDGET`, `fitSeatbeltProfile`): the filters that decide nothing are left out. Seatbelt
   // takes the LAST rule that matches; a deny filter here decides only where no later rule matches, and then, without it, the last EARLIER rule that matches
   // decides instead. So, with the same verdict for every path:
   //  - a plain denied path's own subpath: its own rule earlier (`denyWriteRules`, `file-write*` and both of this rule's operations, the same path) is
   //    followed by deny rules only up to here, so it denies the same;
-  //  - an enclosing directory outside every write root: no earlier rule allows creating or removing it (the write allows are the roots', and the
-  //    create/remove re-permit is the roots' too), so `(deny default)` and the earlier denies decide the same.
+  //  - an enclosing directory outside every write root that no allow names at all: not a write root's, not the per-user temp folder's own entries
+  //    (`allowDarwinTempFiles`, a later rule, which Seatbelt's guard against renaming a folder that holds a denied path does not override), and not
+  //    under `/dev` (`file-write-data` on a few devices): `(deny default)` and the earlier denies decide the same.
   // The written spellings' pins are kept whole.
-  const insideARoot = (p: string): boolean => compact === undefined || compact.roots.some((r) => p === r || p.startsWith(r === "/" ? "/" : `${r}/`));
+  const temp = compact?.tempDir !== undefined ? canon(compact.tempDir).replace(/\/+$/, "") : undefined;
+  const insideARoot = (p: string): boolean => compact === undefined || compact.roots.some((r) => p === r || p.startsWith(r === "/" ? "/" : `${r}/`)) || (temp !== undefined && dirname(p) === temp) || p === "/dev" || p.startsWith("/dev/");
   // A plain denied path: the path itself (and everything below it), then each enclosing directory.
   for (const entry of plainDenyPaths) {
     const path = canon(entry);
@@ -1091,6 +1093,9 @@ export interface SeatbeltProfileInput {
   /** The write side's ancestor-rename block without the filters that decide nothing (`buildAncestorRenameBypassBlock`'s `compact`), the same verdict for every path.
    *  Set by `fitSeatbeltProfile` only for a profile past `SEATBELT_PATH_FILTERS_BUDGET`; omitted: the profile is byte-identical to before. */
   compact?: boolean;
+  /** Folders kept in place on the write side (create and remove denied, as the ancestor-rename block does for a denied path's folders): `fitSeatbeltProfile`
+   *  pins each left-out write root and its folders that are the per-user temp folder's own entries. Omitted: the profile is byte-identical to before. */
+  writePins?: string[];
   /**
    * `SandboxSettings.denyLaunchServices`: denies the paths to launchd (`LAUNCH_SERVICES_DENIES`), last, so no allow
    * above re-opens them. The profile's mach-lookup is already allow-listed, so the service denies only hold that line
@@ -1258,7 +1263,7 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // write side and the read side each get their own block, built from their own deny lists.
   // Each written through a link keeps that link in place (`linkedAnchorPins`, the plain denies' and glob prefixes' written spellings in the block itself): a command can't re-point it, so the deny's real
   // spelling, drawn again at the next spawn, stays where it is.
-  const denyWriteAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyWritePaths ?? [], input.denyWriteGlobFixedPrefixes ?? [], linkedAnchorPins(input.denyWriteRegexes ?? []), input.compact === true ? { roots } : undefined);
+  const denyWriteAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyWritePaths ?? [], input.denyWriteGlobFixedPrefixes ?? [], [...linkedAnchorPins(input.denyWriteRegexes ?? []), ...(input.writePins ?? []).map(canon)], input.compact === true ? { roots, ...(input.darwinUserTempDir !== undefined ? { tempDir: input.darwinUserTempDir } : {}) } : undefined);
   const denyReadAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyReadPaths ?? [], input.denyReadGlobFixedPrefixes ?? []);
 
   // Fix round 14: the write-root create/unlink re-permit -- see `WRITE_OPS_SURVIVING_READ_DENY_REPERMIT`'s
@@ -1479,7 +1484,11 @@ export function fitSeatbeltProfile(input: SeatbeltProfileInput, budget = SEATBEL
     // refuses to rename or remove a folder that holds a denied path, as it did while the root's own denies were there (the per-user temp folder's
     // entries can be renamed otherwise). Not one that holds a kept root: that root's own denies are under it, and the root stays writable.
     const asDenies = [...drop].filter((r) => !kept.some((k) => k !== r && inside(k, r)));
-    current = { ...current, writableRoots: roots.filter((r) => !drop.has(r.real)).map((r) => r.written), denyWritePaths: [...(current.denyWritePaths ?? []).filter(decides), ...asDenies] };
+    // And each left-out root, with its folders that are the per-user temp folder's own entries, is pinned (create and remove denied), as its
+    // own denies' enclosing folders were: the one that holds a kept root too.
+    const temp = current.darwinUserTempDir !== undefined ? canon(current.darwinUserTempDir).replace(/\/+$/, "") : undefined;
+    const pins = [...drop].flatMap((r) => [r, ...(temp === undefined ? [] : ancestorDirectoriesOf(r).filter((a) => dirname(a) === temp))]);
+    current = { ...current, writableRoots: roots.filter((r) => !drop.has(r.real)).map((r) => r.written), denyWritePaths: [...(current.denyWritePaths ?? []).filter(decides), ...asDenies], writePins: [...new Set([...(current.writePins ?? []), ...pins])] };
   }
 }
 

@@ -75,6 +75,11 @@ export function seatbeltProfileDir(): string {
   const made = mkdtempSync(join(process.platform === "darwin" && existsSync("/private/tmp") ? "/private/tmp" : tmpdir(), "sandbox-profiles-"));
   chmodSync(made, 0o700);
   seatbeltProfileFolder = canonicalizePath(made);
+  // The folder goes when the process ends (its files go after each spawn).
+  const folder = seatbeltProfileFolder;
+  process.once("exit", () => {
+    try { rmSync(folder, { recursive: true, force: true }); } catch { /* best effort */ }
+  });
   return seatbeltProfileFolder;
 }
 
@@ -85,8 +90,16 @@ export function setSeatbeltProfileDirForTest(dir: string | undefined): void {
 
 /** Writes one command's profile to a new file (mode 600, created exclusively) in `seatbeltProfileDir`; returns its path. */
 function writeSeatbeltProfileFile(dir: string, profile: string): string {
+  // The folder is checked again right before the write (`seatbeltProfileDir`); one replaced since the profile was drawn (its deny names the folder) refuses.
+  if (seatbeltProfileDir() !== dir) throw new SandboxUnavailableError("sandbox: the folder of the sandbox's profile changed while the command was being started: refused, nothing ran");
   const file = join(dir, `${randomUUID()}.sb`);
-  writeFileSync(file, profile, { mode: 0o600, flag: "wx" });
+  // Created exclusively, never through a link, mode 600.
+  const fd = openSync(file, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW ?? 0), 0o600);
+  try {
+    writeFileSync(fd, profile);
+  } finally {
+    closeSync(fd);
+  }
   return file;
 }
 

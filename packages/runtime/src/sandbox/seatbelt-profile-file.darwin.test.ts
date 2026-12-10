@@ -15,6 +15,11 @@ import { isSandboxAvailable, runCommand, SandboxUnavailableError, seatbeltProfil
 
 const t = test.skipIf(process.platform !== "darwin" || !isSandboxAvailable());
 
+/** The per-user temp folder, as `getconf` names it (every real run's profile allows its own entries). */
+function userTemp(): string {
+  return realpathSync(String(spawnSync("/usr/bin/getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" }).stdout).trim());
+}
+
 function dir(prefix: string): string {
   return realpathSync(mkdtempSync(join(tmpdir(), prefix)));
 }
@@ -84,7 +89,8 @@ describe("the Seatbelt profile as a file", () => {
     // as drawn with its long rules joined back into one (unsplit), as drawn (split), and compact. One script of probes runs under each.
     const verdicts: string[] = [];
     for (const shape of ["unsplit", "split", "compact"] as const) {
-      const base = dir("sbx-verdict-");
+      // The layout is an entry of the per-user temp folder (set below, as every real run sets it), so a rename of each enclosing folder up to it is probed.
+      const base = realpathSync(mkdtempSync(join(userTemp(), "sbx-verdict-")));
       const cwd = join(base, "cwd");
       const roots = Array.from({ length: 7 }, (_, i) => join(base, `root-${i}`));
       for (const r of [cwd, ...roots]) mkdirSync(r);
@@ -92,7 +98,7 @@ describe("the Seatbelt profile as a file", () => {
       for (const d of denies.filter((_, i) => i % 5 === 0)) mkdirSync(d, { recursive: true });
       const held = [...roots.map((r) => `${r}/**/.moss`), "/**/.envrc", "/**/.husky"];
       const w = splitDenyPathsByGlobShape(held);
-      const input = { cwd, writableRoots: roots, denyWritePaths: denies, denyWriteRegexes: w.regexes, denyWriteGlobFixedPrefixes: w.globFixedPrefixes, allowNetwork: false, ...(shape === "compact" ? { compact: true } : {}) };
+      const input = { cwd, writableRoots: roots, denyWritePaths: denies, denyWriteRegexes: w.regexes, denyWriteGlobFixedPrefixes: w.globFixedPrefixes, allowNetwork: false, darwinUserTempDir: userTemp(), ...(shape === "compact" ? { compact: true } : {}) };
       let profile = buildSeatbeltProfile(input);
       if (shape === "unsplit") profile = profile.replace(/\)\n\(deny file-write-unlink file-write-create\n/g, "\n");
       if (shape === "split") expect(profile).toMatch(/\)\n\(deny file-write-unlink file-write-create\n/);
@@ -111,6 +117,7 @@ describe("the Seatbelt profile as a file", () => {
         tryIt(`mkdir -p '${r}/free/a' && echo x > '${r}/free/a/f'`);
         tryIt(`mv '${r}' '${r}.away' && mv '${r}.away' '${r}'`);
       }
+      tryIt(`mv '${base}' '${base}.away' && mv '${base}.away' '${base}'`);
       tryIt(`echo x > '${join(cwd, "f")}'`);
       const file = join(base, "profile.sb");
       writeFileSync(file, profile);
@@ -142,7 +149,8 @@ describe("the Seatbelt profile as a file", () => {
   }, 120_000);
 
   t("a root left out inside the per-user temp folder: its denies left out with it give the same verdict as kept, and nothing is allowed that the full profile refuses", () => {
-    const temp = realpathSync(String(spawnSync("/usr/bin/getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" }).stdout).trim());
+    const temp = userTemp();
+    for (const shape of ["alone", "holds-a-kept-root"] as const) {
     // Three identical layouts, one per profile: the full profile (nothing left out, its long rules joined back into one), the fitted one (the
     // big root left out by `fitSeatbeltProfile` with a small budget, its denies with it), and the same root left out with its denies kept.
     const results: { label: string; verdicts: string[]; inLeftOut: boolean[] }[] = [];
@@ -150,11 +158,12 @@ describe("the Seatbelt profile as a file", () => {
     for (const label of ["full", "fitted", "left-out-denies-kept"] as const) {
       const base = dir("sbx-lo-");
       const cwd = join(base, "cwd");
-      const keep = join(base, "keep");
+      // The root to be left out: a folder of the per-user temp folder itself (depth 1 there), holding most of the denies; the kept root beside
+      // it, or inside it.
+      const lo = realpathSync(mkdtempSync(join(temp, "sbx-lo-root-")));
+      const keep = shape === "alone" ? join(base, "keep") : join(lo, "keep");
       mkdirSync(cwd);
       mkdirSync(keep);
-      // The root to be left out: a folder of the per-user temp folder itself (depth 1 there), holding most of the denies.
-      const lo = realpathSync(mkdtempSync(join(temp, "sbx-lo-root-")));
       const loDenies = [join(lo, "d1"), join(lo, "d1b"), ...Array.from({ length: 200 }, (_, i) => join(lo, `p${i}`, "x", "d2"))];
       mkdirSync(join(lo, "d1"));
       writeFileSync(join(lo, "d1b"), "x");
@@ -196,11 +205,19 @@ describe("the Seatbelt profile as a file", () => {
       results.push({ label, verdicts: String(r.stdout).split(""), inLeftOut });
       rmSync(lo, { recursive: true, force: true });
     }
+    checkLeftOut(results, leftOutSeen);
+    results.length = 0;
+    }
+  }, 1_800_000);
+
+  function checkLeftOut(results: { label: string; verdicts: string[]; inLeftOut: boolean[] }[], leftOutSeen: string[]): void {
     expect(leftOutSeen.length).toBe(1);
     const [full, fitted, kept] = results as [typeof results[0], typeof results[0], typeof results[0]];
     expect(fitted.verdicts.length).toBe(full.verdicts.length);
-    // The denies left out with the root decide nothing: the same verdict as with them kept, at every probe.
-    expect(fitted.verdicts.join("")).toBe(kept.verdicts.join(""));
+    // The denies left out with the root decide nothing: the same verdict as with them kept, at every probe, but where the fitted profile refuses as
+    // the full one does (the root itself, a deny now, is kept in place: with its denies kept and no deny of its own it could be renamed).
+    const differs = fitted.verdicts.flatMap((v, i) => (v === kept.verdicts[i] || (v === "0" && full.verdicts[i] === "0") ? [] : [i]));
+    expect(differs).toEqual([]);
     // Outside the left-out root, the same verdict as the full profile; inside it, never allowed where the full profile refuses.
     const outside = (v: typeof full) => v.verdicts.filter((_, i) => !full.inLeftOut[i]).join("");
     expect(outside(fitted)).toBe(outside(full));
@@ -211,7 +228,7 @@ describe("the Seatbelt profile as a file", () => {
     expect(inside(full)).toContain("1");
     expect(inside(full)).toContain("0");
     expect(inside(fitted).filter((v) => v === "1").length).toBeLessThan(inside(full).filter((v) => v === "1").length);
-  }, 1_800_000);
+  }
 
   t("a sandboxed command cannot write the profile folder, even with the temp folder as a write root", async () => {
     const cwd = dir("sbx-file-folder-");
