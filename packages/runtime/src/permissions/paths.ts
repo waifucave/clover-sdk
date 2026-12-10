@@ -512,14 +512,38 @@ export interface SymlinkBothEndsResult {
 // matchFileRuleAtBothEnds composition happens on that path), so it needs the IDENTICAL
 // symlink-chasing behavior this file's own callers already get, not a second, independently-
 // maintained copy that could silently drift from it.
-export function resolveRealTarget(path: string): string {
+export function resolveRealTarget(path: string, memo?: RealpathMemo): string {
   try {
-    return realpathOnce(path);
+    return realpathOnce(path, memo);
   } catch (err) {
     if ((err as { code?: unknown }).code !== "ENOENT") throw err;
     const dir = dirname(path);
     if (dir === path) return path; // reached the fs root and still nothing resolves -- give up
-    return join(resolveRealTarget(dir), basename(path));
+    return join(resolveRealTarget(dir, memo), basename(path));
+  }
+}
+
+/**
+ * `realpathSync`'s answers within ONE caller's check, so a path asked again in that check (the folders above many denied paths) is resolved once. The caller makes it for
+ * the one check and drops it when the check returns: it never outlives the check, so a link changed between two checks is seen by the second. Without it, every resolution
+ * reads the disk as before. An EINVAL (the path changed while it was read) is never kept: it is retried as without a memo.
+ */
+export type RealpathMemo = Map<string, { real: string } | { error: unknown }>;
+
+function realpathMemoized(path: string, memo: RealpathMemo | undefined): string {
+  if (memo === undefined) return realpathSync(path);
+  const hit = memo.get(path);
+  if (hit !== undefined) {
+    if ("real" in hit) return hit.real;
+    throw hit.error;
+  }
+  try {
+    const real = realpathSync(path);
+    memo.set(path, { real });
+    return real;
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== "EINVAL") memo.set(path, { error });
+    throw error;
   }
 }
 
@@ -575,10 +599,10 @@ export function realpathStable(path: string): string {
   return realpathOnce(path);
 }
 
-function realpathOnce(path: string): string {
+function realpathOnce(path: string, memo?: RealpathMemo): string {
   for (let tries = 0; ; tries++) {
     try {
-      return stableFileName(path, realpathSync(path));
+      return stableFileName(path, realpathMemoized(path, memo));
     } catch (err) {
       if ((err as { code?: unknown }).code !== "EINVAL" || tries >= PATH_CHANGE_RETRIES) throw err;
     }
@@ -601,22 +625,22 @@ function realpathOnce(path: string): string {
 // joined back together are the answer. Only links followed this way count against a budget of
 // `MAX_HAND_FOLLOWED_LINKS`; following the last one gives up (`undefined`) without looking further, as
 // does a path none of whose ancestors resolve. Filesystem errors never escape.
-export function resolveSymlinkTargetChain(path: string): string | undefined {
-  return followChainFrom(path, MAX_HAND_FOLLOWED_LINKS);
+export function resolveSymlinkTargetChain(path: string, memo?: RealpathMemo): string | undefined {
+  return followChainFrom(path, MAX_HAND_FOLLOWED_LINKS, memo);
 }
 
 const MAX_HAND_FOLLOWED_LINKS = 40;
 
-function followChainFrom(current: string, followsLeft: number): string | undefined {
-  const real = realpathOrUndefined(current);
+function followChainFrom(current: string, followsLeft: number, memo?: RealpathMemo): string | undefined {
+  const real = realpathOrUndefined(current, memo);
   if (real !== undefined) return real;
-  const split = splitAtDeepestResolvableAncestor(current);
+  const split = splitAtDeepestResolvableAncestor(current, memo);
   if (split === undefined) return undefined;
   const { realAncestor, nextName, remainingNames } = split;
   const linkTarget = readlinkOrUndefined(join(realAncestor, nextName));
   if (linkTarget === undefined) return join(realAncestor, nextName, ...remainingNames);
   if (followsLeft <= 1) return undefined;
-  return followChainFrom(join(resolve(realAncestor, linkTarget), ...remainingNames), followsLeft - 1);
+  return followChainFrom(join(resolve(realAncestor, linkTarget), ...remainingNames), followsLeft - 1, memo);
 }
 
 interface AncestorSplit {
@@ -633,13 +657,13 @@ interface AncestorSplit {
  * the value that is its own `dirname`. The split is taken at the first lineage member after `path`
  * that `realpathSync` resolves; the basenames of the members before it, reversed, are the names below.
  */
-function splitAtDeepestResolvableAncestor(path: string): AncestorSplit | undefined {
+function splitAtDeepestResolvableAncestor(path: string, memo?: RealpathMemo): AncestorSplit | undefined {
   const lineage = [path];
   for (let parent = dirname(path); parent !== lineage[lineage.length - 1]; parent = dirname(parent)) {
     lineage.push(parent);
   }
   for (let depth = 1; depth < lineage.length; depth++) {
-    const realAncestor = realpathOrUndefined(lineage[depth]!);
+    const realAncestor = realpathOrUndefined(lineage[depth]!, memo);
     if (realAncestor === undefined) continue;
     const leafward = lineage.slice(0, depth).map((member) => basename(member));
     return { realAncestor, nextName: leafward[depth - 1]!, remainingNames: leafward.slice(0, depth - 1).reverse() };
@@ -647,9 +671,9 @@ function splitAtDeepestResolvableAncestor(path: string): AncestorSplit | undefin
   return undefined;
 }
 
-function realpathOrUndefined(path: string): string | undefined {
+function realpathOrUndefined(path: string, memo?: RealpathMemo): string | undefined {
   try {
-    return realpathSync(path);
+    return realpathMemoized(path, memo);
   } catch {
     return undefined;
   }
@@ -674,8 +698,8 @@ export interface SymlinkEnds {
   chainTarget: string | undefined;
 }
 
-export function resolveSymlinkEnds(path: string): SymlinkEnds {
-  return { target: resolveRealTarget(path), chainTarget: resolveSymlinkTargetChain(path) };
+export function resolveSymlinkEnds(path: string, memo?: RealpathMemo): SymlinkEnds {
+  return { target: resolveRealTarget(path, memo), chainTarget: resolveSymlinkTargetChain(path, memo) };
 }
 
 // WS-07 §3.1: "Symlinks are checked at both ends: allow requires link AND resolved target to both
