@@ -1,15 +1,9 @@
 // WS-24: the process-group ledger (process-groups.ts) and the spawn sites that feed it.
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { liveProcessGroups, onProcessGroupChange, resetProcessGroupsForTest, trackProcessGroup, type ProcessGroupChange } from "./process-groups.ts";
 import { runCommand } from "./sandbox/spawn.ts";
 import { WinterStdioTransport } from "./mcp/transports/stdio.ts";
-import { stopSharedViolationStreams } from "./sandbox/violations.ts";
 
-// A macOS violations stream an earlier file's sandboxed command left waiting (its idle window) is not this file's group.
-beforeEach(() => {
-  stopSharedViolationStreams();
-  resetProcessGroupsForTest();
-});
 afterEach(() => resetProcessGroupsForTest());
 
 function recordChanges(): { changes: ProcessGroupChange[]; stop: () => void } {
