@@ -307,6 +307,19 @@ describe("validateCatalog — evidence integrity", () => {
     expectRejected(baseCatalog({ models: [base, fast({}), second] }), "is itself a variant");
   });
 
+  test("0.0.108: a row is a faster mode ONLY by its `variant` field, never by its id's ending", () => {
+    // Real-looking names that end in a speed-ish word, beside a row whose id they extend: ordinary models all.
+    const rows = ["grok-code", "grok-code-fast", "grok-code-fast-1", "deepseek-v4", "deepseek-v4-flash", "m1-turbo", "m1-mini"].map((id) => baseModel({ key: `acme/${id}`, upstreamId: id, aliases: [] }));
+    const result = validateCatalog(baseCatalog({ models: rows }));
+    expect(result.ok).toBe(true);
+    expect(rows.every((r) => r.variant === undefined)).toBe(true);
+    // The shipped catalog's real ones stay ordinary too.
+    const shipped = loadCatalog();
+    const ordinary = shipped.models.filter((m) => /-(fast|flash|turbo|mini)(-|$)/.test(m.upstreamId) && m.variant === undefined);
+    expect(ordinary.length).toBeGreaterThan(0);
+    for (const m of shipped.models.filter((r) => r.variant !== undefined)) expect(m.upstreamId).toBe(`${m.variant!.value.of}-${m.variant!.value.label}`);
+  });
+
   test("0.0.108: the shipped faster modes are the ones the providers document", () => {
     const shipped = loadCatalog();
     const variantsOf = (key: string) => shipped.models.filter((m) => m.variant !== undefined && `${m.providerId}/${m.variant.value.of}` === key).map((m) => `${m.upstreamId}:${m.variant!.value.field}=${m.variant!.value.value}`);
