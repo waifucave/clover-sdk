@@ -6,7 +6,7 @@
 // Each row is kept as the SHA-256 of its exact output (the lists and the plan, as JSON), so the table proves the same output byte for
 // byte; a changed row prints its input. Recorded with `RECORD_LINUX_PLAN_CORPUS=1 bun test <this file>` on the code it guards.
 import { createHash } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
@@ -165,7 +165,7 @@ test(
       writeFileSync(CORPUS, `${JSON.stringify({ rows: table }, null, 1)}\n`);
       return;
     }
-    const recorded = (require(CORPUS) as { rows: { label: string; bytes: number; sha256: string }[] }).rows;
+    const recorded = (JSON.parse(readFileSync(CORPUS, "utf8")) as { rows: { label: string; bytes: number; sha256: string }[] }).rows;
     expect(table.length).toBe(recorded.length);
     const changed = table.flatMap((t, i) => (t.sha256 === recorded[i]!.sha256 && t.label === recorded[i]!.label ? [] : [`${t.label}: ${t.bytes} bytes (recorded ${recorded[i]!.bytes})`]));
     expect(changed).toEqual([]);

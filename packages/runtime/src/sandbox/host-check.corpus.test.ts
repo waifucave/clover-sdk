@@ -4,7 +4,7 @@
 // recorded by position (the temp folder's name changes each run), so the table proves the same verdict for every probe.
 // Recorded with `RECORD_HOST_CHECK_CORPUS=1 bun test <this file>` on the code it guards.
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hostCodePathAllowed, installHostCodeProtection } from "./host-code-protection.ts";
@@ -61,7 +61,7 @@ test("the recorded host-code check table: the same verdict for every probe path"
       writeFileSync(CORPUS, `${JSON.stringify({ verdicts: v }, null, 1)}\n`);
       return;
     }
-    const recorded = (require(CORPUS) as { verdicts: string }).verdicts;
+    const recorded = (JSON.parse(readFileSync(CORPUS, "utf8")) as { verdicts: string }).verdicts;
     expect(v).toBe(recorded);
     // Not trivial: both verdicts occur in every quarter.
     for (const q of v.split("|")) {
