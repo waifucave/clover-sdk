@@ -821,6 +821,9 @@ describe("WS-13b §1: rows are evidence", () => {
     const unmarked = validateCatalog(baseCatalog({ providers: [baseProvider({ protocols: ["openai-responses"], adapterId: "winter.openai-responses", defaultEndpoints: {}, websocket: "responses" })] }));
     expect(unmarked.ok).toBe(false);
     if (!unmarked.ok) expect(unmarked.errors.map((e) => e.code)).toContain("websocket-invalid");
+    // The Azure adapter's endpoint is always the host's, so its row needs no marker.
+    const azure = baseProvider({ protocols: ["azure-openai", "openai-responses"], adapterId: "winter.azure-openai", defaultEndpoints: {}, websocket: "responses", continuity: "previous-response" });
+    expect(validateCatalog(baseCatalog({ providers: [azure] })).ok).toBe(true);
     for (const api of ["", "http://api.example.com/v1"]) {
       const bad = validateCatalog(baseCatalog({ providers: [baseProvider({ protocols: ["openai-responses"], adapterId: "winter.openai-responses", defaultEndpoints: { api }, websocket: "responses" })] }));
       expect(bad.ok).toBe(false);

@@ -302,8 +302,6 @@
         "tier": "pinned-upstream"
       },
       "scope": "llm",
-      "requiresUserEndpoint": true,
-      "endpointTemplate": "https://<resource>.openai.azure.com",
       "websocket": "responses",
       "continuity": "previous-response"
     },
