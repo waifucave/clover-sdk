@@ -35,6 +35,8 @@ interface SessionOptions {
   /** A host's in-process servers (`RuntimeConfig.mcpServers`) and the built-ins the session is offered. */
   mcpServers?: Record<string, unknown>;
   offeredTools?: string[];
+  /** Hook entries a settings file would declare (a shell command, maybe async), beside the host's callbacks. */
+  extraHookEntries?: unknown[];
   /** The session's own sandbox (default off here, so the rows run anywhere). */
   sandboxEnabled?: boolean;
   /** The model's first answer waits for this (a turn that is running while the host calls). */
@@ -63,6 +65,7 @@ function session(o: SessionOptions = {}) {
     },
     ...(o.tools !== undefined ? { tools: o.tools } : {}),
     ...(o.sandboxFor !== undefined ? { sandboxFor: o.sandboxFor } : {}),
+    ...(o.extraHookEntries !== undefined ? { extraHookEntries: o.extraHookEntries as NonNullable<EngineOptions["extraHookEntries"]> } : {}),
     providerIdentity: { providerId: "anthropic", modelKey: "anthropic/claude-sonnet-5-5", family: "anthropic" },
     describeModel: () => ({}),
   } as EngineOptions);
@@ -266,7 +269,7 @@ describe("run_command", () => {
     }
   });
 
-  test("the tool registered under the name runs it (a replaced Bash): the call is a background one, with the cwd", async () => {
+  test("the session's executor runs it under the registered name (a fake executor standing in for Bash): the call is a background one, with the cwd", async () => {
     const calls: Array<{ call: Executed; cwd?: string }> = [];
     mkdirSync(join(dir, "w"));
     const s = session({
@@ -322,4 +325,59 @@ describe("run_command", () => {
       await s.close();
     }
   });
+
+  test("while a turn runs, a PreToolUse hook is asked and answered beside it (no deadlock), and the task starts", async () => {
+    let release!: () => void;
+    const hold = new Promise<void>((r) => (release = r));
+    const seen: string[] = [];
+    const s = session({ holdFirstTurn: hold, hooks: { PreToolUse: [{ hookCount: 1, source: "sdk" }] }, onHook: (p) => (seen.push(`${p.event}:${p.toolUseID}`), undefined) });
+    try {
+      const turn = s.say("a long turn");
+      await s.waitFor(() => (s.requests.length === 1 ? true : undefined), "the turn's request");
+      const taskId = taskIdOf(await s.runCommand("h12", "true"));
+      expect(seen).toEqual(["PreToolUse:host:h12"]);
+      expect(s.system("task_started")).toMatchObject([{ task_id: taskId, host_request_id: "h12" }]);
+      expect(s.results()).toBe(0);
+      release();
+      await turn;
+      expect(s.requests.length).toBe(1);
+    } finally {
+      release();
+      await s.close();
+    }
+  });
+
+  test("a built-in this system lacks (PowerShell here) is refused no_task before anything runs: no hook, no task", async () => {
+    const seen: string[] = [];
+    const s = session({ hooks: { PreToolUse: [{ hookCount: 1, source: "sdk" }] }, onHook: (p) => (seen.push(p.event), undefined) });
+    try {
+      const err = errorOf(await s.control("run_command", { id: "h13", tool: "PowerShell", input: { command: "Get-Date" } }));
+      expect(err.code).toBe("no_task");
+      expect(err.message).toContain("not available on this system");
+      expect(seen).toEqual([]);
+      expect(s.system("task_started")).toEqual([]);
+    } finally {
+      await s.close();
+    }
+  });
+
+  // An async PostToolUse command hook's output (finished after the call) is folded into the conversation at the next
+  // turn: for a host-started call only when the host asked for the model to hear of it.
+  const ASYNC_HOOK = [{ id: "async-post", event: "PostToolUse", source: "user", async: true, command: `echo '{"systemMessage":"async-hook-notice","hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"ASYNC-HOOK-CONTEXT"}}'` }];
+  for (const notifyModel of [false, true]) {
+    test(`an async hook's later output for a host-started call reaches the model ${notifyModel ? "with" : "only with"} notify_model${notifyModel ? "" : " (here: not)"}; its notice reaches the host`, async () => {
+      const s = session({ extraHookEntries: ASYNC_HOOK });
+      try {
+        taskIdOf(await s.runCommand(`h14-${notifyModel}`, "true", { notify_model: notifyModel }));
+        // The hook's notice reaches the host once the async hook has finished and been drained (at the next turn).
+        await new Promise((r) => setTimeout(r, 500));
+        await s.say("next");
+        const text = s.requests.join("\n");
+        expect(text.includes("ASYNC-HOOK-CONTEXT")).toBe(notifyModel);
+        expect(JSON.stringify(s.frames)).toContain("async-hook-notice");
+      } finally {
+        await s.close();
+      }
+    });
+  }
 });

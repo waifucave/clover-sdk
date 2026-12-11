@@ -365,7 +365,7 @@ import { configureBackgroundTaskRoot } from "./tools/background-tasks.ts";
 // Task-frames parity (2026-09-17 contract §7): the ONE read this hook needs to tell a foreground
 // task's own notification apart from a background one -- see the `emitFrame` closure below for why.
 import { stopOwnTask } from "./tools/impl/task-stop.ts";
-import { HOST_RUN_COMMAND_SUBTYPE, HostRunCommandRefusal, parseHostRunCommand, runHostCommand, type HostRunCommandDeps, type HostRunCommandRequest } from "./tools/host-run-command.ts";
+import { HOST_RUN_COMMAND_SUBTYPE, HostRunCommandRefusal, hostCallTellsModel, parseHostRunCommand, runHostCommand, type HostRunCommandDeps, type HostRunCommandRequest } from "./tools/host-run-command.ts";
 import { getTask, stopSessionShellTasks, listSessionRunningTasks, sweepSessionBackgroundTasks, listRunningTasks, toBackgroundTasksChangedEntry } from "./tools/impl/background-task-runtime.ts";
 import { sessionTempDir, type SessionTempDirPaths } from "./paths/temp.ts";
 // Task 8 (P3 close-out, "Settings threading" MUST): the resolved-once-per-run fallback every real
@@ -4212,6 +4212,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     const finishedAsync = hookInvoker.asyncHooks?.drain();
     for (const out of finishedAsync?.outputs ?? []) {
       if (out.systemMessage !== undefined) emitHookNotice(out.systemMessage);
+      // A host-started call's (`run_command`) async hook output is the host's alone unless it asked for the model to hear.
+      if (hostCallTellsModel(config.sessionId, out.toolUseID) === false) continue;
       const attachment = asyncHookResponseAttachment(out);
       if (attachment !== undefined) pendingHookAttachments.push(attachment);
     }
@@ -5140,11 +5142,17 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // `run_command` (tools/host-run-command.ts): the session-bound parts of a host-started command.
   const hostRunCommandDeps: HostRunCommandDeps = {
     sessionId: config.sessionId,
-    // A tool the runtime does not run itself (a host's in-process server's tool, as a replaced Bash, or another MCP server's).
-    hostServed: (toolName) => {
-      const source = getRegisteredTool(toolName)?.descriptor.source;
-      return source !== undefined && source !== "builtin";
+    // Only the runtime's own built-in runs a host command: not a tool the host serves under that name (an in-process
+    // server's replacement, as on Windows, or another MCP server's), not a built-in this system lacks (PowerShell on a Mac).
+    cannotRun: (toolName) => {
+      const descriptor = getRegisteredTool(toolName)?.descriptor;
+      if (descriptor === undefined) return "is not a tool of this session";
+      if (descriptor.source !== "builtin") return "in this session is the host's own tool, which runs no runtime background task";
+      if (descriptor.disposition === "correctly-absent") return "is not available on this system";
+      return undefined;
     },
+    taskRunning: (taskId) => getTask(taskId)?.status === "running",
+    noticeToHost: (text) => emitHookNotice(text),
     currentCwd: () => currentCwd,
     // The folders a `cd` of the tool's own carries to (bash.ts `computeCwdCarryAllowedRoots`): the session's root and its bounded folders.
     allowedFolders: () => [sessionRoot, ...boundedRoots(makeEvalCtx())],
@@ -5163,8 +5171,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           ...(config.agentId !== undefined ? { agentID: config.agentId } : {}),
         },
       );
-      // Notices reach the host; nothing reaches the model, and no turn is stopped (the call is not one of a turn's).
-      absorbHookComposite(composite, { hookName: `PreToolUse:${call.toolName}`, outsideTurn: true });
+      // Notices reach the host; what the hooks say reaches the model only when the host asked (`notifyModel`), and no
+      // turn is stopped (the call is not one of a turn's).
+      absorbHookComposite(composite, { hookName: `PreToolUse:${call.toolName}`, context: call.tellsModel, toolUseID: call.toolUseId, outsideTurn: true });
       // The host's approval stands for a prompt (`ask`); a deny, a stop, a park (`defer`) or an answer in place of
       // the run refuses: a host-started command runs as asked or not at all.
       if (composite.decision === "deny") return { refuse: composite.message ?? "a PreToolUse hook denied this command" };
@@ -5180,7 +5189,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         input: call.input,
         payload: call.isError ? { error: call.output, host_started: true } : { tool_response: call.output, host_started: true },
       });
-      absorbHookComposite(composite, { hookName: `${call.isError ? "PostToolUseFailure" : "PostToolUse"}:${call.toolName}`, outsideTurn: true });
+      absorbHookComposite(composite, { hookName: `${call.isError ? "PostToolUseFailure" : "PostToolUse"}:${call.toolName}`, context: call.tellsModel, toolUseID: call.toolUseId, outsideTurn: true });
     },
     execute: (call, executeOpts) => tools.execute(call, executeOpts),
     emitFrame: emitToolFrame,

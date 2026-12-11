@@ -272,18 +272,20 @@ export interface Query extends AsyncGenerator<SdkMessage> {
   stopTask?(taskId: string, opts?: { by?: "host" | "assistant" }): Promise<{ message: string; taskId: string; taskType: string; command?: string }>;
   /**
    * WINTER-ONLY, additive: start a shell command the HOST has already approved, as a background task of this session,
-   * run exactly as the model's own `run_in_background: true` call of that tool would run: the tool registered under
-   * `tool` in the session (a host's replacement included), the same per-command sandbox request, env, task registry
-   * and output file. No `canUseTool` prompt; the PreToolUse/PostToolUse hooks still run, their input carrying
-   * `host_started: true` and the tool_use id `host:<id>`, and a PreToolUse deny refuses. `cwd` must lie inside the
-   * session's allowed folders. The task's `task_started` frame carries `host_request_id: id`; its `task_notification`
-   * reaches the host only, and nothing about it reaches the model unless `notifyModel` (then it is told as of any
-   * background task of its own). Callable while a turn runs or while idle; it never starts a turn itself.
-   * Idempotent by `id` for the runtime process's life: a repeat resolves the same `taskId`, also after the task ended.
-   * Stop it with `stopTask(taskId)`. A refusal REJECTS with a `WinterRpcError`: `invalid_request`, `cwd_refused`,
-   * `hook_denied`, or `no_task` (the tool started none: its own error; or the session's `tool` is the host's own, an SDK
-   * server's replacement, which is refused before anything runs: the host starts and tracks that command itself); a
-   * runtime older than this answers `unknown_subtype`.
+   * run exactly as the model's own `run_in_background: true` call of the runtime's built-in `tool` would run: the same
+   * per-command sandbox request, env, task registry and output file. Only that built-in runs it: a `tool` the host
+   * serves in the session (an SDK server's replacement) or one this system lacks (PowerShell on a Mac) rejects
+   * `no_task` before anything runs, no hook included; the host starts and tracks such a command itself. No `canUseTool`
+   * prompt; the PreToolUse/PostToolUse hooks still run, their input carrying `host_started: true` and the tool_use id
+   * `host:<id>`; a PreToolUse `ask` goes ahead, a deny refuses. `cwd` must lie inside the session's allowed folders.
+   * The task's `task_started` frame carries `host_request_id: id`; its `task_notification` reaches the host only, and
+   * nothing about the call (its end, a stop, what its hooks say) reaches the model unless `notifyModel` (then it is told
+   * as of any background task of its own). Callable while a turn runs or while idle; it never starts a turn itself.
+   * Idempotent by `id`: a repeat resolves the same `taskId`, also after the task ended; an id is never forgotten while
+   * its task runs (past 4096 ids per runtime process the oldest ended one is). Stop it with `stopTask(taskId)`.
+   * A refusal REJECTS with a `WinterRpcError`: `invalid_request`, `cwd_refused`, `hook_denied`, or `no_task` (the
+   * tool is not the runtime's own built-in, or it started no task: its own error); a runtime older than this answers
+   * `unknown_subtype`.
    * Optional on the interface, like `stopTask`; every `Query` this package returns has it.
    */
   runCommand?(req: RunCommandRequest): Promise<{ taskId: string }>;

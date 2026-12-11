@@ -1,17 +1,20 @@
 // WINTER-ONLY: `run_command` (`Query.runCommand`). The host starts a shell command it has already approved, as a
 // BACKGROUND task of the session, exactly as the model's own `run_in_background: true` call of the same tool would
-// run: the tool REGISTERED under that name in the session (a host that replaced Bash gets its own), the same
-// per-command sandbox request, env, task registry and output file. What differs:
+// run: the runtime's own built-in tool of that name, the same per-command sandbox request, env, task registry and
+// output file. What differs:
 //
+//   - only the runtime's built-in runs. A tool the HOST serves under that name (an SDK server's replacement, as on
+//     Windows) and a built-in this system lacks (PowerShell on a Mac) are refused `no_task` before anything runs, no
+//     hook included: the host starts and tracks such a command itself (running it here first would run it twice);
 //   - no permission prompt (`canUseTool`): the host approved this exact input. The PreToolUse and PostToolUse hooks
 //     still run, with `host_started: true` and the tool_use_id `host:<id>`, so a hook may still refuse it at run time;
 //   - `cwd` (optional) must lie inside the session's allowed working folders, as a `cd` the tool carries must;
 //   - the task's `task_started` carries `host_request_id`, and its end is the HOST's to hear: nothing about it is
-//     queued for the model unless the host asks (`notifyModel`). It never starts a model turn itself;
-//   - idempotent by `id` for the life of this process: a repeat answers the same task id, also after the task ended;
-//   - a tool the HOST serves under that name (an SDK server's replacement) is refused `no_task` before anything runs:
-//     the host starts and tracks such a command itself (running it here first would run it twice).
-//
+//     queued for the model, and nothing its hooks say (an async hook's later output included) joins the conversation,
+//     unless the host asks (`notifyModel`). It never starts a model turn itself;
+//   - idempotent by `id`: a repeat answers the same task id, also after the task ended. Once its task has started an
+//     id is never forgotten while the task runs; past `MAX_REMEMBERED_IDS` ids the oldest ENDED one is forgotten.
+
 // The engine supplies the session-bound parts (`HostRunCommandDeps`); this file holds the order of the steps.
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, resolve, sep } from "node:path";
@@ -25,7 +28,7 @@ export type HostRunCommandTool = (typeof HOST_RUN_COMMAND_TOOLS)[number];
 
 /** The longest request id accepted (it is echoed into frames and the tool_use id). */
 const MAX_ID_LENGTH = 256;
-/** The most ids remembered per process; the oldest is forgotten past this. */
+/** Past this many remembered ids the oldest whose task has ended is forgotten (a running one never is). */
 const MAX_REMEMBERED_IDS = 4096;
 
 export interface HostRunCommandRequest {
@@ -80,19 +83,24 @@ export type HostPreToolUseOutcome = { refuse: string } | { input?: Record<string
 export interface HostRunCommandDeps {
   sessionId: string;
   /**
-   * Is the tool registered under this name served by the HOST (an in-process SDK server's tool, or any MCP server's),
-   * not run by the runtime? Such a tool can start no runtime task, so the request is refused before anything runs:
-   * the host starts and tracks that command itself.
+   * Why the tool registered under this name can't run a host command here, or undefined when it can: it is the HOST's
+   * own (an SDK server's replacement), or a built-in this system lacks (correctly absent), or unknown. Asked first:
+   * such a request is refused before anything runs.
    */
-  hostServed(toolName: string): boolean;
+  cannotRun(toolName: string): string | undefined;
+  /** Is this task still running? (An id whose task runs is never forgotten.) */
+  taskRunning(taskId: string): boolean;
+  /** A line for the host alone (a hook that failed after the task started). */
+  noticeToHost(text: string): void;
   /** The session's live working folder (a relative `cwd` resolves against it). */
   currentCwd(): string;
   /** Every folder a working directory may be in: the session's own and its added folders. */
   allowedFolders(): readonly string[];
   /** The PreToolUse hooks, with `host_started` and the given tool_use id. */
-  preToolUse(call: { toolUseId: string; toolName: string; input: Record<string, unknown> }): Promise<HostPreToolUseOutcome>;
+  /** `tellsModel`: the host asked for the model to hear of this call (`notifyModel`); otherwise what a hook says beyond its decision is the host's alone. */
+  preToolUse(call: { toolUseId: string; toolName: string; input: Record<string, unknown>; tellsModel: boolean }): Promise<HostPreToolUseOutcome>;
   /** The PostToolUse (or, for a failed start, PostToolUseFailure) hooks, with `host_started`. Observational. */
-  postToolUse(call: { toolUseId: string; toolName: string; input: Record<string, unknown>; output: string; isError: boolean }): Promise<void>;
+  postToolUse(call: { toolUseId: string; toolName: string; input: Record<string, unknown>; output: string; isError: boolean; tellsModel: boolean }): Promise<void>;
   /** Runs the session's registered tool for one call, with the call's own cwd and frame sink. */
   execute(call: { id: string; name: string; input: Record<string, unknown> }, opts: { cwd?: string; emitFrame: (frame: BackgroundTaskMessage) => void }): Promise<{ output: string; isError?: boolean }>;
   /** The session's frame sink (what the tool would have written to). */
@@ -100,26 +108,55 @@ export interface HostRunCommandDeps {
 }
 
 // Process-wide, keyed by session and id: the promise, so a repeat that arrives while the first is still starting
-// shares it. A refusal is forgotten (the host may try again); a started task is remembered.
-const started = new Map<string, Promise<{ taskId: string }>>();
+// shares it, and its task id once started. A refusal is forgotten (the host may try again); a started task is remembered.
+interface Remembered {
+  run: Promise<{ taskId: string }>;
+  taskId?: string;
+}
+const started = new Map<string, Remembered>();
+// The host-started calls by `${sessionId}\0host:<id>`: whether the host asked for the model to hear of it. Read when the
+// session folds hook output (an async hook finishing later) into the conversation: `hostCallTellsModel`.
+const hostCalls = new Map<string, boolean>();
 
 /** Test-only: forget every remembered id. */
 export function resetHostRunCommandsForTest(): void {
   started.clear();
+  hostCalls.clear();
+}
+
+/**
+ * For a hook output tied to `toolUseId`: undefined when it is no host-started call of this session (the model's own
+ * call); otherwise whether the host asked for the model to hear of it (`notifyModel`).
+ */
+export function hostCallTellsModel(sessionId: string, toolUseId: string | undefined): boolean | undefined {
+  return toolUseId === undefined ? undefined : hostCalls.get(`${sessionId}\u0000${toolUseId}`);
+}
+
+/** Forgets the oldest remembered ids whose task has ended (never one still starting or running) until within the bound. */
+function evict(deps: HostRunCommandDeps): void {
+  if (started.size <= MAX_REMEMBERED_IDS) return;
+  for (const [key, entry] of started) {
+    if (started.size <= MAX_REMEMBERED_IDS) return;
+    if (entry.taskId === undefined || deps.taskRunning(entry.taskId)) continue;
+    started.delete(key);
+    const sep0 = key.indexOf("\u0000");
+    hostCalls.delete(`${key.slice(0, sep0)}\u0000host:${key.slice(sep0 + 1)}`);
+  }
 }
 
 /** Starts (or, for a known id, answers) the host's command. Rejects with a `HostRunCommandRefusal`. */
 export function runHostCommand(req: HostRunCommandRequest, deps: HostRunCommandDeps): Promise<{ taskId: string }> {
   const key = `${deps.sessionId}\u0000${req.id}`;
   const known = started.get(key);
-  if (known !== undefined) return known;
-  const run = start(req, deps);
-  started.set(key, run);
-  while (started.size > MAX_REMEMBERED_IDS) started.delete(started.keys().next().value!);
-  run.catch(() => {
-    if (started.get(key) === run) started.delete(key);
+  if (known !== undefined) return known.run;
+  const entry: Remembered = { run: Promise.resolve({ taskId: "" }) };
+  entry.run = start(req, deps, (taskId) => (entry.taskId = taskId));
+  started.set(key, entry);
+  evict(deps);
+  entry.run.catch(() => {
+    if (started.get(key) === entry) started.delete(key);
   });
-  return run;
+  return entry.run;
 }
 
 /** The working folder, resolved and checked; undefined when the request names none. Throws `cwd_refused`. */
@@ -136,13 +173,19 @@ function checkCwd(cwd: string | undefined, deps: HostRunCommandDeps): string | u
   return real;
 }
 
-async function start(req: HostRunCommandRequest, deps: HostRunCommandDeps): Promise<{ taskId: string }> {
-  // First, before the cwd check, the hooks or the tool: a host-served tool is never called from here.
-  if (deps.hostServed(req.tool)) throw new HostRunCommandRefusal("no_task", `run_command: ${req.tool} in this session is the host's own tool, which runs no runtime background task; nothing was run`);
+async function start(req: HostRunCommandRequest, deps: HostRunCommandDeps, onStarted: (taskId: string) => void): Promise<{ taskId: string }> {
+  // First, before the cwd check, the hooks or the tool: only the runtime's own built-in runs from here.
+  const cannot = deps.cannotRun(req.tool);
+  if (cannot !== undefined) throw new HostRunCommandRefusal("no_task", `run_command: ${req.tool} ${cannot}; nothing was run`);
   const cwd = checkCwd(req.cwd, deps);
   const toolUseId = `host:${req.id}`;
+  const callKey = `${deps.sessionId}\u0000${toolUseId}`;
+  hostCalls.set(callKey, req.notifyModel);
+  // Bounded too: a refused call's entry outlives its refusal (an async hook of it may still finish), so the oldest go
+  // past twice the id bound; an entry that old has no hook output left to fold (an async hook is cut off long before).
+  while (hostCalls.size > 2 * MAX_REMEMBERED_IDS) hostCalls.delete(hostCalls.keys().next().value!);
   const approved: Record<string, unknown> = { ...req.input, run_in_background: true };
-  const pre = await deps.preToolUse({ toolUseId, toolName: req.tool, input: approved });
+  const pre = await deps.preToolUse({ toolUseId, toolName: req.tool, input: approved, tellsModel: req.notifyModel });
   if ("refuse" in pre) throw new HostRunCommandRefusal("hook_denied", pre.refuse);
   // A hook's rewrite applies to the three approved fields; the call stays a background one.
   const input = pre.input !== undefined ? { ...pickApproved(pre.input), run_in_background: true } : approved;
@@ -154,18 +197,34 @@ async function start(req: HostRunCommandRequest, deps: HostRunCommandDeps): Prom
       if (!req.notifyModel) markTaskHostOnly(frame.task_id);
       if (taskId === undefined) {
         taskId = frame.task_id;
+        onStarted(taskId);
         deps.emitFrame({ ...frame, host_request_id: req.id });
         return;
       }
     }
     deps.emitFrame(frame);
   };
-  const result = await deps.execute({ id: toolUseId, name: req.tool, input }, { ...(cwd !== undefined ? { cwd } : {}), emitFrame });
+  // NEVER TWICE: once the task has started nothing below may reject (a rejection forgets the id, and a repeat would
+  // start the command again). A failure after the start is the host's to hear, and the answer is still the task.
+  let result: { output: string; isError?: boolean };
+  try {
+    result = await deps.execute({ id: toolUseId, name: req.tool, input }, { ...(cwd !== undefined ? { cwd } : {}), emitFrame });
+  } catch (err) {
+    if (taskId === undefined) throw err;
+    deps.noticeToHost(`run_command ${req.id}: ${req.tool} failed after its task ${taskId} started: ${errorText(err)}`);
+    result = { output: errorText(err), isError: true };
+  }
   const failed = result.isError === true || taskId === undefined;
-  await deps.postToolUse({ toolUseId, toolName: req.tool, input, output: result.output, isError: failed });
+  try {
+    await deps.postToolUse({ toolUseId, toolName: req.tool, input, output: result.output, isError: failed, tellsModel: req.notifyModel });
+  } catch (err) {
+    deps.noticeToHost(`run_command ${req.id}: the ${failed ? "PostToolUseFailure" : "PostToolUse"} hooks failed: ${errorText(err)}`);
+  }
   if (taskId === undefined) throw new HostRunCommandRefusal("no_task", `run_command: ${req.tool} started no background task: ${result.output.slice(0, 2000)}`);
   return { taskId };
 }
+
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err)).slice(0, 2000);
 
 function pickApproved(input: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
