@@ -7,14 +7,18 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MODEL_ADAPTER_INTERFACE_VERSION, type AdapterContext, type AdapterDiscoveryContext, type KeyPlacement, type KeyedAuthEntry, type KeyedFetchInit, type KeyedFetchOptions, type ModelAdapter } from "./index.ts";
+import { MODEL_ADAPTER_INTERFACE_VERSION, type AdapterContext, type AdapterDiscoveryContext, type KeyPlacement, type KeyedAuthEntry, type KeyedFetchInit, type KeyedFetchOptions, type KeyedSocket, type KeyedSocketInit, type KeyedSocketOptions, type ModelAdapter } from "./index.ts";
 import { adapterInterfaceClosure } from "./interface-snapshot.test-support.ts";
 
 type Exactly<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
 const pins: [
   Exactly<keyof ModelAdapter, "interfaceVersion" | "id" | "version" | "family" | "protocol" | "validateCredential" | "listModels" | "streamTurn" | "countTokens" | "mapEffort" | "capabilities">,
-  Exactly<keyof AdapterContext, "connection" | "fetch" | "secrets" | "stallTimeoutMs" | "log">,
+  Exactly<keyof AdapterContext, "connection" | "fetch" | "socket" | "secrets" | "stallTimeoutMs" | "log">,
+  // The keyed socket (additive, version 1): a request names which key and how long silence may last, as the fetch.
+  Exactly<keyof KeyedSocketOptions, "auth" | "idleTimeoutMs">,
+  Exactly<keyof KeyedSocketInit, "headers" | "protocols" | "signal">,
+  Exactly<keyof KeyedSocket, "protocol" | "send" | "close" | "onmessage" | "onclose">,
   Exactly<Exclude<keyof AdapterDiscoveryContext, keyof AdapterContext>, "signal" | "limits">,
   Exactly<keyof KeyedFetchInit, "method" | "headers" | "body" | "signal">,
   // A request names WHICH key and how long silence may last; never where the key goes (review B1).
@@ -23,7 +27,7 @@ const pins: [
   Exactly<keyof KeyedAuthEntry, "source" | "placement">,
   // No credential store and no reference: the members that made an adapter hold the key are gone.
   Exactly<Extract<keyof AdapterContext, "credentials" | "authRef">, never>,
-] = [true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true];
 
 test("the model adapter interface is version 1, with exactly the pinned members", () => {
   expect(MODEL_ADAPTER_INTERFACE_VERSION).toBe(1);

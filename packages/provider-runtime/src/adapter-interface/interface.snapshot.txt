@@ -140,10 +140,10 @@ export interface WinterModelDescriptor {
     status: ModelStatus;
 }
 
-// packages/provider-runtime/src/adapter-interface/keyed-fetch.ts KeyHeader
+// packages/provider-runtime/src/adapter-interface/keyed-rules.ts KeyHeader
 export type KeyHeader = (typeof KEY_HEADERS)[number];
 
-// packages/provider-runtime/src/adapter-interface/keyed-fetch.ts KeyPlacement
+// packages/provider-runtime/src/adapter-interface/keyed-rules.ts KeyPlacement
 export type KeyPlacement = {
     header: "authorization";
     scheme?: string;
@@ -151,22 +151,22 @@ export type KeyPlacement = {
     header: Exclude<KeyHeader, "authorization">;
 };
 
-// packages/provider-runtime/src/adapter-interface/keyed-fetch.ts KeyedAuthEntry
+// packages/provider-runtime/src/adapter-interface/keyed-rules.ts KeyedAuthEntry
 export interface KeyedAuthEntry {
     source: KeyedTokenSource;
     placement?: KeyPlacement;
 }
 
-// packages/provider-runtime/src/adapter-interface/keyed-fetch.ts KeyedFetchErrorCode
+// packages/provider-runtime/src/adapter-interface/keyed-rules.ts KeyedFetchErrorCode
 export type KeyedFetchErrorCode = "host_not_declared" | "insecure_url" | "redirect_refused" | "unknown_auth" | "ambiguous_auth" | "no_credential" | "credential_header" | "idle_timeout" | "aborted" | "network" | "refused";
 
-// packages/provider-runtime/src/adapter-interface/keyed-fetch.ts KeyedToken
+// packages/provider-runtime/src/adapter-interface/keyed-rules.ts KeyedToken
 export interface KeyedToken {
     value: string;
     generation: number;
 }
 
-// packages/provider-runtime/src/adapter-interface/keyed-fetch.ts KeyedTokenSource
+// packages/provider-runtime/src/adapter-interface/keyed-rules.ts KeyedTokenSource
 export interface KeyedTokenSource {
     current(): Promise<KeyedToken | null>;
     newer(generation: number): Promise<KeyedToken | null>;
@@ -176,6 +176,7 @@ export interface KeyedTokenSource {
 export interface AdapterContext {
     connection: ConnectionProfile;
     fetch: KeyedFetch;
+    socket?: KeyedSocketOpen;
     secrets?: AdapterSecrets;
     stallTimeoutMs: number;
     log: ProviderContext["log"];
@@ -205,6 +206,35 @@ export interface KeyedFetchInit {
 
 // packages/provider-runtime/src/adapter-interface/types.ts KeyedFetchOptions
 export interface KeyedFetchOptions {
+    auth?: string | false;
+    idleTimeoutMs?: number;
+}
+
+// packages/provider-runtime/src/adapter-interface/types.ts KeyedSocket
+export interface KeyedSocket {
+    readonly protocol: string;
+    send(text: string): boolean;
+    close(code?: number, reason?: string): void;
+    onmessage?: ((text: string) => void) | undefined;
+    onclose?: ((info: {
+        code: number;
+        reason: string;
+        error?: KeyedFetchError;
+    }) => void) | undefined;
+}
+
+// packages/provider-runtime/src/adapter-interface/types.ts KeyedSocketInit
+export interface KeyedSocketInit {
+    headers?: Record<string, string>;
+    protocols?: string[];
+    signal?: AbortSignal;
+}
+
+// packages/provider-runtime/src/adapter-interface/types.ts KeyedSocketOpen
+export type KeyedSocketOpen = (url: string, init?: KeyedSocketInit, options?: KeyedSocketOptions) => Promise<KeyedSocket>;
+
+// packages/provider-runtime/src/adapter-interface/types.ts KeyedSocketOptions
+export interface KeyedSocketOptions {
     auth?: string | false;
     idleTimeoutMs?: number;
 }

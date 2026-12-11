@@ -5,6 +5,8 @@
 //     and `authRef` become the one `auth` entry's token source, and its connection decides the hosts.
 //     This is how a plugin's adapter reaches the engine until the plugin host carries calls itself.
 //
+//     The context carries the keyed socket too (`createKeyedSocket`, over the same hosts and token source).
+//
 //   modelAdapterFromSigningAdapter: a `ProviderAdapter` that must SIGN with its secret (Bedrock's
 //     SigV4) becomes a model adapter that reads that secret with `ctx.secrets.get` -- and so runs only
 //     where `secrets` exists, a process of the plugin's own (`own-process.ts`, §5.2). Anywhere else it
@@ -13,6 +15,7 @@ import type { ConnectionProfile, CredentialMaterial, CredentialRef, CredentialSt
 import { ProviderRequestError, runWithProviderTransport } from "../http.ts";
 import { createKeyedFetch, type KeyPlacement } from "./keyed-fetch.ts";
 import { keyedTransport, withTransport } from "./keyed-bridge.ts";
+import { createKeyedSocket } from "./keyed-socket.ts";
 import { tokenSourceFromCredentialStore } from "./token-source.ts";
 import { MODEL_ADAPTER_INTERFACE_VERSION, type AdapterContext, type AdapterSecrets, type ModelAdapter } from "./types.ts";
 
@@ -29,16 +32,16 @@ export interface ModelAdapterBridgeOptions {
 
 export function providerAdapterFromModelAdapter(adapter: ModelAdapter, options: ModelAdapterBridgeOptions): ProviderAdapter {
   const authName = options.authName ?? "default";
-  const contextFor = (ctx: ProviderContext, ref: CredentialRef): AdapterContext => ({
-    connection: ctx.connection,
-    stallTimeoutMs: ctx.stallTimeoutMs,
-    log: ctx.log,
-    fetch: createKeyedFetch({
+  const contextFor = (ctx: ProviderContext, ref: CredentialRef): AdapterContext => {
+    // The keyed fetch and the keyed socket read ONE token source, so a token the fetch's 401 renewed is the one the
+    // next handshake carries, and the other way round.
+    const config = {
       hosts: options.hosts(ctx.connection),
       auth: ref.kind === "none" ? {} : { [authName]: { source: tokenSourceFromCredentialStore(ctx.credentials, ref), ...(options.placement === undefined ? {} : { placement: options.placement }) } },
       ...(options.idleTimeoutMs === undefined ? {} : { idleTimeoutMs: options.idleTimeoutMs }),
-    }),
-  });
+    };
+    return { connection: ctx.connection, stallTimeoutMs: ctx.stallTimeoutMs, log: ctx.log, fetch: createKeyedFetch(config), socket: createKeyedSocket(config) };
+  };
   const bridged: ProviderAdapter = {
     id: adapter.id,
     version: adapter.version,
@@ -89,6 +92,8 @@ export function modelAdapterFromSigningAdapter(adapter: ProviderAdapter, options
   // 0.0.65 (A-M2 review B3): every request the adapter makes goes out through the plugin's `net.fetch`, so the host
   // limit (its `network:` capabilities) holds for a signing adapter too. It signs the request itself, so the keyed
   // fetch adds no key (`auth: false`); a request to a host the plugin didn't declare is refused there.
+  // It gets no socket door: a signing adapter's requests are signed HTTP (Bedrock), so a socket path it might have
+  // stays on HTTP (no door in scope).
   const transportOf = (ctx: AdapterContext) => keyedTransport(ctx.fetch, undefined, undefined);
   const model: ModelAdapter = {
     interfaceVersion: MODEL_ADAPTER_INTERFACE_VERSION,

@@ -20,6 +20,7 @@
 // additive bumps it, and `interface.test.ts` pins the shape (member names and kinds) so an accidental
 // change fails a test before it reaches a plugin.
 import type { CatalogRow, ProviderProtocol, ToolCalling } from "@waifucave/clover-provider-catalog";
+import type { KeyedFetchError } from "./keyed-rules.ts";
 import type { ConnectionProfile, CredentialMaterial, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderContext, ProviderEvent, ProviderFamily, TurnRequest } from "../types.ts";
 
 /** The contract number of this interface. A plugin states the one it was built against. */
@@ -60,6 +61,43 @@ export interface KeyedFetchOptions {
 /** Spec §5.4's `net.fetch(url, init, { auth })`: the only door an adapter has to the network. */
 export type KeyedFetch = (url: string, init?: KeyedFetchInit, options?: KeyedFetchOptions) => Promise<Response>;
 
+/**
+ * What a keyed socket's handshake carries: headers as a plain record (the key is added by the door, as for the
+ * keyed fetch), the sub-protocols offered, and an abort for the OPEN only (an open socket ends with `close`).
+ */
+export interface KeyedSocketInit {
+  headers?: Record<string, string>;
+  protocols?: string[];
+  signal?: AbortSignal;
+}
+
+/** As `KeyedFetchOptions`: which `auth` entry, and how long silence (no data message either way) may last. */
+export interface KeyedSocketOptions {
+  auth?: string | false;
+  idleTimeoutMs?: number;
+}
+
+/**
+ * An open keyed socket: text messages only, each at most 16 MiB either way. The handshake's answer is never
+ * handed over (only the sub-protocol the server agreed, `""` for none). `send` is false when the socket is
+ * closed or the text is over the limit (nothing is sent then). `onclose` runs once; its `error` says why when
+ * the socket did not close cleanly (`idle_timeout`, `network`, `refused`).
+ */
+export interface KeyedSocket {
+  readonly protocol: string;
+  send(text: string): boolean;
+  close(code?: number, reason?: string): void;
+  onmessage?: ((text: string) => void) | undefined;
+  onclose?: ((info: { code: number; reason: string; error?: KeyedFetchError }) => void) | undefined;
+}
+
+/**
+ * The keyed fetch's WebSocket twin: a socket to one of the plugin's declared hosts (`wss:`, plain `ws:` only to
+ * loopback) with the named `auth` entry's key on the handshake, where its manifest says. It resolves once the
+ * handshake is accepted, and fails with a `KeyedFetchError` otherwise.
+ */
+export type KeyedSocketOpen = (url: string, init?: KeyedSocketInit, options?: KeyedSocketOptions) => Promise<KeyedSocket>;
+
 /** Spec §5.4's `secrets.get(name)`: the plugin's own secret, by name. Only in a process of the plugin's own. */
 export interface AdapterSecrets {
   get(name: string): Promise<CredentialMaterial | null>;
@@ -71,6 +109,11 @@ export interface AdapterContext {
   connection: ConnectionProfile;
   /** The keyed fetch. Every request the adapter makes goes through it. */
   fetch: KeyedFetch;
+  /**
+   * The keyed socket, where the host offers one (an additive member: interface version 1 still). ABSENT: the
+   * adapter makes every request over `fetch` (a Responses turn runs over HTTP).
+   */
+  socket?: KeyedSocketOpen;
   /**
    * PRESENT ONLY in a process of the plugin's own, for an adapter that must sign with its secret
    * (§5.2). A worker in the shared plugin host is never handed it.

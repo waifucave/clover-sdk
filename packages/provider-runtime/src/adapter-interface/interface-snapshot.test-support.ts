@@ -12,7 +12,7 @@ import ts from "typescript";
 
 /** The exported names whose closure is the contract. */
 export const INTERFACE_ROOTS = {
-  "types.ts": ["ModelAdapter", "AdapterContext", "AdapterDiscoveryContext", "AdapterSecrets", "KeyedFetch", "KeyedFetchInit", "KeyedFetchOptions"],
+  "types.ts": ["ModelAdapter", "AdapterContext", "AdapterDiscoveryContext", "AdapterSecrets", "KeyedFetch", "KeyedFetchInit", "KeyedFetchOptions", "KeyedSocket", "KeyedSocketInit", "KeyedSocketOpen", "KeyedSocketOptions"],
   "keyed-fetch.ts": ["KeyedToken", "KeyedTokenSource", "KeyPlacement", "KeyHeader", "KeyedAuthEntry", "KeyedFetchErrorCode"],
 } as const;
 
