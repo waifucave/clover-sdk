@@ -814,9 +814,13 @@ describe("WS-13b §1: rows are evidence", () => {
     expect(validateCatalog(baseCatalog({ providers: [row] })).ok).toBe(true);
   });
 
-  test("2026-12-11: a Responses row with no api base (the user's own endpoint) may take the WebSocket mode; an empty or plain-http one may not", () => {
-    const row = baseProvider({ protocols: ["openai-responses"], adapterId: "winter.openai-responses", defaultEndpoints: {}, websocket: "responses", continuity: "previous-response" });
+  test("2026-12-11: a Responses row with no api base that requires the user's own endpoint may take the WebSocket mode; an empty or plain-http one may not", () => {
+    const row = baseProvider({ protocols: ["openai-responses"], adapterId: "winter.openai-responses", defaultEndpoints: {}, requiresUserEndpoint: true, endpointTemplate: "https://<resource>.example", websocket: "responses", continuity: "previous-response" });
     expect(validateCatalog(baseCatalog({ providers: [row] })).ok).toBe(true);
+    // Without the user-endpoint marker, a row with no api base cannot take the mode.
+    const unmarked = validateCatalog(baseCatalog({ providers: [baseProvider({ protocols: ["openai-responses"], adapterId: "winter.openai-responses", defaultEndpoints: {}, websocket: "responses" })] }));
+    expect(unmarked.ok).toBe(false);
+    if (!unmarked.ok) expect(unmarked.errors.map((e) => e.code)).toContain("websocket-invalid");
     for (const api of ["", "http://api.example.com/v1"]) {
       const bad = validateCatalog(baseCatalog({ providers: [baseProvider({ protocols: ["openai-responses"], adapterId: "winter.openai-responses", defaultEndpoints: { api }, websocket: "responses" })] }));
       expect(bad.ok).toBe(false);

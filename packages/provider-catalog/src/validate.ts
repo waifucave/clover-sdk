@@ -733,6 +733,10 @@ function checkProvider(errs: Errors, v: unknown, path: string): void {
       const api = isRecord(endpoints) ? endpoints["api"] : undefined;
       // 2026-12-11: a row with NO api base takes the user's own endpoint (Azure's preview surface): the socket goes
       // to the `wss:` form of that endpoint's turn URL, and the adapter takes only a remote `https:` one.
+      // Only a row that says its endpoint is the user's own (`requiresUserEndpoint`) may leave the api base out.
+      if (api === undefined && requiresUserEndpoint !== true) {
+        errs.add(`${path}.websocket`, "`websocket` with no `defaultEndpoints.api` is for a row whose endpoint is the user's own: it needs `requiresUserEndpoint: true`", "websocket-invalid");
+      }
       if (api !== undefined) {
         let https = false;
         try {

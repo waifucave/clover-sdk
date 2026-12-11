@@ -51,6 +51,8 @@ interface FakeOptions {
   notFoundAlways?: boolean;
   /** A shared log the fake writes `frame` into when it takes a socket request (an order check). */
   log?: string[];
+  /** When set, a handshake or HTTP request whose authorization is not `Bearer <this>` is answered 401. */
+  acceptToken?: () => string;
 }
 
 function events(id: string, text: string): Array<Record<string, unknown>> {
@@ -76,13 +78,14 @@ function startFake(opts: FakeOptions = {}) {
       const headers = Object.fromEntries(req.headers.entries());
       if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
         handshakes.push({ target: `${url.pathname}${url.search}`, headers });
-        const status = opts.handshake?.(handshakes.length);
+        const status = opts.acceptToken !== undefined && req.headers.get("authorization") !== `Bearer ${opts.acceptToken()}` ? 401 : opts.handshake?.(handshakes.length);
         if (status !== undefined) return new Response("refused", { status });
         if (opts.requiredBeta !== undefined && req.headers.get("openai-beta") !== opts.requiredBeta) return new Response("beta header", { status: 400 });
         if (srv.upgrade(req, { data: { last: undefined, path: url.pathname, headers } as never })) return undefined;
         return new Response("upgrade failed", { status: 400 });
       }
       const text = await req.text();
+      if (opts.acceptToken !== undefined && req.headers.get("authorization") !== `Bearer ${opts.acceptToken()}`) return new Response("expired", { status: 401 });
       requests.push({ transport: "http", path: `${url.pathname}${url.search}`, text, body: JSON.parse(text) as Record<string, unknown>, headers });
       const sse = events(`resp_http_${++responses}`, "Hello.")
         .map((e) => `event: ${String(e["type"])}\ndata: ${JSON.stringify(e)}\n\n`)
@@ -226,7 +229,7 @@ describe("a plugin's Responses turns through the socket door", () => {
   });
 
   test("a Codex conversation whose handshake is refused sends byte-identical HTTP to an HTTP-only run", async () => {
-    const refusing = startFake({ handshake: () => 403 });
+    const refusing = startFake({ handshake: () => 426 });
     const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
     await turn(codexPlugin(), codexContext(refusing), history, "gpt-5-codex", "conv-same");
     await turn(codexPlugin(), codexContext(refusing), history, "gpt-5-codex", "conv-same");
@@ -301,8 +304,43 @@ describe("a plugin's Responses turns through the socket door", () => {
     expect(responsesSocketStateForTest().find((s) => s.key.includes("conv-door"))?.noChain).toBe(true);
   });
 
+  test("a 401 handshake sends that turn over HTTP and the next turn opens the socket again with the refreshed token", async () => {
+    // The stored token is stale: the socket's own retry finds no newer one yet; the HTTP 401 that follows renews it.
+    let generation = 1;
+    let asks = 0;
+    const source = {
+      current: async () => ({ value: `tok-${generation}`, generation }),
+      newer: async (after: number) => (++asks === 1 ? null : ((generation = after + 1), { value: `tok-${generation}`, generation })),
+    };
+    const fake = startFake({ acceptToken: () => "tok-2" });
+    const toFake: WsConnect = () =>
+      new Promise<Socket>((resolve, reject) => {
+        const sock = netConnect({ host: "127.0.0.1", port: fake.port }, () => resolve(sock));
+        sock.once("error", reject);
+      });
+    const auth = { codex: { source } };
+    const ctx = (): AdapterContext => ({
+      connection: CODEX_CONNECTION,
+      stallTimeoutMs: 5000,
+      log: () => {},
+      fetch: createKeyedFetch({ hosts: ["chatgpt.com"], auth, fetch: (url, init) => fetch(`http://127.0.0.1:${fake.port}${new URL(url).pathname}`, init) }),
+      socket: createKeyedSocket({ hosts: ["chatgpt.com"], auth, connect: toFake }),
+    });
+    const adapter = codexPlugin();
+    const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
+    expect(errorsOf(await turn(adapter, ctx(), history))).toEqual([]);
+    expect(fake.handshakes.map((h) => h.headers["authorization"])).toEqual(["Bearer tok-1"]);
+    expect(fake.http()).toHaveLength(1);
+    expect(fake.ws()).toHaveLength(0);
+    expect(errorsOf(await turn(adapter, ctx(), history))).toEqual([]);
+    expect(fake.handshakes.map((h) => h.headers["authorization"])).toEqual(["Bearer tok-1", "Bearer tok-2"]);
+    expect(fake.ws()).toHaveLength(1);
+    expect(fake.http()).toHaveLength(1);
+    expect(responsesSocketStateForTest().find((s) => s.key.includes("conv-door"))?.httpOnly).toBe(false);
+  });
+
   test("two refused handshakes for one provider and URL skip the socket there for other conversations", async () => {
-    const fake = startFake({ handshake: () => 403 });
+    const fake = startFake({ handshake: () => 426 });
     const adapter = codexPlugin();
     for (const conv of ["c1", "c2", "c3"]) await turn(adapter, codexContext(fake), [{ role: "user", content: "start" }], "gpt-5-codex", conv);
     expect(fake.handshakes.length).toBe(2);

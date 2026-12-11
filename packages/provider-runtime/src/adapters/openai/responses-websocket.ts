@@ -49,7 +49,9 @@
 //
 // TWO MORE RULES (2026-12-11): two `previous_response_not_found` in a row for one conversation stop chaining it (every
 // later turn sends its whole input, on the socket); and two refused handshakes in a row for one provider and socket
-// URL skip the socket for every conversation there for an hour.
+// URL skip the socket for every conversation there for an hour. A handshake refused 401 or 403 through a door (a
+// stale token, which only the HTTP path renews) is neither: that turn runs over HTTP, and the next tries the socket
+// again. The platform's socket never shows a refused handshake's status, so without a door every refusal counts.
 
 import { loadCatalog, type WinterCatalog } from "@waifucave/clover-provider-catalog";
 import { ProviderStallError } from "../../errors.ts";
@@ -311,7 +313,7 @@ class ResponsesSocket {
    * Opens a socket (through `door` when there is one); `undefined` when it did not open within `timeoutMs` (refused,
    * failed, timed out or aborted).
    */
-  static open(url: string, headers: Record<string, string>, timeoutMs: number, signal: AbortSignal | undefined, door?: ProviderSocketDoor): Promise<ResponsesSocket | undefined> {
+  static open(url: string, headers: Record<string, string>, timeoutMs: number, signal: AbortSignal | undefined, door?: ProviderSocketDoor): Promise<ResponsesSocket | "auth-refused" | undefined> {
     return new Promise((resolve) => {
       if (signal?.aborted === true) return resolve(undefined);
       let ws: WebSocket | ProviderWebSocketLike;
@@ -327,12 +329,12 @@ class ResponsesSocket {
       }
       const socket = new ResponsesSocket(ws);
       let settled = false;
-      const settle = (value: ResponsesSocket | undefined): void => {
+      const settle = (value: ResponsesSocket | "auth-refused" | undefined): void => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         signal?.removeEventListener("abort", onAbort);
-        if (value === undefined) socket.close();
+        if (value !== socket) socket.close();
         resolve(value);
       };
       const timer = setTimeout(() => settle(undefined), timeoutMs);
@@ -344,7 +346,8 @@ class ResponsesSocket {
         (ws as unknown as { unref?: () => void }).unref?.();
         settle(socket);
       };
-      ws.onerror = () => settle(undefined);
+      // A handshake refused 401 or 403 (known only through a door) is the token's, not the socket's.
+      ws.onerror = (event?: { status?: number }) => settle(event?.status === 401 || event?.status === 403 ? "auth-refused" : undefined);
       ws.onclose = () => {
         socket.markClosed();
         settle(undefined);
@@ -555,7 +558,11 @@ export class ResponsesSocketTurn {
     const current = this.chain.socket;
     if (current !== undefined && (current.closed || this.chain.socketIdentity !== identity || Date.now() - current.openedAt >= this.limits.maxConnectionAgeMs)) closeChainSocket(this.chain);
     if (this.chain.socket !== undefined) return true;
-    const socket = await ResponsesSocket.open(this.socketUrl, handshakeHeaders(this.req.headers), this.limits.connectTimeoutMs, this.req.signal, this.door);
+    const opened = await ResponsesSocket.open(this.socketUrl, handshakeHeaders(this.req.headers), this.limits.connectTimeoutMs, this.req.signal, this.door);
+    // 401 or 403 on the handshake: a stale token, which only the HTTP path renews. THIS turn runs over HTTP; the
+    // conversation is not marked and nothing is counted, so the next turn tries the socket with the token then current.
+    if (opened === "auth-refused") return false;
+    const socket = opened;
     const aborted = this.req.signal?.aborted === true;
     if (this.handshakeKey !== undefined && !aborted) noteHandshake(this.handshakeKey, socket !== undefined);
     if (socket === undefined) {

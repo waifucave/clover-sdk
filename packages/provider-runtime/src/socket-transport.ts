@@ -16,7 +16,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 export interface ProviderWebSocketLike {
   binaryType: string;
   onopen: ((event?: unknown) => void) | null;
-  onerror: ((event?: unknown) => void) | null;
+  /** `status`: the HTTP status a refused handshake was answered with, when the door knows it (the platform's socket never says). */
+  onerror: ((event?: { type?: string; status?: number }) => void) | null;
   onclose: ((event?: { code: number; reason: string }) => void) | null;
   onmessage: ((event: { data: string }) => void) | null;
   /** Throws when the socket is closed or the text is over its limit (nothing is sent then). */
