@@ -1,0 +1,48 @@
+name: measure-mac-shell
+on:
+  push:
+    branches: [l4/measure-mac-shell]
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: assert a real macOS arm64 runner
+        run: |
+          set -euo pipefail
+          [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ] || { echo "not Darwin/arm64" >&2; exit 1; }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "1.4.2" }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - run: pnpm install
+      - run: bun run build:packages
+      - name: parts
+        run: bun packages/runtime/bench/mac-shell-call.bench.ts parts
+      - name: runCommand variants
+        if: always()
+        run: bun packages/runtime/bench/mac-shell-call.bench.ts rc
+      - name: tool and engine
+        if: always()
+        run: bun packages/runtime/bench/mac-shell-call.bench.ts tool
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "1.4.2" }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - run: pnpm install
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends bubblewrap python3
+      - run: bun run build:packages
+      - name: parts
+        run: bun packages/runtime/bench/mac-shell-call.bench.ts parts
+      - name: runCommand variants
+        if: always()
+        run: bun packages/runtime/bench/mac-shell-call.bench.ts rc
+      - name: tool and engine
+        if: always()
+        run: bun packages/runtime/bench/mac-shell-call.bench.ts tool
