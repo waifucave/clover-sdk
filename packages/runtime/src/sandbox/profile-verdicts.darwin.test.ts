@@ -67,9 +67,9 @@ class Probes {
   }
 }
 
-/** One path a regex matches, built from it (`^`, then literal text, `(.*/)?`, a case-pair class, `[^/]*`, `[^/]`, `.*`, `(/.*)?$`), checked
- *  against the regex; undefined when the regex has another shape. Its first `(.*/)?` leads to `under` when the literal before it holds `under`
- *  (then a folder below it), else to a folder of its own. */
+// One path a regex matches, built from it (`^`, then literal text, `(.*/)?`, a case-pair class, `[^/]*`, `[^/]`, `.*`, `(/.*)?$`), checked
+// against the regex; undefined when the regex has another shape. Its first `(.*/)?` leads to `under` when the literal before it holds `under`
+// (then a folder below it), else to a folder of its own.
 function sampleOf(regex: string, under: string): string | undefined {
   if (!regex.startsWith("^")) return undefined;
   let s = regex.slice(1);
@@ -167,7 +167,8 @@ function probesOf(l: MossLayout): { probes: Probes; made: string[] } {
   P.one("temp: a file in a write root there", `echo x > ${q(join(l.temp.root, "root", "pv-f"))}`);
   P.rename("temp: the entry holding a deny", l.temp.out, "a/b/pv-f");
   P.rename("temp: the entry holding a write root", l.temp.root, "root/pv-f");
-  made.push(`${l.temp.out}.pv-file`, `${l.temp.out}.pv-dir`);
+  // What the probes may leave beside the temp folder's entries (a new name, a rename that could not be undone), removed after.
+  for (const e of [l.temp.root, l.temp.out, l.temp.entry]) for (const suffix of [".pv-file", ".pv-dir", ".pv-new", ".pv-away"]) made.push(`${e}${suffix}`);
 
   // /dev: the devices a later rule allows writing, and others.
   for (const dev of ["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/dtracehelper", "/dev/zero", "/dev/random"]) P.one(`dev write ${dev}`, `echo x > ${dev}`);
