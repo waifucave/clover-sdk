@@ -33,6 +33,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Two `previous_response_not_found` answers in a row for one conversation stop chaining it: later turns send their whole input, still on the socket.
 - Two refused handshakes in a row for one provider and socket URL skip the socket there for an hour (`closeResponsesWebSockets()` forgets it).
 - Every failure falls back to HTTP as before, and a request over the keyed socket's 16 MiB limit runs over HTTP.
+- A plugin host turns the mode off with `familyModelAdapter({ ..., websocket: { enabled: false } })` (also `familyAdapterById(catalog, id, { websocket: { enabled: false } })`): the adapter is built as if no row took it. A host that offers no `net.socket` gets no socket either.
 - Proven against a loopback fake only. Nothing was run against a real ChatGPT account or Azure resource.
 
 ## 0.0.112

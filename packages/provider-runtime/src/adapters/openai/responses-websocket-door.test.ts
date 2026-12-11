@@ -22,7 +22,8 @@ import { CODEX } from "./codex-config.ts";
 import { createCodexOauthAdapter } from "./codex-oauth.ts";
 import { QuotaManager } from "./quota.ts";
 import { closeResponsesWebSockets, responsesSocketStateForTest, type ResponsesWebSocketOptions } from "./responses-websocket.ts";
-import { FAST_RETRY, descriptor } from "./testing.ts";
+import { FAST_RETRY, descriptor, testContext } from "./testing.ts";
+import { createMemoryCredentialStore } from "../../credentials/memory.ts";
 
 const TOKEN = "dummy-door-token-0001";
 const CODEX_BASE = "https://chatgpt.com/backend-api/codex";
@@ -308,6 +309,16 @@ describe("a plugin's Responses turns through the socket door", () => {
     expect(fake.http()).toHaveLength(3);
   });
 
+  test("a plugin built with websocket enabled false (familyModelAdapter) runs every turn over HTTP although the door is there", async () => {
+    const fake = startFake();
+    const { entry: e, file } = modelPluginForProvider(loadCatalog(), "codex-oauth");
+    const adapter = familyModelAdapter({ pluginId: "test/model-codex", entry: { ...e, auth: [{ method: "oauth-pkce" }] }, catalogFile: file, credential: { keyed: { name: "codex", material: "oauth" } }, codexOriginator: "clover", websocket: { enabled: false } });
+    const model = loadCatalog().models.find((m) => m.providerId === "codex-oauth" && (m as { variant?: unknown }).variant === undefined)!;
+    await turn(adapter, codexContext(fake), [{ role: "user", content: "start" }], model.upstreamId);
+    expect(fake.handshakes.length).toBe(0);
+    expect(fake.http()).toHaveLength(1);
+  });
+
   test("a plugin built from the codex-oauth row (familyModelAdapter) takes the socket: the row's mode crosses the plugin catalog", async () => {
     const fake = startFake();
     const { entry: e, file } = modelPluginForProvider(loadCatalog(), "codex-oauth");
@@ -318,6 +329,33 @@ describe("a plugin's Responses turns through the socket door", () => {
     expect(errorsOf(await turn(adapter, codexContext(fake), history, model.upstreamId))).toEqual([]);
     expect(fake.handshakes.length).toBe(1);
     expect(fake.ws()[1]!.body["previous_response_id"]).toBe("resp_ws_1");
+  });
+});
+
+describe("Codex without a plugin (the platform WebSocket)", () => {
+  test("a direct Codex turn opens its socket with the socket beta value and chains its second turn", async () => {
+    const fake = startFake({ requiredBeta: "responses_websockets=2026-02-06" });
+    const base = `http://127.0.0.1:${fake.port}/backend-api/codex`;
+    const adapter = createCodexOauthAdapter({
+      generatedBaseUrl: base,
+      retry: { ...FAST_RETRY, maxRetries: 0 },
+      descriptors: (model) => descriptor({ key: `codex-oauth/${model}` }),
+      websocket: { rows: (id) => (id === "codex-oauth" ? { api: base } : undefined) },
+    });
+    const ref = { kind: "keychain" as const, account: "codex-oauth:acct-dummy" };
+    const ctx = { ...testContext({ providerId: "codex-oauth" }), credentials: createMemoryCredentialStore([[ref, { kind: "oauth", accessToken: TOKEN, accountId: "acct-dummy", expiresAt: Date.now() + 3_600_000 }]]), authRef: ref };
+    const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
+    for (let i = 0; i < 2; i++) {
+      const out: ProviderEvent[] = [];
+      for await (const e of adapter.streamTurn({ model: "gpt-5-codex", messages: history, cacheKey: "conv-direct" }, ctx)) out.push(e);
+      expect(errorsOf(out)).toEqual([]);
+      history.push({ role: "assistant", content: "Hello." }, { role: "user", content: `next ${i}` });
+    }
+    expect(fake.handshakes.length).toBe(1);
+    expect(fake.handshakes[0]!.headers["openai-beta"]).toBe("responses_websockets=2026-02-06");
+    expect(fake.handshakes[0]!.headers["authorization"]).toBe(`Bearer ${TOKEN}`);
+    expect(fake.ws()[1]!.body["previous_response_id"]).toBe("resp_ws_1");
+    expect(fake.http()).toHaveLength(0);
   });
 });
 
@@ -343,6 +381,17 @@ describe("Azure's preview surface through the socket door", () => {
     expect(h.headers["authorization"]).toBeUndefined();
     expect(fake.ws()[1]!.body["previous_response_id"]).toBe("resp_ws_1");
     expect(fake.http()).toHaveLength(0);
+  });
+
+  test("an Azure preview turn at a local endpoint never opens a socket (only a remote https endpoint takes one)", async () => {
+    const fake = startFake();
+    const local: ConnectionProfile = { providerId: "azure-openai", baseUrl: `http://127.0.0.1:${fake.port}`, apiVersion: "preview", local: true };
+    const ctx = pluginContext(fake, local, { host: `127.0.0.1:${fake.port}`, auth: "azure", placement: { header: "api-key" } });
+    const out: ProviderEvent[] = [];
+    for await (const e of azurePlugin().streamTurn({ model: "gpt-5", messages: [{ role: "user", content: "hi" }], cacheKey: "c" } as TurnRequest, ctx)) out.push(e);
+    expect(errorsOf(out)).toEqual([]);
+    expect(fake.handshakes.length).toBe(0);
+    expect(fake.http()).toHaveLength(1);
   });
 
   test("an Azure turn on the classic deployment path never opens a socket", async () => {

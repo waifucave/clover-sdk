@@ -221,7 +221,10 @@ export function createGenericAdapters(catalog: WinterCatalog): ProviderAdapter[]
  * provider and rows), for a plugin that runs it keyless (`modelAdapterFromProviderAdapter`) or in a process of its
  * own (`modelAdapterFromSigningAdapter`). Throws for an id this SDK has no family adapter for.
  */
-export function familyAdapterById(catalog: WinterCatalog, adapterId: string, options: { codexOriginator?: string } = {}): ProviderAdapter {
+export function familyAdapterById(given: WinterCatalog, adapterId: string, options: { codexOriginator?: string; websocket?: { enabled: false } } = {}): ProviderAdapter {
+  // 2026-12-11: `websocket: { enabled: false }` is the host's switch for the Responses WebSocket mode: the adapter is
+  // built from the catalog with no row taking the mode, so every turn runs over HTTP.
+  const catalog: WinterCatalog = options.websocket?.enabled === false ? { ...given, providers: given.providers.map(({ websocket: _websocket, ...provider }) => provider) } : given;
   if (adapterId === "winter.codex-oauth" && options.codexOriginator !== undefined) {
     const url = generatedBaseUrlForAdapter(catalog, adapterId);
     return createCodexOauthAdapter({ descriptors: descriptorLookupForAdapter(catalog, adapterId), identityHeaders: identityHeaderLookup(catalog), originator: options.codexOriginator, ...(url !== undefined ? { generatedBaseUrl: url } : {}), websocket: { rows: websocketRowsOf(catalog) } });
