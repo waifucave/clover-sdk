@@ -194,13 +194,18 @@ describe("write denies in the Seatbelt profile, on a MOSS-shaped home", () => {
       const denied = join(added, "notes");
       const run = async (roots: string[], command: string) => {
         let out = "";
-        await runCommand({ command, cwd: l.cwd, env: { ...process.env, TMPDIR: l.cwd }, timeoutMs: 120_000, settings: {}, writableRoots: roots, denyWritePaths: [...(l.input.denyWritePaths ?? []), denied], denyWriteRegexes: l.input.denyWriteRegexes ?? [], denyWriteGlobFixedPrefixes: l.input.denyWriteGlobFixedPrefixes ?? [], onStdout: (c) => { out += c.toString(); } });
-        return out.trim();
+        const r = await runCommand({ command, cwd: l.cwd, env: { ...process.env, TMPDIR: l.cwd }, timeoutMs: 120_000, settings: {}, writableRoots: roots, denyWritePaths: [...(l.input.denyWritePaths ?? []), denied], denyWriteRegexes: l.input.denyWriteRegexes ?? [], denyWriteGlobFixedPrefixes: l.input.denyWriteGlobFixedPrefixes ?? [], onStdout: (c) => { out += c.toString(); } });
+        return { out: out.trim(), profile: r.profile ?? "" };
       };
       const script = `echo x > '${join(added, "free")}' 2>/dev/null && echo FREE-WROTE; echo x > '${join(denied, "f")}' 2>/dev/null && echo DENIED-WROTE; true`;
-      expect(await run(l.roots, script)).toBe("");
-      expect(await run([...l.roots, added], script)).toBe("FREE-WROTE");
+      const before = await run(l.roots, script);
+      expect(before.out).toBe("");
+      const after = await run([...l.roots, added], script);
+      expect(after.out).toBe("FREE-WROTE");
       expect(existsSync(join(denied, "f"))).toBe(false);
+      // Drawn again for each command from its own roots: the denied place outside every root is not in the first profile, and is in the next.
+      expect(before.profile).not.toContain(`(subpath "${denied}")`);
+      expect(after.profile).toContain(`(subpath "${denied}")`);
     } finally {
       cleanup(l);
     }

@@ -1,4 +1,4 @@
-# Baseline emitted by clover-sdk main at commit ccb2d866 for baseline-input.ts's settings (no glob allowReadWithin entry). Regenerate with make-baseline.ts from that commit.
+# Baseline emitted by clover-sdk main at commit 84fba3ce, with only the write denies that decide for baseline-input.ts's settings (no glob allowReadWithin entry). Regenerate with make-baseline.ts from that commit.
 (version 1)
 (deny default)
 (allow process-exec)
@@ -31,12 +31,9 @@
 (allow file-write*
   (subpath "<T>/cwd")
   (subpath "<T>/cwd"))
-(deny file-write* file-write-unlink file-write-create (subpath "<T>/w"))
 
-(deny file-write-unlink file-write-create
-  (subpath "<T>/w")
-  (literal "<T>")
-  (literal "<TMP-ANCESTOR>")
+
+
 (deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.gitconfig"))
 (deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.gitmodules"))
 (deny file-write* file-write-unlink file-write-create (subpath "<T>/cwd/.bashrc"))
