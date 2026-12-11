@@ -40,6 +40,7 @@ export * as geminiFake from "./gemini.ts";
 export * as openaiChatFake from "./openai-chat.ts";
 export * as openaiModelsFake from "./openai-models.ts";
 export * as openaiResponsesFake from "./openai-responses.ts";
+export * as responsesWsFake from "./responses-ws.ts";
 export * as vertexFake from "./vertex.ts";
 export * as xaiOauthFake from "./xai-oauth.ts";
 export { OPAQUE_FIELD_NAMES, redactOpaqueFields } from "./redact-opaque.ts";

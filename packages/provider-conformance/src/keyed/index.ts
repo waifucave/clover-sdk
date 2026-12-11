@@ -6,6 +6,10 @@
 //     the key added where the adapter says and nowhere else, redirects, the 401 retry, streaming with no
 //     time limit while data flows, a request's own idle limit held to 1 s - 30 min. Two implementations that pass are interchangeable to an adapter.
 //
+//   runKeyedSocketConformance(make): any implementation of the keyed socket (the keyed fetch's WebSocket twin)
+//     against a loopback Responses WebSocket fake: declared hosts only, the key on the handshake where its entry
+//     says and nowhere else, no compression, no redirects, the 401 retry, the idle limit, 16 MiB, text only.
+//
 //   runModelAdapterConformance(opts): a model adapter against its family's fake: it speaks the
 //     interface version, reads nothing but the context the interface hands it (no credential store, no
 //     reference), sends every request through `ctx.fetch` (a direct `fetch` is a failure), never sets
@@ -13,9 +17,10 @@
 //
 // The per-family corpora (`corpus/<family>.ts`) still ask their questions of `ProviderAdapter`s; each
 // family moves onto this interface when its adapter moves into its model plugin (A-M2).
-import { KeyedFetchError, MODEL_ADAPTER_INTERFACE_VERSION, type AdapterContext, type KeyPlacement, type KeyedAuthEntry, type KeyedFetch, type KeyedFetchConfig, type KeyedTokenSource, type ModelAdapter } from "@waifucave/clover-provider-runtime";
+import { KeyedFetchError, MODEL_ADAPTER_INTERFACE_VERSION, type AdapterContext, type KeyPlacement, type KeyedAuthEntry, type KeyedFetch, type KeyedFetchConfig, type KeyedSocket, type KeyedSocketConfig, type KeyedSocketOpen, type KeyedTokenSource, type ModelAdapter } from "@waifucave/clover-provider-runtime";
 import type { TurnRequest } from "@waifucave/clover-provider-runtime";
 import { startFake } from "../fakes/server.ts";
+import { startResponsesWsFake, type ResponsesWsFake } from "../fakes/responses-ws.ts";
 import { describeCaseFailure } from "../corpus/classifier-safety.ts";
 
 export interface ConformanceCaseSpec<Id extends string> {
@@ -314,6 +319,228 @@ export async function runKeyedFetchConformance(subject: string, make: KeyedFetch
   return { subject, outcomes, ok: outcomes.every((o) => o.status === "passed") };
 }
 
+// --- the keyed socket --------------------------------------------------------------------------------
+
+export type KeyedSocketCaseId =
+  | "declared-hosts-only"
+  | "wss-or-loopback"
+  | "key-in-placement"
+  | "caller-cannot-set-the-key"
+  | "handshake-headers-owned"
+  | "no-compression-offered"
+  | "answer-never-handed-over"
+  | "redirect-refused"
+  | "retry-401-once-with-newer-token"
+  | "refused-carries-status-only"
+  | "text-round-trip"
+  | "idle-ends-typed"
+  | "data-keeps-alive"
+  | "oversize-send-refused"
+  | "text-only";
+
+export const KEYED_SOCKET_CASES: ReadonlyArray<ConformanceCaseSpec<KeyedSocketCaseId>> = [
+  { id: "declared-hosts-only", question: "is a socket to a host the plugin did not declare refused before any handshake?" },
+  { id: "wss-or-loopback", question: "is plain ws refused except to this computer's loopback?" },
+  { id: "key-in-placement", question: "does the key go on the handshake where its auth entry declares, and nowhere else (not the URL, not another header)?" },
+  { id: "caller-cannot-set-the-key", question: "is a socket that sets the key's header itself refused?" },
+  { id: "handshake-headers-owned", question: "is a socket that sets a header the handshake owns (`host`, `upgrade`, `sec-websocket-*`, ...) refused?" },
+  { id: "no-compression-offered", question: "does the handshake offer no extension (no compression), so every frame is plain text?" },
+  { id: "answer-never-handed-over", question: "is nothing of the handshake's answer handed over but the agreed sub-protocol?" },
+  { id: "redirect-refused", question: "is a 3xx handshake answer refused as `redirect_refused`, never followed, its target never named?" },
+  { id: "retry-401-once-with-newer-token", question: "after a 401 handshake, is it retried exactly once, with a newer token?" },
+  { id: "refused-carries-status-only", question: "does a refused handshake's error carry its status and nothing of its body?" },
+  { id: "text-round-trip", question: "do text messages go both ways on an open socket?" },
+  { id: "idle-ends-typed", question: "does silence past the idle limit close the socket with `idle_timeout`?" },
+  { id: "data-keeps-alive", question: "does a socket that keeps receiving data outlive the idle limit?" },
+  { id: "oversize-send-refused", question: "is a message over 16 MiB refused by `send` (false, nothing sent)?" },
+  { id: "text-only", question: "does an incoming binary message close the socket (1003)?" },
+];
+
+/** What the kit asks an implementation to build: the reference's own config shape. */
+export type KeyedSocketFactory = (config: Pick<KeyedSocketConfig, "hosts" | "auth" | "idleTimeoutMs">) => KeyedSocketOpen;
+
+/** The socket's close, once (the error's code, or `clean`). */
+function closeOf(socket: KeyedSocket): Promise<{ code: number; error: string }> {
+  return new Promise((resolve) => {
+    socket.onclose = (info) => resolve({ code: info.code, error: String((info.error as { code?: unknown } | undefined)?.code ?? "clean") });
+  });
+}
+
+async function socketRefusal(promise: Promise<KeyedSocket>): Promise<{ code: string; message: string; status?: unknown } | undefined> {
+  try {
+    (await promise).close();
+    return undefined;
+  } catch (err) {
+    const e = err as { code?: unknown; message?: unknown; status?: unknown } | null;
+    return { code: typeof e?.code === "string" ? e.code : "untyped", message: String(e?.message ?? ""), status: e?.status };
+  }
+}
+
+export async function runKeyedSocketConformance(subject: string, make: KeyedSocketFactory): Promise<ConformanceReport<KeyedSocketCaseId>> {
+  const fakes: ResponsesWsFake[] = [];
+  const fake = (options: Parameters<typeof startResponsesWsFake>[0] = {}): ResponsesWsFake => {
+    const f = startResponsesWsFake(options);
+    fakes.push(f);
+    return f;
+  };
+  const fixed = (value: string, placement?: KeyPlacement): KeyedAuthEntry => ({ source: { current: async () => ({ value, generation: 1 }), newer: async () => null }, ...(placement === undefined ? {} : { placement }) });
+  const KEY = "conformance-socket-key";
+
+  const cases: Record<KeyedSocketCaseId, () => Promise<void>> = {
+    "declared-hosts-only": async () => {
+      const f = fake();
+      check((await socketRefusal(make({ hosts: ["api.example.com"] })(f.url)))?.code === "host_not_declared", "an undeclared host was not refused as host_not_declared");
+      check(f.handshakes.length === 0, "a handshake reached the fake for an undeclared host");
+    },
+    "wss-or-loopback": async () => {
+      check((await socketRefusal(make({ hosts: ["api.example.com"] })("ws://api.example.com/v1/responses")))?.code === "insecure_url", "plain ws to a non-loopback host was not refused as insecure_url");
+      const f = fake();
+      const socket = await make({ hosts: [f.host] })(f.url);
+      socket.close();
+      check(f.opened === 1, "plain ws to loopback did not open");
+    },
+    "key-in-placement": async () => {
+      const f = fake();
+      const open = make({ hosts: [f.host], auth: { a: fixed(KEY), b: fixed(KEY, { header: "api-key" }) } });
+      (await open(`${f.url}?api-version=preview`, {}, { auth: "a" })).close();
+      (await open(`${f.url}?api-version=preview`, { headers: { "x-trace": "t" } }, { auth: "b" })).close();
+      const [bearer, custom] = f.handshakes;
+      check(bearer?.headers["authorization"] === "Bearer ***", "the default placement is not `Authorization: Bearer` on the handshake");
+      check(custom?.headers["api-key"] === "***" && custom.headers["authorization"] === undefined, "the entry's declared placement did not carry the key alone");
+      for (const h of f.handshakes) {
+        check(!h.target.includes(KEY), "the key went into the socket URL");
+        check(!Object.values(h.headers).some((v) => v.includes(KEY)), "the key went into a header other than its entry's");
+      }
+    },
+    "caller-cannot-set-the-key": async () => {
+      const f = fake();
+      check((await socketRefusal(make({ hosts: [f.host], auth: { a: fixed(KEY) } })(f.url, { headers: { authorization: "Bearer guess" } })))?.code === "credential_header", "a caller-set key header was not refused");
+      check(f.handshakes.length === 0, "a handshake went out with a caller-set key header");
+    },
+    "handshake-headers-owned": async () => {
+      const f = fake();
+      for (const name of ["host", "upgrade", "connection", "sec-websocket-key", "sec-websocket-extensions"]) {
+        const r = await socketRefusal(make({ hosts: [f.host] })(f.url, { headers: { [name]: "x" } }));
+        check(r !== undefined && r.code !== "untyped", `a socket that set ${name} was not refused`);
+      }
+      check(f.handshakes.length === 0, "a handshake went out with a header the handshake owns");
+    },
+    "no-compression-offered": async () => {
+      const f = fake();
+      (await make({ hosts: [f.host] })(f.url)).close();
+      check(f.handshakes[0]?.headers["sec-websocket-extensions"] === undefined, "the handshake offered an extension");
+    },
+    "answer-never-handed-over": async () => {
+      const f = fake({ upgradeHeader: ["x-echo", KEY] });
+      const socket = await make({ hosts: [f.host], auth: { a: fixed(KEY) } })(f.url);
+      const shown: string[] = [];
+      for (const name of Object.keys(socket)) {
+        const value = (socket as unknown as Record<string, unknown>)[name];
+        if (typeof value !== "function") shown.push(`${name}=${JSON.stringify(value) ?? ""}`);
+      }
+      socket.close();
+      check(!shown.join(" ").includes(KEY), "the socket handed over a header of the handshake's answer");
+      check(socket.protocol === "", "a socket with no agreed sub-protocol reports one");
+    },
+    "redirect-refused": async () => {
+      const f = fake({ handshake: "302" });
+      const r = await socketRefusal(make({ hosts: [f.host], auth: { a: fixed(KEY) } })(f.url));
+      check(r?.code === "redirect_refused", `a 302 handshake ended as ${String(r?.code)}, not redirect_refused`);
+      check(!(r?.message ?? "").includes("redirect-target"), "the refused redirect's error named its target");
+      check(f.handshakes.length === 1, "the redirect was followed or retried");
+    },
+    "retry-401-once-with-newer-token": async () => {
+      const f = fake({ handshake: "401-once" });
+      let asked = 0;
+      let generation = 1;
+      const source: KeyedTokenSource = {
+        current: async () => ({ value: `t${generation}`, generation }),
+        newer: async (after) => {
+          asked += 1;
+          generation = after + 1;
+          return { value: `t${generation}`, generation };
+        },
+      };
+      const socket = await make({ hosts: [f.host], auth: { a: { source } } })(f.url);
+      socket.close();
+      check(asked === 1 && f.handshakes.length === 2, `expected one retry, saw ${f.handshakes.length} handshakes and ${asked} token asks`);
+      const stuck = fake({ handshake: "401" });
+      const r = await socketRefusal(make({ hosts: [stuck.host], auth: { a: fixed(KEY) } })(stuck.url));
+      check(r?.code === "refused" && stuck.handshakes.length === 1, "with no newer token the 401 was not the answer");
+    },
+    "refused-carries-status-only": async () => {
+      const f = fake({ handshake: "403" });
+      const r = await socketRefusal(make({ hosts: [f.host] })(f.url));
+      check(r?.code === "refused", `a 403 handshake ended as ${String(r?.code)}, not refused`);
+      check(r?.status === 403, "the refusal did not carry its status");
+      check(!(r?.message ?? "").includes("fake refusal body"), "the refusal carried the answer's body");
+    },
+    "text-round-trip": async () => {
+      const f = fake();
+      const socket = await make({ hosts: [f.host] })(f.url);
+      const types: string[] = [];
+      const done = new Promise<void>((resolve) => {
+        socket.onmessage = (text) => {
+          const type = String((JSON.parse(text) as { type?: unknown }).type);
+          types.push(type);
+          if (type === "response.completed") resolve();
+        };
+      });
+      check(socket.send(JSON.stringify({ type: "response.create", model: "m", input: [] })), "send refused a small text message");
+      await done;
+      socket.close();
+      check(types.join(",") === "response.created,response.output_text.delta,response.completed", `the answer came back as ${types.join(",")}`);
+    },
+    "idle-ends-typed": async () => {
+      const f = fake({ silentAfterOpen: true });
+      const socket = await make({ hosts: [f.host], idleTimeoutMs: 150 })(f.url);
+      const info = await closeOf(socket);
+      check(info.error === "idle_timeout", `silence ended the socket as ${info.error}, not idle_timeout`);
+    },
+    "data-keeps-alive": async () => {
+      const f = fake({ drip: { count: 5, everyMs: 60 } });
+      const socket = await make({ hosts: [f.host], idleTimeoutMs: 150 })(f.url);
+      let ticks = 0;
+      socket.onmessage = () => {
+        ticks += 1;
+      };
+      const info = await closeOf(socket);
+      check(ticks === 5, `a socket receiving data every 60 ms closed after ${ticks} of 5 messages with a 150 ms idle limit`);
+      check(info.error === "idle_timeout", "the socket did not end on the silence that followed");
+    },
+    "oversize-send-refused": async () => {
+      const f = fake();
+      const socket = await make({ hosts: [f.host] })(f.url);
+      check(socket.send("x".repeat(16 * 1024 * 1024 + 1)) === false, "a message over 16 MiB was accepted by send");
+      check(socket.send("small") === true, "a small message after the refused one was not sent");
+      await Bun.sleep(50);
+      socket.close();
+      check(f.received.length === 1 && f.received[0] === "small", "the oversize message reached the server");
+    },
+    "text-only": async () => {
+      const f = fake({ binaryAfterOpen: true });
+      const socket = await make({ hosts: [f.host] })(f.url);
+      const info = await closeOf(socket);
+      check(info.code === 1003, `a binary message closed the socket with ${info.code}, not 1003`);
+    },
+  };
+
+  const outcomes: Array<ConformanceOutcome<KeyedSocketCaseId>> = [];
+  try {
+    for (const spec of KEYED_SOCKET_CASES) {
+      try {
+        await bounded(cases[spec.id]);
+        outcomes.push({ id: spec.id, status: "passed" });
+      } catch (err) {
+        outcomes.push({ id: spec.id, status: "failed", detail: describeCaseFailure(err) });
+      }
+    }
+  } finally {
+    for (const f of fakes) f.close();
+  }
+  return { subject, outcomes, ok: outcomes.every((o) => o.status === "passed") };
+}
+
 // --- model adapters ----------------------------------------------------------------------------------
 
 export type ModelAdapterCaseId = "interface-version" | "context-only" | "fetch-only" | "no-credential-header" | "abort-stops-turn";
@@ -326,7 +553,7 @@ export const MODEL_ADAPTER_CASES: ReadonlyArray<ConformanceCaseSpec<ModelAdapter
   { id: "abort-stops-turn", question: "does aborting a turn's signal end it promptly?" },
 ];
 
-const CONTEXT_MEMBERS: ReadonlySet<string> = new Set(["connection", "fetch", "secrets", "stallTimeoutMs", "log", "signal", "limits"]);
+const CONTEXT_MEMBERS: ReadonlySet<string> = new Set(["connection", "fetch", "socket", "secrets", "stallTimeoutMs", "log", "signal", "limits"]);
 const CREDENTIAL_HEADERS = ["authorization", "proxy-authorization", "x-api-key", "api-key", "x-goog-api-key"];
 
 export interface RunModelAdapterConformanceOptions {

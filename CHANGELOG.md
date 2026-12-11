@@ -4,6 +4,18 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Model plugins: a keyed WebSocket (`AdapterContext.socket`)
+
+- `AdapterContext.socket?: KeyedSocketOpen`, an optional member (the interface stays version 1): `socket(url, { headers?, protocols?, signal? }, { auth?, idleTimeoutMs? })` opens a text WebSocket to one of the plugin's `network:` hosts with the named `auth` entry's key on the handshake, where the entry's placement says. Absent, an adapter makes every request over `fetch`. New types `KeyedSocket`, `KeyedSocketInit`, `KeyedSocketOptions`, `KeyedSocketOpen`.
+- `createKeyedSocket(config)` is the reference, with `createKeyedFetch`'s config: `wss:` only (plain `ws:` only to loopback), host and port declared, no user info; a socket that sets its entry's header is refused `credential_header`, one that sets a header the handshake owns (`host`, `connection`, `upgrade`, `sec-websocket-*`, `content-length`, `transfer-encoding`) `refused`; no extension (compression) is offered; nothing of the handshake's answer is handed over but the agreed sub-protocol; a 3xx is `redirect_refused` and never followed; a 401 is retried once with a newer token; a refused handshake's `KeyedFetchError` carries its HTTP status (`status`) and nothing else. One idle watchdog re-armed by every data frame either way (default five minutes, a socket's own `idleTimeoutMs` held to 1 s - 30 min, the same limit bounding the handshake) closes with 1001 and `idle_timeout`; a socket lives at most 65 minutes. Text only (a binary message closes it with 1003), at most 16 MiB per message either way (`send` returns false over it, nothing sent).
+- It runs on a small RFC 6455 client of its own over `node:net` / `node:tls` (ALPN `http/1.1`): masked frames, fragments reassembled, pings answered, the close handshake waited for at most 2 seconds.
+- The keyed fetch's shared rules moved to `adapter-interface/keyed-rules.ts`; `keyed-fetch.ts` re-exports every name, unchanged.
+- A family adapter run keyless on the keyed fetch (`modelAdapterFromProviderAdapter`) gets a socket door when the context has `socket` (`runWithProviderSocket` / `providerSocketDoor`, a store of its own beside `runWithProviderTransport`): the call's credential placeholder comes off the handshake and the `auth` entry is named instead, exactly as for a request. `providerAdapterFromModelAdapter` builds `socket` from the same hosts and token source as `fetch`; `modelAdapterHandlers` takes it from the plugin API's `net.socket` when the host offers one. An adapter in a process of its own (Bedrock, which signs) gets no socket. No adapter uses the door yet.
+- The conformance kit asks any keyed socket the same questions: `runKeyedSocketConformance`, `KEYED_SOCKET_CASES`, against a loopback Responses WebSocket fake (`responsesWsFake.startResponsesWsFake`). The model adapter cases accept `socket` as a context member.
+- Proven on loopback only (`ws://127.0.0.1`); the `wss:` path is checked through the connect seam, not against a TLS server.
+
 ## 0.0.112
 
 ### A host starts an approved command in the background (`Query.runCommand`)
