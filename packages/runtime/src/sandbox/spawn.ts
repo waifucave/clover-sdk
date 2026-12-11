@@ -1973,8 +1973,11 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
     };
     child.once("exit", gone);
 
+    // How the command itself ended, from the holder's status line: the holder's own exit code is 0 whatever the
+    // command did, so a normal end reports this instead (a signal reads as null, as it does without a holder).
+    let commandEnd: { code: number | null } | undefined;
     if (holder !== undefined) {
-      // The holder's reports on fd 3: `exit <code> <left> <escaped>` (or `signal …`) when the command ends, and
+      // The holder's reports on fd 3:`exit <code> <left> <escaped>` (or `signal …`) when the command ends, and
       // `escaped <n>` if, once nothing it holds is left, something that got out from under it still has the output.
       let buffered = "";
       const status = child.stdio[3] as NodeJS.ReadableStream | null | undefined;
@@ -1989,6 +1992,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
             const left = Number(end[3]);
             const escaped = Number(end[4] ?? 0) > 0;
             const exitCode = end[1] === "exit" ? Number(end[2]) : null;
+            commandEnd = { code: exitCode };
             if ((left > 0 || escaped) && !timedOut && !aborted && !streamKilled) {
               // Nothing the holder can stop is left when only an escaped process is: a stop lets go of its output.
               handOver(exitCode, closed, left > 0 ? stopAll : detach, escaped);
@@ -2042,7 +2046,10 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       // What was left is the caller's now: its `done` is the holder's close, or its group being gone (the pipes can
       // close long before that, when the processes left write elsewhere).
       if (leftBehind !== undefined) return;
-      if(outputDone)void outputDone.then(()=>finish(code),()=>finish(detached ? code : null));else finish(code);
+      // A normal end under the holder is the command's own code; no status line (the holder failed or crashed), or a
+      // timeout, abort or stream kill, keeps the child's own.
+      const reported = commandEnd !== undefined && !timedOut && !aborted && !streamKilled ? commandEnd.code : code;
+      if(outputDone)void outputDone.then(()=>finish(reported),()=>finish(detached ? reported : null));else finish(reported);
     });
     child.on("error", (err) => {
       dropProfileFile();

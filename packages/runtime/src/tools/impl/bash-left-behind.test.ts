@@ -142,3 +142,16 @@ describe.if(process.platform === "darwin")("Bash adopts what a command leaves ru
     expect(getTask(id)?.status).toBe("stopped");
   }, 30_000);
 });
+
+describe.if(process.platform === "darwin")("Bash under the process holder", () => {
+  test("a failing command's exit code is said, a succeeding one's is 0", async () => {
+    expect(holder).toBeDefined();
+    process.env[HOLDER_ENV] = holder!;
+    const failed = await bash({ command: "false", description: "fails" }, ctxWith([], "s-exit-fail"));
+    expect(failed.output).toContain("[exit 1]");
+    const three = await bash({ command: "exit 3", description: "fails with 3" }, ctxWith([], "s-exit-three"));
+    expect(three.output).toContain("[exit 3]");
+    const ok = await bash({ command: "true", description: "succeeds" }, ctxWith([], "s-exit-ok"));
+    expect(ok.output).toContain("[exit 0]");
+  }, 30_000);
+});

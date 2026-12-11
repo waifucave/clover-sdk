@@ -36,6 +36,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A plugin host turns the mode off with `familyModelAdapter({ ..., websocket: { enabled: false } })` (also `familyAdapterById(catalog, id, { websocket: { enabled: false } })`): the adapter is built as if no row took it. A host that offers no `net.socket` gets no socket either.
 - Proven against a loopback fake only. Nothing was run against a real ChatGPT account or Azure resource.
 
+### macOS: a command run under the process holder reports its own exit code
+
+- A command run under the process holder reports its own exit code. Before, a command that failed with nothing left running reported 0.
+
 ## 0.0.112
 
 ### A host starts an approved command in the background (`Query.runCommand`)
