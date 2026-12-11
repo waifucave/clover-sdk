@@ -6,6 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+## 0.0.113
+
 ### Model plugins: a keyed WebSocket (`AdapterContext.socket`)
 
 - `AdapterContext.socket?: KeyedSocketOpen`, an optional member (the interface stays version 1): `socket(url, { headers?, protocols?, signal? }, { auth?, idleTimeoutMs? })` opens a text WebSocket to one of the plugin's `network:` hosts with the named `auth` entry's key on the handshake, where the entry's placement says. Absent, an adapter makes every request over `fetch`. New types `KeyedSocket`, `KeyedSocketInit`, `KeyedSocketOptions`, `KeyedSocketOpen`.
