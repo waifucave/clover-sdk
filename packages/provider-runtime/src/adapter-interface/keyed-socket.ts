@@ -9,7 +9,9 @@
 //      the handshake owns (`host`, `connection`, `upgrade`, `sec-websocket-*`, `content-length`,
 //      `transfer-encoding`). NO compression is offered, so every frame is plain text.
 //   3. THE KEY NEVER COMES BACK. The handshake's answer is never handed over: only the sub-protocol it agreed. A
-//      refused handshake's error carries its HTTP status and nothing else.
+//      refused handshake's error carries its HTTP status and nothing else. Message TEXT is handed over as it came,
+//      as the keyed fetch hands over a response body: the runtime redacts no frame (a host that shows a frame
+//      masks its text, as it masks a fetched body).
 //   4. NO REDIRECTS. A 3xx answer is `redirect_refused`, never followed, its target never named (the server wrote
 //      it, and it was sent the key).
 //   5. NO TIME LIMIT WHILE DATA FLOWS. One idle watchdog, re-armed by every data frame either way (a ping does not

@@ -257,6 +257,21 @@ describe("the WebSocket client against a raw server", () => {
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
+  test("after an oversize frame the socket ends within the close wait though the server keeps sending", async () => {
+    const s = await rawServer((_head, sock, key) => {
+      sock.write(upgraded(key));
+      // A text frame claiming 4096 bytes (over the client's 1024), then a stream of bytes that never stops.
+      sock.write(Buffer.from([0x81, 126, 0x10, 0x00]));
+      const t = setInterval(() => (sock.destroyed ? clearInterval(t) : sock.write(Buffer.alloc(8192, 0x61))), 5);
+    });
+    const opened = await open(s.url, { maxMessageBytes: 1024, closeWaitMs: 200 });
+    if (!opened.ok) throw new Error("did not open");
+    const started = Date.now();
+    const info = await messages(opened.conn).closed;
+    expect(info).toMatchObject({ code: 1009, cause: "oversize" });
+    expect(Date.now() - started).toBeLessThan(1500);
+  });
+
   test("a dropped connection is reported as a network close (1006)", async () => {
     const s = await rawServer((_head, sock, key) => {
       sock.write(upgraded(key));

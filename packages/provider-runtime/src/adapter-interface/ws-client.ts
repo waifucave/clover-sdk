@@ -244,6 +244,8 @@ class Connection implements WsConnection {
   private pendingBytes = 0;
   /** Bytes the buffer must hold before the next frame can be read. */
   private need = 2;
+  /** Incoming bytes are dropped (a failure's close is under way). */
+  private discard = false;
   /** The message being reassembled (its fragments), or undefined between messages. */
   private parts: Buffer[] | undefined;
   private partBytes = 0;
@@ -293,6 +295,15 @@ class Connection implements WsConnection {
   /** Starts the close handshake with `info` (unless one is already under way); the socket ends within `closeWaitMs`. */
   private fail(info: WsCloseInfo): void {
     if (this.ended) return;
+    if (info.cause !== "local") {
+      // The peer broke a rule (a frame too big, binary, not UTF-8, bad framing): nothing more it sends is read or
+      // kept while the close runs out.
+      this.discard = true;
+      this.buffer = Buffer.alloc(0);
+      this.pending = [];
+      this.pendingBytes = 0;
+      this.parts = undefined;
+    }
     this.closing ??= info;
     if (!this.closeSent) {
       this.closeSent = true;
@@ -321,7 +332,7 @@ class Connection implements WsConnection {
   }
 
   private receive(chunk: Buffer): void {
-    if (this.ended) return;
+    if (this.ended || this.discard) return;
     // Chunks wait in a list until the frame being read is whole, so a large message is copied once, not per chunk.
     this.pending.push(chunk);
     this.pendingBytes += chunk.length;
