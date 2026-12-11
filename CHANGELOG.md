@@ -4,11 +4,18 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.111
 
 ### macOS: one violation stream per sandboxed command
 
 - The per-command violation stream is the only one; the unused shared-stream path is removed (with its test seam and the embedded Worker's call to stop it). Each sandboxed foreground command starts its own `log stream`, confirmed by its canary before the command runs and killed at its end, as in 0.0.110.
+
+### A sandboxed command starts at any deny-list size, and its plan is drawn faster
+
+- macOS: the Seatbelt profile goes to `sandbox-exec` as a mode-600 file in a checked 0700 folder under `/private/tmp` that every profile write-denies; the file is removed after each spawn and the folder at exit. A rule holds at most 1,000 filters. Past 6,000 filters the profile is drawn compact, with the same verdict as the profile as drawn. If it is still too large, the roots holding the most filters are left out, pinned and reported (`too-many-mounts`); if the working directory alone is too large, the command is refused naming the limit.
+- Linux: the same leave-out-then-refuse fallback past bubblewrap's 9,000 arguments. `buildBwrapPlan` and `linuxSandboxListsFor` are near-linear, and the plan is byte-identical under the limit.
+- The host-code check memoizes realpath within one check.
+- Not changed: compiling a large profile on macOS is still slow (a command starts, it does not start fast).
 
 ## 0.0.110
 
