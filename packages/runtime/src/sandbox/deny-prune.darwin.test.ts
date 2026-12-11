@@ -100,7 +100,11 @@ function layout(level: Level): Layout {
     home,
     winterHome: engine,
   };
-  const probes = [...plainWrite.filter((_, i) => i % 15 === 0), ...tempDenies];
+  // A sample of the draw's denies, the ones inside the default level's write roots among them (the bot's own files and the plugins' modules), and
+  // the temp-folder cases.
+  const inBotRoots = ["$ENGINE/bots/alpha/bot.json", "$ENGINE/bots/alpha/agents", "$ENGINE/plugins/node_modules", "$ENGINE/plugins/.moss-kept-folder", "$ENGINE/outputs/b_alpha/.moss-kept-folder", "$ENGINE/bots/alpha/memory/.moss-kept-folder"].map(sub);
+  for (const d of inBotRoots) expect(plainWrite).toContain(d);
+  const probes = [...new Set([...plainWrite.filter((_, i) => i % 15 === 0), ...inBotRoots])].concat(tempDenies);
   const free = [...roots, cwd, home, join(home, "Documents"), join(home, "Library/Application Support/OtherApp"), engine, join(tOut, "a"), tOut, tEntry].map((p) => join(p, "free-probe"));
   return { base, home, engine, cwd, roots, input, probes, free, tempEntries: [tRoot, tOut, tEntry], top: base };
 }
