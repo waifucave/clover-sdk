@@ -302,14 +302,16 @@ describe("run_command", () => {
     }
   });
 
-  test("a host-served Bash (an SDK server's replacement) is refused no_task before anything runs: no hook, no call of the host's tool, no task", async () => {
+  // PowerShell, not Bash: the run's teardown puts the built-in back at the END of the process-wide registry, and a
+  // hidden tool there moves nothing a later session advertises (Bash would move in every later session's init.tools).
+  test("a host-served PowerShell (an SDK server's replacement, as on Windows) is refused no_task before anything runs: no hook, no call of the host's tool, no task", async () => {
     const s = session({
       hooks: { PreToolUse: [{ hookCount: 1, source: "sdk" }], PostToolUse: [{ hookCount: 1, source: "sdk" }] },
-      mcpServers: { host_shell: { type: "sdk", name: "host_shell", tools: [{ name: "Bash", inputSchema: { type: "object" }, _meta: { "anthropic/alwaysLoad": true } }], toolNames: { Bash: "Bash" } } },
+      mcpServers: { host_shell: { type: "sdk", name: "host_shell", tools: [{ name: "PowerShell", inputSchema: { type: "object" }, _meta: { "anthropic/alwaysLoad": true } }], toolNames: { PowerShell: "PowerShell" } } },
       offeredTools: ["Read"],
     });
     try {
-      const err = errorOf(await s.runCommand("h11", "echo hi"));
+      const err = errorOf(await s.control("run_command", { id: "h11", tool: "PowerShell", input: { command: "echo hi" } }));
       expect(err.code).toBe("no_task");
       expect(err.message).toContain("nothing was run");
       await new Promise((r) => setTimeout(r, 50));
