@@ -20,7 +20,7 @@ describe("the write denies a profile holds", () => {
     expect(writeDeniesThatDecide(["/nx/home/u/projects/app/.envrc"], roots, T).kept).toEqual(["/nx/home/u/projects/app/.envrc"]);
   });
   test("a deny at, above or below /dev is kept", () => {
-    expect(writeDeniesThatDecide(["/dev/fd", "/dev"], roots, T).kept).toEqual(["/dev/fd", "/dev"]);
+    expect(writeDeniesThatDecide(["/dev/nx/fd", "/dev"], roots, T).kept).toEqual(["/dev/nx/fd", "/dev"]);
   });
   test("the per-user temp folder: a deny on it, above it or on one of its entries is kept; one below an entry is left out and the entry pinned", () => {
     expect(writeDeniesThatDecide([T, "/nx/var", `${T}/entry`], roots, T).kept).toEqual([T, "/nx/var", `${T}/entry`]);

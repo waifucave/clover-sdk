@@ -487,14 +487,14 @@ describe("buildSeatbeltProfile: denyWrite/denyRead layers (WS-12 §5.3, new)", (
   test("denyWritePaths render as subpath denies AFTER the write-allow block", () => {
     const cwd = realTmp();
     const secret = realTmp();
-    const p = buildSeatbeltProfile({ cwd, allowNetwork: false, denyWritePaths: [secret] });
+    const p = buildSeatbeltProfile({ cwd, allowNetwork: false, writableRoots: [secret], denyWritePaths: [secret] });
     const allowIdx = p.indexOf("(allow file-write*");
     const denyIdx = p.indexOf(`(deny file-write* file-write-unlink file-write-create (subpath "${secret}"))`);
     expect(denyIdx).toBeGreaterThan(allowIdx);
   });
 
   test("denyWritePaths are a real subpath deny -- unlike the control-plane carve-out, this one IS a blanket subpath rule (scoped to configured denyWrite only)", () => {
-    const p = buildSeatbeltProfile({ cwd: realTmp(), allowNetwork: false, denyWritePaths: ["/some/secret/dir"] });
+    const p = buildSeatbeltProfile({ cwd: realTmp(), allowNetwork: false, writableRoots: ["/some/secret"], denyWritePaths: ["/some/secret/dir"] });
     expect(p).toMatch(/\(deny file-write\* file-write-unlink file-write-create \(subpath "\/some\/secret\/dir"\)\)/);
   });
 
@@ -502,6 +502,7 @@ describe("buildSeatbeltProfile: denyWrite/denyRead layers (WS-12 §5.3, new)", (
     const p = buildSeatbeltProfile({
       cwd: realTmp(),
       allowNetwork: false,
+      writableRoots: ["/some/secret"],
       denyWritePaths: ["/some/secret/dir"],
       darwinUserTempDir: "/priv/tmp-user",
     });
@@ -541,7 +542,7 @@ describe("buildSeatbeltProfile: denyWrite/denyRead layers (WS-12 §5.3, new)", (
 // prefix.
 describe("buildSeatbeltProfile: the ancestor-rename-bypass fix", () => {
   test("a plain denyWritePaths entry denies unlink/create on every one of its own ancestors", () => {
-    const p = buildSeatbeltProfile({ cwd: realTmp(), allowNetwork: false, denyWritePaths: ["/work/proj/secrets"] });
+    const p = buildSeatbeltProfile({ cwd: realTmp(), allowNetwork: false, writableRoots: ["/work/proj"], denyWritePaths: ["/work/proj/secrets"] });
     expect(p).toContain("(deny file-write-unlink file-write-create");
     expect(p).toContain('(literal "/work/proj")');
     expect(p).toContain('(literal "/work")');
@@ -549,7 +550,7 @@ describe("buildSeatbeltProfile: the ancestor-rename-bypass fix", () => {
   });
 
   test("the block ALSO includes the denied path's own recursive (subpath ...) clause, a second time, for these two specific operations", () => {
-    const p = buildSeatbeltProfile({ cwd: realTmp(), allowNetwork: false, denyWritePaths: ["/work/proj/secrets"] });
+    const p = buildSeatbeltProfile({ cwd: realTmp(), allowNetwork: false, writableRoots: ["/work/proj"], denyWritePaths: ["/work/proj/secrets"] });
     const idx = p.indexOf("(deny file-write-unlink file-write-create");
     expect(idx).toBeGreaterThanOrEqual(0);
     // The very next "(deny file-write*" occurrence (the ORDINARY deny, rendered earlier in the
@@ -577,7 +578,7 @@ describe("buildSeatbeltProfile: the ancestor-rename-bypass fix", () => {
   });
 
   test("both write and read denies each get their own block when both are configured", () => {
-    const p = buildSeatbeltProfile({ cwd: realTmp(), allowNetwork: false, denyWritePaths: ["/w/secret"], denyReadPaths: ["/r/secret"] });
+    const p = buildSeatbeltProfile({ cwd: realTmp(), allowNetwork: false, writableRoots: ["/w"], denyWritePaths: ["/w/secret"], denyReadPaths: ["/r/secret"] });
     const blocks = [...p.matchAll(/\(deny file-write-unlink file-write-create/g)];
     // Fix round 15: +1 for buildDefaultWriteProtectionBlock's own unconditional fence (see above).
     expect(blocks.length).toBe(3);

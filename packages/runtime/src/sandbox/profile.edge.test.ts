@@ -79,6 +79,7 @@ describe("ancestor-rename fence", () => {
   test("plain paths are canonicalised; glob prefixes are used as given; clauses keep first-occurrence order and are de-duplicated", () => {
     const p = profile({
       cwd: "/cr/w",
+      writableRoots: ["/cr"],
       denyWritePaths: ["/cr/a/b/", "/cr/a//c", "/cr/x/../a/d"],
       denyWriteGlobFixedPrefixes: ["/cr/a//g", "/", "/cr/a/b"],
     });
@@ -100,12 +101,12 @@ describe("ancestor-rename fence", () => {
   });
 
   test("a denied path that is an ancestor of another keeps both its subpath clause and a separate literal clause", () => {
-    const p = profile({ cwd: "/cr/w", denyWritePaths: ["/cr/a", "/cr/a/b"] });
+    const p = profile({ cwd: "/cr/w", writableRoots: ["/cr"], denyWritePaths: ["/cr/a", "/cr/a/b"] });
     expect(blocks(p, FENCE)[0]).toBe(block(FENCE, ['(subpath "/cr/a")', '(literal "/cr")', '(subpath "/cr/a/b")', '(literal "/cr/a")']));
   });
 
   test("quotes and backslashes are escaped in both clause kinds", () => {
-    const p = profile({ cwd: "/cr/w", denyWritePaths: ['/cr/q"t/f', "/cr/b\\s/f"] });
+    const p = profile({ cwd: "/cr/w", writableRoots: ["/cr"], denyWritePaths: ['/cr/q"t/f', "/cr/b\\s/f"] });
     expect(blocks(p, FENCE)[0]).toBe(
       block(FENCE, ['(subpath "/cr/q\\"t/f")', '(literal "/cr/q\\"t")', '(literal "/cr")', '(subpath "/cr/b\\\\s/f")', '(literal "/cr/b\\\\s")']),
     );
