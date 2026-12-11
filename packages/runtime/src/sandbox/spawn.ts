@@ -1977,7 +1977,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
     // command did, so a normal end reports this instead (a signal reads as null, as it does without a holder).
     let commandEnd: { code: number | null } | undefined;
     if (holder !== undefined) {
-      // The holder's reports on fd 3:`exit <code> <left> <escaped>` (or `signal …`) when the command ends, and
+      // The holder's reports on fd 3: `exit <code> <left> <escaped>` (or `signal …`) when the command ends, and
       // `escaped <n>` if, once nothing it holds is left, something that got out from under it still has the output.
       let buffered = "";
       const status = child.stdio[3] as NodeJS.ReadableStream | null | undefined;
@@ -2047,8 +2047,8 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       // close long before that, when the processes left write elsewhere).
       if (leftBehind !== undefined) return;
       // A normal end under the holder is the command's own code; no status line (the holder failed or crashed), or a
-      // timeout, abort or stream kill, keeps the child's own.
-      const reported = commandEnd !== undefined && !timedOut && !aborted && !streamKilled ? commandEnd.code : code;
+      // timeout, abort, stream kill or stop, keeps the child's own.
+      const reported = commandEnd !== undefined && !timedOut && !aborted && !streamKilled && !stopping ? commandEnd.code : code;
       if(outputDone)void outputDone.then(()=>finish(reported),()=>finish(detached ? reported : null));else finish(reported);
     });
     child.on("error", (err) => {
