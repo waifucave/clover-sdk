@@ -1,4 +1,4 @@
-# Baseline emitted by clover-sdk main at commit 84fba3ce, with only the write denies that decide for baseline-input.ts's settings (no glob allowReadWithin entry). Regenerate with make-baseline.ts from that commit.
+# Baseline emitted by make-baseline.ts from profile.ts as of the change that writes only the write denies that can decide (on main 1f89e7d6), for baseline-input.ts's settings (no glob allowReadWithin entry). Regenerate with make-baseline.ts.
 (version 1)
 (deny default)
 (allow process-exec)
