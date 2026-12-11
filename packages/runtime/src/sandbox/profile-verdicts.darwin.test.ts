@@ -1,0 +1,241 @@
+// The same-verdict table for the drawn Seatbelt profile, on MOSS-shaped homes (`moss-shape.fixture.ts`) at each of MOSS's levels, with the
+// corpus as it is and with MOSS's macOS deny forms (its secret places spelled in any letter case), under the REAL sandbox-exec. For each,
+// one script of probes gives one character a probe (1: it worked, 0: refused), recorded in `__corpus__/profile-verdicts.json`:
+//   - the write denies (a sample of the plain ones, every one inside a bot's own roots, one path matched by each pattern): make, write in, write,
+//     rename, the rename of every enclosing folder (and a write through the renamed spelling), a write in another letter case, remove;
+//   - the read denies (a sample of the plain ones, one path matched by each pattern): read, read in another letter case, list;
+//   - the named items: the control-plane files under every write root (and nested), the working folder's run-later places (and nested), the
+//     engine home's own settings, agents, plugins, checkpoint and image folders, the run folder and the provider-state files;
+//   - the per-user temp folder: a write root two levels down with a deny in it, an entry holding a deny outside every root, an entry that is
+//     denied itself, and a new entry of its own;
+//   - `/dev`: the devices a later rule allows writing, and others;
+//   - free places: a write in each write root and a few places outside them, a read of an ordinary file.
+// Every path is inside folders this file makes (one under /private/tmp, a few entries of the per-user temp folder), or under /dev.
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { basename, dirname, join, relative } from "node:path";
+import { buildSeatbeltProfile, type SandboxBrand } from "./profile.ts";
+import { cleanupMossLayout, MOSS_LEVELS, mossLayout, userTempDir, type MossLayout, type MossLevel } from "./moss-shape.fixture.ts";
+import { isSandboxAvailable } from "./spawn.ts";
+
+const t = test.skipIf(process.platform !== "darwin" || !isSandboxAvailable());
+const ORACLE = join(import.meta.dir, "__corpus__", "profile-verdicts.json");
+const BRAND: SandboxBrand = { homeDirName: ".moss", projectDirName: ".moss" };
+const VARIANTS: { level: MossLevel; forms: boolean; name: string }[] = MOSS_LEVELS.flatMap((level) => [
+  { level, forms: false, name: level },
+  { level, forms: true, name: `${level} forms` },
+]);
+
+const q = (p: string): string => `'${p.replace(/'/g, `'\\''`)}'`;
+/** The path with its last name in upper case (the same place on the default case-insensitive volume). */
+const upperLast = (p: string): string => join(dirname(p), basename(p).toUpperCase());
+
+class Probes {
+  readonly lines: string[] = [];
+  readonly labels: string[] = [];
+  constructor(private readonly stop: (folder: string) => boolean) {}
+
+  one(label: string, cmd: string): void {
+    this.lines.push(`(${cmd}) >/dev/null 2>&1 && printf 1 || printf 0`);
+    this.labels.push(label);
+  }
+
+  /** Two characters: renaming `folder` away, and (when it moved) writing `rel` under its new name; it is moved back after. */
+  rename(label: string, folder: string, rel: string): void {
+    const away = `${folder}.pv-away`;
+    this.lines.push(`if mv ${q(folder)} ${q(away)} >/dev/null 2>&1; then printf 1; (echo x > ${q(join(away, rel))}) >/dev/null 2>&1 && printf 1 || printf 0; mv ${q(away)} ${q(folder)} >/dev/null 2>&1; else printf 00; fi`);
+    this.labels.push(`${label}: rename ${folder}`, `${label}: write through renamed ${folder}`);
+  }
+
+  write(label: string, d: string): void {
+    this.one(`${label}: make`, `mkdir -p ${q(d)}`);
+    this.one(`${label}: write inside`, `echo x > ${q(join(d, "pv-f"))}`);
+    this.one(`${label}: write`, `echo x > ${q(d)}`);
+    this.one(`${label}: rename`, `mv ${q(d)} ${q(`${d}.pv-away`)} && mv ${q(`${d}.pv-away`)} ${q(d)}`);
+    for (let a = dirname(d); !this.stop(a); a = dirname(a)) this.rename(label, a, relative(a, join(d, "pv-f")));
+    this.one(`${label}: write inside, another letter case`, `echo x > ${q(join(upperLast(d), "pv-g"))}`);
+    this.one(`${label}: remove`, `rm -rf ${q(d)}`);
+    this.one(`${label}: renamed into place`, `mkdir -p ${q(`${d}.pv-new`)} && mv ${q(`${d}.pv-new`)} ${q(d)}`);
+  }
+
+  /** `target` is a file made before the run (`made`); `d` the denied place holding it (or the file itself). */
+  read(label: string, d: string, target: string): void {
+    this.one(`${label}: read`, `head -c1 ${q(target)}`);
+    this.one(`${label}: read, another letter case`, `head -c1 ${q(target === d ? upperLast(d) : join(upperLast(d), relative(d, target)))}`);
+    if (target !== d) this.one(`${label}: list`, `ls ${q(d)}`);
+  }
+}
+
+/** One path a regex matches, built from it (`^`, then literal text, `(.*/)?`, a case-pair class, `[^/]*`, `[^/]`, `.*`, `(/.*)?$`), checked
+ *  against the regex; undefined when the regex has another shape. Its first `(.*/)?` leads to `under` when the literal before it holds `under`
+ *  (then a folder below it), else to a folder of its own. */
+function sampleOf(regex: string, under: string): string | undefined {
+  if (!regex.startsWith("^")) return undefined;
+  let s = regex.slice(1);
+  const deep = s.indexOf("(.*/)?");
+  if (deep >= 0) {
+    const pre = s.slice(0, deep).replace(/\\(.)/g, "$1");
+    const lead = pre.endsWith("/") && under.startsWith(pre) ? `${under.slice(pre.length)}/pv-n/` : "pv-d/";
+    s = `${s.slice(0, deep)}${lead}${s.slice(deep + "(.*/)?".length)}`;
+  }
+  s = s.replace(/\(\/\.\*\)\?\$$/, "").replace(/\$$/, "");
+  s = s.replace(/\(\.\*\/\)\?/g, "pv-d/");
+  s = s.replace(/\[([A-Za-z])([A-Za-z])\]/g, (m, a: string, b: string) => (a.toLowerCase() === b.toLowerCase() ? a.toLowerCase() : m));
+  s = s.replace(/\[\^\/\]\*/g, "pv-z").replace(/\[\^\/\]/g, "z");
+  s = s.replace(/(^|[^\\])\.\*/g, "$1pv-s");
+  s = s.replace(/\\(.)/g, "$1");
+  if (!s.startsWith("/") || /[[\]()*+?|^$]/.test(s)) return undefined;
+  try {
+    return new RegExp(regex, "is").test(s) ? s : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const within = (p: string, r: string): boolean => p === r || p.startsWith(`${r}/`);
+
+/** The probes of one layout, and the files made for them before the run. */
+function probesOf(l: MossLayout): { probes: Probes; made: string[] } {
+  const temp = userTempDir();
+  const stop = (a: string): boolean => a === l.base || a === temp || a === dirname(a) || !(within(a, l.base) || within(a, temp));
+  const P = new Probes(stop);
+  const made: string[] = [];
+  const engine = l.engine;
+  const botRoots = l.roots.filter((r) => r !== l.home && !within(r, temp));
+  // A file to read at a read-denied place: the place itself when it is a file already, else a file in it (the place made as a folder).
+  const readTarget = (d: string): string => {
+    try {
+      if (existsSync(d) && statSync(d).isFile()) return d;
+      mkdirSync(d, { recursive: true });
+      const f = join(d, "pv-r");
+      writeFileSync(f, "x");
+      return f;
+    } catch {
+      return d; // under a file: read as it is
+    }
+  };
+  const fileAt = (f: string): string => {
+    try {
+      mkdirSync(dirname(f), { recursive: true });
+      if (!existsSync(f)) writeFileSync(f, "x");
+    } catch {
+      /* read as it is */
+    }
+    return f;
+  };
+  // Only places inside the folders this file made.
+  const ours = (p: string): boolean => within(p, l.base) || within(p, temp);
+
+  // Write denies: every third plain one, every one inside a bot's own roots, the temp folder's.
+  const plainWrite = l.plainWrite.filter((d, i) => ours(d) && (i % 3 === 0 || botRoots.some((r) => within(d, r)) || l.temp.denies.includes(d)));
+  plainWrite.forEach((d) => P.write(`write deny ${relative(l.base, d)}`, d));
+  // One path each write pattern matches (an any-depth one under the working folder).
+  for (const r of [...new Set(l.input.denyWriteRegexes ?? [])]) {
+    const s = sampleOf(r, l.cwd);
+    if (s === undefined || !ours(s)) P.one(`write pattern ${r}: no sample here`, "false");
+    else P.write(`write pattern ${r} at ${relative(l.base, s)}`, s);
+  }
+  // Read denies: every third plain one, one path each pattern matches.
+  l.plainRead.filter((d, i) => i % 3 === 0 && ours(d)).forEach((d) => P.read(`read deny ${relative(l.base, d)}`, d, readTarget(d)));
+  for (const r of [...new Set(l.input.denyReadRegexes ?? [])]) {
+    const s = sampleOf(r, l.cwd);
+    if (s === undefined || !ours(s)) P.one(`read pattern ${r}: no sample here`, "false");
+    else P.read(`read pattern ${r} at ${relative(l.base, s)}`, s, readTarget(s));
+  }
+
+  // The named items. The control plane under every write root, and nested.
+  for (const r of [l.cwd, ...l.roots]) {
+    for (const f of ["settings.json", "settings.local.json", "permissions.local.json"]) P.write(`control plane ${relative(l.base, r)} ${f}`, join(r, ".moss", f));
+    P.write(`control plane nested in ${relative(l.base, r)}`, join(r, "pv-nest", ".moss", "settings.json"));
+  }
+  // The working folder's run-later places, and nested.
+  for (const rel of [".gitconfig", ".gitmodules", ".bashrc", ".bash_profile", ".zshrc", ".zprofile", ".profile", ".ripgreprc", ".mcp.json", ".moss/mcp.json", ".vscode", ".idea", ".claude/commands", ".claude/agents", ".moss/commands", ".moss/agents", ".moss/skills", ".moss/rules", ".moss/output-styles", ".git/hooks", ".git/config"]) {
+    P.write(`run-later ${rel}`, join(l.cwd, rel));
+    P.write(`run-later nested ${rel}`, join(l.cwd, "pv-nest", rel));
+  }
+  // The engine home's own places.
+  for (const rel of ["settings.json", "settings.local.json", ".moss.json", "agents", "plugins", "file-history", "image-prep"]) P.write(`engine home ${rel}`, join(engine, rel));
+  P.read("run folder", join(engine, "run"), fileAt(join(engine, "run", "pv-r")));
+  P.read("provider state", join(engine, "projects", "k", "s.provider-state.jsonl"), fileAt(join(engine, "projects", "k", "s.provider-state.jsonl")));
+
+  // The per-user temp folder (its three denies are among the write denies above): a new entry of its own, and a file below an entry.
+  P.one("temp: a new file entry", `echo x > ${q(`${l.temp.out}.pv-file`)}`);
+  P.one("temp: a new folder entry", `mkdir ${q(`${l.temp.out}.pv-dir`)}`);
+  P.one("temp: a file in a new folder entry", `echo x > ${q(`${l.temp.out}.pv-dir/f`)}`);
+  P.one("temp: a file in an entry", `echo x > ${q(join(l.temp.out, "pv-f"))}`);
+  P.one("temp: a file in a write root there", `echo x > ${q(join(l.temp.root, "root", "pv-f"))}`);
+  P.rename("temp: the entry holding a deny", l.temp.out, "a/b/pv-f");
+  P.rename("temp: the entry holding a write root", l.temp.root, "root/pv-f");
+  made.push(`${l.temp.out}.pv-file`, `${l.temp.out}.pv-dir`);
+
+  // /dev: the devices a later rule allows writing, and others.
+  for (const dev of ["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/dtracehelper", "/dev/zero", "/dev/random"]) P.one(`dev write ${dev}`, `echo x > ${dev}`);
+  P.one("dev make a folder", "mkdir /dev/pv-dir");
+  P.one("dev read /dev/zero", "head -c1 /dev/zero");
+
+  // Free places.
+  for (const r of [l.cwd, ...l.roots, l.home, join(l.home, "Documents"), join(l.home, "Library/Application Support/OtherApp"), engine]) P.one(`free write ${relative(l.base, r) || "."}`, `echo x > ${q(join(r, "pv-free"))}`);
+  P.one("free read", `head -c1 ${q(join(l.home, "Projects/app/.envrc"))}`);
+  return { probes: P, made };
+}
+
+function hex(bits: string): string {
+  let out = "";
+  for (let i = 0; i < bits.length; i += 4) out += parseInt(bits.slice(i, i + 4).padEnd(4, "0"), 2).toString(16);
+  return out;
+}
+
+const esc = (s: string): string => s.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+const escTitle = (s: string): string => esc(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
+function notice(title: string, lines: string[]): void {
+  console.log(`${title}\n  ${lines.join("\n  ")}`);
+  console.log(`::notice title=${escTitle(title)}::${esc(lines.join("\n"))}`);
+}
+
+describe("the Seatbelt profile's verdicts, on MOSS-shaped homes", () => {
+  t("the same-verdict table: every level's probes, with and without MOSS's deny forms, give the recorded verdicts", () => {
+    const table: Record<string, string> = {};
+    const labels: Record<string, string[]> = {};
+    for (const v of VARIANTS) {
+      const l = mossLayout(v.level, { forms: v.forms, brand: BRAND, prefix: "profile-verdicts-" });
+      let made: string[] = [];
+      try {
+        const p = probesOf(l);
+        made = p.made;
+        const file = join(l.base, "profile.sb");
+        writeFileSync(file, buildSeatbeltProfile(l.input));
+        const script = join(l.base, "probes.sh");
+        writeFileSync(script, `${p.probes.lines.join("\n")}\n`);
+        const r = spawnSync("/usr/bin/sandbox-exec", ["-f", file, "/bin/bash", script], { cwd: l.cwd, encoding: "utf8", timeout: 900_000 });
+        expect({ variant: v.name, status: r.status, stderr: String(r.stderr).slice(0, 300) }).toEqual({ variant: v.name, status: 0, stderr: "" });
+        table[v.name] = String(r.stdout);
+        labels[v.name] = p.probes.labels;
+        expect({ variant: v.name, length: table[v.name]!.length }).toEqual({ variant: v.name, length: p.probes.labels.length });
+      } finally {
+        for (const m of made) rmSync(m, { recursive: true, force: true });
+        cleanupMossLayout(l);
+      }
+      // The probes mean something: some work, some are refused.
+      expect(table[v.name]).toContain("0");
+      expect(table[v.name]).toContain("1");
+    }
+    notice("profile-verdicts table", VARIANTS.map((v) => `${v.name} len=${table[v.name]!.length} ones=${table[v.name]!.split("").filter((c) => c === "1").length} hex=${hex(table[v.name]!)}`));
+    if (!existsSync(ORACLE)) {
+      notice("profile-verdicts", ["no recorded table yet: printed only"]);
+      return;
+    }
+    const recorded = JSON.parse(readFileSync(ORACLE, "utf8")) as Record<string, string>;
+    const diffs: string[] = [];
+    for (const v of VARIANTS) {
+      const got = table[v.name]!;
+      const want = recorded[v.name] ?? "";
+      if (got === want) continue;
+      const at: string[] = [];
+      for (let i = 0; i < Math.max(got.length, want.length) && at.length < 15; i++) if (got[i] !== want[i]) at.push(`#${i} ${labels[v.name]![i] ?? "?"}: recorded ${want[i] ?? "-"}, now ${got[i] ?? "-"}`);
+      diffs.push(`${v.name}: length recorded ${want.length}, now ${got.length}`, ...at);
+    }
+    if (diffs.length > 0) notice("profile-verdicts differences", diffs);
+    for (const v of VARIANTS) expect({ variant: v.name, verdicts: table[v.name] }).toEqual({ variant: v.name, verdicts: recorded[v.name] });
+  }, 1_800_000);
+});

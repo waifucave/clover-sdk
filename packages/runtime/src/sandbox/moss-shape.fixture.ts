@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { globDenyEntriesOf, splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
-import type { SeatbeltProfileInput } from "./profile.ts";
+import type { SandboxBrand, SeatbeltProfileInput } from "./profile.ts";
 
 export const MOSS_LEVELS = ["read-only", "ask", "ask-risky", "accept-edits", "automatic"] as const;
 export type MossLevel = (typeof MOSS_LEVELS)[number];
@@ -72,7 +72,7 @@ export interface MossLayout {
 
 /** A fresh MOSS-shaped home under /private/tmp, and three entries of the per-user temp folder, with the write roots of `level`. `forms`: the
  *  secret places spelled as MOSS hands them to the runtime on macOS (`withDenyForms`). */
-export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: string } = {}): MossLayout {
+export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: string; brand?: SandboxBrand } = {}): MossLayout {
   const base = realpathSync(mkdtempSync(`/private/tmp/${o.prefix ?? "moss-shape-"}`));
   const home = join(base, "home");
   const engine = join(home, ".moss");
@@ -127,6 +127,7 @@ export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: stri
     darwinUserTempDir: temp,
     home,
     winterHome: engine,
+    ...(o.brand !== undefined ? { brand: o.brand } : {}),
   };
   return { base, home, engine, cwd, roots, input, plainWrite: w.paths, plainRead: rd.paths, temp: { root: tRoot, out: tOut, entry: tEntry, denies: tempDenies }, made: [base, tRoot, tOut, tEntry] };
 }
