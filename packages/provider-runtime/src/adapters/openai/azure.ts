@@ -30,6 +30,7 @@ import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
 import { chatTurn } from "./chat-completions.ts";
 import { responsesTurn } from "./responses.ts";
+import type { ResponsesWebSocketOptions } from "./responses-websocket.ts";
 import { buildHeaders, capabilitiesFrom, capabilityRefusal, errorEvent, fetchOpenAiModels, identityFor, mapEffortAgainst, resolveAuth, resolveEndpoint, validateViaModels, type OpenAiAdapterOptions } from "./shared.ts";
 
 /** The `apiVersion` that selects the `/openai/v1` Responses surface rather than the deployment path. */
@@ -38,6 +39,13 @@ export const AZURE_PREVIEW_API_VERSION = "preview";
 export interface AzureAdapterOptions extends OpenAiAdapterOptions {
   /** Used when the connection profile names none. A host that configures neither gets a typed refusal. */
   defaultApiVersion?: string;
+  /**
+   * 2026-12-11: the Responses WebSocket mode on the PREVIEW surface only (`apiVersion: "preview"`): the socket goes to
+   * the `wss:` form of the turn URL (`wss://<resource>/openai/v1/responses?api-version=preview`), on when the
+   * `azure-openai` row takes it (its endpoint is the user's own). `enabled: false` turns it off. The classic
+   * deployment path (Chat Completions) has no socket.
+   */
+  websocket?: ResponsesWebSocketOptions;
 }
 
 interface AzureRouting {
@@ -142,7 +150,7 @@ async function* azureTurn(req: TurnRequest, ctx: ProviderContext, options: Azure
     return;
   }
   if (routing.preview) {
-    yield* responsesTurn(req, ctx, options, undefined, (baseUrl) => azureTurnUrl(baseUrl, routing));
+    yield* responsesTurn(req, ctx, options, undefined, (baseUrl) => azureTurnUrl(baseUrl, routing), {}, options.websocket ?? {});
     return;
   }
   yield* chatTurn(req, ctx, options, undefined, (endpoint) => azureTurnUrl(endpoint.baseUrl, routing));

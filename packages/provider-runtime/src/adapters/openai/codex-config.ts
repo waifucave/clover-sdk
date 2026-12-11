@@ -56,6 +56,16 @@ export const CODEX = {
     /** PRIVILEGED (R6-L). See this file's header for why this is never a first-party value. */
     originator: WINTER_DEFAULT_IDENTITY.codexOriginator,
   } as Record<string, string>,
+
+  /**
+   * PROTOCOL, on the Responses WebSocket handshake only (2026-12-11): in place of `headers["OpenAI-Beta"]`, the value
+   * codex-rs sends when it opens its own socket to this backend -- `RESPONSES_WEBSOCKETS_V2_BETA_HEADER_VALUE` in
+   * `codex-rs/core/src/client.rs` (openai/codex @55616cb8eac4e7e05162eed041442bc3e6854fba). From that source, not from
+   * any document: nothing here has been run against the real backend.
+   */
+  socketHeaders: {
+    "OpenAI-Beta": "responses_websockets=2026-02-06",
+  } as Record<string, string>,
 } as const;
 
 /** The DEFAULT `originator` value, exported so a fixture asserts on it by name rather than by string literal. */

@@ -260,7 +260,7 @@
         },
         "websocket": {
           "enum": ["responses"],
-          "description": "2026-12-10: the provider's Responses API also takes the documented WebSocket mode at the `wss:` form of `defaultEndpoints.api` plus `/responses`. The adapter falls back to plain HTTP when the handshake is refused. The in-repo validator requires the `openai-responses` protocol and an `https:` api endpoint. Absent: HTTP only."
+          "description": "2026-12-10: the provider's Responses API also takes the documented WebSocket mode at the `wss:` form of `defaultEndpoints.api` plus `/responses`. The adapter falls back to plain HTTP when the handshake is refused. The in-repo validator requires the `openai-responses` protocol and an `https:` api endpoint, or none at all (2026-12-11: the user's own endpoint, as on `azure-openai`, whose `wss:` form the adapter uses only when it is a remote `https:` one). Absent: HTTP only."
         },
         "continuity": {
           "enum": ["previous-response", "message-threads"],

@@ -18,6 +18,23 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - The conformance kit asks any keyed socket the same questions: `runKeyedSocketConformance`, `KEYED_SOCKET_CASES`, against a loopback Responses WebSocket fake (`responsesWsFake.startResponsesWsFake`). The model adapter cases accept `socket` as a context member.
 - Proven on loopback only (`ws://127.0.0.1`); the `wss:` path is checked through the connect seam, not against a TLS server.
 
+### Codex and Azure: the Responses WebSocket mode, also through a model plugin's keyed socket
+
+- A model plugin's adapter now takes the WebSocket mode through its keyed socket. A call that runs on the keyed fetch with a socket door in scope (`ctx.socket`, see above) opens the conversation's socket through the door. Before, such a call never opened one.
+- The socket is known by its headers without the call's credential placeholder, so the turns of one conversation share one socket and chain. Before, a plugin's placeholder was fresh every call, so no two turns could ever have shared a socket.
+- Without a door, a call on the keyed fetch still runs over HTTP. `websocket: { enabled: false }` turns the mode off through a door too.
+- Codex (ChatGPT sign-in, `winter.codex-oauth`): the `codex-oauth` row takes the mode (`websocket: "responses"`, `continuity: "previous-response"`), at `wss://chatgpt.com/backend-api/codex/responses`.
+  - The handshake carries `OpenAI-Beta: responses_websockets=2026-02-06` (`CODEX.socketHeaders`, from codex-rs's own client, `codex-rs/core/src/client.rs`) in place of the HTTP request's `responses=experimental`. The HTTP request is unchanged.
+  - History is rendered with the options the request is sent with.
+  - `CodexAdapterOptions.websocket` (`enabled: false` turns it off).
+- Azure (`winter.azure-openai`), the preview surface only (`apiVersion: "preview"`): the `azure-openai` row takes the mode. Its endpoint is the user's own, so the socket goes to the `wss:` form of the turn URL, `wss://<resource>/openai/v1/responses?api-version=preview`, with the request's own key header. Only a remote `https:` endpoint is used, never a local one. `AzureAdapterOptions.websocket`. The classic deployment path has no socket.
+- Catalog rows: a provider row may take `websocket: "responses"` with no `defaultEndpoints.api` at all, meaning the user's own endpoint; an `https:` api is still required when one is given. As an adapter option, `websocketRowsOf` gives such a row as `{ userEndpoint: true }` (`ResponsesWebSocketRow`).
+- A Codex turn waits out a known subscription window before its socket request, as it does before an HTTP request. Before, the socket path skipped the wait.
+- Two `previous_response_not_found` answers in a row for one conversation stop chaining it: later turns send their whole input, still on the socket.
+- Two refused handshakes in a row for one provider and socket URL skip the socket there for an hour (`closeResponsesWebSockets()` forgets it).
+- Every failure falls back to HTTP as before, and a request over the keyed socket's 16 MiB limit runs over HTTP.
+- Proven against a loopback fake only. Nothing was run against a real ChatGPT account or Azure resource.
+
 ## 0.0.112
 
 ### A host starts an approved command in the background (`Query.runCommand`)

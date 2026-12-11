@@ -537,7 +537,9 @@ export interface WinterProviderDescriptor {
    * of `defaultEndpoints.api` plus `/responses`. `"responses"` is the only value. The adapter derives
    * the socket URL from the same vetted https base it would POST to, never from anything else, and
    * falls back to plain HTTP when the handshake is refused. Absent (the normal case): HTTP only.
-   * The validator requires the `openai-responses` protocol and an `https:` api endpoint.
+   * The validator requires the `openai-responses` protocol and an `https:` api endpoint, or none at all
+   * (2026-12-11): a row whose endpoint is the user's own (`azure-openai`) takes the `wss:` form of that endpoint's
+   * turn URL, and the adapter uses it only when the endpoint is a remote `https:` one.
    */
   websocket?: "responses";
   /**
