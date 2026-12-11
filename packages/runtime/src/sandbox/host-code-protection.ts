@@ -1,7 +1,7 @@
 import { lstatSync, statSync } from "node:fs";
 import { isAbsolute, normalize, resolve } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
-import { resolveSymlinkEnds } from "../permissions/paths.ts";
+import { resolveSymlinkEnds, type RealpathMemo } from "../permissions/paths.ts";
 import { personFloorOf } from "./person-floor.ts";
 import { allowFreeOfLinksInDenies, allowFreeOfLinksInGlobDenies, canonicalizePath, globHoldsAllow, hostAndOtherReadRegexes, hostGlobReadRegexes, hostReadDenyKeys, placeKey, withRealPrefixTwins, writeReopens, type SandboxSettings } from "./profile.ts";
 
@@ -129,7 +129,9 @@ export function hostCodePathAllowed(path: string, access: "read" | "write", sett
   if (!paths.length) return true;
   try {
     if (!isAbsolute(path) || /[\0\r\n]/.test(path)) return false;
-    const ends = resolveSymlinkEnds(normalize(path));
+    // `realpath`'s answers for this one check: the folders above many denied paths are resolved once. Dropped when the check returns (never kept across checks).
+    const memo: RealpathMemo = new Map();
+    const ends = resolveSymlinkEnds(normalize(path), memo);
     if (ends.chainTarget === undefined) return false;
     const candidates = [normalize(path), ends.target, ends.chainTarget];
     const split = splitDenyPathsByGlobShape(paths);
@@ -144,7 +146,7 @@ export function hostCodePathAllowed(path: string, access: "read" | "write", sett
       // (a link into such a folder) is still refused.
       let roots: { target?: string; chainTarget?: string | undefined };
       try {
-        roots = resolveSymlinkEnds(denied);
+        roots = resolveSymlinkEnds(denied, memo);
       } catch (err) {
         if (!UNRESOLVABLE_DENY_CODES.has((err as { code?: unknown } | null)?.code as string)) return false;
         roots = {};

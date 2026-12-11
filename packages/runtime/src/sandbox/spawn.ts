@@ -20,8 +20,11 @@ export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs
 import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, openRootNoFollow, WriteRootChangedError, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, mountTablePoints, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes, type WalkShortfall } from "./linux-bwrap.ts";
 import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, perCommandEnded, type LauncherReport, type SandboxApplied } from "./launcher.ts";
 import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
   buildSeatbeltProfile,
+  fitSeatbeltProfile,
+  SEATBELT_PATH_FILTERS_BUDGET,
   plainReadAllows,
   hostGlobReadRegexes,
   linuxSandboxListsFor,
@@ -50,6 +53,55 @@ import { newSandboxViolationTag, startViolationMonitor, tagSeatbeltDenials, VIOL
 // ---------------------------------------------------------------------------------------------
 
 const REAL_SANDBOX_EXEC_PATH = "/usr/bin/sandbox-exec";
+
+/**
+ * macOS: the folder this process writes each command's Seatbelt profile to (`sandbox-exec -f`; `-p` put the profile on the command line, where a
+ * profile over the argument limit, about 1 MB, could not start at all). One folder per process, made like `mkdtemp` (a random name, mode 0700),
+ * checked before every use (a real folder, not a link, owned by this user, mode 0700) and made afresh when a check fails or it is gone. Every profile drawn here write-denies it (and, as for every plain deny, renames of it and its ancestors), so a
+ * sandboxed command can't replace a profile between its write and `sandbox-exec`'s read. Each file is mode 600 and removed after its spawn
+ * on every path (`writeSeatbeltProfileFile`, and the run's end).
+ */
+let seatbeltProfileFolder: string | undefined;
+export function seatbeltProfileDir(): string {
+  if (seatbeltProfileFolder !== undefined) {
+    try {
+      const s = lstatSync(seatbeltProfileFolder);
+      if (s.isDirectory() && (s.mode & 0o777) === 0o700 && (process.getuid === undefined || s.uid === process.getuid())) return seatbeltProfileFolder;
+    } catch {
+      /* gone: made again below */
+    }
+  }
+  // macOS: under `/private/tmp`, never the per-user temp folder, where every profile lets a command make and remove the folder's own entries.
+  const made = mkdtempSync(join(process.platform === "darwin" && existsSync("/private/tmp") ? "/private/tmp" : tmpdir(), "sandbox-profiles-"));
+  chmodSync(made, 0o700);
+  seatbeltProfileFolder = canonicalizePath(made);
+  // The folder goes when the process ends (its files go after each spawn).
+  const folder = seatbeltProfileFolder;
+  process.once("exit", () => {
+    try { rmSync(folder, { recursive: true, force: true }); } catch { /* best effort */ }
+  });
+  return seatbeltProfileFolder;
+}
+
+/** Tests only: the folder `seatbeltProfileDir` checks next (as if made earlier), or none. */
+export function setSeatbeltProfileDirForTest(dir: string | undefined): void {
+  seatbeltProfileFolder = dir;
+}
+
+/** Writes one command's profile to a new file (mode 600, created exclusively) in `seatbeltProfileDir`; returns its path. */
+function writeSeatbeltProfileFile(dir: string, profile: string): string {
+  // The folder is checked again right before the write (`seatbeltProfileDir`); one replaced since the profile was drawn (its deny names the folder) refuses.
+  if (seatbeltProfileDir() !== dir) throw new SandboxUnavailableError("sandbox: the folder of the sandbox's profile changed while the command was being started: refused, nothing ran");
+  const file = join(dir, `${randomUUID()}.sb`);
+  // Created exclusively, never through a link, mode 600.
+  const fd = openSync(file, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW ?? 0), 0o600);
+  try {
+    writeFileSync(fd, profile);
+  } finally {
+    closeSync(fd);
+  }
+  return file;
+}
 
 // `checkPath` is a TEST-ONLY injection seam (never used for the real spawn below, which always
 // targets the real binary once this check passes) -- WS-12 §3's "typed unavailability error" path
@@ -301,7 +353,7 @@ function startReportOf(r: unknown): RunCommandStartReport | undefined {
   const leftOut = Array.isArray(o.writeRootsLeftOut) && o.writeRootsLeftOut.length <= 100_000 ? o.writeRootsLeftOut.flatMap((l): WriteRootLeftOut[] => {
     if (l === null || typeof l !== "object") return [];
     const e = l as Record<string, unknown>;
-    return typeof e.path === "string" && (e.reason === "missing" || e.reason === "appeared" || e.reason === "not-a-folder") ? [{ path: e.path, reason: e.reason }] : [];
+    return typeof e.path === "string" && (e.reason === "missing" || e.reason === "appeared" || e.reason === "not-a-folder" || e.reason === "too-many-mounts") ? [{ path: e.path, reason: e.reason }] : [];
   }) : [];
   const readOnly = Array.isArray(o.writeRootsReadOnly) && o.writeRootsReadOnly.length <= 100_000 ? o.writeRootsReadOnly.flatMap((l): WriteRootReadOnly[] => {
     if (l === null || typeof l !== "object") return [];
@@ -1144,6 +1196,48 @@ export function setHeldFromDeniesOnlyForTest(on: boolean): void { heldFromDenies
 let linuxSpawnStepForTest: ((step: LinuxSpawnStep, path?: string) => void) | undefined;
 export function setLinuxSpawnStepForTest(hook: ((step: LinuxSpawnStep, path?: string) => void) | undefined): void { linuxSpawnStepForTest = hook; }
 
+/** bubblewrap's own limit on the arguments it reads (`MAX_ARGS` in bubblewrap.c): every one it parses counts, those read through `--args` too, so a
+ *  file of arguments can't lift it. Past it bubblewrap refuses to start ("Exceeded maximum number of arguments"). */
+export const BWRAP_MAX_ARGS = 9000;
+/** The plan's share of it: the rest is kept for what follows the plan's head (`--`, the shell and its command, a launcher's own). */
+const BWRAP_ARGS_BUDGET = BWRAP_MAX_ARGS - 100;
+
+function bwrapArgLimitMessage(count: number): string {
+  return `sandbox: this command's sandbox needs ${count} bubblewrap arguments for its working directory alone (its protected paths), past bubblewrap's limit of ${BWRAP_MAX_ARGS}: refused, nothing ran (fewer protected paths in the working directory, or a smaller working directory, lets it run)`;
+}
+
+/**
+ * The write roots to leave out of one command's sandbox so its bubblewrap arguments fit (`BWRAP_ARGS_BUDGET`): the roots holding the most of the
+ * plan's paths first (each path counted for the deepest root it lies in), never the working directory. `argsOf` draws the plan's arguments for a
+ * set of lists (by path: the count is the same as by descriptor). Throws the limit's refusal when even the working directory alone is too many.
+ */
+export function rootsOverArgLimit<L extends { writableRoots: string[]; reopened?: string[] }>(lists: L, cwdRoot: string, argsOf: (l: L) => readonly string[]): string[] {
+  const dropped: string[] = [];
+  const keep = (r: string): boolean => !dropped.includes(r);
+  for (;;) {
+    const roots = lists.writableRoots.filter(keep);
+    const args = argsOf({ ...lists, writableRoots: roots, ...(lists.reopened !== undefined ? { reopened: lists.reopened.filter(keep) } : {}) });
+    if (args.length <= BWRAP_ARGS_BUDGET) return dropped;
+    const candidates = roots.filter((r) => r !== cwdRoot);
+    if (candidates.length === 0) throw new SandboxUnavailableError(bwrapArgLimitMessage(args.length));
+    // Each absolute path in the arguments, counted for the deepest root that holds it.
+    const bySize = [...roots].sort((a, b) => b.length - a.length);
+    const count = new Map<string, number>();
+    for (const a of args) {
+      if (!a.startsWith("/")) continue;
+      const r = bySize.find((x) => a === x || a.startsWith(x === "/" ? "/" : `${x}/`));
+      if (r !== undefined) count.set(r, (count.get(r) ?? 0) + 1);
+    }
+    // The biggest first, until the estimate fits; then drawn again to check (a root's mounts are not exactly its paths).
+    let over = args.length - BWRAP_ARGS_BUDGET;
+    for (const r of candidates.sort((a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0) || (a < b ? -1 : a > b ? 1 : 0))) {
+      dropped.push(r);
+      over -= Math.max(1, Math.ceil(1.5 * (count.get(r) ?? 0)));
+      if (over <= 0) break;
+    }
+  }
+}
+
 function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; recordRoots: { cwd: string; writableRoots: string[] }; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport }; env?: NodeJS.ProcessEnv } {
   const bin = findBwrap();
   const launcherSetting = opts.settings.launcher;
@@ -1256,7 +1350,25 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   // The mode is this bubblewrap's, probed once per binary (`linuxAllowBindMode`: `--bind-fd` known, and a descriptor handed over for a bind stays out of the
   // command), for the write roots as for the allows: every command binds its roots.
   const bindMode = linuxAllowBindMode(bin);
-  const plan = buildBwrapPlan({ ...lists, ...((listsInput.servedRoots ?? []).length > 0 ? { servedRoots: listsInput.servedRoots! } : {}), cwd: opts.cwd, allowNetwork: allowNetwork || joined, disableUserns: bwrapHasDisableUserns(bin), ...(joined && process.getuid !== undefined && process.getgid !== undefined ? { showIds: { uid: process.getuid(), gid: process.getgid() } } : {}), seccomp: true, openAllowed: openAllowedNoFollow, openRoot: openRootNoFollow, rootIds, bindFd: bindMode === "descriptor" });
+  const planInput = { ...((listsInput.servedRoots ?? []).length > 0 ? { servedRoots: listsInput.servedRoots! } : {}), cwd: opts.cwd, allowNetwork: allowNetwork || joined, disableUserns: bwrapHasDisableUserns(bin), ...(joined && process.getuid !== undefined && process.getgid !== undefined ? { showIds: { uid: process.getuid(), gid: process.getgid() } } : {}), seccomp: true };
+  let plan = buildBwrapPlan({ ...lists, ...planInput, openAllowed: openAllowedNoFollow, openRoot: openRootNoFollow, rootIds, bindFd: bindMode === "descriptor" });
+  // Past bubblewrap's argument limit (`BWRAP_MAX_ARGS`) it would refuse to start at all. The write roots with the most mounts in them are left out
+  // of this command's sandbox (read-only to it, like the rest of the disk; said on the result, `too-many-mounts`) until the arguments fit, and the
+  // plan is drawn again. The working directory is never left out: when it alone is too many, the command is refused, naming the limit.
+  if (plan.args.length > BWRAP_ARGS_BUDGET) {
+    for (const f of new Set([...plan.fds, ...plan.recheck.map((e) => e.fd)])) closeSync(f);
+    const tooMany = rootsOverArgLimit(lists, cwdRoot, (l) => buildBwrapPlan({ ...l, ...planInput }).args);
+    const dropped = new Set(tooMany);
+    lists.writableRoots.splice(0, lists.writableRoots.length, ...lists.writableRoots.filter((r) => !dropped.has(r)));
+    if (lists.reopened !== undefined) lists.reopened.splice(0, lists.reopened.length, ...lists.reopened.filter((r) => !dropped.has(r)));
+    recordRoots.writableRoots = recordRoots.writableRoots.filter((r) => !dropped.has(r));
+    report.writeRootsLeftOut = [...(report.writeRootsLeftOut ?? []), ...tooMany.map((path) => ({ path, reason: "too-many-mounts" as const }))];
+    plan = buildBwrapPlan({ ...lists, ...planInput, openAllowed: openAllowedNoFollow, openRoot: openRootNoFollow, rootIds, bindFd: bindMode === "descriptor" });
+    if (plan.args.length > BWRAP_ARGS_BUDGET) {
+      for (const f of new Set([...plan.fds, ...plan.recheck.map((e) => e.fd)])) closeSync(f);
+      throw new SandboxUnavailableError(bwrapArgLimitMessage(plan.args.length));
+    }
+  }
   // The plan's descriptors (and the seccomp one) are this process's until the spawn takes them: a throw anywhere before
   // the return closes them all, so none is left open in the engine.
   let fd: number | undefined;
@@ -1431,6 +1543,14 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   // What sandbox-exec actually loads: `profile`, plus the per-run violation tag when one was asked
   // for (`reportViolations`). `profile` itself stays untagged -- it is what the result reports.
   let spawnProfile: string | undefined;
+  /** macOS: the folder the profile file is written to (`seatbeltProfileDir`, the one the drawn profile denies), and the file once written. */
+  let profileDir: string | undefined;
+  let profileFile: string | undefined;
+  const dropProfileFile = (): void => {
+    if (profileFile === undefined) return;
+    try { rmSync(profileFile, { force: true }); } catch { /* best effort: the folder is the process's own */ }
+    profileFile = undefined;
+  };
   let violationTag: string | undefined;
   // Linux: the seccomp filter's fd (the child's fd 3) and the note for a write refused in a held folder.
   // ...then the allowed paths' descriptors, the child's fds 4 on (`FIRST_ALLOW_FD`).
@@ -1508,12 +1628,14 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
           if (nr.length > 0) runReport.writeNotReopened = nr;
         }
       }
-      profile = buildSeatbeltProfile({
+      profileDir = seatbeltProfileDir();
+      const profileInput: SeatbeltProfileInput = {
         ...readAllowInput(opts, [...protection.denyReadPaths, ...read.paths], protection.denyReadPaths),
         ...writeReopenInput(opts, [...protection.denyWritePaths, ...write.paths]),
         cwd: opts.cwd,
         ...(opts.writableRoots !== undefined ? { writableRoots: opts.writableRoots } : {}),
-        denyWritePaths: [...(opts.denyWritePaths ?? []), ...new Set([...protection.denyWritePaths, ...write.paths])],
+        // The profile files' folder (`seatbeltProfileDir`): no sandboxed command writes, renames or replaces it.
+        denyWritePaths: [...(opts.denyWritePaths ?? []), ...new Set([...protection.denyWritePaths, ...write.paths]), profileDir],
         denyReadPaths: [...(opts.denyReadPaths ?? []), ...new Set([...protection.denyReadPaths, ...read.paths])],
         denyWriteRegexes: [...(opts.denyWriteRegexes ?? []), ...write.regexes],
         denyReadRegexes: [...(opts.denyReadRegexes ?? []), ...read.regexes],
@@ -1533,7 +1655,13 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...(opts.allowGitConfigWrites !== undefined ? { allowGitConfigWrites: opts.allowGitConfigWrites } : {}),
         ...(caseSensitiveWriteRoots.length > 0 ? { caseSensitiveWriteRoots } : {}),
         ...(opts.settings.denyLaunchServices === true ? { denyLaunchServices: true } : {}),
-      });
+      };
+      // Kept within what Seatbelt compiles (`fitSeatbeltProfile`): drawn compact, then without the write roots holding the most filters (said on the
+      // result, `too-many-mounts`); when the working directory alone is past it, refused naming the limit, never a command that can't start.
+      const fit = fitSeatbeltProfile(profileInput);
+      if (fit.filters > SEATBELT_PATH_FILTERS_BUDGET) throw new SandboxUnavailableError(`sandbox: this command's sandbox needs ${fit.filters} path rules for its working directory alone (its protected paths), past the ${SEATBELT_PATH_FILTERS_BUDGET} the macOS sandbox is given (its compiler refuses much larger profiles): refused, nothing ran (fewer protected paths in the working directory, or a smaller working directory, lets it run)`);
+      if (fit.leftOut.length > 0) runReport.writeRootsLeftOut = [...(runReport.writeRootsLeftOut ?? []), ...fit.leftOut.map((path) => ({ path, reason: "too-many-mounts" as const }))];
+      profile = fit.profile;
       spawnProfile = profile;
       const literalDenied = [...(opts.denyReadPaths ?? []), ...(opts.denyWritePaths ?? []), ...protection.denyReadPaths, ...protection.denyWritePaths];
       // The macOS note is told only when THIS run was refused at the file: the tagged denials (`reportViolations`) name it, so it is built when they have drained (`refusedNote`, below). A run with no
@@ -1550,7 +1678,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         }
       }
       spawnFile = REAL_SANDBOX_EXEC_PATH;
-      spawnArgs = ["-p", spawnProfile, "/bin/bash", "-c", opts.command];
+      spawnArgs = ["/bin/bash", "-c", opts.command];
     }
   } else {
     // config-disabled / override-requested / excluded: no seatbelt wrapper at all (§4.1 table).
@@ -1570,7 +1698,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
     profile = profile === undefined ? floor : `${profile}\n${floor.split("\n").slice(2).join("\n")}`;
     spawnProfile = spawnProfile === undefined ? floor : `${spawnProfile}\n${floor.split("\n").slice(2).join("\n")}`;
     spawnFile = REAL_SANDBOX_EXEC_PATH;
-    spawnArgs = ["-p", spawnProfile, "/bin/bash", "-c", opts.command];
+    spawnArgs = ["/bin/bash", "-c", opts.command];
   }
 
   const maxStreamedBytes = opts.maxStreamedBytes ?? DEFAULT_MAX_STREAMED_BYTES;
@@ -1601,6 +1729,11 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       const changedRoots = rootsRecheck.filter((e) => !recheckAllowed([e])).map((e) => e.path);
       if (changedRoots.length > 0) throw new WriteRootChangedError(changedRoots);
       if (allowsRecheck.length > 0 && !recheckAllowed(allowsRecheck)) throw new SandboxUnavailableError("an allowed folder changed before the sandbox started (it is a link now, or another folder): refused, nothing ran");
+      // Seatbelt: the profile goes to `sandbox-exec` as a file (`-f`), written now and removed when the run ends or fails to start.
+      if (spawnFile === REAL_SANDBOX_EXEC_PATH && spawnProfile !== undefined) {
+        profileFile = writeSeatbeltProfileFile(profileDir ?? seatbeltProfileDir(), spawnProfile);
+        spawnArgs = ["-f", profileFile, ...spawnArgs];
+      }
       const out = hostOutput?.stdoutFd ?? "pipe";
       const err = hostOutput?.stderrFd ?? "pipe";
       child = holder !== undefined
@@ -1615,6 +1748,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
           env: spawnEnv,
         });
     } catch (error) {
+      dropProfileFile();
       violationMonitor?.stop(); // never leave a stream behind a command that did not start
       for (const f of new Set([...(childFds ?? []), ...allowRecheck.map((e) => e.fd)])) closeSync(f);
       endLinuxRun();
@@ -1898,7 +2032,10 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       });
     }
 
+    // `sandbox-exec` read its profile before it ran the command: the file goes when the child (or the holder) exits, or fails to start.
+    child.once("exit", dropProfileFile);
     child.on("close", (code) => {
+      dropProfileFile();
       gone();
       clearTimeout(timer); opts.signal?.removeEventListener("abort", onAbort); releaseGroup();
       opts.onProcessClosed?.();
@@ -1908,6 +2045,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       if(outputDone)void outputDone.then(()=>finish(code),()=>finish(detached ? code : null));else finish(code);
     });
     child.on("error", (err) => {
+      dropProfileFile();
       spawnError = (err as Error).message;
       hostOutput?.dispose();
       finish(null);

@@ -314,6 +314,20 @@ const literalClause = (p: string): string => `(literal "${sbplString(p)}")`;
  * first added, and renders them under a header: two-space indented lines, the closing `)` on the last
  * one. An empty collection renders as "" so the caller's slot is left blank.
  */
+/** The most filters one rule of a drawn profile holds (`ClauseBlock.render`): Seatbelt's compiler refuses one rule of about 16,000 ("profile compilation failed"). */
+export const SEATBELT_RULE_FILTERS_MAX = 1000;
+/**
+ * The most path filters (`subpath`, `literal`, `regex`) a drawn profile holds (`fitSeatbeltProfile`). Seatbelt's compiler has limits of its own past this order of
+ * size (measured on macOS 15: 8,000 literal filters fail with "data object length ... exceeds maximum (65535)"; a rule of 16,000 with "profile compilation
+ * failed"), and the compile time grows faster than the filter count (about 2 s at 2,000 filters, many more past it), paid by every command.
+ */
+export const SEATBELT_PATH_FILTERS_BUDGET = 6000;
+
+/** How many path filters a profile holds (`SEATBELT_PATH_FILTERS_BUDGET`). */
+export function seatbeltPathFilterCount(profile: string): number {
+  return (profile.match(/\((subpath|literal|regex|path) /g) ?? []).length;
+}
+
 class ClauseBlock {
   private readonly seen = new Set<string>();
   private readonly clauses: string[] = [];
@@ -326,9 +340,15 @@ class ClauseBlock {
 
   render(header: string): string {
     if (this.clauses.length === 0) return "";
-    const lines = this.clauses.map((c) => `  ${c}`);
-    lines[lines.length - 1] += ")";
-    return [header, ...lines].join("\n");
+    // Past `SEATBELT_RULE_FILTERS_MAX` filters, several rules with the same header, one after another: the union of their filters, as one rule
+    // would be (no rule between them), and each small enough for Seatbelt's compiler, which refuses a rule of many thousands of filters.
+    const rules: string[] = [];
+    for (let at = 0; at < this.clauses.length; at += SEATBELT_RULE_FILTERS_MAX) {
+      const lines = this.clauses.slice(at, at + SEATBELT_RULE_FILTERS_MAX).map((c) => `  ${c}`);
+      lines[lines.length - 1] += ")";
+      rules.push([header, ...lines].join("\n"));
+    }
+    return rules.join("\n");
   }
 }
 
@@ -378,13 +398,24 @@ function linkedAnchorPins(regexes: readonly string[]): string[] {
 
 /** Fix round 12: the ancestor-rename fence -- denies create/unlink of each denied path and of every directory above it. `pins`: further
  *  places kept in place the same way (`linkedAnchorPins`). */
-function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globFixedPrefixes: readonly string[], pins: readonly string[] = []): string {
+function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globFixedPrefixes: readonly string[], pins: readonly string[] = [], compact?: { roots: readonly string[]; tempDir?: string }): string {
   const block = new ClauseBlock();
+  // `compact` (the write side of a profile past `SEATBELT_PATH_FILTERS_BUDGET`, `fitSeatbeltProfile`): the filters that decide nothing are left out. Seatbelt
+  // takes the LAST rule that matches; a deny filter here decides only where no later rule matches, and then, without it, the last EARLIER rule that matches
+  // decides instead. So, with the same verdict for every path:
+  //  - a plain denied path's own subpath: its own rule earlier (`denyWriteRules`, `file-write*` and both of this rule's operations, the same path) is
+  //    followed by deny rules only up to here, so it denies the same;
+  //  - an enclosing directory outside every write root that no allow names at all: not a write root's, not the per-user temp folder's own entries
+  //    (`allowDarwinTempFiles`, a later rule, which Seatbelt's guard against renaming a folder that holds a denied path does not override), and not
+  //    under `/dev` (`file-write-data` on a few devices): `(deny default)` and the earlier denies decide the same.
+  // The written spellings' pins are kept whole.
+  const temp = compact?.tempDir !== undefined ? canon(compact.tempDir).replace(/\/+$/, "") : undefined;
+  const insideARoot = (p: string): boolean => compact === undefined || compact.roots.some((r) => p === r || p.startsWith(r === "/" ? "/" : `${r}/`)) || (temp !== undefined && dirname(p) === temp) || p === "/dev" || p.startsWith("/dev/");
   // A plain denied path: the path itself (and everything below it), then each enclosing directory.
   for (const entry of plainDenyPaths) {
     const path = canon(entry);
-    block.add(subpathClause(path));
-    for (const dir of ancestorDirectoriesOf(path)) block.add(literalClause(dir));
+    if (compact === undefined) block.add(subpathClause(path));
+    for (const dir of ancestorDirectoriesOf(path)) if (insideARoot(dir)) block.add(literalClause(dir));
     // Written through a link: the written spelling's own entries too (a link on it is pinned: it can't be removed or replaced, so
     // the deny, resolved again at the next spawn, stays where it is).
     for (const dir of writtenSpellingPins(entry, path)) block.add(literalClause(dir));
@@ -394,8 +425,8 @@ function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globF
   for (const prefix of globFixedPrefixes) {
     const real = canon(prefix);
     for (const spelled of real === (normalize(prefix).replace(/\/+$/, "") || "/") ? [prefix] : [prefix, real]) {
-      block.add(literalClause(spelled));
-      for (const dir of ancestorDirectoriesOf(spelled)) block.add(literalClause(dir));
+      if (insideARoot(spelled)) block.add(literalClause(spelled));
+      for (const dir of ancestorDirectoriesOf(spelled)) if (insideARoot(dir)) block.add(literalClause(dir));
     }
     for (const pin of writtenSpellingPins(prefix, real)) block.add(literalClause(pin));
   }
@@ -1059,6 +1090,12 @@ export interface SeatbeltProfileInput {
    * profile is byte-identical to one built without this field.
    */
   caseSensitiveWriteRoots?: string[];
+  /** The write side's ancestor-rename block without the filters that decide nothing (`buildAncestorRenameBypassBlock`'s `compact`), the same verdict for every path.
+   *  Set by `fitSeatbeltProfile` only for a profile past `SEATBELT_PATH_FILTERS_BUDGET`; omitted: the profile is byte-identical to before. */
+  compact?: boolean;
+  /** Folders kept in place on the write side (create and remove denied, as the ancestor-rename block does for a denied path's folders): `fitSeatbeltProfile`
+   *  pins each left-out write root and its folders that are the per-user temp folder's own entries. Omitted: the profile is byte-identical to before. */
+  writePins?: string[];
   /**
    * `SandboxSettings.denyLaunchServices`: denies the paths to launchd (`LAUNCH_SERVICES_DENIES`), last, so no allow
    * above re-opens them. The profile's mach-lookup is already allow-listed, so the service denies only hold that line
@@ -1226,7 +1263,7 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // write side and the read side each get their own block, built from their own deny lists.
   // Each written through a link keeps that link in place (`linkedAnchorPins`, the plain denies' and glob prefixes' written spellings in the block itself): a command can't re-point it, so the deny's real
   // spelling, drawn again at the next spawn, stays where it is.
-  const denyWriteAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyWritePaths ?? [], input.denyWriteGlobFixedPrefixes ?? [], linkedAnchorPins(input.denyWriteRegexes ?? []));
+  const denyWriteAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyWritePaths ?? [], input.denyWriteGlobFixedPrefixes ?? [], [...linkedAnchorPins(input.denyWriteRegexes ?? []), ...(input.writePins ?? []).map(canon)], input.compact === true ? { roots, ...(input.darwinUserTempDir !== undefined ? { tempDir: input.darwinUserTempDir } : {}) } : undefined);
   const denyReadAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyReadPaths ?? [], input.denyReadGlobFixedPrefixes ?? []);
 
   // Fix round 14: the write-root create/unlink re-permit -- see `WRITE_OPS_SURVIVING_READ_DENY_REPERMIT`'s
@@ -1396,6 +1433,67 @@ ${denyRulesFileRegex}
 ${denySettingsFileRegex}
 ${denySettingsLocalFileRegex}
 ${launchServicesDenies}`;
+}
+
+/**
+ * The profile for a command, kept within `SEATBELT_PATH_FILTERS_BUDGET` so Seatbelt compiles it: as drawn when it fits (byte-identical to
+ * `buildSeatbeltProfile`); past it, drawn `compact` (the same verdict for every path); and if that is still past it, the write roots holding the
+ * most filters are left out of this command's sandbox (`leftOut`, canonical: not writable to it, like the rest of the disk), each with the plain
+ * write denies only it held, until it fits. Never the working directory: when it alone is past the budget, `filters` says so and the caller refuses.
+ */
+export function fitSeatbeltProfile(input: SeatbeltProfileInput, budget = SEATBELT_PATH_FILTERS_BUDGET): { profile: string; filters: number; leftOut: string[] } {
+  const first = buildSeatbeltProfile(input);
+  const firstCount = seatbeltPathFilterCount(first);
+  if (firstCount <= budget) return { profile: first, filters: firstCount, leftOut: [] };
+  const inside = (p: string, r: string): boolean => p === r || p.startsWith(r === "/" ? "/" : `${r}/`);
+  const cwd = canon(input.cwd);
+  let current: SeatbeltProfileInput = { ...input, compact: true };
+  const leftOut: string[] = [];
+  for (;;) {
+    const profile = buildSeatbeltProfile(current);
+    const filters = seatbeltPathFilterCount(profile);
+    if (filters <= budget) return { profile, filters, leftOut };
+    const roots = (current.writableRoots ?? []).map((r) => ({ written: r, real: canon(r) })).filter((r) => r.real !== cwd);
+    if (roots.length === 0) return { profile, filters, leftOut };
+    // Each filter's path counted for the deepest root that holds it (the working directory's are never left out).
+    const all = [cwd, ...roots.map((r) => r.real)].sort((a, b) => b.length - a.length);
+    const count = new Map<string, number>();
+    for (const m of profile.matchAll(/\((?:subpath|literal) "((?:[^"\\]|\\.)*)"\)/g)) {
+      const path = m[1]!.replace(/\\(.)/g, "$1");
+      const r = all.find((x) => inside(path, x));
+      if (r !== undefined) count.set(r, (count.get(r) ?? 0) + 1);
+    }
+    let over = filters - budget;
+    const drop = new Set<string>();
+    for (const r of [...roots].sort((a, b) => (count.get(b.real) ?? 0) - (count.get(a.real) ?? 0) || (a.real < b.real ? -1 : a.real > b.real ? 1 : 0))) {
+      drop.add(r.real);
+      over -= Math.max(1, count.get(r.real) ?? 0);
+      if (over <= 0) break;
+    }
+    leftOut.push(...drop);
+    const kept = [cwd, ...roots.filter((r) => !drop.has(r.real)).map((r) => r.real)];
+    // A plain write deny inside a left-out root and in or above no kept root decides nothing any more: no rule allows writing there. (The per-user
+    // temp folder's own entries are allowed by a rule AFTER every deny here, so a deny's filters on them never decided them either.) One in or
+    // above a kept root stays.
+    const decides = (d: string): boolean => {
+      const c = canon(d);
+      if (![...drop].some((r) => inside(c, r))) return true;
+      return kept.some((r) => inside(c, r) || inside(r, c));
+    };
+    // Each left-out root is itself a write deny now (a few filters, where its own held many): nothing under it was writable once it left, and Seatbelt
+    // refuses to rename or remove a folder that holds a denied path, as it did while the root's own denies were there (the per-user temp folder's
+    // entries can be renamed otherwise). Not one that holds a kept root: that root's own denies are under it, and the root stays writable.
+    const asDenies = [...drop].filter((r) => !kept.some((k) => k !== r && inside(k, r)));
+    // And each left-out root, with its folders that are the per-user temp folder's own entries, is pinned (create and remove denied), as its
+    // own denies' enclosing folders were: the one that holds a kept root too.
+    const temp = current.darwinUserTempDir !== undefined ? canon(current.darwinUserTempDir).replace(/\/+$/, "") : undefined;
+    // And every deny dropped with it: each of its enclosing folders that is an entry of the per-user temp folder (that folder's entries are allowed by
+    // a later rule, so only such a pin keeps them in place, as the dropped deny's own enclosing folders did).
+    const tempEntries = (p: string): string[] => (temp === undefined ? [] : [p, ...ancestorDirectoriesOf(p)].filter((a) => dirname(a) === temp));
+    const dropped = (current.denyWritePaths ?? []).filter((d) => !decides(d)).map(canon);
+    const pins = [...[...drop].flatMap((r) => [r, ...tempEntries(r)]), ...dropped.flatMap(tempEntries)];
+    current = { ...current, writableRoots: roots.filter((r) => !drop.has(r.real)).map((r) => r.written), denyWritePaths: [...(current.denyWritePaths ?? []).filter(decides), ...asDenies], writePins: [...new Set([...(current.writePins ?? []), ...pins])] };
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1720,6 +1818,32 @@ export function linuxSandboxListsFor(
     return c;
   };
   const distinct = (prefixes: readonly string[]): string[] => [...new Set(prefixes.map(canonOnce))];
+  // The prefix lists every pattern of one kind is asked under (`distinct(roots)`, and the given prefixes with the roots), drawn once (the same
+  // list each time), each with an index of its prefixes, so a pattern finds the prefixes it may match under (`mayMatchUnder`) without a scan.
+  const indexed = new WeakMap<readonly string[], { keys: Map<string, number[]>; sorted: string[]; at: Map<string, number[]> }>();
+  const once = new Map<readonly string[], string[]>();
+  const distinctOnce = (key: readonly string[], prefixes: () => readonly string[]): string[] => {
+    let d = once.get(key);
+    if (d === undefined) {
+      d = distinct(prefixes());
+      once.set(key, d);
+      const keys = new Map<string, number[]>();
+      d.forEach((p, i) => { const k = p.endsWith("/") ? p : `${p}/`; keys.set(k, [...(keys.get(k) ?? []), i]); });
+      indexed.set(d, { keys, sorted: [...keys.keys()].sort(), at: keys });
+    }
+    return d;
+  };
+  /** The indexes (ascending) of the prefixes in an indexed list that `mayMatchUnder(anchorDir, prefix)` holds for. */
+  const prefixesUnder = (ix: { keys: Map<string, number[]>; sorted: string[] }, anchorDir: string): number[] => {
+    const hit = new Set<number>();
+    // A prefix at or above the anchor's folder: its key ("<prefix>/") is the anchor's text up to one of its "/".
+    for (let i = anchorDir.indexOf("/"); i !== -1; i = anchorDir.indexOf("/", i + 1)) for (const n of ix.keys.get(anchorDir.slice(0, i + 1)) ?? []) hit.add(n);
+    // A prefix below it: its key starts with the anchor's text (a range of the sorted keys).
+    let lo = 0, hi = ix.sorted.length;
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (ix.sorted[mid]! < anchorDir) lo = mid + 1; else hi = mid; }
+    for (let j = lo; j < ix.sorted.length && ix.sorted[j]!.startsWith(anchorDir); j++) for (const n of ix.keys.get(ix.sorted[j]!)!) hit.add(n);
+    return [...hit].sort((a, b) => a - b);
+  };
   // Only under a prefix the pattern can match there: a regex is `^` and a literal path first (`regexAnchorDir`), so a
   // match is a path under that literal, and a prefix beside it holds none (`/a/x/(.*/)?\.git` never matches under `/a/y`).
   // The walk tested every pattern on every entry under every prefix; now each prefix gets its own patterns only.
@@ -1736,7 +1860,8 @@ export function linuxSandboxListsFor(
     const re = linked === undefined ? new RegExp(source, "s") : new LiteralFormRegExp(source, linked.real, linked.literal);
     const anchorDir = regexAnchorDir(source);
     const key = `${readSets.has(into) ? "r" : "w"}\0${source}`;
-    for (const prefix of prefixes) {
+    const ix = linked === undefined && anchorDir !== undefined ? indexed.get(prefixes) : undefined;
+    for (const prefix of ix !== undefined ? prefixesUnder(ix, anchorDir!).map((i) => prefixes[i]!) : prefixes) {
       if (isServed(prefix)) continue;
       if (linked === undefined && !mayMatchUnder(anchorDir, prefix)) continue;
       const seen = asked.get(prefix) ?? new Set<string>();
@@ -1769,7 +1894,7 @@ export function linuxSandboxListsFor(
       const at = own === undefined || levels === undefined ? undefined : { prefix: own, levels };
       // Its folder reached through a link, inside a root: walked there by the literal form (below, for reads), first, so the root's literal-only ask is not the one kept.
       if (literal !== undefined && own !== undefined && own !== literal && insideARoot(own)) expandUnder([own], source, into, at, { real: own, literal });
-      expandUnder(distinct([...given, ...roots]), source, into, at);
+      expandUnder(distinctOnce(given, () => [...given, ...roots]), source, into, at);
       return;
     }
     // READ only (the write side above needs no walk outside the roots, so it never refuses: the asymmetry is deliberate): a regex that names no folder can't be
@@ -1780,7 +1905,7 @@ export function linuxSandboxListsFor(
     }
     if (anchorDir === "/") {
       notWalkedEverywhere.add(source);
-      expandUnder(distinct(roots), source, into);
+      expandUnder(distinctOnce(roots, () => roots), source, into);
       return;
     }
     const literal = anchorDir.replace(/\/+$/, "") || "/";
@@ -1799,7 +1924,7 @@ export function linuxSandboxListsFor(
     if (levels === undefined && holdsARoot(own)) {
       notWalkedEverywhere.add(source);
       if (linked !== undefined) expandUnder(roots.filter((r) => r === own || r.startsWith(`${own}/`)), source, into, undefined, linked);
-      expandUnder(distinct(roots), source, into);
+      expandUnder(distinctOnce(roots, () => roots), source, into);
       return;
     }
     // Every other read pattern (bounded, or at a folder that holds no root) is walked whole; if that walk can't finish, its folder is masked whole for reads (below).
@@ -1826,14 +1951,14 @@ export function linuxSandboxListsFor(
     // started at `/` and read the whole disk until its share of the command's allowance ran out, masking whatever it had reached by then).
     if (e.fixedPrefix === "/" || e.fixedPrefix === "" || regexAnchorDir(e.regex) === "/") {
       notWalkedEverywhere.add(e.regex);
-      expandUnder(distinct(roots), e.regex, readInto(e.regex));
+      expandUnder(distinctOnce(roots, () => roots), e.regex, readInto(e.regex));
       continue;
     }
     // A regex that names its folder: the same rules as above (its own folder, its depth, the residual for an unbounded one above a root, a link).
     if (regexAnchorDir(e.regex) !== undefined) { callerPattern(e.regex, [], readInto(e.regex), "read"); continue; }
     // One that names none, paired with a folder: walked there; an entry folder that holds a writable root is the residual (roots only, reported).
     const f = canonOnce(e.fixedPrefix);
-    if (holdsARoot(f)) { notWalkedEverywhere.add(e.regex); expandUnder(distinct(roots), e.regex, readInto(e.regex)); continue; }
+    if (holdsARoot(f)) { notWalkedEverywhere.add(e.regex); expandUnder(distinctOnce(roots, () => roots), e.regex, readInto(e.regex)); continue; }
     expandUnder([f], e.regex, readInto(e.regex));
   }
   // `allowRead`: the user's plain read denies (not the firm ones), for the allows that count (below, once every deny is in).

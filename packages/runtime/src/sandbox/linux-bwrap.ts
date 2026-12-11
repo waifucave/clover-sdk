@@ -530,6 +530,23 @@ export interface HeldFolder {
 
 const inside = (p: string, root: string): boolean => p === root || p.startsWith(root === "/" ? "/" : `${root}/`);
 
+/** Every `x` for which `inside(p, x)` holds: `p` itself, each prefix of it that ends right before a "/" (the empty one too), and "/" when `p` is absolute.
+ *  So "is `p` inside one of a set" is a few set lookups (`insideOneOf`), and "is one of a set inside `c`" is one (`holdersOf`), not a scan of the set. */
+function placesHolding(p: string): string[] {
+  const out = [p];
+  for (let i = p.indexOf("/"); i !== -1; i = p.indexOf("/", i + 1)) out.push(p.slice(0, i));
+  if (p.startsWith("/")) out.push("/");
+  return out;
+}
+/** `[...set].some((x) => inside(p, x))`. */
+const insideOneOf = (set: ReadonlySet<string>, p: string): boolean => placesHolding(p).some((x) => set.has(x));
+/** The `c` for which `paths.some((d) => inside(d, c))` holds. */
+function holdersOf(paths: Iterable<string>): Set<string> {
+  const out = new Set<string>();
+  for (const d of paths) for (const x of placesHolding(d)) out.add(x);
+  return out;
+}
+
 /** bubblewrap's arguments up to (not including) the command, the folders held for missing denied paths, and the
  *  missing denied paths no folder could be held for (`unheld`: creatable, see the header's residuals). */
 /** What `buildBwrapPlan` gives: bubblewrap's arguments; `fds`, the descriptors handed to the child in order (the child's fd `FIRST_ALLOW_FD + i`; one root's
@@ -565,7 +582,8 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
   const fs = input.fs ?? realBwrapFs;
   const held: HeldFolder[] = [];
   const roots = [...new Set(input.writableRoots)].filter((r) => fs.kind(r) === "dir");
-  const inRoot = (p: string): boolean => roots.some((r) => inside(p, r));
+  const rootSet = new Set(roots);
+  const inRoot = (p: string): boolean => insideOneOf(rootSet, p);
   const a: string[] = [
     "--die-with-parent", "--new-session", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try",
     ...(input.disableUserns ? ["--unshare-user", "--disable-userns"] : input.showIds !== undefined ? ["--unshare-user"] : []),
@@ -618,6 +636,8 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
   // Only what is inside a writable root needs a deny: the rest is read-only already.
   const denyWrite = [...new Set(input.denyWrite)].filter(inRoot);
   const fenced = new Set(denyWrite);
+  /** The places some write deny lies in or at (`holdersOf`). */
+  const denyHolders = holdersOf(denyWrite);
   // A denied path that isn't there yet can't be bound: its nearest existing folder inside a root is held (read-only,
   // its present children bound back writable), so nothing new appears there. Never a root itself (the command
   // couldn't make a file in its own folder) nor a `.git` folder (git makes new names there on every commit): a missing
@@ -630,7 +650,7 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
     missingAtFirst.add(d);
     let p = dirname(d);
     while (fs.kind(p) === null && p !== dirname(p)) p = dirname(p);
-    if (!inRoot(p) || roots.includes(p) || basename(p) === ".git") {
+    if (!inRoot(p) || rootSet.has(p) || basename(p) === ".git") {
       unheld.push(d);
       continue;
     }
@@ -638,18 +658,21 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
     naming.add(p);
   }
   // A protected folder made for the run that is gone when the plan looks: nothing can hold it, so the folder itself is checked at the end, first.
-  const gonePlaces = [...new Set(input.ensureFolders ?? [])].filter((f) => inRoot(f) && !roots.includes(f) && !fenced.has(f) && fs.kind(f) === null);
+  const gonePlaces = [...new Set(input.ensureFolders ?? [])].filter((f) => inRoot(f) && !rootSet.has(f) && !fenced.has(f) && fs.kind(f) === null);
   unheld.splice(0, 0, ...gonePlaces.filter((f) => !unheld.includes(f)));
   // The ancestor-rename fence: every folder between a root and a denied path (written or read) is a mount point.
   const readDenied = [...new Set(input.denyRead)].filter((d) => fs.kind(d) !== null);
   const holders = new Set<string>();
   for (const d of [...denyWrite, ...readDenied]) {
     for (let p = dirname(d); p !== dirname(p); p = dirname(p)) {
-      if (!inRoot(p) || roots.includes(p)) break;
+      if (!inRoot(p) || rootSet.has(p)) break;
       if (!naming.has(p)) holders.add(p);
     }
   }
-  const byDepth = (x: string, y: string): number => x.split("/").length - y.split("/").length || (x < y ? -1 : x > y ? 1 : 0);
+  // A path's depth (`split("/").length`), counted once per path.
+  const depths = new Map<string, number>();
+  const depthOf = (x: string): number => { let n = depths.get(x); if (n === undefined) { n = x.split("/").length; depths.set(x, n); } return n; };
+  const byDepth = (x: string, y: string): number => depthOf(x) - depthOf(y) || (x < y ? -1 : x > y ? 1 : 0);
   /** The write side's mounts for the paths `keep` takes: the ancestor-rename holders, the held folders (their present
    *  children bound back), the write denies read-only. */
   // Each held path's identity, from the look that decides its bind (the first look wins when a path is mounted again under a re-opened root).
@@ -668,7 +691,7 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
       a.push("--ro-bind", n, n);
       for (const name of fs.list(n).sort()) {
         const c = join(n, name);
-        if (fenced.has(c) || naming.has(c) || denyWrite.some((d) => inside(d, c))) continue;
+        if (fenced.has(c) || naming.has(c) || denyHolders.has(c)) continue;
         const k = fs.kind(c);
         if (k === "dir" || k === "file") a.push("--bind", c, c);
       }
@@ -721,7 +744,7 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
       const k = fs.kind(al);
       if (k !== "dir" && k !== "file") continue;
       // Writable only in a writable root and under no write deny (a folder both read- and write-denied stays read-only).
-      const writable = inRoot(al) && !denyWrite.some((d) => inside(al, d));
+      const writable = inRoot(al) && !insideOneOf(fenced, al);
       // Bound by path (no descriptor bind here): an allowed path with ANY ancestor the command may write (in a write
       // root, under no write deny) could be swapped for a link between the re-check and the mount: its parent directly,
       // or a writable grandparent renamed aside and the path rebuilt with a link (Linux renames a folder that holds mount
@@ -730,7 +753,7 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
       if (input.openAllowed !== undefined && input.bindFd === false) {
         let writableAncestor = false;
         for (let a = dirname(al); ; a = dirname(a)) {
-          if (inRoot(a) && !denyWrite.some((d) => inside(a, d))) { writableAncestor = true; break; }
+          if (inRoot(a) && !insideOneOf(fenced, a)) { writableAncestor = true; break; }
           if (dirname(a) === a) break;
         }
         if (writableAncestor) {
@@ -785,7 +808,8 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
   const readOnlyRoots: { path: string; deny: string }[] = [];
   for (const r of roots) {
     if (served.has(r) || reopenedRoots.has(r) || readDenied.some((d) => r !== d && inside(r, d))) continue;
-    const covering = denyWrite.filter((d) => inside(r, d) && (fs.kind(d) === "dir" || (d === r && fs.kind(d) === "file")));
+    // The write denies at or above the root (each a different length: the longest is the deepest).
+    const covering = placesHolding(r).filter((d) => fenced.has(d) && (fs.kind(d) === "dir" || (d === r && fs.kind(d) === "file")));
     if (covering.length > 0) readOnlyRoots.push({ path: r, deny: covering.reduce((x, y) => (y.length > x.length ? y : x)) });
   }
   return { heldIds: [...heldIds.values()], readOnlyRoots, args: a, held, unheld, fds, recheck, leftOut, ...(rootBind !== undefined ? { rootBind } : {}), allowBinds };
