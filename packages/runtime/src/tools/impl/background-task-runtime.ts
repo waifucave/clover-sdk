@@ -123,6 +123,11 @@ export interface BackgroundTaskHandle {
    * `stopTask`, the session's teardown).
    */
   adopted?: boolean;
+  /**
+   * A task the HOST started (`run_command`, `Query.runCommand`) without asking for the model to hear of it: its
+   * frames go to the host as any task's do, and nothing about it (its end, a stop) is queued for the model.
+   */
+  hostOnly?: boolean;
 }
 
 export interface TaskUsage {
@@ -203,6 +208,12 @@ export function startTracking(input: StartTrackingInput): BackgroundTaskHandle {
 
 export function getTask(taskId: string): BackgroundTaskHandle | undefined {
   return tasks.get(taskId);
+}
+
+/** Marks a registered task host-only (`BackgroundTaskHandle.hostOnly`): the model is told nothing about it. */
+export function markTaskHostOnly(taskId: string): void {
+  const task = tasks.get(taskId);
+  if (task !== undefined) task.hostOnly = true;
 }
 
 // Review r1 finding 12: `setTaskStatus` (a bare status write that bypassed the §1 diff and the
@@ -406,7 +417,7 @@ export interface TaskNotificationEmission {
  * terminal detection below or a foreground remove-then-notify caller (bash.ts/agent.ts) that has
  * nothing left in the registry to update.
  */
-export function emitTaskNotification(task: Pick<BackgroundTaskHandle, "taskId" | "emitter" | "toolUseId"> & Partial<Pick<BackgroundTaskHandle, "kind" | "description" | "isBackgrounded" | "ownerAgentId" | "outputPath">>, notification: TaskNotificationEmission): void {
+export function emitTaskNotification(task: Pick<BackgroundTaskHandle, "taskId" | "emitter" | "toolUseId"> & Partial<Pick<BackgroundTaskHandle, "kind" | "description" | "isBackgrounded" | "ownerAgentId" | "outputPath" | "hostOnly">>, notification: TaskNotificationEmission): void {
   if (notifiedTaskIds.has(task.taskId)) return;
   notifiedTaskIds.add(task.taskId);
   if (!task.emitter) return;
@@ -440,12 +451,15 @@ export function emitTaskNotification(task: Pick<BackgroundTaskHandle, "taskId" |
   // way.
   // `??` would be WRONG here: `null` is the explicit "no model notification" case, and must not fall
   // through to the derived default.
+  // A host-only task (`hostOnly`, a host's `run_command`) tells the model nothing, whatever the caller passed.
   const value =
-    notification.modelNotification !== undefined
-      ? notification.modelNotification
-      : task.isBackgrounded === false
-        ? null
-        : renderShellNotification({ taskId: task.taskId, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(notification.outputFile.length > 0 ? { outputFile: notification.outputFile } : {}), status: notification.status, summary: notification.summary });
+    task.hostOnly === true
+      ? null
+      : notification.modelNotification !== undefined
+        ? notification.modelNotification
+        : task.isBackgrounded === false
+          ? null
+          : renderShellNotification({ taskId: task.taskId, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(notification.outputFile.length > 0 ? { outputFile: notification.outputFile } : {}), status: notification.status, summary: notification.summary });
   if (value !== null) {
     enqueueTaskNotification({
       sessionId: task.emitter.sessionId,

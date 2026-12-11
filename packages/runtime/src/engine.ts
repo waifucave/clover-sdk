@@ -365,6 +365,7 @@ import { configureBackgroundTaskRoot } from "./tools/background-tasks.ts";
 // Task-frames parity (2026-09-17 contract §7): the ONE read this hook needs to tell a foreground
 // task's own notification apart from a background one -- see the `emitFrame` closure below for why.
 import { stopOwnTask } from "./tools/impl/task-stop.ts";
+import { HOST_RUN_COMMAND_SUBTYPE, HostRunCommandRefusal, hostCallTellsModel, parseHostRunCommand, runHostCommand, type HostRunCommandDeps, type HostRunCommandRequest } from "./tools/host-run-command.ts";
 import { getTask, stopSessionShellTasks, listSessionRunningTasks, sweepSessionBackgroundTasks, listRunningTasks, toBackgroundTasksChangedEntry } from "./tools/impl/background-task-runtime.ts";
 import { sessionTempDir, type SessionTempDirPaths } from "./paths/temp.ts";
 // Task 8 (P3 close-out, "Settings threading" MUST): the resolved-once-per-run fallback every real
@@ -1446,7 +1447,8 @@ export interface ToolExecutor {
   // `explicitApproval` rides through to `ToolExecutionContext.permission`; see its own JSDoc.
   // `blocks` (code-mode images): when present, the model-facing content of the call's `tool_result` --
   // text and image blocks, claude's own shape -- in place of `output`, which stays the text rendering.
-  execute(call: { id: string; name: string; input: unknown }, opts?: { signal?: AbortSignal; explicitApproval?: "prompt" | "rule" }): Promise<{ output: string; blocks?: ToolResultBlock[]; isError?: boolean; siteIcons?: ToolResultSiteIcon[] }>;
+  // `cwd`/`emitFrame`: a host-started call's own (`run_command`, `ToolCallExecuteOptions`); a call without them runs in the session's.
+  execute(call: { id: string; name: string; input: unknown }, opts?: { signal?: AbortSignal; explicitApproval?: "prompt" | "rule"; cwd?: string; emitFrame?: (frame: BackgroundTaskMessage) => void }): Promise<{ output: string; blocks?: ToolResultBlock[]; isError?: boolean; siteIcons?: ToolResultSiteIcon[] }>;
 }
 
 // Ruling P1-B: the minimal, data-shaped interface the engine needs to record a session (blocks/text
@@ -4210,6 +4212,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     const finishedAsync = hookInvoker.asyncHooks?.drain();
     for (const out of finishedAsync?.outputs ?? []) {
       if (out.systemMessage !== undefined) emitHookNotice(out.systemMessage);
+      // A host-started call's (`run_command`) async hook output is the host's alone unless it asked for the model to hear.
+      if (hostCallTellsModel(config.sessionId, out.toolUseID) === false) continue;
       const attachment = asyncHookResponseAttachment(out);
       if (attachment !== undefined) pendingHookAttachments.push(attachment);
     }
@@ -4885,6 +4889,31 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // function but is defined and consumed after `buildDefaultToolExecutor()`'s own call site.
   const reportAgentDefinitionRejection = createAgentDefinitionRejectionReporter();
 
+  // The frame sink every tool executor writes its task frames to (a host-started call's own sink wraps it: `run_command`).
+  const emitToolFrame = (frame: BackgroundTaskMessage): void => {
+    output.write({ type: "data", message: frame });
+    // B-H1(c) point 3: a background task finished. HERE rather than in each tool, because
+    // `task_notification` has THREE producers today (bash, agent, workflow) and a per-tool
+    // emission is three places to forget the fourth. `status` carries the pinned
+    // completed/failed/stopped union straight into `notification_type`, which is an open string
+    // on the pin (OQ-P5-8) -- so the vocabulary is Winter's, and it is at least the runtime's own
+    // word for what happened rather than a second invented one.
+    //
+    // Task-frames parity (contract §7): the pin fires NOTHING extra for a foreground task's own
+    // notification -- this hook is background-only. `getTask` (the shared registry) is the one
+    // place that knows: every foreground row -- bash (which notifies BEFORE removing, review r1
+    // finding 10) and agent alike -- still exists here and carries `isBackgrounded === false`.
+    // A notification with NO row at all (a scripted fixture task, a plugin's own
+    // `ctx.emitFrame`) is not a foreground task, so it fires, exactly as before parity.
+    if (frame.subtype === "task_notification") {
+      const task = getTask(frame.task_id);
+      if (task?.isBackgrounded !== false) {
+        const status = typeof frame.status === "string" ? frame.status : "completed";
+        emitNotification(`task_${status}`, `Background task ${frame.task_id} ${status}.`, "Task finished");
+      }
+    }
+  };
+
   function buildDefaultToolExecutor(): ToolExecutor {
     // Whole-branch M3(a), partially resolved by the fix wave's I1 and recorded here rather than
     // left implicit: this process-global re-point used to hand the PARENT's background-task root to
@@ -4928,29 +4957,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // Synchronous, like every other output.write call in this file -- three emitFrame calls made
       // back-to-back inside one executor land on the wire in that exact call order (WS-06 §3.5
       // "delivers these frames onto the wire in order").
-      emitFrame: (frame: BackgroundTaskMessage): void => {
-        output.write({ type: "data", message: frame });
-        // B-H1(c) point 3: a background task finished. HERE rather than in each tool, because
-        // `task_notification` has THREE producers today (bash, agent, workflow) and a per-tool
-        // emission is three places to forget the fourth. `status` carries the pinned
-        // completed/failed/stopped union straight into `notification_type`, which is an open string
-        // on the pin (OQ-P5-8) -- so the vocabulary is Winter's, and it is at least the runtime's own
-        // word for what happened rather than a second invented one.
-        //
-        // Task-frames parity (contract §7): the pin fires NOTHING extra for a foreground task's own
-        // notification -- this hook is background-only. `getTask` (the shared registry) is the one
-        // place that knows: every foreground row -- bash (which notifies BEFORE removing, review r1
-        // finding 10) and agent alike -- still exists here and carries `isBackgrounded === false`.
-        // A notification with NO row at all (a scripted fixture task, a plugin's own
-        // `ctx.emitFrame`) is not a foreground task, so it fires, exactly as before parity.
-        if (frame.subtype === "task_notification") {
-          const task = getTask(frame.task_id);
-          if (task?.isBackgrounded !== false) {
-            const status = typeof frame.status === "string" ? frame.status : "completed";
-            emitNotification(`task_${status}`, `Background task ${frame.task_id} ${status}.`, "Task finished");
-          }
-        }
-      },
+      emitFrame: emitToolFrame,
       // Phase 4 Task 3 (MUST 6, WS-09 §8.2/§8.3): the real fill for ToolExecutionContext.
       // emitToolReference -- see that field's own comment for why this bundles BOTH marking
       // `names` loaded (closing the load-first execution-boundary check, isDeferredAndUnloaded
@@ -5130,6 +5137,62 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       if (!(FRESH_LINUX_TOOLS as readonly string[]).includes(call.name) || !Array.isArray(config.tools) || !config.tools.includes(call.name)) return Promise.resolve({ output: "fresh Linux tool route unavailable", isError: true });
       return underlyingTools.execute(call, executionOptions);
     },
+  };
+
+  // `run_command` (tools/host-run-command.ts): the session-bound parts of a host-started command.
+  const hostRunCommandDeps: HostRunCommandDeps = {
+    sessionId: config.sessionId,
+    // Only the runtime's own built-in runs a host command: not a tool the host serves under that name (an in-process
+    // server's replacement, as on Windows, or another MCP server's), not a built-in this system lacks (PowerShell on a Mac).
+    cannotRun: (toolName) => {
+      const descriptor = getRegisteredTool(toolName)?.descriptor;
+      if (descriptor === undefined) return "is not a tool of this session";
+      if (descriptor.source !== "builtin") return "in this session is the host's own tool, which runs no runtime background task";
+      if (descriptor.disposition === "correctly-absent") return "is not available on this system";
+      return undefined;
+    },
+    taskRunning: (taskId) => getTask(taskId)?.status === "running",
+    noticeToHost: (text) => emitHookNotice(text),
+    currentCwd: () => currentCwd,
+    // The folders a `cd` of the tool's own carries to (bash.ts `computeCwdCarryAllowedRoots`): the session's root and its bounded folders.
+    allowedFolders: () => [sessionRoot, ...boundedRoots(makeEvalCtx())],
+    async preToolUse(call) {
+      const composite = await runHooks(
+        "PreToolUse",
+        { toolUseID: call.toolUseId, toolName: call.toolName, input: call.input, payload: { host_started: true } },
+        {
+          registry: hookRegistry,
+          invoker: hookInvoker,
+          audit: hookAuditRecorder,
+          sessionId: config.sessionId,
+          policyVersion: policyStateStore.getState().version,
+          lifecycle: hookLifecycleSink,
+          validator: createRegistryToolInputValidator(),
+          ...(config.agentId !== undefined ? { agentID: config.agentId } : {}),
+        },
+      );
+      // Notices reach the host; what the hooks say reaches the model only when the host asked (`notifyModel`), and no
+      // turn is stopped (the call is not one of a turn's).
+      absorbHookComposite(composite, { hookName: `PreToolUse:${call.toolName}`, context: call.tellsModel, toolUseID: call.toolUseId, outsideTurn: true });
+      // The host's approval stands for a prompt (`ask`); a deny, a stop, a park (`defer`) or an answer in place of
+      // the run refuses: a host-started command runs as asked or not at all.
+      if (composite.decision === "deny") return { refuse: composite.message ?? "a PreToolUse hook denied this command" };
+      if (composite.preventContinuation !== undefined) return { refuse: composite.preventContinuation.reason !== undefined ? `Stopped by hook: ${composite.preventContinuation.reason}` : "Stopped by hook" };
+      if (composite.decision === "defer") return { refuse: composite.message ?? "a PreToolUse hook deferred this command; a host-started command can't be parked" };
+      if (composite.answer !== undefined) return { refuse: "a PreToolUse hook answered this command in place of running it" };
+      return composite.transformedInput !== undefined ? { input: composite.transformedInput } : {};
+    },
+    async postToolUse(call) {
+      const composite = await fireObservationalHook(call.isError ? "PostToolUseFailure" : "PostToolUse", {
+        toolUseID: call.toolUseId,
+        toolName: call.toolName,
+        input: call.input,
+        payload: call.isError ? { error: call.output, host_started: true } : { tool_response: call.output, host_started: true },
+      });
+      absorbHookComposite(composite, { hookName: `${call.isError ? "PostToolUseFailure" : "PostToolUse"}:${call.toolName}`, context: call.tellsModel, toolUseID: call.toolUseId, outsideTurn: true });
+    },
+    execute: (call, executeOpts) => tools.execute(call, executeOpts),
+    emitFrame: emitToolFrame,
   };
 
   // Phase 4 Task 3 (WS-04 addendum, "sdk_mcp_call host-side bridge"): registers an in-process SDK
@@ -7194,6 +7257,30 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
               type: "control_response", requestId: cf.requestId, ok: true,
               payload: { message: (JSON.parse(stopped.output) as { message: string }).message, task_id: taskId, task_type: stopped.taskType, ...(stopped.command !== undefined ? { command: stopped.command } : {}) },
             });
+            continue;
+          }
+          // --- `run_command` (`Query.runCommand`) ---------------------------------------------------
+          //
+          // WINTER-ONLY. The host starts a command it already approved, as a background task of this session run the
+          // way the model's own `run_in_background` call of that tool runs (tools/host-run-command.ts). No `canUseTool`;
+          // the PreToolUse/PostToolUse hooks still run, told `host_started`. Answered once the task has started (or was
+          // refused); never starts a turn, and runs beside one. Off the pump: its hooks are answered through it.
+          if (cf.subtype === HOST_RUN_COMMAND_SUBTYPE) {
+            let request: HostRunCommandRequest;
+            try {
+              request = parseHostRunCommand(cf.payload);
+            } catch (err) {
+              const refusal = err instanceof HostRunCommandRefusal ? err : new HostRunCommandRefusal("invalid_request", String(err));
+              output.write({ type: "control_response", requestId: cf.requestId, ok: false, error: { code: refusal.code, message: refusal.message } });
+              continue;
+            }
+            void runHostCommand(request, hostRunCommandDeps).then(
+              ({ taskId }) => output.write({ type: "control_response", requestId: cf.requestId, ok: true, payload: { task_id: taskId } }),
+              (err: unknown) => {
+                const refusal = err instanceof HostRunCommandRefusal ? err : undefined;
+                output.write({ type: "control_response", requestId: cf.requestId, ok: false, error: { code: refusal?.code ?? "run_failed", message: err instanceof Error ? err.message : String(err) } });
+              },
+            );
             continue;
           }
           if (cf.subtype === "clear_queued_input") {

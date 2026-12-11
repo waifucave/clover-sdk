@@ -4,6 +4,17 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### A host starts an approved command in the background (`Query.runCommand`)
+
+- `Query.runCommand({ id, tool: "Bash" | "PowerShell", input: { command, timeout?, description? }, cwd?, notifyModel? })` resolves `{ taskId }` once the command runs as a background task of the session, exactly as the model's own `run_in_background: true` call of the runtime's built-in tool would run: the same per-command sandbox request, env, task registry and output file. Control request `run_command`.
+- Only the runtime's own built-in runs it. A tool the HOST serves under that name (an SDK server's replacement, as on Windows) and a built-in this system lacks (PowerShell on a Mac) are refused `no_task` before anything runs (no hook, no call of the host's tool): the host starts and tracks such a command itself. There is no fallback to the runtime's own shell.
+- No `canUseTool` prompt (the host approved this input). The PreToolUse and PostToolUse hooks still run, their input carrying `host_started: true` and the tool_use id `host:<id>`. A PreToolUse `ask` goes ahead on the host's approval; a deny refuses (`hook_denied`), and so does a stop, a `defer` or a hook's answer in place of the run.
+- `cwd` must be an existing folder inside the session's allowed folders (the folders a `cd` of the tool carries to); otherwise `cwd_refused`. A built-in that starts no task (its per-command sandbox refused, say) rejects `no_task` with the tool's own error; a malformed request `invalid_request`.
+- `task_started` carries `host_request_id: id`. The task's `task_notification` reaches the host only. Unless `notifyModel: true`, nothing about the call reaches the model or the conversation: not its end, not a stop, not what its hooks say (an async hook's later output included). With `notifyModel: true` the model is told as of a background task of its own. Callable while a turn runs or while idle; it never starts a turn itself.
+- Idempotent by `id`: a repeat resolves the same `taskId`, also after the task ended. Once its task has started an id is never forgotten while that task runs, and a failure after the start (a PostToolUse hook's, say) is a notice to the host, never a rejection. Past 4096 remembered ids per runtime process the oldest whose task has ended is forgotten; a refused request is not remembered. Stop it with `Query.stopTask(taskId)`.
+
 ## 0.0.111
 
 ### macOS: one violation stream per sandboxed command

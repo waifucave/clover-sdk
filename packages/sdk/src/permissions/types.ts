@@ -323,13 +323,19 @@ export interface WinterMcpServerHookField {
   };
 }
 
-export interface PreToolUseHookInput extends BaseHookInput, McpToolProvenance, WinterMcpServerHookField {
+// WINTER-ONLY: `host_started: true` on the hook inputs of a call the HOST started (`Query.runCommand`), not the model.
+// Its `tool_use_id` is then `host:<the host's request id>`. Absent on every model call.
+export interface HostStartedHookField {
+  host_started?: boolean;
+}
+
+export interface PreToolUseHookInput extends BaseHookInput, McpToolProvenance, WinterMcpServerHookField, HostStartedHookField {
   hook_event_name: "PreToolUse";
   tool_name: string;
   tool_input: unknown;
   tool_use_id: string;
 }
-export interface PostToolUseHookInput extends BaseHookInput, McpToolProvenance, WinterMcpServerHookField {
+export interface PostToolUseHookInput extends BaseHookInput, McpToolProvenance, WinterMcpServerHookField, HostStartedHookField {
   hook_event_name: "PostToolUse";
   tool_name: string;
   tool_input: unknown;
@@ -337,7 +343,7 @@ export interface PostToolUseHookInput extends BaseHookInput, McpToolProvenance, 
   tool_use_id: string;
   duration_ms?: number;
 }
-export interface PostToolUseFailureHookInput extends BaseHookInput, McpToolProvenance, WinterMcpServerHookField {
+export interface PostToolUseFailureHookInput extends BaseHookInput, McpToolProvenance, WinterMcpServerHookField, HostStartedHookField {
   hook_event_name: "PostToolUseFailure";
   tool_name: string;
   tool_input: unknown;
