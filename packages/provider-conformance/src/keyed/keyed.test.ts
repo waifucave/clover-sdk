@@ -1,10 +1,10 @@
 // The kit on the model adapter interface, run against what the SDK ships: the reference keyed fetch,
 // and the Bedrock adapter in a process of its own -- SigV4 signed THERE, checked by the fake.
 import { describe, expect, test } from "bun:test";
-import { KeyedFetchError, createKeyedFetch, spawnBedrockAdapterProcess, type AdapterContext, type CredentialMaterial, type ProviderEvent } from "@waifucave/clover-provider-runtime";
+import { KeyedFetchError, createKeyedFetch, createKeyedSocket, spawnBedrockAdapterProcess, type AdapterContext, type CredentialMaterial, type KeyedSocket, type ProviderEvent } from "@waifucave/clover-provider-runtime";
 import { FAKE_ACCESS_KEY_ID, FAKE_REGION, FAKE_SECRET_ACCESS_KEY, eventStreamResponse, startBedrockFake, textTurnFrames } from "../fakes/bedrock.ts";
 import { stalledResponse } from "../fakes/server.ts";
-import { KEYED_FETCH_CASES, MODEL_ADAPTER_CASES, formatConformanceReport, runKeyedFetchConformance, runModelAdapterConformance } from "./index.ts";
+import { KEYED_FETCH_CASES, KEYED_SOCKET_CASES, MODEL_ADAPTER_CASES, formatConformanceReport, runKeyedFetchConformance, runKeyedSocketConformance, runModelAdapterConformance } from "./index.ts";
 
 // A shipped Bedrock row, so the process's own catalog lookup finds its descriptor.
 const MODEL = "amazon.nova-lite-v1:0";
@@ -49,6 +49,40 @@ describe("the keyed fetch conformance cases", () => {
     const failed = report.outcomes.filter((o) => o.status === "failed").map((o) => o.id);
     expect(failed).toEqual(expect.arrayContaining(["redirect-elsewhere-refused", "idle-option-bounded"]));
   }, 30_000);
+});
+
+describe("the keyed socket conformance cases", () => {
+  test("the SDK's reference keyed socket passes every case", async () => {
+    const report = await runKeyedSocketConformance("createKeyedSocket", (config) => createKeyedSocket(config));
+    expect(report.outcomes.map((o) => o.id)).toEqual(KEYED_SOCKET_CASES.map((c) => c.id));
+    if (!report.ok) throw new Error(formatConformanceReport(report, KEYED_SOCKET_CASES));
+  }, 60_000);
+
+  test("the cases are not vacuous: the platform WebSocket with the key in a header fails them", async () => {
+    // Bun's own WebSocket with the key put in by hand: no host rule, no refusal of a caller's header, no 401 retry,
+    // and compression offered. Only ever on loopback (a non-loopback URL "opens" here without connecting).
+    const plain = (config: Parameters<Parameters<typeof runKeyedSocketConformance>[1]>[0]) => async (url: string, init?: { headers?: Record<string, string> }): Promise<KeyedSocket> => {
+      const entry = Object.values(config.auth ?? {})[0];
+      const token = entry === undefined ? null : await entry.source.current();
+      const headers = { ...(init?.headers ?? {}), ...(token !== null ? { authorization: `Bearer ${token.value}` } : {}) };
+      const socket: KeyedSocket = { protocol: "", send: () => true, close: () => {} };
+      if (!["127.0.0.1", "localhost"].includes(new URL(url).hostname)) return socket;
+      const ws = new WebSocket(url, { headers } as never);
+      await new Promise<void>((resolve, reject) => {
+        ws.onopen = () => resolve();
+        ws.onerror = () => reject(Object.assign(new Error("failed"), { code: "network" }));
+      });
+      ws.onmessage = (event) => socket.onmessage?.(String(event.data));
+      ws.onclose = (event) => socket.onclose?.({ code: event.code, reason: event.reason });
+      socket.send = (text) => (ws.send(text), true);
+      socket.close = () => ws.close();
+      return socket;
+    };
+    const report = await runKeyedSocketConformance("the platform WebSocket", plain);
+    expect(report.ok).toBe(false);
+    const failed = report.outcomes.filter((o) => o.status === "failed").map((o) => o.id);
+    expect(failed).toEqual(expect.arrayContaining(["declared-hosts-only", "caller-cannot-set-the-key", "retry-401-once-with-newer-token", "idle-ends-typed", "oversize-send-refused"]));
+  }, 60_000);
 });
 
 describe("Bedrock in a process of its own: SigV4 is signed there, with the secret only that process read", () => {

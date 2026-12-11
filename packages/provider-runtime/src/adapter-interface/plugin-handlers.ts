@@ -9,7 +9,8 @@
 //   validateCredential({ connection, stallTimeoutMs })  -> a CredentialStatus
 //   countTokens({ req, connection, stallTimeoutMs })    -> a number (only when the adapter counts)
 //
-// Each call's `AdapterContext` is built from the plugin API the call was handed: `fetch` is `ctx.api.net.fetch`,
+// Each call's `AdapterContext` is built from the plugin API the call was handed: `socket` is `ctx.api.net.socket`
+// when the host offers it (the keyed socket), and `fetch` is `ctx.api.net.fetch`,
 // the core's keyed fetch (§5.4), and `secrets` is `ctx.api.secrets`, which only a process of the plugin's own has
 // (§5.2). A secret's value is the credential material as JSON (`{"kind":"aws",...}`), or a bare key.
 import { catalogFromModelPlugins, loadCatalog, type ModelEntry, type WinterCatalog } from "@waifucave/clover-provider-catalog";
@@ -18,13 +19,17 @@ import type { CredentialMaterial, DiscoveryContext, ProviderContext, ProviderErr
 import { toWireProviderError } from "./host-served.ts";
 import { modelAdapterFromSigningAdapter } from "./bridge.ts";
 import { modelAdapterFromProviderAdapter } from "./keyed-bridge.ts";
-import { MODEL_ADAPTER_INTERFACE_VERSION, type AdapterContext, type AdapterSecrets, type KeyedFetch, type ModelAdapter } from "./types.ts";
+import { MODEL_ADAPTER_INTERFACE_VERSION, type AdapterContext, type AdapterSecrets, type KeyedFetch, type KeyedSocket, type KeyedSocketInit, type KeyedSocketOpen, type KeyedSocketOptions, type ModelAdapter } from "./types.ts";
 
 /** What these handlers use of the plugin SDK's `HandlerContext`. */
 export interface ModelHandlerContext {
   readonly signal: AbortSignal;
   readonly api: {
-    readonly net: { fetch(url: string, init?: RequestInit, opts?: { auth?: string | false; idleTimeoutMs?: number }): Promise<Response> };
+    readonly net: {
+      fetch(url: string, init?: RequestInit, opts?: { auth?: string | false; idleTimeoutMs?: number }): Promise<Response>;
+      /** The keyed socket, where the host offers it (absent: every request goes over `fetch`). */
+      socket?(url: string, init?: KeyedSocketInit, opts?: KeyedSocketOptions): Promise<KeyedSocket>;
+    };
     readonly secrets?: { get(name: string): Promise<string | undefined> };
   };
 }
@@ -71,7 +76,8 @@ function contextFor(args: ModelCallArgs, ctx: ModelHandlerContext, log: Provider
             return value === undefined ? null : materialOfSecret(value);
           },
         };
-  return { connection: args.connection, stallTimeoutMs: args.stallTimeoutMs, fetch, log, ...(adapterSecrets !== undefined ? { secrets: adapterSecrets } : {}) };
+  const socket: KeyedSocketOpen | undefined = typeof net.socket === "function" ? (url, init, options) => net.socket!(url, init, options) : undefined;
+  return { connection: args.connection, stallTimeoutMs: args.stallTimeoutMs, fetch, log, ...(socket !== undefined ? { socket } : {}), ...(adapterSecrets !== undefined ? { secrets: adapterSecrets } : {}) };
 }
 
 /**

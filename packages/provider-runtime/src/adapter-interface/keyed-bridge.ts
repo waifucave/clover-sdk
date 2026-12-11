@@ -15,15 +15,24 @@
 // So the plugin sees the sentinel and never the key; the response comes back through the keyed fetch, with every
 // header that echoes the key already taken out.
 //
+// THE SOCKET DOOR. When the context has a keyed socket (`ctx.socket`), the call also runs with a socket door
+// (`runWithProviderSocket`), so a family path that streams over a WebSocket (the Responses mode) opens it through
+// the plugin's keyed socket, with the same sentinel handling: the key goes on the handshake where the manifest
+// says, never anywhere else. The door names a socket by its headers WITHOUT the sentinel (a fresh one per call)
+// and with the `auth` entry instead, so the turns of one conversation find the socket the first one opened.
+// Without `ctx.socket` there is no door, and such a path runs over HTTP.
+//
 // WHAT CROSSES. Non-secret fields a family reads off its material beside the secret (a ChatGPT account id names the
 // `chatgpt-account-id` header) come from the connection (`ConnectionProfile.account`), which the host fills from its
 // own sign-in record. Expiry is "not soon", so no family tries to refresh on its own: the keyed fetch's 401 retry,
 // with a newer token from the core's refresher, is the only refresh (§3.3).
 import { randomUUID } from "node:crypto";
 import { ProviderRequestError, runWithProviderTransport, type ProviderTransport } from "../http.ts";
+import { runWithProviderSocket, type ProviderSocketDoor, type ProviderWebSocketLike } from "../socket-transport.ts";
 import type { CredentialMaterial, CredentialRef, CredentialStatus, CredentialStore, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../types.ts";
 import { KEY_HEADERS } from "./keyed-fetch.ts";
-import { MODEL_ADAPTER_INTERFACE_VERSION, type AdapterContext, type KeyedFetch, type KeyedFetchInit, type ModelAdapter } from "./types.ts";
+import { MAX_KEYED_SOCKET_MESSAGE_BYTES } from "./keyed-socket.ts";
+import { MODEL_ADAPTER_INTERFACE_VERSION, type AdapterContext, type KeyedFetch, type KeyedFetchInit, type KeyedSocket, type KeyedSocketOpen, type ModelAdapter } from "./types.ts";
 
 export interface KeyedBridgeOptions {
   /**
@@ -76,28 +85,37 @@ async function keyedBody(body: BodyInit | null | undefined): Promise<NonNullable
   return new Uint8Array(await new Response(body).arrayBuffer());
 }
 
+/**
+ * A request's headers with the sentinel taken out of the one key header it went in (`carried`), as a plain record.
+ * The sentinel in the URL or in any other header is refused: keys go only where the plugin's manifest says.
+ */
+function withoutSentinel(url: string, init: HeadersInit | undefined, sentinel: string | undefined): { plain: Record<string, string>; carried: boolean } {
+  const headers = new Headers(init);
+  let carried = false;
+  if (sentinel !== undefined) {
+    if (url.includes(sentinel) || url.includes(encodeURIComponent(sentinel))) throw capability("the adapter put its credential in a URL; the keyed fetch places keys only in a header (spec §5.4)");
+    for (const name of KEY_HEADERS) {
+      const value = headers.get(name);
+      if (value !== null && value.includes(sentinel)) {
+        headers.delete(name);
+        carried = true;
+      }
+    }
+    headers.forEach((value, name) => {
+      if (value.includes(sentinel)) throw capability(`the adapter put its credential in the ${name} header; the keyed fetch places keys only where the plugin's manifest says (spec §5.4)`);
+    });
+  }
+  const plain: Record<string, string> = {};
+  headers.forEach((value, name) => {
+    plain[name] = value;
+  });
+  return { plain, carried };
+}
+
 /** The transport one call runs with: every hop through `fetch` with `authName`'s key in place of `sentinel`. */
 export function keyedTransport(fetch: KeyedFetch, sentinel: string | undefined, authName: string | undefined): ProviderTransport {
   return async (url, init) => {
-    const headers = new Headers(init.headers);
-    let carried = false;
-    if (sentinel !== undefined) {
-      if (url.includes(sentinel) || url.includes(encodeURIComponent(sentinel))) throw capability("the adapter put its credential in a URL; the keyed fetch places keys only in a header (spec §5.4)");
-      for (const name of KEY_HEADERS) {
-        const value = headers.get(name);
-        if (value !== null && value.includes(sentinel)) {
-          headers.delete(name);
-          carried = true;
-        }
-      }
-      headers.forEach((value, name) => {
-        if (value.includes(sentinel)) throw capability(`the adapter put its credential in the ${name} header; the keyed fetch places keys only where the plugin's manifest says (spec §5.4)`);
-      });
-    }
-    const plain: Record<string, string> = {};
-    headers.forEach((value, name) => {
-      plain[name] = value;
-    });
+    const { plain, carried } = withoutSentinel(url, init.headers, sentinel);
     const keyedInit: KeyedFetchInit = { method: init.method ?? "GET", headers: plain, body: await keyedBody(init.body), ...(init.signal ? { signal: init.signal } : {}) };
     try {
       return await fetch(url, keyedInit, carried && authName !== undefined ? { auth: authName } : { auth: false });
@@ -125,14 +143,129 @@ function refusalOf(err: unknown): ProviderRequestError | undefined {
   return undefined;
 }
 
-/** Iterates `iterable` with every step inside `transport`, so each request the adapter makes takes it. */
-/** Runs an adapter's stream with `transport` in force for every step (the hop of each pull). */
-export async function* withTransport<T>(transport: ProviderTransport, start: () => AsyncIterable<T>): AsyncGenerator<T, void, undefined> {
-  const iterator = runWithProviderTransport(transport, () => start()[Symbol.asyncIterator]());
+/** The name a socket's identity gives the `auth` entry its handshake carries (never a header name: it starts with a colon). */
+export const SOCKET_AUTH_IDENTITY = ":auth";
+
+/**
+ * The socket door one call runs with (see this file's header): every socket through `open`, with `authName`'s key
+ * in place of `sentinel` on the handshake. A socket the door cannot open (a sentinel out of place, a refusal of
+ * the keyed socket) fails before `open`, which the mode reads as "this turn over HTTP".
+ */
+export function keyedSocketDoor(open: KeyedSocketOpen, sentinel: string | undefined, authName: string | undefined): ProviderSocketDoor {
+  return {
+    identity(headers) {
+      let split: { plain: Record<string, string>; carried: boolean };
+      try {
+        split = withoutSentinel("", headers, sentinel);
+      } catch {
+        // A sentinel out of place: the open fails anyway; an identity of its own keeps it from matching another.
+        return { ...headers };
+      }
+      return split.carried && authName !== undefined ? { ...split.plain, [SOCKET_AUTH_IDENTITY]: authName } : split.plain;
+    },
+    open(url, headers) {
+      return new KeyedWebSocket(async (signal) => {
+        const { plain, carried } = withoutSentinel(url, headers, sentinel);
+        return open(url, { headers: plain, signal }, carried && authName !== undefined ? { auth: authName } : { auth: false });
+      });
+    },
+  };
+}
+
+/** A `KeyedSocket` as the WebSocket-like object the mode's code drives. Its handlers fire asynchronously, as a WebSocket's do. */
+class KeyedWebSocket implements ProviderWebSocketLike {
+  binaryType = "arraybuffer";
+  onopen: ((event?: unknown) => void) | null = null;
+  onerror: ((event?: unknown) => void) | null = null;
+  onclose: ((event?: { code: number; reason: string }) => void) | null = null;
+  private handler: ((event: { data: string }) => void) | null = null;
+  /** Messages that arrived before the consumer set `onmessage`, delivered when it does; at most 16 MiB in all. */
+  private early: string[] = [];
+  private earlyBytes = 0;
+  private socket: KeyedSocket | undefined;
+  private closed = false;
+  private readonly opening = new AbortController();
+
+  constructor(start: (signal: AbortSignal) => Promise<KeyedSocket>) {
+    void (async () => {
+      let socket: KeyedSocket;
+      try {
+        socket = await start(this.opening.signal);
+      } catch {
+        // A refusal, typed or not, in this process or across one: the same "did not open".
+        if (this.closed) return;
+        this.closed = true;
+        this.onerror?.({ type: "error" });
+        this.onclose?.({ code: 1006, reason: "" });
+        return;
+      }
+      if (this.closed) {
+        socket.close();
+        return;
+      }
+      this.socket = socket;
+      socket.onmessage = (text) => {
+        if (this.handler !== null) return this.handler({ data: text });
+        this.earlyBytes += Buffer.byteLength(text);
+        // Kept within the one-message cap: a consumer that never reads cannot make this grow without bound.
+        if (this.earlyBytes > MAX_KEYED_SOCKET_MESSAGE_BYTES) {
+          this.early = [];
+          socket.close(1000, "");
+          return;
+        }
+        this.early.push(text);
+      };
+      socket.onclose = (info) => {
+        this.closed = true;
+        this.onclose?.({ code: info.code, reason: info.reason });
+      };
+      this.onopen?.({ type: "open" });
+    })();
+  }
+
+  get onmessage(): ((event: { data: string }) => void) | null {
+    return this.handler;
+  }
+
+  set onmessage(handler: ((event: { data: string }) => void) | null) {
+    this.handler = handler;
+    if (handler === null) return;
+    const early = this.early;
+    this.early = [];
+    this.earlyBytes = 0;
+    for (const text of early) handler({ data: text });
+  }
+
+  send(text: string): void {
+    if (this.socket === undefined || this.closed) throw new Error("the socket is not open");
+    if (!this.socket.send(text)) throw new Error("the socket did not take the message (closed, or over its size limit)");
+  }
+
+  close(code?: number, reason?: string): void {
+    if (this.socket === undefined) {
+      this.closed = true;
+      this.opening.abort();
+      return;
+    }
+    this.socket.close(code, reason);
+  }
+
+  /** The keyed socket never holds a process open by itself. */
+  unref(): void {}
+}
+
+/** Runs `fn` with `transport` (and `door`, when there is one) in force. */
+function runWith<R>(transport: ProviderTransport, door: ProviderSocketDoor | undefined, fn: () => R): R {
+  return door === undefined ? runWithProviderTransport(transport, fn) : runWithProviderTransport(transport, () => runWithProviderSocket(door, fn));
+}
+
+/** Runs an adapter's stream with `transport` (and the socket `door`, when there is one) in force for every step (the hop of each pull). */
+export async function* withTransport<T>(transport: ProviderTransport, start: () => AsyncIterable<T>, door?: ProviderSocketDoor): AsyncGenerator<T, void, undefined> {
+  const iterator = runWith(transport, door, () => start()[Symbol.asyncIterator]());
   let finished = false;
   try {
     for (;;) {
-      const step = await runWithProviderTransport(transport, () => iterator.next());
+      const step = await runWith(transport, door, () => iterator.next());
       if (step.done === true) {
         finished = true;
         return;
@@ -140,7 +273,7 @@ export async function* withTransport<T>(transport: ProviderTransport, start: () 
       yield step.value;
     }
   } finally {
-    if (!finished) await runWithProviderTransport(transport, async () => void (await iterator.return?.(undefined)));
+    if (!finished) await runWith(transport, door, async () => void (await iterator.return?.(undefined)));
   }
 }
 
@@ -152,12 +285,13 @@ export function modelAdapterFromProviderAdapter(adapter: ProviderAdapter, option
   const auth = options.auth;
   const ref: CredentialRef = auth === undefined ? { kind: "none" } : { kind: "keychain", account: auth.name };
   /** One call's context, transport and sentinel. */
-  const callFor = (ctx: AdapterContext): { pctx: ProviderContext; transport: ProviderTransport } => {
+  const callFor = (ctx: AdapterContext): { pctx: ProviderContext; transport: ProviderTransport; door: ProviderSocketDoor | undefined } => {
     const sentinel = auth === undefined ? undefined : `clover-keyed-${randomUUID()}`;
     const material = auth === undefined || sentinel === undefined ? null : sentinelMaterial(auth.material, sentinel, ctx.connection);
     return {
       pctx: { connection: ctx.connection, credentials: sentinelStore(material), authRef: ref, stallTimeoutMs: ctx.stallTimeoutMs, log: ctx.log },
       transport: keyedTransport(ctx.fetch, sentinel, auth?.name),
+      door: ctx.socket === undefined ? undefined : keyedSocketDoor(ctx.socket, sentinel, auth?.name),
     };
   };
   const model: ModelAdapter = {
@@ -175,8 +309,8 @@ export function modelAdapterFromProviderAdapter(adapter: ProviderAdapter, option
       return runWithProviderTransport(transport, () => adapter.listModels({ ...pctx, limits: ctx.limits, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) }));
     },
     streamTurn(req: TurnRequest, ctx: AdapterContext): AsyncIterable<ProviderEvent> {
-      const { pctx, transport } = callFor(ctx);
-      return withTransport(transport, () => adapter.streamTurn(req, pctx));
+      const { pctx, transport, door } = callFor(ctx);
+      return withTransport(transport, () => adapter.streamTurn(req, pctx), door);
     },
     mapEffort: (effort, row) => adapter.mapEffort(effort, row),
     capabilities: (row) => adapter.capabilities(row),

@@ -47,7 +47,7 @@ describe("providerAdapterFromModelAdapter: a model adapter in today's runtime", 
     const events = await collect(spy.streamTurn({ model: "probe-1", messages: [{ role: "user", content: "hi" }] }, contextFor()));
     expect(text(events)).toBe("secrets:absent;fetched:200:echo:from-adapter;");
     expect(auths.at(-1)).toBe("Bearer sk-bridge");
-    expect(Object.keys(seenContext!).sort()).toEqual(["connection", "fetch", "log", "stallTimeoutMs"]);
+    expect(Object.keys(seenContext!).sort()).toEqual(["connection", "fetch", "log", "socket", "stallTimeoutMs"]);
   });
 
   test("a `none` reference sends no key; identity and the pure methods pass through", async () => {
