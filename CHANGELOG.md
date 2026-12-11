@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.112
 
 ### A host starts an approved command in the background (`Query.runCommand`)
 
@@ -14,6 +14,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `cwd` must be an existing folder inside the session's allowed folders (the folders a `cd` of the tool carries to); otherwise `cwd_refused`. A built-in that starts no task (its per-command sandbox refused, say) rejects `no_task` with the tool's own error; a malformed request `invalid_request`.
 - `task_started` carries `host_request_id: id`. The task's `task_notification` reaches the host only. Unless `notifyModel: true`, nothing about the call reaches the model or the conversation: not its end, not a stop, not what its hooks say (an async hook's later output included). With `notifyModel: true` the model is told as of a background task of its own. Callable while a turn runs or while idle; it never starts a turn itself.
 - Idempotent by `id`: a repeat resolves the same `taskId`, also after the task ended. Once its task has started an id is never forgotten while that task runs, and a failure after the start (a PostToolUse hook's, say) is a notice to the host, never a rejection. Past 4096 remembered ids per runtime process the oldest whose task has ended is forgotten; a refused request is not remembered. Stop it with `Query.stopTask(taskId)`.
+
+### macOS: a sandbox profile holds only the write denies that can decide
+
+- A plain write deny is written into a command's Seatbelt profile only when it can change a verdict: inside or above a write root (or a Unix-socket root), at or above `/dev`, or at or above the per-user temp folder or one of its entries. The profile already refuses every other write, so leaving those out changes nothing allowed or refused; a same-verdict table over MOSS-shaped homes at five levels proves it. A dropped deny below a temp-folder entry pins that entry, and a deny written through a link keeps its link pins. The profile is still drawn per command, so a folder that becomes a write root is held by the next command. At a MOSS-shaped home's default level the profile goes from about 2,000 to about 900 path filters and compiles in about a third of the time. Read denies, glob write denies, the settings lists and Linux are unchanged.
 
 ## 0.0.111
 
