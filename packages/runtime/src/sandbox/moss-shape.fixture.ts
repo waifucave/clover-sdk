@@ -35,15 +35,40 @@ function anyCase(name: string): string {
 
 /**
  * MOSS's macOS deny forms (its `runtimeDenyForms`), approximated on the corpus: each plain read deny in the home that is not one of the
- * engine homes' (the secret places), and every plain deny at or under one, with that place's own last name spelled in any letter case.
+ * engine homes' (the secret places), and every plain deny at or under one, with that place's own last name spelled in any letter case; any
+ * other plain deny that would not resolve now (a name under a file) on its deepest name whose spelling resolves. Applied after the layout is made.
  */
 function withDenyForms(write: string[], read: string[], home: string, engine: string): { write: string[]; read: string[] } {
   const engineHomes = /^\/\.(winter|winter-dev|norma|norma-dev|clover|clover-dev)(\/|$)/;
   const places = read.filter((p) => !GLOB.test(p) && p.startsWith(`${home}/`) && !p.startsWith(`${engine}/`) && p !== engine && !engineHomes.test(p.slice(home.length)));
+  // Any other entry only when it would not resolve now (a name under a file): from its last name, up while that spelling still would not.
+  const resolves = (path: string): boolean => {
+    for (let at = path; ;) {
+      try {
+        realpathSync(at);
+        return true;
+      } catch (err) {
+        if ((err as { code?: unknown }).code !== "ENOENT") return false;
+      }
+      const up = dirname(at);
+      if (up === at) return true;
+      at = up;
+    }
+  };
   const fold = (p: string): string => {
     if (GLOB.test(p)) return p;
     const place = places.find((s) => p === s || p.startsWith(`${s}/`));
-    if (place === undefined) return p;
+    if (place === undefined) {
+      if (resolves(p)) return p;
+      const names = p.split("/");
+      for (let i = names.length - 1; i >= 1; i--) {
+        const folded = anyCase(names[i]!);
+        if (folded === names[i]) continue;
+        const spelled = [...names.slice(0, i), folded, ...names.slice(i + 1)].join("/");
+        if (resolves(spelled)) return spelled;
+      }
+      return p;
+    }
     const name = place.slice(place.lastIndexOf("/") + 1);
     const folded = anyCase(name);
     if (folded === name) return p;

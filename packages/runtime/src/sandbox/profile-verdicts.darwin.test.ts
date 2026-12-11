@@ -197,9 +197,11 @@ describe("the Seatbelt profile's verdicts, on MOSS-shaped homes", () => {
   t("the same-verdict table: every level's probes, with and without MOSS's deny forms, give the recorded verdicts", () => {
     const table: Record<string, string> = {};
     const labels: Record<string, string[]> = {};
+    const inputs: Record<string, string> = {};
     for (const v of VARIANTS) {
       const l = mossLayout(v.level, { forms: v.forms, brand: BRAND, prefix: "profile-verdicts-" });
       let made: string[] = [];
+      inputs[v.name] = `write ${(l.input.denyWritePaths ?? []).length} plain + ${(l.input.denyWriteRegexes ?? []).length} regex, read ${(l.input.denyReadPaths ?? []).length} plain + ${(l.input.denyReadRegexes ?? []).length} regex`;
       try {
         const p = probesOf(l);
         made = p.made;
@@ -220,7 +222,7 @@ describe("the Seatbelt profile's verdicts, on MOSS-shaped homes", () => {
       expect(table[v.name]).toContain("0");
       expect(table[v.name]).toContain("1");
     }
-    notice("profile-verdicts table", VARIANTS.map((v) => `${v.name} len=${table[v.name]!.length} ones=${table[v.name]!.split("").filter((c) => c === "1").length} hex=${hex(table[v.name]!)}`));
+    notice("profile-verdicts table", VARIANTS.map((v) => `${v.name} (${inputs[v.name] ?? "?"}) len=${table[v.name]!.length} ones=${table[v.name]!.split("").filter((c) => c === "1").length} hex=${hex(table[v.name]!)}`));
     if (!existsSync(ORACLE)) {
       notice("profile-verdicts", ["no recorded table yet: printed only"]);
       return;
