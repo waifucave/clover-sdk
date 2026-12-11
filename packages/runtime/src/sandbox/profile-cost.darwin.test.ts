@@ -1,0 +1,190 @@
+// What the drawn Seatbelt profile is made of, and what `sandbox-exec` takes to apply it, on MOSS-shaped inputs (`moss-shape.fixture.ts`) and on
+// inputs varied one at a time. Every profile is drawn by the runtime's own builder (`buildSeatbeltProfile`) from varied inputs or options; each is
+// applied to `/usr/bin/true`, round-robin across the cases so a slow moment of the runner falls on all of them alike. The numbers are printed as
+// `::notice` lines (`profile-cost`), a measurement, not a gate: the row asserts only that every profile applied.
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { escapeRegexLiteralPath } from "../permissions/file-rules.ts";
+import { anatomyLine, cleanupMossLayout, MOSS_LEVELS, mossLayout, profileAnatomy, regexPlainShape, withoutCasePairs, type MossLayout } from "./moss-shape.fixture.ts";
+import { buildSeatbeltProfile, seatbeltPathFilterCount, type SeatbeltProfileInput } from "./profile.ts";
+import { isSandboxAvailable } from "./spawn.ts";
+import { newSandboxViolationTag, tagSeatbeltDenials } from "./violations.ts";
+
+const t = test.skipIf(process.platform !== "darwin" || !isSandboxAvailable());
+
+const ROUNDS = 6;
+
+const esc = (s: string): string => s.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+const escTitle = (s: string): string => esc(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
+function notice(title: string, lines: string[]): void {
+  console.log(`profile-cost ${title}\n  ${lines.join("\n  ")}`);
+  console.log(`::notice title=${escTitle(`profile-cost ${title}`)}::${esc(lines.join("\n"))}`);
+}
+
+interface Case {
+  name: string;
+  /** The profile file applied, or undefined for the plain spawn (no sandbox). */
+  file?: string;
+  filters: number;
+  bytes: number;
+  times: number[];
+  failed?: string;
+}
+
+function summary(xs: number[]): string {
+  if (xs.length === 0) return "no samples";
+  const s = [...xs].sort((a, b) => a - b);
+  const med = s.length % 2 === 1 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2;
+  return `min=${s[0]!.toFixed(0)} median=${med.toFixed(0)} p90=${s[Math.min(s.length - 1, Math.ceil(0.9 * s.length) - 1)]!.toFixed(0)} ms (n=${s.length})`;
+}
+
+/** The input with its regex sources (both lists and the paired read entries) mapped, and those `keep` refuses dropped. */
+function mapRegexes(input: SeatbeltProfileInput, map: (r: string) => string, keep: (r: string) => boolean = () => true): SeatbeltProfileInput {
+  return {
+    ...input,
+    denyWriteRegexes: (input.denyWriteRegexes ?? []).filter(keep).map(map),
+    denyReadRegexes: (input.denyReadRegexes ?? []).filter(keep).map(map),
+    denyReadGlobEntries: (input.denyReadGlobEntries ?? []).filter((e) => keep(e.regex)).map((e) => ({ ...e, regex: map(e.regex) })),
+  };
+}
+
+/** As if the regexes that are a subpath once their case-pair classes are lower-cased were handed over as plain paths, the rest lower-cased. */
+function asPlainWhereSubpath(input: SeatbeltProfileInput): SeatbeltProfileInput {
+  const split = (list: readonly string[]): { plain: string[]; rest: string[] } => {
+    const plain: string[] = [];
+    const rest: string[] = [];
+    for (const r of list) {
+      const s = regexPlainShape(withoutCasePairs(r));
+      if (s?.kind === "subpath") plain.push(s.path);
+      else rest.push(withoutCasePairs(r));
+    }
+    return { plain, rest };
+  };
+  const w = split(input.denyWriteRegexes ?? []);
+  const r = split(input.denyReadRegexes ?? []);
+  const restRead = new Set(r.rest);
+  return {
+    ...input,
+    denyWritePaths: [...(input.denyWritePaths ?? []), ...w.plain],
+    denyWriteRegexes: w.rest,
+    denyReadPaths: [...(input.denyReadPaths ?? []), ...r.plain],
+    denyReadRegexes: r.rest,
+    denyReadGlobEntries: (input.denyReadGlobEntries ?? []).map((e) => ({ ...e, regex: withoutCasePairs(e.regex) })).filter((e) => restRead.has(e.regex)),
+  };
+}
+
+describe("the Seatbelt profile's cost, on MOSS-shaped inputs", () => {
+  t("what the profile is made of, and the time sandbox-exec takes to apply it, case by case", () => {
+    const layouts: MossLayout[] = [];
+    const scratch = realpathSync(mkdtempSync("/private/tmp/profile-cost-"));
+    const cases: Case[] = [];
+    const anatomy: string[] = [];
+    const inputs: string[] = [];
+    const failures: string[] = [];
+    let n = 0;
+    const add = (name: string, draw: () => string, withAnatomy = false): void => {
+      try {
+        const profile = draw();
+        const file = join(scratch, `p${n++}.sb`);
+        writeFileSync(file, profile);
+        cases.push({ name, file, filters: seatbeltPathFilterCount(profile), bytes: Buffer.byteLength(profile), times: [] });
+        if (withAnatomy) anatomy.push(`${name}: path-filters=${seatbeltPathFilterCount(profile)} ${anatomyLine(profileAnatomy(profile))}`);
+      } catch (err) {
+        failures.push(`${name}: ${String(err).slice(0, 300)}`);
+      }
+    };
+    const counts = (l: MossLayout): string => `plain write ${(l.input.denyWritePaths ?? []).length}, write regexes ${(l.input.denyWriteRegexes ?? []).length}, plain read ${(l.input.denyReadPaths ?? []).length}, read regexes ${(l.input.denyReadRegexes ?? []).length}, write roots ${1 + (l.input.writableRoots ?? []).length}`;
+    try {
+      const sw = spawnSync("/usr/bin/sw_vers", ["-productVersion"], { encoding: "utf8" });
+      cases.push({ name: "spawn /usr/bin/true, no sandbox", filters: 0, bytes: 0, times: [] });
+      const minCwd = join(scratch, "cwd");
+      mkdirSync(minCwd);
+      add("minimal profile (cwd only)", () => buildSeatbeltProfile({ cwd: minCwd, allowNetwork: false }), true);
+
+      // Each level, the corpus as it is.
+      for (const level of MOSS_LEVELS) {
+        try {
+          const l = mossLayout(level, { prefix: "profile-cost-" });
+          layouts.push(l);
+          inputs.push(`${level}: ${counts(l)}`);
+          add(`level ${level}`, () => buildSeatbeltProfile(l.input), true);
+        } catch (err) {
+          failures.push(`layout ${level}: ${String(err).slice(0, 300)}`);
+        }
+      }
+      // The default and the automatic level with MOSS's macOS deny forms (the secret places spelled in any letter case).
+      for (const level of ["ask-risky", "automatic"] as const) {
+        try {
+          const l = mossLayout(level, { forms: true, prefix: "profile-cost-f-" });
+          layouts.push(l);
+          inputs.push(`${level} with forms: ${counts(l)}`);
+          add(`level ${level}, forms`, () => buildSeatbeltProfile(l.input), true);
+          if (level !== "automatic") continue;
+          const i = l.input;
+          add("automatic forms, tagged (with message)", () => {
+            const p = buildSeatbeltProfile(i);
+            return tagSeatbeltDenials(p, newSandboxViolationTag()) ?? p;
+          }, true);
+          add("automatic forms, compact", () => buildSeatbeltProfile({ ...i, compact: true }), true);
+          add("automatic forms, no write regexes", () => buildSeatbeltProfile({ ...i, denyWriteRegexes: [] }), true);
+          add("automatic forms, no read regexes", () => buildSeatbeltProfile({ ...i, denyReadRegexes: [], denyReadGlobEntries: [] }), true);
+          add("automatic forms, no regexes", () => buildSeatbeltProfile({ ...i, denyWriteRegexes: [], denyReadRegexes: [], denyReadGlobEntries: [] }), true);
+          add("automatic forms, no plain write denies", () => buildSeatbeltProfile({ ...i, denyWritePaths: [] }), true);
+          add("automatic forms, no plain read denies", () => buildSeatbeltProfile({ ...i, denyReadPaths: [] }), true);
+          add("automatic forms, regexes without case-pair classes", () => buildSeatbeltProfile(mapRegexes(i, withoutCasePairs)), true);
+          add("automatic forms, only any-depth regexes", () => buildSeatbeltProfile(mapRegexes(i, (r) => r, (r) => r.includes("(.*/)?"))), true);
+          add("automatic forms, only regexes that are not any-depth", () => buildSeatbeltProfile(mapRegexes(i, (r) => r, (r) => !r.includes("(.*/)?"))), true);
+          add("automatic forms, as if subpath-shaped regexes were plain and the rest without case pairs", () => buildSeatbeltProfile(asPlainWhereSubpath(i)), true);
+        } catch (err) {
+          failures.push(`layout ${level} forms: ${String(err).slice(0, 300)}`);
+        }
+      }
+
+      // Synthetic series: one thing varied at a time, everything else the minimal profile's.
+      const syn = join(scratch, "syn");
+      const synCwd = join(syn, "cwd");
+      mkdirSync(synCwd, { recursive: true });
+      const base = escapeRegexLiteralPath(syn);
+      const long = `${syn}/h/${"x".repeat(150)}`;
+      const series = (name: string, sizes: readonly number[], input: (n: number) => Partial<SeatbeltProfileInput>): void => {
+        for (const size of sizes) add(`${name} N=${size}`, () => buildSeatbeltProfile({ cwd: synCwd, allowNetwork: false, ...input(size) }));
+      };
+      const ks = (size: number): number[] => Array.from({ length: size }, (_, k) => k);
+      const SECRET_CASE = "[sS][eE][cC][rR][eE][tT]";
+      series("plain read denies", [128, 512, 1024], (size) => ({ denyReadPaths: ks(size).map((k) => `${syn}/h/d${k}/secret`) }));
+      series("read regex, any depth, case pairs", [32, 128, 256], (size) => ({ denyReadRegexes: ks(size).map((k) => String.raw`^/(.*/)?\.${SECRET_CASE}-${k}(/.*)?$`) }));
+      series("read regex, any depth, no case pairs", [32, 128, 256], (size) => ({ denyReadRegexes: ks(size).map((k) => String.raw`^/(.*/)?\.secret-${k}(/.*)?$`) }));
+      series("read regex, folder-anchored, case pairs", [32, 128, 256], (size) => ({ denyReadRegexes: ks(size).map((k) => `^${base}/h/d${k}/${SECRET_CASE}(/.*)?$`) }));
+      series("read regex, folder-anchored, no case pairs (subpath-shaped)", [32, 128, 256], (size) => ({ denyReadRegexes: ks(size).map((k) => `^${base}/h/d${k}/secret(/.*)?$`) }));
+      series("read regex, folder-anchored, no case pairs, 150-char longer prefix", [128, 256], (size) => ({ denyReadRegexes: ks(size).map((k) => `^${escapeRegexLiteralPath(long)}/d${k}/secret(/.*)?$`) }));
+      series("write regex (three operations), folder-anchored, case pairs", [128, 256], (size) => ({ denyWriteRegexes: ks(size).map((k) => `^${base}/h/d${k}/${SECRET_CASE}(/.*)?$`) }));
+      series("write regex (three operations), folder-anchored, no case pairs", [128, 256], (size) => ({ denyWriteRegexes: ks(size).map((k) => `^${base}/h/d${k}/secret(/.*)?$`) }));
+
+      // Round-robin: one warm-up round, then ROUNDS timed.
+      for (let round = 0; round <= ROUNDS; round++) {
+        for (const c of cases) {
+          if (c.failed !== undefined) continue;
+          const at = performance.now();
+          const r = c.file === undefined ? spawnSync("/usr/bin/true") : spawnSync("/usr/bin/sandbox-exec", ["-f", c.file, "/usr/bin/true"], { encoding: "utf8" });
+          const ms = performance.now() - at;
+          if (r.status !== 0) { c.failed = `exit ${r.status} ${String(r.stderr ?? "").slice(0, 200)}`; failures.push(`${c.name}: ${c.failed}`); continue; }
+          if (round > 0) c.times.push(ms);
+        }
+      }
+
+      notice("runner and inputs", [`macOS ${String(sw.stdout).trim()}, ${process.arch}`, "the brief's measured MOSS draw: write 457 plain + 258 regex, read 165 plain + 132 regex; profile 300,820 chars, 2,453 lines; apply 1300 ms median", ...inputs]);
+      notice("anatomy", anatomy);
+      const line = (c: Case): string => `${c.name}: ${c.failed !== undefined ? `FAILED ${c.failed}` : summary(c.times)} | path-filters=${c.filters} bytes=${c.bytes}`;
+      const synthetic = (c: Case): boolean => / N=\d+$/.test(c.name);
+      notice("apply times, MOSS-shaped", cases.filter((c) => !synthetic(c)).map(line));
+      notice("apply times, synthetic series", cases.filter(synthetic).map(line));
+      if (failures.length > 0) notice("FAILED cases", failures);
+    } finally {
+      for (const l of layouts) cleanupMossLayout(l);
+      rmSync(scratch, { recursive: true, force: true });
+    }
+    expect(failures).toEqual([]);
+  }, 1_500_000);
+});
