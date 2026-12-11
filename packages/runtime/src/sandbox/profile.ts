@@ -434,6 +434,40 @@ function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globF
   return block.render("(deny file-write-unlink file-write-create");
 }
 
+/**
+ * The plain write denies a profile needs to hold (`kept`), and the folders to keep in place for the ones it doesn't (`pins`). A write deny decides
+ * only where some rule allows a write: inside or above a write root (the roots' allows; `places` also takes the Unix socket roots), at or above
+ * `/dev` (`file-write-data` on a few devices), and the per-user temp folder's own entries (a later rule allows them). Every other write deny names
+ * a place `(deny default)` already refuses, so it is left out of the profile: Seatbelt compiles each filter on every command. A deny left out
+ * that lies below an entry of the per-user temp folder pins that entry instead (create and remove denied), so the entry stays in place as the
+ * deny kept it (Seatbelt refuses to rename a folder that holds a denied path). Compared without case (macOS volumes are case-insensitive): a
+ * spelling that only might be inside a root is kept.
+ */
+export function writeDeniesThatDecide(denies: readonly string[], places: readonly string[], darwinUserTempDir?: string): { kept: string[]; pins: string[] } {
+  const fold = (p: string): string => p.toLowerCase();
+  const within = (p: string, r: string): boolean => p === r || r === "/" || p.startsWith(`${r}/`);
+  const at = places.map((r) => fold(r.replace(/\/+$/, "") || "/"));
+  const temp = darwinUserTempDir !== undefined ? fold(canon(darwinUserTempDir).replace(/\/+$/, "") || "/") : undefined;
+  const kept: string[] = [];
+  const pins = new Set<string>();
+  for (const d of denies) {
+    const real = canon(d);
+    const c = fold(real);
+    const decides = at.some((r) => within(c, r) || within(r, c))
+      || within(c, "/dev") || within("/dev", c)
+      || (temp !== undefined && (within(temp, c) || dirname(c) === temp));
+    if (decides) {
+      kept.push(d);
+      continue;
+    }
+    // Written through a link: the written spelling's links stay pinned, as the deny's own block entries pinned them.
+    for (const pin of writtenSpellingPins(d, real)) pins.add(pin);
+    // Below an entry of the per-user temp folder: that entry is kept in place instead.
+    if (temp !== undefined && c.startsWith(`${temp}/`)) pins.add(real.slice(0, temp.length + 1 + c.slice(temp.length + 1).split("/")[0]!.length));
+  }
+  return { kept, pins: [...pins] };
+}
+
 /** Fix round 14: re-allows create/unlink inside every write root, after the read-side fence. */
 function buildReadDenyWritePermitBlock(writableRoots: readonly string[]): string {
   const block = new ClauseBlock();
@@ -1165,7 +1199,9 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // Placed after the allow blocks (last-match-wins) but BEFORE the mktemp allowance and the
   // control-plane denies, so neither carried protection can be defeated by a user's own denyWrite
   // entry happening to shadow them.
-  const denyWriteRules = (input.denyWritePaths ?? []).map((p) => `(deny ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} (subpath "${sbplString(canon(p))}"))`).join("\n");
+  // Only the write denies that can decide are written (`writeDeniesThatDecide`): one where nothing is writable is refused by `(deny default)`.
+  const decidingWrites = writeDeniesThatDecide(input.denyWritePaths ?? [], [...roots, ...(input.unixSocketRoots ?? []).map(canon)], input.darwinUserTempDir);
+  const denyWriteRules = decidingWrites.kept.map((p) => `(deny ${WRITE_OPS_SURVIVING_READ_DENY_REPERMIT} (subpath "${sbplString(canon(p))}"))`).join("\n");
   const denyReadRules = (input.denyReadPaths ?? []).map((p) => `(deny file-read* (subpath "${sbplString(canon(p))}"))`).join("\n");
 
   // Fix round 11: the GLOB-shaped siblings of the two rules just above -- `(regex #"...")` rather than
@@ -1263,7 +1299,7 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // write side and the read side each get their own block, built from their own deny lists.
   // Each written through a link keeps that link in place (`linkedAnchorPins`, the plain denies' and glob prefixes' written spellings in the block itself): a command can't re-point it, so the deny's real
   // spelling, drawn again at the next spawn, stays where it is.
-  const denyWriteAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyWritePaths ?? [], input.denyWriteGlobFixedPrefixes ?? [], [...linkedAnchorPins(input.denyWriteRegexes ?? []), ...(input.writePins ?? []).map(canon)], input.compact === true ? { roots, ...(input.darwinUserTempDir !== undefined ? { tempDir: input.darwinUserTempDir } : {}) } : undefined);
+  const denyWriteAncestorRenameBlock = buildAncestorRenameBypassBlock(decidingWrites.kept, input.denyWriteGlobFixedPrefixes ?? [], [...linkedAnchorPins(input.denyWriteRegexes ?? []), ...(input.writePins ?? []).map(canon), ...decidingWrites.pins], input.compact === true ? { roots, ...(input.darwinUserTempDir !== undefined ? { tempDir: input.darwinUserTempDir } : {}) } : undefined);
   const denyReadAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyReadPaths ?? [], input.denyReadGlobFixedPrefixes ?? []);
 
   // Fix round 14: the write-root create/unlink re-permit -- see `WRITE_OPS_SURVIVING_READ_DENY_REPERMIT`'s
