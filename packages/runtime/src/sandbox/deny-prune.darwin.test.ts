@@ -55,8 +55,14 @@ function layout(level: Level): Layout {
   writeFileSync(join(home, "Projects/app/.envrc"), "x");
   plainWrite.forEach((p, i) => {
     if (i % 3 !== 0 || !p.startsWith(`${base}/`) || existsSync(p)) return;
-    if (/\.[a-z]+$/i.test(p)) { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, "x"); }
-    else mkdirSync(p, { recursive: true });
+    // A name with an extension after other characters is a file (`settings.json`), any other a folder (`.claude`, `hooks`); one that a file
+    // made earlier stands in the way of is left missing.
+    try {
+      if (/\/[^/.][^/]*\.[a-z]+$/i.test(p)) { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, "x"); }
+      else mkdirSync(p, { recursive: true });
+    } catch {
+      /* left missing */
+    }
   });
   const cwd = join(engine, "scratch/alpha");
   const bot = ["outputs/b_alpha", "routines/alpha", "bots/alpha/memory", "bots/alpha/instructions", "plugins", "bots/alpha"].map((r) => join(engine, r));
