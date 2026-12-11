@@ -185,13 +185,14 @@ export function createShippedAdapters(catalog: WinterCatalog): ProviderAdapter[]
     // catalog. A caller that skips the runtime's own `connectionForProvider` wiring (any other
     // consumer of `createShippedAdapters`) now reaches the reviewed row instead of a refusal.
     createChatCompletionsAdapter({ descriptors: lookup("winter.openai-chat-completions"), identityHeaders, conversationHeaders, generatedBaseUrls: generatedBaseUrlsForAdapter(catalog, "winter.openai-chat-completions") }),
-    createCodexOauthAdapter({ descriptors: lookup("winter.codex-oauth"), identityHeaders, ...generated(catalog, "winter.codex-oauth") }),
+    // 2026-12-11: Codex and Azure's preview surface take the Responses WebSocket mode where their rows say so.
+    createCodexOauthAdapter({ descriptors: lookup("winter.codex-oauth"), identityHeaders, ...generated(catalog, "winter.codex-oauth"), websocket: { rows: websocketRowsOf(catalog) } }),
     // `winter.xai-oauth` — the chat adapter at xAI's SUBSCRIPTION proxy. `generated(...)` reads the
     // endpoint off the catalog row rather than the adapter's own constant, which is what keeps the
     // reviewed row and the shipped request agreeing; the constant is the fallback for a build with
     // no row. The row is `pricingBasis: "subscription"`, so nothing it returns feeds R6-H cost.
     createXaiOauthAdapter({ descriptors: lookup("winter.xai-oauth"), identityHeaders, ...generated(catalog, "winter.xai-oauth") }),
-    createAzureOpenAIAdapter({ descriptors: lookup("winter.azure-openai"), identityHeaders, ...generated(catalog, "winter.azure-openai") }),
+    createAzureOpenAIAdapter({ descriptors: lookup("winter.azure-openai"), identityHeaders, ...generated(catalog, "winter.azure-openai"), websocket: { rows: websocketRowsOf(catalog) } }),
     // Registered under the id the catalog's twelve local rows actually point at (see
     // `LocalAdapterOptions.id`'s own header for why that id is overridable at all).
     createLocalOpenAIAdapter({ descriptors: lookup("winter.local-openai"), identityHeaders, id: "winter.local-openai" }),
@@ -220,10 +221,13 @@ export function createGenericAdapters(catalog: WinterCatalog): ProviderAdapter[]
  * provider and rows), for a plugin that runs it keyless (`modelAdapterFromProviderAdapter`) or in a process of its
  * own (`modelAdapterFromSigningAdapter`). Throws for an id this SDK has no family adapter for.
  */
-export function familyAdapterById(catalog: WinterCatalog, adapterId: string, options: { codexOriginator?: string } = {}): ProviderAdapter {
+export function familyAdapterById(given: WinterCatalog, adapterId: string, options: { codexOriginator?: string; websocket?: { enabled: false } } = {}): ProviderAdapter {
+  // 2026-12-11: `websocket: { enabled: false }` is the host's switch for the Responses WebSocket mode: the adapter is
+  // built from the catalog with no row taking the mode, so every turn runs over HTTP.
+  const catalog: WinterCatalog = options.websocket?.enabled === false ? { ...given, providers: given.providers.map(({ websocket: _websocket, ...provider }) => provider) } : given;
   if (adapterId === "winter.codex-oauth" && options.codexOriginator !== undefined) {
     const url = generatedBaseUrlForAdapter(catalog, adapterId);
-    return createCodexOauthAdapter({ descriptors: descriptorLookupForAdapter(catalog, adapterId), identityHeaders: identityHeaderLookup(catalog), originator: options.codexOriginator, ...(url !== undefined ? { generatedBaseUrl: url } : {}) });
+    return createCodexOauthAdapter({ descriptors: descriptorLookupForAdapter(catalog, adapterId), identityHeaders: identityHeaderLookup(catalog), originator: options.codexOriginator, ...(url !== undefined ? { generatedBaseUrl: url } : {}), websocket: { rows: websocketRowsOf(catalog) } });
   }
   const adapter = createShippedAdapters(catalog).find((a) => a.id === adapterId);
   if (adapter === undefined) throw new TypeError(`no family adapter ${JSON.stringify(adapterId)} in this SDK`);

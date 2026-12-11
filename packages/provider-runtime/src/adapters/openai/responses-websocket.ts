@@ -37,13 +37,27 @@
 // Abort closes the socket (there is no documented cancel event), so the next turn is full.
 //
 // The handshake goes to the URL the HTTP request would use, checked by the same endpoint policy, with the
-// same headers the adapter built for it (minus the body headers). No transport hook can carry a socket, so
-// a call running inside `runWithProviderTransport` never opens one.
+// same headers the adapter built for it (minus the body headers). A call running inside
+// `runWithProviderTransport` (a model plugin's adapter on the keyed fetch) opens one only through the socket door in
+// scope with it (`runWithProviderSocket`, the plugin's keyed socket); without a door it never opens one. Through the
+// door, a socket is known by its headers without the call's credential placeholder (`door.identity`), so the turns of
+// one conversation share it although each call has a fresh placeholder.
+//
+// ROWS. A row names its api base (`{ api }`: the socket is used only when the turn's endpoint IS that base, a
+// generated one) or takes the user's own endpoint (`{ userEndpoint: true }`, Azure's preview surface: any `https:`
+// endpoint that is not a local one, at the `wss:` form of the turn URL, query kept).
+//
+// TWO MORE RULES (2026-12-11): two `previous_response_not_found` in a row for one conversation stop chaining it (every
+// later turn sends its whole input, on the socket); and two refused handshakes in a row for one provider and socket
+// URL skip the socket for every conversation there for an hour. A handshake refused 401 or 403 through a door (a
+// stale token, which only the HTTP path renews) is neither: that turn runs over HTTP, and the next tries the socket
+// again. The platform's socket never shows a refused handshake's status, so without a door every refusal counts.
 
 import { loadCatalog, type WinterCatalog } from "@waifucave/clover-provider-catalog";
 import { ProviderStallError } from "../../errors.ts";
 import type { EndpointPolicy } from "../../endpoint-policy.ts";
 import { ProviderBodyLimitError, providerTransportActive } from "../../http.ts";
+import { providerSocketDoor, type ProviderSocketDoor, type ProviderWebSocketLike } from "../../socket-transport.ts";
 import type { ContentBlockLike, ProviderEvent, ProviderMessageLike } from "../../types.ts";
 
 /** Construction options for the mode. Absent fields take the defaults below. */
@@ -53,7 +67,7 @@ export interface ResponsesWebSocketOptions {
    * used only when the turn's endpoint IS that base (a generated endpoint, never a user-entered one).
    * Default: the bundled catalog's rows with `websocket: "responses"` and `continuity: "previous-response"`.
    */
-  rows?: (providerId: string) => { api: string } | undefined;
+  rows?: (providerId: string) => ResponsesWebSocketRow | undefined;
   /** An idle socket is closed after this long. Default 5 minutes. */
   idleCloseMs?: number;
   /** A socket is replaced before a turn once it is this old (OpenAI closes at 60 minutes, xAI at 59). Default 50 minutes. */
@@ -64,6 +78,9 @@ export interface ResponsesWebSocketOptions {
   enabled?: boolean;
 }
 
+/** A provider's WebSocket row: its api base (a generated endpoint only), or the user's own `https:` endpoint (Azure's preview surface). */
+export type ResponsesWebSocketRow = { api: string } | { userEndpoint: true };
+
 export const DEFAULT_IDLE_CLOSE_MS = 5 * 60_000;
 export const DEFAULT_MAX_CONNECTION_AGE_MS = 50 * 60_000;
 export const DEFAULT_CONNECT_TIMEOUT_MS = 5_000;
@@ -71,26 +88,57 @@ export const DEFAULT_CONNECT_TIMEOUT_MS = 5_000;
 const MAX_PRE_EVENT_FAILURES = 2;
 /** Conversations whose socket state is kept at once; the least recently used idle one is closed past it. */
 const MAX_CONVERSATIONS = 32;
+/** `previous_response_not_found` answers in a row after which a conversation stops chaining. */
+const MAX_NOT_FOUND_IN_A_ROW = 2;
+/** Refused handshakes in a row for one provider and socket URL after which the socket is skipped there... */
+const MAX_REFUSED_HANDSHAKES = 2;
+/** ...for this long. */
+export const REFUSED_HANDSHAKE_SKIP_MS = 60 * 60_000;
 
-let bundledRows: Map<string, string> | undefined;
+let bundledRows: Map<string, ResponsesWebSocketRow> | undefined;
 
-/** A catalog's WebSocket rows as the `rows` option: the providers with `websocket: "responses"` and `continuity: "previous-response"`, each with its api base. */
-export function websocketRowsOf(catalog: WinterCatalog): (providerId: string) => { api: string } | undefined {
+/**
+ * A catalog's WebSocket rows as the `rows` option: the providers with `websocket: "responses"` and `continuity:
+ * "previous-response"`, each with its api base, or, for a row with no api base (its endpoint is the user's own), `{
+ * userEndpoint: true }`.
+ */
+export function websocketRowsOf(catalog: WinterCatalog): (providerId: string) => ResponsesWebSocketRow | undefined {
   const rows = catalogRows(catalog);
-  return (providerId) => {
-    const api = rows.get(providerId);
-    return api === undefined ? undefined : { api };
-  };
+  return (providerId) => rows.get(providerId);
 }
 
-/** The bundled catalog's WebSocket rows: provider id -> api base. */
-function catalogRows(catalog: WinterCatalog): Map<string, string> {
-  const rows = new Map<string, string>();
+/** A catalog's WebSocket rows: provider id -> row. */
+function catalogRows(catalog: WinterCatalog): Map<string, ResponsesWebSocketRow> {
+  const rows = new Map<string, ResponsesWebSocketRow>();
   for (const p of catalog.providers) {
+    if (p.websocket !== "responses" || p.continuity !== "previous-response") continue;
     const api = p.defaultEndpoints.api;
-    if (p.websocket === "responses" && p.continuity === "previous-response" && typeof api === "string") rows.set(p.id, trimSlash(api));
+    if (typeof api === "string" && api.length > 0) rows.set(p.id, { api: trimSlash(api) });
+    else if (api === undefined) rows.set(p.id, { userEndpoint: true });
   }
   return rows;
+}
+
+/** Provider and socket URL -> refused handshakes in a row, and until when the socket is skipped there. */
+const refusedHandshakes = new Map<string, { count: number; skipUntil: number }>();
+
+function handshakeSkipped(key: string): boolean {
+  const memo = refusedHandshakes.get(key);
+  if (memo === undefined || memo.skipUntil === 0) return false;
+  if (Date.now() < memo.skipUntil) return true;
+  refusedHandshakes.delete(key);
+  return false;
+}
+
+function noteHandshake(key: string, opened: boolean): void {
+  if (opened) {
+    refusedHandshakes.delete(key);
+    return;
+  }
+  const memo = refusedHandshakes.get(key) ?? { count: 0, skipUntil: 0 };
+  memo.count += 1;
+  if (memo.count >= MAX_REFUSED_HANDSHAKES) memo.skipUntil = Date.now() + REFUSED_HANDSHAKE_SKIP_MS;
+  refusedHandshakes.set(key, memo);
 }
 
 function trimSlash(url: string): string {
@@ -119,19 +167,29 @@ export interface SocketTurnRequest {
 }
 
 /**
- * The socket for this turn, or `undefined` when the turn goes over HTTP: the mode is off or the row does
- * not take it, the endpoint is not the row's own, there is no conversation key, a transport hook is in
- * scope, the conversation's handshake was refused before, or another turn of the conversation is in flight.
+ * The socket for this turn, or `undefined` when the turn goes over HTTP: the mode is off (`enabled: false`, which
+ * holds through a socket door too) or the row does not take it, the endpoint is not the row's own, there is no
+ * conversation key, a transport hook is in scope without a socket door, the handshake was refused before (this
+ * conversation's, or twice in the last hour for this provider and URL), or another turn of the conversation is in
+ * flight.
  */
 export function socketTurnFor(options: ResponsesWebSocketOptions, req: SocketTurnRequest): ResponsesSocketTurn | undefined {
   if (options.enabled === false) return undefined;
   if (req.cacheKey === undefined || req.cacheKey.length === 0) return undefined;
-  if (!req.endpoint.generated) return undefined;
-  if (providerTransportActive()) return undefined;
-  const api = options.rows !== undefined ? options.rows(req.providerId)?.api : (bundledRows ??= catalogRows(loadCatalog())).get(req.providerId);
-  if (api === undefined || trimSlash(api) !== req.endpoint.baseUrl) return undefined;
+  const door = providerSocketDoor();
+  if (providerTransportActive() && door === undefined) return undefined;
+  const row = options.rows !== undefined ? options.rows(req.providerId) : (bundledRows ??= catalogRows(loadCatalog())).get(req.providerId);
+  if (row === undefined) return undefined;
+  if ("api" in row) {
+    if (!req.endpoint.generated || trimSlash(row.api) !== req.endpoint.baseUrl) return undefined;
+  } else if (req.endpoint.policy.local || !req.url.startsWith("https:")) {
+    // The user's own endpoint: only a remote `https:` one (its `wss:` form), never a local server.
+    return undefined;
+  }
   const socketUrl = socketUrlFor(req.url, req.endpoint.policy);
   if (socketUrl === undefined) return undefined;
+  const handshakeKey = `${req.providerId}\u0000${socketUrl}`;
+  if (handshakeSkipped(handshakeKey)) return undefined;
   const key = `${req.providerId}\u0000${req.url}\u0000${req.cacheKey}`;
   const chain = chainFor(key);
   if (chain.httpOnly || chain.busy) return undefined;
@@ -139,7 +197,7 @@ export function socketTurnFor(options: ResponsesWebSocketOptions, req: SocketTur
     idleCloseMs: options.idleCloseMs ?? DEFAULT_IDLE_CLOSE_MS,
     maxConnectionAgeMs: options.maxConnectionAgeMs ?? DEFAULT_MAX_CONNECTION_AGE_MS,
     connectTimeoutMs: options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS,
-  });
+  }, door, handshakeKey);
 }
 
 /** The `wss:` (or, for a loopback `http:` base, `ws:`) form of a turn URL the endpoint policy accepts as its own first hop. */
@@ -176,6 +234,10 @@ interface Chain {
   httpOnly: boolean;
   /** Turns in a row the socket failed before their first event (other than not-found and a close). */
   preEventFailures: number;
+  /** Chained turns in a row answered `previous_response_not_found`; at `MAX_NOT_FOUND_IN_A_ROW` the conversation stops chaining. */
+  notFoundInARow: number;
+  /** Every turn sends its whole input (the server lost the chain twice in a row). */
+  noChain: boolean;
   idleTimer: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -188,7 +250,7 @@ function chainFor(key: string): Chain {
     chains.set(key, chain);
     return chain;
   }
-  chain = { key, socket: undefined, socketIdentity: undefined, last: undefined, busy: false, httpOnly: false, preEventFailures: 0, idleTimer: undefined };
+  chain = { key, socket: undefined, socketIdentity: undefined, last: undefined, busy: false, httpOnly: false, preEventFailures: 0, notFoundInARow: 0, noChain: false, idleTimer: undefined };
   chains.set(key, chain);
   if (chains.size > MAX_CONVERSATIONS) {
     for (const old of chains.values()) {
@@ -214,14 +276,18 @@ function closeChainSocket(chain: Chain): void {
   chain.last = undefined;
 }
 
-/** Closes every Responses socket this process holds and forgets every conversation's chain. A host may call it before it exits. */
+/**
+ * Closes every Responses socket this process holds and forgets every conversation's chain and every refused-handshake
+ * note. A host may call it before it exits.
+ */
 export function closeResponsesWebSockets(): void {
   for (const chain of [...chains.values()]) dropChain(chain);
+  refusedHandshakes.clear();
 }
 
 /** Test-only: what the module holds for a conversation key's socket (`undefined` when none). */
-export function responsesSocketStateForTest(): Array<{ key: string; open: boolean; chained: boolean; httpOnly: boolean }> {
-  return [...chains.values()].map((c) => ({ key: c.key, open: c.socket !== undefined && !c.socket.closed, chained: c.last !== undefined, httpOnly: c.httpOnly }));
+export function responsesSocketStateForTest(): Array<{ key: string; open: boolean; chained: boolean; httpOnly: boolean; noChain: boolean }> {
+  return [...chains.values()].map((c) => ({ key: c.key, open: c.socket !== undefined && !c.socket.closed, chained: c.last !== undefined, httpOnly: c.httpOnly, noChain: c.noChain }));
 }
 
 // --- the socket ---------------------------------------------------------------------------------------------
@@ -241,28 +307,34 @@ class ResponsesSocket {
   turnBytes = 0;
   onBytes: ((n: number) => void) | undefined;
 
-  private constructor(private readonly ws: WebSocket) {}
+  private constructor(private readonly ws: WebSocket | ProviderWebSocketLike) {}
 
-  /** Opens a socket; `undefined` when it did not open within `timeoutMs` (refused, failed, timed out or aborted). */
-  static open(url: string, headers: Record<string, string>, timeoutMs: number, signal: AbortSignal | undefined): Promise<ResponsesSocket | undefined> {
+  /**
+   * Opens a socket (through `door` when there is one); `undefined` when it did not open within `timeoutMs` (refused,
+   * failed, timed out or aborted).
+   */
+  static open(url: string, headers: Record<string, string>, timeoutMs: number, signal: AbortSignal | undefined, door?: ProviderSocketDoor): Promise<ResponsesSocket | "auth-refused" | undefined> {
     return new Promise((resolve) => {
       if (signal?.aborted === true) return resolve(undefined);
-      let ws: WebSocket;
+      let ws: WebSocket | ProviderWebSocketLike;
       try {
-        // `globalThis.WebSocket` looked up per call, so a wrapper installed after this module loaded applies.
-        const Ctor = globalThis.WebSocket as unknown as new (url: string, init: { headers: Record<string, string> }) => WebSocket;
-        ws = new Ctor(url, { headers });
+        if (door !== undefined) ws = door.open(url, headers);
+        else {
+          // `globalThis.WebSocket` looked up per call, so a wrapper installed after this module loaded applies.
+          const Ctor = globalThis.WebSocket as unknown as new (url: string, init: { headers: Record<string, string> }) => WebSocket;
+          ws = new Ctor(url, { headers });
+        }
       } catch {
         return resolve(undefined);
       }
       const socket = new ResponsesSocket(ws);
       let settled = false;
-      const settle = (value: ResponsesSocket | undefined): void => {
+      const settle = (value: ResponsesSocket | "auth-refused" | undefined): void => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         signal?.removeEventListener("abort", onAbort);
-        if (value === undefined) socket.close();
+        if (value !== socket) socket.close();
         resolve(value);
       };
       const timer = setTimeout(() => settle(undefined), timeoutMs);
@@ -274,12 +346,13 @@ class ResponsesSocket {
         (ws as unknown as { unref?: () => void }).unref?.();
         settle(socket);
       };
-      ws.onerror = () => settle(undefined);
+      // A handshake refused 401 or 403 (known only through a door) is the token's, not the socket's.
+      ws.onerror = (event?: { status?: number }) => settle(event?.status === 401 || event?.status === 403 ? "auth-refused" : undefined);
       ws.onclose = () => {
         socket.markClosed();
         settle(undefined);
       };
-      ws.onmessage = (event: MessageEvent) => socket.receive(event.data);
+      ws.onmessage = (event: { data: unknown }) => socket.receive(event.data);
     });
   }
 
@@ -423,6 +496,10 @@ export class ResponsesSocketTurn {
     private readonly socketUrl: string,
     private readonly req: SocketTurnRequest,
     private readonly limits: { idleCloseMs: number; maxConnectionAgeMs: number; connectTimeoutMs: number },
+    /** The socket door in scope (a model plugin's keyed socket), or `undefined` for the platform's `WebSocket`. */
+    private readonly door?: ProviderSocketDoor,
+    /** Provider and socket URL, for the refused-handshake note. */
+    private readonly handshakeKey?: string,
   ) {
     chain.busy = true;
     if (chain.idleTimer !== undefined) clearTimeout(chain.idleTimer);
@@ -446,11 +523,15 @@ export class ResponsesSocketTurn {
     let first = await this.sendAndWait(delta);
     if (!first.ok && first.reason === "not-found" && delta !== undefined) {
       this.chain.last = undefined;
+      // The server lost the chain twice in a row: this conversation stops chaining (whole input, on the socket).
+      if (++this.chain.notFoundInARow >= MAX_NOT_FOUND_IN_A_ROW) this.chain.noChain = true;
       first = await this.sendAndWait(undefined);
     } else if (!first.ok && first.reason === "closed") {
       this.chain.last = undefined;
       if (await this.ensureSocket()) first = await this.sendAndWait(undefined);
     }
+    // A chained turn the server took: the not-found count starts over.
+    if (first.ok && this.sent?.chained === true) this.chain.notFoundInARow = 0;
     if (!first.ok) {
       this.chain.last = undefined;
       // A socket that opened but sent no first event in time: one strike, the conversation stays on HTTP.
@@ -471,15 +552,23 @@ export class ResponsesSocketTurn {
   }
 
   private async ensureSocket(): Promise<boolean> {
-    const identity = `${this.socketUrl}\u0000${JSON.stringify(Object.entries(this.req.headers).sort())}`;
+    // Through a door, the headers without the call's credential placeholder (a fresh value per call) name the socket.
+    const named = this.door !== undefined ? this.door.identity(this.req.headers) : this.req.headers;
+    const identity = `${this.socketUrl}\u0000${JSON.stringify(Object.entries(named).sort())}`;
     const current = this.chain.socket;
     if (current !== undefined && (current.closed || this.chain.socketIdentity !== identity || Date.now() - current.openedAt >= this.limits.maxConnectionAgeMs)) closeChainSocket(this.chain);
     if (this.chain.socket !== undefined) return true;
-    const socket = await ResponsesSocket.open(this.socketUrl, handshakeHeaders(this.req.headers), this.limits.connectTimeoutMs, this.req.signal);
+    const opened = await ResponsesSocket.open(this.socketUrl, handshakeHeaders(this.req.headers), this.limits.connectTimeoutMs, this.req.signal, this.door);
+    // 401 or 403 on the handshake: a stale token, which only the HTTP path renews. THIS turn runs over HTTP; the
+    // conversation is not marked and nothing is counted, so the next turn tries the socket with the token then current.
+    if (opened === "auth-refused") return false;
+    const socket = opened;
+    const aborted = this.req.signal?.aborted === true;
+    if (this.handshakeKey !== undefined && !aborted) noteHandshake(this.handshakeKey, socket !== undefined);
     if (socket === undefined) {
       // Refused, failed or timed out before `open` (Bun reports a refused upgrade only as an error before
       // `open`): HTTP for the rest of this conversation. An abort is not a refusal.
-      if (this.req.signal?.aborted !== true) this.chain.httpOnly = true;
+      if (!aborted) this.chain.httpOnly = true;
       return false;
     }
     socket.onBytes = this.req.onBytes;
@@ -492,7 +581,7 @@ export class ResponsesSocketTurn {
   /** The new items to send after the previous response, or `undefined` for a full request (see the file header). */
   private delta(): unknown[] | undefined {
     const last = this.chain.last;
-    if (last === undefined || last.rest !== this.rest) return undefined;
+    if (this.chain.noChain || last === undefined || last.rest !== this.rest) return undefined;
     const base = last.input.length + last.replay.length;
     if (this.inputKeys.length <= base) return undefined;
     for (let i = 0; i < last.input.length; i++) if (this.inputKeys[i] !== last.input[i]) return undefined;

@@ -1263,6 +1263,10 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
   if (socket !== undefined) {
     let started = false;
     try {
+      // What the first HTTP attempt waits for first (Codex's known subscription window, `beforeAttempt`) is waited for
+      // before the socket's request too. A wait already served is not served again by the HTTP fallback (the window it
+      // waited out is over).
+      await plan.beforeAttempt?.(0);
       started = await socket.start(body);
     } catch {
       started = false;
@@ -1627,6 +1631,38 @@ export function privilegedHeaders(options: OpenAiAdapterOptions): Record<string,
 }
 
 /**
+ * The conversation's Responses WebSocket for one turn (`responses-websocket.ts`), or `undefined` for HTTP. Shared by
+ * every Responses-speaking adapter that takes the mode (plain Responses, Azure's preview surface, Codex), so each
+ * renders the previous response exactly as its request renders history: `inputOptions` are the options its
+ * `buildResponsesBody` got. `headers` are the socket handshake's (Codex's carry its socket beta value). CALL IT
+ * LAST before streaming: the turn it returns holds the conversation until `streamResponsesTurn` finishes it.
+ */
+export function responsesSocketFor(
+  websocket: ResponsesWebSocketOptions,
+  turn: { req: TurnRequest; ctx: ProviderContext; options: OpenAiAdapterOptions; descriptor: WinterModelDescriptor | undefined; endpoint: ResolvedEndpoint; url: string; headers: Record<string, string>; inputOptions: ResponsesInputOptions },
+): ResponsesSocketTurn | undefined {
+  const { req, ctx, options, descriptor } = turn;
+  // How this request renders an assistant message: the same options `buildResponsesBody` used.
+  const clientToolSearch = descriptor?.clientToolSearch?.value === true && (req.tools ?? []).some((t) => t.toolSearch === true);
+  const renderOptions: ResponsesInputOptions = { ...turn.inputOptions, ...(clientToolSearch ? { clientToolSearch: true, tools: req.tools } : {}) };
+  const providerId = ctx.connection.providerId;
+  return socketTurnFor(websocket, {
+    providerId,
+    cacheKey: req.cacheKey,
+    endpoint: turn.endpoint,
+    url: turn.url,
+    headers: turn.headers,
+    headerTimeoutMs: options.headerTimeoutMs ?? DEFAULT_HEADER_TIMEOUT_MS,
+    stallTimeoutMs: ctx.stallTimeoutMs,
+    maxBodyBytes: options.maxBodyBytes ?? DEFAULT_STREAM_BODY_BYTES,
+    signal: req.signal,
+    onBytes: (n) => ctx.log({ kind: "provider.stream", providerId, bytes: n }),
+    render: (assistant) => mapResponsesInput([assistant], renderOptions),
+    terminalEvents: new Set([responsesCompletionEvent(descriptor), "response.incomplete"]),
+  });
+}
+
+/**
  * The plain-OpenAI (and Azure-preview) turn: resolve the endpoint and credential, validate the
  * SELECTION before anything is sent, then stream.
  *
@@ -1640,7 +1676,7 @@ export async function* responsesTurn(
   fallbackBaseUrl: string | undefined,
   urlFor: (baseUrl: string) => string,
   extraProtocolHeaders: Record<string, string> = {},
-  /** 2026-12-10: the WebSocket mode, which only the plain Responses adapter passes (`createResponsesAdapter`). */
+  /** 2026-12-10: the WebSocket mode (the plain Responses adapter, and Azure's preview surface since 2026-12-11). */
   websocket?: ResponsesWebSocketOptions,
 ): AsyncIterable<ProviderEvent> {
   let plan: ResponsesTurnPlan;
@@ -1677,24 +1713,7 @@ export async function* responsesTurn(
     const inputOptions: ResponsesInputOptions = { toolResultImages: toolResultImagesFor(ctx.connection.providerId) };
     plan = { model: req.model, url: urlFor(endpoint.baseUrl), headers, endpoint, ctx, options, body: JSON.stringify(buildResponsesBody(req, reasoning, descriptor, inputOptions)), streamTools: responsesStreamTools(req, descriptor) };
     if (websocket !== undefined) {
-      // How this request renders an assistant message: the same options `buildResponsesBody` used.
-      const clientToolSearch = descriptor?.clientToolSearch?.value === true && (req.tools ?? []).some((t) => t.toolSearch === true);
-      const renderOptions: ResponsesInputOptions = { ...inputOptions, ...(clientToolSearch ? { clientToolSearch: true, tools: req.tools } : {}) };
-      const providerId = ctx.connection.providerId;
-      const socket = socketTurnFor(websocket, {
-        providerId,
-        cacheKey: req.cacheKey,
-        endpoint,
-        url: plan.url,
-        headers,
-        headerTimeoutMs: options.headerTimeoutMs ?? DEFAULT_HEADER_TIMEOUT_MS,
-        stallTimeoutMs: ctx.stallTimeoutMs,
-        maxBodyBytes: options.maxBodyBytes ?? DEFAULT_STREAM_BODY_BYTES,
-        signal: req.signal,
-        onBytes: (n) => ctx.log({ kind: "provider.stream", providerId, bytes: n }),
-        render: (assistant) => mapResponsesInput([assistant], renderOptions),
-        terminalEvents: new Set([responsesCompletionEvent(descriptor), "response.incomplete"]),
-      });
+      const socket = responsesSocketFor(websocket, { req, ctx, options, descriptor, endpoint, url: plan.url, headers, inputOptions });
       if (socket !== undefined) plan.socket = socket;
     }
   } catch (err) {

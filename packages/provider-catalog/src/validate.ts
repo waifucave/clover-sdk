@@ -731,13 +731,22 @@ function checkProvider(errs: Errors, v: unknown, path: string): void {
     } else {
       if (!protocols.includes("openai-responses")) errs.add(`${path}.websocket`, "`websocket: \"responses\"` needs the `openai-responses` protocol on the row", "websocket-invalid");
       const api = isRecord(endpoints) ? endpoints["api"] : undefined;
-      let https = false;
-      try {
-        https = typeof api === "string" && new URL(api).protocol === "https:";
-      } catch {
-        https = false;
+      // 2026-12-11: a row with NO api base takes the user's own endpoint (Azure's preview surface): the socket goes
+      // to the `wss:` form of that endpoint's turn URL, and the adapter takes only a remote `https:` one.
+      // A row with no api base is allowed only when its endpoint is the user's own: `requiresUserEndpoint: true`, or
+      // the Azure adapter (`winter.azure-openai`), whose endpoint is always the host's and which has no generated default.
+      if (api === undefined && requiresUserEndpoint !== true && v["adapterId"] !== "winter.azure-openai") {
+        errs.add(`${path}.websocket`, "`websocket` with no `defaultEndpoints.api` is for a row whose endpoint is the user's own: it needs `requiresUserEndpoint: true` or the `winter.azure-openai` adapter", "websocket-invalid");
       }
-      if (!https) errs.add(`${path}.websocket`, "`websocket` needs an `https:` `defaultEndpoints.api`: the socket URL is its `wss:` form", "websocket-invalid");
+      if (api !== undefined) {
+        let https = false;
+        try {
+          https = typeof api === "string" && new URL(api).protocol === "https:";
+        } catch {
+          https = false;
+        }
+        if (!https) errs.add(`${path}.websocket`, "`websocket` needs an `https:` `defaultEndpoints.api` (the socket URL is its `wss:` form), or none at all (the user's own endpoint)", "websocket-invalid");
+      }
     }
   }
   const continuity = v["continuity"];

@@ -150,6 +150,8 @@ export interface FamilyModelAdapterOptions {
   credential: { keyed: { name: string; material: "api-key" | "bearer" | "oauth" } | null } | { signing: string };
   /** The Codex adapter's `originator` (Clover's Codex plugin: `"clover"`). */
   codexOriginator?: string;
+  /** `{ enabled: false }`: the Responses WebSocket mode off, whatever the rows say (every turn over HTTP). */
+  websocket?: { enabled: false };
 }
 
 /**
@@ -159,7 +161,7 @@ export interface FamilyModelAdapterOptions {
 export function familyModelAdapter(opts: FamilyModelAdapterOptions): ModelAdapter {
   const catalog = catalogOfModelPlugin(opts.pluginId, opts.entry, opts.catalogFile);
   const provider = catalog.providers[0]!;
-  const family = familyAdapterById(catalog, provider.adapterId, opts.codexOriginator !== undefined ? { codexOriginator: opts.codexOriginator } : {});
+  const family = familyAdapterById(catalog, provider.adapterId, { ...(opts.codexOriginator !== undefined ? { codexOriginator: opts.codexOriginator } : {}), ...(opts.websocket !== undefined ? { websocket: opts.websocket } : {}) });
   if ("signing" in opts.credential) return modelAdapterFromSigningAdapter(family, { secret: opts.credential.signing });
   return modelAdapterFromProviderAdapter(family, opts.credential.keyed === null ? {} : { auth: opts.credential.keyed });
 }

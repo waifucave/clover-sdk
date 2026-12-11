@@ -649,7 +649,9 @@
         "citation": "https://azure.microsoft.com/products/ai-services/openai-service — the vendor's own product page as OmniRoute's product catalog records it at 5458026. The credential is the OPERATOR'S OWN Azure subscription key against their own resource endpoint, which is why the basis is cloud-credential rather than api-key. EVIDENCE TIER: pinned-upstream — see PROVENANCE.md \"Two tiers of admission citation\".",
         "tier": "pinned-upstream"
       },
-      "scope": "llm"
+      "scope": "llm",
+      "websocket": "responses",
+      "continuity": "previous-response"
     },
     {
       "id": "bai",
@@ -1366,7 +1368,9 @@
         "citation": "audit:§1 — the third-party-access audit's codex reference model: a vendor's public product OAuth client used with an HONEST originator (`originator: \"winter\"`, D11 / WS-01 §3), which is the shape D21 admits.",
         "tier": "audit"
       },
-      "scope": "llm"
+      "scope": "llm",
+      "websocket": "responses",
+      "continuity": "previous-response"
     },
     {
       "id": "cohere",

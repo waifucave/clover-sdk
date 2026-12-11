@@ -33,7 +33,8 @@ import { speedListUnreadNote, speedNotListedNote, variantOf } from "../speed.ts"
 import { refreshTokens, runLoginFlow, type OAuthTokens } from "./pkce.ts";
 import { refreshOauthMaterial } from "../oauth/refresh.ts";
 import { QuotaManager, quotaEvent } from "./quota.ts";
-import { assertConfigurationUpdates, assertResponsesToolFeatures, buildResponsesBody, privilegedHeaders, responsesStreamTools, streamResponsesTurn, toolResultImagesFor, type ResponsesTurnPlan } from "./responses.ts";
+import { assertConfigurationUpdates, assertResponsesToolFeatures, buildResponsesBody, privilegedHeaders, responsesSocketFor, responsesStreamTools, streamResponsesTurn, toolResultImagesFor, type ResponsesInputOptions, type ResponsesTurnPlan } from "./responses.ts";
+import type { ResponsesWebSocketOptions } from "./responses-websocket.ts";
 import { identityFor } from "./shared.ts";
 import { activeWinterIdentity, PRODUCT_TOKEN_RE } from "../../identity.ts";
 import { FIRST_PARTY_ORIGINATORS } from "../../winter-defaults.ts";
@@ -63,6 +64,12 @@ export interface CodexAdapterOptions extends OpenAiAdapterOptions {
    * (`FIRST_PARTY_ORIGINATORS`): such a value refuses construction. Absent: the running product's identity.
    */
   originator?: string;
+  /**
+   * 2026-12-11: the Responses WebSocket mode (`responses-websocket.ts`), on when the `codex-oauth` row takes it
+   * (`websocket: "responses"`); `enabled: false` turns it off. The handshake carries `CODEX.socketHeaders` in place of
+   * the HTTP request's `OpenAI-Beta`.
+   */
+  websocket?: ResponsesWebSocketOptions;
 }
 
 /** How a codex credential is stored: one `oauth` material under `codex-oauth:<accountId>`. */
@@ -227,7 +234,8 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
     if (auth.material === null) throw new CodexAuthRefusal("not signed in to a ChatGPT account — run the host's codex sign-in");
     if (auth.material.kind !== "oauth") throw new CodexAuthRefusal(`codex-oauth needs an oauth credential, not "${auth.material.kind}"`);
     tokens = auth.material;
-    const body = buildResponsesBody(req, reasoning, descriptor, { requireToolFields: true, toolResultImages: toolResultImagesFor("codex-oauth") });
+    const inputOptions: ResponsesInputOptions = { toolResultImages: toolResultImagesFor("codex-oauth") };
+    const body = buildResponsesBody(req, reasoning, descriptor, { requireToolFields: true, ...inputOptions });
     // 0.0.108: a faster mode's tier goes out only where THIS account's own model list shows it for the model; otherwise
     // the request runs at standard speed and its usage says why.
     let speedNote: string | undefined;
@@ -316,12 +324,22 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
         if (wasLimited) queue.push(quotaEvent({ kind: "ok" }));
       },
     };
+    // 2026-12-11: the conversation's socket, LAST (it holds the conversation until the stream finishes it). Its
+    // handshake carries the socket's beta value in place of the HTTP request's; `plan.headers` stays as it is, so a
+    // turn that falls back to HTTP sends exactly what an HTTP-only turn sends.
+    const socket = responsesSocketFor(options.websocket ?? {}, { req, ctx, options, descriptor, endpoint, url: plan.url, headers: withSocketBeta(plan.headers), inputOptions });
+    if (socket !== undefined) plan.socket = socket;
   } catch (err) {
     yield errorEvent(err);
     return;
   }
 
-  await quota.acquire();
+  try {
+    await quota.acquire();
+  } catch (err) {
+    plan.socket?.finish();
+    throw err;
+  }
   try {
     for await (const event of streamResponsesTurn(plan, req.signal)) {
       // Review r1 finding 5: the seam's `inputTokens` is now the NON-cached part only, so the whole
@@ -441,6 +459,13 @@ class CodexAuthRefusal extends Error {
  * sends the same three, all the conversation's cache key (`TurnRequest.cacheKey`): opaque session/agent
  * ids, nothing about the account. Absent without a key, as before.
  */
+/** A copy of `headers` with the WebSocket handshake's `OpenAI-Beta` value (`CODEX.socketHeaders`) in place of the HTTP one. */
+function withSocketBeta(headers: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers)) if (name.toLowerCase() !== "openai-beta") out[name] = value;
+  return { ...out, ...CODEX.socketHeaders };
+}
+
 function codexCacheHeaders(cacheKey: string | undefined): Record<string, string> {
   if (cacheKey === undefined || cacheKey.length === 0) return {};
   return { "session-id": cacheKey, "thread-id": cacheKey, "x-client-request-id": cacheKey };

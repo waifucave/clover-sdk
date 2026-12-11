@@ -176,7 +176,7 @@ export function keyedSocketDoor(open: KeyedSocketOpen, sentinel: string | undefi
 class KeyedWebSocket implements ProviderWebSocketLike {
   binaryType = "arraybuffer";
   onopen: ((event?: unknown) => void) | null = null;
-  onerror: ((event?: unknown) => void) | null = null;
+  onerror: ((event?: { type?: string; status?: number }) => void) | null = null;
   onclose: ((event?: { code: number; reason: string }) => void) | null = null;
   private handler: ((event: { data: string }) => void) | null = null;
   /** Messages that arrived before the consumer set `onmessage`, delivered when it does; at most 16 MiB in all. */
@@ -191,11 +191,13 @@ class KeyedWebSocket implements ProviderWebSocketLike {
       let socket: KeyedSocket;
       try {
         socket = await start(this.opening.signal);
-      } catch {
-        // A refusal, typed or not, in this process or across one: the same "did not open".
+      } catch (err) {
+        // A refusal, typed or not, in this process or across one: the same "did not open", with the refused
+        // handshake's HTTP status when the error carries one (a 401 or 403 is the token's, not the socket's).
         if (this.closed) return;
         this.closed = true;
-        this.onerror?.({ type: "error" });
+        const status = (err as { status?: unknown } | null)?.status;
+        this.onerror?.({ type: "error", ...(typeof status === "number" ? { status } : {}) });
         this.onclose?.({ code: 1006, reason: "" });
         return;
       }

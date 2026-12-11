@@ -573,9 +573,9 @@ describe("Responses WebSocket mode: when the socket is not used", () => {
     expect(http(ws).map((r) => JSON.stringify(r.body))).toEqual(http(ref).map((r) => JSON.stringify(r.body)));
   });
 
-  test("the bundled adapter's default rows are the catalog's: openai and xai, and a loopback endpoint is not their own", async () => {
+  test("the bundled adapter's default rows are the catalog's: openai, xai, codex-oauth and azure-openai, and a loopback endpoint is not their own", async () => {
     const rows = loadCatalog().providers.filter((p) => p.websocket === "responses" && p.continuity === "previous-response").map((p) => p.id);
-    expect(rows.sort()).toEqual(["openai", "xai"]);
+    expect(rows.sort()).toEqual(["azure-openai", "codex-oauth", "openai", "xai"]);
     const ws = fake({ script: toolRound });
     const a = createResponsesAdapter({ generatedBaseUrl: ws.base, retry: { ...FAST_RETRY, maxRetries: 0 }, descriptors: (model) => descriptor({ key: `openai/${model}` }) });
     await turn(a, [{ role: "user", content: "start" }]);
