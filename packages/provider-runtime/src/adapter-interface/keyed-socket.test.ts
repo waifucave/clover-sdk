@@ -145,6 +145,14 @@ describe("the keyed socket", () => {
     expect(s.handshakes.length).toBe(0);
   });
 
+  test("a key or token with CR or LF is refused, its value never named, and no handshake is sent", async () => {
+    const s = server();
+    const err = await refusal(createKeyedSocket({ hosts: [`127.0.0.1:${s.port}`], auth: { a: fixed("tok\r\nx-injected: 1") } })(s.url));
+    expect(err.code).toBe("no_credential");
+    expect(err.message.includes("x-injected")).toBe(false);
+    expect(s.handshakes.length).toBe(0);
+  });
+
   test("a 302 handshake is not followed, and the refusal never names its target", async () => {
     let elsewhere = 0;
     const other = server({ answer: () => (elsewhere++, undefined) });

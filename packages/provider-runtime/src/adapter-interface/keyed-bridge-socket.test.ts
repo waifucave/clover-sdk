@@ -129,6 +129,22 @@ describe("the keyed bridge's socket door", () => {
     expect(events).toEqual(["error", "close"]);
   });
 
+  test("messages that arrive before the consumer sets onmessage are delivered when it does", async () => {
+    let keyed: KeyedSocket | undefined;
+    const open: KeyedSocketOpen = async () => {
+      keyed = { protocol: "", send: () => true, close: () => {} };
+      return keyed;
+    };
+    const ws = keyedSocketDoor(open, undefined, undefined).open("wss://api.example.com/v1", {});
+    await new Promise<void>((resolve) => (ws.onopen = () => resolve()));
+    keyed!.onmessage?.("one");
+    keyed!.onmessage?.("two");
+    const got: string[] = [];
+    ws.onmessage = (event) => got.push(event.data);
+    keyed!.onmessage?.("three");
+    expect(got).toEqual(["one", "two", "three"]);
+  });
+
   test("a send the socket does not take throws (the mode reads that as a failed send)", async () => {
     const tiny: KeyedSocketOpen = async () => ({ protocol: "", send: () => false, close: () => {} });
     const ws = keyedSocketDoor(tiny, undefined, undefined).open("wss://api.example.com/v1", {});

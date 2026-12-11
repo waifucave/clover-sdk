@@ -31,6 +31,7 @@ import { ProviderRequestError, runWithProviderTransport, type ProviderTransport 
 import { runWithProviderSocket, type ProviderSocketDoor, type ProviderWebSocketLike } from "../socket-transport.ts";
 import type { CredentialMaterial, CredentialRef, CredentialStatus, CredentialStore, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../types.ts";
 import { KEY_HEADERS } from "./keyed-fetch.ts";
+import { MAX_KEYED_SOCKET_MESSAGE_BYTES } from "./keyed-socket.ts";
 import { MODEL_ADAPTER_INTERFACE_VERSION, type AdapterContext, type KeyedFetch, type KeyedFetchInit, type KeyedSocket, type KeyedSocketOpen, type ModelAdapter } from "./types.ts";
 
 export interface KeyedBridgeOptions {
@@ -177,7 +178,10 @@ class KeyedWebSocket implements ProviderWebSocketLike {
   onopen: ((event?: unknown) => void) | null = null;
   onerror: ((event?: unknown) => void) | null = null;
   onclose: ((event?: { code: number; reason: string }) => void) | null = null;
-  onmessage: ((event: { data: string }) => void) | null = null;
+  private handler: ((event: { data: string }) => void) | null = null;
+  /** Messages that arrived before the consumer set `onmessage`, delivered when it does; at most 16 MiB in all. */
+  private early: string[] = [];
+  private earlyBytes = 0;
   private socket: KeyedSocket | undefined;
   private closed = false;
   private readonly opening = new AbortController();
@@ -200,13 +204,36 @@ class KeyedWebSocket implements ProviderWebSocketLike {
         return;
       }
       this.socket = socket;
-      socket.onmessage = (text) => this.onmessage?.({ data: text });
+      socket.onmessage = (text) => {
+        if (this.handler !== null) return this.handler({ data: text });
+        this.earlyBytes += Buffer.byteLength(text);
+        // Kept within the one-message cap: a consumer that never reads cannot make this grow without bound.
+        if (this.earlyBytes > MAX_KEYED_SOCKET_MESSAGE_BYTES) {
+          this.early = [];
+          socket.close(1000, "");
+          return;
+        }
+        this.early.push(text);
+      };
       socket.onclose = (info) => {
         this.closed = true;
         this.onclose?.({ code: info.code, reason: info.reason });
       };
       this.onopen?.({ type: "open" });
     })();
+  }
+
+  get onmessage(): ((event: { data: string }) => void) | null {
+    return this.handler;
+  }
+
+  set onmessage(handler: ((event: { data: string }) => void) | null) {
+    this.handler = handler;
+    if (handler === null) return;
+    const early = this.early;
+    this.early = [];
+    this.earlyBytes = 0;
+    for (const text of early) handler({ data: text });
   }
 
   send(text: string): void {

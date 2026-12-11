@@ -61,7 +61,12 @@ export interface WsOpenOptions {
 
 export type WsOpenFailure =
   | { ok: false; reason: "status"; status: number }
-  | { ok: false; reason: "bad_handshake" | "network" | "timeout" | "aborted" };
+  | { ok: false; reason: "bad_request" | "bad_handshake" | "network" | "timeout" | "aborted" };
+
+/** A header name: an RFC 9110 token. */
+const HEADER_NAME_RE = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
+/** A header value may not carry CR, LF or NUL: one would end the line and start a header (or a request) of its own. */
+const BAD_VALUE_RE = /[\r\n\0]/;
 
 /** Why a socket closed, as this side saw it. `peer`: the server's close frame. */
 export interface WsCloseInfo {
@@ -138,6 +143,10 @@ export async function openWebSocket(options: WsOpenOptions): Promise<{ ok: true;
   const host = url.hostname.startsWith("[") ? url.hostname.slice(1, -1) : url.hostname;
   const port = url.port === "" ? (tls ? 443 : 80) : Number(url.port);
   if (options.signal?.aborted === true) return { ok: false, reason: "aborted" };
+  // Every header line is checked before anything connects: a name that is not a token, or a value with CR, LF or
+  // NUL, refuses the socket (`bad_request`), whoever wrote it (the caller's headers, the key, a sub-protocol).
+  for (const [name, value] of options.headers) if (!HEADER_NAME_RE.test(name) || BAD_VALUE_RE.test(value)) return { ok: false, reason: "bad_request" };
+  for (const p of options.protocols ?? []) if (!HEADER_NAME_RE.test(p)) return { ok: false, reason: "bad_request" };
 
   const attempt = new AbortController();
   let timedOut = false;
@@ -254,7 +263,8 @@ class Connection implements WsConnection {
   private closeTimer: ReturnType<typeof setTimeout> | undefined;
   /** What `onclose` reports: set by whoever started the close. */
   private closing: WsCloseInfo | undefined;
-  private readonly utf8 = new TextDecoder("utf-8", { fatal: true });
+  // `ignoreBOM`: a message that starts with U+FEFF is handed over with it, as sent.
+  private readonly utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
   constructor(
     private readonly socket: Socket,
@@ -322,11 +332,15 @@ class Connection implements WsConnection {
     }
   }
 
-  private end(info: WsCloseInfo): void {
+  /** Ends the socket once. `flush`: the connection was already `end()`ed with a reply to send, so it closes after it. */
+  private end(info: WsCloseInfo, flush = false): void {
     if (this.ended) return;
     this.ended = true;
     if (this.closeTimer !== undefined) clearTimeout(this.closeTimer);
-    this.socket.destroy();
+    if (flush) {
+      // The echoed close goes out first; a peer that never closes its side is dropped after the close wait.
+      setTimeout(() => this.socket.destroy(), this.closeWaitMs).unref?.();
+    } else this.socket.destroy();
     const reported = this.closing ?? info;
     this.onclose?.(reported);
   }
@@ -394,7 +408,7 @@ class Connection implements WsConnection {
           }
         }
         this.socket.end();
-        this.end({ code, reason, cause: "peer" });
+        this.end({ code, reason, cause: "peer" }, true);
         return;
       }
       case 0x9:

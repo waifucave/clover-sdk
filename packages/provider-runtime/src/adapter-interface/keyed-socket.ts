@@ -74,6 +74,12 @@ function checkSocketUrl(raw: string, hosts: ReturnType<typeof parseNetworkHosts>
   return url;
 }
 
+/** A key or token that can go on a header line: one with CR, LF or NUL is refused (its value is never named). */
+function checkedToken(token: KeyedToken): KeyedToken {
+  if (/[\r\n\0]/.test(token.value)) throw new KeyedFetchError("no_credential", "the key or token for this plugin's auth entry cannot be sent in a header");
+  return token;
+}
+
 export function createKeyedSocket(config: KeyedSocketConfig): KeyedSocketOpen {
   const hosts = parseNetworkHosts(config.hosts);
   const entries = checkedAuthEntries(config.auth);
@@ -106,7 +112,7 @@ export function createKeyedSocket(config: KeyedSocketConfig): KeyedSocketOpen {
       throw new KeyedFetchError("refused", "a sub-protocol is not a token, or is offered twice");
     }
 
-    let token: KeyedToken | null = entry === undefined ? null : await currentToken(entry, signal);
+    let token: KeyedToken | null = entry === undefined ? null : checkedToken(await currentToken(entry, signal));
     let retried = false;
     for (;;) {
       const sent: Array<[string, string]> = [];
@@ -121,6 +127,8 @@ export function createKeyedSocket(config: KeyedSocketConfig): KeyedSocketOpen {
           throw new KeyedFetchError("idle_timeout", `the handshake was not answered in ${idleMs} ms`);
         case "network":
           throw new KeyedFetchError("network", "the socket failed in transport");
+        case "bad_request":
+          throw new KeyedFetchError("refused", "a header of the handshake is not a valid header line");
         case "bad_handshake":
           throw new KeyedFetchError("refused", "the server's answer is not a WebSocket handshake this socket accepts");
         case "status":
@@ -132,7 +140,7 @@ export function createKeyedSocket(config: KeyedSocketConfig): KeyedSocketOpen {
         retried = true;
         const next = await newerToken(entry, token, signal);
         if (next !== null) {
-          token = next;
+          token = checkedToken(next);
           continue;
         }
       }

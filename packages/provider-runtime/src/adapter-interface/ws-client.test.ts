@@ -179,6 +179,27 @@ describe("the WebSocket client against Bun's server", () => {
     expect(await open(s.url, { timeoutMs: 200 })).toEqual({ ok: false, reason: "timeout" });
   });
 
+  test("a header value with CR or LF is refused before anything connects", async () => {
+    let connects = 0;
+    const counting: typeof defaultWsConnect = (...args) => (connects++, defaultWsConnect(...args));
+    const s = bunServer();
+    for (const value of ["a\r\nx-injected: 1", "a\nb", "a\rb"]) {
+      expect(await open(s.url, { headers: [["x-trace", value]], connect: counting })).toEqual({ ok: false, reason: "bad_request" });
+    }
+    expect(connects).toBe(0);
+    expect(s.seen).toEqual([]);
+  });
+
+  test("a message that starts with U+FEFF arrives with it", async () => {
+    const s = bunServer({ onOpen: (ws) => setTimeout(() => ws.send("\uFEFFbom first"), 20) });
+    const opened = await open(s.url);
+    if (!opened.ok) throw new Error("did not open");
+    const { texts } = messages(opened.conn);
+    for (let i = 0; i < 100 && texts.length === 0; i++) await Bun.sleep(10);
+    expect(texts).toEqual(["\uFEFFbom first"]);
+    opened.conn.close();
+  });
+
   test("a sub-protocol the server agreed is reported", async () => {
     const s = bunServer({ protocol: "v2" });
     const opened = await open(s.url, { protocols: ["v1", "v2"] });
