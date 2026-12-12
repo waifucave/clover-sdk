@@ -12,6 +12,12 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Unchanged: a lease with no identity (an older runtime's) is judged by its pid alone on macOS and Windows and still needs the host's confirmation on Linux; a lease whose start time cannot be read now counts as held; a lease written on one OS is never taken to match a process on another.
 - An older runtime on macOS or Windows reads a lease this one wrote as unreadable and takes it over; run one runtime version per session store.
 
+### macOS: a sandboxed command's Seatbelt profile applies faster
+
+- `sandbox-exec`'s time to apply a profile grows faster than the profile's path filters (measured on macOS 15: 472 filters 78 ms, 1,624 filters 1,025 ms, 3,160 filters 4,076 ms), and a host with many deny paths drew many filters that decide nothing. The profile a command gets (`fitSeatbeltProfile`) now leaves them out (`pruneSeatbeltProfile`): a filter repeated in a later rule of the same action, operations and modifiers is written once, at its last place; a `literal` or `subpath` filter that a `subpath` of the same rule, or of a later rule of the same kind, holds is left out (only the order of rules of one kind decides between them, as Seatbelt takes the last matching rule); and it is always drawn `compact` (before, only past the filter budget). On a MOSS-shaped home at its automatic level, 2,401 path filters become 1,552.
+- The same verdict for every path: a table of probes under the real `sandbox-exec` (`profile-verdicts.darwin.test.ts`, MOSS-shaped homes at every level, with and without their secret places spelled in any letter case) gives the same answers as before for each write and read deny, the renames of every enclosing folder, the control-plane and run-later places, the per-user temp folder and `/dev`.
+- `buildSeatbeltProfile` is unchanged (the recorded corpus renders byte for byte as before).
+
 ## 0.0.113
 
 ### Model plugins: a keyed WebSocket (`AdapterContext.socket`)

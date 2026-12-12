@@ -124,6 +124,7 @@ export interface SandboxNetworkSettings {
 
 import type { SandboxLauncher } from "./launcher.ts";
 import { collapseUnwalked, UNWALKED_MASKS_PER_COMMAND, type WalkShortfall } from "./linux-bwrap.ts";
+import { pruneSeatbeltProfile } from "./seatbelt-prune.ts";
 
 export interface SandboxSettings {
   enabled?: boolean;
@@ -1125,7 +1126,7 @@ export interface SeatbeltProfileInput {
    */
   caseSensitiveWriteRoots?: string[];
   /** The write side's ancestor-rename block without the filters that decide nothing (`buildAncestorRenameBypassBlock`'s `compact`), the same verdict for every path.
-   *  Set by `fitSeatbeltProfile` only for a profile past `SEATBELT_PATH_FILTERS_BUDGET`; omitted: the profile is byte-identical to before. */
+   *  Set by `fitSeatbeltProfile` for every command's profile; omitted: the profile is byte-identical to before. */
   compact?: boolean;
   /** Folders kept in place on the write side (create and remove denied, as the ancestor-rename block does for a denied path's folders): `fitSeatbeltProfile`
    *  pins each left-out write root and its folders that are the per-user temp folder's own entries. Omitted: the profile is byte-identical to before. */
@@ -1472,21 +1473,21 @@ ${launchServicesDenies}`;
 }
 
 /**
- * The profile for a command, kept within `SEATBELT_PATH_FILTERS_BUDGET` so Seatbelt compiles it: as drawn when it fits (byte-identical to
- * `buildSeatbeltProfile`); past it, drawn `compact` (the same verdict for every path); and if that is still past it, the write roots holding the
- * most filters are left out of this command's sandbox (`leftOut`, canonical: not writable to it, like the rest of the disk), each with the plain
- * write denies only it held, until it fits. Never the working directory: when it alone is past the budget, `filters` says so and the caller refuses.
+ * The profile for a command, kept within `SEATBELT_PATH_FILTERS_BUDGET` so Seatbelt compiles it: drawn `compact` (the same verdict for every path)
+ * and without the filters that decide nothing (`pruneSeatbeltProfile`: each filter once, none a later subpath of its rule's kind holds), so
+ * `sandbox-exec` applies it faster (its apply time grows faster than the filter count); and if that is still past the budget, the write roots
+ * holding the most filters are left out of this command's sandbox (`leftOut`, canonical: not writable to it, like the rest of the disk), each with
+ * the plain write denies only it held, until it fits. Never the working directory: when it alone is past the budget, `filters` says so and the
+ * caller refuses.
  */
 export function fitSeatbeltProfile(input: SeatbeltProfileInput, budget = SEATBELT_PATH_FILTERS_BUDGET): { profile: string; filters: number; leftOut: string[] } {
-  const first = buildSeatbeltProfile(input);
-  const firstCount = seatbeltPathFilterCount(first);
-  if (firstCount <= budget) return { profile: first, filters: firstCount, leftOut: [] };
+  const draw = (i: SeatbeltProfileInput): string => pruneSeatbeltProfile(buildSeatbeltProfile(i));
   const inside = (p: string, r: string): boolean => p === r || p.startsWith(r === "/" ? "/" : `${r}/`);
   const cwd = canon(input.cwd);
   let current: SeatbeltProfileInput = { ...input, compact: true };
   const leftOut: string[] = [];
   for (;;) {
-    const profile = buildSeatbeltProfile(current);
+    const profile = draw(current);
     const filters = seatbeltPathFilterCount(profile);
     if (filters <= budget) return { profile, filters, leftOut };
     const roots = (current.writableRoots ?? []).map((r) => ({ written: r, real: canon(r) })).filter((r) => r.real !== cwd);
