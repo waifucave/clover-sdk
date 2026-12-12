@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { escapeRegexLiteralPath } from "../permissions/file-rules.ts";
 import { anatomyLine, cleanupMossLayout, MOSS_LEVELS, mossLayout, profileAnatomy, regexPlainShape, withoutCasePairs, type MossLayout } from "./moss-shape.fixture.ts";
-import { buildSeatbeltProfile, seatbeltPathFilterCount, type SeatbeltProfileInput } from "./profile.ts";
+import { buildSeatbeltProfile, fitSeatbeltProfile, seatbeltPathFilterCount, type SeatbeltProfileInput } from "./profile.ts";
 import { isSandboxAvailable } from "./spawn.ts";
 import { newSandboxViolationTag, tagSeatbeltDenials } from "./violations.ts";
 
@@ -110,6 +110,7 @@ describe("the Seatbelt profile's cost, on MOSS-shaped inputs", () => {
           layouts.push(l);
           inputs.push(`${level}: ${counts(l)}`);
           add(`level ${level}`, () => buildSeatbeltProfile(l.input), true);
+          add(`level ${level}, as a command gets it (fitSeatbeltProfile)`, () => fitSeatbeltProfile(l.input).profile, true);
         } catch (err) {
           failures.push(`layout ${level}: ${String(err).slice(0, 300)}`);
         }
@@ -121,6 +122,7 @@ describe("the Seatbelt profile's cost, on MOSS-shaped inputs", () => {
           layouts.push(l);
           inputs.push(`${level} with forms: ${counts(l)}`);
           add(`level ${level}, forms`, () => buildSeatbeltProfile(l.input), true);
+          add(`level ${level}, forms, as a command gets it (fitSeatbeltProfile)`, () => fitSeatbeltProfile(l.input).profile, true);
           if (level !== "automatic") continue;
           const i = l.input;
           add("automatic forms, tagged (with message)", () => {
@@ -187,4 +189,36 @@ describe("the Seatbelt profile's cost, on MOSS-shaped inputs", () => {
     }
     expect(failures).toEqual([]);
   }, 1_500_000);
+
+  t("a command's profile (fitSeatbeltProfile) applies in under three quarters of the time of the profile as drawn (buildSeatbeltProfile), on MOSS's automatic level", () => {
+    const rows: string[] = [];
+    try {
+    for (const forms of [false, true]) {
+      const l = mossLayout("automatic", { forms, prefix: "profile-cost-t-" });
+      try {
+        const before = buildSeatbeltProfile(l.input);
+        const after = fitSeatbeltProfile(l.input).profile;
+        const files = [before, after].map((p, i) => { const f = join(l.base, `t${i}.sb`); writeFileSync(f, p); return f; });
+        const times: number[][] = [[], []];
+        for (let round = 0; round <= 10; round++) {
+          files.forEach((f, i) => {
+            const at = performance.now();
+            const r = spawnSync("/usr/bin/sandbox-exec", ["-f", f, "/usr/bin/true"], { encoding: "utf8" });
+            const ms = performance.now() - at;
+            expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+            if (round > 0) times[i]!.push(ms);
+          });
+        }
+        const med = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b); return (s[(s.length - 1) >> 1]! + s[s.length >> 1]!) / 2; };
+        const [b, a] = [med(times[0]!), med(times[1]!)];
+        rows.push(`automatic${forms ? " forms" : ""}: as drawn ${summary(times[0]!)}, ${seatbeltPathFilterCount(before)} path filters, ${Buffer.byteLength(before)} bytes | as a command gets it ${summary(times[1]!)}, ${seatbeltPathFilterCount(after)} path filters, ${Buffer.byteLength(after)} bytes | ratio ${(a / b).toFixed(2)}`);
+        expect({ forms, faster: a < 0.75 * b }).toEqual({ forms, faster: true });
+      } finally {
+        cleanupMossLayout(l);
+      }
+    }
+    } finally {
+      notice("before and after", rows);
+    }
+  }, 900_000);
 });

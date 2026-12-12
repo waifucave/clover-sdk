@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
-import { buildSeatbeltProfile, fitSeatbeltProfile, SEATBELT_PATH_FILTERS_BUDGET, seatbeltPathFilterCount } from "./profile.ts";
+import { buildSeatbeltProfile, fitSeatbeltProfile, SEATBELT_PATH_FILTERS_BUDGET } from "./profile.ts";
 import { isSandboxAvailable, runCommand, SandboxUnavailableError, seatbeltProfileDir } from "./spawn.ts";
 
 const t = test.skipIf(process.platform !== "darwin" || !isSandboxAvailable());
@@ -177,7 +177,7 @@ describe("the Seatbelt profile as a file", () => {
       let profile: string;
       if (label === "full") profile = buildSeatbeltProfile(input).replace(/\)\n\(deny file-write-unlink file-write-create\n/g, "\n");
       else {
-        const all = seatbeltPathFilterCount(buildSeatbeltProfile({ ...input, compact: true }));
+        const all = fitSeatbeltProfile(input).filters;
         const fit = fitSeatbeltProfile(input, all - 50);
         expect(fit.leftOut).toEqual([lo]);
         leftOutSeen = fit.leftOut;

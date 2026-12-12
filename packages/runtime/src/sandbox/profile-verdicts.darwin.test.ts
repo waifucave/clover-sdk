@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { spawnSync } from "node:child_process";
 import { deflateSync } from "node:zlib";
 import { basename, dirname, join, relative } from "node:path";
-import { buildSeatbeltProfile, type SandboxBrand } from "./profile.ts";
+import { fitSeatbeltProfile, type SandboxBrand } from "./profile.ts";
 import { cleanupMossLayout, MOSS_LEVELS, mossLayout, userTempDir, type MossLayout, type MossLevel } from "./moss-shape.fixture.ts";
 import { isSandboxAvailable } from "./spawn.ts";
 
@@ -202,7 +202,8 @@ describe("the Seatbelt profile's verdicts, on MOSS-shaped homes", () => {
         const p = probesOf(l);
         made = p.made;
         const file = join(l.base, "profile.sb");
-        writeFileSync(file, buildSeatbeltProfile(l.input));
+        // The profile a command gets (`fitSeatbeltProfile`, as spawn draws it; on the base code the same text as `buildSeatbeltProfile`'s for these layouts).
+        writeFileSync(file, fitSeatbeltProfile(l.input).profile);
         const script = join(l.base, "probes.sh");
         writeFileSync(script, `${p.probes.lines.join("\n")}\n`);
         const r = spawnSync("/usr/bin/sandbox-exec", ["-f", file, "/bin/bash", script], { cwd: l.cwd, encoding: "utf8", timeout: 900_000 });
