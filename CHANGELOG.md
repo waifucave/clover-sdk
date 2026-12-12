@@ -19,6 +19,15 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A failed Bash result now carries the error mark, so a count of completed tool results that leaves out errored results (the engine's own switch notice) no longer includes it. The count only words the "what carries over" line; it never decides whether a switch is warned.
 - A PostToolUseFailure hook may return `updatedToolOutput` (and `updatedMCPToolOutput`) to replace a failed tool's result text, as a PostToolUse hook can; a hook that rewrote a failing Bash's text before keeps doing so. The replacement applies to a tool that returned a failure, not to one that threw.
 
+### An interrupt ends the turn's provider request at once, on every transport
+
+- An interrupt sent right after a message, before that message's turn has started (queued behind a turn that has written its result, or still being set up), ends that turn as interrupted, with no provider request. Only the oldest message already read when the interrupt arrives is ended; an interrupt while idle, with nothing read, still does nothing, and never ends a message sent later. An interrupt during a running turn is unchanged: it ends that turn, and a message queued behind it still runs as its own turn.
+- A host-served model adapter: an interrupt that lands while the call is still being opened now cancels it (`model_adapter_cancel`), instead of leaving the host's request to run until its stall window ends.
+- `boundedFetch`: an abort after the headers also aborts the signal the transport was handed, besides cancelling the body, so a host's own fetch drops the request whichever of the two it honours.
+- `parseSse`: a signal aborted between reads ends the stream before the next read, instead of waiting out the stall window.
+- Compaction and the `advisor` tool: their provider requests carry the turn's signal, so an interrupt stops them; an interrupted compaction ends the turn as interrupted. `/compact` keeps its interrupt in place while it runs.
+- A subagent stopped before its next turn has started (`TaskStop`, or its session ending right after a resume) no longer runs that turn.
+
 ## 0.0.114
 
 ### Session leases: a reused pid no longer holds a session on macOS and Windows
