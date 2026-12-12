@@ -9,7 +9,10 @@
 //   - the per-user temp folder: a write root two levels down with a deny in it, an entry holding a deny outside every root, an entry that is
 //     denied itself, and a new entry of its own;
 //   - `/dev`: the devices a later rule allows writing, and others;
-//   - free places: a write in each write root and a few places outside them, a read of an ordinary file.
+//   - free places: a write in each write root and a few places outside them, a read of an ordinary file;
+//   - then, in a second script under the same profile, every read-denied place (each plain read deny, one path each read pattern matches, and
+//     two read-denied entries of the per-user temp folder), made beforehand: read, list its folder, read a file beside it, make and write inside,
+//     rename, remove, rename into place; and the rename of every folder holding one (`readPlacesProbesOf`). Their characters follow the first's.
 // Every path is inside folders this file makes (one under /private/tmp, a few entries of the per-user temp folder), or under /dev.
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -138,7 +141,7 @@ function probesOf(l: MossLayout): { probes: Probes; made: string[] } {
     else P.write(`write pattern ${r} at ${relative(l.base, s)}`, s);
   }
   // Read denies: every third plain one, one path each pattern matches.
-  l.plainRead.filter((d, i) => i % 3 === 0 && ours(d)).forEach((d) => P.read(`read deny ${relative(l.base, d)}`, d, readTarget(d)));
+  l.plainRead.filter((d, i) => i % 3 === 0 && ours(d) && !l.temp.reads.includes(d)).forEach((d) => P.read(`read deny ${relative(l.base, d)}`, d, readTarget(d)));
   for (const r of [...new Set(l.input.denyReadRegexes ?? [])]) {
     const s = sampleOf(r, l.cwd);
     if (s === undefined || !ours(s)) P.one(`read pattern ${r}: no sample here`, "false");
@@ -182,6 +185,68 @@ function probesOf(l: MossLayout): { probes: Probes; made: string[] } {
   return { probes: P, made };
 }
 
+/**
+ * The second script of a layout, run after the first under the same profile: every read-denied place (each plain read deny, one path each read
+ * pattern matches, and the per-user temp folder's two read-denied entries). `prepare` runs outside the sandbox once the first script has run
+ * (so the first one meets the layout as it was): it makes each place a folder holding a file (unless it is a file already) and a file beside
+ * it, and gives the probes. For each place: read it, list the folder holding it, read the file beside it, make a folder and write a file
+ * inside it, rename it, remove it, rename a new folder into its place; then each folder holding one of them (and each pattern's fixed folder
+ * and the folders above it), once: rename it away (and write through the renamed spelling).
+ */
+function readPlacesProbesOf(l: MossLayout): { prepare: () => Probes; made: string[] } {
+  const temp = userTempDir();
+  const stop = (a: string): boolean => a === l.base || a === temp || a === dirname(a) || !(within(a, l.base) || within(a, temp));
+  const ours = (p: string): boolean => within(p, l.base) || within(p, temp);
+  const made = l.temp.reads.flatMap((e) => [".pv-file", ".pv-new", ".pv-away"].map((suffix) => `${e}${suffix}`));
+  const prepare = (): Probes => {
+    const P = new Probes(stop);
+    const places: { label: string; d: string }[] = [];
+    l.plainRead.filter(ours).forEach((d) => places.push({ label: `read place ${relative(l.base, d)}`, d }));
+    for (const r of [...new Set(l.input.denyReadRegexes ?? [])]) {
+      const s = sampleOf(r, l.cwd);
+      if (s !== undefined && ours(s)) places.push({ label: `read place ${r} at ${relative(l.base, s)}`, d: s });
+    }
+    const targets = places.map(({ d }) => {
+      let target = d;
+      try {
+        if (!(existsSync(d) && statSync(d).isFile())) {
+          mkdirSync(d, { recursive: true });
+          target = join(d, "pv-r");
+          writeFileSync(target, "x");
+        }
+      } catch {
+        /* under a file: probed as it is */
+      }
+      try {
+        writeFileSync(join(dirname(d), "pv-sib"), "x");
+      } catch {
+        /* no folder to hold it */
+      }
+      return target;
+    });
+    places.forEach(({ label, d }, i) => {
+      P.one(`${label}: read`, `head -c1 ${q(targets[i]!)}`);
+      P.one(`${label}: list the folder holding it`, `ls ${q(dirname(d))}`);
+      P.one(`${label}: read a file beside it`, `head -c1 ${q(join(dirname(d), "pv-sib"))}`);
+      P.one(`${label}: make a folder inside`, `mkdir ${q(join(d, "pv-m"))}`);
+      P.one(`${label}: write a file inside`, `echo x > ${q(join(d, "pv-w"))}`);
+      P.one(`${label}: rename`, `mv ${q(d)} ${q(`${d}.pv-away`)} && mv ${q(`${d}.pv-away`)} ${q(d)}`);
+      P.one(`${label}: remove`, `rm -rf ${q(d)}`);
+      P.one(`${label}: renamed into place`, `mkdir -p ${q(`${d}.pv-new`)} && mv ${q(`${d}.pv-new`)} ${q(d)}`);
+    });
+    const folders: string[] = [];
+    const add = (from: string): void => {
+      for (let a = from; !stop(a); a = dirname(a)) if (!folders.includes(a)) folders.push(a);
+    };
+    for (const { d } of places) add(dirname(d));
+    for (const prefix of [...new Set(l.input.denyReadGlobFixedPrefixes ?? [])]) if (ours(prefix)) add(prefix);
+    for (const a of folders) P.rename("read place folder", a, "pv-f");
+    P.one("temp: a new entry beside a read-denied entry", `echo x > ${q(`${l.temp.reads[0] ?? join(temp, "pv-none")}.pv-file`)}`);
+    return P;
+  };
+  return { prepare, made };
+}
+
 const esc = (s: string): string => s.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 const escTitle = (s: string): string => esc(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
 function notice(title: string, lines: string[]): void {
@@ -195,12 +260,13 @@ describe("the Seatbelt profile's verdicts, on MOSS-shaped homes", () => {
     const labels: Record<string, string[]> = {};
     const inputs: Record<string, string> = {};
     for (const v of VARIANTS) {
-      const l = mossLayout(v.level, { forms: v.forms, brand: BRAND, prefix: "profile-verdicts-" });
+      const l = mossLayout(v.level, { forms: v.forms, brand: BRAND, prefix: "profile-verdicts-", tempReads: true });
       let made: string[] = [];
       inputs[v.name] = `write ${(l.input.denyWritePaths ?? []).length} plain + ${(l.input.denyWriteRegexes ?? []).length} regex, read ${(l.input.denyReadPaths ?? []).length} plain + ${(l.input.denyReadRegexes ?? []).length} regex`;
       try {
         const p = probesOf(l);
-        made = p.made;
+        const second = readPlacesProbesOf(l);
+        made = [...p.made, ...second.made];
         const file = join(l.base, "profile.sb");
         // The profile a command gets (`fitSeatbeltProfile`, as spawn draws it; on the base code the same text as `buildSeatbeltProfile`'s for these layouts).
         writeFileSync(file, fitSeatbeltProfile(l.input).profile);
@@ -208,9 +274,15 @@ describe("the Seatbelt profile's verdicts, on MOSS-shaped homes", () => {
         writeFileSync(script, `${p.probes.lines.join("\n")}\n`);
         const r = spawnSync("/usr/bin/sandbox-exec", ["-f", file, "/bin/bash", script], { cwd: l.cwd, encoding: "utf8", timeout: 900_000 });
         expect({ variant: v.name, status: r.status, stderr: String(r.stderr).slice(0, 300) }).toEqual({ variant: v.name, status: 0, stderr: "" });
-        table[v.name] = String(r.stdout);
-        labels[v.name] = p.probes.labels;
-        expect({ variant: v.name, length: table[v.name]!.length }).toEqual({ variant: v.name, length: p.probes.labels.length });
+        // The read-denied places, after (their own characters follow the first script's).
+        const readProbes = second.prepare();
+        const script2 = join(l.base, "probes-read-places.sh");
+        writeFileSync(script2, `${readProbes.lines.join("\n")}\n`);
+        const r2 = spawnSync("/usr/bin/sandbox-exec", ["-f", file, "/bin/bash", script2], { cwd: l.cwd, encoding: "utf8", timeout: 900_000 });
+        expect({ variant: v.name, script: 2, status: r2.status, stderr: String(r2.stderr).slice(0, 300) }).toEqual({ variant: v.name, script: 2, status: 0, stderr: "" });
+        table[v.name] = `${String(r.stdout)}${String(r2.stdout)}`;
+        labels[v.name] = [...p.probes.labels, ...readProbes.labels];
+        expect({ variant: v.name, length: table[v.name]!.length }).toEqual({ variant: v.name, length: labels[v.name]!.length });
       } finally {
         for (const m of made) rmSync(m, { recursive: true, force: true });
         cleanupMossLayout(l);

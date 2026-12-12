@@ -90,14 +90,15 @@ export interface MossLayout {
   plainRead: string[];
   /** The per-user temp folder's entries this layout made: a write root two levels down with a deny in it, an entry holding a deny outside
    *  every root, an entry that is denied itself. */
-  temp: { root: string; out: string; entry: string; denies: string[] };
+  temp: { root: string; out: string; entry: string; denies: string[]; reads: string[] };
   /** Everything this layout made, removed by `cleanupMossLayout`. */
   made: string[];
 }
 
 /** A fresh MOSS-shaped home under /private/tmp, and three entries of the per-user temp folder, with the write roots of `level`. `forms`: the
- *  secret places spelled as MOSS hands them to the runtime on macOS (`withDenyForms`). */
-export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: string; brand?: SandboxBrand } = {}): MossLayout {
+ *  secret places spelled as MOSS hands them to the runtime on macOS (`withDenyForms`). `tempReads`: two more entries of the per-user temp
+ *  folder with read denies, one denied itself and one holding a denied folder (`temp.reads`). */
+export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: string; brand?: SandboxBrand; tempReads?: boolean } = {}): MossLayout {
   const base = realpathSync(mkdtempSync(`/private/tmp/${o.prefix ?? "moss-shape-"}`));
   const home = join(base, "home");
   const engine = join(home, ".moss");
@@ -127,6 +128,9 @@ export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: stri
   mkdirSync(join(tRoot, "root/held"), { recursive: true });
   mkdirSync(join(tOut, "a/b"), { recursive: true });
   const tempDenies = [join(tRoot, "root/held"), join(tOut, "a/b"), tEntry];
+  const tReads = o.tempReads === true ? [realpathSync(mkdtempSync(join(temp, "moss-shape-rd-"))), realpathSync(mkdtempSync(join(temp, "moss-shape-ro-")))] : [];
+  if (tReads[1] !== undefined) mkdirSync(join(tReads[1], "a/b"), { recursive: true });
+  const tempReadDenies = tReads.length === 0 ? [] : [tReads[0]!, join(tReads[1]!, "a/b")];
   const levelRoots: Record<MossLevel, string[]> = {
     "read-only": [],
     ask: [bot[0]!],
@@ -137,6 +141,7 @@ export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: stri
   const roots = [...levelRoots[level], join(tRoot, "root")];
   for (const r of [cwd, ...roots]) mkdirSync(r, { recursive: true });
   const w = splitDenyPathsByGlobShape([...write, ...tempDenies]);
+  read = [...read, ...tempReadDenies];
   const rd = splitDenyPathsByGlobShape(read);
   const input: SeatbeltProfileInput = {
     cwd,
@@ -154,7 +159,7 @@ export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: stri
     winterHome: engine,
     ...(o.brand !== undefined ? { brand: o.brand } : {}),
   };
-  return { base, home, engine, cwd, roots, input, plainWrite: w.paths, plainRead: rd.paths, temp: { root: tRoot, out: tOut, entry: tEntry, denies: tempDenies }, made: [base, tRoot, tOut, tEntry] };
+  return { base, home, engine, cwd, roots, input, plainWrite: w.paths, plainRead: rd.paths, temp: { root: tRoot, out: tOut, entry: tEntry, denies: tempDenies, reads: tempReadDenies }, made: [base, tRoot, tOut, tEntry, ...tReads] };
 }
 
 export function cleanupMossLayout(l: MossLayout): void {
