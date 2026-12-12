@@ -12,6 +12,11 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - The same verdict for every path: the probe table (`profile-verdicts.darwin.test.ts`) now also reads, lists, writes in, renames and removes every read-denied place, two read-denied entries of the per-user temp folder, a read-denied folder holding a write root and the temp folder held by a read deny, and renames every folder holding one; recorded on the code before this change, it gives the same answers after it.
 - `buildSeatbeltProfile` without `compact` is unchanged.
 
+### Bash: a command that exits nonzero is a tool error
+
+- Bash: a command that exits nonzero, or is killed by a signal, is a tool error (`isError: true`), with `[exit N]` in its text as before; hooks see it as `PostToolUseFailure`, not `PostToolUse`.
+- Unchanged: exit 0 is not an error; a timeout, a stop, a stream kill and a command that left processes behind report in the text alone; a background command's finish notice and `TaskOutput` read as before.
+
 ## 0.0.114
 
 ### Session leases: a reused pid no longer holds a session on macOS and Windows

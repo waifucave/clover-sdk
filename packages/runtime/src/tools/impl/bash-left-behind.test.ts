@@ -149,9 +149,11 @@ describe.if(process.platform === "darwin")("Bash under the process holder", () =
     process.env[HOLDER_ENV] = holder!;
     const failed = await bash({ command: "false", description: "fails" }, ctxWith([], "s-exit-fail"));
     expect(failed.output).toContain("[exit 1]");
+    expect(failed.isError).toBe(true);
     const three = await bash({ command: "exit 3", description: "fails with 3" }, ctxWith([], "s-exit-three"));
     expect(three.output).toContain("[exit 3]");
     const ok = await bash({ command: "true", description: "succeeds" }, ctxWith([], "s-exit-ok"));
     expect(ok.output).toContain("[exit 0]");
+    expect(ok.isError).toBeFalsy();
   }, 30_000);
 });
