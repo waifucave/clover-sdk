@@ -2,13 +2,14 @@
 // inputs varied one at a time. Every profile is drawn by the runtime's own builder (`buildSeatbeltProfile`) from varied inputs or options; each is
 // applied to `/usr/bin/true`, round-robin across the cases so a slow moment of the runner falls on all of them alike. The numbers are printed as
 // `::notice` lines (`profile-cost`), a measurement, not a gate: the row asserts only that every profile applied.
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { escapeRegexLiteralPath } from "../permissions/file-rules.ts";
 import { anatomyLine, cleanupMossLayout, MOSS_LEVELS, mossLayout, profileAnatomy, regexPlainShape, withoutCasePairs, type MossLayout } from "./moss-shape.fixture.ts";
 import { buildSeatbeltProfile, fitSeatbeltProfile, seatbeltPathFilterCount, type SeatbeltProfileInput } from "./profile.ts";
+import { pruneSeatbeltProfile } from "./seatbelt-prune.ts";
 import { isSandboxAvailable } from "./spawn.ts";
 import { newSandboxViolationTag, tagSeatbeltDenials } from "./violations.ts";
 
@@ -76,6 +77,9 @@ function asPlainWhereSubpath(input: SeatbeltProfileInput): SeatbeltProfileInput 
 }
 
 describe("the Seatbelt profile's cost, on MOSS-shaped inputs", () => {
+  // One notice for the two rows below (a step keeps only so many notices): the profile as drawn against a command's, then the read side compacted.
+  const beforeAfter: string[] = [];
+  afterAll(() => { if (beforeAfter.length > 0) notice("before and after", beforeAfter); });
   t("what the profile is made of, and the time sandbox-exec takes to apply it, case by case", () => {
     const layouts: MossLayout[] = [];
     const scratch = realpathSync(mkdtempSync("/private/tmp/profile-cost-"));
@@ -220,7 +224,71 @@ describe("the Seatbelt profile's cost, on MOSS-shaped inputs", () => {
       }
     }
     } finally {
-      notice("before and after", rows);
+      beforeAfter.push(...rows);
     }
   }, 900_000);
+
+  t("the read side's create-and-remove block, compacted: a command's profile holds the pinned path filter counts at every level, against the profile with that block whole (0.0.114's); apply times printed", () => {
+    // [level, forms, listed roots] -> [path filters with the read side's block whole (as 0.0.114 drew it), path filters now].
+    const PINNED: [MossLayoutCase, number, number][] = [
+      [["read-only", false, false], 811, 472], [["read-only", true, false], 848, 608],
+      [["ask", false, false], 817, 478], [["ask", true, false], 854, 614],
+      [["ask-risky", false, false], 842, 503], [["ask-risky", true, false], 879, 639],
+      [["accept-edits", false, false], 862, 523], [["accept-edits", true, false], 899, 659],
+      [["automatic", false, false], 1552, 1552], [["automatic", true, false], 1457, 1457],
+      [["automatic", false, true], 1511, 1261], [["automatic", true, true], 1491, 1281],
+    ];
+    const rows: string[] = [];
+    const got: [MossLayoutCase, number, number][] = [];
+    try {
+      for (const [[level, forms, listedRoots]] of PINNED) {
+        const l = mossLayout(level, { forms, listedRoots, prefix: "profile-cost-r-" });
+        try {
+          const before = withWholeReadBlock(l.input);
+          const after = fitSeatbeltProfile(l.input).profile;
+          got.push([[level, forms, listedRoots], seatbeltPathFilterCount(before), seatbeltPathFilterCount(after)]);
+          const name = `${level}${forms ? " forms" : ""}${listedRoots ? " listed roots" : ""} (${1 + (l.input.writableRoots ?? []).length} write roots)`;
+          // Timed for the corpus as it is and for the listed roots: the forms change the counts, not what is measured.
+          if (forms && !listedRoots) { rows.push(`${name}: path filters ${seatbeltPathFilterCount(before)} -> ${seatbeltPathFilterCount(after)}`); continue; }
+          const files = [before, after].map((p, i) => { const f = join(l.base, `r${i}.sb`); writeFileSync(f, p); return f; });
+          const times: number[][] = [[], []];
+          for (let round = 0; round <= 5; round++) {
+            files.forEach((f, i) => {
+              const at = performance.now();
+              const r = spawnSync("/usr/bin/sandbox-exec", ["-f", f, "/usr/bin/true"], { encoding: "utf8" });
+              const ms = performance.now() - at;
+              expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+              if (round > 0) times[i]!.push(ms);
+            });
+          }
+          rows.push(`${name}: path filters ${seatbeltPathFilterCount(before)} -> ${seatbeltPathFilterCount(after)}, bytes ${Buffer.byteLength(before)} -> ${Buffer.byteLength(after)} | apply, block whole ${summary(times[0]!)} | compacted ${summary(times[1]!)}`);
+        } finally {
+          cleanupMossLayout(l);
+        }
+      }
+    } finally {
+      beforeAfter.push("read side's create-and-remove block whole (0.0.114) -> compacted:", ...rows);
+    }
+    // The counts are asserted (they decide the time); the times are printed only.
+    expect(got).toEqual(PINNED);
+  }, 900_000);
 });
+
+type MossLayoutCase = [level: (typeof MOSS_LEVELS)[number], forms: boolean, listedRoots: boolean];
+
+/** A command's profile as 0.0.114 drew it (the read side's create-and-remove block whole): the fitted draw with that block (its
+ *  `(deny file-write-unlink file-write-create` rules before the write roots' re-permit) as the uncompacted builder writes it, then pruned as
+ *  `fitSeatbeltProfile` prunes. On the base code it is `fitSeatbeltProfile`'s text itself, for these layouts. */
+function withWholeReadBlock(input: SeatbeltProfileInput): string {
+  const compact = buildSeatbeltProfile({ ...input, compact: true });
+  const whole = buildSeatbeltProfile(input);
+  const block = (p: string): { start: number; end: number } => {
+    const from = p.indexOf("(allow file-read*)\n");
+    const end = p.indexOf("(allow file-write-unlink file-write-create", from);
+    const start = p.indexOf("(deny file-write-unlink file-write-create", from);
+    return start < 0 || start > end ? { start: end, end } : { start, end };
+  };
+  const c = block(compact);
+  const w = block(whole);
+  return pruneSeatbeltProfile(`${compact.slice(0, c.start)}${whole.slice(w.start, w.end)}${compact.slice(c.end)}`);
+}

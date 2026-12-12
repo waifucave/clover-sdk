@@ -2,7 +2,7 @@
 // bot's draw, its home and engine home written as `$HOME` and `$ENGINE`), laid out in a fresh folder under /private/tmp with the write roots
 // of each of MOSS's levels, and a reader of a drawn profile's anatomy (`profileAnatomy`): how many rules and filters of each kind it holds.
 // Test support only: nothing here is used by the runtime.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { globDenyEntriesOf, splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
@@ -77,6 +77,17 @@ function withDenyForms(write: string[], read: string[], home: string, engine: st
   return { write: [...new Set(write.map(fold))], read: [...new Set(read.map(fold))] };
 }
 
+/** The home `listedRoots` lays out besides the corpus's own folders: about a hundred entries, as an ordinary home has. */
+export const LISTED_HOME: { folders: readonly string[]; files: readonly string[] } = {
+  folders: [
+    "Music", "Pictures", "Movies", "Public", ...Array.from({ length: 20 }, (_, i) => `Folder${i}`), ...Array.from({ length: 12 }, (_, i) => `.dot${i}`),
+    ".config/tool", ".config/git", ".config/pip", ".local/bin", ".local/share/uv", ".cargo/bin", ".aws", ".gnupg", ".docker", ".kube", ".npm", ".jupyter", ".vscode/extensions",
+    ".oh-my-zsh/custom", ".bun/bin", "go/bin", "tools/bin", "dotfiles", "Library/Application Support/Code/User", "Library/Application Support/Google/Chrome",
+    "Library/LaunchAgents", "Library/Preferences", "Library/Keychains", "Library/Containers", "Library/Group Containers",
+  ],
+  files: [...Array.from({ length: 10 }, (_, i) => `.rc${i}`), ...Array.from({ length: 10 }, (_, i) => `file${i}.txt`)],
+};
+
 export interface MossLayout {
   base: string;
   home: string;
@@ -90,14 +101,20 @@ export interface MossLayout {
   plainRead: string[];
   /** The per-user temp folder's entries this layout made: a write root two levels down with a deny in it, an entry holding a deny outside
    *  every root, an entry that is denied itself. */
-  temp: { root: string; out: string; entry: string; denies: string[] };
+  temp: { root: string; out: string; entry: string; denies: string[]; reads: string[] };
+  /** `heldRoot`: a read-denied folder (`place`, two levels under `base`) holding a write root of its own (`root`), not in `roots`. */
+  held?: { place: string; root: string };
   /** Everything this layout made, removed by `cleanupMossLayout`. */
   made: string[];
 }
 
 /** A fresh MOSS-shaped home under /private/tmp, and three entries of the per-user temp folder, with the write roots of `level`. `forms`: the
- *  secret places spelled as MOSS hands them to the runtime on macOS (`withDenyForms`). */
-export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: string; brand?: SandboxBrand } = {}): MossLayout {
+ *  secret places spelled as MOSS hands them to the runtime on macOS (`withDenyForms`). `tempReads`: two more entries of the per-user temp
+ *  folder with read denies, one denied itself and one holding a denied folder (`temp.reads`). `heldRoot`: a read-denied folder holding a
+ *  write root (`held`), the root added to the input's write roots only. `listedRoots` (automatic only): the home as MOSS draws it for a bot at
+ *  that level, a home of the ordinary shape (visible folders, dot-folders, files, a Library, a project) written out as its entries, each a write
+ *  root, but the engine home and the entries a write deny names whole (`LISTED_HOME`). */
+export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: string; brand?: SandboxBrand; tempReads?: boolean; heldRoot?: boolean; listedRoots?: boolean } = {}): MossLayout {
   const base = realpathSync(mkdtempSync(`/private/tmp/${o.prefix ?? "moss-shape-"}`));
   const home = join(base, "home");
   const engine = join(home, ".moss");
@@ -108,6 +125,10 @@ export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: stri
   const plainWriteAsDrawn = write.filter((p) => !GLOB.test(p));
   for (const d of ["Desktop", "Documents/notes", "Downloads", "Projects/app/src", "Projects/app/.git/hooks", "Projects/app/.husky", "Library/Application Support/OtherApp", "Library/Mail", ".config/gh", ".ssh"]) mkdirSync(join(home, d), { recursive: true });
   writeFileSync(join(home, "Projects/app/.envrc"), "x");
+  if (o.listedRoots === true) {
+    for (const d of LISTED_HOME.folders) mkdirSync(join(home, d), { recursive: true });
+    for (const f of LISTED_HOME.files) writeFileSync(join(home, f), "x");
+  }
   plainWriteAsDrawn.forEach((p, i) => {
     if (i % 3 !== 0 || !p.startsWith(`${base}/`) || existsSync(p)) return;
     try {
@@ -127,20 +148,26 @@ export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: stri
   mkdirSync(join(tRoot, "root/held"), { recursive: true });
   mkdirSync(join(tOut, "a/b"), { recursive: true });
   const tempDenies = [join(tRoot, "root/held"), join(tOut, "a/b"), tEntry];
+  const tReads = o.tempReads === true ? [realpathSync(mkdtempSync(join(temp, "moss-shape-rd-"))), realpathSync(mkdtempSync(join(temp, "moss-shape-ro-")))] : [];
+  if (tReads[1] !== undefined) mkdirSync(join(tReads[1], "a/b"), { recursive: true });
+  const tempReadDenies = tReads.length === 0 ? [] : [tReads[0]!, join(tReads[1]!, "a/b")];
   const levelRoots: Record<MossLevel, string[]> = {
     "read-only": [],
     ask: [bot[0]!],
     "ask-risky": bot,
     "accept-edits": [...bot, ...["Desktop", "Documents", "Downloads", "Projects"].map((d) => join(home, d))],
-    automatic: [...bot, home],
+    automatic: [...bot, ...(o.listedRoots === true ? readdirSync(home).map((e) => join(home, e)).filter((e) => e !== engine && !plainWriteAsDrawn.includes(e)).sort() : [home])],
   };
   const roots = [...levelRoots[level], join(tRoot, "root")];
-  for (const r of [cwd, ...roots]) mkdirSync(r, { recursive: true });
+  for (const r of [cwd, ...roots]) if (!existsSync(r)) mkdirSync(r, { recursive: true });
+  const held = o.heldRoot === true ? { place: join(base, "up/held"), root: join(base, "up/held/proj") } : undefined;
+  if (held !== undefined) mkdirSync(held.root, { recursive: true });
   const w = splitDenyPathsByGlobShape([...write, ...tempDenies]);
+  read = [...read, ...tempReadDenies, ...(held !== undefined ? [held.place] : [])];
   const rd = splitDenyPathsByGlobShape(read);
   const input: SeatbeltProfileInput = {
     cwd,
-    writableRoots: roots,
+    writableRoots: held !== undefined ? [...roots, held.root] : roots,
     denyWritePaths: w.paths,
     denyWriteRegexes: w.regexes,
     denyWriteGlobFixedPrefixes: w.globFixedPrefixes,
@@ -154,7 +181,7 @@ export function mossLayout(level: MossLevel, o: { forms?: boolean; prefix?: stri
     winterHome: engine,
     ...(o.brand !== undefined ? { brand: o.brand } : {}),
   };
-  return { base, home, engine, cwd, roots, input, plainWrite: w.paths, plainRead: rd.paths, temp: { root: tRoot, out: tOut, entry: tEntry, denies: tempDenies }, made: [base, tRoot, tOut, tEntry] };
+  return { base, home, engine, cwd, roots, input, plainWrite: w.paths, plainRead: rd.paths, temp: { root: tRoot, out: tOut, entry: tEntry, denies: tempDenies, reads: tempReadDenies }, ...(held !== undefined ? { held } : {}), made: [base, tRoot, tOut, tEntry, ...tReads] };
 }
 
 export function cleanupMossLayout(l: MossLayout): void {
