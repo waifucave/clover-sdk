@@ -36,6 +36,16 @@ describe("pruneSeatbeltProfile", () => {
     expect(pruneSeatbeltProfile(`(deny file-read* (regex #"^/x"))\n(deny file-read* (regex #"^/x"))`)).toBe(`(deny file-read* (regex #"^/x"))`);
   });
 
+  test("a subpath holds only what lies below it by whole names: `/a/b` does not hold `/a/bc`", () => {
+    const p = `(deny ${W} (literal "/a/bc"))\n(deny ${W} (subpath "/a/bc/d"))\n(deny ${W} (subpath "/a/b"))`;
+    expect(pruneSeatbeltProfile(p)).toBe(p);
+  });
+
+  test("a container written with a trailing slash keeps the filter", () => {
+    const p = `(deny ${W} (literal "/a/b"))\n(deny ${W} (subpath "/a/b/c"))\n(deny ${W} (subpath "/a/"))\n(deny ${W} (subpath "/a/b/"))`;
+    expect(pruneSeatbeltProfile(p)).toBe(p);
+  });
+
   test("letter case is compared exactly: a filter is left out only for a container spelled the same", () => {
     const p = `(deny ${W} (literal "/A/b"))\n(deny ${W} (subpath "/a"))`;
     expect(pruneSeatbeltProfile(p)).toBe(p);
