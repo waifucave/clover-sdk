@@ -348,17 +348,32 @@ describe("Bash executor (real sandboxed spawn)", () => {
     expect(res.output).not.toContain("[stderr]");
   });
 
-  t("a nonzero exit is reported in the text, not as a tool-level isError", async () => {
+  t("a nonzero exit is reported as a tool error, with [exit N] in the text", async () => {
     const ctx = fakeCtx();
-    const res = await bash()({ command: "exit 7" }, ctx);
-    expect(res.isError).toBeFalsy();
+    const res = await bash()({ command: "echo some-out; exit 7" }, ctx);
+    expect(res.isError).toBe(true);
+    expect(res.output).toContain("some-out");
     expect(res.output).toContain("[exit 7]");
+  });
+
+  t("exit 0 is not a tool error", async () => {
+    const ctx = fakeCtx();
+    const res = await bash()({ command: "true" }, ctx);
+    expect(res.isError).toBeFalsy();
+    expect(res.output).toContain("[exit 0]");
+  });
+
+  t("a command killed by a signal is a tool error", async () => {
+    const ctx = fakeCtx();
+    const res = await bash()({ command: "kill -KILL $$" }, ctx);
+    expect(res.isError).toBe(true);
   });
 
   t("a command that exceeds its timeout is killed and reported", async () => {
     const ctx = fakeCtx();
     const res = await bash()({ command: "sleep 5", timeout: 300 }, ctx);
     expect(res.output).toMatch(/timed out/);
+    expect(res.isError).toBeFalsy();
   });
 
   t("cannot write outside the session cwd under the default sandbox", async () => {
