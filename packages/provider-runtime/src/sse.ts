@@ -39,6 +39,11 @@ function abortError(): Error {
   return err;
 }
 
+/** Read through a call, so the entry check's narrowing (`aborted` is false there) does not carry into the read loop. */
+function isAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
+}
+
 /** `\r\n\r\n`, `\n\n` or `\r\r`. Ordered so a split `\r\n\r` + `\n` can never be mistaken for a `\r\r` boundary. */
 const EVENT_BOUNDARY = /\r\n\r\n|\n\n|\r\r/;
 const LINE_SPLIT = /\r\n|\n|\r/;
@@ -102,6 +107,10 @@ export async function* parseSse(body: ReadableStream<Uint8Array>, opts: SseOptio
   let buffer = "";
   try {
     for (;;) {
+      // Checked before EVERY read, not only at entry: a signal aborted while the consumer held the last event
+      // never fires the listener `readWithStall` adds (an aborted signal dispatches no second `abort`), so the
+      // read would otherwise wait out the whole stall window on a body that never ends.
+      if (isAborted(opts.signal)) throw abortError();
       const chunk = await readWithStall(reader.read(), opts.stallTimeoutMs, opts.signal);
       if (chunk.done) break;
       const bytes = chunk.value;

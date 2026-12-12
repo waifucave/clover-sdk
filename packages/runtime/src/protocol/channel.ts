@@ -27,6 +27,28 @@ export class Queue<T> implements AsyncIterable<T> {
   }
 }
 
+/**
+ * A `Queue` that also knows which values are still WAITING for their reader to finish starting them: written, and
+ * neither marked `started` nor removed. A value the reader has already taken (or is being handed) but not yet marked
+ * stays waiting, so `firstWaiting()` names the value the reader is on or will take next. The engine's user-envelope
+ * queue: an interrupt that arrives while no turn is running ends the turn of `firstWaiting()`.
+ */
+export class StartTrackingQueue<T> extends Queue<T> {
+  private waiting: T[] = [];
+  override write(v: T) { this.waiting.push(v); super.write(v); }
+  override remove(values: ReadonlySet<T>): number {
+    const before = new Set(this.pending());
+    const dropped = super.remove(values);
+    if (dropped > 0) this.waiting = this.waiting.filter((v) => !(values.has(v) && before.has(v)));
+    return dropped;
+  }
+  override restore(values: readonly T[]) { this.waiting.unshift(...values); super.restore(values); }
+  /** The reader has started this value: it is no longer waiting. */
+  started(v: T) { const i = this.waiting.indexOf(v); if (i >= 0) this.waiting.splice(i, 1); }
+  /** The oldest value still waiting, or `undefined`. */
+  firstWaiting(): T | undefined { return this.waiting[0]; }
+}
+
 // DRIVING A RAW `runEngine` OVER THIS CHANNEL (P4 fix wave, KNOWN item 6 -- a note, not a change):
 // a test that wires `runEngine({input: runtime.input, output: runtime.output})` to this pair MUST
 // write BOTH an initial `{type:"user"}` envelope AND a `{type:"control_request", subtype:"end_input"}`

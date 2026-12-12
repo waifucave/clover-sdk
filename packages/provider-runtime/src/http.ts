@@ -118,7 +118,7 @@ function policyRefusal(reason: string): ProviderRequestError {
  * simply does `await res.text()` with no way to cancel at all. The listener is re-attached here for
  * the body's lifetime instead, so `interrupt` reaches a streaming read and a buffering one alike.
  */
-function capBody(body: ReadableStream<Uint8Array>, maxBodyBytes: number, signal: AbortSignal | undefined): ReadableStream<Uint8Array> {
+function capBody(body: ReadableStream<Uint8Array>, maxBodyBytes: number, signal: AbortSignal | undefined, abortHop: () => void = () => {}): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   let seen = 0;
   let onAbort: (() => void) | undefined;
@@ -134,12 +134,16 @@ function capBody(body: ReadableStream<Uint8Array>, maxBodyBytes: number, signal:
         err.name = "AbortError";
         return err;
       };
+      // The hop's own signal is aborted as well as the body cancelled: a transport the host supplies may stop its
+      // request on its signal and not on a body cancel (or the other way round), and the request must drop either way.
       if (signal.aborted) {
+        abortHop();
         void reader.cancel().catch(() => {});
         controller.error(abortError());
         return;
       }
       onAbort = () => {
+        abortHop();
         void reader.cancel().catch(() => {});
         controller.error(abortError());
       };
@@ -250,7 +254,7 @@ export async function boundedFetch(url: string, init: BoundedFetchInit): Promise
     const location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
     if (location === null) {
       if (response.body === null) return response;
-      return new Response(capBody(response.body, maxBodyBytes, signal), {
+      return new Response(capBody(response.body, maxBodyBytes, signal, () => controller.abort()), {
         status: response.status,
         statusText: response.statusText,
         headers: response.headers,

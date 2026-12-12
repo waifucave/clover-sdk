@@ -16,7 +16,8 @@ import type {
 import { WinterCompatibilitySessionStore, splitFrames, encodeFrame, compatibilityKeys } from "@waifucave/clover-agent-sdk";
 import type { SpawnedRuntimeProcess } from "@waifucave/clover-agent-sdk";
 import { createInMemoryChannel } from "./protocol/channel.ts";
-import { DEFAULT_CONTEXT_WINDOW_TOKENS, runEngine, providerMessageContentToText, type Provider, type ProviderMessage, type ContentBlock, type ProviderToolSpec, type ToolExecutor, type SessionPersistence, type ResolveModelSwitch } from "./engine.ts";
+import type { CompactionController } from "./compaction/seam.ts";
+import { DEFAULT_CONTEXT_WINDOW_TOKENS, runEngine, providerMessageContentToText, type Provider, type ProviderTurn, type ProviderMessage, type ContentBlock, type ProviderToolSpec, type ToolExecutor, type SessionPersistence, type ResolveModelSwitch } from "./engine.ts";
 import { enqueueTaskNotification, clearNotificationQueue, renderAgentNotification } from "./subagents/notification-queue.ts";
 // WS-13c §3 (P6.6): the pinned Claude names and the public active-set shape the Agent tool renders from.
 import { CLAUDE_RESERVED_SLOT_NAMES } from "@waifucave/clover-provider-catalog";
@@ -386,6 +387,156 @@ test("interrupt: ack + provisional interrupted result, back to idle; a later end
   host.output.write({ type: "control_request", requestId: "r2", subtype: "end_input", payload: undefined });
   const code = await done;
   expect(code).toBe(0);
+});
+
+/** Reads frames up to and including the control response to `requestId` (the pump has read every frame before it). */
+async function readThroughAck(source: AsyncIterable<WinterFrame>, requestId: string, out: WinterFrame[]): Promise<void> {
+  for await (const f of source) {
+    out.push(f);
+    if (f.type === "control_response" && (f as ControlResponseFrame).requestId === requestId) return;
+  }
+}
+
+test("an interrupt sent right after a message, before its turn starts, ends that turn with no provider request; the next message runs as usual", async () => {
+  const { host, runtime } = createInMemoryChannel();
+  // The first turn's end flush is held: its result is out, and the turn loop has not yet taken the message behind it.
+  let releaseFlush!: () => void;
+  let heldFlush: Promise<void> | undefined = new Promise<void>((resolve) => {
+    releaseFlush = resolve;
+  });
+  const store: SessionPersistence = {
+    recordUserEntry() {},
+    recordAssistantEntry() {},
+    flush() {
+      const held = heldFlush;
+      heldFlush = undefined;
+      return held;
+    },
+  };
+  const asked: string[] = [];
+  const provider: Provider = {
+    generate(input) {
+      // Which message this request answers: the newest of the three its history holds.
+      const history = JSON.stringify(input.messages);
+      const label = history.includes("charlie-msg") ? "charlie" : history.includes("bravo-msg") ? "bravo" : "alpha";
+      asked.push(label);
+      if (label === "charlie") return Promise.resolve<ProviderTurn>({ kind: "text", text: "charlie done" });
+      if (label === "alpha") return Promise.resolve<ProviderTurn>({ kind: "text", text: "alpha done" });
+      // The interrupted message: a request for it would wait here until its abort.
+      return new Promise<ProviderTurn>((_resolve, reject) => input.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+    },
+  };
+  const done = runEngine({ config: baseConfig(), input: runtime.input, output: runtime.output, provider, tools: stubExecutor, store });
+
+  const frames: WinterFrame[] = [];
+  host.output.write({ type: "user", text: "alpha-msg" });
+  await readThroughResult(host.input, frames);
+  host.output.write({ type: "user", text: "bravo-msg" });
+  host.output.write({ type: "control_request", requestId: "int1", subtype: "interrupt", payload: { scope: "turn" } });
+  await readThroughAck(host.input, "int1", frames);
+  releaseFlush();
+
+  const second: WinterFrame[] = [];
+  await readThroughResult(host.input, second);
+  const interrupted = dataMessages(second).at(-1) as Record<string, unknown>;
+  expect(interrupted["type"]).toBe("result");
+  expect(interrupted["interrupted"]).toBe(true);
+  expect(asked).toEqual(["alpha"]);
+
+  host.output.write({ type: "user", text: "charlie-msg" });
+  host.output.write({ type: "control_request", requestId: "r2", subtype: "end_input", payload: undefined });
+  const rest = await drain(host.input);
+  await done;
+  const last = dataMessages(rest).filter((m) => m.type === "result").at(-1) as Record<string, unknown>;
+  expect(last["interrupted"]).toBeUndefined();
+  expect(last["result"]).toBe("charlie done");
+  expect(asked).toEqual(["alpha", "charlie"]);
+});
+
+test("an interrupt written right behind its message ends that turn, whichever reaches the engine first", async () => {
+  const { host, runtime } = createInMemoryChannel();
+  const signals: Array<AbortSignal | undefined> = [];
+  const provider: Provider = {
+    generate(input) {
+      signals.push(input.signal);
+      return new Promise<ProviderTurn>((_resolve, reject) => input.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+    },
+  };
+  const done = runEngine({ config: baseConfig(), input: runtime.input, output: runtime.output, provider, tools: stubExecutor });
+  host.output.write({ type: "user", text: "go" });
+  host.output.write({ type: "control_request", requestId: "int1", subtype: "interrupt", payload: { scope: "turn" } });
+  const frames: WinterFrame[] = [];
+  await readThroughResult(host.input, frames);
+  expect((dataMessages(frames).at(-1) as Record<string, unknown>)["interrupted"]).toBe(true);
+  // Either no request went out, or the one that did was aborted.
+  expect(signals.every((s) => s?.aborted === true)).toBe(true);
+  host.output.write({ type: "control_request", requestId: "r2", subtype: "end_input", payload: undefined });
+  await drain(host.input);
+  expect(await done).toBe(0);
+});
+
+test("an interrupt while idle, with nothing queued, does nothing: the next message runs as usual", async () => {
+  const { host, runtime } = createInMemoryChannel();
+  const done = runEngine({ config: baseConfig(), input: runtime.input, output: runtime.output, provider: echoProvider, tools: stubExecutor });
+  const frames: WinterFrame[] = [];
+  host.output.write({ type: "user", text: "one" });
+  await readThroughResult(host.input, frames);
+  host.output.write({ type: "control_request", requestId: "int-idle", subtype: "interrupt", payload: { scope: "turn" } });
+  await readThroughAck(host.input, "int-idle", frames);
+  host.output.write({ type: "user", text: "two" });
+  host.output.write({ type: "control_request", requestId: "r2", subtype: "end_input", payload: undefined });
+  const rest = await drain(host.input);
+  await done;
+  const result = dataMessages(rest).filter((m) => m.type === "result").at(-1) as Record<string, unknown>;
+  expect(result["interrupted"]).toBeUndefined();
+  expect(result["is_error"]).toBe(false);
+});
+
+test("an interrupt during a compaction stops its summary request, and the turn ends interrupted with no main request", async () => {
+  const { host, runtime } = createInMemoryChannel();
+  let summarizing = false;
+  let summarySignal: AbortSignal | undefined;
+  let enteredSummary!: () => void;
+  const entered = new Promise<void>((resolve) => {
+    enteredSummary = resolve;
+  });
+  let mainRequests = 0;
+  const compactionController: CompactionController = {
+    shouldCompact: () => true,
+    async compact(input) {
+      summarizing = true;
+      try {
+        await input.provider.generate({ messages: input.messages });
+      } finally {
+        summarizing = false;
+      }
+      return { summary: "summary", retained: [], preTokens: 0, evidencedToolNames: [] };
+    },
+  };
+  const provider: Provider = {
+    generate(input) {
+      if (!summarizing) {
+        mainRequests++;
+        return Promise.resolve<ProviderTurn>({ kind: "text", text: "answered" });
+      }
+      summarySignal = input.signal;
+      enteredSummary();
+      // The summary request holds until its abort; one with no signal would hold the turn for good.
+      return new Promise<ProviderTurn>((_resolve, reject) => input.signal?.addEventListener("abort", () => reject(new Error("summary aborted")), { once: true }));
+    },
+  };
+  const done = runEngine({ config: baseConfig(), input: runtime.input, output: runtime.output, provider, tools: stubExecutor, compactionController });
+  host.output.write({ type: "user", text: "go" });
+  await entered;
+  host.output.write({ type: "control_request", requestId: "int1", subtype: "interrupt", payload: { scope: "turn" } });
+  const frames: WinterFrame[] = [];
+  await readThroughResult(host.input, frames);
+  expect(summarySignal?.aborted).toBe(true);
+  expect((dataMessages(frames).at(-1) as Record<string, unknown>)["interrupted"]).toBe(true);
+  expect(mainRequests).toBe(0);
+  host.output.write({ type: "control_request", requestId: "r2", subtype: "end_input", payload: undefined });
+  await drain(host.input);
+  expect(await done).toBe(0);
 });
 
 test("EOF resolves runEngine's promise with exit code 0 — no dangling awaits", async () => {

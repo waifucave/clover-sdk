@@ -69,10 +69,10 @@ export interface AdvisorExecutorDeps {
   maxChars?: number;
 }
 
-/** The three-line adapter: the SDK's narrow reviewer request, widened onto a real `ProviderRequest`. */
-function asAdvisorReviewer(provider: Provider): AdvisorReviewer {
+/** The three-line adapter: the SDK's narrow reviewer request, widened onto a real `ProviderRequest`. The call's signal rides along, so an interrupt stops the reviewer's request. */
+function asAdvisorReviewer(provider: Provider, signal: AbortSignal | undefined): AdvisorReviewer {
   return {
-    generate: (input) => provider.generate({ messages: input.messages.map((m) => ({ role: m.role, content: m.content })) }),
+    generate: (input) => provider.generate({ messages: input.messages.map((m) => ({ role: m.role, content: m.content })), ...(signal !== undefined ? { signal } : {}) }),
   };
 }
 
@@ -82,17 +82,18 @@ function asAdvisorReviewer(provider: Provider): AdvisorReviewer {
  * wrapper -- every call re-resolves the reviewer, re-assembles the transcript and re-generates.
  */
 export function createAdvisorExecutor(deps: AdvisorExecutorDeps): ToolExecutor {
-  const handler = createAdvisorToolHandler({
+  // One handler per call: the reviewer's request carries THAT call's signal (the turn's interrupt).
+  const handlerFor = (signal: AbortSignal | undefined) => createAdvisorToolHandler({
     transcriptSource: deps.transcriptSource,
     resolveReviewer: () => {
       const resolved = deps.resolveReviewer();
-      return resolved === undefined ? undefined : { provider: asAdvisorReviewer(resolved.provider), model: resolved.model };
+      return resolved === undefined ? undefined : { provider: asAdvisorReviewer(resolved.provider, signal), model: resolved.model };
     },
     ...(deps.maxChars === undefined ? {} : { maxChars: deps.maxChars }),
   });
   return {
-    async execute(input: unknown, _ctx: ToolExecutionContext): Promise<ToolResultPayload> {
-      const { text, isError } = await handler(input);
+    async execute(input: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
+      const { text, isError } = await handlerFor(ctx.signal)(input);
       return { output: text, ...(isError === true ? { isError: true } : {}) };
     },
   };

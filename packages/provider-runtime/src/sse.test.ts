@@ -159,6 +159,31 @@ describe("parseSse — stall and abort", () => {
     expect(stream.locked).toBe(false);
   });
 
+  test("a signal aborted between reads ends the stream at once on a raw body", async () => {
+    // A raw body (no `boundedFetch` wrapper re-attaching the signal) that sent one event and then holds the
+    // connection open. The consumer aborts while it holds that event; the next pull must end at once with an
+    // AbortError and cancel the body, not wait out the stall window.
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode("data: first\n\n"));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const controller = new AbortController();
+    const events = parseSse(stream, { stallTimeoutMs: 10_000, signal: controller.signal });
+    const first = await events.next();
+    expect(first.value).toEqual({ data: "first" });
+    controller.abort();
+    const started = Date.now();
+    const err = await events.next().then(() => undefined, (e: unknown) => e);
+    expect((err as Error | undefined)?.name).toBe("AbortError");
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(cancelled).toBe(true);
+  });
+
   test("releases the underlying reader when the consumer breaks out early", async () => {
     let cancelled = false;
     const stream = new ReadableStream<Uint8Array>({

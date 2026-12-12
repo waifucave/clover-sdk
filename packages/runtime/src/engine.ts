@@ -118,7 +118,7 @@ import { createStreamFrameSink } from "./provider/stream-frames.ts";
 import { AGENT_MODEL_SLOTS_BLOCK, AGENT_MODEL_SLOTS_MARKER, AGENT_TOOL_CANONICAL_NAME, renderAgentModelSchema, type SlotProviderResolution } from "./provider/slots.ts";
 import { attachContinuationChain } from "./store/continuation-attach.ts";
 import type { FrameSource, FrameSink } from "./protocol/channel.ts";
-import { Queue } from "./protocol/channel.ts";
+import { StartTrackingQueue } from "./protocol/channel.ts";
 import { createRpcBridge } from "./rpc/bridge.ts";
 // Phase 4 Task 3 (MUST 4): the host->runtime MCP control-request handlers, as pure functions --
 // this file's own pump (below) becomes a thin per-subtype dispatcher over these.
@@ -6341,7 +6341,13 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   };
   // `writeSdkInit()` runs once the first-turn MCP wait has settled (WS-24): see below the pump.
 
-  const userFrames = new Queue<UserFrame>();
+  const userFrames = new StartTrackingQueue<UserFrame>();
+  /**
+   * The envelope an interrupt ended before its turn started: one already read (pending, or taken by the turn loop
+   * and still being set up) when an `interrupt` arrived with no turn running. Its turn ends interrupted, with no
+   * provider request. Matched by identity, so it can never end a LATER message (a cleared one matches nothing).
+   */
+  let interruptedBeforeStartFrame: UserFrame | undefined;
 
   // --- Host input that arrives while a turn runs ----------------------------------------------------
   //
@@ -7059,7 +7065,14 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           }
           if (cf.subtype === "interrupt") {
             output.write({ type: "control_response", requestId: cf.requestId, ok: true });
-            interruptCurrentTurn.current?.(); // no-op while idle: nothing active to abort
+            if (interruptCurrentTurn.current !== null) interruptCurrentTurn.current();
+            // No turn running, but an envelope already read and not yet started (queued behind a turn that has
+            // written its result, or taken by the turn loop and still being set up): the interrupt is that
+            // turn's. Only the oldest such envelope; truly idle (nothing read), it stays a no-op.
+            else {
+              const waiting = userFrames.firstWaiting();
+              if (waiting !== undefined) interruptedBeforeStartFrame = waiting;
+            }
             // Lane N: ...and "nothing active to abort" is exactly the case the wind-down has to hear
             // about. With the input closed and no turn running, the only thing still holding this
             // session open is the background wait -- an interrupt there means "stop waiting", which
@@ -8265,6 +8278,13 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     const prefixRequest = opts.reason === "overflow" ? undefined : compactionPrefixRequest();
     const estimatedTokens = opts.estimatedTokens ?? (contextAccountant.contextTokens() > 0 ? undefined : historyTokenEstimate());
     const note = compactionTranscriptNote();
+    // The summary's provider requests carry the running turn's signal (the session's hard stop outside a turn), so an
+    // interrupt during a compaction stops its request instead of leaving it to run behind the turn.
+    const compactionSignal = turnActive ? (currentTurnSignal ?? abortSignal) : abortSignal;
+    const summaryProvider = opts.provider ?? activeProvider;
+    const signalled: Provider = compactionSignal === undefined ? summaryProvider : {
+      generate: (request) => summaryProvider.generate({ ...request, signal: request.signal === undefined ? compactionSignal : AbortSignal.any([request.signal, compactionSignal]) }),
+    };
     let result: CompactionResult;
     try {
       result = await compactionController.compact({
@@ -8275,11 +8295,11 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // The LIVE provider (fix wave): after a `set_model` the summariser must run on the model the
         // session is generating with, not the one it started on -- unless the caller names another
         // (WS-23: a switch's source model, which the user chose to pay for the compaction).
-        provider: requiredContext === undefined ? (opts.provider ?? activeProvider) : {
+        provider: requiredContext === undefined ? signalled : {
           // The controller may build either a cached-prefix request or an overflow/redacted
           // request. Apply current context at its actual dispatch, never to the cached base.
-          generate: async request => (opts.provider ?? activeProvider).generate(applyRequiredCompactionContext(request,
-            await currentRequiredSnapshot("compaction", turnActive ? (currentTurnSignal ?? abortSignal) : abortSignal))),
+          generate: async request => signalled.generate(applyRequiredCompactionContext(request,
+            await currentRequiredSnapshot("compaction", compactionSignal))),
         },
         ...(prefixRequest !== undefined ? { prefixRequest } : {}),
         ...(opts.reason !== undefined ? { reason: opts.reason } : {}),
@@ -9777,7 +9797,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // resolve-then-stop so the turn unwinds immediately; `stop()` is fire-and-forget and settles
     // the child's own result promise (never awaited here: WS-04 §5's interrupt must not block on a
     // child's teardown).
-    interruptCurrentTurn.current = () => {
+    const interruptThisTurn = (): void => {
       interruptResolve();
       // Phase 6 Task 3 (R6-6): aborted BEFORE the children are stopped and after the race is
       // resolved, so the unwind order is unchanged and the in-flight generation/tool stop as well as
@@ -9785,18 +9805,28 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       turnAbort.abort();
       abortForegroundChildren();
     };
+    interruptCurrentTurn.current = interruptThisTurn;
+    // The turn loop has this envelope in hand and its interrupt in place: it is no longer waiting to start. An
+    // interrupt that arrived for it before this point (`interruptedBeforeStartFrame`) ends it now.
+    userFrames.started(userFrame);
+    if (interruptedBeforeStartFrame === userFrame) {
+      interruptedBeforeStartFrame = undefined;
+      interruptThisTurn();
+    }
     // WS-27: a server the host is reconnecting joins this turn, bounded (`awaitMcpControlConnects`). HERE,
     // once the turn is ACTIVE (review I-1): the session reports `running`, a `compact` arriving meanwhile
     // is answered `busy`, a `set_model` parks for the boundary just below, and an interrupt ends the wait
     // at once -- the turn then takes the ordinary interrupted-result path with no generation at all
-    // (`interruptedAwaitingMcp`, checked at the top of the round loop): command resolution and the
+    // (`interruptedBeforeStart`, checked at the top of the round loop): command resolution and the
     // UserPromptSubmit hook are skipped too, since nothing of this prompt is going to run. A BUILT-IN
     // command (`/compact`) skips the wait altogether: it never becomes a provider turn, so no tool list
     // is built for it. (Recognised here, before the wait -- a pure, synchronous match on the text.)
     const builtinCommand = resolveBuiltinCommand(userFrame.text);
-    let interruptedAwaitingMcp = false;
+    let interruptedBeforeStart = false;
     const mcpConnects = builtinCommand === undefined ? awaitMcpControlConnects() : undefined;
-    if (mcpConnects !== undefined) interruptedAwaitingMcp = (await raceInterrupt(mcpConnects, interruptSignal)).kind === "interrupted";
+    if (mcpConnects !== undefined) interruptedBeforeStart = (await raceInterrupt(mcpConnects, interruptSignal)).kind === "interrupted";
+    // An interrupt that arrived before the turn started (above) takes the same path: no generation at all.
+    if (turnAbort.signal.aborted) interruptedBeforeStart = true;
     // Phase 6 Task 3 (R6-I): the QUIESCENT BOUNDARY. A `set_model` parked during the previous turn
     // takes effect here -- before this envelope's first generation -- so a turn never spans two models.
     // Fix wave (Ruling E-3): the primary a fallback displaced is re-tried at each user turn, FIRST --
@@ -9863,7 +9893,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // the settings side). The resolver is only ever offered a `/name` the engine did not claim.
     // (`builtinCommand` itself is recognised above, before the reconnect wait.)
     let resolvedPromptText = userFrame.text;
-    if (!interruptedAwaitingMcp && builtinCommand === undefined && commandResolver !== undefined && looksLikeCommand(userFrame.text)) {
+    if (!interruptedBeforeStart && builtinCommand === undefined && commandResolver !== undefined && looksLikeCommand(userFrame.text)) {
       const resolution = await commandResolver.resolve(userFrame.text, config.cwd);
       if (resolution.kind === "expand") resolvedPromptText = resolution.text;
     }
@@ -9874,11 +9904,17 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // none would hang any single-shot caller (query.ts's readLoop breaks on the result frame).
       // `permission_denials` is stamped here for the same reason every other terminal write does:
       // the field is pin-verified always-present.
+      // An interrupt that came before this turn started: the compaction never runs, and the result says interrupted.
+      // One that comes DURING it stops the summary's provider request (the interrupt stays in place until the
+      // compaction has settled, and `performCompaction` hands the turn's signal to the summarizer).
+      const compactOutcome = interruptedBeforeStart ? undefined : await runManualCompaction(builtinCommand.args);
       interruptCurrentTurn.current = null;
-      const compactOutcome = await runManualCompaction(builtinCommand.args);
+      if (compactOutcome === undefined) sessionAborted = true;
       // `usage` too, like every result (claude parity, C1): a built-in runs no main-loop generation of
       // this turn's own, so its block is all zeros.
-      output.write({ type: "data", message: { type: "result", subtype: "success", is_error: false, result: compactOutcome, usage: emptyResultUsage(), permission_denials: [] } });
+      output.write({ type: "data", message: compactOutcome === undefined
+        ? { type: "result", subtype: "success", is_error: false, interrupted: true, usage: emptyResultUsage(), permission_denials: [] }
+        : { type: "result", subtype: "success", is_error: false, result: compactOutcome, usage: emptyResultUsage(), permission_denials: [] } });
       await flushStore();
       endTurn();
       continue;
@@ -9922,7 +9958,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     const pendingBeforePrompt = pendingHookAttachments.length;
     // WS-27: an interrupt during the reconnect wait skips the hook -- the prompt goes straight to the
     // interrupted path (below, at the top of the round loop).
-    const promptHooks = interruptedAwaitingMcp ? undefined : await fireObservationalHook("UserPromptSubmit", { payload: { prompt: userText } });
+    const promptHooks = interruptedBeforeStart ? undefined : await fireObservationalHook("UserPromptSubmit", { payload: { prompt: userText } });
     if (promptHooks !== undefined) absorbHookComposite(promptHooks, { hookName: "UserPromptSubmit", context: true });
     const promptBlock = promptHooks !== undefined ? contextStrings(promptHooks.blockReasons) : [];
     const promptStop = currentTurnStop();
@@ -10059,7 +10095,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     let toolRoundEnded = false;
     roundLoop: while (true) {
       // WS-27 (review I-1): interrupted while waiting for a reconnecting MCP server -- no request goes out.
-      if (interruptedAwaitingMcp) {
+      if (interruptedBeforeStart) {
         interrupted = true;
         break roundLoop;
       }
@@ -10089,6 +10125,11 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // once per turn -- a long tool-using turn is exactly where a context window fills up, and a
       // check that only ran at turn start would let it overflow mid-turn with no recourse.
       await maybeAutoCompact();
+      // An interrupt during that compaction stopped its summary request (or came between rounds): no request goes out.
+      if (turnAbort.signal.aborted) {
+        interrupted = true;
+        break roundLoop;
+      }
       // WS-23: a hook asked for the turn to stop (`continue: false`) -- a tool round's PostToolUse, a
       // compaction's hooks, a SessionStart before this first turn -- so no further generation starts.
       if (currentTurnStop() !== undefined) {
@@ -10162,6 +10203,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           const fit = requestFit(outboundSystem.system, toolSpecs, outboundMessages);
           if (fit !== undefined && !fit.fits) {
             const compacted = await compactForSwitch(check, fit);
+            if (turnAbort.signal.aborted) {
+              interrupted = true;
+              break roundLoop;
+            }
             // Even a failed compaction waited on host/model work. An opted-in
             // dispatch must resolve again instead of sending its pre-wait snapshot.
             if (compacted || requiredContext !== undefined) continue roundLoop;
@@ -10303,6 +10348,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         }
         if (isProviderTurnError(err) && err.contextOverflow === true && err.committed !== true) {
           const recovery = await recoverFromContextOverflow();
+          if (turnAbort.signal.aborted) {
+            interrupted = true;
+            break roundLoop;
+          }
           if (recovery.retry) continue roundLoop;
           finalResult = contextOverflowResult(recovery.why, err.status ?? null);
           break roundLoop;
@@ -10366,6 +10415,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // WS-23: the generation filled the context window mid-output. Same recovery as the 400 above.
       if (turn.stopReason === "model_context_window_exceeded") {
         const recovery = await recoverFromContextOverflow();
+        if (turnAbort.signal.aborted) {
+          interrupted = true;
+          break roundLoop;
+        }
         if (recovery.retry) continue roundLoop;
         finalResult = contextOverflowResult(recovery.why, null);
         break roundLoop;

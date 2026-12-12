@@ -94,6 +94,11 @@ export function fromWireProviderError(wire: WireProviderError): Error {
   return new ProviderRequestError({ code: "network", message: wire.message, retryable: false });
 }
 
+/** Read through a call, so an earlier check's narrowing (`aborted` is false there) does not carry past an await. */
+function isAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
+}
+
 /** The row-derived `mapEffort` a host-served stub answers with (see this file's header). */
 export function rowDerivedMapEffort(effort: TurnRequest["effort"], row: WinterModelDescriptor): { ok: true; value: unknown } | { ok: false; reason: string } {
   return mapEffortAgainst(effort, row);
@@ -134,6 +139,12 @@ export function hostServedProviderAdapter(identity: HostServedAdapterIdentity, s
     extra.signal?.addEventListener("abort", onAbort, { once: true });
     try {
       for (;;) {
+        // An abort during the open (its listener above never fires for an already-aborted signal) or a pull: the
+        // host's call is cancelled and nothing more is pulled.
+        if (isAborted(extra.signal)) {
+          cancel(callId);
+          throw new ProviderRequestError({ code: "aborted", message: "the call was aborted", retryable: false });
+        }
         const batch = await next(callId);
         if (batch.error !== undefined) throw fromWireProviderError(batch.error);
         if (batch.done) return batch.value as T;
@@ -160,6 +171,13 @@ export function hostServedProviderAdapter(identity: HostServedAdapterIdentity, s
       req.signal?.addEventListener("abort", onAbort, { once: true });
       try {
         for (;;) {
+          // An abort that came while the call was being opened (its listener above never fires for an
+          // already-aborted signal), or during the last pull: the `finally` cancels the host's call, and the turn
+          // ends as aborted rather than waiting on a stream nobody reads.
+          if (isAborted(req.signal)) {
+            yield { type: "error", error: { code: "aborted", message: "the turn was aborted", retryable: false } };
+            return;
+          }
           const batch = await next(callId);
           for (const event of batch.events) yield event;
           if (batch.error !== undefined) {

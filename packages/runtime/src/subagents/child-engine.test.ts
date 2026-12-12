@@ -4104,6 +4104,9 @@ describe("WS-24 fix round 1 (M1): an immediate resume keeps a non-colliding serv
           await handle.result();
           const outcome = await handle.resume({ messageId: "m-1", body: "again" } as never);
           resumed = outcome.status;
+          // The parent's own teardown stops a child that is still running, and a stop now ends a turn
+          // that has not started yet -- so the probe holds the parent until the resumed generation ran.
+          for (let n = 0; n < 500 && childTools.length < 2; n++) await new Promise((r) => setTimeout(r, 10));
           return { output: resumed };
         },
       },

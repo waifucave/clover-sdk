@@ -53,6 +53,8 @@ interface FakeOptions {
   log?: string[];
   /** When set, a handshake or HTTP request whose authorization is not `Bearer <this>` is answered 401. */
   acceptToken?: () => string;
+  /** A socket request is answered with its first three events (through the text delta) and then held, never finished. */
+  hold?: boolean;
 }
 
 function events(id: string, text: string): Array<Record<string, unknown>> {
@@ -70,6 +72,7 @@ function startFake(opts: FakeOptions = {}) {
   const handshakes: Handshake[] = [];
   const requests: Request[] = [];
   let responses = 0;
+  let closes = 0;
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -93,6 +96,9 @@ function startFake(opts: FakeOptions = {}) {
       return new Response(sse, { headers: { "content-type": "text/event-stream" } });
     },
     websocket: {
+      close() {
+        closes++;
+      },
       message(ws, raw) {
         const conn = ws.data as unknown as { last: string | undefined; path: string; headers: Record<string, string> };
         const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
@@ -105,13 +111,17 @@ function startFake(opts: FakeOptions = {}) {
           return;
         }
         const id = `resp_ws_${++responses}`;
+        if (opts.hold === true) {
+          for (const e of events(id, "Hello.").slice(0, 3)) ws.send(JSON.stringify(e));
+          return;
+        }
         for (const e of events(id, "Hello.")) ws.send(JSON.stringify(e));
         conn.last = id;
       },
     },
   });
   stops.push(() => server.stop(true));
-  return { port: server.port as number, handshakes, requests, ws: () => requests.filter((r) => r.transport === "ws"), http: () => requests.filter((r) => r.transport === "http") };
+  return { port: server.port as number, handshakes, requests, closes: () => closes, ws: () => requests.filter((r) => r.transport === "ws"), http: () => requests.filter((r) => r.transport === "http") };
 }
 type Fake = ReturnType<typeof startFake>;
 
@@ -263,6 +273,30 @@ describe("a plugin's Responses turns through the socket door", () => {
     expect(errorsOf(await turn(codexPlugin({ quota }), codexContext(fake), [{ role: "user", content: "start" }]))).toEqual([]);
     expect(fake.ws()).toHaveLength(1);
     expect(log).toEqual(["wait", "frame"]);
+  });
+
+  test("an interrupt mid-stream over the socket door closes the socket, and the server sees the close", async () => {
+    const fake = startFake({ hold: true });
+    const controller = new AbortController();
+    const seen: ProviderEvent[] = [];
+    const stream = codexPlugin().streamTurn({ model: "gpt-5-codex", messages: [{ role: "user", content: "start" }], cacheKey: "conv-interrupt", signal: controller.signal } as TurnRequest, codexContext(fake));
+    let abortedAt = 0;
+    for await (const event of stream) {
+      seen.push(event);
+      if (event.type === "text_delta" && abortedAt === 0) {
+        abortedAt = Date.now();
+        controller.abort();
+      }
+    }
+    expect(abortedAt).toBeGreaterThan(0);
+    expect(Date.now() - abortedAt).toBeLessThan(2000);
+    expect(fake.handshakes.length).toBe(1);
+    expect(fake.ws()).toHaveLength(1);
+    const last = seen[seen.length - 1]!;
+    expect(last.type).toBe("error");
+    expect((last as Extract<ProviderEvent, { type: "error" }>).error.code).toBe("aborted");
+    for (let i = 0; i < 200 && fake.closes() === 0; i++) await Bun.sleep(10);
+    expect(fake.closes()).toBe(1);
   });
 
   test("a session without the door sends every turn over HTTP", async () => {
