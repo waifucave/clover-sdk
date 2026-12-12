@@ -10,7 +10,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 - On macOS and Windows a session lease whose process is gone is taken over even if its pid was reused. A lease now records the process's start time (macOS: `proc_pidinfo` start time and `kern.boottime`; Windows: `GetProcessTimes` creation time and the boot time), as Linux already did with `/proc`, and a live pid with a different start time reads as another process.
 - Unchanged: a lease with no identity (an older runtime's) is judged by its pid alone on macOS and Windows and still needs the host's confirmation on Linux; a lease whose start time cannot be read now counts as held; a lease written on one OS is never taken to match a process on another.
-- An older runtime on macOS or Windows reads a lease the new one wrote as held (it does not know the new identity form), so mixing the two on one session store keeps the session held until the newer runtime releases it.
+- An older runtime on macOS or Windows reads a lease this one wrote as unreadable and takes it over; run one runtime version per session store.
 
 ## 0.0.113
 
