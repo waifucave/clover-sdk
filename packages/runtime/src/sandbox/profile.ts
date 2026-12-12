@@ -399,8 +399,14 @@ function linkedAnchorPins(regexes: readonly string[]): string[] {
 
 /** Fix round 12: the ancestor-rename fence -- denies create/unlink of each denied path and of every directory above it. `pins`: further
  *  places kept in place the same way (`linkedAnchorPins`). */
-function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globFixedPrefixes: readonly string[], pins: readonly string[] = [], compact?: { roots: readonly string[]; tempDir?: string }): string {
+function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globFixedPrefixes: readonly string[], pins: readonly string[] = [], compact?: { roots: readonly string[]; tempDir?: string; read?: true }): string {
   const block = new ClauseBlock();
+  // `compact.read` (the read side's block, `fitSeatbeltProfile`): the same rule, with what differs on that side. This block comes BEFORE the write
+  // roots' re-permit (`buildReadDenyWritePermitBlock`: create and remove allowed in every write root, the same two operations named, so a later rule
+  // of the same class), which decides every path inside a root whatever this block says there; it is kept there all the same. No earlier rule
+  // holds a read-denied path's own create and remove, so its own subpath is kept wherever it can decide: inside a root, on an entry of the
+  // per-user temp folder or under `/dev`, or holding a root, the temp folder or `/dev`. Paths are compared without letter case, which only keeps more
+  // (a filter on another case's spelling of a root's path stays). Outside all of these the read side's filters decide nothing either: `(deny default)` refuses creating and removing.
   // `compact` (the write side of a profile past `SEATBELT_PATH_FILTERS_BUDGET`, `fitSeatbeltProfile`): the filters that decide nothing are left out. Seatbelt
   // takes the LAST rule that matches; a deny filter here decides only where no later rule matches, and then, without it, the last EARLIER rule that matches
   // decides instead. So, with the same verdict for every path:
@@ -410,12 +416,25 @@ function buildAncestorRenameBypassBlock(plainDenyPaths: readonly string[], globF
   //    (`allowDarwinTempFiles`, a later rule, which Seatbelt's guard against renaming a folder that holds a denied path does not override), and not
   //    under `/dev` (`file-write-data` on a few devices): `(deny default)` and the earlier denies decide the same.
   // The written spellings' pins are kept whole.
-  const temp = compact?.tempDir !== undefined ? canon(compact.tempDir).replace(/\/+$/, "") : undefined;
-  const insideARoot = (p: string): boolean => compact === undefined || compact.roots.some((r) => p === r || p.startsWith(r === "/" ? "/" : `${r}/`)) || (temp !== undefined && dirname(p) === temp) || p === "/dev" || p.startsWith("/dev/");
+  const fold = compact?.read === true ? (p: string): string => p.toLowerCase() : (p: string): string => p;
+  const temp = compact?.tempDir !== undefined ? fold(canon(compact.tempDir).replace(/\/+$/, "")) : undefined;
+  const roots = (compact?.roots ?? []).map(fold);
+  const insideARoot = (written: string): boolean => {
+    if (compact === undefined) return true;
+    const p = fold(written);
+    return roots.some((r) => p === r || p.startsWith(r === "/" ? "/" : `${r}/`)) || (temp !== undefined && dirname(p) === temp) || p === "/dev" || p.startsWith("/dev/");
+  };
+  // The read side: a path that holds a root (the Unix socket roots among them), the per-user temp folder or `/dev` (its subpath matches what
+  // they allow, and a rename of a folder holding it is checked against it).
+  const holdsAllowed = (written: string): boolean => {
+    const p = fold(written);
+    const holds = (place: string): boolean => p === "/" || place === p || place.startsWith(`${p}/`);
+    return roots.some(holds) || (temp !== undefined && holds(temp)) || holds("/dev");
+  };
   // A plain denied path: the path itself (and everything below it), then each enclosing directory.
   for (const entry of plainDenyPaths) {
     const path = canon(entry);
-    if (compact === undefined) block.add(subpathClause(path));
+    if (compact === undefined || (compact.read === true && (insideARoot(path) || holdsAllowed(path)))) block.add(subpathClause(path));
     for (const dir of ancestorDirectoriesOf(path)) if (insideARoot(dir)) block.add(literalClause(dir));
     // Written through a link: the written spelling's own entries too (a link on it is pinned: it can't be removed or replaced, so
     // the deny, resolved again at the next spawn, stays where it is).
@@ -1301,7 +1320,8 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): string {
   // Each written through a link keeps that link in place (`linkedAnchorPins`, the plain denies' and glob prefixes' written spellings in the block itself): a command can't re-point it, so the deny's real
   // spelling, drawn again at the next spawn, stays where it is.
   const denyWriteAncestorRenameBlock = buildAncestorRenameBypassBlock(decidingWrites.kept, input.denyWriteGlobFixedPrefixes ?? [], [...linkedAnchorPins(input.denyWriteRegexes ?? []), ...(input.writePins ?? []).map(canon), ...decidingWrites.pins], input.compact === true ? { roots, ...(input.darwinUserTempDir !== undefined ? { tempDir: input.darwinUserTempDir } : {}) } : undefined);
-  const denyReadAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyReadPaths ?? [], input.denyReadGlobFixedPrefixes ?? []);
+  // Compact too (`fitSeatbeltProfile`), by the read side's rule (`buildAncestorRenameBypassBlock`'s `compact.read`); the Unix socket roots count as write roots there.
+  const denyReadAncestorRenameBlock = buildAncestorRenameBypassBlock(input.denyReadPaths ?? [], input.denyReadGlobFixedPrefixes ?? [], [], input.compact === true ? { roots: [...roots, ...(input.unixSocketRoots ?? []).map(canon)], ...(input.darwinUserTempDir !== undefined ? { tempDir: input.darwinUserTempDir } : {}), read: true } : undefined);
 
   // Fix round 14: the write-root create/unlink re-permit -- see `WRITE_OPS_SURVIVING_READ_DENY_REPERMIT`'s
   // header. Reuses the SAME canonicalized `roots` array the write-allow block below builds.
