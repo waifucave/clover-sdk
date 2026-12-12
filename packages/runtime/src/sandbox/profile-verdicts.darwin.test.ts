@@ -14,6 +14,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { deflateSync } from "node:zlib";
 import { basename, dirname, join, relative } from "node:path";
 import { buildSeatbeltProfile, type SandboxBrand } from "./profile.ts";
 import { cleanupMossLayout, MOSS_LEVELS, mossLayout, userTempDir, type MossLayout, type MossLevel } from "./moss-shape.fixture.ts";
@@ -181,12 +182,6 @@ function probesOf(l: MossLayout): { probes: Probes; made: string[] } {
   return { probes: P, made };
 }
 
-function hex(bits: string): string {
-  let out = "";
-  for (let i = 0; i < bits.length; i += 4) out += parseInt(bits.slice(i, i + 4).padEnd(4, "0"), 2).toString(16);
-  return out;
-}
-
 const esc = (s: string): string => s.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 const escTitle = (s: string): string => esc(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
 function notice(title: string, lines: string[]): void {
@@ -223,7 +218,11 @@ describe("the Seatbelt profile's verdicts, on MOSS-shaped homes", () => {
       expect(table[v.name]).toContain("0");
       expect(table[v.name]).toContain("1");
     }
-    notice("profile-verdicts table", VARIANTS.map((v) => `${v.name} (${inputs[v.name] ?? "?"}) len=${table[v.name]!.length} ones=${table[v.name]!.split("").filter((c) => c === "1").length} hex=${hex(table[v.name]!)}`));
+    // A notice holds about 4 KB: the variants' sizes in one, and the whole table (its JSON, deflated, base64) in parts of 3,500 characters.
+    notice("profile-verdicts table", VARIANTS.map((v) => `${v.name} (${inputs[v.name] ?? "?"}) len=${table[v.name]!.length} ones=${table[v.name]!.split("").filter((c) => c === "1").length}`));
+    const packed = deflateSync(Buffer.from(JSON.stringify(table))).toString("base64");
+    const parts = Math.ceil(packed.length / 3500);
+    for (let i = 0; i < parts; i++) notice(`profile-verdicts table deflated ${i + 1}/${parts}`, [packed.slice(i * 3500, (i + 1) * 3500)]);
     if (!existsSync(ORACLE)) {
       notice("profile-verdicts", ["no recorded table yet: printed only"]);
       return;
