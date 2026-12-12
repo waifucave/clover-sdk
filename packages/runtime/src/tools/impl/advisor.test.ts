@@ -122,6 +122,34 @@ describe("advisor (task-7 brief, R3-2/R3-3)", () => {
     await expect(executor.execute({}, makeCtx())).resolves.toMatchObject({ isError: true });
   });
 
+  test("the reviewer's request carries the call's signal: an interrupt stops it, and the call ends as a tool error", async () => {
+    let seenSignal: AbortSignal | undefined;
+    let enteredGenerate!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enteredGenerate = resolve;
+    });
+    const reviewer: ResolvedReviewer = {
+      provider: {
+        generate(input) {
+          seenSignal = input.signal;
+          enteredGenerate();
+          // Holds until its abort; a request with no signal would hold for good.
+          return new Promise<ProviderTurn>((_resolve, reject) => input.signal?.addEventListener("abort", () => reject(new Error("reviewer request aborted")), { once: true }));
+        },
+      },
+      model: "reviewer-model-x",
+    };
+    const executor = createAdvisorExecutor({ transcriptSource: { getEntries: () => [{ role: "user", text: "review this" }] }, resolveReviewer: () => reviewer });
+    const controller = new AbortController();
+    const running = executor.execute({}, { ...makeCtx(), signal: controller.signal });
+    await entered;
+    controller.abort();
+    const result = await running;
+    expect(seenSignal).toBe(controller.signal);
+    expect(seenSignal?.aborted).toBe(true);
+    expect(result.isError).toBe(true);
+  });
+
   test("a non-text ProviderTurn (tool_use) -> ordinary tool error, since advisor has no tool-execution loop", async () => {
     const reviewer: ResolvedReviewer = {
       provider: {
