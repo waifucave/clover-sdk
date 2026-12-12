@@ -578,8 +578,10 @@ function interpretPostToolUse(sync: Record<string, unknown>): HookOutcome {
 function interpretPostToolUseFailure(sync: Record<string, unknown>): HookOutcome {
   const hso = hookSpecificOutputOf(sync);
   const post = hso !== undefined && hso["hookEventName"] === "PostToolUseFailure" ? hso : undefined;
+  // As the PostToolUse arm: the replacement is capped where it becomes a tool result (engine.ts), the one bound for both.
+  const transformedOutput = post?.["updatedToolOutput"] ?? post?.["updatedMCPToolOutput"];
   const extraContext = postToolFeedback(sync, post);
-  return { kind: "none", ...(extraContext !== undefined ? { extraContext } : {}) };
+  return { kind: "none", ...(transformedOutput !== undefined ? { transformedOutput } : {}), ...(extraContext !== undefined ? { extraContext } : {}) };
 }
 
 // WS-23: a post-tool hook's `decision: "block"` cannot un-run the tool (this interpreter still never
