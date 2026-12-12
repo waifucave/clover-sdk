@@ -124,3 +124,73 @@ test("lease read errors never become missing or corrupt recovery",()=>{
   try {expect(()=>acquireLease(lock,{identityProbe:probe})).toThrow("permission denied");expect(originalRead(lock,"utf8")).toBe(bytes);}
   finally {read.mockRestore();}
 });
+
+// The default probe on this OS (Linux /proc, macOS libproc + kern.boottime, Windows GetProcessTimes), no injected seam.
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { defaultLeaseIdentityProbe, darwinProcessIdentity, windowsProcessIdentity, leaseIdentityOs } from "./process-identity.ts";
+
+const children: ChildProcess[] = [];
+afterEach(() => { for (const c of children.splice(0)) c.kill(); });
+function liveChild(): number {
+  const c = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+  children.push(c);
+  return c.pid as number;
+}
+function deadPid(): number {
+  const r = spawnSync(process.execPath, ["-e", ""], { stdio: "ignore" });
+  return r.pid;
+}
+const real = defaultLeaseIdentityProbe();
+
+test("macOS and Windows identities are built from start time and boot time, tagged with their OS", () => {
+  expect(darwinProcessIdentity(1700000000, 1700000100, 42)).toEqual({ bootId: "darwin:1700000000", startTicks: "1700000100000042" });
+  expect(darwinProcessIdentity(0, 1, 1)).toBeNull();
+  expect(windowsProcessIdentity(1700000000000, 133500000000000000n)).toEqual({ bootId: `win32:${Math.round(1700000000000 / 60000)}`, startTicks: "133500000000000000" });
+  expect(windowsProcessIdentity(1700000000000, 0n)).toBeNull();
+  expect(leaseIdentityOs("darwin:1")).toBe("darwin");
+  expect(leaseIdentityOs("win32:1")).toBe("win32");
+  expect(leaseIdentityOs(boot)).toBe("linux");
+});
+test("the default probe reads this process, a live child, and nothing for a pid that is not there", () => {
+  expect(real).toBeDefined();
+  const own = real!(process.pid);
+  expect(own).not.toBeNull();
+  expect(real!(process.pid)).toEqual(own);
+  if (process.platform !== "linux") expect(leaseIdentityOs(own!.bootId) as string).toBe(process.platform);
+  const child = real!(liveChild());
+  expect(child).not.toBeNull();
+  expect(child!.startTicks).not.toBe(own!.startTicks);
+  expect(real!(deadPid())).toBeNull();
+});
+test("a lease whose pid now belongs to another process is taken over", () => {
+  const lock = path(); const own = real!(process.pid)!;
+  writeFileSync(lock, JSON.stringify({ pid: liveChild(), startTimeMs: 1, processIdentity: { bootId: own.bootId, startTicks: "1" } }));
+  const acquired = acquireLease(lock);
+  expect(acquired.pid).toBe(process.pid);
+  expect(JSON.parse(readFileSync(lock, "utf8")).processIdentity).toEqual(own);
+});
+test("a lease held by its live process (matching identity) is not taken over", () => {
+  const lock = path(); const pid = liveChild();
+  const saved = JSON.stringify({ pid, startTimeMs: 1, processIdentity: real!(pid) });
+  writeFileSync(lock, saved);
+  expect(() => acquireLease(lock)).toThrow("live process");
+  expect(readFileSync(lock, "utf8")).toBe(saved);
+});
+test("a lease with no identity keeps today's rule", () => {
+  const lock = path(); const pid = liveChild();
+  writeFileSync(lock, JSON.stringify({ pid, startTimeMs: 1 }));
+  expect(() => acquireLease(lock)).toThrow("live process"); // a live pid, on every OS
+  if (process.platform !== "linux") {
+    // macOS/Windows: an older runtime's lease is judged by its pid alone, so a dead one is taken over.
+    writeFileSync(lock, JSON.stringify({ pid: deadPid(), startTimeMs: 1 }));
+    expect(acquireLease(lock).pid).toBe(process.pid);
+  } else {
+    expect(isLeaseHolderAlive({ pid: deadPid(), startTimeMs: 1 })).toBe(true); // Linux needs host confirmation
+  }
+});
+test("a lease written on another OS is never read as a match", () => {
+  const foreign = process.platform === "linux" ? "darwin:1700000000" : process.platform === "darwin" ? "win32:1" : boot;
+  const lease = { pid: liveChild(), startTimeMs: 1, processIdentity: { bootId: foreign, startTicks: "1" } };
+  expect(isLeaseHolderAlive(lease)).toBe(true);
+  expect(isLeaseOwnedByCurrentProcess({ ...lease, pid: process.pid })).toBe(false);
+});

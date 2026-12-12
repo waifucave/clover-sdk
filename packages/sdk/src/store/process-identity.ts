@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 
 /** Linux kernel evidence, not a caller's wall-clock timestamp or a host PID. */
 export interface LeaseProcessIdentity { bootId: string; startTicks: string }
@@ -24,4 +25,113 @@ export const readLinuxProcessIdentity: LeaseIdentityProbe = (pid) => {
 export function sameLeaseProcessIdentity(a: LeaseProcessIdentity, b: LeaseProcessIdentity): boolean {
   return a.bootId === b.bootId && a.startTicks === b.startTicks;
 }
-export const defaultLeaseIdentityProbe = (): LeaseIdentityProbe | undefined => process.platform === "linux" ? readLinuxProcessIdentity : undefined;
+
+/** macOS and Windows identities carry an OS prefix in `bootId`, so a lease written on one OS never reads as a match on another. */
+export type LeaseIdentityOs = "linux" | "darwin" | "win32";
+export function leaseIdentityOs(bootId: string): LeaseIdentityOs {
+  return bootId.startsWith("darwin:") ? "darwin" : bootId.startsWith("win32:") ? "win32" : "linux";
+}
+
+/** macOS: boot time (`kern.boottime`, seconds) and the process start time (`pbi_start_tvsec`/`tvusec`, kept as microseconds since the epoch). */
+export function darwinProcessIdentity(bootSec: number, startSec: number, startUsec: number): LeaseProcessIdentity | null {
+  if (![bootSec, startSec, startUsec].every((n) => Number.isSafeInteger(n) && n >= 0) || bootSec === 0 || startSec === 0) return null;
+  return { bootId: `darwin:${bootSec}`, startTicks: String(startSec * 1_000_000 + startUsec) };
+}
+/** Windows: boot time (now minus uptime, rounded to a minute so it is stable) and the `GetProcessTimes` creation FILETIME. */
+export function windowsProcessIdentity(bootMs: number, creationFileTime: bigint): LeaseProcessIdentity | null {
+  if (!Number.isFinite(bootMs) || bootMs <= 0 || creationFileTime <= 0n) return null;
+  return { bootId: `win32:${Math.round(bootMs / 60000)}`, startTicks: creationFileTime.toString() };
+}
+
+interface FfiLib { symbols: Record<string, (...args: never[]) => unknown> }
+interface FfiModule { dlopen(path: string, symbols: Record<string, { args: string[]; returns: string }>): FfiLib; ptr(buf: Buffer): number }
+function loadFfi(): FfiModule | null {
+  try { return createRequire(import.meta.url)("bun:ffi") as FfiModule; } catch { return null; }
+}
+type RawReader = (pid: number) => { startSec: number; startUsec: number } | null;
+let darwinReader: RawReader | null | undefined;
+let darwinBootSec: number | null | undefined;
+function loadDarwin(): RawReader | null {
+  if (darwinReader !== undefined) return darwinReader;
+  darwinReader = null;
+  const ffi = loadFfi();
+  if (!ffi) return null;
+  try {
+    const lib = ffi.dlopen("/usr/lib/libSystem.B.dylib", {
+      proc_pidinfo: { args: ["i32", "i32", "u64", "ptr", "i32"], returns: "i32" },
+      sysctlbyname: { args: ["ptr", "ptr", "ptr", "ptr", "u64"], returns: "i32" },
+    });
+    const pidinfo = lib.symbols.proc_pidinfo as unknown as (pid: number, flavor: number, arg: bigint, buf: number, size: number) => number;
+    const sysctl = lib.symbols.sysctlbyname as unknown as (name: Buffer, old: number, oldlen: number, nw: number, nwlen: bigint) => number;
+    {
+      const tv = Buffer.alloc(16), len = Buffer.alloc(8);
+      len.writeBigUInt64LE(16n);
+      darwinBootSec = sysctl(Buffer.from("kern.boottime\0"), ffi.ptr(tv), ffi.ptr(len), 0, 0n) === 0 ? Number(tv.readBigInt64LE(0)) : null;
+    }
+    darwinReader = (pid) => {
+      const info = Buffer.alloc(136); // struct proc_bsdinfo (PROC_PIDTBSDINFO = 3)
+      if (pidinfo(pid, 3, 0n, ffi.ptr(info), 136) !== 136) return null;
+      if (info.readUInt32LE(12) !== pid) return null; // pbi_pid
+      return { startSec: Number(info.readBigUInt64LE(120)), startUsec: Number(info.readBigUInt64LE(128)) };
+    };
+  } catch { darwinReader = null; }
+  return darwinReader;
+}
+export const readDarwinProcessIdentity: LeaseIdentityProbe = (pid) => {
+  if (!Number.isSafeInteger(pid) || pid < 1 || process.platform !== "darwin") return null;
+  try {
+    const read = loadDarwin();
+    if (!read || !darwinBootSec) return null;
+    const raw = read(pid);
+    return raw ? darwinProcessIdentity(darwinBootSec, raw.startSec, raw.startUsec) : null;
+  } catch { return null; }
+};
+
+type WinReader = (pid: number) => bigint | null;
+let windowsReader: WinReader | null | undefined;
+let windowsBootMs: number | undefined;
+function loadWindows(): WinReader | null {
+  if (windowsReader !== undefined) return windowsReader;
+  windowsReader = null;
+  const ffi = loadFfi();
+  if (!ffi) return null;
+  try {
+    const lib = ffi.dlopen("kernel32.dll", {
+      OpenProcess: { args: ["u32", "i32", "u32"], returns: "u64" },
+      GetProcessTimes: { args: ["u64", "ptr", "ptr", "ptr", "ptr"], returns: "i32" },
+      CloseHandle: { args: ["u64"], returns: "i32" },
+      GetTickCount64: { args: [], returns: "u64" },
+    });
+    const open = lib.symbols.OpenProcess as unknown as (access: number, inherit: number, pid: number) => bigint;
+    const times = lib.symbols.GetProcessTimes as unknown as (h: bigint, a: number, b: number, c: number, d: number) => number;
+    const close = lib.symbols.CloseHandle as unknown as (h: bigint) => number;
+    const ticks = lib.symbols.GetTickCount64 as unknown as () => bigint;
+    windowsBootMs = Date.now() - Number(ticks());
+    windowsReader = (pid) => {
+      const handle = open(0x1000, 0, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+      if (!handle) return null;
+      try {
+        const creation = Buffer.alloc(8), exit = Buffer.alloc(8), kernel = Buffer.alloc(8), user = Buffer.alloc(8);
+        if (times(handle, ffi.ptr(creation), ffi.ptr(exit), ffi.ptr(kernel), ffi.ptr(user)) === 0) return null;
+        return exit.readBigUInt64LE(0) === 0n ? creation.readBigUInt64LE(0) : null; // an exited process is not a holder
+      } finally { close(handle); }
+    };
+  } catch { windowsReader = null; }
+  return windowsReader;
+}
+export const readWindowsProcessIdentity: LeaseIdentityProbe = (pid) => {
+  if (!Number.isSafeInteger(pid) || pid < 1 || process.platform !== "win32") return null;
+  try {
+    const read = loadWindows();
+    if (!read || windowsBootMs === undefined) return null;
+    const created = read(pid);
+    return created === null ? null : windowsProcessIdentity(windowsBootMs, created);
+  } catch { return null; }
+};
+
+/** The macOS and Windows default probes read a start time only; a lease they cannot judge keeps the pid-liveness rule those OSes always had. */
+export const isPidLivenessProbe = (probe: LeaseIdentityProbe): boolean => probe === readDarwinProcessIdentity || probe === readWindowsProcessIdentity;
+export const defaultLeaseIdentityProbe = (): LeaseIdentityProbe | undefined =>
+  process.platform === "linux" ? readLinuxProcessIdentity
+    : process.platform === "darwin" ? readDarwinProcessIdentity
+      : process.platform === "win32" ? readWindowsProcessIdentity : undefined;
