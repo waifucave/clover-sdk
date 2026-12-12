@@ -15,7 +15,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 ### Bash: a command that exits nonzero is a tool error
 
 - Bash: a command that exits nonzero, or is killed by a signal, is a tool error (`isError: true`), with `[exit N]` in its text as before; hooks see it as `PostToolUseFailure`, not `PostToolUse`.
-- Unchanged: exit 0 is not an error; a timeout, a stop, a stream kill and a command that left processes behind report in the text alone; a background command's finish notice and `TaskOutput` read as before.
+- Unchanged: exit 0 is not an error, even with processes left behind (the left-behind note stays in the text, and a nonzero exit with processes left behind is an error); a timeout, a stop and a stream kill report in the text alone; a background command's finish notice and `TaskOutput` read as before.
+- Unchanged: a model switch's "completed tool results" count (the "what carries over" line of the switch warning) still leaves out results marked as errors, as it already did for every other failed tool, so a failed Bash is not in that count. The count only words that line; it never decides whether a switch is warned.
 
 ## 0.0.114
 

@@ -91,6 +91,34 @@ describe.if(process.platform === "darwin")("Bash adopts what a command leaves ru
     expect(getTask(id)?.status).toBe("stopped");
   }, 30_000);
 
+  test("a command that exits nonzero and leaves a process behind is a tool error, with [exit N] and the left-behind note in its text", async () => {
+    process.env[HOLDER_ENV] = holder!;
+    const n = `8${tag()}1`;
+    const frames: BackgroundTaskMessage[] = [];
+    const ctx = ctxWith(frames, "s-exit-left");
+    const res = await bash({ command: `nohup sleep ${n} >/dev/null 2>&1 & sleep 0.3; exit 3`, description: "fail and leave one" }, ctx);
+    expect(res.isError).toBe(true);
+    expect(res.output).toContain("[exit 3]");
+    const id = adoptedId(res.output)!;
+    expect(id).toBeDefined();
+    expect(res.output).toContain("still running");
+    await taskStopExecutor.execute({ task_id: id }, ctx);
+    expect(await waitFor(() => !alive(n))).toBe(true);
+  }, 30_000);
+
+  test("a command that exits 0 and leaves a process behind is not a tool error", async () => {
+    process.env[HOLDER_ENV] = holder!;
+    const n = `9${tag()}1`;
+    const frames: BackgroundTaskMessage[] = [];
+    const ctx = ctxWith(frames, "s-exit0-left");
+    const res = await bash({ command: `nohup sleep ${n} >/dev/null 2>&1 & sleep 0.3; echo ok`, description: "leave one, exit 0" }, ctx);
+    expect(res.isError).toBeFalsy();
+    const id = adoptedId(res.output)!;
+    expect(id).toBeDefined();
+    await taskStopExecutor.execute({ task_id: id }, ctx);
+    expect(await waitFor(() => !alive(n))).toBe(true);
+  }, 30_000);
+
   test("a nohup server stays up after the call; it ends as completed when it exits by itself", async () => {
     process.env[HOLDER_ENV] = holder!;
     const frames: BackgroundTaskMessage[] = [];

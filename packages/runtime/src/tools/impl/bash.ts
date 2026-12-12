@@ -583,10 +583,10 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
       ...(sandboxViolations !== "" ? { sandboxViolations } : {}),
       ...(protectedNote !== "" ? { protectedNote } : {}),
     });
-  // A command that ran and ended with a nonzero exit, or by a signal, is a tool error (as Claude Code marks it);
-  // its text is unchanged. A timeout, a stop, a stream kill and a command that left processes behind (adopted) keep
-  // reporting in the text alone.
-  const failedRun = !success && !result.timedOut && !result.aborted && !result.streamKilled && adopted === undefined;
+  // A command that ran and ended with a nonzero exit, or by a signal, is a tool error (as Claude Code marks it); its
+  // text is unchanged, the left-behind note included. A timeout, a stop and a stream kill report in the text alone, and
+  // so does an exit 0 that left processes behind.
+  const failedRun = !success && !result.timedOut && !result.aborted && !result.streamKilled;
   return { output: adopted !== undefined ? `${formatted}\n${leftBehindNote(adopted)}` : formatted, ...(failedRun ? { isError: true } : {}) };
 }
 
