@@ -6,6 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+## 0.0.114
+
 ### Session leases: a reused pid no longer holds a session on macOS and Windows
 
 - On macOS and Windows a session lease whose process is gone is taken over even if its pid was reused. A lease now records the process's start time (macOS: `proc_pidinfo` start time and `kern.boottime`; Windows: `GetProcessTimes` creation time and the boot time), as Linux already did with `/proc`, and a live pid with a different start time reads as another process.
