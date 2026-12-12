@@ -236,6 +236,20 @@ function programsRunBy(simple: SimpleCommand): Set<string> {
   return programs;
 }
 
+/**
+ * True when the command can change the shell's folder (`cd`, `pushd`, `popd`, as the command or as the program an
+ * earlier word hands it to, at any top-level position). A call that can is not scheduled beside others: the later
+ * calls of the round must see the folder it carries to. Says nothing about permission.
+ */
+export function bashMayChangeDirectory(command: string): boolean {
+  if (typeof command !== "string") return false;
+  const commands = readSimpleCommands(joinLineContinuations(command)) ?? [];
+  return commands.some((simple) => {
+    const programs = programsRunBy(simple);
+    return [...DIRECTORY_CHANGERS].some((changer) => programs.has(changer));
+  });
+}
+
 /** What is at `path`: a regular file, a directory, something else, or nothing readable. */
 function entryKind(path: string): "file" | "directory" | "other" | "missing" {
   try {

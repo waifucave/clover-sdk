@@ -29,7 +29,7 @@
 //     `concurrencySafe`, which nothing but this scheduler reads), else serial.
 //   - a name the registry does not know (a host's own executor, a test double) is serial.
 import { getRegisteredTool } from "./registry.ts";
-import { isBashCommandReadOnly } from "../permissions/bash-read-only.ts";
+import { bashMayChangeDirectory, isBashCommandReadOnly } from "../permissions/bash-read-only.ts";
 
 /** At most this many concurrent/lane calls of one round run at once (claude's default). */
 export const MAX_TOOL_CONCURRENCY = 10;
@@ -56,7 +56,9 @@ export function schedulingForCall(name: string, input: unknown, bash?: BashReadO
       const command = typeof input === "object" && input !== null ? (input as { command?: unknown }).command : undefined;
       // A sandbox escape is never read-only scheduling-wise: it is decided by its own permission path.
       const escapes = typeof input === "object" && input !== null && (input as { dangerouslyDisableSandbox?: unknown }).dangerouslyDisableSandbox === true;
-      if (typeof command === "string" && !escapes && isBashCommandReadOnly(command, bash)) return { kind: "concurrent" };
+      // A command that can change the shell's folder (`cd sub`) is read-only for permission but runs alone: a call
+      // after it in the round runs, and is judged, in the folder it carries to.
+      if (typeof command === "string" && !escapes && isBashCommandReadOnly(command, bash) && !bashMayChangeDirectory(command)) return { kind: "concurrent" };
     }
     return { kind: "serial" };
   }

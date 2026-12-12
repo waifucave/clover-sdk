@@ -87,3 +87,31 @@ test("a tool that is not a shell names no folder", () =>
     expect(seen.permissions.find((p) => p.toolUseID === "c1")?.cwd).toBeUndefined();
     expect(seen.preToolUse.find((p) => p.toolUseID === "c1")?.toolCwd).toBeUndefined();
   }));
+
+test("a round of [cd sub, pwd] runs pwd in sub, and pwd's tool_cwd names sub", () =>
+  withProject(async (dir) => {
+    const sub = join(dir, "sub");
+    const { host, runtime } = createInMemoryChannel();
+    const requests: unknown[][] = [];
+    let i = 0;
+    const turns: ProviderTurn[] = [
+      { kind: "tool_use", calls: [{ id: "c1", name: "Bash", input: { command: "cd sub" } }, { id: "c2", name: "Bash", input: { command: "pwd" } }] },
+      { kind: "text", text: "done" },
+    ];
+    const provider: Provider = { async generate(input) { requests.push([...input.messages]); return turns[Math.min(i++, turns.length - 1)]!; } };
+    const config: RuntimeConfig = { sessionId: "live-cwd-round", cwd: dir, model: "winter-test/echo", sandbox: { enabled: false }, hooks: { PreToolUse: [{ hookCount: 1, source: "sdk" }] }, permissionMode: "bypassPermissions", allowDangerouslySkipPermissions: true };
+    const done = runEngine({ config, input: runtime.input, output: runtime.output, provider });
+    host.output.write({ type: "user", text: "go" });
+    host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
+    const toolCwds = new Map<string, string | undefined>();
+    for await (const f of host.input) {
+      if (f.type !== "control_request" || (f as ControlRequestFrame).subtype !== "hook") continue;
+      const cf = f as ControlRequestFrame;
+      const p = cf.payload as { event: string; toolUseID?: string; toolCwd?: string };
+      if (p.event === "PreToolUse" && p.toolUseID !== undefined) toolCwds.set(p.toolUseID, p.toolCwd);
+      host.output.write({ type: "control_response", requestId: cf.requestId, ok: true, payload: {} });
+    }
+    await done;
+    expect(toolCwds.get("c2")).toBe(sub);
+    expect(JSON.stringify(requests[1])).toContain(sub);
+  }));
