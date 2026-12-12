@@ -100,6 +100,8 @@ export interface HookInvocationRequest {
    * `winter_mcp_server`.
    */
   mcpServer?: McpServerIdentity;
+  /** PreToolUse of a Bash or PowerShell call: the folder the call runs in; both input builders turn it into `tool_cwd`. */
+  toolCwd?: string;
   input?: Record<string, unknown>;
   payload?: unknown;
   policyVersion: string;
@@ -301,6 +303,8 @@ export interface RunHooksCallInfo {
   toolName?: string;
   /** WS-27: the called tool's server identity, as the ENGINE computed it (`mcpServerIdentity`, from the name the model called). Never derived here. */
   mcpServer?: McpServerIdentity;
+  /** PreToolUse of a Bash or PowerShell call: the folder the call runs in (`tool_cwd`). */
+  toolCwd?: string;
   input?: Record<string, unknown>;
   payload?: unknown;
 }
@@ -882,6 +886,7 @@ function buildRequest(
     ...(call.toolName !== undefined ? { toolName: call.toolName } : {}),
     ...(provenance !== undefined ? { mcpServerName: provenance.server, mcpToolName: provenance.tool } : {}),
     ...(mcpServer !== undefined ? { mcpServer } : {}),
+    ...(call.toolCwd !== undefined && event === "PreToolUse" ? { toolCwd: call.toolCwd } : {}),
     ...(currentInput !== undefined ? { input: currentInput } : {}),
     ...(call.payload !== undefined ? { payload: call.payload } : {}),
     policyVersion: String(ctx.policyVersion),

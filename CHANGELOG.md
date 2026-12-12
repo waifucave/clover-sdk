@@ -6,6 +6,11 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+### Bash and PowerShell: the call's live working folder reaches the host
+
+- `canUseTool`'s options carry an optional `cwd`, and the `PreToolUse` hook input an optional `tool_cwd`: the absolute folder a Bash or PowerShell call will run in, which is the folder an earlier call's `cd` carried to (inside the allowed folders), else the session's folder. Every other tool names none, and a host that ignores the fields is unchanged.
+- The hook input's own `cwd` is unchanged: it stays the session's folder.
+
 ## 0.0.115
 
 ### macOS: fewer path filters on the read side of a command's Seatbelt profile

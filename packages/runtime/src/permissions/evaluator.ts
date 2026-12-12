@@ -108,6 +108,11 @@ export type { AutoModeConfig };
 // export (PermissionDecisionRecord below, evaluator.test.ts) is unaffected by the relocation.
 export type { PermissionDecisionClassification };
 
+/** The tools that run a command in the session's shell: the ones whose live working folder is named to the host. */
+export function isShellTool(toolName: string): boolean {
+  return toolName === "Bash" || toolName === "PowerShell";
+}
+
 // The normalized shape every evaluator stage operates on. `toolUseId`/`agentId` are optional at T6
 // (the engine has both readily available per call — engine.ts's own `{id, name, input}` — but no
 // consumer here needs them yet beyond forwarding into PromptStageMeta for T8's future use).

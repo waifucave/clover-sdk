@@ -54,7 +54,7 @@
 import { randomUUID } from "node:crypto";
 import type { PermissionRequestPayload, PermissionResult, PermissionUpdate } from "@waifucave/clover-agent-sdk";
 import type { RpcBridge } from "../rpc/bridge.ts";
-import type { PermissionCall, EvaluationContext, PromptStage, PromptStageMeta, PromptDecision } from "./evaluator.ts";
+import { isShellTool, type PermissionCall, type EvaluationContext, type PromptStage, type PromptStageMeta, type PromptDecision } from "./evaluator.ts";
 import { webFetchHostnameOf } from "./grammar.ts";
 
 // THE WEB TOOLS' OWN SUGGESTION, offered when no ask rule matched (an ask rule's own suggestion, below,
@@ -104,6 +104,8 @@ function buildPayload(call: PermissionCall, ctx: EvaluationContext, meta: Prompt
     ...(meta.matchedAskRule !== undefined ? { matchedAskRule: meta.matchedAskRule } : {}),
     // WS-27: the called tool's MCP server, for `canUseTool`'s Winter-only `mcpServer`.
     ...(call.mcpServer !== undefined ? { mcpServer: call.mcpServer } : {}),
+    // A Bash or PowerShell call's live folder (the one an earlier `cd` carried to), for `canUseTool`'s `cwd`.
+    ...(isShellTool(call.toolName) ? { cwd: ctx.cwd } : {}),
     policyVersion: ctx.policy.version,
   };
 }
