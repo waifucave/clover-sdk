@@ -19,20 +19,27 @@
 // acquireLease or releaseLease would silently break that guarantee for every caller; such a change
 // needs an explicit in-process lock around the callers, not just around here.
 import { openSync, readFileSync, writeSync, fsyncSync, closeSync, renameSync, linkSync, unlinkSync } from "node:fs";
-import { defaultLeaseIdentityProbe, readLinuxProcessIdentity, sameLeaseProcessIdentity, type LeaseIdentityProbe, type LeaseProcessIdentity } from "./process-identity.ts";
+import { defaultLeaseIdentityProbe, isPidLivenessProbe, leaseIdentityOs, sameLeaseProcessIdentity, type LeaseIdentityProbe, type LeaseProcessIdentity } from "./process-identity.ts";
 
 // This process's own boot id and start ticks never change while it runs, so the DEFAULT Linux probe's
 // answer for `process.pid` is read once and kept (a successful read only; a failed one is asked again).
 // A probe a caller injects is always asked, as before.
-let ownLinuxIdentity: LeaseProcessIdentity | undefined;
+let ownDefaultIdentity: LeaseProcessIdentity | undefined;
 function ownIdentity(probe: LeaseIdentityProbe): LeaseProcessIdentity | null {
-  if (probe !== readLinuxProcessIdentity) return probe(process.pid);
-  if (ownLinuxIdentity === undefined) {
+  if (probe !== defaultLeaseIdentityProbe()) return probe(process.pid);
+  if (ownDefaultIdentity === undefined) {
     const read = probe(process.pid);
     if (read === null) return null;
-    ownLinuxIdentity = read;
+    ownDefaultIdentity = read;
   }
-  return ownLinuxIdentity;
+  return ownDefaultIdentity;
+}
+// The probe in force: the caller's, else this OS's default. A macOS/Windows default that cannot read this
+// process's own start time is no probe at all, i.e. the pid-liveness rule those OSes had before.
+function activeProbe(opts: LeaseIdentityOptions): LeaseIdentityProbe | undefined {
+  const probe = opts.identityProbe ?? defaultLeaseIdentityProbe();
+  if (probe && isPidLivenessProbe(probe) && ownIdentity(probe) === null) return undefined;
+  return probe;
 }
 
 // Phase 10b Lane S, S8 (W18-5): the sibling of `acquireLease` this repo never needed until a router
@@ -76,23 +83,29 @@ export interface LeaseIdentityOptions {
 }
 export function isLeaseOwnedByCurrentProcess(info: LeaseInfo, opts: LeaseIdentityOptions = {}): boolean {
   if (info.pid !== process.pid) return false;
-  const probe = opts.identityProbe ?? defaultLeaseIdentityProbe();
+  const probe = activeProbe(opts);
   if (!probe) return info.processIdentity === undefined; // cannot claim a foreign kernel identity
+  if (isPidLivenessProbe(probe) && info.processIdentity === undefined) return true; // written without identity: pid is the whole evidence
   const current = ownIdentity(probe);
   return current !== null && info.processIdentity !== undefined && sameLeaseProcessIdentity(current, info.processIdentity);
 }
 export function isLeaseHolderAlive(info: LeaseInfo, opts: LeaseIdentityOptions = {}): boolean {
-  const probe = opts.identityProbe ?? defaultLeaseIdentityProbe();
-  if (!probe && info.processIdentity !== undefined) return true; // e.g. macOS reading a Linux lease
+  const probe = activeProbe(opts);
+  const pidRule = probe !== undefined && isPidLivenessProbe(probe);
+  if (!probe && info.processIdentity !== undefined) return true; // e.g. a host with no probe reading an identified lease
+  if (pidRule && info.processIdentity === undefined) return isPidAlive(info.pid); // lease from an older runtime: today's pid rule
   if (probe && info.processIdentity === undefined) return opts.confirmLegacyLeaseTerminated?.(Object.freeze({ ...info })) !== true;
   if (probe && info.processIdentity !== undefined) {
     const current = ownIdentity(probe);
     if (!current) return true; // cannot establish which kernel owns this namespace
-    if (current.bootId !== info.processIdentity.bootId) {
+    // macOS/Windows: start times are absolute, so the same OS's earlier boot still compares by start time;
+    // another OS's lease (or a Linux one) is never judged here.
+    const sameOsBootChange = pidRule && current.bootId !== info.processIdentity.bootId && leaseIdentityOs(current.bootId) === leaseIdentityOs(info.processIdentity.bootId);
+    if (current.bootId !== info.processIdentity.bootId && !sameOsBootChange) {
       return opts.confirmPreviousBootTerminated?.(Object.freeze({ ...info, processIdentity: Object.freeze({ ...info.processIdentity }) }), Object.freeze({ ...current })) !== true;
     }
     const holder = probe(info.pid);
-    if (holder && !sameLeaseProcessIdentity(holder, info.processIdentity)) return false;
+    if (holder && (sameOsBootChange ? holder.startTicks !== info.processIdentity.startTicks : !sameLeaseProcessIdentity(holder, info.processIdentity))) return false;
   }
   return isPidAlive(info.pid); // unreadable identity/legacy live PID is conservatively alive
 }
@@ -144,7 +157,7 @@ function readLeaseSnapshot(lockPath: string): LeaseSnapshot {
     const parsed = JSON.parse(raw) as Partial<LeaseInfo>;
     if (Number.isSafeInteger(parsed.pid) && parsed.pid! > 0 && typeof parsed.startTimeMs === "number" && Number.isFinite(parsed.startTimeMs)) {
       const identity = parsed.processIdentity;
-      if (Object.hasOwn(parsed, "processIdentity") && (!identity || typeof identity !== "object" || typeof identity.bootId !== "string" || typeof identity.startTicks !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(identity.bootId) || !/^\d+$/.test(identity.startTicks))) return { kind: "corrupt" };
+      if (Object.hasOwn(parsed, "processIdentity") && (!identity || typeof identity !== "object" || typeof identity.bootId !== "string" || typeof identity.startTicks !== "string" || !/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|(darwin|win32):\d+)$/i.test(identity.bootId) || !/^\d+$/.test(identity.startTicks))) return { kind: "corrupt" };
       return { kind: "valid", info: { pid: parsed.pid!, startTimeMs: parsed.startTimeMs, ...(identity ? { processIdentity: { bootId: identity.bootId.toLowerCase(), startTicks: identity.startTicks } } : {}) } };
     }
   } catch { /* fully present but unparseable */ }
@@ -219,9 +232,9 @@ function writeLeaseInfoReplacing(lockPath: string, info: LeaseInfo): void {
 // Returns the LeaseInfo now on disk (freshly written, or the pre-existing one on re-entry).
 // Throws WinterStoreLeaseError when a DIFFERENT, still-live pid holds it.
 export function acquireLease(lockPath: string, opts: LeaseIdentityOptions = {}): LeaseInfo {
-  const probe = opts.identityProbe ?? defaultLeaseIdentityProbe();
+  const probe = activeProbe(opts);
   const identity = probe ? ownIdentity(probe) : undefined;
-  if (probe && !identity) throw new WinterStoreLeaseError("cannot establish this Linux process's boot/start identity; refusing a session writer", process.pid);
+  if (probe && !identity) throw new WinterStoreLeaseError("cannot establish this process's boot/start identity; refusing a session writer", process.pid);
   const fresh: LeaseInfo = { pid: process.pid, startTimeMs: Date.now(), ...(identity ? { processIdentity: identity } : {}) };
 
   // The writer re-verifies its lease before EVERY append, and it nearly always already holds it. Read
@@ -243,7 +256,7 @@ export function acquireLease(lockPath: string, opts: LeaseIdentityOptions = {}):
     }
     const snapshot = readLeaseSnapshot(lockPath);
     if (snapshot.kind === "missing") continue; // every ENOENT retry returns to atomic exposure
-    if (snapshot.kind === "corrupt" && probe) throw new WinterStoreLeaseError("session lease identity is corrupt or unparseable; explicit recovery is required", -1);
+    if (snapshot.kind === "corrupt" && probe && !isPidLivenessProbe(probe)) throw new WinterStoreLeaseError("session lease identity is corrupt or unparseable; explicit recovery is required", -1);
     const existing = snapshot.kind === "valid" ? snapshot.info : null;
     if (existing !== null && isLeaseOwnedByCurrentProcess(existing, opts)) return existing;
     if (existing !== null && isLeaseHolderAlive(existing, opts)) {
