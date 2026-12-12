@@ -6,6 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+## 0.0.115
+
 ### macOS: fewer path filters on the read side of a command's Seatbelt profile
 
 - The read side's create-and-remove block (each read-denied place and every folder holding it, kept in place) is drawn by the rule the write side already uses in the profile a command gets (`fitSeatbeltProfile`, `compact`): a filter is kept only where a later rule allows creating or removing (inside a write root or a Unix socket root, an entry of the per-user temp folder, `/dev`) or where the place holds a write root, the temp folder or `/dev`; elsewhere `(deny default)` refuses the same. On MOSS-shaped homes, 811 path filters become 472 at the read-only level, 862 become 523 at accept-edits, and 1,511 become 1,261 at automatic with the home given as its entries (unchanged, 1,552, with the home as one root).
