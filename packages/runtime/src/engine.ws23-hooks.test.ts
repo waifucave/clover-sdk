@@ -119,6 +119,17 @@ describe("WS-23 additionalContext reaches the model, at the conversation tail, n
     expect(textOf(toolResult(requests[1]!.messages, "c1")!.content)).toContain("PostToolUseFailure:t hook additional context: retry with --force");
   });
 
+  test("a PostToolUseFailure hook's updatedToolOutput replaces what the model is shown for a failed tool result, which stays marked is_error", async () => {
+    const failing = { async execute() { return { output: "boom: secret-token", isError: true }; } };
+    const { requests, messages } = await run({ prompts: ["go"], turns: TOOL_ROUND, hooks: one("PostToolUseFailure"), answer: () => ({ hookSpecificOutput: { hookEventName: "PostToolUseFailure", updatedToolOutput: "[redacted]" } }), engine: { tools: failing } });
+    const block = toolResult(requests[1]!.messages, "c1")!;
+    expect(textOf(block.content)).toBe("[redacted]");
+    expect((block as { is_error?: boolean }).is_error).toBe(true);
+    const userFrame = messages.find((m) => m.type === "user") as { message: { content: ContentBlock[] } };
+    expect((userFrame.message.content[0] as { content: unknown }).content).toBe("[redacted]");
+    expect((userFrame.message.content[0] as { is_error?: boolean }).is_error).toBe(true);
+  });
+
   test("UserPromptSubmit: delivered WITH the prompt on the first request", async () => {
     const { requests } = await run({ prompts: ["hello"], turns: [{ kind: "text", text: "hi" }], hooks: one("UserPromptSubmit"), answer: () => ({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: "the user prefers terse answers" } }) });
     const all = requests[0]!.messages.map((m) => textOf(m.content)).join("\n");

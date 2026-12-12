@@ -12,6 +12,13 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - The same verdict for every path: the probe table (`profile-verdicts.darwin.test.ts`) now also reads, lists, writes in, renames and removes every read-denied place, two read-denied entries of the per-user temp folder, a read-denied folder holding a write root and the temp folder held by a read deny, and renames every folder holding one; recorded on the code before this change, it gives the same answers after it.
 - `buildSeatbeltProfile` without `compact` is unchanged.
 
+### Bash: a command that exits nonzero is a tool error
+
+- Bash: a command that exits nonzero, or is killed by a signal, is a tool error (`isError: true`), with `[exit N]` in its text as before; hooks see it as `PostToolUseFailure`, not `PostToolUse`.
+- Unchanged: exit 0 is not an error, even with processes left behind (the left-behind note stays in the text, and a nonzero exit with processes left behind is an error); a timeout, a stop and a stream kill report in the text alone; a background command's finish notice and `TaskOutput` read as before.
+- A failed Bash result now carries the error mark, so a count of completed tool results that leaves out errored results (the engine's own switch notice) no longer includes it. The count only words the "what carries over" line; it never decides whether a switch is warned.
+- A PostToolUseFailure hook may return `updatedToolOutput` (and `updatedMCPToolOutput`) to replace a failed tool's result text, as a PostToolUse hook can; a hook that rewrote a failing Bash's text before keeps doing so. The replacement applies to a tool that returned a failure, not to one that threw.
+
 ## 0.0.114
 
 ### Session leases: a reused pid no longer holds a session on macOS and Windows

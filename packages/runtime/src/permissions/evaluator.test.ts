@@ -713,6 +713,16 @@ describe("Task 9 — the real hooks engine wired through createHookStage (WS-08 
     expect(composite.transformedOutput).toBe("sanitized output");
     expect(composite.classifierContext).toEqual([{ hookId: "post-1", context: "wrote outside the workspace" }]);
   });
+
+  test("a PostToolUseFailure hook's updatedToolOutput becomes the transformed output (and its MCP twin too)", async () => {
+    const registry = buildHookRegistry([{ id: "fail-1", event: "PostToolUseFailure", source: "sdk" }]);
+    const ctx = { registry, audit: noopAudit(), sessionId: "s1", policyVersion: 1 };
+    const plain = await runHooks("PostToolUseFailure", { toolName: "Bash", input: { command: "false" } }, { ...ctx, invoker: fixedInvoker({ hookSpecificOutput: { hookEventName: "PostToolUseFailure", updatedToolOutput: "[redacted]" } }) });
+    expect(plain.decision).toBeUndefined();
+    expect(plain.transformedOutput).toBe("[redacted]");
+    const mcp = await runHooks("PostToolUseFailure", { toolName: "Bash", input: { command: "false" } }, { ...ctx, invoker: fixedInvoker({ hookSpecificOutput: { hookEventName: "PostToolUseFailure", updatedMCPToolOutput: "[redacted mcp]" } }) });
+    expect(mcp.transformedOutput).toBe("[redacted mcp]");
+  });
 });
 
 // --- deny beats everything, including bypassPermissions -------------------------------------------

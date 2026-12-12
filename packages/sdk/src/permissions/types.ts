@@ -493,6 +493,8 @@ export interface PostToolUseHookSpecificOutput {
 export interface PostToolUseFailureHookSpecificOutput {
   hookEventName: "PostToolUseFailure";
   additionalContext?: string;
+  updatedToolOutput?: unknown;
+  updatedMCPToolOutput?: unknown;
 }
 export interface UserPromptSubmitHookSpecificOutput {
   hookEventName: "UserPromptSubmit";
