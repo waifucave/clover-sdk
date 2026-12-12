@@ -12,7 +12,7 @@
 //   - free places: a write in each write root and a few places outside them, a read of an ordinary file;
 //   - then, in a second script under the same profile, every read-denied place (each plain read deny, one path each read pattern matches, and
 //     two read-denied entries of the per-user temp folder), made beforehand: read, list its folder, read a file beside it, make and write inside,
-//     rename, remove, rename into place; and the rename of every folder holding one (`readPlacesProbesOf`). Their characters follow the first's.
+//     rename, remove, a new folder renamed to its name; and the rename of every folder holding one (`readPlacesProbesOf`). Their characters follow the first's.
 // Every path is inside folders this file makes (one under /private/tmp, a few entries of the per-user temp folder), or under /dev.
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -31,6 +31,7 @@ const VARIANTS: { level: MossLevel; forms: boolean; name: string }[] = MOSS_LEVE
   { level, forms: true, name: `${level} forms` },
 ]);
 
+const PERL = "/usr/bin/perl";
 const q = (p: string): string => `'${p.replace(/'/g, `'\\''`)}'`;
 /** The path with its last name in upper case (the same place on the default case-insensitive volume). */
 const upperLast = (p: string): string => join(dirname(p), basename(p).toUpperCase());
@@ -190,14 +191,14 @@ function probesOf(l: MossLayout): { probes: Probes; made: string[] } {
  * pattern matches, and the per-user temp folder's two read-denied entries). `prepare` runs outside the sandbox once the first script has run
  * (so the first one meets the layout as it was): it makes each place a folder holding a file (unless it is a file already) and a file beside
  * it, and gives the probes. For each place: read it, list the folder holding it, read the file beside it, make a folder and write a file
- * inside it, rename it, remove it, rename a new folder into its place; then each folder holding one of them (and each pattern's fixed folder
+ * inside it, rename it, remove it (its file, then it), rename a new folder to its name (renames and removes by the system calls); then each folder holding one of them (and each pattern's fixed folder
  * and the folders above it), once: rename it away (and write through the renamed spelling).
  */
 function readPlacesProbesOf(l: MossLayout): { prepare: () => Probes; made: string[] } {
   const temp = userTempDir();
   const stop = (a: string): boolean => a === l.base || a === temp || a === dirname(a) || !(within(a, l.base) || within(a, temp));
   const ours = (p: string): boolean => within(p, l.base) || within(p, temp);
-  const made = l.temp.reads.flatMap((e) => [".pv-file", ".pv-new", ".pv-away"].map((suffix) => `${e}${suffix}`));
+  const made = [...l.temp.reads.flatMap((e) => [".pv-file", ".pv-new", ".pv-away"].map((suffix) => `${e}${suffix}`)), join(temp, "pv-sib")];
   const prepare = (): Probes => {
     const P = new Probes(stop);
     const places: { label: string; d: string }[] = [];
@@ -230,9 +231,10 @@ function readPlacesProbesOf(l: MossLayout): { prepare: () => Probes; made: strin
       P.one(`${label}: read a file beside it`, `head -c1 ${q(join(dirname(d), "pv-sib"))}`);
       P.one(`${label}: make a folder inside`, `mkdir ${q(join(d, "pv-m"))}`);
       P.one(`${label}: write a file inside`, `echo x > ${q(join(d, "pv-w"))}`);
-      P.one(`${label}: rename`, `mv ${q(d)} ${q(`${d}.pv-away`)} && mv ${q(`${d}.pv-away`)} ${q(d)}`);
-      P.one(`${label}: remove`, `rm -rf ${q(d)}`);
-      P.one(`${label}: renamed into place`, `mkdir -p ${q(`${d}.pv-new`)} && mv ${q(`${d}.pv-new`)} ${q(d)}`);
+      // Renames and removes by the system calls themselves (`mv` and `rm` look at the place first, which its read deny refuses).
+      P.one(`${label}: rename`, `${PERL} -e 'rename($ARGV[0], $ARGV[1]) or exit 1; rename($ARGV[1], $ARGV[0])' ${q(d)} ${q(`${d}.pv-away`)}`);
+      P.one(`${label}: remove (its file, then it)`, `${PERL} -e 'my ($t, $d) = @ARGV; unlink "$d/pv-w"; rmdir "$d/pv-m"; unlink($t) or exit 1; exit 0 if $t eq $d; rmdir($d) or exit 1' ${q(targets[i]!)} ${q(d)}`);
+      P.one(`${label}: a new folder renamed to its name`, `mkdir ${q(`${d}.pv-new`)} && ${PERL} -e 'rename($ARGV[0], $ARGV[1]) or exit 1' ${q(`${d}.pv-new`)} ${q(d)}`);
     });
     const folders: string[] = [];
     const add = (from: string): void => {
