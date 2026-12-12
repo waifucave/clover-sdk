@@ -201,6 +201,138 @@ describe("an adapter the host serves to a session", () => {
     }
   }, 30_000);
 
+  /**
+   * A provider that holds an SSE stream open (one comment, then silence) until the client drops the request, and
+   * records when it saw the drop: the body's cancel or the request's own abort, whichever Bun reports first.
+   */
+  async function holdingFake(): Promise<{ fake: FakeServer; requested: Promise<void>; closedAt: () => number | undefined }> {
+    let closedAt: number | undefined;
+    let markRequested!: () => void;
+    const requested = new Promise<void>((resolve) => (markRequested = resolve));
+    const handler = (req: Request): Response => {
+      const closed = (): void => {
+        closedAt ??= Date.now();
+      };
+      req.signal.addEventListener("abort", closed, { once: true });
+      markRequested();
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(new TextEncoder().encode(": open\n\n"));
+          },
+          cancel: closed,
+        }),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+    };
+    const fake = await startFake({ routes: [{ path: "/chat/completions", method: "POST", handler }, { path: "/v1/chat/completions", method: "POST", handler }] });
+    return { fake, requested, closedAt: () => closedAt };
+  }
+
+  /** A host's own `net.fetch`: the platform fetch with the key added where the request names its entry. No keyed-fetch machinery. */
+  const plainHostFetch: KeyedFetch = async (url, init, options) => {
+    const headers: Record<string, string> = { ...(init?.headers ?? {}) };
+    if (options?.auth !== undefined && options.auth !== false) headers["authorization"] = `Bearer ${KEY}`;
+    return fetch(url, {
+      method: init?.method ?? "GET",
+      headers,
+      ...(init?.body !== undefined && init.body !== null ? { body: init.body as BodyInit } : {}),
+      ...(init?.signal !== undefined ? { signal: init.signal } : {}),
+    });
+  };
+
+  test("an interrupt drops the in-flight provider request when the host's net.fetch is a plain fetch of its own", async () => {
+    const { fake, requested, closedAt } = await holdingFake();
+    try {
+      const adapter = modelAdapterFromProviderAdapter(familyAdapterById(catalog, "winter.openai-chat-completions"), { auth: { name: "api-key", material: "api-key" }, id: "plugin.acme.adapter" });
+      // What the host's adapter itself streamed, so a failure that arrives after the abort (a stall) is seen.
+      const hostEvents: ProviderEvent[] = [];
+      const hostAdapter = hostModelAdapterOf(adapter, () => ({ fetch: plainHostFetch, log: () => {} }));
+      const watched = {
+        ...hostAdapter,
+        async *streamTurn(req: Parameters<typeof hostAdapter.streamTurn>[0], ctx: Parameters<typeof hostAdapter.streamTurn>[1]): AsyncGenerator<ProviderEvent> {
+          for await (const e of hostAdapter.streamTurn(req, ctx)) {
+            hostEvents.push(e);
+            yield e;
+          }
+        },
+      };
+      const server = createHostModelAdapterServer((id) => (id === adapter.id ? watched : undefined));
+      const stub = hostServedProviderAdapter({ id: adapter.id, version: adapter.version, family: adapter.family, protocol: adapter.protocol }, {
+        async request<T>(subtype: string, payload: unknown): Promise<T> {
+          const answer = await server.handle(subtype, JSON.parse(JSON.stringify(payload)));
+          if (!answer.ok) throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
+          return JSON.parse(JSON.stringify(answer.value)) as T;
+        },
+      });
+      const stallMs = 3000;
+      const controller = new AbortController();
+      const events: ProviderEvent[] = [];
+      const done = (async () => {
+        for await (const e of stub.streamTurn({ model: "llama-3.3-70b-versatile", messages: [{ role: "user", content: "hi" }], signal: controller.signal }, { ...providerContext(fake), stallTimeoutMs: stallMs })) events.push(e);
+      })();
+      await requested;
+      await Bun.sleep(100);
+      const abortedAt = Date.now();
+      controller.abort();
+      await done;
+      expect(Date.now() - abortedAt).toBeLessThan(2000);
+      expect(events.at(-1)).toMatchObject({ type: "error", error: { code: "aborted" } });
+      // The provider saw its connection close promptly.
+      for (let i = 0; i < 200 && closedAt() === undefined; i++) await Bun.sleep(10);
+      expect(closedAt()).toBeDefined();
+      expect(closedAt()! - abortedAt).toBeLessThan(2000);
+      for (let i = 0; i < 50 && server.open > 0; i++) await Bun.sleep(10);
+      expect(server.open).toBe(0);
+      // Past the stall window, nothing failed late: the host's adapter never reported a stall.
+      await Bun.sleep(stallMs + 500);
+      expect(JSON.stringify(hostEvents)).not.toContain("stall");
+      expect(JSON.stringify(hostEvents)).not.toContain("no bytes");
+    } finally {
+      await fake.close();
+    }
+  }, 30_000);
+
+  test("an interrupt that lands while the host is still opening the call cancels that call", async () => {
+    const { fake, requested, closedAt } = await holdingFake();
+    try {
+      const adapter = modelAdapterFromProviderAdapter(familyAdapterById(catalog, "winter.openai-chat-completions"), { auth: { name: "api-key", material: "api-key" }, id: "plugin.acme.adapter" });
+      const server = createHostModelAdapterServer((id) => (id === adapter.id ? hostModelAdapterOf(adapter, () => ({ fetch: plainHostFetch, log: () => {} })) : undefined));
+      const subtypes: string[] = [];
+      let openAnswered!: () => void;
+      const openGate = new Promise<void>((resolve) => (openAnswered = resolve));
+      const stub = hostServedProviderAdapter({ id: adapter.id, version: adapter.version, family: adapter.family, protocol: adapter.protocol }, {
+        async request<T>(subtype: string, payload: unknown): Promise<T> {
+          subtypes.push(subtype);
+          const answer = await server.handle(subtype, JSON.parse(JSON.stringify(payload)));
+          // The open's answer is slow to come back: the session's interrupt lands in that window.
+          if (subtype === "model_adapter_open") await openGate;
+          if (!answer.ok) throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
+          return JSON.parse(JSON.stringify(answer.value)) as T;
+        },
+      });
+      const controller = new AbortController();
+      const events: ProviderEvent[] = [];
+      const done = (async () => {
+        for await (const e of stub.streamTurn({ model: "llama-3.3-70b-versatile", messages: [{ role: "user", content: "hi" }], signal: controller.signal }, providerContext(fake))) events.push(e);
+      })();
+      await requested;
+      const abortedAt = Date.now();
+      controller.abort();
+      openAnswered();
+      await done;
+      expect(Date.now() - abortedAt).toBeLessThan(2000);
+      expect(events.at(-1)).toMatchObject({ type: "error", error: { code: "aborted" } });
+      expect(subtypes).toContain("model_adapter_cancel");
+      for (let i = 0; i < 200 && closedAt() === undefined; i++) await Bun.sleep(10);
+      expect(closedAt()).toBeDefined();
+      for (let i = 0; i < 50 && server.open > 0; i++) await Bun.sleep(10);
+      expect(server.open).toBe(0);
+    } finally {
+      await fake.close();
+    }
+  }, 30_000);
+
   test("an adapter the host does not serve to this session is refused at open", async () => {
     const server = createHostModelAdapterServer(() => undefined);
     expect(await server.handle("model_adapter_open", { adapterId: "plugin.other.adapter", method: "streamTurn", connection: { providerId: "x" }, stallTimeoutMs: 1000 })).toMatchObject({ ok: false, error: { code: "not_served" } });
