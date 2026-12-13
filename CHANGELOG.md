@@ -6,6 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+## 0.0.116
+
 ### Bash and PowerShell: the call's live working folder reaches the host
 
 - `canUseTool`'s options carry an optional `cwd`, and the `PreToolUse` hook input an optional `tool_cwd`: the absolute folder a Bash or PowerShell call will run in, which is the folder an earlier call's `cd` carried to (inside the allowed folders), else the session's folder. Every other tool names none, and a host that ignores the fields is unchanged.
