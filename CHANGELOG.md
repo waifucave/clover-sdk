@@ -6,6 +6,12 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+### Bash and PowerShell: the call's live working folder reaches the host
+
+- `canUseTool`'s options carry an optional `cwd`, and the `PreToolUse` hook input an optional `tool_cwd`: the absolute folder a Bash or PowerShell call will run in, which is the folder an earlier call's `cd` carried to (inside the allowed folders), else the session's folder. Every other tool names none, and a host that ignores the fields is unchanged.
+- The hook input's own `cwd` is unchanged: it stays the session's folder. The fields are set for the host's PowerShell tool by name (the runtime has no PowerShell executor of its own).
+- A Bash command that can change the folder (`cd`, `pushd`, `popd`) no longer runs beside the other calls of its round, so a call after it runs in, and is judged in, the folder it carries to. It stays read-only for permission; only its scheduling changes.
+
 ## 0.0.115
 
 ### macOS: fewer path filters on the read side of a command's Seatbelt profile

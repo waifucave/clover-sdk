@@ -796,6 +796,7 @@ function buildHookInput(req: HookInvocationPayload, cwd: string): HookInput {
     // WS-27: the exact server identity (`WinterMcpServerHookField`) -- the runtime sends it only on
     // PreToolUse/PostToolUse/PostToolUseFailure; mapped here and in `commandHookInput` alike.
     ...(req.mcpServer !== undefined ? { winter_mcp_server: winterMcpServerHookField(req.mcpServer) } : {}),
+    ...(req.toolCwd !== undefined ? { tool_cwd: req.toolCwd } : {}),
     ...(req.input !== undefined ? { tool_input: req.input } : {}),
     ...(req.toolUseID !== undefined ? { tool_use_id: req.toolUseID } : {}),
     ...payload,
@@ -1613,6 +1614,7 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
           ...(req.matchedAskRule !== undefined ? { matchedAskRule: req.matchedAskRule } : {}),
           // WS-27: Winter-only, see `McpServerIdentity`.
           ...(req.mcpServer !== undefined ? { mcpServer: req.mcpServer } : {}),
+          ...(req.cwd !== undefined ? { cwd: req.cwd } : {}),
         });
       } catch (err) {
         // Callback THROW = fail-closed deny (task instruction, verbatim) — a typed PermissionResult,

@@ -21,7 +21,7 @@
 // how evaluate() resolves it: it outranks a matched ask rule, loses to a stage-2 deny rule, and
 // dontAsk converts it to an immediate denial before any durable record is created).
 import type { PermissionUpdate } from "@waifucave/clover-agent-sdk";
-import type { PermissionCall, EvaluationContext, HookStage, HookDecision, PromptStageMeta, PermissionRequestHookDecision } from "../permissions/evaluator.ts";
+import { isShellTool, type PermissionCall, type EvaluationContext, type HookStage, type HookDecision, type PromptStageMeta, type PermissionRequestHookDecision } from "../permissions/evaluator.ts";
 import { runHooks, type HookInvoker, type HookAuditRecorder, type HookTimeoutConfig, type ToolInputValidator, type HookLifecycleSink } from "./runner.ts";
 import type { HookRegistry } from "./registry.ts";
 import type { HookComposite } from "./reducer.ts";
@@ -95,6 +95,8 @@ export function createHookStage(deps: HookStageDeps): HookStage {
           toolName: call.toolName,
           // WS-27: the CALLED tool's server, which `toolName` (possibly a renamed server's declared spelling) may not name.
           ...(call.mcpServer !== undefined ? { mcpServer: call.mcpServer } : {}),
+          // A Bash or PowerShell call's live folder (the one an earlier `cd` carried to), as `tool_cwd`.
+          ...(isShellTool(call.toolName) ? { toolCwd: ctx.cwd } : {}),
           input: call.input,
         },
         {

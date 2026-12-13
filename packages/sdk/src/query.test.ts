@@ -1141,6 +1141,28 @@ test("canUseTool receives the verbatim WS-07 §7.1 field set", async () => {
   });
 });
 
+test("a permission request carrying cwd reaches canUseTool's options as cwd; one without it leaves cwd absent", async () => {
+  const seenOpts: Array<Record<string, unknown>> = [];
+  for (const payload of [fullPermissionPayload({ requestId: "perm-cwd", cwd: "/work/sub" }), fullPermissionPayload({ requestId: "perm-nocwd" })]) {
+    const { proc } = recordingProcessWithPermissionRequest(payload);
+    const gen = query({
+      prompt: "hi",
+      options: {
+        spawnClaudeCodeProcess: () => proc,
+        canUseTool: async (_toolName, _input, opts) => {
+          seenOpts.push({ ...opts });
+          return { behavior: "allow" };
+        },
+      },
+    });
+    for await (const _msg of gen) {
+      /* drain */
+    }
+  }
+  expect(seenOpts[0]!["cwd"]).toBe("/work/sub");
+  expect("cwd" in seenOpts[1]!).toBe(false);
+});
+
 test("an allow PermissionResult (with updatedInput/updatedPermissions/decisionClassification) is written back verbatim", async () => {
   const payload = fullPermissionPayload({ requestId: "perm-2" });
   const { proc, writes } = recordingProcessWithPermissionRequest(payload);
@@ -1334,6 +1356,26 @@ test("WS-24: an MCP tool's hook input names its server and bare tool (mcp_server
   expect(seen[0]).toMatchObject({ tool_name: "mcp__winter__sessions__list", mcp_server_name: "winter__sessions", mcp_tool_name: "list" });
   expect("mcp_server_name" in seen[1]!).toBe(false);
   expect("mcp_tool_name" in seen[1]!).toBe(false);
+});
+
+test("a PreToolUse hook request carrying toolCwd reaches the callback's input as tool_cwd, beside the session's cwd; one without it leaves tool_cwd absent", async () => {
+  const seen: HookInput[] = [];
+  for (const payload of [fullHookPayload({ toolCwd: "/work/sub", requestId: "hook-1" }), fullHookPayload({ requestId: "hook-1" })]) {
+    const { proc } = recordingProcessWithHookRequest(payload);
+    const gen = query({
+      prompt: "hi",
+      options: {
+        cwd: "/work",
+        spawnClaudeCodeProcess: () => proc,
+        hooks: { PreToolUse: [{ hooks: [async (input) => (seen.push(input), {})] }] },
+      },
+    });
+    for await (const _msg of gen) {
+      /* drain */
+    }
+  }
+  expect(seen[0]).toMatchObject({ cwd: "/work", tool_cwd: "/work/sub" });
+  expect("tool_cwd" in seen[1]!).toBe(false);
 });
 
 test("WS-27: an MCP tool's hook input carries winter_mcp_server (name, config_name, read_only_hint when stated); a built-in's does not", async () => {

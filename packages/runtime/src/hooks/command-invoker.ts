@@ -225,6 +225,7 @@ export function commandHookInput(request: HookInvocationRequest, ctx: { cwd: str
     hook_event_name: request.event,
     ...(request.toolName !== undefined ? { tool_name: request.toolName } : {}),
     // WS-24: the MCP server behind the tool, and its own name there -- the sdk's `McpToolProvenance`.
+    ...(request.toolCwd !== undefined ? { tool_cwd: request.toolCwd } : {}),
     ...(request.mcpServerName !== undefined ? { mcp_server_name: request.mcpServerName } : {}),
     ...(request.mcpToolName !== undefined ? { mcp_tool_name: request.mcpToolName } : {}),
     // WS-27: the exact server identity -- the sdk's `WinterMcpServerHookField`.

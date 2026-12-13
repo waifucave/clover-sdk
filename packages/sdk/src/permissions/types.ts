@@ -128,6 +128,8 @@ export type CanUseTool = (
     matchedAskRule?: { source: string; toolName: string; ruleContent?: string };
     /** WS-27, Winter-only: the MCP server this tool belongs to -- see `McpServerIdentity`. */
     mcpServer?: McpServerIdentity;
+    /** Winter-only, Bash and PowerShell calls only: the absolute folder the call will run in -- the session's folder, or the one an earlier `cd` of the shell carried to (inside the allowed folders). Absent for every other tool; a host that does not know it ignores it. */
+    cwd?: string;
   },
 ) => Promise<PermissionResult | null>;
 
@@ -178,6 +180,8 @@ export interface PermissionRequestPayload {
   matchedAskRule?: { source: string; toolName: string; ruleContent?: string };
   /** WS-27: forwarded to `canUseTool` verbatim -- see `McpServerIdentity`. */
   mcpServer?: McpServerIdentity;
+  /** Forwarded to `canUseTool`'s `cwd` verbatim: the live folder of a Bash or PowerShell call. */
+  cwd?: string;
   policyVersion: number;
 }
 
@@ -334,6 +338,8 @@ export interface PreToolUseHookInput extends BaseHookInput, McpToolProvenance, W
   tool_name: string;
   tool_input: unknown;
   tool_use_id: string;
+  /** Winter-only, Bash and PowerShell calls only: the absolute folder the call will run in (the folder an earlier `cd` carried to, else the session's). `cwd` above stays the session's folder. */
+  tool_cwd?: string;
 }
 export interface PostToolUseHookInput extends BaseHookInput, McpToolProvenance, WinterMcpServerHookField, HostStartedHookField {
   hook_event_name: "PostToolUse";
@@ -627,6 +633,8 @@ export interface HookInvocationPayload {
   mcpToolName?: string;
   /** WS-27: PreToolUse/PostToolUse/PostToolUseFailure only -- becomes `winter_mcp_server`, see `McpServerIdentity`. */
   mcpServer?: McpServerIdentity;
+  /** PreToolUse of a Bash or PowerShell call: becomes `tool_cwd`. */
+  toolCwd?: string;
   input?: Record<string, unknown>;
   payload?: unknown;
   policyVersion: string;
