@@ -6157,7 +6157,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     const ownServerTool = visibleServerToolFilter();
     const full = { eager: partition.eager.filter(ownServerTool), deferred: partition.deferred.filter(ownServerTool), hidden: partition.hidden.filter(ownServerTool) };
     sessionCallableTools = [...full.eager, ...full.deferred];
-    execTopLevelLive = capabilities.includes(EXEC_CAPABILITY);
+    // Only when `exec` itself is really offered (a deny rule or a host tool list may leave it out): without it the
+    // session keeps today's tools.
+    execTopLevelLive = capabilities.includes(EXEC_CAPABILITY) && sessionCallableTools.some((d) => d.canonicalName === EXEC_CANONICAL_NAME);
     if (!execTopLevelLive) return full;
     // E1c, the default mode: the top level is exactly the top-level list (exec/top-level.ts) plus the host's rows; every
     // other tool is nested only, so nothing is deferred and ToolSearch has nothing to load (it is not offered).

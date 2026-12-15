@@ -1,7 +1,7 @@
 // The default mode's top level (E1c) through the real engine: what the model is offered and under which names, and
 // that a call in a wire name runs as today's tool everywhere the person's settings and the host can see it.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataMessages, hookRequest, makeDir, runExec } from "./exec.test-support.ts";
 import { dropExecSessionState } from "./session-state.ts";
@@ -80,6 +80,16 @@ describe("the default mode's top level", () => {
     const run = await runExec({ cwd: dir, rounds: [{ call: { name: "Bash", input: { command: "touch x.txt" } } }] });
     expect(run.resultText(1)).toContain("is called inside exec");
     expect(existsSync(join(dir, "x.txt"))).toBe(false);
+  });
+
+  test("with exec on but denied, the session keeps today's tools: a direct Read works", async () => {
+    writeFileSync(join(dir, "r.txt"), "readable\n");
+    const run = await runExec({ cwd: dir, disallowedTools: ["exec"], rounds: [{ call: { name: "Read", input: { file_path: join(dir, "r.txt") } } }] });
+    const names = offered(run).map((t) => t.name);
+    expect(names).toContain("Read");
+    expect(names).not.toContain("functions__exec");
+    expect(run.resultIsError(1)).toBe(false);
+    expect(run.resultText(1)).toContain("readable");
   });
 
   test("a host row puts its tool at the top level under its wire name", async () => {
