@@ -23,6 +23,7 @@
 // registration order in practice is: every stub, then every real executor replacing its own stub.
 import "./advisor.ts";
 import "./agent.ts";
+import "./apply-patch.ts";
 import "./ask-user-question.ts";
 import "./bash.ts";
 import "./cron.ts";

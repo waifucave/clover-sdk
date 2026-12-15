@@ -12,6 +12,7 @@
 // so the registry is guaranteed populated before the first tool_use dispatch of any run; nothing
 // here is meant to be imported by name.
 import "./agent.ts";
+import "./apply-patch.ts";
 import "./artifact.ts";
 import "./ask-user-question.ts";
 import "./advisor.ts";
