@@ -312,10 +312,20 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
   test("a patch applies through tools.apply_patch and returns the changed paths", async () => {
     writeFileSync(join(dir, "u.txt"), "one\ntwo\n");
     const body = patch("*** Add File: new.txt", "+fresh", "*** Update File: u.txt", " one", "-two", "+three");
-    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: "const r = await tools.apply_patch(texts.p); text(r.changed.length)", texts: { p: body } } }] });
+    // One script reads the file and then patches it: a read inside a script counts as a read for the edit rule.
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'await tools.read_file({path: "u.txt"}); const r = await tools.apply_patch(texts.p); text(r.changed.length)', texts: { p: body } } }] });
     expect(run.resultText(1)).toBe("2");
     expect(readFileSync(join(dir, "new.txt"), "utf8")).toBe("fresh\n");
     expect(readFileSync(join(dir, "u.txt"), "utf8")).toBe("one\nthree\n");
+  });
+
+  test("a patch on a file not read since it last changed is refused with the edit rule's text and writes nothing", async () => {
+    writeFileSync(join(dir, "unread.txt"), "one\ntwo\n");
+    const body = patch("*** Add File: other.txt", "+o", "*** Update File: unread.txt", " one", "-two", "+three");
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: "try { await tools.apply_patch(texts.p) } catch (e) { text(e.message) }", texts: { p: body } } }] });
+    expect(run.resultText(1)).toContain("haven't been read since the file last changed");
+    expect(readFileSync(join(dir, "unread.txt"), "utf8")).toBe("one\ntwo\n");
+    expect(existsSync(join(dir, "other.txt"))).toBe(false);
   });
 
   test("a patch with one path refused by a rule writes nothing, and the refusal reaches the script", async () => {
@@ -331,26 +341,28 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
   });
 
   test("a hook sees one apply_patch call for a patch of several files", async () => {
-    const nested: Array<{ toolUseID?: string; toolName?: string }> = [];
-    await runExec({
+    const nested: string[] = [];
+    const run = await runExec({
       cwd: dir,
       hooks: { PreToolUse: [{ hookCount: 1, source: "sdk" }] },
       rounds: [{ exec: { code: "await tools.apply_patch(texts.p)", texts: { p: patch("*** Add File: x.txt", "+x", "*** Add File: y.txt", "+y") } } }],
       onFrame: (f, host) => {
         const req = hookRequest(f);
         if (req === undefined || req.event !== "PreToolUse") return;
-        if (req.toolUseID?.startsWith("exec_1__") === true) nested.push({ ...(req.toolUseID !== undefined ? { toolUseID: req.toolUseID } : {}), ...(req.toolName !== undefined ? { toolName: req.toolName } : {}) });
+        if (req.toolUseID?.startsWith("exec_1__") === true) nested.push(req.toolUseID);
         host.answer(req.requestId, { hookSpecificOutput: { hookEventName: "PreToolUse" } });
       },
     });
-    expect(nested).toEqual([{ toolUseID: "exec_1__n1", toolName: "apply_patch" }]);
+    expect(nested).toEqual(["exec_1__n1"]);
+    const uses = dataMessages(run.frames).filter((m) => m.type === "assistant" && m.parent_tool_use_id === "exec_1").flatMap((m) => (m.message as { content: Array<{ name: string }> }).content.map((b) => b.name));
+    expect(uses).toEqual(["apply_patch"]);
     expect(existsSync(join(dir, "x.txt")) && existsSync(join(dir, "y.txt"))).toBe(true);
   });
 
   test("the person's event for a patch carries each file's diff", async () => {
     writeFileSync(join(dir, "d.txt"), "keep\nold\n");
-    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: "await tools.apply_patch(texts.p)", texts: { p: patch("*** Update File: d.txt", " keep", "-old", "+new") } } }] });
-    const result = dataMessages(run.frames).find((m) => m.type === "user" && m.parent_tool_use_id === "exec_1");
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'await tools.read_file({path: "d.txt"}); await tools.apply_patch(texts.p)', texts: { p: patch("*** Update File: d.txt", " keep", "-old", "+new") } } }] });
+    const result = dataMessages(run.frames).filter((m) => m.type === "user" && m.parent_tool_use_id === "exec_1")[1];
     const content = (result!.message as { content: Array<{ content: unknown }> }).content[0]!.content;
     const parsed = JSON.parse(typeof content === "string" ? content : (content as Array<{ text: string }>)[0]!.text) as { files: Array<{ path: string; diff: unknown[] }> };
     expect(parsed.files).toHaveLength(1);
@@ -389,7 +401,8 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
       "text(r.output.trim())",
     ].join("\n");
     const run = await runExec({ cwd: dir, rounds: [{ exec: { code } }] });
-    expect(run.resultText(1)).toBe("hello");
+    // The command ends inside the turn, so its notification may be folded in after the script's own output.
+    expect(run.resultText(1).split("\n")[0]).toBe("hello");
   });
 
   test("workdir runs one command in a folder without moving the session's folder", async () => {
