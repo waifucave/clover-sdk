@@ -24,7 +24,7 @@ import {
   EXEC_OUTPUT_EXCERPT_CHARS,
   EXEC_OUTPUT_MEMORY_CHARS,
 } from "./bounds.ts";
-import { computerKeyFor, lockClaimFor } from "./lock.ts";
+import { computerKeyFor, LockWaitStopped, lockClaimFor } from "./lock.ts";
 import { FIXED_SHAPES } from "./manual.ts";
 import { nestedTable, type NestedEntry } from "./names.ts";
 import { execSessionState, type ExecSessionState } from "./session-state.ts";
@@ -186,6 +186,8 @@ class ExecCell {
   private readonly storeWrites = new Map<string, string>();
   private readonly table: Map<string, NestedEntry>;
   private stopping: "limit" | "interrupt" | undefined;
+  /** Fires at the stop: a call still queued for its computer's lock leaves the queue and is not started. */
+  private readonly stopped = new AbortController();
   private terminal: { kind: "done"; value?: string } | { kind: "error"; message: string } | undefined;
   private settle!: () => void;
   private readonly ended = new Promise<void>((resolve) => (this.settle = resolve));
@@ -295,6 +297,7 @@ class ExecCell {
   private stop(why: "limit" | "interrupt"): void {
     if (this.stopping !== undefined || this.terminal !== undefined) return;
     this.stopping = why;
+    this.stopped.abort();
     this.clearTimer();
     this.worker?.kill();
     this.settle();
@@ -453,7 +456,14 @@ class ExecCell {
     const computerKey = (engine.lockKeyFor?.({ name: translated.tool, input: translated.input }) ?? computerKeyFor(translated.input, this.state.attachedComputer, engine.localName)).toLowerCase();
     const claim = lockClaimFor(translated.tool, computerKey, engine.serverOf(translated.tool));
     this.myIds.add(id);
-    const held = await this.state.locks.enter(claim);
+    let held: { gateDone: () => void; done: () => void };
+    try {
+      held = await this.state.locks.enter(claim, this.stopped.signal);
+    } catch (err) {
+      this.myIds.delete(id);
+      record.state = "not-started";
+      throw err instanceof LockWaitStopped ? new Error(err.message) : err;
+    }
     try {
       if (this.stopping !== undefined) {
         record.state = "not-started";
