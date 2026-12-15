@@ -65,6 +65,17 @@ describe("the default mode's top level", () => {
     expect(JSON.stringify(run.requests[1]!.messages)).toContain('"name":"functions__exec"');
   });
 
+  test("what the session keeps (every frame the host stores, the provider-state record included) holds today's names only", async () => {
+    const run = await runExec({
+      cwd: dir,
+      rounds: [{ call: { name: "functions__exec", input: { code: 'text("kept")' } } }],
+    });
+    expect(run.resultText(1)).toBe("kept");
+    const kept = JSON.stringify(run.frames);
+    expect(kept).not.toContain("functions__");
+    expect(kept).not.toContain("collaboration__");
+  });
+
   test("a work tool called directly is refused and points to exec", async () => {
     const run = await runExec({ cwd: dir, rounds: [{ call: { name: "Bash", input: { command: "touch x.txt" } } }] });
     expect(run.resultText(1)).toContain("is called inside exec");
@@ -97,6 +108,7 @@ describe("the top-level list", () => {
       "collaboration__send_message",
       "collaboration__list_agents",
     ]);
+    for (const nested of ["TaskList", "TaskGet", "Advisor"]) expect(nested in TOP_LEVEL_TOOLS).toBe(false);
     expect([TOP_LEVEL_TOOLS.EnterPlanMode, TOP_LEVEL_TOOLS.ExitPlanMode, TOP_LEVEL_TOOLS.TodoWrite, TOP_LEVEL_TOOLS.StructuredOutput, TOP_LEVEL_TOOLS.Skill]).toEqual([
       "functions__enter_plan_mode",
       "functions__exit_plan_mode",

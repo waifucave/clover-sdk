@@ -111,8 +111,6 @@ export const TOP_LEVEL_ONLY: ReadonlySet<string> = new Set([
   "TodoWrite",
   "TaskCreate",
   "TaskUpdate",
-  "TaskList",
-  "TaskGet",
   "StructuredOutput",
   "Workflow",
   "REPL",
@@ -124,7 +122,6 @@ export const TOP_LEVEL_ONLY: ReadonlySet<string> = new Set([
   "ProposeSkills",
   "ScheduleWakeup",
   "ReadNotifications",
-  "Advisor",
   "js",
   "js_reset",
 ]);

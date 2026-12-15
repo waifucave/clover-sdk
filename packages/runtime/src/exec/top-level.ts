@@ -36,10 +36,7 @@ export const TOP_LEVEL_TOOLS: Readonly<Record<string, string>> = {
   ExitWorktree: "functions__exit_worktree",
   TaskCreate: "functions__task_create",
   TaskUpdate: "functions__task_update",
-  TaskList: "functions__task_list",
-  TaskGet: "functions__task_get",
   ReadNotifications: "functions__read_notifications",
-  Advisor: "functions__advisor",
 };
 
 /** Wire names kept for a tool the host provides (`list_agent_models`: the models and efforts a child may start on). */
