@@ -150,6 +150,8 @@ interface CallRecord {
   n: number;
   name: string;
   state: "waiting" | "running" | "done" | "failed" | "not-started";
+  /** When the call passed its checks and started running (ms clock). */
+  startedAt?: number;
 }
 
 export async function runExecScript(rawInput: unknown, opts: ExecRunOptions): Promise<ExecRunResult> {
@@ -473,7 +475,10 @@ class ExecCell {
           onThrow: (text) => {
             thrown = text;
           },
-          ready: () => held.gateDone(),
+          ready: () => {
+            record.startedAt = performance.now();
+            held.gateDone();
+          },
         },
       );
       if (thrown !== undefined && block === undefined) block = { type: "tool_result", tool_use_id: id, content: `[error: ${thrown}]`, is_error: true };
@@ -496,6 +501,10 @@ class ExecCell {
     // A non-zero exit is an ordinary result, as in Codex: the shell's structured value carries it.
     if (entry.spec.result === "shell" && block.denied !== true && block.deferred !== true && typeof structured === "object" && structured !== null) {
       record.state = "done";
+      // A finished command also says how long it ran (Codex's wall_time_seconds); a background one returns at once.
+      if ("exit_code" in structured && record.startedAt !== undefined) {
+        return { ...structured, wall_time_seconds: Math.round((performance.now() - record.startedAt) / 10) / 100 };
+      }
       return structured;
     }
     if (block.denied === true || block.deferred === true || block.is_error === true || block.error === true) {

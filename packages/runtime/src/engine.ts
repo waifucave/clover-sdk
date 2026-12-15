@@ -4993,8 +4993,11 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           const ctx = (): EvaluationContext => ({ ...makeEvalCtx(signal), hookStage: NO_HOOKS_STAGE });
           let decision = await evaluate(permissionCall, ctx());
           while (decision.policyVersion !== policyStateStore.getState().version) decision = await evaluate(permissionCall, ctx());
-          if (decision.decision === "allow") return undefined;
-          if (decision.decision === "defer") return decision.message ?? "Permission denied";
+          if (decision.decision === "allow") {
+            // "Always allow" on this path's card saves the rule a direct Write or Edit card would save.
+            if (decision.updatedPermissions) await applyDecisionUpdates(decision.updatedPermissions);
+            return undefined;
+          }
           return decision.message ?? "Permission denied";
         },
       },
@@ -6402,6 +6405,50 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       if (ruleNoticesSaid.has(content)) continue;
       ruleNoticesSaid.add(content);
       output.write({ type: "data", message: { type: "system", subtype: "informational", content, level: "warning", uuid: randomUUID(), session_id: config.sessionId } } as Parameters<typeof output.write>[0]);
+    }
+  };
+  // A permission answer's saved rules (`updatedPermissions`), applied to the live policy and journaled. One function for a
+  // direct call's card and for one path of a script's apply_patch (ExecEngineContext.authorizeAs): the same answer saves
+  // the same rule.
+  const applyDecisionUpdates = async (updates: readonly PermissionUpdate[]): Promise<void> => {
+    for (const update of updates) {
+      // Finding 8 (P2 fix-wave, MINOR): (a) applyUpdate's OWN {ok:false} result (the bypass
+      // gate rejecting a setMode suggestion) was previously discarded — the update was
+      // journaled as APPLIED regardless, so a bypass-gated setMode suggestion was rejected
+      // LIVE but journaled as though it had succeeded (P5's replay would faithfully write a
+      // mutation the live gate refused — the P2-H envelope work exists precisely so the
+      // journal never misleads replay). (b) applyUpdate's OWN typed throws (an invalid rule
+      // inside addRules/replaceRules -> PermissionRuleValidationError; a forged destination
+      // -> PermissionUpdateAuthorityError) previously escaped uncaught into this round's own
+      // try/catch, turning an ALREADY-APPROVED call into a whole-turn error_during_execution
+      // over nothing worse than one bad suggestion string — policy-state.ts's own applyUpdate
+      // comment flagged this exact caller as needing its own try/catch, never honored until
+      // now. Both failure modes below drop ONLY the suggestion (stderr note, journal
+      // untouched) — the call itself was already approved and proceeds regardless.
+      try {
+        // Task 11: door 2 of 2 (policy-state.ts's own "second door into the same room" —
+        // `applyUpdate` can carry a `type:"setMode"` update just as easily as a direct
+        // set_permission_mode control request) — see cancelPendingApprovalsOnModeSwitch's own
+        // header. Captured/compared around applyUpdate regardless of update type; a no-op for
+        // every non-"setMode" update since the mode value cannot have moved.
+        const previousMode = policyStateStore.getState().mode;
+        const applied = policyStateStore.applyUpdate(update, { authority: "session" });
+        if (!applied.ok) {
+          console.error(`winter: dropped a canUseTool/hook-suggested permission update rejected by the bypass gate (${applied.error.code}): ${applied.error.message}`);
+          continue;
+        }
+        cancelPendingApprovalsOnModeSwitch(previousMode, policyStateStore.getState().mode);
+        sayRuleNotices();
+        // Phase ruling 2: "applies session-effective immediately AND appends to the
+        // permission journal" — the live application above and the durability journal below
+        // are two independent effects of the SAME update, not a fallback chain; journaling
+        // failure (auxiliary, see recordPermissionUpdate's own comment) never undoes or
+        // blocks the live application that already happened.
+        await recordPermissionUpdate(update, "session");
+      } catch (err) {
+        const text = err instanceof Error ? err.message : String(err);
+        console.error(`winter: dropped a malformed canUseTool/hook-suggested permission update: ${text}`);
+      }
     }
   };
   const writeSdkInit = (): void => {
@@ -11232,47 +11279,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           // decision is already final), so ordering relative to tools.execute() below is not
           // observable either way — applying it here simply keeps every side effect of "the
           // permission decision resolved" together, before moving on to "now run the tool."
-          if (decision.updatedPermissions) {
-            for (const update of decision.updatedPermissions) {
-              // Finding 8 (P2 fix-wave, MINOR): (a) applyUpdate's OWN {ok:false} result (the bypass
-              // gate rejecting a setMode suggestion) was previously discarded — the update was
-              // journaled as APPLIED regardless, so a bypass-gated setMode suggestion was rejected
-              // LIVE but journaled as though it had succeeded (P5's replay would faithfully write a
-              // mutation the live gate refused — the P2-H envelope work exists precisely so the
-              // journal never misleads replay). (b) applyUpdate's OWN typed throws (an invalid rule
-              // inside addRules/replaceRules -> PermissionRuleValidationError; a forged destination
-              // -> PermissionUpdateAuthorityError) previously escaped uncaught into this round's own
-              // try/catch, turning an ALREADY-APPROVED call into a whole-turn error_during_execution
-              // over nothing worse than one bad suggestion string — policy-state.ts's own applyUpdate
-              // comment flagged this exact caller as needing its own try/catch, never honored until
-              // now. Both failure modes below drop ONLY the suggestion (stderr note, journal
-              // untouched) — the call itself was already approved and proceeds regardless.
-              try {
-                // Task 11: door 2 of 2 (policy-state.ts's own "second door into the same room" —
-                // `applyUpdate` can carry a `type:"setMode"` update just as easily as a direct
-                // set_permission_mode control request) — see cancelPendingApprovalsOnModeSwitch's own
-                // header. Captured/compared around applyUpdate regardless of update type; a no-op for
-                // every non-"setMode" update since the mode value cannot have moved.
-                const previousMode = policyStateStore.getState().mode;
-                const applied = policyStateStore.applyUpdate(update, { authority: "session" });
-                if (!applied.ok) {
-                  console.error(`winter: dropped a canUseTool/hook-suggested permission update rejected by the bypass gate (${applied.error.code}): ${applied.error.message}`);
-                  continue;
-                }
-                cancelPendingApprovalsOnModeSwitch(previousMode, policyStateStore.getState().mode);
-                sayRuleNotices();
-                // Phase ruling 2: "applies session-effective immediately AND appends to the
-                // permission journal" — the live application above and the durability journal below
-                // are two independent effects of the SAME update, not a fallback chain; journaling
-                // failure (auxiliary, see recordPermissionUpdate's own comment) never undoes or
-                // blocks the live application that already happened.
-                await recordPermissionUpdate(update, "session");
-              } catch (err) {
-                const text = err instanceof Error ? err.message : String(err);
-                console.error(`winter: dropped a malformed canUseTool/hook-suggested permission update: ${text}`);
-              }
-            }
-          }
+          if (decision.updatedPermissions) await applyDecisionUpdates(decision.updatedPermissions);
           // WS-07 §7.2: updatedInput/transformedInput sanitizes/narrows/redirects the EXECUTED call
           // — the tool_use block already emitted above keeps the model's ORIGINAL input; only what
           // actually runs (and therefore the tool_result that comes back) reflects the transform.

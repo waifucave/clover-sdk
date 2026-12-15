@@ -40,7 +40,14 @@ describe("exec: what comes back", () => {
     expect(run.resultText(1)).toContain("one");
     expect(run.resultIsError(2)).toBe(false);
     expect(readFileSync(join(dir, "n.txt"), "utf8")).toBe("two\n");
-    expect(JSON.parse(run.resultText(3))).toEqual({ output: "two\n", exit_code: 0 });
+    const shell = JSON.parse(run.resultText(3)) as { output: string; exit_code: number; wall_time_seconds: number };
+    expect(shell).toMatchObject({ output: "two\n", exit_code: 0 });
+    expect(typeof shell.wall_time_seconds).toBe("number");
+  });
+
+  test("exec_command resolves to an object: exit 3 prints 3", async () => {
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'const r = await tools.exec_command({cmd: "exit 3"}); text(r.exit_code)' } }] });
+    expect(run.resultText(1)).toBe("3");
   });
 
   test("a non-zero exit code is an ordinary result, not a throw", async () => {
@@ -349,6 +356,30 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
     expect(parsed.files).toHaveLength(1);
     expect(parsed.files[0]!.path.endsWith("d.txt")).toBe(true);
     expect(parsed.files[0]!.diff.length).toBeGreaterThan(0);
+  });
+
+  test("\"always allow\" on a card for one path of a patch saves the rule a direct Write card would: no second card", async () => {
+    const writeCards: string[] = [];
+    const run = await runExec({
+      cwd: dir,
+      permissionMode: "default",
+      rounds: [
+        { exec: { code: "await tools.apply_patch(texts.p); text('one')", texts: { p: patch("*** Add File: first.txt", "+1") } } },
+        { exec: { code: "await tools.apply_patch(texts.p); text('two')", texts: { p: patch("*** Add File: second.txt", "+2") } } },
+      ],
+      onFrame: (f, host) => {
+        const card = permissionRequest(f);
+        if (card === undefined) return;
+        if (card.toolName === "Write") {
+          writeCards.push(card.toolUseID ?? "");
+          host.answer(card.requestId, { behavior: "allow", updatedPermissions: [{ type: "addRules", rules: [{ toolName: "Write" }], behavior: "allow", destination: "session" }] });
+        } else host.answer(card.requestId, { behavior: "allow" });
+      },
+    });
+    expect(run.resultText(1)).toBe("one");
+    expect(run.resultText(2)).toBe("two");
+    expect(writeCards).toEqual(["exec_1__n1"]);
+    expect(existsSync(join(dir, "second.txt"))).toBe(true);
   });
 
   test("write_stdin sends input to a background command the script started", async () => {

@@ -79,7 +79,7 @@ In the script:
 Parallel: Promise.all runs calls together. On one computer, commands and reads run together; apply_patch, write_file and edit_file run alone, in the order the script called them. Calls on different computers never wait for each other.
 
 Basic tools (every tool also takes computer: a computer's name; default the attached one):
-- exec_command({cmd, workdir?, timeout?, run_in_background?, description?}) -> {output, exit_code}. A non-zero exit_code is a result, not a throw. workdir: the folder this one command runs in (relative to the session's folder); it does not move the session's folder. timeout is the command's own (ms, default 2 min, at most 10). With run_in_background: true -> {task_id, output_file} at once; the script goes on, the command can take input through write_stdin, and you get a notification when it ends.
+- exec_command({cmd, workdir?, timeout?, run_in_background?, description?}) -> {output, exit_code, wall_time_seconds}. A non-zero exit_code is a result, not a throw. workdir: the folder this one command runs in (relative to the session's folder); it does not move the session's folder. timeout is the command's own (ms, default 2 min, at most 10). With run_in_background: true -> {task_id, output_file} at once; the script goes on, the command can take input through write_stdin, and you get a notification when it ends.
 - write_stdin({task_id, chars?, yield_time_ms?}) -> {output, running, status}: only for a background command a script's exec_command started. Writes chars to its input (none: just read), then returns what it printed, waiting up to yield_time_ms (default 1000, at most 10000).
 - apply_patch(patch text, or {patch}) -> {changed: [paths]}. Format:
   *** Begin Patch
@@ -93,11 +93,12 @@ Basic tools (every tool also takes computer: a computer's name; default the atta
   +added line
   *** End Patch
   Every hunk is checked before any file is written; if one does not apply, nothing is written and the error names it.
-- read_file({path, offset?, limit?, pages?}) -> text with numbered lines (offset: first line, limit: line count; pages: "1-5" for a PDF).
 - view_image({path}) -> {image, path}; pass it to image().
+The tools below return plain text:
+- read_file({path, offset?, limit?, pages?}) -> text with numbered lines (offset: first line, limit: line count; pages: "1-5" for a PDF).
 - write_file({path, content}) -> confirmation text. Writes the whole file.
 - edit_file({path, old, new, replace_all?}) -> confirmation text. old must match exactly and once, unless replace_all.
-- find_files({pattern, path?}) -> matching paths, newest first ("**/*.ts").
+- find_files({pattern, path?}) -> matching paths, one a line, newest first ("**/*.ts").
 - search_files({pattern, path?, glob?, type?, output_mode?, context?, ignore_case?, line_numbers?, head_limit?, multiline?}) -> matches (ripgrep regex; output_mode: files_with_matches (default), content, count).
 - list_computers() -> each of the person's computers, whether it is online and whether it is the current one.
 - attach_computer({computer}) -> the computer and its starting folder; it holds for the following calls and turns.
