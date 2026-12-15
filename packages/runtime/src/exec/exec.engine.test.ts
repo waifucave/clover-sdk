@@ -448,6 +448,28 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
     expect(readFileSync(join(dir, "first.txt"), "utf8")).toBe("2\n");
   });
 
+  test("\"always allow\" on a path with glob characters saves a rule for that path only", async () => {
+    const cards: string[] = [];
+    const run = await runExec({
+      cwd: dir,
+      permissionMode: "default",
+      rounds: [
+        { exec: { code: "await tools.apply_patch(texts.p); text('one')", texts: { p: patch("*** Add File: x[1]*.txt", "+1") } } },
+        { exec: { code: "await tools.apply_patch(texts.p); text('two')", texts: { p: patch("*** Add File: x[1]*.txt", "+2") } } },
+        { exec: { code: "await tools.apply_patch(texts.p); text('three')", texts: { p: patch("*** Add File: x1y.txt", "+3") } } },
+      ],
+      onFrame: (f, host) => {
+        const card = permissionRequest(f);
+        if (card === undefined) return;
+        cards.push(card.toolUseID ?? "");
+        host.answer(card.requestId, { behavior: "allow", updatedPermissions: card.suggestions ?? [] });
+      },
+    });
+    expect([run.resultText(1), run.resultText(2), run.resultText(3)]).toEqual(["one", "two", "three"]);
+    // The saved rule covers "x[1]*.txt" itself, not "x1y.txt", which its unescaped glob would match.
+    expect(cards).toEqual(["exec_1__n1", "exec_3__n1"]);
+  });
+
   test("a block rule on apply_patch refuses it and writes nothing", async () => {
     const run = await runExec({
       cwd: dir,

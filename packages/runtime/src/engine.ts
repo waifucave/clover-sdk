@@ -5033,7 +5033,13 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           const paths = asking.map((a) => a.path);
           // A file rule is written as Edit(...) for a write of either kind (file-rules.ts); `//` anchors it at the root
           // (`//C:\x` names a drive on Windows).
-          const anchored = (path: string): string => (path.startsWith("/") ? `/${path}` : `//${path}`);
+          // The path is literal: glob characters, a backslash and trailing spaces are escaped so the rule names that path only.
+          const anchored = (path: string): string => {
+            const drive = /^[A-Za-z]:[\\/]/.test(path);
+            const text = drive ? path.replace(/\\/g, "/") : path.replace(/\\/g, "\\\\");
+            const literal = text.replace(/[*?[\]]/g, (c) => `\\${c}`).replace(/ +$/, (spaces) => "\\ ".repeat(spaces.length));
+            return drive || !literal.startsWith("/") ? `//${literal}` : `/${literal}`;
+          };
           const suggestions: PermissionUpdate[] = [{ type: "addRules", rules: asking.map((a) => ({ toolName: "Edit", ruleContent: anchored(a.path) })), behavior: "allow", destination: "session" }];
           const answer = await realPromptStage.prompt(
             { toolName: APPLY_PATCH_TOOL, input: { paths }, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) },
