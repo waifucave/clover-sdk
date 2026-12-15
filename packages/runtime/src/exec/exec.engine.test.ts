@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataMessages, hookRequest, makeDir, permissionRequest, runExec } from "./exec.test-support.ts";
 import { dropExecSessionState } from "./session-state.ts";
+import { EXEC_OUTPUT_MEMORY_CHARS } from "./bounds.ts";
 
 let dir: string;
 let cleanup: () => void;
@@ -95,6 +96,20 @@ describe("exec: what comes back", () => {
     expect(readFileSync(path!, "utf8")).toBe("H" + "x".repeat(5000) + "T");
     expect(out).toContain("\nH");
     expect(out.endsWith("T")).toBe(true);
+  });
+});
+
+describe("exec: output memory", () => {
+  test("a script that prints without end stays inside the memory bound: the output goes to its file, and the script ends at its limit", async () => {
+    // Ends by itself well after its 1.5 s limit (an in-process test worker cannot be killed mid-loop).
+    const code = 'for (let i = 0; i < 400; i++) { text("y".repeat(20000)); await new Promise((r) => setTimeout(r, 10)); }';
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code, timeout: 1500 } }], timeoutMs: 30_000 });
+    const out = run.resultText(1);
+    expect(out).toContain("Script stopped at its time limit");
+    const path = /the whole output is in (\S+)\]/.exec(out)?.[1];
+    expect(path).toBeDefined();
+    expect(readFileSync(path!, "utf8").length).toBeGreaterThan(EXEC_OUTPUT_MEMORY_CHARS);
+    expect(out.length).toBeLessThan(10_000);
   });
 });
 

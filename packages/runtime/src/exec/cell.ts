@@ -3,7 +3,7 @@
 //
 // One script is one worker process (the workflow worker, under the same sandbox), started per call and ended with it.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { encodeNdjson, splitNdjson } from "../workflows/bridge.ts";
 import { realWorkerSpawner, type WorkerProcess, type WorkerSpawner } from "../workflows/runtime.ts";
@@ -22,6 +22,7 @@ import {
   EXEC_MAX_TEXTS,
   EXEC_MAX_TIMEOUT_MS,
   EXEC_OUTPUT_EXCERPT_CHARS,
+  EXEC_OUTPUT_MEMORY_CHARS,
 } from "./bounds.ts";
 import { computerKeyFor, lockClaimFor } from "./lock.ts";
 import { FIXED_SHAPES } from "./manual.ts";
@@ -174,6 +175,10 @@ class ExecCell {
   private worker: WorkerProcess | undefined;
   private carry = "";
   private readonly items: Item[] = [];
+  /** Characters of text held in `items`. */
+  private heldChars = 0;
+  /** Past EXEC_OUTPUT_MEMORY_CHARS, the output goes to its file as it arrives; only its head and tail stay here. */
+  private spill: { path: string; total: number; head: string; tail: string } | undefined;
   private readonly calls: CallRecord[] = [];
   private readonly inFlight = new Set<Promise<unknown>>();
   private readonly myIds = new Set<string>();
@@ -338,11 +343,11 @@ class ExecCell {
     }
     switch (message.op) {
       case "text":
-        this.items.push({ kind: "text", text: message.text });
+        this.addText(message.text);
         return;
       case "notify":
         // The person sees it at once; the model gets it in order with the rest of the output.
-        this.items.push({ kind: "text", text: message.text });
+        this.addText(message.text);
         this.opts.engine.write({ type: "system", subtype: "exec_notify", tool_use_id: this.opts.execToolUseId, text: message.text, session_id: this.opts.engine.sessionId });
         return;
       case "done":
@@ -370,7 +375,7 @@ class ExecCell {
         return;
       case "audio":
         // No model this runtime speaks to takes sound as input: one line with the path, and the script goes on.
-        this.items.push({ kind: "text", text: `[audio not shown: this model does not take sound; the file is ${message.path}]` });
+        this.addText(`[audio not shown: this model does not take sound; the file is ${message.path}]`);
         this.track(message.callId, Promise.resolve());
         return;
     }
@@ -400,17 +405,18 @@ class ExecCell {
     } else {
       path = ref.path;
       if (!this.opts.engine.modelReadsImages()) {
-        this.items.push({ kind: "text", text: `[image not shown: this model does not take pictures; the file is ${path}]` });
+        this.addText(`[image not shown: this model does not take pictures; the file is ${path}]`);
         return;
       }
       const loaded = (await this.nestedCall("view_image", { path })) as { image: string };
       blocks = this.images.get(loaded.image);
     }
     if (!this.opts.engine.modelReadsImages() || blocks === undefined || blocks.length === 0) {
-      this.items.push({ kind: "text", text: `[image not shown: this model does not take pictures; the file is ${path ?? "(unknown)"}]` });
+      this.addText(`[image not shown: this model does not take pictures; the file is ${path ?? "(unknown)"}]`);
       return;
     }
-    this.items.push({ kind: "image", blocks });
+    if (this.spill !== undefined) this.addText("[image]");
+    else this.items.push({ kind: "image", blocks });
   }
 
   private readonly imagePaths = new Map<string, string>();
@@ -537,9 +543,9 @@ class ExecCell {
     if (!limitHit && this.stopping !== "interrupt") this.state.commit(this.storeWrites);
     let isError = false;
     const tail: string[] = [];
-    const printed = this.items.length > 0;
+    const printed = this.items.length > 0 || this.spill !== undefined;
     if (this.terminal?.kind === "done") {
-      if (!printed && this.terminal.value !== undefined) this.items.push({ kind: "text", text: this.terminal.value });
+      if (!printed && this.terminal.value !== undefined) this.addText(this.terminal.value);
     } else if (this.terminal?.kind === "error") {
       isError = true;
       tail.push(`Script error: ${this.terminal.message}`);
@@ -557,7 +563,8 @@ class ExecCell {
       tail.push(`Script error: the script's worker ended without a result${this.worker?.lastStderrLine?.() !== undefined ? ` (${this.worker.lastStderrLine!()})` : ""}`);
       tail.push(...this.callSummary());
     }
-    for (const line of tail) this.items.push({ kind: "text", text: line });
+    for (const line of tail) this.addText(line);
+    if (this.spill !== undefined) return { output: this.spilled(this.spill), ...(isError ? { isError: true } : {}) };
 
     const textOnly = this.items.map((i) => (i.kind === "text" ? i.text : "[image]")).join("\n");
     const hasImages = this.items.some((i) => i.kind === "image");
@@ -586,11 +593,52 @@ class ExecCell {
     return [`Completed calls: ${done.length > 0 ? done.join(", ") : "none"}`, ...(notDone.length > 0 ? [`Not completed: ${notDone.join(", ")}`] : [])];
   }
 
+  /** One line of output: held, or once past the memory bound, written to the output file as it arrives. */
+  private addText(text: string): void {
+    if (this.spill === undefined && this.heldChars + text.length + 1 <= EXEC_OUTPUT_MEMORY_CHARS) {
+      this.items.push({ kind: "text", text });
+      this.heldChars += text.length + 1;
+      return;
+    }
+    if (this.spill === undefined) {
+      const held = this.items.map((i) => (i.kind === "text" ? i.text : "[image]")).join("\n");
+      const path = this.outputPath();
+      try {
+        mkdirSync(join(this.opts.tempDir, "exec-output"), { recursive: true, mode: 0o700 });
+        writeFileSync(path, held, { mode: 0o600 });
+      } catch {
+        /* the result says so below if the file is missing */
+      }
+      this.spill = { path, total: held.length, head: held.slice(0, EXEC_OUTPUT_EXCERPT_CHARS), tail: held.slice(-EXEC_OUTPUT_EXCERPT_CHARS) };
+      this.items.length = 0;
+      this.heldChars = 0;
+    }
+    const spill = this.spill;
+    const piece = spill.total === 0 ? text : `\n${text}`;
+    try {
+      appendFileSync(spill.path, piece);
+    } catch {
+      /* kept in the head and tail only */
+    }
+    spill.total += piece.length;
+    if (spill.head.length < EXEC_OUTPUT_EXCERPT_CHARS) spill.head = (spill.head + piece).slice(0, EXEC_OUTPUT_EXCERPT_CHARS);
+    spill.tail = (spill.tail + piece).slice(-EXEC_OUTPUT_EXCERPT_CHARS);
+  }
+
+  private outputPath(): string {
+    return join(this.opts.tempDir, "exec-output", `${this.opts.execToolUseId.replace(/[^A-Za-z0-9_.-]/g, "_")}.txt`);
+  }
+
+  private spilled(spill: { path: string; total: number; head: string; tail: string }): string {
+    const excerpt = Math.min(EXEC_OUTPUT_EXCERPT_CHARS, Math.floor(this.maxOutput / 2));
+    return `[output of ${spill.total} characters is over the cap of ${this.maxOutput}; the whole output is in ${spill.path}]\n${spill.head.slice(0, excerpt)}\n...\n${spill.tail.slice(-excerpt)}`;
+  }
+
   /** Over the cap, the whole output goes to a file and the result gives its path with the head and the tail. */
   private cap(text: string): string {
     if (text.length <= this.maxOutput) return text;
     const dir = join(this.opts.tempDir, "exec-output");
-    const path = join(dir, `${this.opts.execToolUseId.replace(/[^A-Za-z0-9_.-]/g, "_")}.txt`);
+    const path = this.outputPath();
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       writeFileSync(path, text, { mode: 0o600 });

@@ -10,6 +10,8 @@ export const EXEC_DEFAULT_MAX_OUTPUT_CHARS = 30_000;
 export const EXEC_MAX_OUTPUT_CHARS = 200_000;
 /** Head and tail shown beside the file path when the output is over the cap. */
 export const EXEC_OUTPUT_EXCERPT_CHARS = 2_000;
+/** Output a script may print before it is written to its output file as it arrives instead of held in memory. */
+export const EXEC_OUTPUT_MEMORY_CHARS = 4 * 200_000;
 /** The most nested tool calls one script may make. */
 export const EXEC_MAX_CALLS_PER_SCRIPT = 500;
 /** The most scripts running at once in one session (a session and its subagents together). */
