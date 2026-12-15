@@ -6,14 +6,14 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { _setKeysSeamsForTest, compatibilityKeys, parseGitConfig } from "./keys.ts";
+import { _setKeysSeamsForTest, compatibilityKeys, gitDiscover, parseGitConfig } from "./keys.ts";
 import { transcriptProjectKey } from "./project-key.ts";
 
 const bases: string[] = [];
 const savedEnv = { ...process.env };
 afterEach(() => {
   _setKeysSeamsForTest(undefined);
-  for (const k of ["GIT_DIR", "GIT_COMMON_DIR", "GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM"]) {
+  for (const k of ["GIT_DIR", "GIT_COMMON_DIR", "GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM", "GIT_WORK_TREE"]) {
     if (savedEnv[k] === undefined) delete process.env[k];
     else process.env[k] = savedEnv[k];
   }
@@ -173,5 +173,57 @@ describe("git config values", () => {
   test("the [core] worktree key: quoting, escapes, comments, case and the last value", () => {
     const config = ['[Core]', '\tworktree = ../first', '[core "sub"]', "\tworktree = /not/this", "[core]", '\tWorkTree = "../a b\\\\c" ; a comment', "[other]", "\tworktree = /nor/this"].join("\n");
     expect(parseGitConfig(config).get("core.worktree")).toBe("../a b\\c");
+  });
+});
+
+describe("gitDiscover (exported from the sdk)", () => {
+  const toplevel = (cwd: string): string | null => {
+    try {
+      return realpathSync(git(["rev-parse", "--show-toplevel"], cwd));
+    } catch {
+      return null;
+    }
+  };
+
+  test("a checkout, a folder in it, a linked worktree, a submodule and a --separate-git-dir checkout: what git says", () => {
+    const b = base();
+    const main = repo(join(b, "main"));
+    const deep = join(main, "a");
+    mkdirSync(deep);
+    const wt = join(b, "wt1");
+    git(["worktree", "add", "-q", "-b", "feature", wt], main);
+    const inner = repo(join(b, "inner"));
+    const outer = repo(join(b, "outer"));
+    git(["submodule", "add", "-q", inner, "sub"], outer);
+    const checkout = join(outer, "sub");
+    const separate = join(b, "separate");
+    git(["init", "-q", "-b", "main", "--separate-git-dir", join(b, "store.git"), separate], b);
+
+    expect(gitDiscover(main)).toEqual({ gitDir: join(main, ".git"), commonDir: join(main, ".git"), worktreeRoot: main });
+    expect(gitDiscover(deep)).toEqual({ gitDir: join(main, ".git"), commonDir: join(main, ".git"), worktreeRoot: main });
+    expect(gitDiscover(wt)).toEqual({ gitDir: join(main, ".git", "worktrees", "wt1"), commonDir: join(main, ".git"), worktreeRoot: wt });
+    expect(gitDiscover(checkout)).toEqual({ gitDir: join(outer, ".git", "modules", "sub"), commonDir: join(outer, ".git", "modules", "sub"), worktreeRoot: checkout });
+    expect(gitDiscover(separate)).toEqual({ gitDir: join(b, "store.git"), commonDir: join(b, "store.git"), worktreeRoot: separate });
+    for (const dir of [main, deep, wt, checkout, separate]) expect(gitDiscover(dir)?.worktreeRoot).toBe(toplevel(dir));
+  });
+
+  test("outside a repository, null; inside a git dir there is no checkout", () => {
+    const b = base();
+    const plain = join(b, "plain");
+    mkdirSync(plain);
+    expect(gitDiscover(plain)).toBe(null);
+    const main = repo(join(b, "main"));
+    expect(gitDiscover(join(main, ".git"))).toEqual({ gitDir: join(main, ".git"), commonDir: join(main, ".git"), worktreeRoot: null });
+  });
+
+  test("the sdk's barrel exports it", () => {
+    expect(readFileSync(join(import.meta.dir, "..", "index.ts"), "utf8")).toMatch(/export \{[^}]*\bgitDiscover\b[^}]*\} from "\.\/paths\/keys\.ts"/);
+  });
+
+  test("the memo returns the same object, and compatibilityKeys is unchanged by it", () => {
+    const main = repo(join(base(), "main"));
+    const first = gitDiscover(main);
+    expect(gitDiscover(main)).toBe(first);
+    expect(compatibilityKeys(main).memoryProjectKey).toBe(transcriptProjectKey(main));
   });
 });

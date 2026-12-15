@@ -202,8 +202,8 @@ export type {
 // unchanged for its own existing consumers).
 export { resolveWinterHome, resolveKeychainServiceForProfile, isUnset } from "./paths/home.ts";
 export { transcriptProjectKey, TRANSCRIPT_PROJECT_KEY_MAX_LENGTH, isVendorCompliantProjectKey } from "./paths/project-key.ts";
-export { compatibilityKeys } from "./paths/keys.ts";
-export type { CompatibilityKeys } from "./paths/keys.ts";
+export { compatibilityKeys, gitDiscover } from "./paths/keys.ts";
+export type { CompatibilityKeys, GitDiscovery } from "./paths/keys.ts";
 // WS-21 §6.3 item 3 / Contract B: the shared runtime home's global config file name (`.winter.json`).
 export { globalConfigFileName } from "./paths/global-config.ts";
 // WS-21 §3.1/§6.3 item 13, Contract B: the router-set host env var names, brand-derived, read by a
