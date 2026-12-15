@@ -2,7 +2,10 @@
 // result shapes; every other tool is found in ALL_TOOLS (name and one line) and `describe_tool(name)`.
 // Budget: EXEC_MANUAL_TOKEN_BUDGET in the runtime's chars/4 estimate, held by exec/manual.test.ts.
 
-import { EXEC_DEFAULT_MAX_OUTPUT_CHARS, EXEC_DEFAULT_TIMEOUT_MS, EXEC_MAX_TIMEOUT_MS, EXEC_STORE_MAX_SESSION_BYTES, EXEC_STORE_MAX_VALUE_BYTES } from "./bounds.ts";
+import { EXEC_DEFAULT_MAX_OUTPUT_CHARS, EXEC_DEFAULT_TIMEOUT_MS, EXEC_MANUAL_TOKEN_BUDGET, EXEC_MAX_TIMEOUT_MS, EXEC_STORE_MAX_SESSION_BYTES, EXEC_STORE_MAX_VALUE_BYTES } from "./bounds.ts";
+
+/** The runtime's token estimate (mcp/output-cap.ts): characters / 4. */
+export const MANUAL_CHARS_PER_TOKEN = 4;
 
 const obj = (properties: Record<string, unknown>, required: string[] = []): Record<string, unknown> => ({ type: "object", properties, required, additionalProperties: false });
 const str = (description?: string) => (description === undefined ? { type: "string" } : { type: "string", description });
@@ -31,8 +34,26 @@ export const FIXED_SHAPES: Record<string, Record<string, unknown>> = {
 
 const minutes = (ms: number): number => Math.round(ms / 60_000);
 
-/** The manual. One text for every model family. */
-export function execManual(): string {
+/**
+ * The manual. One text for every model family. `others`: the session's other callable tools (name and one line),
+ * listed after the basic ones while the whole stays inside EXEC_MANUAL_TOKEN_BUDGET; the rest are counted.
+ */
+export function execManual(others: ReadonlyArray<{ name: string; line: string }> = []): string {
+  const base = baseManual();
+  if (others.length === 0) return base;
+  const budget = EXEC_MANUAL_TOKEN_BUDGET * MANUAL_CHARS_PER_TOKEN;
+  let out = `${base}\n\nOther tools in this session:`;
+  for (let i = 0; i < others.length; i++) {
+    const row = `\n- ${others[i]!.name}: ${others[i]!.line}`;
+    const rest = others.length - i;
+    const tail = `\n- and ${rest} more: see ALL_TOOLS`;
+    if (out.length + row.length + (rest > 1 ? tail.length : 0) > budget) return out + tail;
+    out += row;
+  }
+  return out;
+}
+
+function baseManual(): string {
   return `Run a JavaScript script that does the work. This is how you read, search, edit and run commands: everything is a call inside the script. Top-level await works. The script runs to its end before you go on.
 
 Input: {code, texts?, timeout?, max_output?}

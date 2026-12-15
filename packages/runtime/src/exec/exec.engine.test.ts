@@ -288,4 +288,13 @@ describe("exec: when it is offered", () => {
     expect(names(off)).not.toContain("exec");
     expect(names(on)).toEqual([...names(off), "exec"].sort());
   });
+
+  test("the manual a session is offered fits its budget and lists the session's other tools", async () => {
+    const run = await runExec({ cwd: dir, rounds: [] });
+    const manual = run.requests[0]!.tools!.find((t) => t.name === "exec")!.description;
+    console.log(`exec manual as offered: ${Math.ceil(manual.length / 4)} tokens (chars/4)`);
+    expect(Math.ceil(manual.length / 4)).toBeLessThanOrEqual(6000);
+    expect(manual).toContain("Other tools in this session:");
+    expect(manual).toContain("- web_fetch: ");
+  });
 });

@@ -10,6 +10,8 @@ import { withSandboxForEnded } from "./sandbox/launcher.ts";
 import { randomUUID } from "node:crypto";
 import { EXEC_CANONICAL_NAME, EXEC_CAPABILITY } from "./tools/descriptors/exec.ts";
 import { execCellAvailable } from "./exec/cell.ts";
+import { execManual } from "./exec/manual.ts";
+import { FIXED_NESTED, nestedTable } from "./exec/names.ts";
 import { dropExecSessionState, execSessionState } from "./exec/session-state.ts";
 import type { NestedCall, NestedResultBlock, NestedSink } from "./exec/types.ts";
 import { statSync } from "node:fs";
@@ -9138,6 +9140,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // is computed at advertise time. The SCHEMA has two renderings on the same axis of "who is being
     // told": claude's own bytes (dialect marker, closed object, `format`) for a session on Anthropic's
     // own API, the catalog's portable shape for every other provider -- see the descriptors for why.
+    // E1: the `exec` manual lists this session's other tools by name and one line (the basic ones carry full shapes).
+    if (descriptor.canonicalName === EXEC_CANONICAL_NAME) {
+      const table = nestedTable([...advertisedPartition.eager, ...advertisedPartition.deferred].map((d) => ({ registered: d.canonicalName, description: d.description, inputSchema: d.inputSchema })));
+      const others = [...table.values()].filter((entry) => !FIXED_NESTED.some((spec) => spec.name === entry.name)).map((entry) => ({ name: entry.name, line: entry.line }));
+      return { name: descriptor.advertisedName, description: execManual(others), inputSchema: descriptor.inputSchema as Record<string, unknown> };
+    }
     if (descriptor.canonicalName === WEB_FETCH_CANONICAL_NAME || descriptor.canonicalName === WEB_SEARCH_CANONICAL_NAME) {
       const lean = sessionLeanModel(currentProviderIdentity?.modelKey ?? currentModel);
       const firstParty = isFirstPartyAnthropic(currentProviderIdentity?.providerId);
