@@ -259,13 +259,24 @@ describe("apply_patch: the registered tool", () => {
     const dir = fixture({ "a.txt": "a\n" });
     const executor = getRegisteredTool("apply_patch")?.executor;
     if (executor === undefined) throw new Error("apply_patch executor not registered");
-    const ok = await executor.execute({ patch: wrap("*** Update File: a.txt", "-a", "+b") }, makeCtx(dir));
+    // The engine's door judges each path; here every path is allowed.
+    const judged = (): ToolExecutionContext => ({ ...makeCtx(dir), exec: { authorizeTouches: async () => undefined } as unknown as NonNullable<ToolExecutionContext["exec"]> });
+    const ok = await executor.execute({ patch: wrap("*** Update File: a.txt", "-a", "+b") }, judged());
     expect(ok.isError).toBeUndefined();
     expect(JSON.parse(ok.output).changed).toEqual([join(dir, "a.txt")]);
-    const bad = await executor.execute({ patch: wrap("*** Update File: a.txt", "-zzz", "+b") }, makeCtx(dir));
+    const bad = await executor.execute({ patch: wrap("*** Update File: a.txt", "-zzz", "+b") }, judged());
     expect(bad.isError).toBe(true);
     expect(bad.output).toContain("Nothing was changed");
     expect((await executor.execute({ nope: 1 }, makeCtx(dir))).isError).toBe(true);
+  });
+
+  test("with no door to judge its paths, a patch is refused and nothing is changed", async () => {
+    const dir = fixture({ "a.txt": "a\n" });
+    const executor = getRegisteredTool("apply_patch")!.executor!;
+    const refused = await executor.execute({ patch: wrap("*** Update File: a.txt", "-a", "+b") }, makeCtx(dir));
+    expect(refused.isError).toBe(true);
+    expect(refused.output).toContain("nothing was changed");
+    expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe("a\n");
   });
 
   test("it is not offered at the top level unless the host's tools list names it", () => {

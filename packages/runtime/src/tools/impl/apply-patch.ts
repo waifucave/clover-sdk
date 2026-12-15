@@ -143,16 +143,15 @@ const applyPatchExecutor: ToolExecutor = {
     // E1: inside an `exec` script each path is judged as the Write or Edit that would touch it alone (the session's
     // rules, mode, fences and read rules), with ONE card for the paths that ask; one refused path refuses the whole patch
     // before anything is written.
+    // With no door to judge its paths (a host that built its own executor deps), the patch is refused, never run unjudged.
     const authorizeTouches = ctx.exec?.authorizeTouches;
-    const authorize =
-      authorizeTouches === undefined
-        ? undefined
-        : async (touches: readonly PatchTouch[]): Promise<void> => {
-            const refusal = await authorizeTouches(touches, ctx.toolUseId);
-            if (refusal !== undefined) throw new ApplyPatchError("refused", refusal);
-          };
+    if (authorizeTouches === undefined) return { output: "Error: apply_patch: this session offers no door to judge the patch's paths, so nothing was changed", isError: true };
+    const authorize = async (touches: readonly PatchTouch[]): Promise<void> => {
+      const refusal = await authorizeTouches(touches, ctx.toolUseId);
+      if (refusal !== undefined) throw new ApplyPatchError("refused", refusal);
+    };
     try {
-      const result = await applyPatch({ patch }, ctx, authorize !== undefined ? { authorize } : {});
+      const result = await applyPatch({ patch }, ctx, { authorize });
       return { output: JSON.stringify(result), structured: { changed: result.changed } };
     } catch (err) {
       return { output: `Error: ${err instanceof Error ? err.message : String(err)}`, isError: true };
