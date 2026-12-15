@@ -1,0 +1,177 @@
+// The memory key's git root is read from git's own files, never by running git: the same answers as
+// `git rev-parse --git-common-dir` (real git builds the fixtures and is the reference), no child process, and a
+// short memo so the calls of one start read the disk once.
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { _setKeysSeamsForTest, compatibilityKeys, parseGitConfig } from "./keys.ts";
+import { transcriptProjectKey } from "./project-key.ts";
+
+const bases: string[] = [];
+const savedEnv = { ...process.env };
+afterEach(() => {
+  _setKeysSeamsForTest(undefined);
+  for (const k of ["GIT_DIR", "GIT_COMMON_DIR", "GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM"]) {
+    if (savedEnv[k] === undefined) delete process.env[k];
+    else process.env[k] = savedEnv[k];
+  }
+  for (const b of bases.splice(0)) rmSync(b, { recursive: true, force: true });
+});
+
+const gitEnv = (): NodeJS.ProcessEnv => {
+  const env = { ...process.env };
+  for (const k of ["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]) delete env[k];
+  return env;
+};
+const git = (args: string[], cwd: string): string =>
+  execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=T", "-c", "protocol.file.allow=always", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: gitEnv() }).trim();
+
+function base(): string {
+  const b = realpathSync(mkdtempSync(join(tmpdir(), "keys-nospawn-")));
+  bases.push(b);
+  return b;
+}
+function repo(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  git(["init", "-q", "-b", "main"], dir);
+  writeFileSync(join(dir, "f.txt"), "hi");
+  git(["add", "f.txt"], dir);
+  git(["commit", "-q", "-m", "init"], dir);
+  return dir;
+}
+/** What real git says the common dir's folder is, or null outside a repository. */
+function gitCommonParent(cwd: string): string | null {
+  try {
+    const raw = git(["rev-parse", "--git-common-dir"], cwd);
+    return dirname(realpathSync(isAbsolute(raw) ? raw : resolve(cwd, raw)));
+  } catch {
+    return null;
+  }
+}
+const memoryRoot = (cwd: string): string => compatibilityKeys(cwd).memoryProjectKey;
+
+describe("the git root from git's own files", () => {
+  test("an ordinary checkout and a folder inside it: the repo root, as git says", () => {
+    const main = repo(join(base(), "main"));
+    const deep = join(main, "a", "b");
+    mkdirSync(deep, { recursive: true });
+    expect(gitCommonParent(deep)).toBe(main);
+    expect(memoryRoot(main)).toBe(transcriptProjectKey(main));
+    expect(memoryRoot(deep)).toBe(transcriptProjectKey(main));
+  });
+
+  test("a linked worktree (git worktree add): the main repo's root", () => {
+    const b = base();
+    const main = repo(join(b, "main"));
+    const wt = join(b, "wt1");
+    git(["worktree", "add", "-q", "-b", "feature", wt], main);
+    expect(gitCommonParent(wt)).toBe(main);
+    expect(memoryRoot(wt)).toBe(transcriptProjectKey(main));
+  });
+
+  test("a submodule: its own checkout (core.worktree)", () => {
+    const b = base();
+    const inner = repo(join(b, "inner"));
+    const outer = repo(join(b, "outer"));
+    git(["submodule", "add", "-q", inner, "sub"], outer);
+    const checkout = join(outer, "sub");
+    expect(git(["--git-dir", join(outer, ".git", "modules", "sub"), "config", "--get", "core.worktree"], outer).length).toBeGreaterThan(0);
+    expect(memoryRoot(checkout)).toBe(transcriptProjectKey(checkout));
+  });
+
+  test("a folder in no repository is its own root", () => {
+    const plain = join(base(), "plain");
+    mkdirSync(plain);
+    expect(gitCommonParent(plain)).toBe(null);
+    expect(memoryRoot(plain)).toBe(transcriptProjectKey(plain));
+  });
+
+  test("a `.git` file with a relative gitdir is read relative to its own folder", () => {
+    const b = base();
+    const main = repo(join(b, "main"));
+    const wt = join(b, "wt1");
+    git(["worktree", "add", "-q", "-b", "feature", wt], main);
+    writeFileSync(join(wt, ".git"), "gitdir: ../main/.git/worktrees/wt1\n");
+    expect(gitCommonParent(wt)).toBe(main);
+    expect(memoryRoot(wt)).toBe(transcriptProjectKey(main));
+  });
+
+  test("GIT_CEILING_DIRECTORIES stops the walk: a folder below the ceiling finds no repository above it", () => {
+    const main = repo(join(base(), "main"));
+    const sub = join(main, "sub");
+    mkdirSync(sub);
+    process.env.GIT_CEILING_DIRECTORIES = main;
+    expect(gitCommonParent(sub)).toBe(null);
+    expect(memoryRoot(sub)).toBe(transcriptProjectKey(sub));
+    // The ceiling's own folder is still found from the folder itself.
+    expect(memoryRoot(main)).toBe(transcriptProjectKey(main));
+  });
+});
+
+describe("the memo", () => {
+  test("a second call returns the same object without touching the disk; after the memo's time it reads again", () => {
+    const main = repo(join(base(), "main"));
+    let reads = 0;
+    let clock = 1_000;
+    const counting = {
+      statSync: (p: string) => (reads++, statSync(p)),
+      readFileSync: (p: string, e: "utf8") => (reads++, readFileSync(p, e)),
+      realpathSync: (p: string) => (reads++, realpathSync(p)),
+      readdirSync: (p: string) => (reads++, readdirSync(p)),
+    };
+    _setKeysSeamsForTest({ fs: counting, now: () => clock });
+    const first = compatibilityKeys(main);
+    const afterFirst = reads;
+    expect(afterFirst).toBeGreaterThan(0);
+    const second = compatibilityKeys(main);
+    expect(second).toBe(first);
+    expect(reads).toBe(afterFirst);
+    clock += 60_000;
+    const third = compatibilityKeys(main);
+    expect(reads).toBeGreaterThan(afterFirst);
+    expect(third).toEqual(first);
+  });
+});
+
+describe("no process is started", () => {
+  test("computing the keys of a repository, a worktree and a plain folder spawns nothing", () => {
+    const b = base();
+    const main = repo(join(b, "main"));
+    const wt = join(b, "wt1");
+    git(["worktree", "add", "-q", "-b", "feature", wt], main);
+    const plain = join(b, "plain");
+    mkdirSync(plain);
+    _setKeysSeamsForTest(undefined);
+    // The CommonJS face of node:child_process (its methods are writable there) and Bun's own spawners.
+    const childProcess = require("node:child_process") as Record<string, (...args: unknown[]) => unknown>;
+    const spies: Array<ReturnType<typeof spyOn>> = [];
+    for (const name of ["execFileSync", "execSync", "spawnSync", "spawn", "execFile", "exec"]) spies.push(spyOn(childProcess, name));
+    for (const name of ["spawn", "spawnSync"] as const) {
+      try {
+        spies.push(spyOn(Bun, name));
+      } catch {
+        /* a runtime that won't let Bun's spawners be wrapped: the source check below still holds */
+      }
+    }
+    try {
+      compatibilityKeys(main);
+      compatibilityKeys(wt);
+      compatibilityKeys(plain);
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+    const source = readFileSync(join(import.meta.dir, "keys.ts"), "utf8");
+    expect(source).not.toContain("child_process");
+    expect(source).not.toContain("Bun.spawn");
+  });
+});
+
+describe("git config values", () => {
+  test("the [core] worktree key: quoting, escapes, comments, case and the last value", () => {
+    const config = ['[Core]', '\tworktree = ../first', '[core "sub"]', "\tworktree = /not/this", "[core]", '\tWorkTree = "../a b\\\\c" ; a comment', "[other]", "\tworktree = /nor/this"].join("\n");
+    expect(parseGitConfig(config).get("core.worktree")).toBe("../a b\\c");
+  });
+});

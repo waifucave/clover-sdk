@@ -1,14 +1,30 @@
-import { realpathSync } from "node:fs";
-import { resolve as resolvePath, dirname, isAbsolute } from "node:path";
-import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
+import { resolve as resolvePath, dirname, isAbsolute, join, sep } from "node:path";
 import { transcriptProjectKey } from "./project-key.ts";
 
-// On macOS the resolved path is NFC-normalized before a key is derived, ahead of the sanitizer, as
-// the official runtime's keys are. Without it, an NFD-decomposed path (a precomposed letter expressed as base + combining mark — a form
-// some macOS filesystem APIs can hand back) and its NFC-precomposed equivalent sanitize to
-// DIFFERENT lengths, because a combining mark is its own non-alnum character. Two spellings of
-// "the same path" would then produce different keys, defeating cross-runtime compatibility.
-// Darwin-only.
+// The files this module reads, through one seam a test can count.
+interface KeysFs {
+  statSync(path: string): Stats;
+  readFileSync(path: string, encoding: "utf8"): string;
+  realpathSync(path: string): string;
+  readdirSync(path: string): string[];
+}
+const REAL_FS: KeysFs = {
+  statSync: (p) => statSync(p),
+  readFileSync: (p, e) => readFileSync(p, e),
+  realpathSync: (p) => realpathSync(p),
+  readdirSync: (p) => readdirSync(p),
+};
+let fs: KeysFs = REAL_FS;
+let now: () => number = () => Date.now();
+
+/** Test seam: the files read (a counting wrapper), and the memo's clock. `undefined` restores the real ones. */
+export function _setKeysSeamsForTest(seams: { fs?: KeysFs; now?: () => number } | undefined): void {
+  fs = seams?.fs ?? REAL_FS;
+  now = seams?.now ?? (() => Date.now());
+  memo.clear();
+}
+
 function platformNormalize(p: string): string {
   return process.platform === "darwin" ? p.normalize("NFC") : p;
 }
@@ -18,34 +34,42 @@ function platformNormalize(p: string): string {
 function resolveCanonical(raw: string): string {
   const resolved = resolvePath(raw);
   try {
-    return platformNormalize(realpathSync(resolved));
+    return platformNormalize(fs.realpathSync(resolved));
   } catch {
     return platformNormalize(resolved); // best-effort fallback: an unresolvable path keys as resolved
   }
 }
 
-// The main repo root for `resolvedCwd`, via git's own "common dir" — deliberately NOT "toplevel",
+// The main repo root for `resolvedCwd`, via git's own "common dir" -- deliberately NOT "toplevel",
 // which would give every linked worktree its own separate directory and defeat shared memory.
-// `git rev-parse --git-common-dir` returns a path relative to cwd from inside the main worktree
-// (including a `../`-laden relative path from a subdirectory) and an absolute path from inside a
-// linked worktree (verified empirically against real git 2.50 across all three cases; task-6
-// report). Returns null when `resolvedCwd` isn't inside a git repository, or git itself is
-// unavailable — callers fall back to scoping memory the same as the transcript/temp keys.
+//
+// READ FROM GIT'S OWN FILES, NEVER BY RUNNING GIT. A key is computed at every engine start and per session, and a
+// spawned `git` (an xcrun shim on macOS) blocked the thread for seconds on a loaded machine. The files give the same
+// answer `git rev-parse --git-common-dir`, `git worktree list` and `git config core.worktree` gave:
+//   - discovery: from the cwd upward, a `.git` folder that is a git dir, or a `.git` file `gitdir: <path>` (relative to
+//     the file's folder), or the folder itself when it is a git dir (a bare repo, or inside `.git`); the walk stops at
+//     the filesystem root, below the nearest GIT_CEILING_DIRECTORIES entry, and where the device changes (unless
+//     GIT_DISCOVERY_ACROSS_FILESYSTEM); GIT_DIR, when set, is the git dir with no walk;
+//   - the common dir: GIT_COMMON_DIR when set, else `<gitdir>/commondir` resolved against the git dir, else the git dir;
+//   - worktrees: the main one (the common dir without its `/.git`), and each `<common>/worktrees/*/gitdir`, naming
+//     `<worktree>/.git`;
+//   - `core.worktree`: the [core] section of `<common>/config` (then `config.worktree` with extensions.worktreeConfig),
+//     the last value winning, relative values resolved against the git dir.
+// Returns null when `resolvedCwd` isn't inside a git repository.
 //
 // THE ROOT MUST OWN THE CWD. `--git-common-dir` is whatever the cwd's `.git` FILE says, so a
 // directory whose `.git` reads `gitdir: /other/.git` resolved to `/other` and took `/other`'s memory
 // directory (and every project-keyed thing derived from it). The candidate is kept only when it
 // CONTAINS the cwd (a checkout, any subdirectory), or the cwd lies inside a worktree that common dir
-// itself registers (`git --git-dir <common> worktree list` — read through the common dir, so the
-// cwd's own `.git` file has no say), or that dir's own `core.worktree` names the checkout (a
-// submodule: its common dir is `<outer>/.git/modules/<name>`). Otherwise the cwd is its own root
-// (null). The Winter daemon applies the identical rule to its own project root (memory-dir.ts).
-// Each extra git spawn runs only when the rung before it failed: an ordinary checkout pays none.
+// itself registers (read through the common dir, so the cwd's own `.git` file has no say), or that dir's own
+// `core.worktree` names the checkout (a submodule: its common dir is `<outer>/.git/modules/<name>`). Otherwise the
+// cwd is its own root (null). The Winter daemon applies the identical rule to its own project root (memory-dir.ts).
 function gitCommonRoot(resolvedCwd: string): string | null {
   let commonDir: string;
   try {
-    const raw = runGit(["-C", resolvedCwd, "rev-parse", "--git-common-dir"]);
-    commonDir = platformNormalize(realpathSync(isAbsolute(raw) ? raw : resolvePath(resolvedCwd, raw)));
+    const gitDir = discoverGitDir(resolvedCwd);
+    if (gitDir === null) return null;
+    commonDir = platformNormalize(fs.realpathSync(commonDirOf(gitDir, resolvedCwd)));
   } catch {
     return null;
   }
@@ -57,36 +81,248 @@ function gitCommonRoot(resolvedCwd: string): string | null {
   return null;
 }
 
-function runGit(args: string[]): string {
-  return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+function statOrNull(path: string): Stats | null {
+  try {
+    return fs.statSync(path);
+  } catch {
+    return null;
+  }
+}
+
+function readOrNull(path: string): string | null {
+  try {
+    return fs.readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** A file's first line, as git reads `commondir` and `gitdir` (trailing CR/LF dropped). */
+function firstLine(text: string): string {
+  const end = text.search(/\r?\n/);
+  return end < 0 ? text : text.slice(0, end);
+}
+
+/** `path` is a git dir, as git's own check has it: a valid HEAD, and `objects` and `refs` folders (in the common dir). */
+function isGitDirectory(path: string): boolean {
+  const head = readOrNull(join(path, "HEAD"));
+  if (head === null || !/^(ref: refs\/|[0-9a-f]{40}\b|[0-9a-f]{64}\b)/.test(head)) return false;
+  const commondir = readOrNull(join(path, "commondir"));
+  const base = commondir === null ? path : resolvePath(path, firstLine(commondir));
+  return statOrNull(join(base, "objects"))?.isDirectory() === true && statOrNull(join(base, "refs"))?.isDirectory() === true;
+}
+
+/** Thrown where git itself stops with an error (a `.git` file it can't use): the cwd is then in no repository. */
+class NotARepository extends Error {}
+
+/** The git dir of `.git` FILE `path`: its `gitdir:` line, relative to the file's folder. */
+function gitFileTarget(path: string): string {
+  const text = readOrNull(path);
+  const match = text === null ? null : /^gitdir: (.*)$/.exec(firstLine(text));
+  if (match === null || match[1]!.length === 0) throw new NotARepository();
+  const target = resolvePath(dirname(path), match[1]!);
+  if (!isGitDirectory(target)) throw new NotARepository();
+  return target;
+}
+
+const pathListSep = process.platform === "win32" ? ";" : ":";
+
+/** The nearest GIT_CEILING_DIRECTORIES entry strictly above `cwd`, or null. Entries after an empty one are not resolved. */
+function ceilingFor(cwd: string): string | null {
+  const raw = process.env.GIT_CEILING_DIRECTORIES;
+  if (raw === undefined || raw === "") return null;
+  let resolveEntries = true;
+  let best: string | null = null;
+  for (const entry of raw.split(pathListSep)) {
+    if (entry === "") {
+      resolveEntries = false;
+      continue;
+    }
+    if (!isAbsolute(entry)) continue;
+    let ceiling = entry;
+    if (resolveEntries) {
+      try {
+        ceiling = platformNormalize(fs.realpathSync(entry));
+      } catch {
+        continue;
+      }
+    }
+    ceiling = ceiling.length > 1 && ceiling.endsWith(sep) ? ceiling.slice(0, -1) : ceiling;
+    if (cwd !== ceiling && isWithin(cwd, ceiling) && (best === null || ceiling.length > best.length)) best = ceiling;
+  }
+  return best;
+}
+
+/** The git dir for `cwd`, found as git finds it; null outside a repository. */
+function discoverGitDir(cwd: string): string | null {
+  const envDir = process.env.GIT_DIR;
+  if (envDir !== undefined && envDir !== "") {
+    const gitDir = resolvePath(cwd, envDir);
+    const st = statOrNull(gitDir);
+    if (st?.isFile() === true) return gitFileTarget(gitDir);
+    return isGitDirectory(gitDir) ? gitDir : null;
+  }
+  const ceiling = ceilingFor(cwd);
+  const acrossFilesystems = /^(1|true|yes|on)$/i.test(process.env.GIT_DISCOVERY_ACROSS_FILESYSTEM ?? "");
+  const device = acrossFilesystems ? undefined : statOrNull(cwd)?.dev;
+  let dir = cwd;
+  try {
+    for (;;) {
+      const dotGit = join(dir, ".git");
+      const st = statOrNull(dotGit);
+      if (st?.isFile() === true) return gitFileTarget(dotGit);
+      if (st?.isDirectory() === true && isGitDirectory(dotGit)) return dotGit;
+      if (isGitDirectory(dir)) return dir;
+      const parent = dirname(dir);
+      if (parent === dir) return null; // the filesystem root
+      if (ceiling !== null && !isWithin(parent, ceiling)) return null;
+      if (ceiling !== null && parent === ceiling) return null; // git never looks in the ceiling itself
+      if (device !== undefined && statOrNull(parent)?.dev !== device) return null; // a mount point
+      dir = parent;
+    }
+  } catch (err) {
+    if (err instanceof NotARepository) return null;
+    throw err;
+  }
+}
+
+/** `gitDir`'s common dir: GIT_COMMON_DIR (relative to the cwd), else its `commondir` file resolved against it, else itself. */
+function commonDirOf(gitDir: string, cwd: string): string {
+  const env = process.env.GIT_COMMON_DIR;
+  if (env !== undefined && env !== "") return resolvePath(cwd, env);
+  const commondir = readOrNull(join(gitDir, "commondir"));
+  return commondir === null ? gitDir : resolvePath(gitDir, firstLine(commondir));
 }
 
 /** `path` is `dir` or lies beneath it (both canonical). */
 function isWithin(path: string, dir: string): boolean {
-  return path === dir || path.startsWith(dir.endsWith("/") ? dir : `${dir}/`);
+  if (path === dir) return true;
+  // `/` everywhere, and the platform's own separator too (`\` on Windows).
+  return [...new Set(["/", sep])].some((s) => path.startsWith(dir.endsWith(s) ? dir : `${dir}${s}`));
 }
 
-/** The worktrees `commonDir` registers, canonical; `[]` when git refuses. */
+/** The worktrees `commonDir` registers, canonical: the main one, then each `worktrees/<id>/gitdir`. */
 function registeredWorktrees(commonDir: string): string[] {
+  const stripDotGit = (p: string): string => p.replace(/[\\/]\.git$/, "");
+  const found = [resolveCanonical(stripDotGit(commonDir))];
+  let ids: string[];
   try {
-    return runGit(["--git-dir", commonDir, "worktree", "list", "--porcelain"])
-      .split("\n")
-      .filter((line) => line.startsWith("worktree "))
-      .map((line) => resolveCanonical(line.slice("worktree ".length)));
+    ids = fs.readdirSync(join(commonDir, "worktrees"));
   } catch {
-    return [];
+    return found;
   }
+  for (const id of ids.sort()) {
+    const holder = join(commonDir, "worktrees", id);
+    const text = readOrNull(join(holder, "gitdir"));
+    if (text === null) continue;
+    const line = firstLine(text).trim();
+    if (line.length === 0) continue;
+    found.push(resolveCanonical(stripDotGit(resolvePath(holder, line))));
+  }
+  return found;
 }
 
 /** `core.worktree` from `commonDir`'s OWN config (a submodule's checkout), canonical; relative values
  *  resolve against the git dir, as git resolves them. Null when unset. */
 function configuredWorktree(commonDir: string): string | null {
-  try {
-    const raw = runGit(["--git-dir", commonDir, "config", "--get", "core.worktree"]);
-    return raw.length > 0 ? resolveCanonical(isAbsolute(raw) ? raw : resolvePath(commonDir, raw)) : null;
-  } catch {
-    return null;
+  const config = readOrNull(join(commonDir, "config"));
+  if (config === null) return null;
+  const main = parseGitConfig(config);
+  let raw = main.get("core.worktree");
+  if (/^(true|yes|on|1)$/i.test(main.get("extensions.worktreeconfig") ?? "")) {
+    const own = readOrNull(join(commonDir, "config.worktree"));
+    const fromWorktree = own === null ? undefined : parseGitConfig(own).get("core.worktree");
+    if (fromWorktree !== undefined) raw = fromWorktree;
   }
+  if (raw === undefined || raw.length === 0) return null;
+  return resolveCanonical(isAbsolute(raw) ? raw : resolvePath(commonDir, raw));
+}
+
+/**
+ * The plain `section.key` values of a git config file, the last one of each winning (keys lower-cased; a section with a
+ * subsection is skipped). Values as git writes and reads them: surrounding blanks dropped, `"..."` quoting, the
+ * escapes `\\` `\"` `\n` `\t` `\b`, a trailing `\` continuing the line, `#` or `;` starting a comment outside quotes.
+ */
+export function parseGitConfig(text: string): Map<string, string> {
+  const values = new Map<string, string>();
+  let section: string | null = null;
+  let i = 0;
+  const n = text.length;
+  const skipLine = (): void => {
+    while (i < n && text[i] !== "\n") i++;
+    i++;
+  };
+  while (i < n) {
+    while (i < n && (text[i] === " " || text[i] === "\t" || text[i] === "\r" || text[i] === "\n")) i++;
+    if (i >= n) break;
+    const c = text[i]!;
+    if (c === "#" || c === ";") {
+      skipLine();
+      continue;
+    }
+    if (c === "[") {
+      const close = text.indexOf("]", i);
+      if (close < 0) break;
+      const header = text.slice(i + 1, close).trim();
+      // `[core]` or the old `[section.sub]`; `[section "sub"]` has a subsection and is not a plain section.
+      section = /^[A-Za-z0-9.-]+$/.test(header) && !header.includes(".") ? header.toLowerCase() : null;
+      i = close + 1;
+      continue;
+    }
+    const keyMatch = /^[A-Za-z][A-Za-z0-9-]*/.exec(text.slice(i, i + 256));
+    if (keyMatch === null) {
+      skipLine();
+      continue;
+    }
+    const key = keyMatch[0].toLowerCase();
+    i += keyMatch[0].length;
+    while (i < n && (text[i] === " " || text[i] === "\t")) i++;
+    let value = "";
+    if (text[i] === "=") {
+      i++;
+      let quoted = false;
+      let pendingSpace = "";
+      let out = "";
+      while (i < n) {
+        const ch = text[i]!;
+        if (ch === "\n" || (ch === "\r" && text[i + 1] === "\n")) break;
+        if (!quoted && (ch === "#" || ch === ";")) {
+          while (i < n && text[i] !== "\n") i++;
+          break;
+        }
+        if (!quoted && (ch === " " || ch === "\t")) {
+          if (out.length > 0) pendingSpace += ch;
+          i++;
+          continue;
+        }
+        if (pendingSpace.length > 0) {
+          out += pendingSpace;
+          pendingSpace = "";
+        }
+        if (ch === '"') {
+          quoted = !quoted;
+          i++;
+          continue;
+        }
+        if (ch === "\\") {
+          const next = text[i + 1];
+          if (next === "\n") i += 2;
+          else if (next === "\r" && text[i + 2] === "\n") i += 3;
+          else {
+            out += next === "n" ? "\n" : next === "t" ? "\t" : next === "b" ? "\b" : next === "\\" || next === '"' ? next : "";
+            i += 2;
+          }
+          continue;
+        }
+        out += ch;
+        i++;
+      }
+      value = out;
+    }
+    skipLine();
+    if (section !== null) values.set(`${section}.${key}`, value);
+  }
+  return values;
 }
 
 export interface CompatibilityKeys {
@@ -98,10 +334,31 @@ export interface CompatibilityKeys {
 // WS-05 §3.2's three named keys. They normally match; only memoryProjectKey can diverge, and only
 // when `cwd` sits inside a git repository whose common dir resolves to a root DIFFERENT from `cwd`
 // itself — a linked worktree, or simply any subdirectory of a repo.
+//
+// MEMOIZED, BRIEFLY: the keys of one cwd (as resolved, with the git variables that steer discovery) are kept for
+// MEMO_TTL_MS in an LRU of MEMO_MAX entries, so the calls of one start or one session read the disk once. The time
+// bound is what keeps a `.git` that appears, moves or goes away from sticking: within a few seconds the next call reads
+// the files again. The kept object is frozen, so every caller sees the same values.
 export function compatibilityKeys(cwd: string): CompatibilityKeys {
+  const memoKey = [resolvePath(cwd), process.env.GIT_DIR ?? "", process.env.GIT_COMMON_DIR ?? "", process.env.GIT_CEILING_DIRECTORIES ?? "", process.env.GIT_DISCOVERY_ACROSS_FILESYSTEM ?? ""].join("\0");
+  const at = now();
+  const kept = memo.get(memoKey);
+  if (kept !== undefined && at - kept.at < MEMO_TTL_MS) {
+    memo.delete(memoKey); // most recently used goes last
+    memo.set(memoKey, kept);
+    return kept.keys;
+  }
   const resolvedCwd = resolveCanonical(cwd);
   const cwdKey = transcriptProjectKey(resolvedCwd);
   const commonRoot = gitCommonRoot(resolvedCwd);
   const memoryKey = commonRoot === null ? cwdKey : transcriptProjectKey(commonRoot);
-  return { transcriptProjectKey: cwdKey, memoryProjectKey: memoryKey, tempProjectKey: cwdKey };
+  const keys: CompatibilityKeys = Object.freeze({ transcriptProjectKey: cwdKey, memoryProjectKey: memoryKey, tempProjectKey: cwdKey });
+  memo.delete(memoKey);
+  memo.set(memoKey, { at, keys });
+  while (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value!);
+  return keys;
 }
+
+const MEMO_TTL_MS = 5_000;
+const MEMO_MAX = 256;
+const memo = new Map<string, { at: number; keys: CompatibilityKeys }>();
