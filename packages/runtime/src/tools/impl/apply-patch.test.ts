@@ -211,7 +211,8 @@ describe("apply_patch: the hunks are the proof, as in Codex", () => {
     const dir = fixture({ "a.txt": "a\n", "b.txt": "b\n" });
     const err = await failure(applyPatch({ patch: wrap("*** Add File: c.txt", "+c", "*** Update File: b.txt", "-gone", "+x") }, makeCtx(dir, { strength: "weak" })));
     expect(err.message).toContain("does not apply");
-    expect(err.message).toContain('update "b.txt"');
+    expect(err.message).toMatch(/chunk 1 of "[^"]*b\.txt"/);
+    expect(err.message).toContain("Nothing was changed");
     expect([read(dir, "b.txt"), existsSync(join(dir, "c.txt"))]).toEqual(["b\n", false]);
   });
 

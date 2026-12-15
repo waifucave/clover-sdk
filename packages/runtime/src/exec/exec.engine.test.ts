@@ -339,8 +339,10 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
     writeFileSync(join(dir, "moved.txt"), "one\ntwo\n");
     const body = patch("*** Add File: other.txt", "+o", "*** Update File: moved.txt", " one", "-was", "+three");
     const run = await runExec({ cwd: dir, rounds: [{ exec: { code: "try { await tools.apply_patch(texts.p) } catch (e) { text(e.message) }", texts: { p: body } } }] });
-    expect(run.resultText(1)).toContain("does not apply");
-    expect(run.resultText(1)).toContain('update "moved.txt"');
+    const message = run.resultText(1);
+    expect(message).toContain("does not apply");
+    expect(message).toMatch(/chunk 1 of "[^"]*moved\.txt"/);
+    expect(message).toContain("Nothing was changed");
     expect(readFileSync(join(dir, "moved.txt"), "utf8")).toBe("one\ntwo\n");
     expect(existsSync(join(dir, "other.txt"))).toBe(false);
   });
