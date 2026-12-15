@@ -6,6 +6,14 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+## 0.0.119
+
+### Path keys without starting git
+
+- The project keys (`compatibilityKeys`, the session and memory folders) find the repository root by reading git's own files (`.git` folders and files, `commondir`, `worktrees/*/gitdir`, the repository's `core.worktree`) instead of running `git`. Nothing in the computation starts a process, so it never waits on one. Results are the same for an ordinary checkout, a linked worktree, a submodule, a `--separate-git-dir` checkout and a folder in no repository; `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`, `GIT_CEILING_DIRECTORIES` and `GIT_DISCOVERY_ACROSS_FILESYSTEM` are honoured.
+- A result is kept for 5 seconds per folder (at most 256 folders), so repeated calls read nothing.
+- New export `gitDiscover(cwd)`: `{ gitDir, commonDir, worktreeRoot }` or `null`, with the same rules, for a host that needs the repository's folders without running git (type `GitDiscovery`).
+
 ## 0.0.118
 
 ### `exec`: top-level tools and groups
