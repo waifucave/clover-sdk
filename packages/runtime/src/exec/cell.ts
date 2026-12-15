@@ -511,6 +511,13 @@ class ExecCell {
       return { image: handle, path: input.file_path };
     }
     if (entry.spec.result === "patch" && structured !== undefined) return structured;
+    if (entry.spec.result === "json") {
+      try {
+        return JSON.parse(text);
+      } catch {
+        return text;
+      }
+    }
     return structured ?? text;
   }
 

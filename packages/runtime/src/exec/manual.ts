@@ -16,7 +16,7 @@ const computer = str("a computer's name; default: the attached one");
 /** The input shapes of the basic tools, as a script spells them (`describe_tool` returns these). */
 export const FIXED_SHAPES: Record<string, Record<string, unknown>> = {
   exec_command: obj({ cmd: str(), workdir: str(), timeout: num("ms"), run_in_background: bool(), description: str(), computer }, ["cmd"]),
-  write_stdin: obj({ task_id: str(), chars: str() }, ["task_id", "chars"]),
+  write_stdin: obj({ task_id: str(), chars: str("empty: only read what it printed"), yield_time_ms: num("wait for its answer, default 1000, at most 10000") }, ["task_id"]),
   apply_patch: obj({ patch: str(), computer }, ["patch"]),
   view_image: obj({ path: str(), computer }, ["path"]),
   read_file: obj({ path: str(), offset: num(), limit: num(), pages: str(), computer }, ["path"]),
@@ -79,8 +79,8 @@ In the script:
 Parallel: Promise.all runs calls together. On one computer, commands and reads run together; apply_patch, write_file and edit_file run alone, in the order the script called them. Calls on different computers never wait for each other.
 
 Basic tools (every tool also takes computer: a computer's name; default the attached one):
-- exec_command({cmd, timeout?, run_in_background?, description?}) -> {output, exit_code}. A non-zero exit_code is a result, not a throw. timeout is the command's own (ms, default 2 min, at most 10). With run_in_background: true -> {task_id, output_file} at once; the script goes on and you get a notification when the command ends. workdir is not available yet: use \`cd dir && cmd\`.
-- write_stdin({task_id, chars}) -> send input to a running background command (not available yet).
+- exec_command({cmd, workdir?, timeout?, run_in_background?, description?}) -> {output, exit_code}. A non-zero exit_code is a result, not a throw. workdir: the folder this one command runs in (relative to the session's folder); it does not move the session's folder. timeout is the command's own (ms, default 2 min, at most 10). With run_in_background: true -> {task_id, output_file} at once; the script goes on, the command can take input through write_stdin, and you get a notification when it ends.
+- write_stdin({task_id, chars?, yield_time_ms?}) -> {output, running, status}: only for a background command a script's exec_command started. Writes chars to its input (none: just read), then returns what it printed, waiting up to yield_time_ms (default 1000, at most 10000).
 - apply_patch(patch text, or {patch}) -> {changed: [paths]}. Format:
   *** Begin Patch
   *** Add File: path            (then lines starting with +)

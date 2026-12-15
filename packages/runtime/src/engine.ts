@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { EXEC_CANONICAL_NAME, EXEC_CAPABILITY } from "./tools/descriptors/exec.ts";
 import { execCellAvailable } from "./exec/cell.ts";
 import { execManual } from "./exec/manual.ts";
-import { FIXED_NESTED, nestedTable } from "./exec/names.ts";
+import { FIXED_NESTED, NESTED_ONLY_TOOLS, nestedTable } from "./exec/names.ts";
 import { dropExecSessionState, execSessionState } from "./exec/session-state.ts";
 import type { NestedCall, NestedResultBlock, NestedSink } from "./exec/types.ts";
 import { statSync } from "node:fs";
@@ -729,6 +729,12 @@ function withoutLoadedTools(block: Extract<ContentBlock, { type: "tool_result" }
  * copied before it is touched, so the history, the transcript and the provider requests never see a field
  * this adds.
  */
+/** E1: the hook stage for one path of an apply_patch (`ExecEngineContext.authorizeAs`): the hooks saw the whole call. */
+const NO_HOOKS_STAGE: HookStage = {
+  preToolUse: async () => ({ decision: "no_opinion" }),
+  permissionRequest: async () => null,
+};
+
 function hostToolResultContent(blocks: ContentBlock[], icons: ReadonlyMap<string, readonly ToolResultSiteIcon[]>): ContentBlock[] {
   return withHostSiteIcons(toolResultsForHost(blocks.map((b) => (b.type === "tool_result" && b.loadedTools !== undefined ? withoutLoadedTools(b) : b))), icons);
 }
@@ -4956,11 +4962,18 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           if (nestedCallDoor === undefined) return Promise.reject(new Error("a script's call can only run inside a tool round"));
           return nestedCallDoor(call, sink);
         },
-        callableTools: () =>
-          [...advertisedPartition.eager, ...advertisedPartition.deferred].map((d) => {
+        callableTools: () => {
+          const advertised = [...advertisedPartition.eager, ...advertisedPartition.deferred];
+          // The nested-only tools (apply_patch, write_stdin) no session advertises; a script may call them.
+          const nestedOnly = NESTED_ONLY_TOOLS.filter((name) => !advertised.some((d) => d.canonicalName === name))
+            .map((name) => getRegisteredTool(name))
+            .filter((t): t is NonNullable<typeof t> => t?.executor !== undefined)
+            .map((t) => t.descriptor);
+          return [...advertised, ...nestedOnly].map((d) => {
             const spec = toolSpecFor(d);
             return { registered: d.canonicalName, description: spec.description, inputSchema: spec.inputSchema };
-          }),
+          });
+        },
         serverOf: (tool) => mcpServerIdentityForCall(tool)?.name,
         // A nested call's frames reach the host exactly as a direct call's do: picture bytes emptied (`toolResultsForHost`).
         write: (message) => {
@@ -4974,6 +4987,16 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         ...(opts.execLockKeyFor !== undefined ? { lockKeyFor: opts.execLockKeyFor } : {}),
         ...(typeof config.localComputerName === "string" && config.localComputerName !== "" ? { localName: config.localComputerName } : {}),
         modelReadsImages: () => currentModelDescription()?.readsImages !== false,
+        authorizeAs: async (tool, input, toolUseId) => {
+          const permissionCall: PermissionCall = { toolName: tool, input, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) };
+          const signal = currentTurnSignal;
+          const ctx = (): EvaluationContext => ({ ...makeEvalCtx(signal), hookStage: NO_HOOKS_STAGE });
+          let decision = await evaluate(permissionCall, ctx());
+          while (decision.policyVersion !== policyStateStore.getState().version) decision = await evaluate(permissionCall, ctx());
+          if (decision.decision === "allow") return undefined;
+          if (decision.decision === "defer") return decision.message ?? "Permission denied";
+          return decision.message ?? "Permission denied";
+        },
       },
       // Code-mode images: the LIVE model's catalog row decides, per call, whether Read may hand it an
       // image (a `set_model` to a text-only row turns the next image Read into a text refusal).
@@ -10776,7 +10799,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // calling AskUserQuestion still stalled. Checking here turns it into an immediate typed
         // refusal and the child continues normally.
         const availabilityDescriptor = getRegisteredTool(call.name)?.descriptor;
-        if (availabilityDescriptor !== undefined && !isToolAvailable(availabilityDescriptor, { ...advertisedCfg, mode: policyStateStore.getState().mode })) {
+        // E1: a nested-only tool (apply_patch, write_stdin) is offered to scripts, never to the model directly.
+        const nestedOnly = nested && NESTED_ONLY_TOOLS.includes(call.name);
+        if (availabilityDescriptor !== undefined && !nestedOnly && !isToolAvailable(availabilityDescriptor, { ...advertisedCfg, mode: policyStateStore.getState().mode })) {
           return refuse({
             type: "tool_result",
             tool_use_id: call.id,

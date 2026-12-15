@@ -1,7 +1,7 @@
 // The `exec` script tool through the REAL engine: a scripted model, the engine's own tool executors, and the script
 // worker in-process. Rows are plain: what works, and what is refused.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataMessages, hookRequest, makeDir, permissionRequest, runExec } from "./exec.test-support.ts";
 import { dropExecSessionState } from "./session-state.ts";
@@ -296,5 +296,75 @@ describe("exec: when it is offered", () => {
     expect(Math.ceil(manual.length / 4)).toBeLessThanOrEqual(6000);
     expect(manual).toContain("Other tools in this session:");
     expect(manual).toContain("- web_fetch: ");
+  });
+});
+
+describe("exec: apply_patch, write_stdin, workdir", () => {
+  const patch = (...ops: string[]): string => ["*** Begin Patch", ...ops, "*** End Patch"].join("\n");
+
+  test("a patch applies through tools.apply_patch and returns the changed paths", async () => {
+    writeFileSync(join(dir, "u.txt"), "one\ntwo\n");
+    const body = patch("*** Add File: new.txt", "+fresh", "*** Update File: u.txt", " one", "-two", "+three");
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: "const r = await tools.apply_patch(texts.p); text(r.changed.length)", texts: { p: body } } }] });
+    expect(run.resultText(1)).toBe("2");
+    expect(readFileSync(join(dir, "new.txt"), "utf8")).toBe("fresh\n");
+    expect(readFileSync(join(dir, "u.txt"), "utf8")).toBe("one\nthree\n");
+  });
+
+  test("a patch with one path refused by a rule writes nothing, and the refusal reaches the script", async () => {
+    const body = patch("*** Add File: a.txt", "+a", "*** Add File: b.txt", "+b");
+    const run = await runExec({
+      cwd: dir,
+      disallowedTools: ["Edit(**/b.txt)", "Write(**/b.txt)"],
+      rounds: [{ exec: { code: "try { await tools.apply_patch(texts.p) } catch (e) { text('refused:', e.message) }", texts: { p: body } } }],
+    });
+    expect(run.resultText(1).startsWith("refused:")).toBe(true);
+    expect(existsSync(join(dir, "a.txt"))).toBe(false);
+    expect(existsSync(join(dir, "b.txt"))).toBe(false);
+  });
+
+  test("a hook sees one apply_patch call for a patch of several files", async () => {
+    const nested: Array<{ toolUseID?: string; toolName?: string }> = [];
+    await runExec({
+      cwd: dir,
+      hooks: { PreToolUse: [{ hookCount: 1, source: "sdk" }] },
+      rounds: [{ exec: { code: "await tools.apply_patch(texts.p)", texts: { p: patch("*** Add File: x.txt", "+x", "*** Add File: y.txt", "+y") } } }],
+      onFrame: (f, host) => {
+        const req = hookRequest(f);
+        if (req === undefined || req.event !== "PreToolUse") return;
+        if (req.toolUseID?.startsWith("exec_1__") === true) nested.push({ ...(req.toolUseID !== undefined ? { toolUseID: req.toolUseID } : {}), ...(req.toolName !== undefined ? { toolName: req.toolName } : {}) });
+        host.answer(req.requestId, { hookSpecificOutput: { hookEventName: "PreToolUse" } });
+      },
+    });
+    expect(nested).toEqual([{ toolUseID: "exec_1__n1", toolName: "apply_patch" }]);
+    expect(existsSync(join(dir, "x.txt")) && existsSync(join(dir, "y.txt"))).toBe(true);
+  });
+
+  test("the person's event for a patch carries each file's diff", async () => {
+    writeFileSync(join(dir, "d.txt"), "keep\nold\n");
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: "await tools.apply_patch(texts.p)", texts: { p: patch("*** Update File: d.txt", " keep", "-old", "+new") } } }] });
+    const result = dataMessages(run.frames).find((m) => m.type === "user" && m.parent_tool_use_id === "exec_1");
+    const content = (result!.message as { content: Array<{ content: unknown }> }).content[0]!.content;
+    const parsed = JSON.parse(typeof content === "string" ? content : (content as Array<{ text: string }>)[0]!.text) as { files: Array<{ path: string; diff: unknown[] }> };
+    expect(parsed.files).toHaveLength(1);
+    expect(parsed.files[0]!.path.endsWith("d.txt")).toBe(true);
+    expect(parsed.files[0]!.diff.length).toBeGreaterThan(0);
+  });
+
+  test("write_stdin sends input to a background command the script started", async () => {
+    const code = [
+      'const bg = await tools.exec_command({cmd: "head -n 1", run_in_background: true});',
+      'const r = await tools.write_stdin({task_id: bg.task_id, chars: "hello\\n", yield_time_ms: 3000});',
+      "text(r.output.trim())",
+    ].join("\n");
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code } }] });
+    expect(run.resultText(1)).toBe("hello");
+  });
+
+  test("workdir runs one command in a folder without moving the session's folder", async () => {
+    mkdirSync(join(dir, "sub"));
+    const code = 'const a = await tools.exec_command({cmd: "basename $(pwd)", workdir: "sub"}); const b = await tools.exec_command({cmd: "test -d sub && echo top"}); text(a.output.trim(), b.output.trim())';
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code } }] });
+    expect(run.resultText(1)).toBe("sub top");
   });
 });

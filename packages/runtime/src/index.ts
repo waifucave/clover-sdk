@@ -224,6 +224,17 @@ export type { ApplyPatchFile, ApplyPatchOpsOptions, ApplyPatchResult, PatchIo, P
 export { decodeTextFile } from "./tools/apply-patch-lines.ts";
 export { applyPatch, localPatchIo, localPatchPolicy } from "./tools/impl/apply-patch.ts";
 export type { ApplyPatchOptions } from "./tools/impl/apply-patch.ts";
+// exec (the script tool, behind RuntimeConfig.execTool): whether a sandbox can hold its worker here, its manual, the
+// name table, the bounds and the in-process runner a host can drive.
+export { EXEC_UNAVAILABLE_TEXT, execCellAvailable, parseExecInput, runExecScript } from "./exec/cell.ts";
+export type { ExecInput, ExecRunOptions, ExecRunResult } from "./exec/cell.ts";
+export { EXEC_INPUT_SCHEMA, FIXED_SHAPES as EXEC_FIXED_SHAPES, execManual } from "./exec/manual.ts";
+export { APPLY_PATCH_TOOL, FIXED_NESTED, NESTED_ONLY_TOOLS, TOP_LEVEL_ONLY, WRITE_STDIN_TOOL, nestedTable, snakeName } from "./exec/names.ts";
+export type { CallableTool, NestedEntry, NestedSpec, Translated } from "./exec/names.ts";
+export { computerKeyFor, lockClaimFor } from "./exec/lock.ts";
+export * as EXEC_BOUNDS from "./exec/bounds.ts";
+export { EXEC_CANONICAL_NAME, EXEC_CAPABILITY } from "./tools/descriptors/exec.ts";
+export type { ExecEngineContext, NestedCall, NestedExecution, NestedResultBlock, NestedSink } from "./exec/types.ts";
 export { createHostCodePermissionEvaluator, buildHostCodePermissionContext } from "./permissions/host-code.ts";
 export type { HostCodePermissionSnapshot, HostCodePermissionRequest, HostCodePermissionReceipt } from "./permissions/host-code.ts";
 export { buildSettingsRuleSeed } from "./production-wiring.ts";

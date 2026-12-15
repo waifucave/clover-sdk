@@ -11,6 +11,12 @@ export const APPLY_PATCH_TOOL = "apply_patch";
 /** Today's shell tool. */
 export const SHELL_TOOL = "Bash";
 
+/** `write_stdin`: the runtime tool of the same name (nested-only, like apply_patch). */
+export const WRITE_STDIN_TOOL = "write_stdin";
+
+/** Tools no session advertises that a script may still call. */
+export const NESTED_ONLY_TOOLS: readonly string[] = [APPLY_PATCH_TOOL, WRITE_STDIN_TOOL];
+
 /** A translated call: today's tool and today's input, or a refusal line. */
 export type Translated = { ok: true; tool: string; input: Record<string, unknown> } | { ok: false; error: string };
 
@@ -24,7 +30,7 @@ export interface NestedSpec {
   /** Input as the script spells it -> today's input. */
   translate(input: Record<string, unknown>): Translated;
   /** How the result reaches the script: plain text (default), the shell's structured value, or an image handle. */
-  result?: "text" | "shell" | "image" | "patch";
+  result?: "text" | "shell" | "image" | "patch" | "json";
 }
 
 const pick = (input: Record<string, unknown>, map: Record<string, string>): Record<string, unknown> => {
@@ -60,16 +66,12 @@ export const FIXED_NESTED: readonly NestedSpec[] = [
       const bad = unknownKeys("exec_command", input, ["cmd", "workdir", "timeout", "run_in_background", "description", "computer"]);
       if (bad !== undefined) return { ok: false, error: bad };
       if (typeof input.cmd !== "string" || input.cmd.length === 0) return { ok: false, error: 'exec_command: "cmd" is required and must be a non-empty string' };
-      if (input.workdir !== undefined) return { ok: false, error: 'exec_command: "workdir" is not available yet; put `cd <folder> &&` in front of the command' };
-      return { ok: true, tool: SHELL_TOOL, input: { command: input.cmd, ...pick(input, { timeout: "timeout", run_in_background: "run_in_background", description: "description", computer: "computer" }) } };
+      // A background command from a script gets an input pipe, for write_stdin.
+      const interactive = input.run_in_background === true ? { interactive: true } : {};
+      return { ok: true, tool: SHELL_TOOL, input: { command: input.cmd, ...pick(input, { workdir: "workdir", timeout: "timeout", run_in_background: "run_in_background", description: "description", computer: "computer" }), ...interactive } };
     },
   },
-  {
-    name: "write_stdin",
-    tool: undefined,
-    line: "Send input to a running background command (not available yet).",
-    translate: () => ({ ok: false, error: "write_stdin: not available yet" }),
-  },
+  fixed("write_stdin", WRITE_STDIN_TOOL, { task_id: "task_id", chars: "chars", yield_time_ms: "yield_time_ms" }, "Send input to a background command this script's exec_command started; returns {output, running, status}.", "json"),
   {
     name: "apply_patch",
     tool: APPLY_PATCH_TOOL,
@@ -130,7 +132,7 @@ export const TOP_LEVEL_ONLY: ReadonlySet<string> = new Set([
 ]);
 
 /** Today's tools the fixed rows already cover: not listed a second time under a generic name. */
-const COVERED: ReadonlySet<string> = new Set(["Bash", "Read", "Write", "Edit", "Glob", "Grep", "PowerShell", APPLY_PATCH_TOOL]);
+const COVERED: ReadonlySet<string> = new Set(["Bash", "Read", "Write", "Edit", "Glob", "Grep", "PowerShell", APPLY_PATCH_TOOL, WRITE_STDIN_TOOL]);
 
 /** `CronCreate` -> `cron_create`; an `mcp__server__tool` name and a name already in snake case stay as they are. */
 export function snakeName(registered: string): string {

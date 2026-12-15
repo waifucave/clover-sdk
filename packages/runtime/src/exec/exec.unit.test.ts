@@ -45,6 +45,8 @@ describe("exec name table", () => {
     { registered: "mcp__github__create_issue", description: "Create an issue.", inputSchema: {} },
     { registered: "Agent", description: "Start an agent.", inputSchema: {} },
     { registered: "exec", description: "Scripts.", inputSchema: {} },
+    { registered: "apply_patch", description: "Patch.", inputSchema: {} },
+    { registered: "write_stdin", description: "Input.", inputSchema: {} },
   ]);
   const translate = (name: string, input: Record<string, unknown>) => table.get(name)!.spec.translate(input);
 
@@ -60,10 +62,10 @@ describe("exec name table", () => {
     expect(translate("read_file", { path: "a", bogus: 1 })).toEqual({ ok: false, error: 'read_file: unknown argument "bogus" (describe_tool("read_file") shows its input)' });
   });
 
-  test("workdir and write_stdin are refused with one line", () => {
-    const workdir = translate("exec_command", { cmd: "ls", workdir: "/tmp" });
-    expect(workdir.ok).toBe(false);
-    expect(translate("write_stdin", { task_id: "t", chars: "y" })).toEqual({ ok: false, error: "write_stdin: not available yet" });
+  test("workdir passes through; a background command gets an input pipe; write_stdin is the runtime's tool", () => {
+    expect(translate("exec_command", { cmd: "ls", workdir: "sub" })).toEqual({ ok: true, tool: "Bash", input: { command: "ls", workdir: "sub" } });
+    expect(translate("exec_command", { cmd: "cat", run_in_background: true })).toEqual({ ok: true, tool: "Bash", input: { command: "cat", run_in_background: true, interactive: true } });
+    expect(translate("write_stdin", { task_id: "t", chars: "y" })).toEqual({ ok: true, tool: "write_stdin", input: { task_id: "t", chars: "y" } });
   });
 
   test("other tools keep a snake_case or MCP name; exec and the agent tools are not callable", () => {
