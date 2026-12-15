@@ -25,6 +25,7 @@ import type { BackgroundTaskMessage } from "@waifucave/clover-agent-sdk";
 import type { SessionTempDirPaths } from "../paths/temp.ts";
 import { type RunCommandOptions, type RunCommandResult, runCommand } from "../sandbox/spawn.ts";
 import type { SandboxSettings } from "../sandbox/profile.ts";
+import { DEFAULT_MAX_STREAMED_BYTES } from "../sandbox/execution-limits.ts";
 import { createBackgroundTask, openTaskOutputStream } from "./background-tasks.ts";
 import { bashBackgroundSummary, bashExecutor } from "./impl/bash.ts";
 import { getTask, killedTaskSummary, listRunningTasks, markTaskHostOnly, startTracking, stopTask, updateTask, type BackgroundTaskStatus } from "./impl/background-task-runtime.ts";
@@ -61,6 +62,8 @@ export interface ShellTasksDeps {
   home?: string;
   /** Folders besides `cwd` a `workdir` or a `cd` may go to. */
   extraRoots?: readonly string[];
+  /** The most output a remote run writes to its file, in bytes (default: the local runner's cap). */
+  maxStreamedBytes?: number;
 }
 
 export interface ExecCommandInput {
@@ -131,8 +134,12 @@ export interface RemoteTaskStart {
 export interface RemoteTask {
   task_id: string;
   output_file: string;
-  /** A chunk of the remote command's output, in arrival order. */
-  onOutput(chunk: string | Uint8Array, stream: "stdout" | "stderr"): void;
+  /**
+   * A chunk of the remote command's output, in arrival order. Resolves when the file has taken it: a feeder that
+   * awaits it is held back while the disk catches up. Past the byte cap the output is cut (a note says where) and the
+   * remote command is stopped, as a local run's is.
+   */
+  onOutput(chunk: string | Uint8Array, stream: "stdout" | "stderr"): Promise<void>;
   /** The remote command ended: `exit_code` null for a signal, a timeout or a lost link. Notifies once. */
   end(outcome: { exit_code: number | null; timed_out?: boolean }): void;
 }
@@ -148,6 +155,23 @@ export interface ShellTasks {
   list(): ShellTaskInfo[];
   /** Attach a command another computer runs: its output is fed through `onOutput`, and everything else (file, read-back, `write_stdin`, stop, notice) is the same. */
   remote(start: RemoteTaskStart): RemoteTask;
+  /** Stop every running command of this kit, remote ones included (a remote one whose host never ended it is marked ended and its file closed). */
+  stopAll(): void;
+}
+
+/** Output a remote run may have waiting for the disk before it is cut, in bytes. */
+const REMOTE_QUEUE_BYTES = 64 * 1024 * 1024;
+
+/** Each kit's way to stop all of its commands, by its session id. */
+const kits = new Map<string, () => void>();
+
+/** Stop every running command of the kit with this session id, or of every kit. */
+export function stopAllShellTasks(sessionId?: string): void {
+  if (sessionId !== undefined) {
+    kits.get(sessionId)?.();
+    return;
+  }
+  for (const stop of [...kits.values()]) stop();
 }
 
 const errorText = (output: string): string => (output.startsWith("Error: ") ? output.slice("Error: ".length) : output);
@@ -201,7 +225,24 @@ export function createShellTasks(deps: ShellTasksDeps): ShellTasks {
     return task !== undefined && task.kind === "bash" && task.emitter?.sessionId === sessionId;
   };
 
+  /** The remote runs not yet ended: how to end each one here. */
+  const openRemotes = new Map<string, () => void>();
+  const stopOne = (taskId: string): boolean => {
+    const task = getTask(taskId);
+    if (task === undefined || !owns(taskId) || task.status !== "running" || task.isBackgrounded === false) return false;
+    updateTask(taskId, { status: "stopped", endTime: Date.now(), notification: { summary: killedTaskSummary(task.kind, task.description) } });
+    stopTask(taskId);
+    return true;
+  };
+  const stopAll = (): void => {
+    for (const t of listRunningTasks()) if (t.kind === "bash" && t.emitter?.sessionId === sessionId) stopOne(t.taskId);
+    for (const close of [...openRemotes.values()]) close();
+  };
+  kits.set(sessionId, stopAll);
+
   return {
+    stopAll,
+
     async exec_command(input, signal) {
       const started = clock.now();
       const background = input.run_in_background === true;
@@ -232,11 +273,7 @@ export function createShellTasks(deps: ShellTasksDeps): ShellTasks {
     },
 
     stop(taskId) {
-      const task = getTask(taskId);
-      if (task === undefined || !owns(taskId) || task.status !== "running" || task.isBackgrounded === false) return false;
-      updateTask(taskId, { status: "stopped", endTime: Date.now(), notification: { summary: killedTaskSummary(task.kind, task.description) } });
-      stopTask(taskId);
-      return true;
+      return stopOne(taskId);
     },
 
     list() {
@@ -262,21 +299,54 @@ export function createShellTasks(deps: ShellTasksDeps): ShellTasks {
         ...(start.stop !== undefined ? { stop: start.stop } : {}),
       });
       markTaskHostOnly(taskId);
+      const cap = deps.maxStreamedBytes ?? DEFAULT_MAX_STREAMED_BYTES;
       let ended = false;
+      /** No more output is written: the cap was reached, the queue overflowed, or the run ended. */
+      let cut = false;
+      let written = 0;
+      const closeFile = (): void => {
+        if (!out.writableEnded) out.end();
+      };
+      const cutAt = (note: string): void => {
+        cut = true;
+        out.write(`\n[${note}]\n`);
+        closeFile();
+        // As a local run past its cap is killed, the remote command is stopped.
+        stopOne(taskId);
+      };
+      const end = (outcome: { exit_code: number | null; timed_out?: boolean }): void => {
+        if (ended) return;
+        ended = true;
+        cut = true;
+        openRemotes.delete(taskId);
+        closeFile();
+        if (getTask(taskId)?.status !== "running") return; // a stop already recorded its verdict
+        const status = outcome.timed_out === true || outcome.exit_code === null ? "failed" : outcome.exit_code === 0 ? "completed" : "failed";
+        updateTask(taskId, { status, endTime: Date.now(), notification: { summary: bashBackgroundSummary(description, status, outcome.exit_code) } });
+      };
+      // A stop of the whole kit: the command is stopped and, since its host may never call end(), it is ended here.
+      openRemotes.set(taskId, () => {
+        stopOne(taskId);
+        end({ exit_code: null });
+      });
       return {
         task_id: taskId,
         output_file: outputPath,
-        onOutput(chunk) {
-          if (!ended) out.write(chunk);
+        async onOutput(chunk) {
+          if (cut) return;
+          const bytes = typeof chunk === "string" ? Buffer.from(chunk) : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+          if (out.writableLength + bytes.length > REMOTE_QUEUE_BYTES) {
+            cutAt(`output cut at ${written} bytes: it arrived faster than it could be written`);
+            return;
+          }
+          const room = cap - written;
+          const piece = bytes.length > room ? bytes.subarray(0, Math.max(0, room)) : bytes;
+          written += piece.length;
+          const drained = piece.length > 0 && !out.write(piece);
+          if (bytes.length > room) cutAt(`output cut at ${cap} bytes`);
+          if (drained && !out.writableEnded) await new Promise<void>((resolve) => { out.once("drain", resolve); out.once("close", resolve); });
         },
-        end(outcome) {
-          if (ended) return;
-          ended = true;
-          out.end();
-          if (getTask(taskId)?.status !== "running") return; // a stop already recorded its verdict
-          const status = outcome.timed_out === true || outcome.exit_code === null ? "failed" : outcome.exit_code === 0 ? "completed" : "failed";
-          updateTask(taskId, { status, endTime: Date.now(), notification: { summary: bashBackgroundSummary(description, status, outcome.exit_code) } });
-        },
+        end,
       };
     },
   };

@@ -11,7 +11,7 @@ import { writeStdinExecutor } from "./impl/write-stdin.ts";
 import { getTask, listRunningTasks, resetBackgroundTaskRuntimeForTest, stopSessionShellTasks } from "./impl/background-task-runtime.ts";
 import { configureBackgroundTaskRoot, resetBackgroundTaskRootForTest } from "./background-tasks.ts";
 import { createSessionReadState } from "./read-state.ts";
-import { createShellTasks, ShellTaskError, type ShellTaskNotice, type ShellTasks } from "./shell-tasks.ts";
+import { createShellTasks, ShellTaskError, stopAllShellTasks, type ShellTaskNotice, type ShellTasks } from "./shell-tasks.ts";
 import type { ToolExecutionContext } from "./registry.ts";
 
 const dir = () => realpathSync(mkdtempSync(join(tmpdir(), "shell-kit-")));
@@ -19,7 +19,7 @@ const dir = () => realpathSync(mkdtempSync(join(tmpdir(), "shell-kit-")));
 const settings = { enabled: false };
 const sessions: string[] = [];
 
-function kit(extra: Pick<Parameters<typeof createShellTasks>[0], "spawner"> = {}): { kit: ShellTasks; notices: ShellTaskNotice[]; sessionId: string; cwd: string } {
+function kit(extra: Pick<Parameters<typeof createShellTasks>[0], "spawner" | "maxStreamedBytes"> = {}): { kit: ShellTasks; notices: ShellTaskNotice[]; sessionId: string; cwd: string } {
   const notices: ShellTaskNotice[] = [];
   const sessionId = `kit-${sessions.length}`;
   sessions.push(sessionId);
@@ -187,5 +187,54 @@ describe("a remote run fed through onOutput", () => {
     expect(notices.map((n) => n.status)).toEqual(["stopped"]);
     remote.end({ exit_code: null });
     expect(notices).toHaveLength(1);
+  });
+});
+
+describe("stopping every command of a kit", () => {
+  test("stopAll stops the kit's background commands and its remote runs; a remote whose host never ended it is ended and its file closed", async () => {
+    const { kit: k, notices } = kit();
+    const local = (await k.exec_command({ cmd: "sleep 30", run_in_background: true })) as { task_id: string };
+    let remoteStopped = 0;
+    const remote = k.remote({ command: "remote long", stop: () => { remoteStopped++; } });
+    await remote.onOutput("before\n", "stdout");
+    k.stopAll();
+    expect(getTask(local.task_id)?.status).toBe("stopped");
+    expect(getTask(remote.task_id)?.status).toBe("stopped");
+    expect(remoteStopped).toBe(1);
+    expect(k.list()).toEqual([]);
+    await remote.onOutput("after\n", "stdout"); // the file is closed: nothing more is written
+    expect(await until(() => readFileSync(remote.output_file, "utf8") === "before\n")).toBe(true);
+    remote.end({ exit_code: 0 }); // a late end changes nothing
+    expect(notices.filter((n) => n.task_id === remote.task_id).map((n) => n.status)).toEqual(["stopped"]);
+  });
+
+  test("stopAllShellTasks(sessionId) stops that kit only; with no id it stops every kit", async () => {
+    const a = kit();
+    const b = kit();
+    const ra = a.kit.remote({ command: "a" });
+    const rb = b.kit.remote({ command: "b" });
+    stopAllShellTasks(a.sessionId);
+    expect(getTask(ra.task_id)?.status).toBe("stopped");
+    expect(getTask(rb.task_id)?.status).toBe("running");
+    stopAllShellTasks();
+    expect(getTask(rb.task_id)?.status).toBe("stopped");
+  });
+});
+
+describe("a remote run's output cap", () => {
+  test("a chatty remote run stays under the cap: the head is kept, a note says where it was cut, and the command is stopped", async () => {
+    const { kit: k } = kit({ maxStreamedBytes: 1000 });
+    let stopped = 0;
+    const remote = k.remote({ command: "chatty", stop: () => { stopped++; } });
+    for (let i = 0; i < 200; i++) await remote.onOutput("x".repeat(100), "stdout");
+    const kept = await (async () => {
+      await until(() => readFileSync(remote.output_file, "utf8").includes("output cut at 1000 bytes"));
+      return readFileSync(remote.output_file, "utf8");
+    })();
+    expect(kept.startsWith("x".repeat(1000))).toBe(true);
+    expect(kept).toContain("[output cut at 1000 bytes]");
+    expect(kept.length).toBeLessThan(1100);
+    expect(stopped).toBe(1);
+    expect(getTask(remote.task_id)?.status).toBe("stopped");
   });
 });
