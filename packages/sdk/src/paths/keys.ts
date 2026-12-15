@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
-import { resolve as resolvePath, dirname, isAbsolute, join, sep } from "node:path";
+import * as nodePath from "node:path";
 import { transcriptProjectKey } from "./project-key.ts";
 
 // The files this module reads, through one seam a test can count.
@@ -16,26 +16,32 @@ const REAL_FS: KeysFs = {
   readdirSync: (p) => readdirSync(p),
 };
 let fs: KeysFs = REAL_FS;
+/** The path rules and the platform (a test runs Windows' through `path.win32` on any host). */
+type PathOps = Pick<typeof nodePath, "resolve" | "dirname" | "isAbsolute" | "join" | "sep">;
+let P: PathOps = nodePath;
+let platform: NodeJS.Platform = process.platform;
 // Monotonic: a wall clock stepped back (an NTP step) must not stretch a memo entry's life.
 const monotonic = (): number => performance.now();
 let now: () => number = monotonic;
 
 /** Test seam: the files read (a counting wrapper), and the memo's clock. `undefined` restores the real ones. */
-export function _setKeysSeamsForTest(seams: { fs?: KeysFs; now?: () => number } | undefined): void {
+export function _setKeysSeamsForTest(seams: { fs?: KeysFs; now?: () => number; path?: PathOps; platform?: NodeJS.Platform } | undefined): void {
   fs = seams?.fs ?? REAL_FS;
+  P = seams?.path ?? nodePath;
+  platform = seams?.platform ?? process.platform;
   now = seams?.now ?? monotonic;
   memo.clear();
   discoveryMemo.clear();
 }
 
 function platformNormalize(p: string): string {
-  return process.platform === "darwin" ? p.normalize("NFC") : p;
+  return platform === "darwin" ? p.normalize("NFC") : p;
 }
 
 // resolve(relative-or-absolute) -> realpath (best effort) -> platform normalize: the canonical cwd a
 // project key is derived from.
 function resolveCanonical(raw: string): string {
-  const resolved = resolvePath(raw);
+  const resolved = P.resolve(raw);
   try {
     return platformNormalize(fs.realpathSync(resolved));
   } catch {
@@ -76,7 +82,7 @@ function gitCommonRoot(resolvedCwd: string): string | null {
   } catch {
     return null;
   }
-  const candidate = dirname(commonDir);
+  const candidate = P.dirname(commonDir);
   if (isWithin(resolvedCwd, candidate)) return candidate;
   if (registeredWorktrees(commonDir).some((worktree) => isWithin(resolvedCwd, worktree))) return candidate;
   const configured = configuredWorktree(commonDir);
@@ -108,11 +114,11 @@ function firstLine(text: string): string {
 
 /** `path` is a git dir, as git's own check has it: a valid HEAD, and `objects` and `refs` folders (in the common dir). */
 function isGitDirectory(path: string): boolean {
-  const head = readOrNull(join(path, "HEAD"));
+  const head = readOrNull(P.join(path, "HEAD"));
   if (head === null || !/^(ref: refs\/|[0-9a-f]{40}\b|[0-9a-f]{64}\b)/.test(head)) return false;
-  const commondir = readOrNull(join(path, "commondir"));
-  const base = commondir === null ? path : resolvePath(path, firstLine(commondir));
-  return statOrNull(join(base, "objects"))?.isDirectory() === true && statOrNull(join(base, "refs"))?.isDirectory() === true;
+  const commondir = readOrNull(P.join(path, "commondir"));
+  const base = commondir === null ? path : P.resolve(path, firstLine(commondir));
+  return statOrNull(P.join(base, "objects"))?.isDirectory() === true && statOrNull(P.join(base, "refs"))?.isDirectory() === true;
 }
 
 /** Thrown where git itself stops with an error (a `.git` file it can't use): the cwd is then in no repository. */
@@ -123,12 +129,11 @@ function gitFileTarget(path: string): string {
   const text = readOrNull(path);
   const match = text === null ? null : /^gitdir: (.*)$/.exec(firstLine(text));
   if (match === null || match[1]!.length === 0) throw new NotARepository();
-  const target = resolvePath(dirname(path), match[1]!);
+  const target = P.resolve(P.dirname(path), match[1]!);
   if (!isGitDirectory(target)) throw new NotARepository();
   return target;
 }
 
-const pathListSep = process.platform === "win32" ? ";" : ":";
 
 /** The nearest GIT_CEILING_DIRECTORIES entry strictly above `cwd`, or null. Entries after an empty one are not resolved. */
 function ceilingFor(cwd: string): string | null {
@@ -136,12 +141,12 @@ function ceilingFor(cwd: string): string | null {
   if (raw === undefined || raw === "") return null;
   let resolveEntries = true;
   let best: string | null = null;
-  for (const entry of raw.split(pathListSep)) {
+  for (const entry of raw.split(platform === "win32" ? ";" : ":")) {
     if (entry === "") {
       resolveEntries = false;
       continue;
     }
-    if (!isAbsolute(entry)) continue;
+    if (!P.isAbsolute(entry)) continue;
     let ceiling = entry;
     if (resolveEntries) {
       try {
@@ -150,7 +155,7 @@ function ceilingFor(cwd: string): string | null {
         continue;
       }
     }
-    ceiling = ceiling.length > 1 && ceiling.endsWith(sep) ? ceiling.slice(0, -1) : ceiling;
+    ceiling = ceiling.length > 1 && ceiling.endsWith(P.sep) ? ceiling.slice(0, -1) : ceiling;
     if (cwd !== ceiling && isWithin(cwd, ceiling) && (best === null || ceiling.length > best.length)) best = ceiling;
   }
   return best;
@@ -167,7 +172,7 @@ interface Found {
 function discoverGitDir(cwd: string): Found | null {
   const envDir = process.env.GIT_DIR;
   if (envDir !== undefined && envDir !== "") {
-    const gitDir = resolvePath(cwd, envDir);
+    const gitDir = P.resolve(cwd, envDir);
     const st = statOrNull(gitDir);
     if (st?.isFile() === true) return { gitDir: gitFileTarget(gitDir), holder: null, env: true };
     return isGitDirectory(gitDir) ? { gitDir, holder: null, env: true } : null;
@@ -178,12 +183,12 @@ function discoverGitDir(cwd: string): Found | null {
   let dir = cwd;
   try {
     for (;;) {
-      const dotGit = join(dir, ".git");
+      const dotGit = P.join(dir, ".git");
       const st = statOrNull(dotGit);
       if (st?.isFile() === true) return { gitDir: gitFileTarget(dotGit), holder: dir, env: false };
       if (st?.isDirectory() === true && isGitDirectory(dotGit)) return { gitDir: dotGit, holder: dir, env: false };
       if (isGitDirectory(dir)) return { gitDir: dir, holder: null, env: false };
-      const parent = dirname(dir);
+      const parent = P.dirname(dir);
       if (parent === dir) return null; // the filesystem root
       if (ceiling !== null && !isWithin(parent, ceiling)) return null;
       if (ceiling !== null && parent === ceiling) return null; // git never looks in the ceiling itself
@@ -199,16 +204,16 @@ function discoverGitDir(cwd: string): Found | null {
 /** `gitDir`'s common dir: GIT_COMMON_DIR (relative to the cwd), else its `commondir` file resolved against it, else itself. */
 function commonDirOf(gitDir: string, cwd: string): string {
   const env = process.env.GIT_COMMON_DIR;
-  if (env !== undefined && env !== "") return resolvePath(cwd, env);
-  const commondir = readOrNull(join(gitDir, "commondir"));
-  return commondir === null ? gitDir : resolvePath(gitDir, firstLine(commondir));
+  if (env !== undefined && env !== "") return P.resolve(cwd, env);
+  const commondir = readOrNull(P.join(gitDir, "commondir"));
+  return commondir === null ? gitDir : P.resolve(gitDir, firstLine(commondir));
 }
 
 /** `path` is `dir` or lies beneath it (both canonical). */
 function isWithin(path: string, dir: string): boolean {
   if (path === dir) return true;
   // `/` everywhere, and the platform's own separator too (`\` on Windows).
-  return [...new Set(["/", sep])].some((s) => path.startsWith(dir.endsWith(s) ? dir : `${dir}${s}`));
+  return [...new Set(["/", P.sep])].some((s) => path.startsWith(dir.endsWith(s) ? dir : `${dir}${s}`));
 }
 
 /** The worktrees `commonDir` registers, canonical: the main one, then each `worktrees/<id>/gitdir`. */
@@ -217,17 +222,17 @@ function registeredWorktrees(commonDir: string): string[] {
   const found = [resolveCanonical(stripDotGit(commonDir))];
   let ids: string[];
   try {
-    ids = fs.readdirSync(join(commonDir, "worktrees"));
+    ids = fs.readdirSync(P.join(commonDir, "worktrees"));
   } catch {
     return found;
   }
   for (const id of ids.sort()) {
-    const holder = join(commonDir, "worktrees", id);
-    const text = readOrNull(join(holder, "gitdir"));
+    const holder = P.join(commonDir, "worktrees", id);
+    const text = readOrNull(P.join(holder, "gitdir"));
     if (text === null) continue;
     const line = firstLine(text).trim();
     if (line.length === 0) continue;
-    found.push(resolveCanonical(stripDotGit(resolvePath(holder, line))));
+    found.push(resolveCanonical(stripDotGit(P.resolve(holder, line))));
   }
   return found;
 }
@@ -235,17 +240,17 @@ function registeredWorktrees(commonDir: string): string[] {
 /** `core.worktree` from `commonDir`'s OWN config (a submodule's checkout), canonical; relative values
  *  resolve against the git dir, as git resolves them. Null when unset. */
 function configuredWorktree(commonDir: string, gitDir: string = commonDir): string | null {
-  const config = readOrNull(join(commonDir, "config"));
+  const config = readOrNull(P.join(commonDir, "config"));
   if (config === null) return null;
   const main = parseGitConfig(config);
   let raw = main.get("core.worktree");
   if (/^(true|yes|on|1)$/i.test(main.get("extensions.worktreeconfig") ?? "")) {
-    const own = readOrNull(join(commonDir, "config.worktree"));
+    const own = readOrNull(P.join(commonDir, "config.worktree"));
     const fromWorktree = own === null ? undefined : parseGitConfig(own).get("core.worktree");
     if (fromWorktree !== undefined) raw = fromWorktree;
   }
   if (raw === undefined || raw.length === 0) return null;
-  return resolveCanonical(isAbsolute(raw) ? raw : resolvePath(gitDir, raw));
+  return resolveCanonical(P.isAbsolute(raw) ? raw : P.resolve(gitDir, raw));
 }
 
 /**
@@ -377,7 +382,7 @@ function discoverNow(resolvedCwd: string): GitDiscovery | null {
     const commonDir = platformNormalize(fs.realpathSync(commonDirOf(found.gitDir, resolvedCwd)));
     const envTree = process.env.GIT_WORK_TREE;
     let worktreeRoot: string | null;
-    if (envTree !== undefined && envTree !== "") worktreeRoot = resolveCanonical(resolvePath(resolvedCwd, envTree));
+    if (envTree !== undefined && envTree !== "") worktreeRoot = resolveCanonical(P.resolve(resolvedCwd, envTree));
     else {
       // A linked worktree's own folder is its checkout: git ignores the main repo's core.worktree there.
       const configured = gitDir === commonDir ? configuredWorktree(commonDir, gitDir) : null;
@@ -430,5 +435,5 @@ const discoveryMemo = new Map<string, { at: number; value: GitDiscovery | null }
 
 /** A memo entry's key: the cwd as resolved, with the git variables that steer discovery. */
 function memoKeyFor(cwd: string): string {
-  return [resolvePath(cwd), process.env.GIT_DIR ?? "", process.env.GIT_COMMON_DIR ?? "", process.env.GIT_CEILING_DIRECTORIES ?? "", process.env.GIT_DISCOVERY_ACROSS_FILESYSTEM ?? ""].join("\0");
+  return [P.resolve(cwd), process.env.GIT_DIR ?? "", process.env.GIT_COMMON_DIR ?? "", process.env.GIT_CEILING_DIRECTORIES ?? "", process.env.GIT_DISCOVERY_ACROSS_FILESYSTEM ?? ""].join("\0");
 }
