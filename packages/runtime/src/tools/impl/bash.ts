@@ -406,7 +406,7 @@ function formatSandboxAnnotation(posture: string, sandboxOverrideRequested: bool
 // reports the pinned "failed" wording WITHOUT the "with exit code <N>" suffix rather than a
 // fabricated 1. A command this runtime itself killed (TaskStop, the session's teardown, an abort)
 // never reaches here as "failed" at all -- see `resolveBackgroundOutcome`.
-function bashBackgroundSummary(description: string, status: "completed" | "failed", exitCode: number | null): string {
+export function bashBackgroundSummary(description: string, status: "completed" | "failed", exitCode: number | null): string {
   if (status === "completed") return `Background command "${description}" completed (exit code ${exitCode ?? 0})`;
   return exitCode === null ? `Background command "${description}" failed` : `Background command "${description}" failed with exit code ${exitCode}`;
 }
@@ -518,7 +518,7 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
   let stderr = "";
   let result: RunCommandResult;
   try {
-    result = await runCommand({
+    result = await (ctx.shellRunner ?? runCommand)({
       ...runOptions,
       command: buildPwdCaptureScript(input.command, pwdFile),
       matchCommand: input.command,
@@ -672,7 +672,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
     }
   }
 
-  const { taskId, outputPath } = createBackgroundTask("bash");
+  const { taskId, outputPath } = createBackgroundTask("bash", ctx.taskOutputRoot);
   const description = input.description ?? summarizeCommand(input.command);
   let outStream: ReturnType<typeof openTaskOutputStream>;
   try {
@@ -709,7 +709,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
 
   // What the sandbox decided at the start (`onSpawned`, which fires before `runCommand` returns): said in the start note.
   let startReport: RunCommandStartReport | undefined;
-  const completion = runCommand({
+  const completion = (ctx.shellRunner ?? runCommand)({
     ...runOptions,
     command: input.command,
     timeoutMs,
