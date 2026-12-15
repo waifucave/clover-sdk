@@ -131,17 +131,15 @@ const applyPatchExecutor: ToolExecutor = {
     const patch = typeof rawInput === "object" && rawInput !== null ? (rawInput as Record<string, unknown>)["patch"] : undefined;
     if (typeof patch !== "string") return { output: "Error: apply_patch requires a string field 'patch'", isError: true };
     // E1: inside an `exec` script each path is judged as the Write or Edit that would touch it alone (the session's
-    // rules, mode, fences, read rules and cards); one refused path refuses the whole patch before anything is written.
-    const authorizeAs = ctx.exec?.authorizeAs;
+    // rules, mode, fences and read rules), with ONE card for the paths that ask; one refused path refuses the whole patch
+    // before anything is written.
+    const authorizeTouches = ctx.exec?.authorizeTouches;
     const authorize =
-      authorizeAs === undefined
+      authorizeTouches === undefined
         ? undefined
         : async (touches: readonly PatchTouch[]): Promise<void> => {
-            for (const touch of touches) {
-              const input = touch.as === "Write" ? { file_path: touch.path, content: "" } : { file_path: touch.path, old_string: "", new_string: "" };
-              const refusal = await authorizeAs(touch.as, input, ctx.toolUseId);
-              if (refusal !== undefined) throw new ApplyPatchError("refused", refusal);
-            }
+            const refusal = await authorizeTouches(touches, ctx.toolUseId);
+            if (refusal !== undefined) throw new ApplyPatchError("refused", refusal);
           };
     try {
       const result = await applyPatch({ patch }, ctx, authorize !== undefined ? { authorize } : {});

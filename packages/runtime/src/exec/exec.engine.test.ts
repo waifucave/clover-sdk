@@ -390,28 +390,57 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
     expect(parsed.files[0]!.diff.length).toBeGreaterThan(0);
   });
 
-  test("\"always allow\" on a card for one path of a patch saves the rule a direct Write card would: no second card", async () => {
-    const writeCards: string[] = [];
+  test("a patch raises ONE card, naming its paths", async () => {
+    const cards: Array<{ toolName?: string; input?: Record<string, unknown> }> = [];
+    const run = await runExec({
+      cwd: dir,
+      permissionMode: "default",
+      rounds: [{ exec: { code: "await tools.apply_patch(texts.p); text('ok')", texts: { p: patch("*** Add File: a.txt", "+a", "*** Add File: b.txt", "+b") } } }],
+      onFrame: (f, host) => {
+        const card = permissionRequest(f);
+        if (card === undefined) return;
+        cards.push({ ...(card.toolName !== undefined ? { toolName: card.toolName } : {}), ...(card.input !== undefined ? { input: card.input } : {}) });
+        host.answer(card.requestId, { behavior: "allow" });
+      },
+    });
+    expect(run.resultText(1)).toBe("ok");
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.toolName).toBe("apply_patch");
+    const paths = (cards[0]!.input as { paths: string[] }).paths;
+    expect(paths.map((p) => p.split("/").pop())).toEqual(["a.txt", "b.txt"]);
+  });
+
+  test("\"always allow\" on a patch's card saves each path's rule: the next patch on the same paths raises no card", async () => {
+    const cards: string[] = [];
     const run = await runExec({
       cwd: dir,
       permissionMode: "default",
       rounds: [
         { exec: { code: "await tools.apply_patch(texts.p); text('one')", texts: { p: patch("*** Add File: first.txt", "+1") } } },
-        { exec: { code: "await tools.apply_patch(texts.p); text('two')", texts: { p: patch("*** Add File: second.txt", "+2") } } },
+        { exec: { code: "await tools.apply_patch(texts.p); text('two')", texts: { p: patch("*** Add File: first.txt", "+2") } } },
       ],
       onFrame: (f, host) => {
         const card = permissionRequest(f);
         if (card === undefined) return;
-        if (card.toolName === "Write") {
-          writeCards.push(card.toolUseID ?? "");
-          host.answer(card.requestId, { behavior: "allow", updatedPermissions: [{ type: "addRules", rules: [{ toolName: "Write" }], behavior: "allow", destination: "session" }] });
-        } else host.answer(card.requestId, { behavior: "allow" });
+        cards.push(card.toolUseID ?? "");
+        // What a client's "always allow" sends: the card's own suggestions.
+        host.answer(card.requestId, { behavior: "allow", updatedPermissions: card.suggestions ?? [] });
       },
     });
     expect(run.resultText(1)).toBe("one");
     expect(run.resultText(2)).toBe("two");
-    expect(writeCards).toEqual(["exec_1__n1"]);
-    expect(existsSync(join(dir, "second.txt"))).toBe(true);
+    expect(cards).toEqual(["exec_1__n1"]);
+    expect(readFileSync(join(dir, "first.txt"), "utf8")).toBe("2\n");
+  });
+
+  test("a block rule on apply_patch refuses it and writes nothing", async () => {
+    const run = await runExec({
+      cwd: dir,
+      disallowedTools: ["apply_patch"],
+      rounds: [{ exec: { code: "try { await tools.apply_patch(texts.p) } catch (e) { text('refused') }", texts: { p: patch("*** Add File: z.txt", "+z") } } }],
+    });
+    expect(run.resultText(1)).toBe("refused");
+    expect(existsSync(join(dir, "z.txt"))).toBe(false);
   });
 
   test("write_stdin sends input to a background command the script started", async () => {

@@ -222,6 +222,11 @@ export interface PromptStageMeta {
   // string (already carried via `decisionReason`), not a structured path — extending that sealed
   // shape is out of this task's scope; see the task report's Deviations.
   blockedPath?: string;
+  /**
+   * E1: the "always allow" rules a card offers, when its caller knows them better than the tool's own name -- one card
+   * for a whole patch offers the Write/Edit rule of each path it asked about.
+   */
+  suggestions?: PermissionUpdate[];
   // The remaining verbatim canUseTool option-object fields (signal, suggestions, title, displayName,
   // description, requestId) are NOT threaded through this meta shape — they are either wrapper-local
   // (signal), constructed by the REAL PromptStage itself from `meta`/`call` (suggestions, requestId),
@@ -1879,6 +1884,9 @@ const TASK_MODE_CLASS_SILENT_ALLOW: ReadonlySet<string> = new Set([
   "EnterPlanMode",
   // E1: the `exec` script alone can do nothing -- every tool call inside it is judged on its own at the same door.
   "exec",
+  // E1: a patch is judged through its paths, each as the Write or Edit that would touch it (one card for the patch);
+  // its own name raises no separate card. A deny rule on it still refuses.
+  "apply_patch",
 ]);
 
 function isTaskModeClassSilentAllow(call: PermissionCall): boolean {

@@ -61,9 +61,11 @@ export interface ExecEngineContext {
   /** Whether the live model takes pictures. */
   modelReadsImages(): boolean;
   /**
-   * One path of a call that touches several (apply_patch), judged as the tool that would touch it alone: the session's
-   * rules, mode, folder fences, read rules and cards, but not the PreToolUse hooks (the call they saw holds every path).
-   * Resolves with the refusal text a direct call of that tool would get, or `undefined` when allowed.
+   * The paths of a call that touches several (apply_patch), each judged as the Write or Edit that would touch it alone:
+   * the session's rules, mode, folder fences and read rules, but not the PreToolUse hooks (the call they saw holds
+   * every path). A path a rule refuses refuses the call with that text. Paths that would each ask raise ONE card for
+   * the call, naming them, whose "always allow" saves each path's own Write/Edit rule. Resolves with the refusal text,
+   * or `undefined` when allowed.
    */
-  authorizeAs(tool: "Write" | "Edit", input: Record<string, unknown>, toolUseId: string | undefined): Promise<string | undefined>;
+  authorizeTouches(touches: ReadonlyArray<{ path: string; as: "Write" | "Edit" }>, toolUseId: string | undefined): Promise<string | undefined>;
 }

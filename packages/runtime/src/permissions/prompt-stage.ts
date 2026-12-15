@@ -77,6 +77,7 @@ function webToolSuggestion(call: PermissionCall): PermissionUpdate[] | undefined
 }
 
 function buildSuggestions(call: PermissionCall, meta: PromptStageMeta): PermissionUpdate[] | undefined {
+  if (meta.suggestions !== undefined) return meta.suggestions;
   if (!meta.matchedAskRule) return webToolSuggestion(call);
   const { toolName, ruleContent } = meta.matchedAskRule;
   return [

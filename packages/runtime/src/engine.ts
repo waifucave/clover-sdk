@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { EXEC_CANONICAL_NAME, EXEC_CAPABILITY } from "./tools/descriptors/exec.ts";
 import { execCellAvailable } from "./exec/cell.ts";
 import { execManual } from "./exec/manual.ts";
-import { FIXED_NESTED, NESTED_ONLY_TOOLS, nestedTable } from "./exec/names.ts";
+import { APPLY_PATCH_TOOL, FIXED_NESTED, NESTED_ONLY_TOOLS, nestedTable } from "./exec/names.ts";
 import { requestToWire, streamEventFromWire, topLevelRows, turnFromWire, wireTableFor, type WireTable } from "./exec/top-level.ts";
 import { dropExecSessionState, execSessionState } from "./exec/session-state.ts";
 import type { NestedCall, NestedResultBlock, NestedSink } from "./exec/types.ts";
@@ -5002,18 +5002,45 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         ...(opts.execLockKeyFor !== undefined ? { lockKeyFor: opts.execLockKeyFor } : {}),
         ...(typeof config.localComputerName === "string" && config.localComputerName !== "" ? { localName: config.localComputerName } : {}),
         modelReadsImages: () => currentModelDescription()?.readsImages !== false,
-        authorizeAs: async (tool, input, toolUseId) => {
-          const permissionCall: PermissionCall = { toolName: tool, input, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) };
+        authorizeTouches: async (touches, toolUseId) => {
           const signal = currentTurnSignal;
-          const ctx = (): EvaluationContext => ({ ...makeEvalCtx(signal), hookStage: NO_HOOKS_STAGE });
-          let decision = await evaluate(permissionCall, ctx());
-          while (decision.policyVersion !== policyStateStore.getState().version) decision = await evaluate(permissionCall, ctx());
-          if (decision.decision === "allow") {
-            // "Always allow" on this path's card saves the rule a direct Write or Edit card would save.
-            if (decision.updatedPermissions) await applyDecisionUpdates(decision.updatedPermissions);
-            return undefined;
+          const asking: Array<{ path: string; as: "Write" | "Edit"; reason: string }> = [];
+          for (const touch of touches) {
+            const input = touch.as === "Write" ? { file_path: touch.path, content: "" } : { file_path: touch.path, old_string: "", new_string: "" };
+            const permissionCall: PermissionCall = { toolName: touch.as, input, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) };
+            // Each path is judged without a card of its own: a path that would ask is noted, and the patch asks once.
+            let asked: string | undefined;
+            const ctx = (): EvaluationContext => ({
+              ...makeEvalCtx(signal),
+              hookStage: NO_HOOKS_STAGE,
+              promptStage: {
+                prompt: async (_call, _ctx, meta) => {
+                  asked = meta.decisionReason;
+                  return { decision: "allow" };
+                },
+              },
+            });
+            let decision = await evaluate(permissionCall, ctx());
+            while (decision.policyVersion !== policyStateStore.getState().version) {
+              asked = undefined;
+              decision = await evaluate(permissionCall, ctx());
+            }
+            if (decision.decision !== "allow") return decision.message ?? "Permission denied";
+            if (asked !== undefined) asking.push({ path: touch.path, as: touch.as, reason: asked });
           }
-          return decision.message ?? "Permission denied";
+          if (asking.length === 0) return undefined;
+          // ONE card for the patch, naming the paths that asked; "always allow" offers each path's own Write/Edit rule.
+          const paths = asking.map((a) => a.path);
+          // A file rule is written as Edit(...) for a write of either kind (file-rules.ts); `//` anchors it at the root.
+          const suggestions: PermissionUpdate[] = [{ type: "addRules", rules: asking.map((a) => ({ toolName: "Edit", ruleContent: `/${a.path}` })), behavior: "allow", destination: "session" }];
+          const answer = await realPromptStage.prompt(
+            { toolName: APPLY_PATCH_TOOL, input: { paths }, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) },
+            makeEvalCtx(signal),
+            { decisionReason: `This patch writes ${paths.length === 1 ? paths[0] : `${paths.length} files: ${paths.join(", ")}`}`, suggestions, ...(toolUseId !== undefined ? { toolUseID: toolUseId } : {}), ...(config.agentId !== undefined ? { agentID: config.agentId } : {}) },
+          );
+          if (answer === null || answer.decision !== "allow") return answer?.message ?? "Permission denied";
+          if (answer.updatedPermissions) await applyDecisionUpdates(answer.updatedPermissions);
+          return undefined;
         },
       },
       // Code-mode images: the LIVE model's catalog row decides, per call, whether Read may hand it an
