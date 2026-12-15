@@ -101,6 +101,21 @@ describe("apply_patch: the four operations", () => {
     expect(read(dir, "w.txt")).toBe("a\r\nB\r\nB2\r\nc\r\n");
   });
 
+  test("a BOM and a missing final newline stay on disk; a CRLF file keeps its mix", async () => {
+    const dir = fixture({ "bom.txt": "\uFEFFa\nb\n", "bare.txt": "a\nb", "mix.txt": "a\r\nb\nc" });
+    await applyPatch({ patch: wrap("*** Update File: bom.txt", "-a", "+A", "*** Update File: bare.txt", "-a", "+A", " b", "*** Update File: mix.txt", "-a", "+A", " b", " c") }, makeCtx(dir));
+    expect([read(dir, "bom.txt"), read(dir, "bare.txt"), read(dir, "mix.txt")]).toEqual(["\uFEFFA\nb\n", "A\nb", "A\r\nb\nc"]);
+    expect(readFileSync(join(dir, "bom.txt")).subarray(0, 3)).toEqual(Buffer.from([0xef, 0xbb, 0xbf]));
+  });
+
+  test("a file that is not UTF-8 is refused and left as it is", async () => {
+    const dir = fixture();
+    writeFileSync(join(dir, "latin.txt"), Buffer.from([0x61, 0xe9, 0x0a]));
+    const err = await failure(applyPatch({ patch: wrap("*** Update File: latin.txt", "-a", "+b") }, makeCtx(dir)));
+    expect(err.message).toContain("not valid UTF-8");
+    expect(readFileSync(join(dir, "latin.txt"))).toEqual(Buffer.from([0x61, 0xe9, 0x0a]));
+  });
+
   test("the patch from the contract note's page 2 (quotes and a backslash) lands as written", async () => {
     const dir = fixture({ "src/greet.js": 'const msg = "Hello";\n' });
     // The note's JSON, exactly as it shows it: the patch is escaped once, as JSON only.

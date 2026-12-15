@@ -1,6 +1,7 @@
 // apply-patch-format.ts: the patch parser and the line matcher, with no files involved.
 import { describe, expect, test } from "bun:test";
-import { PatchMatchError, PatchSyntaxError, applyChunks, findLines, parsePatch, type PatchOp } from "./apply-patch-format.ts";
+import { PatchMatchError, PatchSyntaxError, applyChunks, applyHunks, findLines, parsePatch, type PatchOp } from "./apply-patch-format.ts";
+import { decodeTextFile } from "./apply-patch-lines.ts";
 
 function update(ops: PatchOp[], i = 0): Extract<PatchOp, { kind: "update" }> {
   const op = ops[i];
@@ -142,5 +143,45 @@ describe("applyChunks", () => {
   test("the matched regions of the original are reported", () => {
     const ops = parsePatch("*** Begin Patch\n*** Update File: f.txt\n a\n-b\n+B\n*** End Patch");
     expect(applyChunks("a\nb\nc\n", "f.txt", update(ops).chunks).regions).toEqual([{ chunk: 1, at: 0, count: 2 }]);
+  });
+});
+
+describe("a file stays itself", () => {
+  test("a file with a final newline keeps it, and one without keeps none when its last line is left alone", () => {
+    expect(apply("a\nb\n", "-a\n+A\n b\n")).toBe("A\nb\n");
+    expect(apply("a\nb", "-a\n+A\n b\n")).toBe("A\nb");
+    expect(apply("a\r\nb", "-a\n+A\n b\n")).toBe("A\r\nb");
+  });
+
+  test("a patch that changes the last line, or adds after it, ends the file with a newline (as Codex does)", () => {
+    expect(apply("a\nb", " a\n-b\n+B\n")).toBe("a\nB\n");
+    expect(apply("a\nb", "@@\n+c\n")).toBe("a\nb\nc\n");
+  });
+
+  test("a byte-order mark stays, and a patch never needs to mention it", () => {
+    expect(apply("\uFEFFa\nb\n", "-a\n+A\n")).toBe("\uFEFFA\nb\n");
+    expect(apply("\uFEFFa\nb\n", " a\n-b\n+B\n")).toBe("\uFEFFa\nB\n");
+  });
+
+  test("CRLF stays, and so does a file's mix of endings", () => {
+    expect(apply("a\r\nb\nc\r\n", "-a\n+A\n b\n c\n")).toBe("A\r\nb\nc\r\n");
+  });
+
+  test("text that is not UTF-8 is refused plainly", () => {
+    expect(decodeTextFile(new TextEncoder().encode("h\u00e9llo"), "f")).toBe("h\u00e9llo");
+    expect(() => decodeTextFile(new Uint8Array([0x68, 0xe9, 0x6c]), "f.txt")).toThrow("not valid UTF-8");
+    expect(() => decodeTextFile(new Uint8Array([0xff, 0xfe, 0x68, 0x00]), "f.txt")).toThrow("UTF-16");
+    expect(() => decodeTextFile(new Uint8Array([0x68, 0x00, 0x69]), "f.bin")).toThrow("NUL");
+    expect(decodeTextFile(new Uint8Array([0xef, 0xbb, 0xbf, 0x68]), "f")).toBe("\uFEFFh");
+  });
+});
+
+describe("applyHunks", () => {
+  test("is pure: the new text of an update op, or the same mismatch error the local apply gives", () => {
+    const op = update(parsePatch("*** Begin Patch\n*** Update File: f.txt\n a\n-b\n+B\n*** End Patch"));
+    expect(applyHunks("a\nb\n", op)).toBe("a\nB\n");
+    const bad = update(parsePatch("*** Begin Patch\n*** Update File: f.txt\n a\n-nope\n+x\n*** End Patch"));
+    expect(() => applyHunks("a\nb\n", bad, "/w/f.txt")).toThrow(PatchMatchError);
+    expect(() => applyHunks("a\nb\n", bad, "/w/f.txt")).toThrow('chunk 1 of "/w/f.txt": these lines are not in the file:\na\nnope');
   });
 });

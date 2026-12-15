@@ -52,6 +52,7 @@ export class PatchMatchError extends Error {
   }
 }
 
+const BOM = "\uFEFF";
 const BEGIN = "*** Begin Patch";
 const END = "*** End Patch";
 const ADD = "*** Add File: ";
@@ -231,6 +232,17 @@ export function findLines(lines: readonly string[], pattern: readonly string[], 
   return undefined;
 }
 
+/** An "*** Update File" operation, as `parsePatch` returns it. */
+export type UpdateOp = Extract<PatchOp, { kind: "update" }>;
+
+/**
+ * Pure: `currentText` after the chunks of `op`. Throws `PatchMatchError` naming `path` (default: the patch's own
+ * path text) and the chunk that did not fit. `applyPatch` runs this same code, with the resolved absolute path.
+ */
+export function applyHunks(currentText: string, op: UpdateOp, path: string = op.path): string {
+  return applyChunks(currentText, path, op.chunks).content;
+}
+
 /** A piece of the file to replace: `count` lines from line index `at` become `lines`. */
 interface Replacement {
   at: number;
@@ -257,9 +269,13 @@ export interface UpdateOutcome {
  * As in Codex: chunks are matched in order, each searching from where the previous one ended; a chunk with no old
  * lines is added at the END of the file whatever its "@@" says; lines the chunk kept stay as the file has them,
  * line ending included; an added line takes the line ending of the file's first line; and every line of the result
- * ends with one (an unterminated last line gains it).
+ * ends with one -- except a last line the file never ended, which the patch leaves alone (see `rebuild`). A leading
+ * byte-order mark is kept.
  */
-export function applyChunks(original: string, displayPath: string, chunks: readonly PatchChunk[]): UpdateOutcome {
+export function applyChunks(originalWithBom: string, displayPath: string, chunks: readonly PatchChunk[]): UpdateOutcome {
+  // A byte-order mark is not part of the first line: the file keeps it, and a patch never sees it.
+  const bom = originalWithBom.startsWith(BOM) ? BOM : "";
+  const original = bom === "" ? originalWithBom : originalWithBom.slice(1);
   const source = splitSourceLines(original);
   const texts = source.lines.map((l) => l.text);
   const replacements: Replacement[] = [];
@@ -301,21 +317,30 @@ export function applyChunks(original: string, displayPath: string, chunks: reado
     from = at + oldLines.length;
   }
   replacements.sort((a, b) => a.at - b.at);
-  return { content: rebuild(source.lines, source.preferredEnding, replacements), regions };
+  return { content: bom + rebuild(source.lines, source.preferredEnding, replacements), regions };
 }
 
+/**
+ * Put the file together again. Differences from Codex, so a file stays itself: a last line the file never ended with a
+ * newline, and the patch leaves as it is as the file's last line, stays without one. (Codex ends every line.) If the
+ * patch changes that line or adds lines after it, the last line is ended, as in Codex.
+ */
 function rebuild(lines: readonly SourceLine[], preferred: string, replacements: readonly Replacement[]): string {
   let out = "";
   let cursor = 0;
-  const keep = (to: number) => {
-    for (let i = cursor; i < to; i++) out += lines[i]!.text + (lines[i]!.ending ?? preferred);
+  const keep = (to: number, last: boolean) => {
+    for (let i = cursor; i < to; i++) {
+      const line = lines[i]!;
+      const bare = last && i === lines.length - 1 && line.ending === undefined;
+      out += line.text + (bare ? "" : (line.ending ?? preferred));
+    }
   };
   for (const r of replacements) {
     if (r.at < cursor) throw new PatchMatchError("two chunks of one file overlap");
-    keep(r.at);
+    keep(r.at, false);
     for (const text of r.lines) out += text + preferred;
     cursor = r.at + r.count;
   }
-  keep(lines.length);
+  keep(lines.length, true);
   return out;
 }
