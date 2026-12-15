@@ -452,9 +452,9 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
     const run = await runExec({
       cwd: dir,
       disallowedTools: ["apply_patch"],
-      rounds: [{ exec: { code: "try { await tools.apply_patch(texts.p) } catch (e) { text('refused') }", texts: { p: patch("*** Add File: z.txt", "+z") } } }],
+      rounds: [{ exec: { code: "try { await tools.apply_patch(texts.p) } catch (e) { text(e.message) }", texts: { p: patch("*** Add File: z.txt", "+z") } } }],
     });
-    expect(run.resultText(1)).toBe("refused");
+    expect(run.resultText(1)).toContain("Denied by permission rule: apply_patch");
     expect(existsSync(join(dir, "z.txt"))).toBe(false);
   });
 

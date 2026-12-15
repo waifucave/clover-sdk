@@ -5031,8 +5031,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           if (asking.length === 0) return undefined;
           // ONE card for the patch, naming the paths that asked; "always allow" offers each path's own Write/Edit rule.
           const paths = asking.map((a) => a.path);
-          // A file rule is written as Edit(...) for a write of either kind (file-rules.ts); `//` anchors it at the root.
-          const suggestions: PermissionUpdate[] = [{ type: "addRules", rules: asking.map((a) => ({ toolName: "Edit", ruleContent: `/${a.path}` })), behavior: "allow", destination: "session" }];
+          // A file rule is written as Edit(...) for a write of either kind (file-rules.ts); `//` anchors it at the root
+          // (`//C:\x` names a drive on Windows).
+          const anchored = (path: string): string => (path.startsWith("/") ? `/${path}` : `//${path}`);
+          const suggestions: PermissionUpdate[] = [{ type: "addRules", rules: asking.map((a) => ({ toolName: "Edit", ruleContent: anchored(a.path) })), behavior: "allow", destination: "session" }];
           const answer = await realPromptStage.prompt(
             { toolName: APPLY_PATCH_TOOL, input: { paths }, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) },
             makeEvalCtx(signal),
@@ -5999,7 +6001,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       if (getRegisteredTool(cap.probeTool)?.executor !== undefined && cap.fact()) derived.push(cap.token);
     }
     // E1: `exec` only when the host turned it on AND a sandbox can hold the script's worker here (not on Windows today).
-    if (config.execTool === true && getRegisteredTool(EXEC_CANONICAL_NAME)?.executor !== undefined && execCellAvailable()) derived.push(EXEC_CAPABILITY);
+    // Not in a confined guest: the worker has no guest home there (exec refuses), so the session keeps today's tools.
+    if (config.execTool === true && config.executionPosture !== "confined-guest" && opts.linuxSessionAdmission === undefined && getRegisteredTool(EXEC_CANONICAL_NAME)?.executor !== undefined && execCellAvailable()) derived.push(EXEC_CAPABILITY);
     const missing = derived.filter((token) => !base.includes(token));
     return missing.length === 0 ? base : [...base, ...missing];
   };
@@ -8433,7 +8436,13 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
    * request: the last shape was built for another model (its tools and system can differ per model),
    * so reusing it would be neither a cache hit nor the right request.
    */
+  // E1c: the wire names of the last main request, so compaction's summary over that prefix sends the same names.
+  let lastMainWireTable: WireTable | undefined;
   const compactionPrefixRequest = (): ProviderRequest | undefined => {
+    const request = compactionPrefixRequestCanonical();
+    return request !== undefined && lastMainWireTable !== undefined ? requestToWire(request, lastMainWireTable) : request;
+  };
+  const compactionPrefixRequestCanonical = (): ProviderRequest | undefined => {
     const shape = lastMainRequestShape;
     if (shape === undefined || shape.modelKey !== (currentProviderIdentity?.modelKey ?? currentModel)) return undefined;
     const plan = planEffort();
@@ -10438,6 +10447,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           ? wireTableFor(topLevelRowsNow(), advertisedPartition.eager.map((d) => ({ canonical: d.canonicalName, advertised: d.advertisedName })))
           : undefined;
         const toWire = (request: ProviderRequest): ProviderRequest => (wireTable !== undefined ? requestToWire(request, wireTable) : request);
+        lastMainWireTable = wireTable;
         const raced = await raceInterrupt(
           activeProvider.generate(toWire({
             messages: outboundMessages,

@@ -58,7 +58,7 @@ describe("the default mode's top level", () => {
     expect(existsSync(join(dir, "w.txt"))).toBe(true);
     expect(hooked).toContain("call_1");
     const uses = dataMessages(run.frames)
-      .filter((m) => m.type === "assistant" && m.parent_tool_use_id === undefined)
+      .filter((m) => m.type === "assistant" && (m.parent_tool_use_id === undefined || m.parent_tool_use_id === null))
       .flatMap((m) => ((m.message as { content: Array<{ type: string; name?: string }> }).content ?? []).filter((b) => b.type === "tool_use").map((b) => b.name));
     expect(uses).toEqual(["exec"]);
     // The next request carries the call in its wire name again.
