@@ -397,6 +397,10 @@ class ExecCell {
       if (blocks === undefined && path === undefined) throw new Error("image(): that image handle is not from this script");
     } else {
       path = ref.path;
+      if (!this.opts.engine.modelReadsImages()) {
+        this.items.push({ kind: "text", text: `[image not shown: this model does not take pictures; the file is ${path}]` });
+        return;
+      }
       const loaded = (await this.nestedCall("view_image", { path })) as { image: string };
       blocks = this.images.get(loaded.image);
     }

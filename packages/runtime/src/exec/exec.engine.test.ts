@@ -1,0 +1,291 @@
+// The `exec` script tool through the REAL engine: a scripted model, the engine's own tool executors, and the script
+// worker in-process. Rows are plain: what works, and what is refused.
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { dataMessages, hookRequest, makeDir, permissionRequest, runExec } from "./exec.test-support.ts";
+import { dropExecSessionState } from "./session-state.ts";
+
+let dir: string;
+let cleanup: () => void;
+beforeEach(() => {
+  ({ dir, cleanup } = makeDir());
+  dropExecSessionState("s-exec");
+});
+afterEach(() => cleanup());
+
+describe("exec: what comes back", () => {
+  test("a chain of three nested calls returns only the printed line", async () => {
+    const code = [
+      'await tools.write_file({path: "a.txt", content: "alpha"});',
+      'const read = await tools.read_file({path: "a.txt"});',
+      'const r = await tools.exec_command({cmd: "cat a.txt"});',
+      'text(`printed: ${r.output.trim()} ${r.exit_code} ${read.includes("alpha")}`);',
+    ].join("\n");
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code } }] });
+    expect(run.resultText(1)).toBe("printed: alpha 0 true");
+    expect(run.resultIsError(1)).toBe(false);
+  });
+
+  test("a one-line script prints its value (read, edit and command in their shortest forms)", async () => {
+    writeFileSync(join(dir, "n.txt"), "one\n");
+    const run = await runExec({
+      cwd: dir,
+      rounds: [
+        { exec: { code: 'await tools.read_file({path: "n.txt"})' } },
+        { exec: { code: 'await tools.edit_file({path: "n.txt", old: "one", new: "two"})' } },
+        { exec: { code: 'await tools.exec_command({cmd: "cat n.txt"})' } },
+      ],
+    });
+    expect(run.resultText(1)).toContain("one");
+    expect(run.resultIsError(2)).toBe(false);
+    expect(readFileSync(join(dir, "n.txt"), "utf8")).toBe("two\n");
+    expect(JSON.parse(run.resultText(3))).toEqual({ output: "two\n", exit_code: 0 });
+  });
+
+  test("a non-zero exit code is an ordinary result, not a throw", async () => {
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'const r = await tools.exec_command({cmd: "exit 3"}); text("exit", r.exit_code)' } }] });
+    expect(run.resultText(1)).toBe("exit 3");
+  });
+
+  test("texts beside the code are read by name", async () => {
+    const body = 'const msg = "Say \\"hi\\"\\n";';
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'await tools.write_file({path: "g.js", content: texts.body}); text("ok")', texts: { body } } }] });
+    expect(run.resultText(1)).toBe("ok");
+    expect(readFileSync(join(dir, "g.js"), "utf8")).toBe(body);
+  });
+
+  test("a failed nested call throws its tool's own text, and an uncaught one ends the script listing what completed", async () => {
+    const code = ['await tools.write_file({path: "x.txt", content: "x"});', 'text("before");', 'await tools.read_file({path: "missing.txt"});', 'text("never");'].join("\n");
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code } }] });
+    const out = run.resultText(1);
+    expect(run.resultIsError(1)).toBe(true);
+    expect(out.startsWith("before\nScript error: ")).toBe(true);
+    expect(out).toContain("Completed calls: #1 write_file");
+    expect(out).toContain("Not completed: #2 read_file (failed)");
+    expect(out).not.toContain("never");
+    expect(existsSync(join(dir, "x.txt"))).toBe(true);
+  });
+
+  test("yield_control and generatedImage throw one plain line", async () => {
+    const run = await runExec({
+      cwd: dir,
+      rounds: [{ exec: { code: 'try { yield_control() } catch (e) { text(e.message) }\ntry { generatedImage() } catch (e) { text(e.message) }' } }],
+    });
+    expect(run.resultText(1)).toBe("MOSS scripts run to the end; put long work in a background command\ngeneratedImage is not available in MOSS");
+  });
+
+  test("ALL_TOOLS lists the callable tools and describe_tool gives a shape; exec and the agent tools are not among them", async () => {
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'const names = ALL_TOOLS.map((t) => t.name); text(names.includes("exec_command"), names.includes("exec"), names.includes("agent"), JSON.stringify((await describe_tool("edit_file")).input_schema.required))' } }] });
+    expect(run.resultText(1)).toBe('true false false ["path","old","new"]');
+  });
+
+  test("an output over the cap goes to a file, with its path, head and tail", async () => {
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'text("H" + "x".repeat(5000) + "T")', max_output: 1000 } }] });
+    const out = run.resultText(1);
+    const path = /the whole output is in (\S+)\]/.exec(out)?.[1];
+    expect(path).toBeDefined();
+    expect(readFileSync(path!, "utf8")).toBe("H" + "x".repeat(5000) + "T");
+    expect(out).toContain("\nH");
+    expect(out.endsWith("T")).toBe(true);
+  });
+});
+
+describe("exec: the same door", () => {
+  test("nested frames carry the exec call as parent_tool_use_id and today's tool identity", async () => {
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'await tools.write_file({path: "p.txt", content: "p"})' } }] });
+    const nested = dataMessages(run.frames).filter((m) => m.parent_tool_use_id === "exec_1");
+    const uses = nested.filter((m) => m.type === "assistant").flatMap((m) => (m.message as { content: Array<{ name: string; id: string; input: unknown }> }).content);
+    expect(uses).toEqual([{ type: "tool_use", id: "exec_1__n1", name: "Write", input: { file_path: "p.txt", content: "p" } } as never]);
+    const results = nested.filter((m) => m.type === "user");
+    expect(results).toHaveLength(1);
+  });
+
+  test("a hook sees the nested call under today's tool name", async () => {
+    const seen: Array<{ toolUseID?: string; toolName?: string }> = [];
+    await runExec({
+      cwd: dir,
+      hooks: { PreToolUse: [{ hookCount: 1, source: "sdk", matcher: "Write" }] },
+      rounds: [{ exec: { code: 'await tools.write_file({path: "h.txt", content: "h"})' } }],
+      onFrame: (f, host) => {
+        const req = hookRequest(f);
+        if (req === undefined || req.event !== "PreToolUse") return;
+        seen.push({ ...(req.toolUseID !== undefined ? { toolUseID: req.toolUseID } : {}), ...(req.toolName !== undefined ? { toolName: req.toolName } : {}) });
+        host.answer(req.requestId, { hookSpecificOutput: { hookEventName: "PreToolUse" } });
+      },
+    });
+    expect(seen.map((s) => s.toolUseID)).toEqual(["exec_1__n1"]);
+    expect(existsSync(join(dir, "h.txt"))).toBe(true);
+  });
+
+  test("a nested call that needs a card raises it, and its denial rejects with the direct call's own text", async () => {
+    const deny = { behavior: "deny", message: "not this one" };
+    const cards: Array<{ toolUseID?: string; toolName?: string }> = [];
+    const answerCards = (f: Parameters<NonNullable<Parameters<typeof runExec>[0]["onFrame"]>>[0], host: Parameters<NonNullable<Parameters<typeof runExec>[0]["onFrame"]>>[1]) => {
+      const card = permissionRequest(f);
+      if (card === undefined) return;
+      cards.push(card);
+      host.answer(card.requestId, deny);
+    };
+    const direct = await runExec({ cwd: dir, permissionMode: "default", rounds: [{ call: { name: "Write", input: { file_path: join(dir, "c.txt"), content: "c" } } }], onFrame: answerCards });
+    const nested = await runExec({
+      cwd: dir,
+      permissionMode: "default",
+      rounds: [{ exec: { code: `try { await tools.write_file({path: ${JSON.stringify(join(dir, "c.txt"))}, content: "c"}) } catch (e) { text(e.message) }` } }],
+      onFrame: answerCards,
+    });
+    expect(cards.map((c) => c.toolUseID)).toEqual(["call_1", "exec_1__n1"]);
+    expect(nested.resultText(1)).toBe(direct.resultText(1));
+    expect(existsSync(join(dir, "c.txt"))).toBe(false);
+  });
+
+  test("the clock does not run while a card waits for the person", async () => {
+    const run = await runExec({
+      cwd: dir,
+      permissionMode: "default",
+      rounds: [{ exec: { code: `await tools.write_file({path: ${JSON.stringify(join(dir, "w.txt"))}, content: "w"}); text("written")`, timeout: 300 } }],
+      onFrame: (f, host) => {
+        const card = permissionRequest(f);
+        if (card !== undefined) setTimeout(() => host.answer(card.requestId, { behavior: "allow" }), 900);
+      },
+    });
+    expect(run.resultText(1)).toBe("written");
+  });
+
+  test("a deny rule on the shell refuses tools.exec_command with the direct call's text", async () => {
+    const direct = await runExec({ cwd: dir, disallowedTools: ["Bash(touch:*)"], rounds: [{ call: { name: "Bash", input: { command: "touch d.txt" } } }] });
+    const nested = await runExec({ cwd: dir, disallowedTools: ["Bash(touch:*)"], rounds: [{ exec: { code: 'try { await tools.exec_command({cmd: "touch d.txt"}) } catch (e) { text(e.message) }' } }] });
+    expect(direct.resultIsError(1)).toBe(true);
+    expect(nested.resultText(1)).toBe(direct.resultText(1));
+    expect(existsSync(join(dir, "d.txt"))).toBe(false);
+  });
+
+  test("an allow rule saved for the shell applies to tools.exec_command: no card", async () => {
+    const cards: string[] = [];
+    const run = await runExec({
+      cwd: dir,
+      permissionMode: "default",
+      allowedTools: ["Bash(touch:*)"],
+      rounds: [{ exec: { code: 'const r = await tools.exec_command({cmd: "touch e.txt"}); text(r.exit_code)' } }],
+      onFrame: (f, host) => {
+        const card = permissionRequest(f);
+        if (card === undefined) return;
+        cards.push(card.toolUseID ?? "");
+        host.answer(card.requestId, { behavior: "deny", message: "no" });
+      },
+    });
+    expect(cards).toEqual([]);
+    expect(run.resultText(1)).toBe("0");
+    expect(existsSync(join(dir, "e.txt"))).toBe(true);
+  });
+});
+
+describe("exec: time limit, background, parallel", () => {
+  test("at its limit no new call starts, the call in flight finishes, store writes are dropped, and the result lists the calls", async () => {
+    const code = [
+      'await tools.write_file({path: "a.txt", content: "a"});',
+      'await store("k", 1);',
+      'await Promise.all([tools.exec_command({cmd: "sleep 0.8; echo done > slow.txt"}), tools.write_file({path: "b.txt", content: "b"})]);',
+      'text("never");',
+    ].join("\n");
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code, timeout: 300 } }, { exec: { code: 'text(JSON.stringify(await load("k")))' } }] });
+    const out = run.resultText(1);
+    expect(out).toContain("Script stopped at its time limit");
+    expect(out).toContain("Completed calls: #1 write_file, #2 exec_command");
+    expect(out).toContain("Not completed: #3 write_file (did not run)");
+    expect(out).not.toContain("never");
+    expect(readFileSync(join(dir, "slow.txt"), "utf8")).toBe("done\n");
+    expect(existsSync(join(dir, "b.txt"))).toBe(false);
+    expect(run.resultText(2)).toBe("undefined");
+  });
+
+  test("two commands on one computer run together", async () => {
+    // Each waits for the other's file: run one at a time, the first would wait out its own 5 s timeout.
+    const a = "touch a.flag; i=0; while [ ! -f b.flag ] && [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done; test -f b.flag";
+    const b = "touch b.flag; i=0; while [ ! -f a.flag ] && [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done; test -f a.flag";
+    const code = `const [x, y] = await Promise.all([tools.exec_command({cmd: ${JSON.stringify(a)}}), tools.exec_command({cmd: ${JSON.stringify(b)}})]); text(x.exit_code, y.exit_code)`;
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code, timeout: 60_000 } }] });
+    expect(run.resultText(1)).toBe("0 0");
+  });
+
+  test("a background command returns its task id at once, the script returns, and its end arrives as a notification", async () => {
+    let taskId: string | undefined;
+    const run = await runExec({
+      cwd: dir,
+      rounds: [{ exec: { code: 'const r = await tools.exec_command({cmd: "sleep 0.3; echo bg", run_in_background: true}); text(r.task_id)' } }],
+      until: (frames) =>
+        taskId !== undefined &&
+        dataMessages(frames).some((m) => m.type === "system" && m.subtype === "task_notification" && m.task_id === taskId),
+      onFrame: (f) => {
+        const msg = (f as { message?: { type?: string; message?: { content?: Array<{ type?: string; tool_use_id?: string; content?: unknown }> } } }).message;
+        const block = msg?.message?.content?.find((b) => b.tool_use_id === "exec_1");
+        if (block !== undefined && typeof block.content === "string") taskId = block.content.trim();
+      },
+    });
+    expect(taskId).toBeDefined();
+    expect(run.resultText(1)).toBe(taskId!);
+    expect(dataMessages(run.frames).some((m) => m.type === "system" && m.subtype === "task_notification" && m.task_id === taskId)).toBe(true);
+  });
+});
+
+describe("exec: store, notify, pictures and sound", () => {
+  test("store and load keep JSON values between scripts of a session", async () => {
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'await store("plan", {step: 2})' } }, { exec: { code: '(await load("plan")).step' } }] });
+    expect(run.resultText(2)).toBe("2");
+  });
+
+  test("a value over the cap is refused, naming the cap", async () => {
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'try { await store("big", "x".repeat(1100000)) } catch (e) { text(e.message) }' } }] });
+    expect(run.resultText(1)).toContain("at most 1048576 bytes (1 MiB)");
+  });
+
+  test("a new engine (a restart) starts with nothing stored", async () => {
+    await runExec({ cwd: dir, rounds: [{ exec: { code: 'await store("k", "v")' } }] });
+    const after = await runExec({ cwd: dir, rounds: [{ exec: { code: 'text(String(await load("k")))' } }] });
+    expect(after.resultText(1)).toBe("undefined");
+  });
+
+  test("notify: the person sees the line before the script ends; the model gets it in order", async () => {
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'text("one"); notify("halfway"); await tools.write_file({path: "n.txt", content: "n"}); text("two")' } }] });
+    expect(run.resultText(1)).toBe("one\nhalfway\ntwo");
+    const messages = dataMessages(run.frames);
+    const noticeAt = messages.findIndex((m) => m.type === "system" && m.subtype === "exec_notify" && m.text === "halfway" && m.tool_use_id === "exec_1");
+    const resultAt = messages.findIndex((m) => m.type === "user" && m.parent_tool_use_id === undefined && JSON.stringify(m).includes('"tool_use_id":"exec_1"'));
+    expect(noticeAt).toBeGreaterThanOrEqual(0);
+    expect(noticeAt).toBeLessThan(resultAt);
+  });
+
+  test("on a model that takes no pictures or sound, image and audio print one line with the path and the script goes on", async () => {
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64");
+    writeFileSync(join(dir, "p.png"), png);
+    writeFileSync(join(dir, "s.wav"), "RIFF");
+    const run = await runExec({
+      cwd: dir,
+      description: { readsImages: false },
+      rounds: [{ exec: { code: 'await image("p.png"); await audio("s.wav"); text("after")' } }],
+    });
+    const out = run.resultText(1);
+    expect(out).toContain("[image not shown: this model does not take pictures; the file is p.png]");
+    expect(out).toContain("[audio not shown: this model does not take sound; the file is s.wav]");
+    expect(out.endsWith("after")).toBe(true);
+  });
+
+  test("on a model that takes pictures, image() hands the picture to the model", async () => {
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64");
+    writeFileSync(join(dir, "p.png"), png);
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'text("look"); await image(await tools.view_image({path: "p.png"}))' } }] });
+    const content = run.resultContent(1) as Array<{ type: string }>;
+    expect(content.map((b) => b.type)).toEqual(["text", "image"]);
+  });
+});
+
+describe("exec: when it is offered", () => {
+  const names = (run: Awaited<ReturnType<typeof runExec>>): string[] => (run.requests[0]!.tools ?? []).map((t) => t.name).sort();
+
+  test("with the option off the tool list is exactly today's; on, it adds exec", async () => {
+    const off = await runExec({ cwd: dir, execTool: false, rounds: [] });
+    const on = await runExec({ cwd: dir, rounds: [] });
+    expect(names(off)).not.toContain("exec");
+    expect(names(on)).toEqual([...names(off), "exec"].sort());
+  });
+});

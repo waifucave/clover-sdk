@@ -4960,7 +4960,15 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             return { registered: d.canonicalName, description: spec.description, inputSchema: spec.inputSchema };
           }),
         serverOf: (tool) => mcpServerIdentityForCall(tool)?.name,
-        write: (message) => output.write({ type: "data", message } as WinterFrame),
+        // A nested call's frames reach the host exactly as a direct call's do: picture bytes emptied (`toolResultsForHost`).
+        write: (message) => {
+          const inner = message.message as { content?: unknown } | undefined;
+          const hostMessage =
+            message.type === "user" && inner !== undefined && Array.isArray(inner.content)
+              ? { ...message, message: { ...inner, content: toolResultsForHost(inner.content as ContentBlock[]) } }
+              : message;
+          output.write({ type: "data", message: { ...hostMessage, ...(hostMessage.type === "system" ? { uuid: randomUUID() } : {}) } } as WinterFrame);
+        },
         ...(opts.execLockKeyFor !== undefined ? { lockKeyFor: opts.execLockKeyFor } : {}),
         ...(typeof config.localComputerName === "string" && config.localComputerName !== "" ? { localName: config.localComputerName } : {}),
         modelReadsImages: () => currentModelDescription()?.readsImages !== false,
