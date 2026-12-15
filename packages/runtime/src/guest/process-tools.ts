@@ -8,6 +8,8 @@ export async function guestBash(input: unknown, ctx: ToolExecutionContext): Prom
     const session = guestFileSessionOf(ctx);
     if (!session) return undefined;
     if (!session.executeProcess) return { output: "Error [guest_tool_unsupported]: Bash has no protected guest process port", isError: true };
+    // `workdir` (nested callers) has no confined guest implementation: refuse, never run in the session's folder instead.
+    if (input && typeof input === "object" && !Array.isArray(input) && (input as Record<string, unknown>).workdir !== undefined) return { output: "Error [guest_tool_unsupported]: Bash workdir has no confined guest implementation", isError: true };
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new GuestProcessError("invalid_request", "Bash requires input");
     const value = input as Record<string, unknown>;
     if (typeof value.command !== "string" || !value.command || (value.timeout !== undefined && (typeof value.timeout !== "number" || !Number.isFinite(value.timeout) || value.timeout <= 0)) || (value.description !== undefined && typeof value.description !== "string") || (value.run_in_background !== undefined && typeof value.run_in_background !== "boolean") || (value.dangerouslyDisableSandbox !== undefined && typeof value.dangerouslyDisableSandbox !== "boolean")) throw new GuestProcessError("invalid_request", "invalid Bash input");
