@@ -6,6 +6,7 @@ import { parseExecInput } from "./cell.ts";
 import { compileExecScript } from "./cell-worker.ts";
 import { MANUAL_CHARS_PER_TOKEN, execManual } from "./manual.ts";
 import { APPLY_PATCH_TOOL, FIXED_NESTED, nestedTable } from "./names.ts";
+import { ExecSessionState } from "./session-state.ts";
 
 const tokens = (text: string): number => Math.ceil(text.length / MANUAL_CHARS_PER_TOKEN);
 
@@ -133,5 +134,35 @@ describe("exec script compile (the last-value print)", () => {
 
   test("dynamic import is refused", () => {
     expect(() => compileExecScript('await import("node:fs")')).toThrow();
+  });
+});
+
+describe("exec store: the session's cap", () => {
+  const mib = (n: number): string => JSON.stringify("x".repeat(n * 1024 * 1024 - 64));
+
+  test("two scripts that each fit on their own cannot both commit past 8 MiB: the second's writes are not kept", () => {
+    const state = new ExecSessionState();
+    const a = new Map<string, string>();
+    const b = new Map<string, string>();
+    for (let i = 0; i < 5; i++) {
+      expect(state.checkValue(`a${i}`, mib(1), a)).toBeUndefined();
+      a.set(`a${i}`, mib(1));
+      expect(state.checkValue(`b${i}`, mib(1), b)).toBeUndefined();
+      b.set(`b${i}`, mib(1));
+    }
+    expect(state.commit(a)).toBeUndefined();
+    expect(state.commit(b)).toContain("were not kept");
+    expect(state.load("a0")).toBeDefined();
+    expect(state.load("b0")).toBeUndefined();
+  });
+
+  test("key bytes count toward the cap", () => {
+    const state = new ExecSessionState();
+    const value = JSON.stringify("x".repeat(1024 * 1024 - 2));
+    const writes = new Map<string, string>();
+    for (let i = 0; i < 7; i++) writes.set(`k${i}`, value);
+    expect(state.commit(writes)).toBeUndefined();
+    // 7 values of exactly 1 MiB plus their keys: another full 1 MiB value no longer fits.
+    expect(state.checkValue("last", value, new Map())).toContain("8 MiB");
   });
 });

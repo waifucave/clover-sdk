@@ -550,9 +550,12 @@ class ExecCell {
 
   private finish(): ExecRunResult {
     const limitHit = this.stopping === "limit";
-    if (!limitHit && this.stopping !== "interrupt") this.state.commit(this.storeWrites);
     let isError = false;
     const tail: string[] = [];
+    if (!limitHit && this.stopping !== "interrupt") {
+      const refused = this.state.commit(this.storeWrites);
+      if (refused !== undefined) tail.push(refused);
+    }
     const printed = this.items.length > 0 || this.spill !== undefined;
     if (this.terminal?.kind === "done") {
       if (!printed && this.terminal.value !== undefined) this.addText(this.terminal.value);
