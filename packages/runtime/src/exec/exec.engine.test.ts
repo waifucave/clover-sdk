@@ -319,12 +319,21 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
     expect(readFileSync(join(dir, "u.txt"), "utf8")).toBe("one\nthree\n");
   });
 
-  test("a patch on a file not read since it last changed is refused with the edit rule's text and writes nothing", async () => {
+  test("a patch on a file never read is applied", async () => {
     writeFileSync(join(dir, "unread.txt"), "one\ntwo\n");
-    const body = patch("*** Add File: other.txt", "+o", "*** Update File: unread.txt", " one", "-two", "+three");
+    const body = patch("*** Update File: unread.txt", " one", "-two", "+three");
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: "const r = await tools.apply_patch(texts.p); text(r.changed.length)", texts: { p: body } } }] });
+    expect(run.resultText(1)).toBe("1");
+    expect(readFileSync(join(dir, "unread.txt"), "utf8")).toBe("one\nthree\n");
+  });
+
+  test("a patch whose context no longer matches writes nothing and names the hunk", async () => {
+    writeFileSync(join(dir, "moved.txt"), "one\ntwo\n");
+    const body = patch("*** Add File: other.txt", "+o", "*** Update File: moved.txt", " one", "-was", "+three");
     const run = await runExec({ cwd: dir, rounds: [{ exec: { code: "try { await tools.apply_patch(texts.p) } catch (e) { text(e.message) }", texts: { p: body } } }] });
-    expect(run.resultText(1)).toContain("haven't been read since the file last changed");
-    expect(readFileSync(join(dir, "unread.txt"), "utf8")).toBe("one\ntwo\n");
+    expect(run.resultText(1)).toContain("does not apply");
+    expect(run.resultText(1)).toContain('update "moved.txt"');
+    expect(readFileSync(join(dir, "moved.txt"), "utf8")).toBe("one\ntwo\n");
     expect(existsSync(join(dir, "other.txt"))).toBe(false);
   });
 

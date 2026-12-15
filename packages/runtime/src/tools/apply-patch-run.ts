@@ -116,7 +116,7 @@ export interface PatchIo {
 
 /** The session's own rules about a file's text, which only the host that has the session can ask. All optional. */
 export interface PatchPolicy {
-  /** A whole file is about to be replaced (an added or moved-to path that exists). Throw to refuse; return a note to show. */
+  /** A whole file is about to be replaced (an added or moved-to path that exists). Return a note to show; throw to refuse. */
   overwrite?(path: string, text: string, mtimeMs: number): string | undefined;
   /** Stretches of the file's own text are about to change (none: lines are only added). Throw to refuse; return a note to show. */
   edit?(path: string, text: string, mtimeMs: number, stretches: readonly string[]): string | undefined;
@@ -179,7 +179,7 @@ async function prepare(op: PatchOp, io: PatchIo, opts: ApplyPatchOpsOptions, cla
     const path = at(op.path);
     const found = await io.inspect(path, { access: ["write"], followLink: true, createParents: true });
     claim(path, found.real, op.patchLine);
-    // Like Codex, adding a file that exists replaces it; that is Write's overwrite, with Write's read rule.
+    // Like Codex (apply-patch/src/lib.rs, Hunk::AddFile), adding a file that exists replaces it.
     if (!found.exists) return { kind: "add", path, previous: undefined, content: op.text, note: undefined };
     const current = await readFile(path, found, true);
     return { kind: "add", path, previous: current.text, content: op.text, note: overwriteAllowed(path, current.text, current.mtimeMs) };
@@ -201,7 +201,7 @@ async function prepare(op: PatchOp, io: PatchIo, opts: ApplyPatchOpsOptions, cla
   const current = await readFile(from, found, !moves);
   const outcome = applyChunks(current.text, from, op.chunks);
 
-  // The read rule, once per stretch the patch replaces (a chunk that only adds lines replaces none).
+  // The policy's note, once per stretch the patch replaces (a chunk that only adds lines replaces none).
   const lines = splitSourceLines(current.text).lines;
   const stretches = outcome.regions.map((r) => {
     const first = lines[r.at]!;

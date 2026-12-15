@@ -86,24 +86,25 @@ export function localPatchIo(ctx: ToolExecutionContext): PatchIo {
   };
 }
 
-/** The session's read-before-edit rule (Edit's and Write's, read-ladder.ts) and what it records after a write. */
+/**
+ * What a patch records about reads, and the notes it shows. A patch carries its own proof: every hunk's context must
+ * match the file as it is now, or nothing is written (applyChunks). So, as in Codex, no file needs to have been read
+ * first: an update, a delete, a move, and an add onto an existing file are not refused by the read-before-edit rule
+ * (Write and Edit keep it; the person's read rules, levels, cards, hooks and the sandbox all still apply). When the
+ * file changed since the model last saw it, the note says what changed, as Edit's does.
+ */
 export function localPatchPolicy(ctx: ToolExecutionContext): PatchPolicy {
   const deps: ReadLadderDeps = { readState: ctx.readState, probeReadAccess: ctx.permissions.probeReadAccess };
   const strength = ctx.editStrength !== undefined ? { strength: ctx.editStrength } : {};
+  const noteOf = (decision: ReturnType<typeof evaluateEditRead>): string | undefined => (decision.eligible ? decision.note : undefined);
   return {
-    // Write's rule for a path that already holds a file this patch replaces whole.
     overwrite(path, text, mtimeMs) {
-      const decision = evaluateEditRead({ filePath: path, currentMtimeMs: mtimeMs, operation: "overwrite", ...strength, currentContent: text }, deps);
-      if (!decision.eligible) throw new Error(decision.reason);
-      return decision.note;
+      return noteOf(evaluateEditRead({ filePath: path, currentMtimeMs: mtimeMs, operation: "overwrite", ...strength, currentContent: text }, deps));
     },
-    // Edit's rule, once per stretch the patch replaces (a patch that only adds lines replaces none).
     edit(path, text, mtimeMs, stretches) {
       let note: string | undefined;
       for (const oldString of stretches.length === 0 ? [""] : stretches) {
-        const decision = evaluateEditRead({ filePath: path, currentMtimeMs: mtimeMs, operation: "edit", ...strength, currentContent: text, oldString, replaceAll: true }, deps);
-        if (!decision.eligible) throw new Error(decision.reason);
-        note ??= decision.note;
+        note ??= noteOf(evaluateEditRead({ filePath: path, currentMtimeMs: mtimeMs, operation: "edit", ...strength, currentContent: text, oldString, replaceAll: true }, deps));
       }
       return note;
     },

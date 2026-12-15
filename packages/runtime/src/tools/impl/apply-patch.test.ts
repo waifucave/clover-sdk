@@ -194,14 +194,25 @@ describe("apply_patch: checked before anything is written", () => {
   });
 });
 
-describe("apply_patch: the read rule is Edit's and Write's", () => {
-  test("a weak model must have read a file before updating it; a strong one need not", async () => {
-    const dir = fixture({ "a.txt": "a\n" });
-    const refused = await failure(applyPatch({ patch: wrap("*** Update File: a.txt", "-a", "+b") }, makeCtx(dir, { strength: "weak" })));
-    expect(refused.message).toContain("hasn't been read");
-    expect(read(dir, "a.txt")).toBe("a\n");
-    await applyPatch({ patch: wrap("*** Update File: a.txt", "-a", "+b") }, makeCtx(dir, { strength: "strong" }));
-    expect(read(dir, "a.txt")).toBe("b\n");
+describe("apply_patch: the hunks are the proof, as in Codex", () => {
+  test("a weak model updates, deletes and moves a file it never read", async () => {
+    const dir = fixture({ "a.txt": "a\n", "d.txt": "d\n", "m.txt": "m\n" });
+    await applyPatch({ patch: wrap("*** Update File: a.txt", "-a", "+b", "*** Delete File: d.txt", "*** Update File: m.txt", "*** Move to: n.txt", "-m", "+n") }, makeCtx(dir, { strength: "weak" }));
+    expect([read(dir, "a.txt"), existsSync(join(dir, "d.txt")), existsSync(join(dir, "m.txt")), read(dir, "n.txt")]).toEqual(["b\n", false, false, "n\n"]);
+  });
+
+  test("adding a file that exists replaces it, as Codex does, read or not", async () => {
+    const dir = fixture({ "a.txt": "old\n" });
+    await applyPatch({ patch: wrap("*** Add File: a.txt", "+new") }, makeCtx(dir, { strength: "weak" }));
+    expect(read(dir, "a.txt")).toBe("new\n");
+  });
+
+  test("a hunk whose context no longer matches writes nothing and names the hunk", async () => {
+    const dir = fixture({ "a.txt": "a\n", "b.txt": "b\n" });
+    const err = await failure(applyPatch({ patch: wrap("*** Add File: c.txt", "+c", "*** Update File: b.txt", "-gone", "+x") }, makeCtx(dir, { strength: "weak" })));
+    expect(err.message).toContain("does not apply");
+    expect(err.message).toContain('update "b.txt"');
+    expect([read(dir, "b.txt"), existsSync(join(dir, "c.txt"))]).toEqual(["b\n", false]);
   });
 
   test("an update records what the model now knows of the file", async () => {
