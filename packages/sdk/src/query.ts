@@ -221,6 +221,16 @@ export interface Query extends AsyncGenerator<SdkMessage> {
    */
   setAdditionalDirectories?(directories: readonly string[]): Promise<void>;
   /**
+   * CLOVER (E1), HOST-ONLY: the computer the session is attached to, by name (`null`: none). The `exec` script's calls
+   * that name no computer take this computer's lock. Send it before answering the attach call, so later calls see it.
+   */
+  setAttachedComputer?(computer: string | null): Promise<void>;
+  /**
+   * CLOVER (E1), HOST-ONLY: a card the HOST shows for a call inside an `exec` script opened (`open: true`) or closed.
+   * The script's clock does not run while one of its calls has a card open.
+   */
+  setExecCard?(toolUseId: string, open: boolean): Promise<void>;
+  /**
    * WS-23 -- WINTER-ONLY, additive: compact the conversation NOW, on the model the session is live on,
    * and resolve once it has finished (`retainedCount`: the messages kept beside the summary). A host
    * calls it before a switch to another provider whose model cannot hold the conversation, so the model
@@ -1238,6 +1248,8 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     ...(Array.isArray(options.tools) ? { tools: [...options.tools] } : {}),
     ...(options.deferTools !== undefined ? { deferTools: [...options.deferTools] } : {}),
     ...(typeof options.hostToolSearch === "string" && options.hostToolSearch !== "" ? { hostToolSearch: options.hostToolSearch } : {}),
+    ...(options.execTool === true ? { execTool: true } : {}),
+    ...(typeof options.localComputerName === "string" && options.localComputerName !== "" ? { localComputerName: options.localComputerName } : {}),
     ...(typeof options.notificationPreamble === "string" && options.notificationPreamble.trim() !== "" ? { notificationPreamble: options.notificationPreamble } : {}),
     ...(options.legacyToolNames !== undefined ? { legacyToolNames: { ...options.legacyToolNames } } : {}),
     ...(options.reservedMcpServerNames !== undefined ? { reservedMcpServerNames: [...options.reservedMcpServerNames] } : {}),
@@ -2030,6 +2042,12 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
   // HOST-ONLY: Winter's own `set_additional_directories` control subtype; the engine validates and answers `invalid_directories` for anything but absolute paths.
   gen.setAdditionalDirectories = async (directories: readonly string[]) => {
     await sendControlRequest("set_additional_directories", { directories: [...directories] });
+  };
+  gen.setAttachedComputer = async (computer: string | null) => {
+    await sendControlRequest("set_attached_computer", { computer });
+  };
+  gen.setExecCard = async (toolUseId: string, open: boolean) => {
+    await sendControlRequest("exec_card", { tool_use_id: toolUseId, open });
   };
   // WS-23: Winter's own `compact` control subtype (snake_case payload, like every control payload).
   gen.compact = async (opts?: { customInstructions?: string }) => {

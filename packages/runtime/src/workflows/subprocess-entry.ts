@@ -25,6 +25,8 @@
 import { runWorkflowScript, type AgentBridgeResult, type WorkflowResolveResult } from "./script-api.ts";
 import { encodeNdjson, splitNdjson, type BridgeRequest, type BridgeResponse, type WorkerInit, type WorkflowRef } from "./bridge.ts";
 import type { AgentOpts } from "./types.ts";
+import { EXEC_WORKER_KIND, type ExecWorkerInit } from "../exec/bridge.ts";
+import { runExecWorker } from "../exec/cell-worker.ts";
 
 // --- The argv contract ---------------------------------------------------------------------------
 //
@@ -127,6 +129,16 @@ export async function workflowWorkerMain(
   } catch (err) {
     io.stderr.write(`winter: workflow worker could not read its init line: ${errorText(err)}\n`);
     return WORKFLOW_WORKER_BROKEN_EXIT_CODE;
+  }
+
+  // E1: the same sandboxed worker runs an `exec` script when its init line says so (exec/cell-worker.ts).
+  if ((init as unknown as { kind?: unknown }).kind === EXEC_WORKER_KIND) {
+    await runExecWorker(init as unknown as ExecWorkerInit, {
+      nextLine: () => lines.next(),
+      post: (message) => writes.push(writeAndFlush(io.stdout, encodeNdjson(message))),
+    });
+    await Promise.all(writes);
+    return 0;
   }
 
   // Request/reply correlation. Replies are keyed by `callId` and may arrive in ANY order -- with a

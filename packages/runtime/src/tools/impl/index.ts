@@ -94,6 +94,8 @@ import "./read-notifications.ts";
 // without leg 1). `tools/impl/partial-wiring.test.ts` pins each leg's own failure text.
 import "./skill.ts";
 import "./workflow.ts";
+// E1: the `exec` script tool (offered only with `RuntimeConfig.execTool` and a sandbox for its worker).
+import "./exec.ts";
 import "./web-fetch.ts";
 
 // A3 (web tools): WebSearch. Reads the session-keyed web runtime (web/session-runtime.ts, populated

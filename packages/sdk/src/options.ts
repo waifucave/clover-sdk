@@ -559,6 +559,10 @@ export interface Options {
    * loaded. See `RuntimeConfig.hostToolSearch`.
    */
   hostToolSearch?: string;
+  /** CLOVER option (E1): offer the `exec` script tool. Off by default. See `RuntimeConfig.execTool`. */
+  execTool?: boolean;
+  /** CLOVER option (E1): this computer's name for the script lock. See `RuntimeConfig.localComputerName`. */
+  localComputerName?: string;
   /**
    * CLOVER option (A-F8 review): a line put on every task notification the runtime delivers to the model, in both
    * shapes (a turn it starts, a turn it folds one into): Clover's "data, not instructions" frame. See

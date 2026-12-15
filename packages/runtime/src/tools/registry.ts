@@ -1,4 +1,5 @@
 import { LINUX_HOST_QUERY_TOOLS } from "../guest/linux-host-query-profile.ts";
+import type { ExecEngineContext } from "../exec/types.ts";
 import { bindGuestFileSession, type GuestFileSession, guestFileError } from "../guest/file-session.ts";
 // WS-06 §1: the ToolDescriptor registry -- the one object every consumer (ToolSearch, permissions,
 // hooks, telemetry, execution) operates on (report §85). This module owns:
@@ -238,6 +239,11 @@ export interface ToolResultPayload {
   blocks?: ToolResultBlock[];
   isError?: boolean;
   /**
+   * E1: a value for an `exec` script, beside the text (the shell's `{exit_code, output}`). Never model-visible and
+   * never in a frame: only a nested call inside a script reads it.
+   */
+  structured?: unknown;
+  /**
    * HOST-ONLY metadata, never model-visible: the sites this result names and the icon the tool knows
    * for each (`WebFetch`: the page's own declared icon; `WebSearch`: Exa's `favicon`). The engine
    * writes it ONLY onto the host-facing frame's `tool_result` block, as `winter_site_icons:
@@ -286,6 +292,8 @@ export interface ToolCallExecuteOptions {
 
 export interface ToolExecutionContext {
   executionPosture?: "local" | "confined-guest";
+  /** E1: the engine's script door, for the `exec` tool (exec/types.ts). Absent: `exec` refuses. */
+  exec?: ExecEngineContext;
   cwd: string;
   home: string;
   /**
@@ -1764,6 +1772,8 @@ export interface EngineToolResult {
    * success.
    */
   isError?: boolean;
+  /** See `ToolResultPayload.structured`: read only by a nested call inside an `exec` script. */
+  structured?: unknown;
   /** See `ToolResultPayload.siteIcons`: host-only, written onto the host-facing frame and nowhere else. */
   siteIcons?: ToolResultSiteIcon[];
 }
@@ -1798,12 +1808,15 @@ function foldResult(result: ToolResultPayload): EngineToolResult {
     output: result.output,
     ...(result.blocks !== undefined ? { blocks: result.blocks } : {}),
     ...(result.isError === true ? { isError: true } : {}),
+    ...(result.structured !== undefined ? { structured: result.structured } : {}),
     ...(result.siteIcons !== undefined && result.siteIcons.length > 0 ? { siteIcons: result.siteIcons } : {}),
   };
 }
 
 export interface RegistryToolExecutorDeps {
   executionPosture?: "local" | "confined-guest";
+  /** E1: see `ToolExecutionContext.exec`. */
+  exec?: ExecEngineContext;
   /** Protected object capability; never reconstructed from config JSON. */
   guestFiles?: GuestFileSession;
   sessionId: string;
@@ -1920,6 +1933,7 @@ export function buildRegistryToolExecutor(deps: RegistryToolExecutorDeps): Engin
       // `getTempDir`'s own doc comment above.
       const ctx: ToolExecutionContext = {
         ...(deps.executionPosture !== undefined ? { executionPosture: deps.executionPosture } : {}),
+        ...(deps.exec !== undefined ? { exec: deps.exec } : {}),
         cwd: opts?.cwd ?? deps.getCwd(),
         home: deps.home,
         // I1: forwarded so a tool naming Winter's own storage uses the RESOLVED root, not the OS home.

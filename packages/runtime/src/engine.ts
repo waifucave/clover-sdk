@@ -8,6 +8,10 @@ import { hostMessageRequestKind, LINUX_HOST_MESSAGE_SUBTYPES, LINUX_HOST_QUERY_P
 import { sourceReadRestrictionGeneration } from "./sandbox/source-read.ts";
 import { withSandboxForEnded } from "./sandbox/launcher.ts";
 import { randomUUID } from "node:crypto";
+import { EXEC_CANONICAL_NAME, EXEC_CAPABILITY } from "./tools/descriptors/exec.ts";
+import { execCellAvailable } from "./exec/cell.ts";
+import { dropExecSessionState, execSessionState } from "./exec/session-state.ts";
+import type { NestedCall, NestedResultBlock, NestedSink } from "./exec/types.ts";
 import { statSync } from "node:fs";
 import { assertRuntimeExecutionPosture } from "./guest/execution-posture.ts";
 import { createHostCodeProcessClient, installHostCodeProcessClient, requireHostCodeProcessBroker } from "./sandbox/host-code-process.ts";
@@ -2186,6 +2190,11 @@ export interface EngineOptions {
    */
   toolLaneTails?: ToolLaneTails;
   /**
+   * E1: an IN-PROCESS host's own lock key for a call inside an `exec` script (the computer it lands on). Wins over
+   * the runtime's rule (`lower(input.computer ?? attached computer ?? localComputerName)`) when set.
+   */
+  execLockKeyFor?: (call: { name: string; input: unknown }) => string;
+  /**
    * Called for EVERY generation this run prices -- its own main-loop and inner generations, and
    * every descendant's it folded in. A CHILD engine is handed its parent's
    * `ChildEngineRunContext.recordDescendantCost` here, which is what makes a subagent's spend reach
@@ -3100,6 +3109,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     ...(opts.linuxSessionAdmission !== undefined && linuxSessionProfile(opts.linuxSessionAdmission) === LINUX_GUIDED_HOST_QUERY_PROFILE
       ? { allowedSubtypes: ["permission", RUNTIME_CONTEXT_SUBTYPE, ...LINUX_HOST_MESSAGE_SUBTYPES] } : {}),
   });
+  // E1: a top-level engine's end clears its session's script state (locks, store, cards); a subagent shares it.
+  if (config.agentId === undefined) facetDisposers.push(() => dropExecSessionState(config.sessionId));
   if (config.hostCodeProcessBroker !== undefined) {
     if (typeof config.hostCodeProcessBroker.generationId !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(config.hostCodeProcessBroker.generationId)) throw new Error("invalid host Code broker generation");
     facetDisposers.push(installHostCodeProcessClient({ client: createHostCodeProcessClient(bridge), generationId: config.hostCodeProcessBroker.generationId }));
@@ -3126,7 +3137,15 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   const realPromptStage: typeof bridgePromptStage = {
     async prompt(call, evalCtx, meta) {
       emitNotification("permission_prompt", `Permission requested for ${call.toolName}.`, "Permission required");
-      return bridgePromptStage.prompt(call, evalCtx, meta);
+      // E1: a card open on a call inside an `exec` script pauses that script's clock.
+      const execState = execSessionState(config.sessionId);
+      const cardId = call.toolUseId;
+      if (cardId !== undefined) execState.card(cardId, true);
+      try {
+        return await bridgePromptStage.prompt(call, evalCtx, meta);
+      } finally {
+        if (cardId !== undefined) execState.card(cardId, false);
+      }
     },
   };
 
@@ -4928,6 +4947,24 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       ...(opts.linuxSessionAdmission !== undefined ? { executionPosture: "confined-guest" as const, guestFiles: linuxSessionBindings(opts.linuxSessionAdmission).files } : {}),
       sessionId: config.sessionId,
       home: permissionHome,
+      // E1: the `exec` script's door into THIS engine's per-call pipeline (a subagent's scripts stay under its own policy).
+      exec: {
+        sessionId: config.sessionId,
+        door: (call, sink) => {
+          if (nestedCallDoor === undefined) return Promise.reject(new Error("a script's call can only run inside a tool round"));
+          return nestedCallDoor(call, sink);
+        },
+        callableTools: () =>
+          [...advertisedPartition.eager, ...advertisedPartition.deferred].map((d) => {
+            const spec = toolSpecFor(d);
+            return { registered: d.canonicalName, description: spec.description, inputSchema: spec.inputSchema };
+          }),
+        serverOf: (tool) => mcpServerIdentityForCall(tool)?.name,
+        write: (message) => output.write({ type: "data", message } as WinterFrame),
+        ...(opts.execLockKeyFor !== undefined ? { lockKeyFor: opts.execLockKeyFor } : {}),
+        ...(typeof config.localComputerName === "string" && config.localComputerName !== "" ? { localName: config.localComputerName } : {}),
+        modelReadsImages: () => currentModelDescription()?.readsImages !== false,
+      },
       // Code-mode images: the LIVE model's catalog row decides, per call, whether Read may hand it an
       // image (a `set_model` to a text-only row turns the next image Read into a text refusal).
       modelReadsImages: () => currentModelDescription()?.readsImages !== false,
@@ -5883,6 +5920,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     for (const cap of WEB_DERIVED_CAPABILITIES) {
       if (getRegisteredTool(cap.probeTool)?.executor !== undefined && cap.fact()) derived.push(cap.token);
     }
+    // E1: `exec` only when the host turned it on AND a sandbox can hold the script's worker here (not on Windows today).
+    if (config.execTool === true && getRegisteredTool(EXEC_CANONICAL_NAME)?.executor !== undefined && execCellAvailable()) derived.push(EXEC_CAPABILITY);
     const missing = derived.filter((token) => !base.includes(token));
     return missing.length === 0 ? base : [...base, ...missing];
   };
@@ -6022,6 +6061,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   let advertisedPartition = computeAdvertisedPartition();
   // WS-23: the names a ToolSearch call loaded, collected while that one call runs (see the execute site).
   let toolReferenceCollector: string[] | undefined;
+  // E1: the running round's per-call pipeline, for the calls inside an `exec` script of that round. Set while a round
+  // runs its calls, cleared after; an `exec` call only ever runs inside a round, so it always finds it.
+  let nestedCallDoor: ((call: NestedCall, sink: NestedSink) => Promise<void>) | undefined;
   /**
    * WS-23 (midconv, review I-2): the definitions of the tools a ToolSearch call just loaded, AS THEY STAND
    * NOW -- stored on the result so a later request re-renders exactly what the model was shown (the same
@@ -7149,6 +7191,28 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           //
           // PARKED like `set_model`: a turn never runs at two levels, so every assistant message of a
           // turn carries one `perTurnEffort` -- the invariant `withEffortMarkers` derives from.
+          // E1, HOST-ONLY: the computer the session is attached to (the lock key of a script's calls that name none).
+          if (cf.subtype === "set_attached_computer") {
+            const named = typeof cf.payload === "object" && cf.payload !== null ? (cf.payload as { computer?: unknown }).computer : undefined;
+            if (named !== null && named !== undefined && (typeof named !== "string" || named.length > 256)) {
+              output.write({ type: "control_response", requestId: cf.requestId, ok: false, error: { code: "invalid_computer", message: "set_attached_computer needs { computer: string | null }" } });
+              continue;
+            }
+            execSessionState(config.sessionId).attachedComputer = typeof named === "string" && named.trim() !== "" ? named.trim().toLowerCase() : undefined;
+            output.write({ type: "control_response", requestId: cf.requestId, ok: true });
+            continue;
+          }
+          // E1, HOST-ONLY: a card the HOST shows for a call inside an `exec` script opened or closed (the script's clock pauses).
+          if (cf.subtype === "exec_card") {
+            const payload = typeof cf.payload === "object" && cf.payload !== null ? (cf.payload as { tool_use_id?: unknown; open?: unknown }) : {};
+            if (typeof payload.tool_use_id !== "string" || payload.tool_use_id === "" || typeof payload.open !== "boolean") {
+              output.write({ type: "control_response", requestId: cf.requestId, ok: false, error: { code: "invalid_exec_card", message: "exec_card needs { tool_use_id: string, open: boolean }" } });
+              continue;
+            }
+            execSessionState(config.sessionId).card(payload.tool_use_id, payload.open);
+            output.write({ type: "control_response", requestId: cf.requestId, ok: true });
+            continue;
+          }
           if (cf.subtype === "set_additional_directories") {
             // HOST-ONLY: the folders the session may work in beside its cwd, replaced WHOLE and for every spawn from here on (a running command keeps what it started with).
             const named = typeof cf.payload === "object" && cf.payload !== null ? (cf.payload as { directories?: unknown }).directories : undefined;
@@ -10671,7 +10735,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // (`prefetchGatingHooks`) can never disagree about which calls are refused and under which identity. Reads only; a
       // refusal is RETURNED, and `processCall` records it.
       type GateResolution = { refusal: ContentBlock } | { permissionCall: PermissionCall };
-      const resolveGate = (call: (typeof turn.calls)[number], callMcpServer: McpServerIdentity | undefined): GateResolution => {
+      const resolveGate = (call: (typeof turn.calls)[number], callMcpServer: McpServerIdentity | undefined, nested = false): GateResolution => {
         const refuse = (block: ContentBlock): GateResolution => ({ refusal: block });
         // Phase 4 Task 3 (MUST 6, WS-09 §8.2/§8.5): the load-first execution-boundary check runs
         // BEFORE permission evaluation even starts — an unloaded deferred tool is not yet
@@ -10715,7 +10779,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         //
         // Ordering is otherwise untouched -- load-first still precedes the permission pipeline
         // (VERIFIED-CLEAN), and a genuinely deferred-but-loadable tool still gets the hint below.
-        if (isDeferredAndUnloaded(call.name)) {
+        // E1: a call inside an `exec` script is offered by the script's own callable list, never loaded with ToolSearch
+        // (loading is not permission: every check from here on still runs).
+        if (!nested && isDeferredAndUnloaded(call.name)) {
           // NEW-5 (residual round): the load-first branch picks its MESSAGE by why the name is
           // missing. A hidden Winter twin satisfies this predicate for the wrong reason -- it is
           // still `deferred: true` at its source, so `resolveDeferral` says "deferred" -- but the
@@ -10807,7 +10873,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // WS-24: the name this call's server was DECLARED under, when this subagent's own server was
         // renamed (`EngineOptions.mcpServerRenames`) -- one more identity, governed strictest-of.
         const declaredIdentity = declaredMcpIdentity(call.name);
-        const notOffered = [...aliasPermissionIdentities(call.name, config.toolAliases, sessionBrand), ...(declaredIdentity !== undefined ? [declaredIdentity] : [])].some(probeRule("deny"))
+        const notOffered = nested || [...aliasPermissionIdentities(call.name, config.toolAliases, sessionBrand), ...(declaredIdentity !== undefined ? [declaredIdentity] : [])].some(probeRule("deny"))
           ? undefined
           : toolNotOfferedRefusal(call.name);
         if (notOffered !== undefined) {
@@ -10857,10 +10923,17 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           enterLane?: () => Promise<unknown> | undefined;
           /** Handed the call's own execution promise, so the lane is held until the work has actually stopped. */
           onExecution?: (execution: Promise<unknown>) => void;
+          /**
+           * E1: a call inside an `exec` script. The SAME pipeline runs; only where its outcome goes differs: into the
+           * script's sink instead of the round's slot, and a throw fails that call alone instead of the round.
+           */
+          nested?: NestedSink;
         },
       ): Promise<"next" | "stop"> => {
+        const nested = mode.nested;
         const record = (block: ContentBlock): void => {
-          slots[index] = block;
+          if (nested !== undefined) nested.record(block as NestedResultBlock);
+          else slots[index] = block;
         };
         // A PLAIN-NAMED in-process tool (`McpSdkServerConfig.toolNames`) still answers to its old
         // `mcp__<server>__<tool>` spelling when the MODEL uses it -- a resumed history written before the
@@ -10927,7 +11000,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // `canUseTool`'s `mcpServer`. Before the `try`, so the catch's PostToolUseFailure has it too.
         const callMcpServer = mcpServerIdentityForCall(call.name);
         try {
-          const gate = resolveGate(call, callMcpServer);
+          const gate = resolveGate(call, callMcpServer, nested !== undefined);
           if ("refusal" in gate) {
             record(gate.refusal);
             return "next";
@@ -11243,7 +11316,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           // WS-23: the per-call tool-reference collector is exact because only a SERIAL call uses it: the
           // calls that load tools (`ToolSearch`) are never concurrency-safe, and a concurrent call neither
           // sets nor reads it, so it can never take another call's references.
-          if (!mode.concurrent) toolReferenceCollector = [];
+          if (!mode.concurrent && nested === undefined) toolReferenceCollector = [];
           const execution =
             answered !== undefined
               ? Promise.resolve(answeredToolResult(answered))
@@ -11253,8 +11326,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           const raced = await raceInterrupt(execution, interruptSignal);
           // Loaded for the dispatch either way (`emitToolReference` did), but only a tool declared deferred is
           // surfaced BY REFERENCE: one whose frozen declaration is eager is already in context.
-          const loadedTools = mode.concurrent ? [] : epochDeclaredTools !== undefined ? referenceableLoadedNames(epochDeclaredTools, advertisedNamesFor(toolReferenceCollector)) : advertisedNamesFor(toolReferenceCollector);
-          if (!mode.concurrent) toolReferenceCollector = undefined;
+          const loadedTools = mode.concurrent || nested !== undefined ? [] : epochDeclaredTools !== undefined ? referenceableLoadedNames(epochDeclaredTools, advertisedNamesFor(toolReferenceCollector)) : advertisedNamesFor(toolReferenceCollector);
+          if (!mode.concurrent && nested === undefined) toolReferenceCollector = undefined;
           const loadedToolDefinitions = loadedDefinitionsFor(loadedTools);
           // WS-24: a FORK's frozen `tools` cannot carry what it just loaded (see `providerToolSpecs`), so
           // the definitions ride this result -- after the prefix the fork shares with its parent.
@@ -11263,6 +11336,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             interrupted = true;
             return "stop";
           }
+          nested?.onExecution(raced.value);
           // Spawn-surface parity (R-S4): an executor's `isError` rides the block as claude's own
           // `is_error: true` -- on the wire, into history, into persistence and into every adapter.
           // Code-mode images: a result that carries blocks (an image Read) is written as claude's own
@@ -11342,17 +11416,19 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           // this call just recorded, before the call's frame is sent and the round's tool message is
           // pushed and recorded -- so the wire, the history and the transcript all carry the replacement.
           if (postToolUseHookOutcome.transformedOutput !== undefined) {
-            const own = slots[index];
+            const own = nested !== undefined ? (nested.read() as ContentBlock | undefined) : slots[index];
             if (own !== undefined && own.type === "tool_result" && own.tool_use_id === call.id) {
-              slots[index] = { ...own, content: toolOutputReplacement(postToolUseHookOutcome.transformedOutput) };
+              record({ ...own, content: toolOutputReplacement(postToolUseHookOutcome.transformedOutput) });
             }
           }
         } catch (err) {
           const text = err instanceof Error ? err.message : String(err);
+          // E1: inside a script a throw fails that call alone -- the script's promise rejects with its text.
+          if (nested !== undefined) nested.onThrow(text);
           // SDK 0.0.40: this call's own text pads its own slot; the FIRST throw of the round names the
           // round's error result and pads the calls that never started (a serial round's behaviour).
-          throwTextByIndex.set(index, text);
-          if (toolThrowText === null) {
+          else throwTextByIndex.set(index, text);
+          if (nested === undefined && toolThrowText === null) {
             finalResult = { type: "result", subtype: "error_during_execution", is_error: true, result: text };
             toolThrowText = text;
           }
@@ -11374,7 +11450,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           // SDK 0.0.40: deferred for a concurrent call exactly like the normal path's PostToolUse effects.
           if (mode.concurrent) deferPostToolEffects(index, failureOutcome, failureHookName, applyFailureEffects);
           else applyFailureEffects();
-          return "stop";
+          return nested !== undefined ? "next" : "stop";
         }
         return "next";
       };
@@ -11391,6 +11467,28 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         originalCwd: config.cwd,
         sandboxEnabled: sandboxSettingsForSession.enabled !== false && commandSandboxAvailable(sandboxSettingsForSession),
       });
+      // E1: a call inside an `exec` script runs through `processCall` -- the one per-call pipeline of this round --
+      // one at a time per lock key (the script's lock, exec/lock.ts, orders them), and enters its tool's own
+      // concurrency lane exactly as a direct call does.
+      nestedCallDoor = async (nestedCall: NestedCall, sink: NestedSink): Promise<void> => {
+        const scheduling = schedulingForCall(currentToolName(nestedCall.name), nestedCall.input, bashReadOnlyContext());
+        let releaseLane: (() => void) | undefined;
+        let laneExecution: Promise<unknown> | undefined;
+        const lane = scheduling.kind === "lane" ? scheduling.lane : undefined;
+        const enterLane = lane !== undefined ? () => enterToolLane(sessionLaneTails, lane, new Promise<void>((resolve) => (releaseLane = resolve))) : undefined;
+        try {
+          await processCall({ id: nestedCall.id, name: nestedCall.name, input: nestedCall.input } as (typeof turn.calls)[number], -1, {
+            concurrent: false,
+            nested: sink,
+            readyToExecute: () => sink.ready(),
+            ...(enterLane !== undefined ? { enterLane, onExecution: (execution: Promise<unknown>) => { laneExecution = execution; } } : {}),
+          });
+        } finally {
+          const release = (): void => releaseLane?.();
+          if (laneExecution !== undefined) void laneExecution.then(release, release);
+          else release();
+        }
+      };
       // The round's PreToolUse hooks for its concurrency-safe calls, started TOGETHER (see `prefetchedPreToolUse`). A
       // concurrent call's hooks used to start only after the previous call's hooks AND permission pipeline had finished,
       // so N calls through a slow hook (a host that does a call's work inside it) took N times as long as one.
@@ -11537,6 +11635,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // are applied in call order, before any padding is decided.
       await settleConcurrent();
       await discardPrefetchedHooks();
+      nestedCallDoor = undefined;
 
       if (toolThrowText !== null) {
         // Ruling P1-H: the tool_use/tool_result pairing invariant must hold in ACCUMULATED HISTORY

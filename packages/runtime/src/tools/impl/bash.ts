@@ -587,7 +587,11 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
   // text is unchanged, the left-behind note included. A timeout, a stop and a stream kill report in the text alone, and
   // so does an exit 0 that left processes behind.
   const failedRun = !success && !result.timedOut && !result.aborted && !result.streamKilled;
-  return { output: adopted !== undefined ? `${formatted}\n${leftBehindNote(adopted)}` : formatted, ...(failedRun ? { isError: true } : {}) };
+  // E1: what a script's `exec_command` gets -- the command's output and its exit code (`null` for a timeout, a stop or
+  // a stream kill). A non-zero exit is an ordinary result there, as in Codex.
+  const scriptOutput = [stdoutCapped.text, ...(stderrCapped.text.length > 0 ? [stderrCapped.text] : [])].join("\n");
+  const structured = { output: scriptOutput, exit_code: result.timedOut || result.aborted || result.streamKilled ? null : result.exitCode };
+  return { output: adopted !== undefined ? `${formatted}\n${leftBehindNote(adopted)}` : formatted, ...(failedRun ? { isError: true } : {}), structured };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -763,6 +767,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   // And the write roots it could not hold and the folders it hid from reads this run (a read deny's walk unfinished), said at the start: the end has no note of its own.
   const backgroundUnheld = decision.posture === "sandboxed" ? protectedPathsNote(linuxUnheldProtectedPaths(sandboxRunInputs(ctx)), undefined, startReport ?? {}) : "";
   return {
+    structured: { task_id: taskId, output_file: outputPath },
     output: `background task ${taskId} started\noutput_file: ${outputPath}\n${backgroundUnheld !== "" ? `${backgroundUnheld}\n` : ""}${formatSandboxAnnotation(decision.posture, decision.sandboxOverrideRequested)}\nRead or grep that file for output as it accumulates; use task_output to peek, task_stop to stop it.`,
   };
 }

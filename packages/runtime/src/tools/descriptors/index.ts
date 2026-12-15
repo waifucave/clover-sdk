@@ -72,6 +72,7 @@ import "./web-search.ts";
 import "./winter-list-agents.ts";
 import "./winter-send-message.ts";
 import "./workflow.ts";
+import "./exec.ts";
 import "./write.ts";
 
 // A named export so a consumer can force this module to evaluate at an explicit point (rather than

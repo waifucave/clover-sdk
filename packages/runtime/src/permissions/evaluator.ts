@@ -1876,6 +1876,8 @@ const TASK_MODE_CLASS_SILENT_ALLOW: ReadonlySet<string> = new Set([
   "TaskOutput",
   "TaskStop",
   "EnterPlanMode",
+  // E1: the `exec` script alone can do nothing -- every tool call inside it is judged on its own at the same door.
+  "exec",
 ]);
 
 function isTaskModeClassSilentAllow(call: PermissionCall): boolean {

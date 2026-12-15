@@ -780,6 +780,17 @@ export interface RuntimeConfig {
    */
   hostToolSearch?: string;
   /**
+   * Clover extension (E1): offer the `exec` script tool. Off by default; with it off the tool list is exactly as before.
+   * Offered only where a sandboxed script worker can start (macOS Seatbelt, Linux confinement, or a host broker that
+   * reports a sandboxed worker); elsewhere the tool is not listed.
+   */
+  execTool?: boolean;
+  /**
+   * Clover extension (E1): this computer's name, the lock key of a script's calls that name no computer while none is
+   * attached. Compared lower-cased. Absent: "local".
+   */
+  localComputerName?: string;
+  /**
    * Clover extension (A-F8 review, 0.0.71): a line the host puts on every task notification the runtime delivers to
    * the model, after its own preamble and before the `<task-notification>` document: a notification that starts a
    * turn, and one folded into a running turn (a background task's completion, a Monitor event). Clover passes its
