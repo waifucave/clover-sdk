@@ -19,7 +19,7 @@ const dir = () => realpathSync(mkdtempSync(join(tmpdir(), "shell-kit-")));
 const settings = { enabled: false };
 const sessions: string[] = [];
 
-function kit(extra: { spawner?: Parameters<typeof createShellTasks>[0]["spawner"] } = {}): { kit: ShellTasks; notices: ShellTaskNotice[]; sessionId: string; cwd: string } {
+function kit(extra: Pick<Parameters<typeof createShellTasks>[0], "spawner"> = {}): { kit: ShellTasks; notices: ShellTaskNotice[]; sessionId: string; cwd: string } {
   const notices: ShellTaskNotice[] = [];
   const sessionId = `kit-${sessions.length}`;
   sessions.push(sessionId);
