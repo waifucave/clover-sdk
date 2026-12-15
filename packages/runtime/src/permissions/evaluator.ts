@@ -778,6 +778,7 @@ function shellWriteTargets(call: PermissionCall, ctx: EvaluationContext): string
  * directories and write via output redirection require explicit approval").
  */
 function shellCommandChangesDirectory(call: PermissionCall): boolean {
+  if (typeof call.input["workdir"] === "string") return true; // a nested call's `workdir` is a `cd` in front of the command
   const raw = call.input["command"];
   if (typeof raw !== "string") return false;
   const parts = flattenSubcommands(raw); // a `cd` inside a subshell moves THAT subshell's writes

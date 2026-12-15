@@ -216,6 +216,14 @@ export type { HostCodeCanonicalContext } from "./sandbox/host-code-broker.ts";
 export { buildPwdCaptureScript } from "./tools/bash-pwd-capture.ts";
 export { buildHostSandboxRunInputs } from "./tools/sandbox-run-inputs.ts";
 export type { HostSandboxRunInputs, SandboxRunInputs } from "./tools/sandbox-run-inputs.ts";
+// apply_patch (nested-only tool): the pure matcher, the whole check-then-write algorithm over an injected file system, and the local apply.
+export { applyHunks, parsePatch, PatchMatchError, PatchSyntaxError } from "./tools/apply-patch-format.ts";
+export type { PatchChunk, PatchOp, UpdateOp } from "./tools/apply-patch-format.ts";
+export { ApplyPatchError, applyPatchOps, parsePatchOrRefuse, patchTouches } from "./tools/apply-patch-run.ts";
+export type { ApplyPatchFile, ApplyPatchOpsOptions, ApplyPatchResult, PatchIo, PatchPolicy, PatchTouch } from "./tools/apply-patch-run.ts";
+export { decodeTextFile } from "./tools/apply-patch-lines.ts";
+export { applyPatch, localPatchIo, localPatchPolicy } from "./tools/impl/apply-patch.ts";
+export type { ApplyPatchOptions } from "./tools/impl/apply-patch.ts";
 export { createHostCodePermissionEvaluator, buildHostCodePermissionContext } from "./permissions/host-code.ts";
 export type { HostCodePermissionSnapshot, HostCodePermissionRequest, HostCodePermissionReceipt } from "./permissions/host-code.ts";
 export { buildSettingsRuleSeed } from "./production-wiring.ts";

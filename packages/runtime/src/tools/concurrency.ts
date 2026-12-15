@@ -35,7 +35,7 @@ import { bashMayChangeDirectory, isBashCommandReadOnly } from "../permissions/ba
 export const MAX_TOOL_CONCURRENCY = 10;
 
 /** The built-ins that always run concurrently, by canonical name. */
-export const CONCURRENCY_SAFE_BUILTINS: ReadonlySet<string> = new Set(["Read", "Glob", "Grep", "LSP", "WebFetch", "WebSearch", "Search", "Agent"]);
+export const CONCURRENCY_SAFE_BUILTINS: ReadonlySet<string> = new Set(["Read", "Glob", "Grep", "LSP", "WebFetch", "WebSearch", "Search", "Agent", "write_stdin"]);
 
 /** What `Bash`'s read-only classification needs to know about the session (claude reads the same three). */
 export interface BashReadOnlyContext {

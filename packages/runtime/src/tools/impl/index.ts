@@ -23,6 +23,7 @@
 // registration order in practice is: every stub, then every real executor replacing its own stub.
 import "./advisor.ts";
 import "./agent.ts";
+import "./apply-patch.ts";
 import "./ask-user-question.ts";
 import "./bash.ts";
 import "./cron.ts";
@@ -43,6 +44,7 @@ import "./task-graph.ts";
 import "./task-output.ts";
 import "./task-stop.ts";
 import "./todo-write.ts";
+import "./write-stdin.ts";
 import "./write.ts";
 
 // --- Phase 4 Task 8: the four P4 lanes' own executors --------------------------------------------

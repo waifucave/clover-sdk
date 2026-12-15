@@ -21,8 +21,8 @@ import { guestBash } from "../../guest/process-tools.ts";
 //   - `$OUTDIR` is now exported into the spawned shell's env alongside `$TMPDIR`, when `ctx.outDir`
 //     is configured (WS-12 §5.3: "The OUTDIR export remains a Winter extension").
 import { randomUUID } from "node:crypto";
-import { readFileSync, unlinkSync } from "node:fs";
-import { join, sep } from "node:path";
+import { readFileSync, statSync, unlinkSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import "../descriptors/bash.ts";
 import { replaceExecutor, type ToolExecutor, type ToolExecutionContext, type ToolResultPayload } from "../registry.ts";
 import { createBackgroundTask, openTaskOutputStream } from "../background-tasks.ts";
@@ -63,6 +63,17 @@ interface BashInput {
   description?: string;
   run_in_background?: boolean;
   dangerouslyDisableSandbox?: boolean;
+  /**
+   * NESTED CALLERS ONLY (the descriptor's advertised schema does not carry it; `exec`'s `exec_command` passes it, as
+   * Codex's does): the folder this one command runs in, relative to the session's folder. It is judged as a `cd` into
+   * it is, and it never moves the session's remembered folder.
+   */
+  workdir?: string;
+  /**
+   * NESTED CALLERS ONLY, with `run_in_background`: give the command a pipe for its input, for `write_stdin` to write to.
+   * Without it the command's input is closed (a read gets end-of-file at once), as it always was.
+   */
+  interactive?: boolean;
 }
 
 function parseBashInput(input: unknown): BashInput | { error: string } {
@@ -83,8 +94,16 @@ function parseBashInput(input: unknown): BashInput | { error: string } {
   if (obj.dangerouslyDisableSandbox !== undefined && typeof obj.dangerouslyDisableSandbox !== "boolean") {
     return { error: 'Bash: "dangerouslyDisableSandbox" must be a boolean' };
   }
+  if (obj.interactive !== undefined && typeof obj.interactive !== "boolean") {
+    return { error: 'Bash: "interactive" must be a boolean' };
+  }
+  if (obj.workdir !== undefined && (typeof obj.workdir !== "string" || obj.workdir.trim().length === 0)) {
+    return { error: 'Bash: "workdir" must be a non-empty string' };
+  }
   return {
     command: obj.command,
+    ...(obj.workdir !== undefined ? { workdir: obj.workdir as string } : {}),
+    ...(obj.interactive !== undefined ? { interactive: obj.interactive as boolean } : {}),
     ...(obj.timeout !== undefined ? { timeout: obj.timeout as number } : {}),
     ...(obj.description !== undefined ? { description: obj.description as string } : {}),
     ...(obj.run_in_background !== undefined ? { run_in_background: obj.run_in_background as boolean } : {}),
@@ -280,6 +299,23 @@ function carryCwdIfAllowed(pwdFile: string, ctx: ToolExecutionContext): void {
   if (isWithinAllowedDirs(finalCwd, ctx.cwd, computeCwdCarryAllowedRoots(ctx)) && canonicalizePath(finalCwd) !== canonicalizePath(ctx.cwd)) {
     ctx.session.setCwd(canonicalizePath(finalCwd));
   }
+}
+
+/** The absolute folder `workdir` names for this call, or the refusal to return (nothing ran). The same set of folders a `cd` may carry the session to. */
+function resolveWorkdir(workdir: string, ctx: ToolExecutionContext): string | ToolResultPayload {
+  const target = resolve(ctx.cwd, workdir.trim());
+  const allowed = computeCwdCarryAllowedRoots(ctx);
+  if (!isWithinAllowedDirs(target, ctx.cwd, allowed)) {
+    return { output: `Error: cd to '${target}' was refused: it is outside the allowed working directories for this session (${allowed.join(", ")}); the command was not run`, isError: true };
+  }
+  let isDirectory = false;
+  try {
+    isDirectory = statSync(target).isDirectory();
+  } catch {
+    /* missing */
+  }
+  if (!isDirectory) return { output: `Error: cd to '${target}' failed: no such folder; the command was not run`, isError: true };
+  return target;
 }
 
 function cleanupPwdFile(pwdFile: string): void {
@@ -529,7 +565,8 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
   }
   clearTimeout(registerTimer);
 
-  carryCwdIfAllowed(pwdFile, ctx);
+  // A command run in its own `workdir` never moves the session's folder.
+  if (input.workdir === undefined) carryCwdIfAllowed(pwdFile, ctx);
   cleanupPwdFile(pwdFile);
 
   const success = result.exitCode === 0 && !result.timedOut && !result.aborted;
@@ -676,9 +713,11 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
     ...runOptions,
     command: input.command,
     timeoutMs,
-    onSpawned: ({ pid, stopOwnedProcess, startReport: spawnedReport }) => {
+    // A background command a nested caller asked to be interactive has a pipe for its input, which `write_stdin` writes to.
+    ...(input.interactive === true ? { stdin: true } : {}),
+    onSpawned: ({ pid, stopOwnedProcess, writeStdin, startReport: spawnedReport }) => {
       startReport = spawnedReport;
-      const row = startTracking({ taskId, kind: "bash", outputPath, description, command: input.command, pid, ...(stopOwnedProcess ? { stopOwnedProcess } : {}), isBackgrounded: true, ...ownership, emitter });
+      const row = startTracking({ taskId, kind: "bash", outputPath, description, command: input.command, pid, ...(stopOwnedProcess ? { stopOwnedProcess } : {}), ...(writeStdin ? { writeStdin } : {}), isBackgrounded: true, ...ownership, emitter });
       // Review r2 finding 10 ("the option that keeps callers correct"): a TaskStop can land in the
       // window between the pre-spawn registration above and this callback -- the row is terminal by
       // the time the real pid arrives, `startTracking` correctly leaves it untouched (never re-arms
@@ -830,7 +869,14 @@ export const bashExecutor: ToolExecutor = {
     if (guestRefusal) return guestRefusal;
     const parsed = parseBashInput(input);
     if ("error" in parsed) return { output: `Error: ${parsed.error}`, isError: true };
-    return parsed.run_in_background ? runBackground(parsed, ctx) : runForeground(parsed, ctx);
+    // `workdir`: the command runs in that folder, which must be one a `cd` could carry the session to.
+    let runCtx = ctx;
+    if (parsed.workdir !== undefined) {
+      const refusal = resolveWorkdir(parsed.workdir, ctx);
+      if (typeof refusal !== "string") return refusal;
+      runCtx = { ...ctx, cwd: refusal };
+    }
+    return parsed.run_in_background ? runBackground(parsed, runCtx) : runForeground(parsed, runCtx);
   },
 };
 

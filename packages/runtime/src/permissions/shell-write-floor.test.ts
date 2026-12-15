@@ -141,6 +141,14 @@ describe("an allow RULE does not clear a write outside the working directories, 
     expect(prompts).toHaveLength(1);
   });
 
+  test("a nested call's `workdir` is a `cd` in front: a redirect asks, a command without one still allows", async () => {
+    const { ctx, prompts } = ctxWith("default", [rule("Bash(echo:*)", "allow")]);
+    const withWorkdir = await evaluate({ toolName: "Bash", input: { command: "echo x > f", workdir: "sub" } }, ctx);
+    expect(withWorkdir.decision).toBe("deny"); // headless: it asked
+    expect(prompts).toHaveLength(1);
+    expect((await evaluate(bash("echo x > f"), ctx)).decision).toBe("allow");
+  });
+
   test("inside the working directory, and to /dev/null, the rule still allows with no prompt", async () => {
     const { ctx, prompts } = ctxWith("default", [rule("Bash(echo:*)", "allow")]);
     expect((await evaluate(bash("echo x > build/out.txt"), ctx)).decision).toBe("allow");
