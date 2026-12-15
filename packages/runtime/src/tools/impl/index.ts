@@ -44,6 +44,7 @@ import "./task-graph.ts";
 import "./task-output.ts";
 import "./task-stop.ts";
 import "./todo-write.ts";
+import "./write-stdin.ts";
 import "./write.ts";
 
 // --- Phase 4 Task 8: the four P4 lanes' own executors --------------------------------------------
