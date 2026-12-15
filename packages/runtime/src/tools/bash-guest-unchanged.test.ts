@@ -56,6 +56,11 @@ function guestExecutor() {
   return buildRegistryToolExecutor(deps);
 }
 
+test("a confined-guest Bash call with `workdir` is refused in one line, never run in the session folder", async () => {
+  const result = await guestExecutor().execute({ id: "call", name: "Bash", input: { command: "pwd", workdir: "sub" } });
+  expect(result).toEqual({ output: "Error [guest_tool_unsupported]: Bash workdir has no confined guest implementation", isError: true });
+});
+
 async function advertisedBashDescription(): Promise<string> {
   const requests: ProviderRequest[] = [];
   const provider: Provider = { async generate(input) { requests.push(input); return { kind: "text", text: "done" }; } };
