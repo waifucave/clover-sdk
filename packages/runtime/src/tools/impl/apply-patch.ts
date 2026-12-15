@@ -1,4 +1,5 @@
-import { fstatSync } from "node:fs";
+import { fstatSync, renameSync } from "node:fs";
+import { join } from "node:path";
 import { guestToolUnsupported } from "../../guest/file-session.ts";
 import { assertHostCodePathAccess } from "../../sandbox/host-code-protection.ts";
 import { decodeTextFile } from "../apply-patch-lines.ts";
@@ -83,6 +84,15 @@ export function localPatchIo(ctx: ToolExecutionContext): PatchIo {
       }
       removePlanned(plan);
     },
+    async renameCase(from, to) {
+      const source = planWrite(from, { followLeafLink: false, createParents: false });
+      const dest = planWrite(to, { followLeafLink: false, createParents: false });
+      checkPlannedTarget(source, ctx, ["write"]);
+      checkPlannedTarget(dest, ctx, ["write"]);
+      if (source.existing === undefined || !source.existing.isFile()) throw new Error(`"${from}" is gone since the patch was checked; it was not renamed`);
+      if (!samePath(source.realParent, dest.realParent)) throw new Error(`"${to}" is not in the folder of "${from}"; it was not renamed`);
+      renameSync(source.realPath, join(source.realParent, dest.base));
+    },
   };
 }
 
@@ -131,20 +141,17 @@ const applyPatchExecutor: ToolExecutor = {
     const patch = typeof rawInput === "object" && rawInput !== null ? (rawInput as Record<string, unknown>)["patch"] : undefined;
     if (typeof patch !== "string") return { output: "Error: apply_patch requires a string field 'patch'", isError: true };
     // E1: inside an `exec` script each path is judged as the Write or Edit that would touch it alone (the session's
-    // rules, mode, fences, read rules and cards); one refused path refuses the whole patch before anything is written.
-    const authorizeAs = ctx.exec?.authorizeAs;
-    const authorize =
-      authorizeAs === undefined
-        ? undefined
-        : async (touches: readonly PatchTouch[]): Promise<void> => {
-            for (const touch of touches) {
-              const input = touch.as === "Write" ? { file_path: touch.path, content: "" } : { file_path: touch.path, old_string: "", new_string: "" };
-              const refusal = await authorizeAs(touch.as, input, ctx.toolUseId);
-              if (refusal !== undefined) throw new ApplyPatchError("refused", refusal);
-            }
-          };
+    // rules, mode, fences and read rules), with ONE card for the paths that ask; one refused path refuses the whole patch
+    // before anything is written.
+    // With no door to judge its paths (a host that built its own executor deps), the patch is refused, never run unjudged.
+    const authorizeTouches = ctx.exec?.authorizeTouches;
+    if (authorizeTouches === undefined) return { output: "Error: apply_patch: this session offers no door to judge the patch's paths, so nothing was changed", isError: true };
+    const authorize = async (touches: readonly PatchTouch[]): Promise<void> => {
+      const refusal = await authorizeTouches(touches, ctx.toolUseId);
+      if (refusal !== undefined) throw new ApplyPatchError("refused", refusal);
+    };
     try {
-      const result = await applyPatch({ patch }, ctx, authorize !== undefined ? { authorize } : {});
+      const result = await applyPatch({ patch }, ctx, { authorize });
       return { output: JSON.stringify(result), structured: { changed: result.changed } };
     } catch (err) {
       return { output: `Error: ${err instanceof Error ? err.message : String(err)}`, isError: true };

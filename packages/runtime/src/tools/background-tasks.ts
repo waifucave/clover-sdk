@@ -107,14 +107,14 @@ export function openTaskOutputStream(outputPath: string): WriteStream {
   return createWriteStream("", { fd: target.fd });
 }
 
-export function createBackgroundTask(kind: BackgroundTaskKind): { taskId: string; outputPath: string } {
-  if (!activeResolver) {
+/** `paths`: the shell kit's own output root (tools/shell-tasks.ts); absent, the run's configured one. */
+export function createBackgroundTask(kind: BackgroundTaskKind, paths?: SessionTempDirPaths): { taskId: string; outputPath: string } {
+  if (paths === undefined && !activeResolver) {
     throw new Error(
       `background-tasks: createBackgroundTask("${kind}") called before configureBackgroundTaskRoot(...) -- the engine wires this once per run (see this module's own header)`,
     );
   }
-  const paths = activeResolver();
-  const tasksDir = ensureTasksDir(paths); // lazy: creates `tasks/` on first call, validated no-op after
+  const tasksDir = ensureTasksDir(paths ?? activeResolver!()); // lazy: creates `tasks/` on first call, validated no-op after
   rememberFolder(tasksDir); // 0.0.77: its real path as made, for the outputs' verified opens (openTaskOutputStream)
   const taskId = randomUUID();
   return { taskId, outputPath: join(tasksDir, `${taskId}.output`) };

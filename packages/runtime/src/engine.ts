@@ -11,7 +11,8 @@ import { randomUUID } from "node:crypto";
 import { EXEC_CANONICAL_NAME, EXEC_CAPABILITY } from "./tools/descriptors/exec.ts";
 import { execCellAvailable } from "./exec/cell.ts";
 import { execManual } from "./exec/manual.ts";
-import { FIXED_NESTED, NESTED_ONLY_TOOLS, nestedTable } from "./exec/names.ts";
+import { APPLY_PATCH_TOOL, FIXED_NESTED, NESTED_ONLY_TOOLS, nestedTable } from "./exec/names.ts";
+import { requestToWire, streamEventFromWire, topLevelRows, turnFromWire, wireTableFor, type WireTable } from "./exec/top-level.ts";
 import { dropExecSessionState, execSessionState } from "./exec/session-state.ts";
 import type { NestedCall, NestedResultBlock, NestedSink } from "./exec/types.ts";
 import { statSync } from "node:fs";
@@ -729,6 +730,18 @@ function withoutLoadedTools(block: Extract<ContentBlock, { type: "tool_result" }
  * copied before it is touched, so the history, the transcript and the provider requests never see a field
  * this adds.
  */
+/** E1c: a stream sink that hands the host today's tool names (a tool call's start in a wire name is renamed back). */
+function wireNamedSink(sink: ProviderStreamSink, table: WireTable): ProviderStreamSink {
+  return {
+    onStreamEvent: (event) => sink.onStreamEvent(streamEventFromWire(event, table)),
+    onRetry: (info) => sink.onRetry(info),
+    onRateLimit: (info) => sink.onRateLimit(info),
+    onAuthStatus: (info) => sink.onAuthStatus(info),
+    onReasoningSummary: (text) => sink.onReasoningSummary(text),
+    onReasoningProgress: (progress) => sink.onReasoningProgress(progress),
+  };
+}
+
 /** E1: the hook stage for one path of an apply_patch (`ExecEngineContext.authorizeAs`): the hooks saw the whole call. */
 const NO_HOOKS_STAGE: HookStage = {
   preToolUse: async () => ({ decision: "no_opinion" }),
@@ -900,6 +913,8 @@ export interface ProviderToolSpec {
   namespace?: string;
   /** WS-23 (midconv): this is Winter's ToolSearch, rendered as OpenAI's native client `tool_search` (`TurnRequest.tools[].toolSearch`). */
   toolSearch?: true;
+  /** E1c: the group a top-level tool's `group__tool` wire name carries (`TurnRequest.tools[].wireGroup`); set only on the wire copy. */
+  wireGroup?: string;
 }
 
 /** WS-23 (midconv): one request's tool plan -- see the engine's `planToolsForRequest`. */
@@ -4963,7 +4978,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           return nestedCallDoor(call, sink);
         },
         callableTools: () => {
-          const advertised = [...advertisedPartition.eager, ...advertisedPartition.deferred];
+          const advertised = sessionCallableTools;
           // The nested-only tools (apply_patch, write_stdin) no session advertises; a script may call them.
           const nestedOnly = NESTED_ONLY_TOOLS.filter((name) => !advertised.some((d) => d.canonicalName === name))
             .map((name) => getRegisteredTool(name))
@@ -4987,18 +5002,53 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         ...(opts.execLockKeyFor !== undefined ? { lockKeyFor: opts.execLockKeyFor } : {}),
         ...(typeof config.localComputerName === "string" && config.localComputerName !== "" ? { localName: config.localComputerName } : {}),
         modelReadsImages: () => currentModelDescription()?.readsImages !== false,
-        authorizeAs: async (tool, input, toolUseId) => {
-          const permissionCall: PermissionCall = { toolName: tool, input, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) };
+        authorizeTouches: async (touches, toolUseId) => {
           const signal = currentTurnSignal;
-          const ctx = (): EvaluationContext => ({ ...makeEvalCtx(signal), hookStage: NO_HOOKS_STAGE });
-          let decision = await evaluate(permissionCall, ctx());
-          while (decision.policyVersion !== policyStateStore.getState().version) decision = await evaluate(permissionCall, ctx());
-          if (decision.decision === "allow") {
-            // "Always allow" on this path's card saves the rule a direct Write or Edit card would save.
-            if (decision.updatedPermissions) await applyDecisionUpdates(decision.updatedPermissions);
-            return undefined;
+          const asking: Array<{ path: string; as: "Write" | "Edit"; reason: string }> = [];
+          for (const touch of touches) {
+            const input = touch.as === "Write" ? { file_path: touch.path, content: "" } : { file_path: touch.path, old_string: "", new_string: "" };
+            const permissionCall: PermissionCall = { toolName: touch.as, input, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) };
+            // Each path is judged without a card of its own: a path that would ask is noted, and the patch asks once.
+            let asked: string | undefined;
+            const ctx = (): EvaluationContext => ({
+              ...makeEvalCtx(signal),
+              hookStage: NO_HOOKS_STAGE,
+              promptStage: {
+                prompt: async (_call, _ctx, meta) => {
+                  asked = meta.decisionReason;
+                  return { decision: "allow" };
+                },
+              },
+            });
+            let decision = await evaluate(permissionCall, ctx());
+            while (decision.policyVersion !== policyStateStore.getState().version) {
+              asked = undefined;
+              decision = await evaluate(permissionCall, ctx());
+            }
+            if (decision.decision !== "allow") return decision.message ?? "Permission denied";
+            if (asked !== undefined) asking.push({ path: touch.path, as: touch.as, reason: asked });
           }
-          return decision.message ?? "Permission denied";
+          if (asking.length === 0) return undefined;
+          // ONE card for the patch, naming the paths that asked; "always allow" offers each path's own Write/Edit rule.
+          const paths = asking.map((a) => a.path);
+          // A file rule is written as Edit(...) for a write of either kind (file-rules.ts); `//` anchors it at the root
+          // (`//C:\x` names a drive on Windows).
+          // The path is literal: glob characters, a backslash and trailing spaces are escaped so the rule names that path only.
+          const anchored = (path: string): string => {
+            const drive = /^[A-Za-z]:[\\/]/.test(path);
+            const text = drive ? path.replace(/\\/g, "/") : path.replace(/\\/g, "\\\\");
+            const literal = text.replace(/[*?[\]]/g, (c) => `\\${c}`).replace(/ +$/, (spaces) => "\\ ".repeat(spaces.length));
+            return drive || !literal.startsWith("/") ? `//${literal}` : `/${literal}`;
+          };
+          const suggestions: PermissionUpdate[] = [{ type: "addRules", rules: asking.map((a) => ({ toolName: "Edit", ruleContent: anchored(a.path) })), behavior: "allow", destination: "session" }];
+          const answer = await realPromptStage.prompt(
+            { toolName: APPLY_PATCH_TOOL, input: { paths }, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) },
+            makeEvalCtx(signal),
+            { decisionReason: `This patch writes ${paths.length === 1 ? paths[0] : `${paths.length} files: ${paths.join(", ")}`}`, suggestions, ...(toolUseId !== undefined ? { toolUseID: toolUseId } : {}), ...(config.agentId !== undefined ? { agentID: config.agentId } : {}) },
+          );
+          if (answer === null || answer.decision !== "allow") return answer?.message ?? "Permission denied";
+          if (answer.updatedPermissions) await applyDecisionUpdates(answer.updatedPermissions);
+          return undefined;
         },
       },
       // Code-mode images: the LIVE model's catalog row decides, per call, whether Read may hand it an
@@ -5957,7 +6007,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       if (getRegisteredTool(cap.probeTool)?.executor !== undefined && cap.fact()) derived.push(cap.token);
     }
     // E1: `exec` only when the host turned it on AND a sandbox can hold the script's worker here (not on Windows today).
-    if (config.execTool === true && getRegisteredTool(EXEC_CANONICAL_NAME)?.executor !== undefined && execCellAvailable()) derived.push(EXEC_CAPABILITY);
+    // Not in a confined guest: the worker has no guest home there (exec refuses), so the session keeps today's tools.
+    if (config.execTool === true && config.executionPosture !== "confined-guest" && opts.linuxSessionAdmission === undefined && getRegisteredTool(EXEC_CANONICAL_NAME)?.executor !== undefined && execCellAvailable()) derived.push(EXEC_CAPABILITY);
     const missing = derived.filter((token) => !base.includes(token));
     return missing.length === 0 ? base : [...base, ...missing];
   };
@@ -6084,15 +6135,35 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       return owner === undefined || visible.has(owner);
     };
   };
+  // E1c: every tool this session may call (top level or inside a script), and whether the default mode's top level is
+  // live (the exec option on, and `exec` offered). Both are set by `computeAdvertisedPartition`.
+  let sessionCallableTools: ToolDescriptor[] = [];
+  let execTopLevelLive = false;
+  let execTopLevelRows: Map<string, string> | undefined;
+  const topLevelRowsNow = (): Map<string, string> => (execTopLevelRows ??= topLevelRows(config.topLevelNames));
+  /** E1c: whether a tool is offered at the top level in the default mode (by its canonical or advertised name). */
+  const isExecTopLevel = (d: { canonicalName: string; advertisedName: string }): boolean => {
+    const rows = topLevelRowsNow();
+    return rows.has(d.canonicalName) || rows.has(d.advertisedName);
+  };
   const computeAdvertisedPartition = () => {
+    const capabilities = resolveLiveSessionCapabilities();
     const partition = suppressAliasedDuplicates(
-      partitionAdvertisedTools({ ...advertisedCfg, capabilities: resolveLiveSessionCapabilities() }, deferralActivation),
+      partitionAdvertisedTools({ ...advertisedCfg, capabilities }, deferralActivation),
       suppressionAliasTable,
       config.disallowedTools,
       sessionBrand,
     );
     const ownServerTool = visibleServerToolFilter();
-    return { eager: partition.eager.filter(ownServerTool), deferred: partition.deferred.filter(ownServerTool), hidden: partition.hidden.filter(ownServerTool) };
+    const full = { eager: partition.eager.filter(ownServerTool), deferred: partition.deferred.filter(ownServerTool), hidden: partition.hidden.filter(ownServerTool) };
+    sessionCallableTools = [...full.eager, ...full.deferred];
+    // Only when `exec` itself is really offered (a deny rule or a host tool list may leave it out): without it the
+    // session keeps today's tools.
+    execTopLevelLive = capabilities.includes(EXEC_CAPABILITY) && sessionCallableTools.some((d) => d.canonicalName === EXEC_CANONICAL_NAME);
+    if (!execTopLevelLive) return full;
+    // E1c, the default mode: the top level is exactly the top-level list (exec/top-level.ts) plus the host's rows; every
+    // other tool is nested only, so nothing is deferred and ToolSearch has nothing to load (it is not offered).
+    return { eager: sessionCallableTools.filter(isExecTopLevel), deferred: [], hidden: full.hidden };
   };
   let advertisedPartition = computeAdvertisedPartition();
   // WS-23: the names a ToolSearch call loaded, collected while that one call runs (see the execute site).
@@ -7260,17 +7331,6 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             if (interruptCurrentTurn.current === null) applyPendingModelSwitch("set_model");
             continue;
           }
-          // --- WS-23: `set_effort` -------------------------------------------------------------------
-          //
-          // Winter-only (claude 2.1.282 changes effort through its `apply_flag_settings {effortLevel}`
-          // control request; Winter gives it a subtype of its own, the same shape as `set_model`):
-          // `{ effort?: string | null }`, where omitted, `null` and the literal `'default'` all reset to
-          // the level the session started with. VALIDATED HERE, not at request time: a level the
-          // current model does not document would otherwise surface later as a `capability` refusal
-          // that ends a turn, when the right answer is a typed refusal of this request.
-          //
-          // PARKED like `set_model`: a turn never runs at two levels, so every assistant message of a
-          // turn carries one `perTurnEffort` -- the invariant `withEffortMarkers` derives from.
           // E1, HOST-ONLY: the computer the session is attached to (the lock key of a script's calls that name none).
           if (cf.subtype === "set_attached_computer") {
             const named = typeof cf.payload === "object" && cf.payload !== null ? (cf.payload as { computer?: unknown }).computer : undefined;
@@ -7293,6 +7353,17 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             output.write({ type: "control_response", requestId: cf.requestId, ok: true });
             continue;
           }
+          // --- WS-23: `set_effort` -------------------------------------------------------------------
+          //
+          // Winter-only (claude 2.1.282 changes effort through its `apply_flag_settings {effortLevel}`
+          // control request; Winter gives it a subtype of its own, the same shape as `set_model`):
+          // `{ effort?: string | null }`, where omitted, `null` and the literal `'default'` all reset to
+          // the level the session started with. VALIDATED HERE, not at request time: a level the
+          // current model does not document would otherwise surface later as a `capability` refusal
+          // that ends a turn, when the right answer is a typed refusal of this request.
+          //
+          // PARKED like `set_model`: a turn never runs at two levels, so every assistant message of a
+          // turn carries one `perTurnEffort` -- the invariant `withEffortMarkers` derives from.
           if (cf.subtype === "set_additional_directories") {
             // HOST-ONLY: the folders the session may work in beside its cwd, replaced WHOLE and for every spawn from here on (a running command keeps what it started with).
             const named = typeof cf.payload === "object" && cf.payload !== null ? (cf.payload as { directories?: unknown }).directories : undefined;
@@ -8373,7 +8444,13 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
    * request: the last shape was built for another model (its tools and system can differ per model),
    * so reusing it would be neither a cache hit nor the right request.
    */
+  // E1c: the wire names of the last main request, so compaction's summary over that prefix sends the same names.
+  let lastMainWireTable: WireTable | undefined;
   const compactionPrefixRequest = (): ProviderRequest | undefined => {
+    const request = compactionPrefixRequestCanonical();
+    return request !== undefined && lastMainWireTable !== undefined ? requestToWire(request, lastMainWireTable) : request;
+  };
+  const compactionPrefixRequestCanonical = (): ProviderRequest | undefined => {
     const shape = lastMainRequestShape;
     if (shape === undefined || shape.modelKey !== (currentProviderIdentity?.modelKey ?? currentModel)) return undefined;
     const plan = planEffort();
@@ -9212,7 +9289,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // own API, the catalog's portable shape for every other provider -- see the descriptors for why.
     // E1: the `exec` manual lists this session's other tools by name and one line (the basic ones carry full shapes).
     if (descriptor.canonicalName === EXEC_CANONICAL_NAME) {
-      const table = nestedTable([...advertisedPartition.eager, ...advertisedPartition.deferred].map((d) => ({ registered: d.canonicalName, description: d.description, inputSchema: d.inputSchema })));
+      const table = nestedTable(sessionCallableTools.map((d) => ({ registered: d.canonicalName, description: d.description, inputSchema: d.inputSchema })));
       const others = [...table.values()].filter((entry) => !FIXED_NESTED.some((spec) => spec.name === entry.name)).map((entry) => ({ name: entry.name, line: entry.line }));
       return { name: descriptor.advertisedName, description: execManual(others, typeof config.execManualNote === "string" ? config.execManualNote : undefined), inputSchema: descriptor.inputSchema as Record<string, unknown> };
     }
@@ -10372,8 +10449,15 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           userContext: context.userContext,
           tools: toolSpecs,
         });
+        // E1c: in the default mode the request leaves in wire names (`group__tool`) and its answer comes back in today's
+        // names before anything reads it (exec/top-level.ts). Off: `undefined`, and the request is untouched.
+        const wireTable: WireTable | undefined = execTopLevelLive
+          ? wireTableFor(topLevelRowsNow(), advertisedPartition.eager.map((d) => ({ canonical: d.canonicalName, advertised: d.advertisedName })))
+          : undefined;
+        const toWire = (request: ProviderRequest): ProviderRequest => (wireTable !== undefined ? requestToWire(request, wireTable) : request);
+        lastMainWireTable = wireTable;
         const raced = await raceInterrupt(
-          activeProvider.generate({
+          activeProvider.generate(toWire({
             messages: outboundMessages,
             // `exactOptionalPropertyTypes`: an empty assembled prompt omits the key entirely rather
             // than sending `system: ""`. The two are equivalent to a provider ("this host supplied no
@@ -10409,15 +10493,15 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             // R6-G: a MAIN-LOOP generation gets a sink. Auxiliary calls (the compaction summariser,
             // the classifier, the advisor, countTokens) build their own requests elsewhere and get
             // none -- capture (F) observed the pinned runtime suppressing exactly those events.
-            sink: buildStreamSink(),
-          }),
+            sink: wireTable !== undefined ? wireNamedSink(buildStreamSink(), wireTable) : buildStreamSink(),
+          })),
           interruptSignal,
         );
         if (raced.kind === "interrupted") {
           interrupted = true;
           break roundLoop;
         }
-        turn = raced.value;
+        turn = wireTable !== undefined ? turnFromWire(raced.value, wireTable) : raced.value;
         resendingPausedTurn = false;
         if ("responseId" in turn && turn.responseId !== undefined) lastMainResponse = { id: turn.responseId, modelKey: currentProviderIdentity?.modelKey ?? currentModel };
         // Phase 5 Task 2 (R5-3): the ONE place this run folds a generation's reported usage into
@@ -10853,6 +10937,15 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             type: "tool_result",
             tool_use_id: call.id,
             content: `'${call.name}' is not available in this session's current configuration (WS-06 §1.5 availability) -- it is registered but excluded here, so it was not executed`,
+            error: true,
+          });
+        }
+        // E1c: in the default mode a work tool runs inside a script; called directly, it is refused before anything else.
+        if (!nested && execTopLevelLive && availabilityDescriptor !== undefined && !isExecTopLevel(availabilityDescriptor)) {
+          return refuse({
+            type: "tool_result",
+            tool_use_id: call.id,
+            content: `'${call.name}' is called inside exec in this session: write a script that calls it from tools (exec's description lists the names), so it was not executed`,
             error: true,
           });
         }

@@ -1,7 +1,7 @@
 // The per-computer lock of the `exec` script (contract note 3.8): which key and side a call takes, and who waits.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { registerTool, unregisterToolForTest, type ToolDescriptor } from "../tools/registry.ts";
-import { ExecLocks, computerKeyFor, lockClaimFor } from "./lock.ts";
+import { ExecLocks, LockWaitStopped, computerKeyFor, lockClaimFor } from "./lock.ts";
 
 const mcpTool = (name: string, readOnly: boolean): ToolDescriptor => ({
   canonicalName: name,
@@ -111,6 +111,31 @@ describe("exec lock: who runs together", () => {
     const gated = await locks.enter(lockClaimFor("Bash", "alpha", undefined)); // checks not done yet (a card)
     expect(await settled(running(locks, "Bash", "beta"))).toBe(true);
     gated.done();
+  });
+});
+
+describe("exec lock: a stopped script's queued call", () => {
+  test("a call queued behind a write is refused at once when its script stops, and the calls behind it are not held up", async () => {
+    const locks = new ExecLocks();
+    const first = await running(locks, "apply_patch", "alpha");
+    const stop = new AbortController();
+    const queued = locks.enter(lockClaimFor("apply_patch", "alpha", undefined), stop.signal);
+    let refused: unknown;
+    queued.catch((err) => (refused = err));
+    const behind = running(locks, "Bash", "alpha");
+    expect(await settled(queued.catch(() => undefined))).toBe(false);
+    stop.abort();
+    expect(await settled(queued.catch(() => undefined))).toBe(true);
+    expect(refused).toBeInstanceOf(LockWaitStopped);
+    first.done();
+    expect(await settled(behind)).toBe(true);
+  });
+
+  test("a call whose script already stopped is refused without waiting", async () => {
+    const locks = new ExecLocks();
+    const stop = new AbortController();
+    stop.abort();
+    await expect(locks.enter(lockClaimFor("Bash", "alpha", undefined), stop.signal)).rejects.toBeInstanceOf(LockWaitStopped);
   });
 });
 

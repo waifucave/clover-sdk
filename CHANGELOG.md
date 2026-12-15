@@ -6,6 +6,21 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+## 0.0.118
+
+### `exec`: top-level tools and groups
+
+- With `execTool` on, the model calls directly only the tools that change the turn, end it, wait for the person or put text into the conversation (for example `exec` itself, asking the person, plan mode and the plan, skills, agents and messages, worktrees); every other tool is called from inside `exec`. With `exec` disallowed or left out of the tool list, the session keeps the usual tools.
+- On OpenAI Responses the top-level tools go out as namespace objects (`functions`, `collaboration`); on other providers as `group__tool` names. The renaming happens only at the provider boundary: hooks, rules, frames and stored sessions keep the plain names. The adapter interface's tool entries gain an optional `wireGroup`; adapters that don't read it are unaffected.
+- An "always allow" from an `apply_patch` card saves a rule that names each path literally.
+
+### A shell-task kit for hosts
+
+- `createShellTasks(deps)` gives a host the runtime's own `exec_command`, `write_stdin`, `stop` and `list` on one process table, outside a session's tool loop, with an injectable spawner and output folder. `remote()` registers a command that runs elsewhere and is fed through `onOutput` (now returning a promise that resolves when the output is written), capped at `maxStreamedBytes`.
+- `stopAll()` / `dispose()` stop a kit's commands, local and remote, and release it; `stopAllShellTasks(sessionId?)` does the same by session or for every kit.
+- Exported types: `ShellSpawner`, `RunCommandOptions`, `RunCommandResult`, `SandboxSettings`, `BackgroundTaskStatus`.
+- `apply_patch` built from host-made tool deps without a path judge refuses the patch and changes nothing.
+
 ## 0.0.117
 
 ### `exec`: a script tool, off by default

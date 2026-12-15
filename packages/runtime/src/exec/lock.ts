@@ -45,6 +45,13 @@ export function computerKeyFor(input: unknown, attachedComputer: string | undefi
   return raw.trim().toLowerCase();
 }
 
+/** A queued lock wait ended by its script's stop: the call never started. */
+export class LockWaitStopped extends Error {
+  constructor() {
+    super("the script stopped before this call started");
+  }
+}
+
 interface Waiter {
   side: LockSide;
   grant: () => void;
@@ -55,9 +62,30 @@ class FairRwLock {
   private writer = false;
   private readonly queue: Waiter[] = [];
 
-  acquire(side: LockSide): Promise<() => void> {
-    return new Promise((resolve) => {
-      this.queue.push({ side, grant: () => resolve(this.releaser(side)) });
+  /** Waits for the side; a `signal` that fires while still queued leaves the queue and rejects with `LockWaitStopped`. */
+  acquire(side: LockSide, signal?: AbortSignal): Promise<() => void> {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted === true) {
+        reject(new LockWaitStopped());
+        return;
+      }
+      const onAbort = (): void => {
+        const at = this.queue.indexOf(waiter);
+        if (at < 0) return;
+        this.queue.splice(at, 1);
+        reject(new LockWaitStopped());
+        // A waiter that left the head may let the next ones in.
+        this.pump();
+      };
+      const waiter: Waiter = {
+        side,
+        grant: () => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve(this.releaser(side));
+        },
+      };
+      this.queue.push(waiter);
+      signal?.addEventListener("abort", onAbort, { once: true });
       this.pump();
     });
   }
@@ -103,10 +131,26 @@ export class ExecLocks {
   private readonly keys = new Map<string, KeyState>();
 
   /** Takes the gate turn, then the lock side. Returns the two releases: `gateDone` (call ready or refused) and `done`. */
-  async enter(claim: LockClaim): Promise<{ gateDone: () => void; done: () => void }> {
+  async enter(claim: LockClaim, signal?: AbortSignal): Promise<{ gateDone: () => void; done: () => void }> {
     const state = this.state(claim.key);
-    const gateRelease = await state.gate.acquire("exclusive");
-    const lockRelease = await state.lock.acquire(claim.side);
+    const tidy = (): void => {
+      if (state.gate.idle() && state.lock.idle()) this.keys.delete(claim.key);
+    };
+    let gateRelease: () => void;
+    let lockRelease: () => void;
+    try {
+      gateRelease = await state.gate.acquire("exclusive", signal);
+    } catch (err) {
+      tidy();
+      throw err;
+    }
+    try {
+      lockRelease = await state.lock.acquire(claim.side, signal);
+    } catch (err) {
+      gateRelease();
+      tidy();
+      throw err;
+    }
     let gateFreed = false;
     const gateDone = (): void => {
       if (gateFreed) return;
@@ -118,7 +162,7 @@ export class ExecLocks {
       done: () => {
         gateDone();
         lockRelease();
-        if (state.gate.idle() && state.lock.idle()) this.keys.delete(claim.key);
+        tidy();
       },
     };
   }

@@ -7,6 +7,11 @@ import { EXEC_STORE_MAX_SESSION_BYTES, EXEC_STORE_MAX_VALUE_BYTES } from "./boun
 
 type CardListener = (toolUseId: string, open: boolean) => void;
 
+/** What one stored entry counts toward the session's cap: its key and its JSON text, in UTF-8 bytes. */
+function entryBytes(key: string, json: string | undefined): number {
+  return json === undefined ? 0 : Buffer.byteLength(key, "utf8") + Buffer.byteLength(json, "utf8");
+}
+
 export class ExecSessionState {
   readonly locks = new ExecLocks();
   /** Committed `store` values, as their JSON text. */
@@ -27,20 +32,34 @@ export class ExecSessionState {
   checkValue(key: string, json: string, pending: ReadonlyMap<string, string>): string | undefined {
     const size = Buffer.byteLength(json, "utf8");
     if (size > EXEC_STORE_MAX_VALUE_BYTES) return `store("${key}"): the value is ${size} bytes; one value may be at most ${EXEC_STORE_MAX_VALUE_BYTES} bytes (1 MiB)`;
-    let total = this.bytes;
     const merged = new Map(pending);
     merged.set(key, json);
-    for (const [k, v] of merged) total += Buffer.byteLength(v, "utf8") - Buffer.byteLength(this.values.get(k) ?? "", "utf8");
+    const total = this.totalWith(merged);
     if (total > EXEC_STORE_MAX_SESSION_BYTES) return `store("${key}"): the session would hold ${total} bytes; a session may hold at most ${EXEC_STORE_MAX_SESSION_BYTES} bytes (8 MiB)`;
     return undefined;
   }
 
-  /** Commits a script's writes (a script that ended normally, or on an uncaught throw). */
-  commit(writes: ReadonlyMap<string, string>): void {
+  /**
+   * Commits a script's writes (a script that ended normally, or on an uncaught throw), checked again against the cap
+   * here: other scripts of the session may have committed since this one's own checks. Over the cap, nothing of it is
+   * kept and the refusal line is returned.
+   */
+  commit(writes: ReadonlyMap<string, string>): string | undefined {
+    if (writes.size === 0) return undefined;
+    const total = this.totalWith(writes);
+    if (total > EXEC_STORE_MAX_SESSION_BYTES) return `Its store() writes were not kept: with them the session would hold ${total} bytes; a session may hold at most ${EXEC_STORE_MAX_SESSION_BYTES} bytes (8 MiB).`;
     for (const [key, json] of writes) {
-      this.bytes += Buffer.byteLength(json, "utf8") - Buffer.byteLength(this.values.get(key) ?? "", "utf8");
+      this.bytes += entryBytes(key, json) - entryBytes(key, this.values.get(key));
       this.values.set(key, json);
     }
+    return undefined;
+  }
+
+  /** The session's committed bytes with `writes` applied over them. */
+  private totalWith(writes: ReadonlyMap<string, string>): number {
+    let total = this.bytes;
+    for (const [k, v] of writes) total += entryBytes(k, v) - entryBytes(k, this.values.get(k));
+    return total;
   }
 
   /** A card for `toolUseId` opened or closed (the runtime's own prompt, or the host's notice). */

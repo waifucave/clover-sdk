@@ -796,6 +796,13 @@ export interface RuntimeConfig {
    */
   execManualNote?: string;
   /**
+   * Clover extension (E1c): with `execTool` live, the host's own top-level tools and their wire names,
+   * `{ <today's tool name>: "<group>__<name>" }` (for example `{ "mcp__moss__SpawnSession": "collaboration__spawn_agent" }`),
+   * beside the runtime's own list. Every tool on neither list is called inside `exec`. A wire name exists only between
+   * the runtime and the provider: rules, cards, hooks, events and the transcript keep today's name.
+   */
+  topLevelNames?: Record<string, string>;
+  /**
    * Clover extension (A-F8 review, 0.0.71): a line the host puts on every task notification the runtime delivers to
    * the model, after its own preamble and before the `<task-notification>` document: a notification that starts a
    * turn, and one folded into a running turn (a background task's completion, a Monitor event). Clover passes its

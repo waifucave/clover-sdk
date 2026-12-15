@@ -224,6 +224,14 @@ export type { ApplyPatchFile, ApplyPatchOpsOptions, ApplyPatchResult, PatchIo, P
 export { decodeTextFile } from "./tools/apply-patch-lines.ts";
 export { applyPatch, localPatchIo, localPatchPolicy } from "./tools/impl/apply-patch.ts";
 export type { ApplyPatchOptions } from "./tools/impl/apply-patch.ts";
+// The shell kit: the runtime's command tools (the Bash run, background tasks, write_stdin) outside a session, on the one process table.
+export { createShellTasks, ShellTaskError, stopAllShellTasks } from "./tools/shell-tasks.ts";
+// The shapes a host's own spawner and sandbox settings take, and a task's status, for the shell kit.
+export type { RunCommandOptions, RunCommandResult } from "./sandbox/spawn.ts";
+export type { SandboxSettings } from "./sandbox/profile.ts";
+export type { BackgroundTaskStatus } from "./tools/impl/background-task-runtime.ts";
+export type { ExecCommandDone, ExecCommandInput, ExecCommandResult, ExecCommandStarted, RemoteTask, RemoteTaskStart, ShellSpawner, ShellTaskInfo, ShellTaskNotice, ShellTasks, ShellTasksDeps, WriteStdinInput, WriteStdinResult } from "./tools/shell-tasks.ts";
+export type { WriteStdinClock } from "./tools/impl/write-stdin-core.ts";
 // exec (the script tool, behind RuntimeConfig.execTool): whether a sandbox can hold its worker here, its manual, the
 // name table, the bounds and the in-process runner a host can drive.
 export { EXEC_UNAVAILABLE_TEXT, execCellAvailable, parseExecInput, runExecScript } from "./exec/cell.ts";
@@ -235,6 +243,9 @@ export { computerKeyFor, lockClaimFor } from "./exec/lock.ts";
 export * as EXEC_BOUNDS from "./exec/bounds.ts";
 export { EXEC_CANONICAL_NAME, EXEC_CAPABILITY } from "./tools/descriptors/exec.ts";
 export type { ExecEngineContext, NestedCall, NestedExecution, NestedResultBlock, NestedSink } from "./exec/types.ts";
+// E1c: the default mode's top level -- the one list, the wire-name rules, and the rename at the provider boundary.
+export { RESERVED_WIRE_NAMES, TOP_LEVEL_TOOLS, requestToWire, topLevelRows, turnFromWire, wireGroupOf, wireNameProblem, wireTableFor } from "./exec/top-level.ts";
+export type { WireTable } from "./exec/top-level.ts";
 export { createHostCodePermissionEvaluator, buildHostCodePermissionContext } from "./permissions/host-code.ts";
 export type { HostCodePermissionSnapshot, HostCodePermissionRequest, HostCodePermissionReceipt } from "./permissions/host-code.ts";
 export { buildSettingsRuleSeed } from "./production-wiring.ts";

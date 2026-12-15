@@ -84,7 +84,7 @@ test("unsupported tools, images, notebooks and diagnostic routes fail before hel
   expect(f.calls).toHaveLength(0);
   expect(() => imagePrepWorkRoot(f.ctx())).toThrow("guest image conversion");
   expect((await mcpResultWithImages([{type:"image",data:"invalid",mimeType:"image/png"}],false,f.ctx(),"fixture","image")).output).toContain("guest_tool_unsupported");
-  for(const name of ["Glob","Grep","NotebookEdit","Bash","Workflow","TaskOutput"]) expect((await getRegisteredTool(name)!.executor!.execute({},f.ctx())).output).toContain("guest_tool_unsupported");
+  for(const name of ["Glob","Grep","NotebookEdit","Bash","Workflow","TaskOutput","exec"]) expect((await getRegisteredTool(name)!.executor!.execute({},f.ctx())).output).toContain("guest_tool_unsupported");
   const fallback=buildRegistryToolExecutorWithFallback(f.deps,{execute:async()=>{throw new Error("fallback must not run");}});
   expect((await fallback.execute({id:"x",name:"custom-file-consumer",input:{}})).output).toContain("guest_tool_unsupported");
 });

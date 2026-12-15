@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataMessages, hookRequest, makeDir, permissionRequest, runExec } from "./exec.test-support.ts";
 import { dropExecSessionState } from "./session-state.ts";
+import { EXEC_OUTPUT_MEMORY_CHARS } from "./bounds.ts";
 
 let dir: string;
 let cleanup: () => void;
@@ -98,6 +99,20 @@ describe("exec: what comes back", () => {
   });
 });
 
+describe("exec: output memory", () => {
+  test("a script that prints without end stays inside the memory bound: the output goes to its file, and the script ends at its limit", async () => {
+    // Ends by itself well after its 1.5 s limit (an in-process test worker cannot be killed mid-loop).
+    const code = 'for (let i = 0; i < 400; i++) { text("y".repeat(20000)); await new Promise((r) => setTimeout(r, 10)); }';
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code, timeout: 1500 } }], timeoutMs: 30_000 });
+    const out = run.resultText(1);
+    expect(out).toContain("Script stopped at its time limit");
+    const path = /the whole output is in (\S+)\]/.exec(out)?.[1];
+    expect(path).toBeDefined();
+    expect(readFileSync(path!, "utf8").length).toBeGreaterThan(EXEC_OUTPUT_MEMORY_CHARS);
+    expect(out.length).toBeLessThan(10_000);
+  });
+});
+
 describe("exec: the same door", () => {
   test("nested frames carry the exec call as parent_tool_use_id and today's tool identity", async () => {
     const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'await tools.write_file({path: "p.txt", content: "p"})' } }] });
@@ -134,7 +149,7 @@ describe("exec: the same door", () => {
       cards.push(card);
       host.answer(card.requestId, deny);
     };
-    const direct = await runExec({ cwd: dir, permissionMode: "default", rounds: [{ call: { name: "Write", input: { file_path: join(dir, "c.txt"), content: "c" } } }], onFrame: answerCards });
+    const direct = await runExec({ cwd: dir, execTool: false, permissionMode: "default", rounds: [{ call: { name: "Write", input: { file_path: join(dir, "c.txt"), content: "c" } } }], onFrame: answerCards });
     const nested = await runExec({
       cwd: dir,
       permissionMode: "default",
@@ -160,7 +175,7 @@ describe("exec: the same door", () => {
   });
 
   test("a deny rule on the shell refuses tools.exec_command with the direct call's text", async () => {
-    const direct = await runExec({ cwd: dir, disallowedTools: ["Bash(touch:*)"], rounds: [{ call: { name: "Bash", input: { command: "touch d.txt" } } }] });
+    const direct = await runExec({ cwd: dir, execTool: false, disallowedTools: ["Bash(touch:*)"], rounds: [{ call: { name: "Bash", input: { command: "touch d.txt" } } }] });
     const nested = await runExec({ cwd: dir, disallowedTools: ["Bash(touch:*)"], rounds: [{ exec: { code: 'try { await tools.exec_command({cmd: "touch d.txt"}) } catch (e) { text(e.message) }' } }] });
     expect(direct.resultIsError(1)).toBe(true);
     expect(nested.resultText(1)).toBe(direct.resultText(1));
@@ -289,16 +304,17 @@ describe("exec: store, notify, pictures and sound", () => {
 describe("exec: when it is offered", () => {
   const names = (run: Awaited<ReturnType<typeof runExec>>): string[] => (run.requests[0]!.tools ?? []).map((t) => t.name).sort();
 
-  test("with the option off the tool list is exactly today's; on, it adds exec", async () => {
+  test("with the option off exec is not offered; on, it is offered as functions__exec at the top level", async () => {
     const off = await runExec({ cwd: dir, execTool: false, rounds: [] });
     const on = await runExec({ cwd: dir, rounds: [] });
     expect(names(off)).not.toContain("exec");
-    expect(names(on)).toEqual([...names(off), "exec"].sort());
+    expect(names(off)).not.toContain("functions__exec");
+    expect(names(on)).toContain("functions__exec");
   });
 
   test("the manual a session is offered fits its budget and lists the session's other tools", async () => {
     const run = await runExec({ cwd: dir, rounds: [] });
-    const manual = run.requests[0]!.tools!.find((t) => t.name === "exec")!.description;
+    const manual = run.requests[0]!.tools!.find((t) => t.name === "functions__exec")!.description;
     console.log(`exec manual as offered: ${Math.ceil(manual.length / 4)} tokens (chars/4)`);
     expect(Math.ceil(manual.length / 4)).toBeLessThanOrEqual(6000);
     expect(manual).toContain("Other tools in this session:");
@@ -308,7 +324,7 @@ describe("exec: when it is offered", () => {
   test("the host's manual note is in the manual a session is offered", async () => {
     const note = "In this session every path means the attached computer.";
     const run = await runExec({ cwd: dir, execManualNote: note, rounds: [] });
-    const manual = run.requests[0]!.tools!.find((t) => t.name === "exec")!.description;
+    const manual = run.requests[0]!.tools!.find((t) => t.name === "functions__exec")!.description;
     expect(manual).toContain(`\n\n${note}\n\n`);
     expect(Math.ceil(manual.length / 4)).toBeLessThanOrEqual(6000);
   });
@@ -389,28 +405,79 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
     expect(parsed.files[0]!.diff.length).toBeGreaterThan(0);
   });
 
-  test("\"always allow\" on a card for one path of a patch saves the rule a direct Write card would: no second card", async () => {
-    const writeCards: string[] = [];
+  test("a patch raises ONE card, naming its paths", async () => {
+    const cards: Array<{ toolName?: string; input?: Record<string, unknown> }> = [];
+    const run = await runExec({
+      cwd: dir,
+      permissionMode: "default",
+      rounds: [{ exec: { code: "await tools.apply_patch(texts.p); text('ok')", texts: { p: patch("*** Add File: a.txt", "+a", "*** Add File: b.txt", "+b") } } }],
+      onFrame: (f, host) => {
+        const card = permissionRequest(f);
+        if (card === undefined) return;
+        cards.push({ ...(card.toolName !== undefined ? { toolName: card.toolName } : {}), ...(card.input !== undefined ? { input: card.input } : {}) });
+        host.answer(card.requestId, { behavior: "allow" });
+      },
+    });
+    expect(run.resultText(1)).toBe("ok");
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.toolName).toBe("apply_patch");
+    const paths = (cards[0]!.input as { paths: string[] }).paths;
+    expect(paths.map((p) => p.split("/").pop())).toEqual(["a.txt", "b.txt"]);
+  });
+
+  test("\"always allow\" on a patch's card saves each path's rule: the next patch on the same paths raises no card", async () => {
+    const cards: string[] = [];
     const run = await runExec({
       cwd: dir,
       permissionMode: "default",
       rounds: [
         { exec: { code: "await tools.apply_patch(texts.p); text('one')", texts: { p: patch("*** Add File: first.txt", "+1") } } },
-        { exec: { code: "await tools.apply_patch(texts.p); text('two')", texts: { p: patch("*** Add File: second.txt", "+2") } } },
+        { exec: { code: "await tools.apply_patch(texts.p); text('two')", texts: { p: patch("*** Add File: first.txt", "+2") } } },
       ],
       onFrame: (f, host) => {
         const card = permissionRequest(f);
         if (card === undefined) return;
-        if (card.toolName === "Write") {
-          writeCards.push(card.toolUseID ?? "");
-          host.answer(card.requestId, { behavior: "allow", updatedPermissions: [{ type: "addRules", rules: [{ toolName: "Write" }], behavior: "allow", destination: "session" }] });
-        } else host.answer(card.requestId, { behavior: "allow" });
+        cards.push(card.toolUseID ?? "");
+        // What a client's "always allow" sends: the card's own suggestions.
+        host.answer(card.requestId, { behavior: "allow", updatedPermissions: card.suggestions ?? [] });
       },
     });
     expect(run.resultText(1)).toBe("one");
     expect(run.resultText(2)).toBe("two");
-    expect(writeCards).toEqual(["exec_1__n1"]);
-    expect(existsSync(join(dir, "second.txt"))).toBe(true);
+    expect(cards).toEqual(["exec_1__n1"]);
+    expect(readFileSync(join(dir, "first.txt"), "utf8")).toBe("2\n");
+  });
+
+  test("\"always allow\" on a path with glob characters saves a rule for that path only", async () => {
+    const cards: string[] = [];
+    const run = await runExec({
+      cwd: dir,
+      permissionMode: "default",
+      rounds: [
+        { exec: { code: "await tools.apply_patch(texts.p); text('one')", texts: { p: patch("*** Add File: x[1]*.txt", "+1") } } },
+        { exec: { code: "await tools.apply_patch(texts.p); text('two')", texts: { p: patch("*** Add File: x[1]*.txt", "+2") } } },
+        { exec: { code: "await tools.apply_patch(texts.p); text('three')", texts: { p: patch("*** Add File: x1y.txt", "+3") } } },
+      ],
+      onFrame: (f, host) => {
+        const card = permissionRequest(f);
+        if (card === undefined) return;
+        cards.push(card.toolUseID ?? "");
+        host.answer(card.requestId, { behavior: "allow", updatedPermissions: card.suggestions ?? [] });
+      },
+    });
+    expect([run.resultText(1), run.resultText(2), run.resultText(3)]).toEqual(["one", "two", "three"]);
+    // The saved rule covers "x[1]*.txt" itself, not "x1y.txt", which its unescaped glob would match.
+    expect(cards).toEqual(["exec_1__n1", "exec_3__n1"]);
+  });
+
+  test("a block rule on apply_patch refuses it and writes nothing", async () => {
+    const run = await runExec({
+      cwd: dir,
+      disallowedTools: ["apply_patch"],
+      rounds: [{ exec: { code: "try { await tools.apply_patch(texts.p) } catch (e) { text(e.message) }", texts: { p: patch("*** Add File: z.txt", "+z") } } }],
+    });
+    expect(run.resultText(1)).toContain("Denied by permission rule: apply_patch");
+    expect(existsSync(join(dir, "z.txt"))).toBe(false);
   });
 
   test("write_stdin sends input to a background command the script started", async () => {

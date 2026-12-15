@@ -27,6 +27,7 @@ export interface ExecRunOptions {
   sessionId?: string;
   localComputerName?: string;
   execManualNote?: string;
+  topLevelNames?: Record<string, string>;
   onFrame?: (f: WinterFrame, host: ExecHost) => void;
   /** Wait for this as well as the result frame before ending the input. */
   until?: (frames: WinterFrame[]) => boolean;
@@ -75,6 +76,7 @@ export async function runExec(opts: ExecRunOptions): Promise<ExecRun> {
         ...(opts.hooks !== undefined ? { hooks: opts.hooks } : {}),
         ...(opts.localComputerName !== undefined ? { localComputerName: opts.localComputerName } : {}),
         ...(opts.execManualNote !== undefined ? { execManualNote: opts.execManualNote } : {}),
+        ...(opts.topLevelNames !== undefined ? { topLevelNames: opts.topLevelNames } : {}),
       },
       input: runtime.input,
       output: runtime.output,
@@ -142,13 +144,19 @@ export async function runExec(opts: ExecRunOptions): Promise<ExecRun> {
 }
 
 /** A `permission` control request (a card), when `f` is one. */
-export function permissionRequest(f: WinterFrame): { requestId: string; toolUseID?: string; toolName?: string } | undefined {
+export function permissionRequest(f: WinterFrame): { requestId: string; toolUseID?: string; toolName?: string; input?: Record<string, unknown>; suggestions?: unknown[] } | undefined {
   if (f.type !== "control_request" || (f as ControlRequestFrame).subtype !== "permission") return undefined;
   const cf = f as ControlRequestFrame;
-  const p = cf.payload as { toolUseID?: string; tool_use_id?: string; toolName?: string; tool_name?: string };
+  const p = cf.payload as { toolUseID?: string; tool_use_id?: string; toolName?: string; tool_name?: string; input?: Record<string, unknown>; suggestions?: unknown[] };
   const id = p.toolUseID ?? p.tool_use_id;
   const name = p.toolName ?? p.tool_name;
-  return { requestId: cf.requestId, ...(id !== undefined ? { toolUseID: id } : {}), ...(name !== undefined ? { toolName: name } : {}) };
+  return {
+    requestId: cf.requestId,
+    ...(id !== undefined ? { toolUseID: id } : {}),
+    ...(name !== undefined ? { toolName: name } : {}),
+    ...(p.input !== undefined ? { input: p.input } : {}),
+    ...(p.suggestions !== undefined ? { suggestions: p.suggestions } : {}),
+  };
 }
 
 /** A `hook` control request, when `f` is one. */

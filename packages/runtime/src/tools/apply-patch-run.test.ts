@@ -100,3 +100,57 @@ describe("applyPatchOps over an in-memory file system", () => {
     expect([m.files.get("/w/crlf.txt"), m.files.get("/w/bom.txt"), m.files.get("/w/bare.txt")]).toEqual(["A\r\nA2\r\nb\r\n", "﻿A\nb\n", "A\nb"]);
   });
 });
+
+describe("apply_patch: a move that changes only the name's letter case", () => {
+  /** A place that folds case: one file per lower-cased name, kept under the name it was last given. */
+  function foldingIo(files: Record<string, string>, withRename: boolean) {
+    const map = new Map(Object.entries(files).map(([k, v]) => [k.toLowerCase(), { name: k, text: v }]));
+    const log: string[] = [];
+    const io: PatchIo = {
+      same: (a, b) => a.toLowerCase() === b.toLowerCase(),
+      async inspect(path) {
+        return { real: map.get(path.toLowerCase())?.name ?? path, exists: map.has(path.toLowerCase()), kind: "file" };
+      },
+      async read(path) {
+        const f = map.get(path.toLowerCase());
+        if (f === undefined) throw new Error(`"${path}" does not exist`);
+        return { text: f.text, mtimeMs: 1 };
+      },
+      async write(path, content, expected) {
+        const f = map.get(path.toLowerCase());
+        if (f?.text !== expected) throw new Error(`"${path}" changed`);
+        map.set(path.toLowerCase(), { name: f?.name ?? path, text: content });
+        log.push(`write ${path}`);
+        return { mtimeMs: 2 };
+      },
+      async remove(path) {
+        map.delete(path.toLowerCase());
+        log.push(`remove ${path}`);
+      },
+      ...(withRename
+        ? {
+            async renameCase(from: string, to: string) {
+              const f = map.get(from.toLowerCase())!;
+              map.set(to.toLowerCase(), { name: to, text: f.text });
+              log.push(`rename ${from} ${to}`);
+            },
+          }
+        : {}),
+    };
+    return { io, map, log };
+  }
+
+  test("on a place that folds case, the file keeps its text, takes the patch and gets the new name; nothing is removed", async () => {
+    const f = foldingIo({ "/w/Readme.md": "a\n" }, true);
+    await run(wrap("*** Update File: Readme.md", "*** Move to: README.md", "@@", "-a", "+b"), f.io);
+    expect(f.map.get("/w/readme.md")).toEqual({ name: "/w/README.md", text: "b\n" });
+    expect(f.log).toEqual(["write /w/Readme.md", "rename /w/Readme.md /w/README.md"]);
+  });
+
+  test("where the files cannot be renamed, the move is refused and nothing is written", async () => {
+    const f = foldingIo({ "/w/Readme.md": "a\n" }, false);
+    const err = await failure(run(wrap("*** Update File: Readme.md", "*** Move to: README.md", "@@", "-a", "+b"), f.io));
+    expect(err.message).toContain("itself");
+    expect(f.log).toEqual([]);
+  });
+});

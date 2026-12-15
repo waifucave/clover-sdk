@@ -243,7 +243,12 @@ export interface TurnRequest {
   // `{"type": "tool_search", "execution": "client"}`) renders as that instead of a function. Both are
   // set only for a row whose catalog evidence documents client tool search; every other adapter
   // ignores them.
-  tools?: Array<{ name: string; description: string; inputSchema: Record<string, unknown>; deferLoading?: true; namespace?: string; toolSearch?: true }>;
+  /**
+   * `wireGroup` (Clover E1c): the group a top-level tool's `group__tool` name carries (`functions`, `collaboration`). On a
+   * surface with real tool groups (OpenAI Responses `namespace` objects) the adapter sends the tool inside its group
+   * under the short name; every other adapter sends the flat name and ignores this.
+   */
+  tools?: Array<{ name: string; description: string; inputSchema: Record<string, unknown>; deferLoading?: true; namespace?: string; toolSearch?: true; wireGroup?: string }>;
   toolChoice?: { type: "auto" } | { type: "any" } | { type: "tool"; name: string };
   /**
    * KEEPS `number`, unlike `Options.effort` (R6-E): a child carries numeric effort
