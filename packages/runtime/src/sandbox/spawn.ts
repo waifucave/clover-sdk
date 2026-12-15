@@ -446,7 +446,7 @@ export interface RunCommandOptions {
   timeoutMs: number;
   signal?: AbortSignal;
   /**
-   * Give the command a pipe for its standard input, written through `onSpawned`'s `writeStdin` (a background command
+   * Give the command a pipe for its standard input, written through `onSpawned`'s `writeStdin` and ended with its `closeStdin` (a background command
    * the `write_stdin` tool answers prompts of). Absent: its input is closed, as for every other command. Not carried
    * by a command run through the host Code broker (which has no input channel): it gets no `writeStdin`.
    */
@@ -460,7 +460,7 @@ export interface RunCommandOptions {
    * `run_in_background` callers (tools/impl/bash.ts) need this to register the task BEFORE
    * awaiting the eventual result; a foreground caller simply omits it.
    */
-  onSpawned?: (info: { pid: number; /** With `stdin: true`: writes to the command's input; rejects once that input is closed. */ writeStdin?: (data: string) => Promise<void>; stopOwnedProcess?: () => void; pauseOutput?: () => void; resumeOutput?: () => void; /** Linux: what the sandbox decided at the start (`RunCommandStartReport`), for a caller that reports before the end (a background command's start note); a command run through the host Code broker gets the host's. */ startReport?: RunCommandStartReport }) => void;
+  onSpawned?: (info: { pid: number; /** With `stdin: true`: writes to the command's input; rejects once that input is closed. */ writeStdin?: (data: string) => Promise<void>; /** With `stdin: true`: closes the command's input, which it then reads as end-of-file. Once-only; later calls do nothing. */ closeStdin?: () => void; stopOwnedProcess?: () => void; pauseOutput?: () => void; resumeOutput?: () => void; /** Linux: what the sandbox decided at the start (`RunCommandStartReport`), for a caller that reports before the end (a background command's start note); a command run through the host Code broker gets the host's. */ startReport?: RunCommandStartReport }) => void;
   maxStreamedBytes?: number;
   settings: SandboxSettings;
   dangerouslyDisableSandbox?: boolean;
@@ -1823,7 +1823,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
     };
     const stdinPipe = opts.stdin === true ? child.stdin : null;
     stdinPipe?.on("error", () => { /* the command closed its input: the next write says so */ });
-    if (child.pid !== undefined) opts.onSpawned?.({ pid: child.pid, ...(stdinPipe ? { writeStdin: (data: string) => new Promise<void>((done, fail) => { if (stdinPipe.destroyed || stdinPipe.writableEnded) fail(new Error("the command's input is closed")); else stdinPipe.write(data, (e) => (e ? fail(e) : done())); }) } : {}), startReport: { ...((runReport.notWritable ?? []).length > 0 ? { notWritable: [...runReport.notWritable!] } : {}), ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: [...runReport.unfinishedReadWalks!] } : {}), ...((runReport.writeRootsLeftOut ?? []).length > 0 ? { writeRootsLeftOut: runReport.writeRootsLeftOut!.map((l) => ({ ...l })) } : {}), ...((runReport.writeRootsReadOnly ?? []).length > 0 ? { writeRootsReadOnly: runReport.writeRootsReadOnly!.map((l) => ({ ...l })) } : {}) }, stopOwnedProcess: () => stopAll(), pauseOutput() { if(hostOutput)hostOutput.pause();else{child.stdout!.pause(); child.stderr!.pause();} }, resumeOutput() { if(hostOutput)hostOutput.resume();else{child.stdout!.resume(); child.stderr!.resume();} } });
+    if (child.pid !== undefined) opts.onSpawned?.({ pid: child.pid, ...(stdinPipe ? { writeStdin: (data: string) => new Promise<void>((done, fail) => { if (stdinPipe.destroyed || stdinPipe.writableEnded) fail(new Error("the command's input is closed")); else stdinPipe.write(data, (e) => (e ? fail(e) : done())); }), closeStdin: () => { if (!stdinPipe.destroyed && !stdinPipe.writableEnded) stdinPipe.end(); } } : {}), startReport: { ...((runReport.notWritable ?? []).length > 0 ? { notWritable: [...runReport.notWritable!] } : {}), ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: [...runReport.unfinishedReadWalks!] } : {}), ...((runReport.writeRootsLeftOut ?? []).length > 0 ? { writeRootsLeftOut: runReport.writeRootsLeftOut!.map((l) => ({ ...l })) } : {}), ...((runReport.writeRootsReadOnly ?? []).length > 0 ? { writeRootsReadOnly: runReport.writeRootsReadOnly!.map((l) => ({ ...l })) } : {}) }, stopOwnedProcess: () => stopAll(), pauseOutput() { if(hostOutput)hostOutput.pause();else{child.stdout!.pause(); child.stderr!.pause();} }, resumeOutput() { if(hostOutput)hostOutput.resume();else{child.stdout!.resume(); child.stderr!.resume();} } });
     const onChunk = (chunk: Buffer, forward: ((c: Buffer) => void) | undefined) => {
       if (leftBehind !== undefined) return leftBehind.feed(chunk);
       if (streamKilled) return;
