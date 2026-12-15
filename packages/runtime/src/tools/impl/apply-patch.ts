@@ -1,4 +1,5 @@
-import { fstatSync } from "node:fs";
+import { fstatSync, renameSync } from "node:fs";
+import { join } from "node:path";
 import { guestToolUnsupported } from "../../guest/file-session.ts";
 import { assertHostCodePathAccess } from "../../sandbox/host-code-protection.ts";
 import { decodeTextFile } from "../apply-patch-lines.ts";
@@ -82,6 +83,15 @@ export function localPatchIo(ctx: ToolExecutionContext): PatchIo {
         closeTarget(check);
       }
       removePlanned(plan);
+    },
+    async renameCase(from, to) {
+      const source = planWrite(from, { followLeafLink: false, createParents: false });
+      const dest = planWrite(to, { followLeafLink: false, createParents: false });
+      checkPlannedTarget(source, ctx, ["write"]);
+      checkPlannedTarget(dest, ctx, ["write"]);
+      if (source.existing === undefined || !source.existing.isFile()) throw new Error(`"${from}" is gone since the patch was checked; it was not renamed`);
+      if (!samePath(source.realParent, dest.realParent)) throw new Error(`"${to}" is not in the folder of "${from}"; it was not renamed`);
+      renameSync(source.realPath, join(source.realParent, dest.base));
     },
   };
 }

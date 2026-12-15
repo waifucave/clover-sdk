@@ -7320,17 +7320,6 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             if (interruptCurrentTurn.current === null) applyPendingModelSwitch("set_model");
             continue;
           }
-          // --- WS-23: `set_effort` -------------------------------------------------------------------
-          //
-          // Winter-only (claude 2.1.282 changes effort through its `apply_flag_settings {effortLevel}`
-          // control request; Winter gives it a subtype of its own, the same shape as `set_model`):
-          // `{ effort?: string | null }`, where omitted, `null` and the literal `'default'` all reset to
-          // the level the session started with. VALIDATED HERE, not at request time: a level the
-          // current model does not document would otherwise surface later as a `capability` refusal
-          // that ends a turn, when the right answer is a typed refusal of this request.
-          //
-          // PARKED like `set_model`: a turn never runs at two levels, so every assistant message of a
-          // turn carries one `perTurnEffort` -- the invariant `withEffortMarkers` derives from.
           // E1, HOST-ONLY: the computer the session is attached to (the lock key of a script's calls that name none).
           if (cf.subtype === "set_attached_computer") {
             const named = typeof cf.payload === "object" && cf.payload !== null ? (cf.payload as { computer?: unknown }).computer : undefined;
@@ -7353,6 +7342,17 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             output.write({ type: "control_response", requestId: cf.requestId, ok: true });
             continue;
           }
+          // --- WS-23: `set_effort` -------------------------------------------------------------------
+          //
+          // Winter-only (claude 2.1.282 changes effort through its `apply_flag_settings {effortLevel}`
+          // control request; Winter gives it a subtype of its own, the same shape as `set_model`):
+          // `{ effort?: string | null }`, where omitted, `null` and the literal `'default'` all reset to
+          // the level the session started with. VALIDATED HERE, not at request time: a level the
+          // current model does not document would otherwise surface later as a `capability` refusal
+          // that ends a turn, when the right answer is a typed refusal of this request.
+          //
+          // PARKED like `set_model`: a turn never runs at two levels, so every assistant message of a
+          // turn carries one `perTurnEffort` -- the invariant `withEffortMarkers` derives from.
           if (cf.subtype === "set_additional_directories") {
             // HOST-ONLY: the folders the session may work in beside its cwd, replaced WHOLE and for every spawn from here on (a running command keeps what it started with).
             const named = typeof cf.payload === "object" && cf.payload !== null ? (cf.payload as { directories?: unknown }).directories : undefined;

@@ -112,6 +112,11 @@ export interface PatchIo {
   write(path: string, content: string, expected: string | undefined, createParents: boolean): Promise<{ mtimeMs: number }>;
   /** Remove the file at `path` (a link is refused), which must still hold `expected`. */
   remove(path: string, expected: string): Promise<void>;
+  /**
+   * Give the file at `from` the name `to`, where the two differ only in letter case on a place that folds case (one
+   * file). Without it, such a move is refused.
+   */
+  renameCase?(from: string, to: string): Promise<void>;
 }
 
 /** The session's own rules about a file's text, which only the host that has the session can ask. All optional. */
@@ -141,7 +146,7 @@ type Prepared =
   | { kind: "add"; path: string; previous: string | undefined; content: string; note: string | undefined }
   | { kind: "delete"; path: string; previous: string }
   | { kind: "update"; path: string; previous: string; content: string; note: string | undefined }
-  | { kind: "move"; from: string; to: string; previous: string; destPrevious: string | undefined; content: string; note: string | undefined };
+  | { kind: "move"; from: string; to: string; previous: string; destPrevious: string | undefined; content: string; note: string | undefined; caseOnly?: true };
 
 const NOTHING = "Nothing was changed.";
 
@@ -212,6 +217,12 @@ async function prepare(op: PatchOp, io: PatchIo, opts: ApplyPatchOpsOptions, cla
   if (!moves) return { kind: "update", path: from, previous: current.text, content: outcome.content, note };
 
   const dest = await io.inspect(to, { access: ["write"], followLink: true, createParents: true });
+  const same = io.same ?? ((a: string, b: string) => a === b);
+  if (dest.exists && same(found.real, dest.real)) {
+    // The two names are one file on a place that folds case: the move changes only the name's letter case.
+    if (io.renameCase === undefined || from.toLowerCase() !== to.toLowerCase()) throw new Error(`"${op.moveTo!.trim()}" is the file "${op.path.trim()}" itself`);
+    return { kind: "move", from, to, previous: current.text, destPrevious: undefined, content: outcome.content, note, caseOnly: true };
+  }
   claim(to, dest.real, op.patchLine);
   let destPrevious: string | undefined;
   if (dest.exists) {
@@ -264,6 +275,14 @@ export async function applyPatchOps(ops: readonly PatchOp[], io: PatchIo, opts: 
         opts.policy?.written?.(work.path, work.previous, work.content, mtimeMs, "carryForward");
         done.changed.push(work.path);
         done.files.push({ path: work.path, type: "update", diff: computeLineDiff(work.previous, work.content), ...(work.note !== undefined ? { note: work.note } : {}) });
+      } else if (work.caseOnly === true) {
+        // One file whose name changes only in letter case: its text is written in place, then it is renamed.
+        const { mtimeMs } = await io.write(work.from, work.content, work.previous, false);
+        opts.policy?.written?.(work.from, work.previous, work.content, mtimeMs, "carryForward");
+        await io.renameCase!(work.from, work.to);
+        opts.policy?.written?.(work.to, work.previous, work.content, mtimeMs, "carryForward");
+        done.changed.push(work.to);
+        done.files.push({ path: work.to, type: "move", movedFrom: work.from, diff: computeLineDiff(work.previous, work.content), ...(work.note !== undefined ? { note: work.note } : {}) });
       } else {
         // As in Codex, a move writes the new file first and only then removes the old one.
         const { mtimeMs } = await io.write(work.to, work.content, work.destPrevious, true);

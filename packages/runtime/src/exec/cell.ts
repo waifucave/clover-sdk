@@ -207,13 +207,14 @@ class ExecCell {
   }
 
   async run(): Promise<ExecRunResult> {
-    const stopCards = this.state.onCard((id) => {
-      if (this.myIds.has(id)) this.syncClock();
-    });
     const onAbort = (): void => this.stop("interrupt");
     if (this.opts.signal?.aborted === true) return { output: "exec: the turn was interrupted before the script started", isError: true };
+    let stopCards: (() => void) | undefined;
     this.opts.signal?.addEventListener("abort", onAbort, { once: true });
     try {
+      stopCards = this.state.onCard((id) => {
+        if (this.myIds.has(id)) this.syncClock();
+      });
       try {
         this.worker = this.spawn();
       } catch (err) {
@@ -236,7 +237,7 @@ class ExecCell {
       return this.finish();
     } finally {
       this.clearTimer();
-      stopCards();
+      stopCards?.();
       this.opts.signal?.removeEventListener("abort", onAbort);
       this.worker?.kill();
     }
