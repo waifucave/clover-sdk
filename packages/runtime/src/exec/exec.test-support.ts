@@ -27,6 +27,7 @@ export interface ExecRunOptions {
   sessionId?: string;
   localComputerName?: string;
   execManualNote?: string;
+  topLevelNames?: Record<string, string>;
   onFrame?: (f: WinterFrame, host: ExecHost) => void;
   /** Wait for this as well as the result frame before ending the input. */
   until?: (frames: WinterFrame[]) => boolean;
@@ -75,6 +76,7 @@ export async function runExec(opts: ExecRunOptions): Promise<ExecRun> {
         ...(opts.hooks !== undefined ? { hooks: opts.hooks } : {}),
         ...(opts.localComputerName !== undefined ? { localComputerName: opts.localComputerName } : {}),
         ...(opts.execManualNote !== undefined ? { execManualNote: opts.execManualNote } : {}),
+        ...(opts.topLevelNames !== undefined ? { topLevelNames: opts.topLevelNames } : {}),
       },
       input: runtime.input,
       output: runtime.output,

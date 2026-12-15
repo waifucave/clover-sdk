@@ -123,8 +123,6 @@ export const TOP_LEVEL_ONLY: ReadonlySet<string> = new Set([
   "ProposeGoal",
   "ProposeSkills",
   "ScheduleWakeup",
-  "WaitForMcpServers",
-  "RefreshMcpTools",
   "ReadNotifications",
   "Advisor",
   "js",

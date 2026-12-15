@@ -12,6 +12,7 @@ import { EXEC_CANONICAL_NAME, EXEC_CAPABILITY } from "./tools/descriptors/exec.t
 import { execCellAvailable } from "./exec/cell.ts";
 import { execManual } from "./exec/manual.ts";
 import { FIXED_NESTED, NESTED_ONLY_TOOLS, nestedTable } from "./exec/names.ts";
+import { requestToWire, streamEventFromWire, topLevelRows, turnFromWire, wireTableFor, type WireTable } from "./exec/top-level.ts";
 import { dropExecSessionState, execSessionState } from "./exec/session-state.ts";
 import type { NestedCall, NestedResultBlock, NestedSink } from "./exec/types.ts";
 import { statSync } from "node:fs";
@@ -729,6 +730,18 @@ function withoutLoadedTools(block: Extract<ContentBlock, { type: "tool_result" }
  * copied before it is touched, so the history, the transcript and the provider requests never see a field
  * this adds.
  */
+/** E1c: a stream sink that hands the host today's tool names (a tool call's start in a wire name is renamed back). */
+function wireNamedSink(sink: ProviderStreamSink, table: WireTable): ProviderStreamSink {
+  return {
+    onStreamEvent: (event) => sink.onStreamEvent(streamEventFromWire(event, table)),
+    onRetry: (info) => sink.onRetry(info),
+    onRateLimit: (info) => sink.onRateLimit(info),
+    onAuthStatus: (info) => sink.onAuthStatus(info),
+    onReasoningSummary: (text) => sink.onReasoningSummary(text),
+    onReasoningProgress: (progress) => sink.onReasoningProgress(progress),
+  };
+}
+
 /** E1: the hook stage for one path of an apply_patch (`ExecEngineContext.authorizeAs`): the hooks saw the whole call. */
 const NO_HOOKS_STAGE: HookStage = {
   preToolUse: async () => ({ decision: "no_opinion" }),
@@ -900,6 +913,8 @@ export interface ProviderToolSpec {
   namespace?: string;
   /** WS-23 (midconv): this is Winter's ToolSearch, rendered as OpenAI's native client `tool_search` (`TurnRequest.tools[].toolSearch`). */
   toolSearch?: true;
+  /** E1c: the group a top-level tool's `group__tool` wire name carries (`TurnRequest.tools[].wireGroup`); set only on the wire copy. */
+  wireGroup?: string;
 }
 
 /** WS-23 (midconv): one request's tool plan -- see the engine's `planToolsForRequest`. */
@@ -4963,7 +4978,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           return nestedCallDoor(call, sink);
         },
         callableTools: () => {
-          const advertised = [...advertisedPartition.eager, ...advertisedPartition.deferred];
+          const advertised = sessionCallableTools;
           // The nested-only tools (apply_patch, write_stdin) no session advertises; a script may call them.
           const nestedOnly = NESTED_ONLY_TOOLS.filter((name) => !advertised.some((d) => d.canonicalName === name))
             .map((name) => getRegisteredTool(name))
@@ -6084,15 +6099,33 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       return owner === undefined || visible.has(owner);
     };
   };
+  // E1c: every tool this session may call (top level or inside a script), and whether the default mode's top level is
+  // live (the exec option on, and `exec` offered). Both are set by `computeAdvertisedPartition`.
+  let sessionCallableTools: ToolDescriptor[] = [];
+  let execTopLevelLive = false;
+  let execTopLevelRows: Map<string, string> | undefined;
+  const topLevelRowsNow = (): Map<string, string> => (execTopLevelRows ??= topLevelRows(config.topLevelNames));
+  /** E1c: whether a tool is offered at the top level in the default mode (by its canonical or advertised name). */
+  const isExecTopLevel = (d: { canonicalName: string; advertisedName: string }): boolean => {
+    const rows = topLevelRowsNow();
+    return rows.has(d.canonicalName) || rows.has(d.advertisedName);
+  };
   const computeAdvertisedPartition = () => {
+    const capabilities = resolveLiveSessionCapabilities();
     const partition = suppressAliasedDuplicates(
-      partitionAdvertisedTools({ ...advertisedCfg, capabilities: resolveLiveSessionCapabilities() }, deferralActivation),
+      partitionAdvertisedTools({ ...advertisedCfg, capabilities }, deferralActivation),
       suppressionAliasTable,
       config.disallowedTools,
       sessionBrand,
     );
     const ownServerTool = visibleServerToolFilter();
-    return { eager: partition.eager.filter(ownServerTool), deferred: partition.deferred.filter(ownServerTool), hidden: partition.hidden.filter(ownServerTool) };
+    const full = { eager: partition.eager.filter(ownServerTool), deferred: partition.deferred.filter(ownServerTool), hidden: partition.hidden.filter(ownServerTool) };
+    sessionCallableTools = [...full.eager, ...full.deferred];
+    execTopLevelLive = capabilities.includes(EXEC_CAPABILITY);
+    if (!execTopLevelLive) return full;
+    // E1c, the default mode: the top level is exactly the top-level list (exec/top-level.ts) plus the host's rows; every
+    // other tool is nested only, so nothing is deferred and ToolSearch has nothing to load (it is not offered).
+    return { eager: sessionCallableTools.filter(isExecTopLevel), deferred: [], hidden: full.hidden };
   };
   let advertisedPartition = computeAdvertisedPartition();
   // WS-23: the names a ToolSearch call loaded, collected while that one call runs (see the execute site).
@@ -9212,7 +9245,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // own API, the catalog's portable shape for every other provider -- see the descriptors for why.
     // E1: the `exec` manual lists this session's other tools by name and one line (the basic ones carry full shapes).
     if (descriptor.canonicalName === EXEC_CANONICAL_NAME) {
-      const table = nestedTable([...advertisedPartition.eager, ...advertisedPartition.deferred].map((d) => ({ registered: d.canonicalName, description: d.description, inputSchema: d.inputSchema })));
+      const table = nestedTable(sessionCallableTools.map((d) => ({ registered: d.canonicalName, description: d.description, inputSchema: d.inputSchema })));
       const others = [...table.values()].filter((entry) => !FIXED_NESTED.some((spec) => spec.name === entry.name)).map((entry) => ({ name: entry.name, line: entry.line }));
       return { name: descriptor.advertisedName, description: execManual(others, typeof config.execManualNote === "string" ? config.execManualNote : undefined), inputSchema: descriptor.inputSchema as Record<string, unknown> };
     }
@@ -10372,8 +10405,14 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           userContext: context.userContext,
           tools: toolSpecs,
         });
+        // E1c: in the default mode the request leaves in wire names (`group__tool`) and its answer comes back in today's
+        // names before anything reads it (exec/top-level.ts). Off: `undefined`, and the request is untouched.
+        const wireTable: WireTable | undefined = execTopLevelLive
+          ? wireTableFor(topLevelRowsNow(), advertisedPartition.eager.map((d) => ({ canonical: d.canonicalName, advertised: d.advertisedName })))
+          : undefined;
+        const toWire = (request: ProviderRequest): ProviderRequest => (wireTable !== undefined ? requestToWire(request, wireTable) : request);
         const raced = await raceInterrupt(
-          activeProvider.generate({
+          activeProvider.generate(toWire({
             messages: outboundMessages,
             // `exactOptionalPropertyTypes`: an empty assembled prompt omits the key entirely rather
             // than sending `system: ""`. The two are equivalent to a provider ("this host supplied no
@@ -10409,15 +10448,15 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             // R6-G: a MAIN-LOOP generation gets a sink. Auxiliary calls (the compaction summariser,
             // the classifier, the advisor, countTokens) build their own requests elsewhere and get
             // none -- capture (F) observed the pinned runtime suppressing exactly those events.
-            sink: buildStreamSink(),
-          }),
+            sink: wireTable !== undefined ? wireNamedSink(buildStreamSink(), wireTable) : buildStreamSink(),
+          })),
           interruptSignal,
         );
         if (raced.kind === "interrupted") {
           interrupted = true;
           break roundLoop;
         }
-        turn = raced.value;
+        turn = wireTable !== undefined ? turnFromWire(raced.value, wireTable) : raced.value;
         resendingPausedTurn = false;
         if ("responseId" in turn && turn.responseId !== undefined) lastMainResponse = { id: turn.responseId, modelKey: currentProviderIdentity?.modelKey ?? currentModel };
         // Phase 5 Task 2 (R5-3): the ONE place this run folds a generation's reported usage into
@@ -10853,6 +10892,15 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             type: "tool_result",
             tool_use_id: call.id,
             content: `'${call.name}' is not available in this session's current configuration (WS-06 §1.5 availability) -- it is registered but excluded here, so it was not executed`,
+            error: true,
+          });
+        }
+        // E1c: in the default mode a work tool runs inside a script; called directly, it is refused before anything else.
+        if (!nested && execTopLevelLive && availabilityDescriptor !== undefined && !isExecTopLevel(availabilityDescriptor)) {
+          return refuse({
+            type: "tool_result",
+            tool_use_id: call.id,
+            content: `'${call.name}' is called inside exec in this session: write a script that calls it from tools (exec's description lists the names), so it was not executed`,
             error: true,
           });
         }

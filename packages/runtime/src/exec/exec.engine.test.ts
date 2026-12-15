@@ -134,7 +134,7 @@ describe("exec: the same door", () => {
       cards.push(card);
       host.answer(card.requestId, deny);
     };
-    const direct = await runExec({ cwd: dir, permissionMode: "default", rounds: [{ call: { name: "Write", input: { file_path: join(dir, "c.txt"), content: "c" } } }], onFrame: answerCards });
+    const direct = await runExec({ cwd: dir, execTool: false, permissionMode: "default", rounds: [{ call: { name: "Write", input: { file_path: join(dir, "c.txt"), content: "c" } } }], onFrame: answerCards });
     const nested = await runExec({
       cwd: dir,
       permissionMode: "default",
@@ -160,7 +160,7 @@ describe("exec: the same door", () => {
   });
 
   test("a deny rule on the shell refuses tools.exec_command with the direct call's text", async () => {
-    const direct = await runExec({ cwd: dir, disallowedTools: ["Bash(touch:*)"], rounds: [{ call: { name: "Bash", input: { command: "touch d.txt" } } }] });
+    const direct = await runExec({ cwd: dir, execTool: false, disallowedTools: ["Bash(touch:*)"], rounds: [{ call: { name: "Bash", input: { command: "touch d.txt" } } }] });
     const nested = await runExec({ cwd: dir, disallowedTools: ["Bash(touch:*)"], rounds: [{ exec: { code: 'try { await tools.exec_command({cmd: "touch d.txt"}) } catch (e) { text(e.message) }' } }] });
     expect(direct.resultIsError(1)).toBe(true);
     expect(nested.resultText(1)).toBe(direct.resultText(1));
@@ -289,16 +289,17 @@ describe("exec: store, notify, pictures and sound", () => {
 describe("exec: when it is offered", () => {
   const names = (run: Awaited<ReturnType<typeof runExec>>): string[] => (run.requests[0]!.tools ?? []).map((t) => t.name).sort();
 
-  test("with the option off the tool list is exactly today's; on, it adds exec", async () => {
+  test("with the option off exec is not offered; on, it is offered as functions__exec at the top level", async () => {
     const off = await runExec({ cwd: dir, execTool: false, rounds: [] });
     const on = await runExec({ cwd: dir, rounds: [] });
     expect(names(off)).not.toContain("exec");
-    expect(names(on)).toEqual([...names(off), "exec"].sort());
+    expect(names(off)).not.toContain("functions__exec");
+    expect(names(on)).toContain("functions__exec");
   });
 
   test("the manual a session is offered fits its budget and lists the session's other tools", async () => {
     const run = await runExec({ cwd: dir, rounds: [] });
-    const manual = run.requests[0]!.tools!.find((t) => t.name === "exec")!.description;
+    const manual = run.requests[0]!.tools!.find((t) => t.name === "functions__exec")!.description;
     console.log(`exec manual as offered: ${Math.ceil(manual.length / 4)} tokens (chars/4)`);
     expect(Math.ceil(manual.length / 4)).toBeLessThanOrEqual(6000);
     expect(manual).toContain("Other tools in this session:");
@@ -308,7 +309,7 @@ describe("exec: when it is offered", () => {
   test("the host's manual note is in the manual a session is offered", async () => {
     const note = "In this session every path means the attached computer.";
     const run = await runExec({ cwd: dir, execManualNote: note, rounds: [] });
-    const manual = run.requests[0]!.tools!.find((t) => t.name === "exec")!.description;
+    const manual = run.requests[0]!.tools!.find((t) => t.name === "functions__exec")!.description;
     expect(manual).toContain(`\n\n${note}\n\n`);
     expect(Math.ceil(manual.length / 4)).toBeLessThanOrEqual(6000);
   });

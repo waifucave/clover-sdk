@@ -565,6 +565,8 @@ export interface Options {
   localComputerName?: string;
   /** CLOVER option (E1): a note appended to the `exec` manual, inside its budget. See `RuntimeConfig.execManualNote`. */
   execManualNote?: string;
+  /** CLOVER option (E1c): the host's own top-level tools and their `group__name` wire names. See `RuntimeConfig.topLevelNames`. */
+  topLevelNames?: Record<string, string>;
   /**
    * CLOVER option (A-F8 review): a line put on every task notification the runtime delivers to the model, in both
    * shapes (a turn it starts, a turn it folds one into): Clover's "data, not instructions" frame. See

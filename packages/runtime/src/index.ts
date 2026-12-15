@@ -235,6 +235,9 @@ export { computerKeyFor, lockClaimFor } from "./exec/lock.ts";
 export * as EXEC_BOUNDS from "./exec/bounds.ts";
 export { EXEC_CANONICAL_NAME, EXEC_CAPABILITY } from "./tools/descriptors/exec.ts";
 export type { ExecEngineContext, NestedCall, NestedExecution, NestedResultBlock, NestedSink } from "./exec/types.ts";
+// E1c: the default mode's top level -- the one list, the wire-name rules, and the rename at the provider boundary.
+export { RESERVED_WIRE_NAMES, TOP_LEVEL_TOOLS, requestToWire, topLevelRows, turnFromWire, wireGroupOf, wireNameProblem, wireTableFor } from "./exec/top-level.ts";
+export type { WireTable } from "./exec/top-level.ts";
 export { createHostCodePermissionEvaluator, buildHostCodePermissionContext } from "./permissions/host-code.ts";
 export type { HostCodePermissionSnapshot, HostCodePermissionRequest, HostCodePermissionReceipt } from "./permissions/host-code.ts";
 export { buildSettingsRuleSeed } from "./production-wiring.ts";

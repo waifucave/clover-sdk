@@ -214,7 +214,7 @@ export function mapResponsesInput(messages: readonly ProviderMessageLike[], opts
             break;
           }
           {
-            const namespace = search !== undefined ? namespaceOf.get(block.name) : undefined;
+            const namespace = (search !== undefined ? namespaceOf.get(block.name) : undefined) ?? opts.groups?.get(block.name);
             out.push({
               type: "function_call",
               call_id: block.id,
@@ -335,6 +335,8 @@ export interface ResponsesInputOptions {
   clientToolSearch?: boolean;
   /** The request's tools -- where the ToolSearch name, the namespaces and the loaded definitions come from. */
   tools?: TurnRequest["tools"];
+  /** Clover E1c: each grouped top-level tool's group by its full `group__tool` name (`wireGroupsFor`). */
+  groups?: ReadonlyMap<string, string>;
   /**
    * Code-mode images: how a tool result's images reach the model. `"array"` -- inside the
    * `function_call_output` as `input_image` items (documented for OpenAI's own API and used by the Codex
@@ -379,7 +381,55 @@ export function assertConfigurationUpdates(req: TurnRequest, descriptor: WinterM
   }
 }
 
-export function mapResponsesTools(tools: TurnRequest["tools"], opts: { clientToolSearch?: boolean } = {}): unknown[] {
+export function mapResponsesTools(tools: TurnRequest["tools"], opts: { clientToolSearch?: boolean; groups?: ReadonlyMap<string, string> } = {}): unknown[] {
+  const mapped = mapResponsesToolsFlat(tools, opts);
+  return opts.groups === undefined || opts.groups.size === 0 ? mapped : groupFunctions(mapped, opts.groups);
+}
+
+/**
+ * Clover E1c: the request's function tools whose `group__tool` names carry a group, sent inside a `namespace` object of
+ * that group under the short name (the group sits where its first tool was). A call comes back as `{namespace, name}`
+ * and is joined to the full name again (`responsesStreamTools`).
+ */
+function groupFunctions(mapped: unknown[], groups: ReadonlyMap<string, string>): unknown[] {
+  const out: unknown[] = [];
+  const byGroup = new Map<string, unknown[]>();
+  for (const entry of mapped) {
+    const fn = entry as { type?: string; name?: string };
+    const group = fn.type === "function" && typeof fn.name === "string" ? groups.get(fn.name) : undefined;
+    if (group === undefined) {
+      out.push(entry);
+      continue;
+    }
+    let members = byGroup.get(group);
+    if (members === undefined) {
+      members = [];
+      byGroup.set(group, members);
+      out.push({ type: "namespace", name: group, description: `Tools in the "${group}" group.`, tools: members });
+    }
+    members.push({ ...(entry as Record<string, unknown>), name: fn.name!.slice(group.length + 2) });
+  }
+  return out;
+}
+
+/**
+ * Clover E1c: which tools of this request go inside a group, by full name. Only on a row whose evidence documents tool
+ * groups -- the `namespace` capability that also carries client tool search (`clientToolSearch`, whose source is the
+ * vendor's own client turning both on together) -- and never on a request that forces one tool or restricts the
+ * callable set (those name functions by their flat name), so such a request sends every name flat.
+ */
+export function wireGroupsFor(req: TurnRequest, descriptor: WinterModelDescriptor | undefined): ReadonlyMap<string, string> | undefined {
+  if (descriptor?.clientToolSearch?.value !== true || req.toolChoice?.type === "tool" || req.allowedTools !== undefined) return undefined;
+  const groups = new Map<string, string>();
+  for (const tool of req.tools ?? []) {
+    const group = tool.wireGroup;
+    if (group === undefined || tool.deferLoading === true || tool.toolSearch === true || tool.namespace !== undefined) continue;
+    if (tool.name.startsWith(`${group}__`) && tool.name.length > group.length + 2) groups.set(tool.name, group);
+  }
+  return groups.size > 0 ? groups : undefined;
+}
+
+function mapResponsesToolsFlat(tools: TurnRequest["tools"], opts: { clientToolSearch?: boolean }): unknown[] {
   if (opts.clientToolSearch !== true) return (tools ?? []).map((tool) => ({ type: "function", name: tool.name, description: tool.description, parameters: tool.inputSchema, strict: false }));
   // WS-23 (midconv): client tool search. ToolSearch is the native tool; a deferred tool is NOT declared
   // -- it reaches the model only in a `tool_search_output`, the vendor's own client-search shape (codex-rs
@@ -557,6 +607,8 @@ export function buildResponsesBody(
   const sendToolFields = opts.requireToolFields === true || (req.tools?.length ?? 0) > 0;
   // WS-23 (midconv): the row's client tool search, when this request carries the tool that uses it.
   const clientToolSearch = descriptor?.clientToolSearch?.value === true && (req.tools ?? []).some((t) => t.toolSearch === true);
+  // Clover E1c: the request's grouped top-level tools, as `namespace` objects (see `wireGroupsFor`).
+  const groups = wireGroupsFor(req, descriptor);
   // A forced choice outranks a restriction (see `allowedToolsChoice`).
   const toolChoice = (req.allowedTools !== undefined && req.toolChoice?.type !== "tool" ? allowedToolsChoice(req) : undefined) ?? mapToolChoice(req.toolChoice);
   // 0.0.108: a faster mode's row runs its BASE model with the mode's `service_tier` (OpenAI's "fast" / "ultrafast", the
@@ -570,10 +622,11 @@ export function buildResponsesBody(
       ...(opts.configurationUpdatePlacement !== undefined ? { configurationUpdatePlacement: opts.configurationUpdatePlacement } : {}),
       ...(opts.toolResultImages !== undefined ? { toolResultImages: opts.toolResultImages } : {}),
       ...(clientToolSearch ? { clientToolSearch: true, tools: req.tools } : {}),
+      ...(groups !== undefined ? { groups } : {}),
     }),
     ...(sendToolFields
       ? {
-          tools: mapResponsesTools(req.tools, { clientToolSearch }),
+          tools: mapResponsesTools(req.tools, { clientToolSearch, ...(groups !== undefined ? { groups } : {}) }),
           tool_choice: toolChoice,
           parallel_tool_calls: descriptor?.parallelTools?.value === false ? false : true,
         }
@@ -615,6 +668,8 @@ export function responsesStreamTools(req: TurnRequest, descriptor: WinterModelDe
   if (descriptor?.clientToolSearch?.value !== true) return {};
   const search = (req.tools ?? []).find((t) => t.toolSearch === true);
   const namespaced = new Map((req.tools ?? []).flatMap((t) => (t.namespace !== undefined ? [[namespacedKey(t.namespace, t.name.slice(t.namespace.length + 2)), t.name] as const] : [])));
+  // Clover E1c: a grouped top-level tool comes back as `{namespace: group, name: short}`.
+  for (const [name, group] of wireGroupsFor(req, descriptor) ?? []) namespaced.set(namespacedKey(group, name.slice(group.length + 2)), name);
   // Plus every namespaced tool a search in the history LOADED (its stored definition): the model may call
   // one it already has in context even if the live list no longer groups it the same way.
   for (const message of req.messages) {
@@ -1644,7 +1699,8 @@ export function responsesSocketFor(
   const { req, ctx, options, descriptor } = turn;
   // How this request renders an assistant message: the same options `buildResponsesBody` used.
   const clientToolSearch = descriptor?.clientToolSearch?.value === true && (req.tools ?? []).some((t) => t.toolSearch === true);
-  const renderOptions: ResponsesInputOptions = { ...turn.inputOptions, ...(clientToolSearch ? { clientToolSearch: true, tools: req.tools } : {}) };
+  const groups = wireGroupsFor(req, descriptor);
+  const renderOptions: ResponsesInputOptions = { ...turn.inputOptions, ...(clientToolSearch ? { clientToolSearch: true, tools: req.tools } : {}), ...(groups !== undefined ? { groups } : {}) };
   const providerId = ctx.connection.providerId;
   return socketTurnFor(websocket, {
     providerId,
