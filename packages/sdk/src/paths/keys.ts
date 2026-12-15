@@ -16,12 +16,14 @@ const REAL_FS: KeysFs = {
   readdirSync: (p) => readdirSync(p),
 };
 let fs: KeysFs = REAL_FS;
-let now: () => number = () => Date.now();
+// Monotonic: a wall clock stepped back (an NTP step) must not stretch a memo entry's life.
+const monotonic = (): number => performance.now();
+let now: () => number = monotonic;
 
 /** Test seam: the files read (a counting wrapper), and the memo's clock. `undefined` restores the real ones. */
 export function _setKeysSeamsForTest(seams: { fs?: KeysFs; now?: () => number } | undefined): void {
   fs = seams?.fs ?? REAL_FS;
-  now = seams?.now ?? (() => Date.now());
+  now = seams?.now ?? monotonic;
   memo.clear();
   discoveryMemo.clear();
 }
@@ -355,7 +357,7 @@ export function gitDiscover(cwd: string): GitDiscovery | null {
   const memoKey = memoKeyFor(cwd) + "\0" + (process.env.GIT_WORK_TREE ?? "");
   const at = now();
   const kept = discoveryMemo.get(memoKey);
-  if (kept !== undefined && at - kept.at < MEMO_TTL_MS) {
+  if (kept !== undefined && at >= kept.at && at - kept.at < MEMO_TTL_MS) {
     discoveryMemo.delete(memoKey);
     discoveryMemo.set(memoKey, kept);
     return kept.value;
@@ -377,7 +379,8 @@ function discoverNow(resolvedCwd: string): GitDiscovery | null {
     let worktreeRoot: string | null;
     if (envTree !== undefined && envTree !== "") worktreeRoot = resolveCanonical(resolvePath(resolvedCwd, envTree));
     else {
-      const configured = configuredWorktree(commonDir, gitDir);
+      // A linked worktree's own folder is its checkout: git ignores the main repo's core.worktree there.
+      const configured = gitDir === commonDir ? configuredWorktree(commonDir, gitDir) : null;
       worktreeRoot = configured ?? (found.holder !== null ? found.holder : found.env ? resolvedCwd : null);
     }
     return Object.freeze({ gitDir, commonDir, worktreeRoot });
@@ -404,7 +407,7 @@ export function compatibilityKeys(cwd: string): CompatibilityKeys {
   const memoKey = memoKeyFor(cwd);
   const at = now();
   const kept = memo.get(memoKey);
-  if (kept !== undefined && at - kept.at < MEMO_TTL_MS) {
+  if (kept !== undefined && at >= kept.at && at - kept.at < MEMO_TTL_MS) {
     memo.delete(memoKey); // most recently used goes last
     memo.set(memoKey, kept);
     return kept.keys;

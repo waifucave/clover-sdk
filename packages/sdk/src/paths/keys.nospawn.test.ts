@@ -3,7 +3,7 @@
 // short memo so the calls of one start read the disk once.
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { _setKeysSeamsForTest, compatibilityKeys, gitDiscover, parseGitConfig } from "./keys.ts";
@@ -225,5 +225,113 @@ describe("gitDiscover (exported from the sdk)", () => {
     const first = gitDiscover(main);
     expect(gitDiscover(main)).toBe(first);
     expect(compatibilityKeys(main).memoryProjectKey).toBe(transcriptProjectKey(main));
+  });
+});
+
+describe("the memo's clock", () => {
+  test("a clock stepped back does not stretch an entry's life: the next call reads the disk again", () => {
+    const main = repo(join(base(), "main"));
+    let reads = 0;
+    let clock = 10_000_000;
+    const counting = {
+      statSync: (p: string) => (reads++, statSync(p)),
+      readFileSync: (p: string, e: "utf8") => (reads++, readFileSync(p, e)),
+      realpathSync: (p: string) => (reads++, realpathSync(p)),
+      readdirSync: (p: string) => (reads++, readdirSync(p)),
+    };
+    _setKeysSeamsForTest({ fs: counting, now: () => clock });
+    compatibilityKeys(main);
+    gitDiscover(main);
+    const afterFirst = reads;
+    clock -= 3_600_000; // an hour's step back
+    compatibilityKeys(main);
+    const afterKeys = reads;
+    expect(afterKeys).toBeGreaterThan(afterFirst);
+    gitDiscover(main);
+    expect(reads).toBeGreaterThan(afterKeys);
+  });
+});
+
+describe("the git variables, against real git", () => {
+  /** Real git with these variables set (and every other GIT_* discovery variable cleared). */
+  const gitWith = (vars: Record<string, string>, args: string[], cwd: string): string | null => {
+    try {
+      return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...gitEnv(), ...vars } }).trim();
+    } catch {
+      return null;
+    }
+  };
+  const real = (raw: string | null, cwd: string): string | null => (raw === null ? null : realpathSync(isAbsolute(raw) ? raw : resolve(cwd, raw)));
+  const withVars = <T,>(vars: Record<string, string>, fn: () => T): T => {
+    for (const [k, v] of Object.entries(vars)) process.env[k] = v;
+    try {
+      return fn();
+    } finally {
+      for (const k of Object.keys(vars)) delete process.env[k];
+    }
+  };
+  const compare = (vars: Record<string, string>, cwd: string): void => {
+    const ours = withVars(vars, () => gitDiscover(cwd));
+    expect(ours?.commonDir ?? null).toBe(real(gitWith(vars, ["rev-parse", "--git-common-dir"], cwd), cwd));
+    expect(ours?.gitDir ?? null).toBe(real(gitWith(vars, ["rev-parse", "--git-dir"], cwd), cwd));
+    expect(ours?.worktreeRoot ?? null).toBe(real(gitWith(vars, ["rev-parse", "--show-toplevel"], cwd), cwd));
+  };
+
+  test("GIT_DIR, absolute and relative, from a folder outside the repository", () => {
+    const b = base();
+    const main = repo(join(b, "main"));
+    const elsewhere = join(b, "elsewhere");
+    mkdirSync(elsewhere);
+    compare({ GIT_DIR: join(main, ".git") }, elsewhere);
+    compare({ GIT_DIR: "../main/.git" }, elsewhere);
+    expect(withVars({ GIT_DIR: "../main/.git" }, () => gitDiscover(elsewhere))?.commonDir).toBe(join(main, ".git"));
+  });
+
+  test("GIT_DIR with GIT_WORK_TREE", () => {
+    const b = base();
+    const main = repo(join(b, "main"));
+    const tree = join(b, "tree");
+    mkdirSync(tree);
+    compare({ GIT_DIR: join(main, ".git"), GIT_WORK_TREE: tree }, tree);
+    expect(withVars({ GIT_DIR: join(main, ".git"), GIT_WORK_TREE: tree }, () => gitDiscover(tree))?.worktreeRoot).toBe(tree);
+  });
+
+  test("GIT_COMMON_DIR overrides the common dir", () => {
+    const b = base();
+    const main = repo(join(b, "main"));
+    const other = repo(join(b, "other"));
+    compare({ GIT_COMMON_DIR: join(other, ".git") }, main);
+    expect(withVars({ GIT_COMMON_DIR: join(other, ".git") }, () => gitDiscover(main))?.commonDir).toBe(join(other, ".git"));
+  });
+
+  test("a device change stops the walk unless GIT_DISCOVERY_ACROSS_FILESYSTEM (a mount made through the fs seam)", () => {
+    const main = repo(join(base(), "main"));
+    const mounted = join(main, "mnt");
+    mkdirSync(mounted);
+    const otherDevice = (st: Stats): Stats => Object.assign(Object.create(Object.getPrototypeOf(st)) as Stats, st, { dev: st.dev + 1 });
+    _setKeysSeamsForTest({
+      fs: {
+        statSync: (p: string) => (p === mounted ? otherDevice(statSync(p)) : statSync(p)),
+        readFileSync: (p: string, e: "utf8") => readFileSync(p, e),
+        realpathSync: (p: string) => realpathSync(p),
+        readdirSync: (p: string) => readdirSync(p),
+      },
+    });
+    expect(gitDiscover(mounted)).toBe(null);
+    expect(withVars({ GIT_DISCOVERY_ACROSS_FILESYSTEM: "1" }, () => gitDiscover(mounted))?.worktreeRoot).toBe(main);
+  });
+});
+
+describe("a linked worktree and the main repo's core.worktree", () => {
+  test("git ignores the main repo's core.worktree in a linked worktree, and so does gitDiscover", () => {
+    const b = base();
+    const main = repo(join(b, "main"));
+    const wt = join(b, "wt1");
+    git(["worktree", "add", "-q", "-b", "feature", wt], main);
+    const elsewhere = join(b, "elsewhere");
+    mkdirSync(elsewhere);
+    git(["config", "core.worktree", elsewhere], main);
+    expect(realpathSync(git(["rev-parse", "--show-toplevel"], wt))).toBe(wt);
+    expect(gitDiscover(wt)?.worktreeRoot).toBe(wt);
   });
 });
