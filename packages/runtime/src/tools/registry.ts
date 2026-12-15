@@ -294,6 +294,13 @@ export interface ToolExecutionContext {
   executionPosture?: "local" | "confined-guest";
   /** E1: the engine's script door, for the `exec` tool (exec/types.ts). Absent: `exec` refuses. */
   exec?: ExecEngineContext;
+  /**
+   * The shell kit (`createShellTasks`, tools/shell-tasks.ts) only: the runner Bash starts its commands with, in place of the
+   * runtime's own `runCommand` (a host's own fenced spawner). Absent: the runtime's.
+   */
+  shellRunner?: (opts: import("../sandbox/spawn.ts").RunCommandOptions) => Promise<import("../sandbox/spawn.ts").RunCommandResult>;
+  /** The shell kit only: where a background command's output file goes, in place of the one the engine configured for its run. */
+  taskOutputRoot?: import("../paths/temp.ts").SessionTempDirPaths;
   cwd: string;
   home: string;
   /**

@@ -224,6 +224,10 @@ export type { ApplyPatchFile, ApplyPatchOpsOptions, ApplyPatchResult, PatchIo, P
 export { decodeTextFile } from "./tools/apply-patch-lines.ts";
 export { applyPatch, localPatchIo, localPatchPolicy } from "./tools/impl/apply-patch.ts";
 export type { ApplyPatchOptions } from "./tools/impl/apply-patch.ts";
+// The shell kit: the runtime's command tools (the Bash run, background tasks, write_stdin) outside a session, on the one process table.
+export { createShellTasks, ShellTaskError } from "./tools/shell-tasks.ts";
+export type { ExecCommandDone, ExecCommandInput, ExecCommandResult, ExecCommandStarted, RemoteTask, RemoteTaskStart, ShellSpawner, ShellTaskInfo, ShellTaskNotice, ShellTasks, ShellTasksDeps, WriteStdinInput, WriteStdinResult } from "./tools/shell-tasks.ts";
+export type { WriteStdinClock } from "./tools/impl/write-stdin-core.ts";
 // exec (the script tool, behind RuntimeConfig.execTool): whether a sandbox can hold its worker here, its manual, the
 // name table, the bounds and the in-process runner a host can drive.
 export { EXEC_UNAVAILABLE_TEXT, execCellAvailable, parseExecInput, runExecScript } from "./exec/cell.ts";
