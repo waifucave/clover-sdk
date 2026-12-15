@@ -584,6 +584,7 @@ export interface TurnRequest {
         deferLoading?: true;
         namespace?: string;
         toolSearch?: true;
+        wireGroup?: string;
     }>;
     toolChoice?: {
         type: "auto";
