@@ -27,6 +27,18 @@ describe("exec manual", () => {
     expect(manual).toMatch(/- and \d+ more: see ALL_TOOLS$/);
   });
 
+  test("the host's note appears and counts toward the budget", () => {
+    const note = "In this session every path means the attached computer.";
+    const others = Array.from({ length: 400 }, (_, i) => ({ name: `mcp__server__tool_${i}`, line: "Does one thing to one kind of record and returns what it changed." }));
+    const without = execManual(others);
+    const withNote = execManual(others, note);
+    expect(withNote).toContain(`\n\n${note}\n\nOther tools in this session:`);
+    expect(tokens(withNote)).toBeLessThanOrEqual(EXEC_MANUAL_TOKEN_BUDGET);
+    const listed = (text: string): number => (text.match(/^- mcp__server__tool_/gm) ?? []).length;
+    expect(listed(withNote)).toBeLessThan(listed(without));
+    expect(execManual([], note).endsWith(note)).toBe(true);
+  });
+
   test("a short list is listed whole", () => {
     const manual = execManual([{ name: "web_fetch", line: "Fetch a page." }]);
     expect(manual.endsWith("Other tools in this session:\n- web_fetch: Fetch a page.")).toBe(true);

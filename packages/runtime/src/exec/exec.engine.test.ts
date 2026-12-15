@@ -304,6 +304,14 @@ describe("exec: when it is offered", () => {
     expect(manual).toContain("Other tools in this session:");
     expect(manual).toContain("- web_fetch: ");
   });
+
+  test("the host's manual note is in the manual a session is offered", async () => {
+    const note = "In this session every path means the attached computer.";
+    const run = await runExec({ cwd: dir, execManualNote: note, rounds: [] });
+    const manual = run.requests[0]!.tools!.find((t) => t.name === "exec")!.description;
+    expect(manual).toContain(`\n\n${note}\n\n`);
+    expect(Math.ceil(manual.length / 4)).toBeLessThanOrEqual(6000);
+  });
 });
 
 describe("exec: apply_patch, write_stdin, workdir", () => {

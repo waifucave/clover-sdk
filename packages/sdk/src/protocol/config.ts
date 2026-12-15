@@ -791,6 +791,11 @@ export interface RuntimeConfig {
    */
   localComputerName?: string;
   /**
+   * Clover extension (E1): a note the host appends to the `exec` manual (for example, which computer a session's paths
+   * mean). Counted in the manual's token budget.
+   */
+  execManualNote?: string;
+  /**
    * Clover extension (A-F8 review, 0.0.71): a line the host puts on every task notification the runtime delivers to
    * the model, after its own preamble and before the `<task-notification>` document: a notification that starts a
    * turn, and one folded into a running turn (a background task's completion, a Monitor event). Clover passes its

@@ -9214,7 +9214,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (descriptor.canonicalName === EXEC_CANONICAL_NAME) {
       const table = nestedTable([...advertisedPartition.eager, ...advertisedPartition.deferred].map((d) => ({ registered: d.canonicalName, description: d.description, inputSchema: d.inputSchema })));
       const others = [...table.values()].filter((entry) => !FIXED_NESTED.some((spec) => spec.name === entry.name)).map((entry) => ({ name: entry.name, line: entry.line }));
-      return { name: descriptor.advertisedName, description: execManual(others), inputSchema: descriptor.inputSchema as Record<string, unknown> };
+      return { name: descriptor.advertisedName, description: execManual(others, typeof config.execManualNote === "string" ? config.execManualNote : undefined), inputSchema: descriptor.inputSchema as Record<string, unknown> };
     }
     if (descriptor.canonicalName === WEB_FETCH_CANONICAL_NAME || descriptor.canonicalName === WEB_SEARCH_CANONICAL_NAME) {
       const lean = sessionLeanModel(currentProviderIdentity?.modelKey ?? currentModel);

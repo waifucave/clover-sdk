@@ -1250,6 +1250,7 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     ...(typeof options.hostToolSearch === "string" && options.hostToolSearch !== "" ? { hostToolSearch: options.hostToolSearch } : {}),
     ...(options.execTool === true ? { execTool: true } : {}),
     ...(typeof options.localComputerName === "string" && options.localComputerName !== "" ? { localComputerName: options.localComputerName } : {}),
+    ...(typeof options.execManualNote === "string" && options.execManualNote.trim() !== "" ? { execManualNote: options.execManualNote } : {}),
     ...(typeof options.notificationPreamble === "string" && options.notificationPreamble.trim() !== "" ? { notificationPreamble: options.notificationPreamble } : {}),
     ...(options.legacyToolNames !== undefined ? { legacyToolNames: { ...options.legacyToolNames } } : {}),
     ...(options.reservedMcpServerNames !== undefined ? { reservedMcpServerNames: [...options.reservedMcpServerNames] } : {}),

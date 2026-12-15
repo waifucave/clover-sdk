@@ -36,10 +36,12 @@ const minutes = (ms: number): number => Math.round(ms / 60_000);
 
 /**
  * The manual. One text for every model family. `others`: the session's other callable tools (name and one line),
- * listed after the basic ones while the whole stays inside EXEC_MANUAL_TOKEN_BUDGET; the rest are counted.
+ * listed after the basic ones while the whole stays inside EXEC_MANUAL_TOKEN_BUDGET; the rest are counted. `note`: the
+ * host's own line (RuntimeConfig.execManualNote), placed before that list and counted in the budget.
  */
-export function execManual(others: ReadonlyArray<{ name: string; line: string }> = []): string {
-  const base = baseManual();
+export function execManual(others: ReadonlyArray<{ name: string; line: string }> = [], note?: string): string {
+  const trimmed = note?.trim();
+  const base = trimmed !== undefined && trimmed !== "" ? `${baseManual()}\n\n${trimmed}` : baseManual();
   if (others.length === 0) return base;
   const budget = EXEC_MANUAL_TOKEN_BUDGET * MANUAL_CHARS_PER_TOKEN;
   let out = `${base}\n\nOther tools in this session:`;
