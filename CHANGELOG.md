@@ -6,6 +6,26 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+## 0.0.117
+
+### `exec`: a script tool, off by default
+
+- A new built-in `exec` runs a short JavaScript script in a sandboxed worker. Inside it, `tools.<name>(input)` calls the session's own tools through the same per-call path as a direct call (permission level, cards, hooks, read rules, sandbox), with the nested names `exec_command`, `write_stdin`, `apply_patch`, `view_image` and the rest of the name table. `ALL_TOOLS` and `describe_tool(name)` list what is callable; `text`, `image`, `audio` and `notify` emit output; `store`/`load` keep small values for the session in memory; `texts.<name>` carries long literal inputs beside the code.
+- Input is JSON `{code, texts?, timeout?, max_output?}`. A script has its own time limit (2 minutes by default, at most 15); the clock pauses while one of its calls waits on a card. Output over the cap goes to a file and the result names it.
+- Nested calls run in parallel with `Promise.all` under one lock per computer: commands and reads together, writes alone in call order, and calls on different computers never wait for each other. The host sets the attached computer with the `set_attached_computer` control and reports cards with `exec_card`.
+- Nested frames carry `parent_tool_use_id` set to the `exec` call; `notify` is the new `system/exec_notify` frame.
+- Behind the `execTool` option, off by default, and offered only where a sandbox can hold the worker. With it off the tool list is unchanged. `execManualNote` adds a host line to the script tool's manual.
+
+### `apply_patch`
+
+- A built-in in Codex's patch format (Add, Delete, Update with Move, `@@` context). Every operation is checked against the files before anything is written; then files are written one by one, and a failure names the files already changed and the one that failed. Line endings, a byte-order mark and a missing final newline are kept; a file that is not UTF-8 text is refused unchanged. It returns the changed paths.
+- Opt-in only. `parsePatch`, `patchTouches`, `applyHunks` and `applyPatchOps` (over an injected file interface) are exported so a host can apply a patch elsewhere with the same checks and the same error texts.
+
+### Bash: `workdir`, and input to a background command
+
+- Bash accepts `workdir`, a folder for this call only; it never moves the session's folder.
+- A background command started with `interactive: true` keeps its input open; the new `write_stdin({task_id, chars?, eof?, yield_time_ms?})` writes to it and returns what it printed since. `runCommand`'s spawn info gains `closeStdin()` beside `writeStdin`. Without the option, input stays closed as before.
+
 ## 0.0.116
 
 ### Bash and PowerShell: the call's live working folder reaches the host
