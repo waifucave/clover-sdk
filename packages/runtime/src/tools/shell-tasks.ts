@@ -155,8 +155,13 @@ export interface ShellTasks {
   list(): ShellTaskInfo[];
   /** Attach a command another computer runs: its output is fed through `onOutput`, and everything else (file, read-back, `write_stdin`, stop, notice) is the same. */
   remote(start: RemoteTaskStart): RemoteTask;
-  /** Stop every running command of this kit, remote ones included (a remote one whose host never ended it is marked ended and its file closed). */
+  /**
+   * Stop every running command of this kit, remote ones included (a remote one whose host never ended it is marked
+   * ended and its file closed), and let go of the kit's entry in the module's list (a later command registers it again).
+   */
   stopAll(): void;
+  /** The same as `stopAll()`: for a host that is done with the kit. */
+  dispose(): void;
 }
 
 /** Output a remote run may have waiting for the disk before it is cut, in bytes. */
@@ -165,7 +170,12 @@ const REMOTE_QUEUE_BYTES = 64 * 1024 * 1024;
 /** Each kit's way to stop all of its commands, by its session id. */
 const kits = new Map<string, () => void>();
 
-/** Stop every running command of the kit with this session id, or of every kit. */
+/** How many kits are registered (for tests). */
+export function shellKitCountForTest(): number {
+  return kits.size;
+}
+
+/** Stop every running command of the kit with this session id, or of every kit; each is let go of as well. */
 export function stopAllShellTasks(sessionId?: string): void {
   if (sessionId !== undefined) {
     kits.get(sessionId)?.();
@@ -235,15 +245,23 @@ export function createShellTasks(deps: ShellTasksDeps): ShellTasks {
     return true;
   };
   const stopAll = (): void => {
+    // Let go first: only this kit's own entry (a newer kit may have taken the same session id).
+    if (kits.get(sessionId) === stopAll) kits.delete(sessionId);
     for (const t of listRunningTasks()) if (t.kind === "bash" && t.emitter?.sessionId === sessionId) stopOne(t.taskId);
     for (const close of [...openRemotes.values()]) close();
   };
-  kits.set(sessionId, stopAll);
+  /** Registered while the kit may have commands; a command started after a stopAll() registers it again. */
+  const register = (): void => {
+    kits.set(sessionId, stopAll);
+  };
+  register();
 
   return {
     stopAll,
+    dispose: stopAll,
 
     async exec_command(input, signal) {
+      register();
       const started = clock.now();
       const background = input.run_in_background === true;
       const result = await bashExecutor.execute(
@@ -283,6 +301,7 @@ export function createShellTasks(deps: ShellTasksDeps): ShellTasks {
     },
 
     remote(start) {
+      register();
       const { taskId, outputPath } = createBackgroundTask("bash", paths);
       const description = start.description ?? start.command;
       const out = openTaskOutputStream(outputPath);

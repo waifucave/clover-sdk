@@ -11,7 +11,7 @@ import { writeStdinExecutor } from "./impl/write-stdin.ts";
 import { getTask, listRunningTasks, resetBackgroundTaskRuntimeForTest, stopSessionShellTasks } from "./impl/background-task-runtime.ts";
 import { configureBackgroundTaskRoot, resetBackgroundTaskRootForTest } from "./background-tasks.ts";
 import { createSessionReadState } from "./read-state.ts";
-import { createShellTasks, ShellTaskError, stopAllShellTasks, type ShellTaskNotice, type ShellTasks } from "./shell-tasks.ts";
+import { createShellTasks, ShellTaskError, shellKitCountForTest, stopAllShellTasks, type ShellTaskNotice, type ShellTasks } from "./shell-tasks.ts";
 import type { ToolExecutionContext } from "./registry.ts";
 
 const dir = () => realpathSync(mkdtempSync(join(tmpdir(), "shell-kit-")));
@@ -236,5 +236,27 @@ describe("a remote run's output cap", () => {
     expect(kept.length).toBeLessThan(1100);
     expect(stopped).toBe(1);
     expect(getTask(remote.task_id)?.status).toBe("stopped");
+  });
+});
+
+describe("a kit is let go of", () => {
+  test("after stopAll(), dispose() or stopAllShellTasks(id), the module no longer holds the kit", () => {
+    stopAllShellTasks();
+    expect(shellKitCountForTest()).toBe(0);
+    const a = kit();
+    const b = kit();
+    const c = kit();
+    expect(shellKitCountForTest()).toBe(3);
+    a.kit.stopAll();
+    expect(shellKitCountForTest()).toBe(2);
+    b.kit.dispose();
+    expect(shellKitCountForTest()).toBe(1);
+    stopAllShellTasks(c.sessionId);
+    expect(shellKitCountForTest()).toBe(0);
+    // A command started afterwards registers the kit again, so a later stop still reaches it.
+    a.kit.remote({ command: "again" });
+    expect(shellKitCountForTest()).toBe(1);
+    stopAllShellTasks();
+    expect(shellKitCountForTest()).toBe(0);
   });
 });
