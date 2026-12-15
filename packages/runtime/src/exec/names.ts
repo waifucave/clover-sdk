@@ -71,7 +71,7 @@ export const FIXED_NESTED: readonly NestedSpec[] = [
       return { ok: true, tool: SHELL_TOOL, input: { command: input.cmd, ...pick(input, { workdir: "workdir", timeout: "timeout", run_in_background: "run_in_background", description: "description", computer: "computer" }), ...interactive } };
     },
   },
-  fixed("write_stdin", WRITE_STDIN_TOOL, { task_id: "task_id", chars: "chars", yield_time_ms: "yield_time_ms" }, "Send input to a background command this script's exec_command started; returns {output, running, status}.", "json"),
+  fixed("write_stdin", WRITE_STDIN_TOOL, { task_id: "task_id", chars: "chars", eof: "eof", yield_time_ms: "yield_time_ms" }, "Send input to a background command this script's exec_command started; returns {output, running, status}.", "json"),
   {
     name: "apply_patch",
     tool: APPLY_PATCH_TOOL,

@@ -422,6 +422,16 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
     expect(run.resultText(1).split("\n")[0]).toBe("hello");
   });
 
+  test("write_stdin with eof ends a background command's input: wc -l given two lines prints 2 and ends", async () => {
+    const code = [
+      'const bg = await tools.exec_command({cmd: "wc -l", run_in_background: true});',
+      'const r = await tools.write_stdin({task_id: bg.task_id, chars: "a\\nb\\n", eof: true, yield_time_ms: 5000});',
+      "text(r.output.trim(), r.running)",
+    ].join("\n");
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code } }] });
+    expect(run.resultText(1).split("\n")[0]).toBe("2 false");
+  });
+
   test("workdir runs one command in a folder without moving the session's folder", async () => {
     mkdirSync(join(dir, "sub"));
     const code = 'const a = await tools.exec_command({cmd: "basename $(pwd)", workdir: "sub"}); const b = await tools.exec_command({cmd: "test -d sub && echo top"}); text(a.output.trim(), b.output.trim())';

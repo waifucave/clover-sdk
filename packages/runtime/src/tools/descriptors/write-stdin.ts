@@ -13,6 +13,7 @@ stub({
     properties: {
       task_id: { type: "string", description: "The id of a running background command started as interactive." },
       chars: { type: "string", description: "What to write to its input. Empty: write nothing and just read what it printed." },
+      eof: { type: "boolean", description: "After writing chars, end the command's input (it reads end-of-file). Later writes are refused." },
       yield_time_ms: { type: "number", description: "How long to wait for its answer, at most. Default 1000, at most 10000. It returns sooner once the output goes quiet." },
     },
     required: ["task_id"],

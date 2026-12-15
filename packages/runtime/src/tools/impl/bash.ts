@@ -715,9 +715,9 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
     timeoutMs,
     // A background command a nested caller asked to be interactive has a pipe for its input, which `write_stdin` writes to.
     ...(input.interactive === true ? { stdin: true } : {}),
-    onSpawned: ({ pid, stopOwnedProcess, writeStdin, startReport: spawnedReport }) => {
+    onSpawned: ({ pid, stopOwnedProcess, writeStdin, closeStdin, startReport: spawnedReport }) => {
       startReport = spawnedReport;
-      const row = startTracking({ taskId, kind: "bash", outputPath, description, command: input.command, pid, ...(stopOwnedProcess ? { stopOwnedProcess } : {}), ...(writeStdin ? { writeStdin } : {}), isBackgrounded: true, ...ownership, emitter });
+      const row = startTracking({ taskId, kind: "bash", outputPath, description, command: input.command, pid, ...(stopOwnedProcess ? { stopOwnedProcess } : {}), ...(writeStdin ? { writeStdin } : {}), ...(closeStdin ? { closeStdin } : {}), isBackgrounded: true, ...ownership, emitter });
       // Review r2 finding 10 ("the option that keeps callers correct"): a TaskStop can land in the
       // window between the pre-spawn registration above and this callback -- the row is terminal by
       // the time the real pid arrives, `startTracking` correctly leaves it untouched (never re-arms

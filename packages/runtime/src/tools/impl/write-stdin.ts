@@ -4,7 +4,8 @@ import "../descriptors/index.ts"; // side-effect only: guarantees the "write_std
 import { replaceExecutor, type ToolExecutionContext, type ToolExecutor, type ToolResultPayload } from "../registry.ts";
 import { getTask } from "./background-task-runtime.ts";
 
-// `write_stdin({task_id, chars, yield_time_ms?})`: input for a RUNNING BACKGROUND command, and what it printed in answer.
+// `write_stdin({task_id, chars?, eof?, yield_time_ms?})`: input for a RUNNING BACKGROUND command, and what it printed in
+// answer. `eof: true` ends the command's input after `chars` (through a pipe a Ctrl-D is just a byte, not end-of-file).
 // Nested-only (opt-in descriptor). Only a background command started with `interactive: true` has an input pipe
 // (bash.ts); a foreground command, a finished one and an unknown id have none, and are refused in one line.
 
@@ -50,8 +51,10 @@ export const writeStdinExecutor: ToolExecutor = {
     const taskId = input["task_id"];
     const chars = input["chars"] ?? "";
     const wait = input["yield_time_ms"];
+    const eof = input["eof"];
     if (typeof taskId !== "string" || taskId.length === 0) return refuse("write_stdin requires a string field 'task_id'");
     if (typeof chars !== "string") return refuse("write_stdin: 'chars' must be a string");
+    if (eof !== undefined && typeof eof !== "boolean") return refuse("write_stdin: 'eof' must be a boolean");
     if (wait !== undefined && (typeof wait !== "number" || !Number.isFinite(wait) || wait < 0)) return refuse("write_stdin: 'yield_time_ms' must be a non-negative number");
     const waitMs = Math.min(wait === undefined ? DEFAULT_WAIT_MS : (wait as number), MAX_WAIT_MS);
 
@@ -69,7 +72,9 @@ export const writeStdinExecutor: ToolExecutor = {
         return refuse(`could not write to command ${taskId}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    // Wait for the answer: until the output has grown and gone quiet, or the command ends, or the wait runs out.
+    if (eof === true) task.closeStdin?.();
+    // Wait for the answer: until the output has grown and gone quiet (after eof: until the command ends), or the
+    // command ends, or the wait runs out.
     const deadline = Date.now() + waitMs;
     let seen = before;
     let quietSince = Date.now();
@@ -79,7 +84,7 @@ export const writeStdinExecutor: ToolExecutor = {
       if (now !== seen) {
         seen = now;
         quietSince = Date.now();
-      } else if (seen > before && Date.now() - quietSince >= QUIET_MS) break;
+      } else if (eof !== true && seen > before && Date.now() - quietSince >= QUIET_MS) break; // after eof: wait for the end
     }
     await sleep(0);
     let printed = readFrom(task.outputPath, before);

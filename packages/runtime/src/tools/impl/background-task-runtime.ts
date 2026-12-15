@@ -69,6 +69,8 @@ export interface BackgroundTaskHandle {
   stopOwnedProcess?: () => void;
   /** A background command run with a pipe for its input (`write_stdin`): writes to it; rejects once the input is closed. Never serialized into task frames. */
   writeStdin?: (data: string) => Promise<void>;
+  /** Ends that input: the command reads end-of-file. Never serialized into task frames. */
+  closeStdin?: () => void;
   /**
    * A generic stop callback for a task with no OS process to signal -- Monitor's `ws` half is a
    * live socket, not a child process, so it has no pid at all. `stopTask` (below) tries
@@ -159,6 +161,7 @@ export interface StartTrackingInput {
   pid?: number;
   stopOwnedProcess?: () => void;
   writeStdin?: (data: string) => Promise<void>;
+  closeStdin?: () => void;
   stop?: () => void;
   isBackgrounded?: boolean;
   toolUseId?: string;

@@ -64,6 +64,18 @@ describe("write_stdin", () => {
     expect(polled.output).toBe("late:v\n");
   });
 
+  t("eof ends the input: wc -l counts two lines and ends; a write to a command whose input is closed is refused", async () => {
+    const ctx = makeCtx();
+    const wc = idOf(await bash({ command: "wc -l", run_in_background: true, interactive: true }, ctx));
+    const counted = JSON.parse((await stdin({ task_id: wc, chars: "a\nb\n", eof: true, yield_time_ms: 5000 }, ctx)).output);
+    expect([counted.output.trim(), counted.running]).toEqual(["2", false]);
+    const held = idOf(await bash({ command: "cat >/dev/null; sleep 5", run_in_background: true, interactive: true }, ctx));
+    await stdin({ task_id: held, eof: true, yield_time_ms: 0 }, ctx);
+    const late = await stdin({ task_id: held, chars: "x\n", yield_time_ms: 0 }, ctx);
+    expect(late.isError).toBe(true);
+    expect(late.output).toContain("input is closed");
+  });
+
   t("a command that finished is refused in one line", async () => {
     const ctx = makeCtx();
     const id = idOf(await bash({ command: "echo bye", run_in_background: true, interactive: true }, ctx));
