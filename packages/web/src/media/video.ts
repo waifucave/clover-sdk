@@ -1,0 +1,130 @@
+// WebFetch's video half: a known video site's address, or a page that shows a video its tags didn't hand over, is given
+// to the engine in `extract/` (yt-dlp, run through the `programs()` seam), and WeChat Channels to its own resolver; a
+// direct video or audio link is fetched in Range requests (`direct.ts`). The first two big kinds are DOWNLOAD JOBS
+// (`jobs.ts`): started in the background, waited for up to about eight minutes, attached by a second call.
+// Whatever it saves is moved into the plugin's temp folder and handed back like any other saved file.
+import { randomUUID } from "node:crypto";
+import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { directFetch } from "./direct.ts";
+import { jobHash, sharedJobs, type JobManager } from "./jobs.ts";
+import { fileDuration, fmtBytes, kindOf, type MediaCtx, type MediaKind, type Saved } from "./media.ts";
+import { programs as stagedPrograms, type Programs } from "./extract/programs.ts";
+import { NOT_AVAILABLE_YET, type SignInSeam } from "./extract/seam.ts";
+import { ytDlpFetch, type Wanted } from "./extract/resolve/ytdlp.ts";
+import { WeChatHeadlessResolver } from "./extract/resolve/wechat.ts";
+
+export type { Wanted } from "./extract/resolve/ytdlp.ts";
+
+export interface VideoOptions {
+  programs?: () => Programs | undefined;
+  signIn?: SignInSeam;
+  env?: NodeJS.ProcessEnv;
+  /** Test seam: runs yt-dlp as a script through this program. */
+  interpreter?: string;
+  /** The download jobs; the host half's one shared manager unless a test hands its own. */
+  jobs?: JobManager;
+}
+
+export const NOT_INSTALLED = "The video tools aren't installed in this build yet, so no video was saved from this address.";
+
+export type VideoResult =
+  | { kind: "saved"; saved: Saved; title?: string; uploader?: string; site?: string }
+  /** The address isn't a video yt-dlp takes. */
+  | { kind: "not_video" }
+  /** This build has no video tools. */
+  | { kind: "unavailable" }
+  | { kind: "stopped"; text: string }
+  /** The download is going on in the background: how far it got, and what to do to keep waiting. */
+  | { kind: "progress"; text: string };
+
+/** Moves a finished file into the temp folder, where a tool hands files back from, and describes it. */
+async function adopt(ctx: MediaCtx, file: string, url: string, over: { durationSec?: number; detail?: string; kind?: "video" | "audio" }): Promise<Saved | { stopped: string }> {
+  const size = (await stat(file)).size;
+  if (ctx.videoLimit !== undefined && size > ctx.videoLimit) return { stopped: `the file came to ${fmtBytes(size)}, over the ${fmtBytes(ctx.videoLimit)} limit set in the plugin's settings (Largest video WebFetch saves), so it wasn't kept.` };
+  const dest = join(ctx.tmpDir, `${randomUUID().slice(0, 8)}-${basename(file)}`);
+  await rename(file, dest);
+  ctx.written.add(dest);
+  const ext = dest.slice(dest.lastIndexOf(".") + 1).toLowerCase();
+  const k = kindOf("", `https://x.invalid/f.${ext}`);
+  const kind = over.kind ?? (k?.kind === "audio" ? "audio" : "video");
+  const type = k?.type ?? (kind === "audio" ? "audio/mpeg" : "video/mp4");
+  const durationSec = over.durationSec ?? (await fileDuration(dest));
+  return {
+    link: { type: "resource_link", uri: pathToFileURL(dest).href, name: basename(dest), mimeType: type },
+    kind: kind === "audio" ? "audio" : "video", type, bytes: size, ...(durationSec === undefined ? {} : { durationSec }), ...(over.detail === undefined ? {} : { detail: over.detail }), url,
+  };
+}
+
+/** The address through yt-dlp (`programs()` answering), as a download job: the job's own folder holds the partial and the
+ *  finished file, and it is removed (by what was recorded) once the file is handed on. */
+export async function viaYtDlp(ctx: MediaCtx, url: string, want: Wanted, o: VideoOptions): Promise<VideoResult> {
+  const p = (o.programs ?? stagedPrograms)();
+  if (p === undefined) return { kind: "unavailable" };
+  const jobs = o.jobs ?? sharedJobs();
+  await mkdir(ctx.tmpDir, { recursive: true });
+  const r = await jobs.call(jobHash("ytdlp", ctx.askedUrl ?? url, want), ctx.tmpDir, (job) => ytDlpFetch(url, want, {
+    programs: p, tmpDir: ctx.tmpDir, workDir: job.dir, env: o.env ?? process.env, signal: job.ac.signal, freeBytes: ctx.freeBytes,
+    videoLimit: ctx.videoLimit, hooks: job.hooks(), ...(o.signIn === undefined ? {} : { signIn: o.signIn }), fmtBytes,
+    ...(o.interpreter === undefined ? {} : { launcher: o.interpreter }),
+  }), { signal: ctx.signal, ...(ctx.deadlineAt === undefined ? {} : { deadlineAt: ctx.deadlineAt }) });
+  if (!r.done) return { kind: "progress", text: jobs.text(r.job, r.fresh) };
+  // Two calls waiting on one job: the first takes the file.
+  if (r.job.taken) return { kind: "stopped", text: "another call for the same address and options took the finished file" };
+  r.job.taken = true;
+  let keep = false;
+  try {
+    if (!r.settled.ok) { keep = true; throw r.settled.error; }
+    const out = r.settled.value;
+    if (out.kind === "not_video") return out;
+    if (out.kind === "stopped") { keep = out.keep === true; return { kind: "stopped", text: out.text }; }
+    const detail = [out.height !== undefined ? `${out.height}p` : "", out.fps !== undefined ? `${Math.round(out.fps)} fps` : ""].filter(Boolean).join(" ");
+    const saved = await adopt(ctx, out.file, url, { ...(out.durationSec === undefined ? {} : { durationSec: out.durationSec }), ...(detail === "" ? {} : { detail }), kind: out.audioOnly ? "audio" : "video" });
+    if ("stopped" in saved) return { kind: "stopped", text: saved.stopped };
+    return { kind: "saved", saved, ...(out.title === undefined ? {} : { title: out.title }), ...(out.uploader === undefined ? {} : { uploader: out.uploader }), ...(out.site === undefined ? {} : { site: out.site }) };
+  } finally {
+    await jobs.finish(r.job, { keep });
+  }
+}
+
+/** A direct video or audio link, fetched in Range requests as a download job. `knownSize` is what the first plain request
+ *  said (Content-Length), checked against the disk before any body is fetched. */
+export async function viaDirect(ctx: MediaCtx, url: string, what: { kind: MediaKind; type: string }, knownSize: number | undefined, o: VideoOptions): Promise<VideoResult> {
+  const jobs = o.jobs ?? sharedJobs();
+  await mkdir(ctx.tmpDir, { recursive: true });
+  const r = await jobs.call(jobHash("direct", ctx.askedUrl ?? url), ctx.tmpDir, (job) => directFetch(job, url, {
+    fetch: ctx.fetch, freeBytes: ctx.freeBytes, videoLimit: ctx.videoLimit, type: what.type, mediaKind: what.kind, knownSize, rangeBytes: jobs.rangeBytes,
+  }), { signal: ctx.signal, ...(ctx.deadlineAt === undefined ? {} : { deadlineAt: ctx.deadlineAt }) });
+  if (!r.done) return { kind: "progress", text: jobs.text(r.job, r.fresh) };
+  if (r.job.taken) return { kind: "stopped", text: "another call for the same address took the finished file" };
+  r.job.taken = true;
+  let keep = false;
+  try {
+    if (!r.settled.ok) { keep = true; throw r.settled.error; }
+    const out = r.settled.value;
+    if (out.kind === "stopped") { keep = out.keep === true; return { kind: "stopped", text: out.text }; }
+    const saved = await adopt(ctx, out.file, url, { kind: what.kind === "audio" ? "audio" : "video" });
+    if ("stopped" in saved) return { kind: "stopped", text: saved.stopped };
+    return { kind: "saved", saved };
+  } finally {
+    await jobs.finish(r.job, { keep });
+  }
+}
+
+/** A WeChat Channels share link through the engine's own resolver (which needs the person's sign-in, not yet usable). */
+export async function viaWeChat(ctx: MediaCtx, url: string, o: VideoOptions): Promise<VideoResult> {
+  const workDir = join(ctx.tmpDir, `wechat-${randomUUID().slice(0, 8)}`);
+  try {
+    await mkdir(workDir, { recursive: true, mode: 0o700 });
+    const r = await new WeChatHeadlessResolver((o.signIn ?? NOT_AVAILABLE_YET).wechat).resolve(url, {
+      workDir, fetch: ctx.fetch, signal: ctx.signal, duration: fileDuration,
+    });
+    if (r.status !== "ok") return { kind: "stopped", text: r.message };
+    const saved = await adopt(ctx, r.filePath, url, r.duration > 0 ? { durationSec: r.duration } : {});
+    if ("stopped" in saved) return { kind: "stopped", text: saved.stopped };
+    return { kind: "saved", saved, ...(r.title === "" ? {} : { title: r.title }), site: "WeChat Channels" };
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
