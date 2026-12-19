@@ -292,6 +292,16 @@ describe("parseExaResults", () => {
     const basic = parseExaResults("Title: T\nURL: https://c.example\nPublished: N/A\nAuthor: N/A\nHighlights:\nline one\nline two\n\n---\n\nTitle: U\nURL: ftp://nope");
     assert.deepEqual(basic, [{ url: "https://c.example", title: "T", text: "line one\nline two" }]);
   });
+
+  test("a result's associated image is passed on when it is an https address, and left out otherwise", () => {
+    const items = parseExaResults(JSON.stringify({ results: [
+      { url: "https://a.example/1", title: "A", image: "https://a.example/og.jpg" },
+      { url: "https://a.example/2", title: "B", image: "http://a.example/og.jpg" },
+      { url: "https://a.example/3", title: "C", image: "https://u:p@a.example/og.jpg" },
+      { url: "https://a.example/4", title: "D" },
+    ] }));
+    assert.deepEqual(items.map((i) => i.image), ["https://a.example/og.jpg", undefined, undefined, undefined]);
+  });
 });
 
 describe("published-date filters", () => {

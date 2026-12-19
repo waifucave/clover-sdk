@@ -6,6 +6,17 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+### `@waifucave/clover-web/media`: WebFetch's media half
+
+- A second entry of the web package, moved from MOSS's web plugin: an image, video, audio or HLS address saved to a file; a page's declared media (meta tags, JSON-LD; with `"all"` what its `<main>`/`<article>` holds) found and saved, 1 video and 4 images by default, 3 and 10 with `"all"`; a known video site's video through yt-dlp, WeChat Channels through its own resolver, a direct video link as a background download job of Range requests. The root entry does not import it and keeps its size.
+- The host passes everything outside the package: the fetch, the temp folder, the blocked-domain list, the size caps, the sign-in seam, the helper programs' paths (`programs()`), and optionally its own name and where its video limit is set (`words`). The package carries no program and never downloads or looks for one; without `programs()` a video site answers `unavailable`.
+- The protections are MOSS's, unchanged: https upgrade and the unfetchable and blocked-domain checks before any request, on every media address; the 2 GB disk-space floor; download jobs remove only their recorded paths, after an `lstat`, never through a link; a run kills only the child it started.
+- The ported engine's MIT notice is in the package's `NOTICE`, the programs' licences in `THIRD-PARTY.md`; both are in the published files. Runs under Node >= 20 and Bun.
+- Documents (`pageDocument`, `readPost`, `isPostAddress`, `videoDocument`): one address as one whole markdown document with facts beside it; images as addresses, nothing saved. Post readers for Bluesky (its public AppView), X and Reddit (their public oEmbed answers); what a site gives only to a signed-in reader is said in the document. A video's page through one yt-dlp info run, with comments and a captions transcript.
+- `ExaSearchResultItem.image`: the image Exa associates with a result, when it is an https address; nothing is fetched for it.
+- `viaYtDlp`'s `document` option: the file and its document from one yt-dlp read. `viaWeChat` and `viaDirect` take the settings asked for: `audioOnly` copies the sound track out with the host's ffmpeg (stream copy, never a re-encode); size and frame rate apply where the site offers several versions (a seam; WeChat offers one today); `settingsNotApplied` names exactly what could not be applied, and the full file is then kept.
+- `buildWebFetchMultiDigestRequest` (with `digestShares`, `webFetchMultiDigestPrompt`): one question over several fetched documents, the budget shared fairly; the one-document request is unchanged.
+
 ## 0.0.120
 
 ### Per-call concurrency for in-process tools

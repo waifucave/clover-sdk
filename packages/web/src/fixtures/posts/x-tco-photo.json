@@ -1,0 +1,9 @@
+{
+ "_note": "Recorded 2026-12-19 with one plain request: X's short link https://t.co/C9U5NOtGap answers 301 with the post's own photo address.",
+ "status": 301,
+ "type": "text/html",
+ "body": "",
+ "headers": {
+  "location": "https://twitter.com/TheEllenShow/status/440322224407314432/photo/1"
+ }
+}

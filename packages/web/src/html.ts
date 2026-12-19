@@ -273,7 +273,50 @@ function attr(map: Readonly<Record<string, string>>, name: string, collecting = 
   return collecting ? decoded.replace(MARKER_CHARS_RE, "") : decoded;
 }
 
-function renderImage(attrs: Readonly<Record<string, string>>, collecting: boolean): string {
+/** An address against the document's base, when it comes out as an http(s) one; anything else stays as written. */
+function absolute(raw: string, base: URL): string {
+  try {
+    const u = new URL(raw.trim(), base);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : raw;
+  } catch {
+    return raw;
+  }
+}
+
+/** The largest candidate of a `srcset` (by its `w` or `x` descriptor; one without counts as 1x). */
+function largestOfSrcset(srcset: string): string | undefined {
+  let best: { url: string; size: number } | undefined;
+  for (const part of srcset.split(/,\s+|,(?=\S+\s+\d)/)) {
+    const [url, desc] = part.trim().split(/\s+/, 2);
+    if (url === undefined || url === "") continue;
+    const m = /^(\d+(?:\.\d+)?)([wx])$/.exec(desc ?? "");
+    const size = m === null ? 1 : Number(m[1]) * (m[2] === "x" ? 1000 : 1);
+    if (best === undefined || size > best.size) best = { url, size };
+  }
+  return best?.url;
+}
+
+/** Where an image really loads from: the largest `srcset` candidate, else a real `src`, else the address a lazy
+ *  loader swaps in (`data-src`, `data-original`, `data-lazy-src`, `data-srcset`). A `data:` placeholder is never it. */
+function imageSource(attrs: Readonly<Record<string, string>>, collecting: boolean): string | undefined {
+  const real = (v: string | undefined): string | undefined => (v === undefined || /^\s*data:/i.test(v) ? undefined : v);
+  const set = attr(attrs, "srcset", collecting) ?? attr(attrs, "data-srcset", collecting);
+  return real(set === undefined ? undefined : largestOfSrcset(set))
+    ?? real(attr(attrs, "src", collecting))
+    ?? real(attr(attrs, "data-src", collecting))
+    ?? real(attr(attrs, "data-original", collecting))
+    ?? real(attr(attrs, "data-lazy-src", collecting));
+}
+
+function renderImage(attrs: Readonly<Record<string, string>>, collecting: boolean, collector?: Collector): string {
+  if (collector?.base !== undefined) {
+    const found = imageSource(attrs, collecting);
+    const src = found === undefined ? "" : absolute(found, collector.base);
+    if (src !== "") collector.images?.push(src);
+    const alt = attr(attrs, "alt", collecting) ?? "";
+    const title = attr(attrs, "title", collecting);
+    return `![${alt}](${src}${title !== undefined ? ` "${title}"` : ""})`;
+  }
   const src = attr(attrs, "src", collecting) ?? "";
   const alt = attr(attrs, "alt", collecting) ?? "";
   const title = attr(attrs, "title", collecting);
@@ -344,6 +387,11 @@ interface Collector {
   anchors: HtmlAnchor[];
   title?: string;
   firstH1?: string;
+  /** Set only by `convertHtmlDocument`: links and images are written as absolute addresses against it, and an image's
+   *  real address is found where a page loads it lazily. Unset (every other caller), the output is unchanged. */
+  base?: URL;
+  /** With `base`: every image address written, in order. */
+  images?: string[];
 }
 
 /** How much of a title's or a link's markdown is read as plain text: the hosts cap both far below this, and it bounds the work per anchor however deeply anchors nest. */
@@ -513,7 +561,8 @@ function renderFrameUnbudgeted(frame: Frame, collector?: Collector): Piece {
       // An icon-only link reads as its `title`, else its `aria-label`, rather than as nothing.
       collector.anchors.push({ href, text: plainText(inner) || plainText(title ?? "") || plainText(attr(attrs, "aria-label", true) ?? "") });
     }
-    return { tag, text: `${marker}[${inner}](${href}${title !== undefined ? ` "${title}"` : ""})`, isBlock: false, ...(marker.length > 0 ? { marks: marker.length } : {}) };
+    const written = collector?.base === undefined ? href : absolute(href, collector.base);
+    return { tag, text: `${marker}[${inner}](${written}${title !== undefined ? ` "${title}"` : ""})`, isBlock: false, ...(marker.length > 0 ? { marks: marker.length } : {}) };
   }
 
   if (tag === "strong" || tag === "b") {
@@ -602,11 +651,11 @@ export async function htmlToMarkdown(html: string): Promise<string> {
   return convertHtml(html, undefined);
 }
 
-function convertHtml(html: string, collector: Collector | undefined): string {
+function convertHtml(html: string, collector: Collector | undefined, budgetBytes: number = HTML_RENDER_BUDGET_BYTES): string {
   const root: Frame = { tag: "#root", attrs: {}, buf: [], insidePre: false, insideSkip: false, prefixDepth: 0 };
   const clean = (value: string): string => (collector !== undefined && value.length > 0 ? value.replace(MARKER_CHARS_RE, "") : value);
   const stack: Frame[] = [root];
-  const budget = { remaining: HTML_RENDER_BUDGET_BYTES };
+  const budget = { remaining: budgetBytes };
 
   /** Closes every frame from the top of the stack down to and including `frame`, rendering each into its NEW top's buf. A no-op if `frame` was already closed (not found). */
   function closeFrame(frame: Frame): void {
@@ -634,7 +683,7 @@ function convertHtml(html: string, collector: Collector | undefined): string {
         for (const [k, v] of el.attributes) attrs[k.toLowerCase()] = v;
         if (tag === "br") parent.buf.push(BR_PIECE);
         else if (tag === "hr") parent.buf.push(HR_PIECE);
-        else if (tag === "img") parent.buf.push({ tag, text: renderImage(attrs, collector !== undefined), isBlock: false });
+        else if (tag === "img") parent.buf.push({ tag, text: renderImage(attrs, collector !== undefined, collector), isBlock: false });
         // meta/link/base/area/col/embed/input/param/source/track/wbr: no useful text -- contribute nothing.
         return;
       }
@@ -706,6 +755,42 @@ export interface HtmlPageConversion {
 /** `convertFetchedHtml`, also reading the page's title and anchors (see the section above `plainText`). */
 export async function convertFetchedHtmlPage(html: string): Promise<HtmlPageConversion> {
   return convertFetched(html, { anchors: [] });
+}
+
+/** A page as one whole markdown document, for a host that writes it to a file: links and images as absolute addresses
+ *  against `base`, an image's lazily loaded address found (see `imageSource`), every image address listed. Not cut
+ *  at `HTML_TRUNCATION_LIMIT`: the whole page is converted. Only a page that trips the conversion's output budget
+ *  (`HtmlBudgetExceededError`, a guard against nesting that multiplies the output) is converted from its first
+ *  1,048,576 characters instead, with `cut` set. */
+export interface HtmlDocumentConversion {
+  markdown: string;
+  title?: string;
+  /** Every image address written into `markdown`, in order (repeats included). */
+  images: string[];
+  /** Set when the page could not be converted whole: what was done instead. */
+  cut?: string;
+}
+
+/** The document path's output budget: the page is converted whole, and an ordinary page's text is charged once per
+ *  block it sits in, so the budget grows with the page (64 times its length, at least the fixed 6 MiB, at most 256 MiB)
+ *  while still bounding what a hostile nesting can cost. */
+export function documentBudget(htmlLength: number): number {
+  return Math.min(256 * 1024 * 1024, Math.max(HTML_RENDER_BUDGET_BYTES, 64 * htmlLength));
+}
+
+export function convertHtmlDocument(html: string, base: URL): HtmlDocumentConversion {
+  const whole = (input: string): HtmlDocumentConversion => {
+    const collector: Collector = { anchors: [], base, images: [] };
+    const markdown = convertHtml(input, collector, documentBudget(input.length)).replace(ANCHOR_MARKER_RE, "");
+    const title = collector.title ?? collector.firstH1;
+    return { markdown, ...(title !== undefined ? { title } : {}), images: collector.images ?? [] };
+  };
+  try {
+    return whole(html);
+  } catch (err) {
+    if (!(err instanceof HtmlBudgetExceededError) || html.length <= HTML_TRUNCATION_LIMIT) throw err;
+    return { ...whole(html.slice(0, HTML_TRUNCATION_LIMIT)), cut: `the page's ${html.length} characters of HTML were too much to convert whole; its first ${HTML_TRUNCATION_LIMIT} were converted` };
+  }
 }
 
 function convertFetched(html: string, collector: Collector | undefined): HtmlPageConversion {

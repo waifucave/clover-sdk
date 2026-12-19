@@ -1,0 +1,46 @@
+NOTICE
+======
+
+Third-party material in @waifucave/clover-web.
+
+-------------------------------------------------------------------------------
+yanlingLabs/video-extract-mcp
+-------------------------------------------------------------------------------
+
+    Repository:  https://github.com/yanlingLabs/video-extract-mcp
+    License:     MIT
+    Copyright:   Copyright (c) 2026 yanlingLabs
+
+The video resolve-and-download code of the `./media` entry (in the sources, `src/media/extract/`: the
+yt-dlp error classifier and run, the WeChat Channels resolver, the run, download, partial-file and range
+helpers, the ffprobe reader and the shared types) is ported from this project. Each ported file carries a
+header line naming the file it came from. Its licence text, as the project gives it:
+
+    MIT License
+    
+    Copyright (c) 2026 yanlingLabs
+    
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+    
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+    
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+-------------------------------------------------------------------------------
+Programs a host supplies
+-------------------------------------------------------------------------------
+
+This package ships no programs. The `./media` entry can start yt-dlp, deno, ffmpeg and ffprobe at paths the
+host passes, each as a separate program; their licences are noted in THIRD-PARTY.md.

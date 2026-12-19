@@ -112,7 +112,7 @@ describe("P7a pre-publish (item 4): tsconfig `paths` and package `exports` agree
     }
   });
 
-  test("the parity is not vacuous: it covers every EXPORTS-BEARING publishable package and all twenty-five subpaths", () => {
+  test("the parity is not vacuous: it covers every EXPORTS-BEARING publishable package and all twenty-six subpaths", () => {
     const expected = expectedFromExports();
     // 12 since SDK 0.0.3's `@waifucave/clover-agent-sdk/tools` (R-8-1: Winter's default tools,
     // declared once for both hosts); 19 since WS-23 made the runtime publishable (`.`, `./testing`,
@@ -124,8 +124,9 @@ describe("P7a pre-publish (item 4): tsconfig `paths` and package `exports` agree
     // `@waifucave/clover-web` (one entry point, `.`). 23 since Clover K-M3's `./acp` (the Agent Client Protocol, both
     // sides: the coding agent as an ACP agent, and the protocol layer Clover's ACP client uses). 24 since 0.0.72's
     // runtime `./lookalike` (Clover's look-alike map, vendored, which Clover's gate compares with its own). 25 since the
-    // runtime's `./sandbox` (the command sandbox, for a host that runs a command under the same rule as a session's Bash).
-    expect(expected.size).toBe(25);
+    // runtime's `./sandbox` (the command sandbox, for a host that runs a command under the same rule as a session's Bash). 26
+    // since `@waifucave/clover-web/media` (WebFetch's media half, moved from MOSS's web plugin).
+    expect(expected.size).toBe(26);
     // P9a-3: the darwin-arm64 platform package is publishable but BIN-ONLY -- no `exports` map, so it
     // contributes zero specifiers here and must not be counted on the RHS (this test's own denominator
     // is "packages this parity check actually covers", not "every publishable package" -- the platform

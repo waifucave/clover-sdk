@@ -1,0 +1,467 @@
+{
+ "_note": "Recorded 2026-12-19 from public.api.bsky.app app.bsky.feed.getPostThread (no account, no key), depth=2 parentHeight=1. Trimmed: the official bsky.app account's posts are as served; every other author's name, handle, did, avatar and text is replaced with a placeholder (the addresses of other authors' posts they reply to included), and only the first 3 replies (1 reply each) are kept.",
+ "thread": {
+  "$type": "app.bsky.feed.defs#threadViewPost",
+  "post": {
+   "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n2m24be4e223",
+   "cid": "bafyreidmek54k7omtngzcobp6dwrszrcmulo77uhgo2uttgmm5vwkwcdda",
+   "author": {
+    "did": "did:plc:z72i7hdynmk6r22z27h6tvur",
+    "handle": "bsky.app",
+    "displayName": "Bluesky",
+    "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka",
+    "banner": "https://cdn.bsky.app/img/banner/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreichzyovokfzmymz36p5jibbjrhsur6n7hjnzxrpbt5jaydp2szvna",
+    "associated": {
+     "chat": {
+      "allowIncoming": "none"
+     },
+     "activitySubscription": {
+      "allowSubscriptions": "followers"
+     }
+    },
+    "labels": [],
+    "createdAt": "2023-04-12T04:53:57.057Z",
+    "verification": {
+     "verifications": [],
+     "verifiedStatus": "none",
+     "trustedVerifierStatus": "valid"
+    },
+    "status": {
+     "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.actor.status/self",
+     "cid": "bafyreihkojqw7p22odgjcbzjh5sh4vrntow24sd4nvntpqnddrd5pqma44",
+     "record": {
+      "$type": "app.bsky.actor.status",
+      "createdAt": "2026-10-20T16:00:37.680Z",
+      "durationMinutes": 60,
+      "embed": {
+       "$type": "app.bsky.embed.external",
+       "external": {
+        "$type": "app.bsky.embed.external#external",
+        "description": "Elon Take The Wheel Livestream: Alex Gibney, Director of \"MUSK\"",
+        "thumb": {
+         "$type": "blob",
+         "ref": {
+          "$link": "bafkreifbiu2m3dnnhmzq4dk6u4227p3xuq3zzqhhzvibhuojnz6unengny"
+         },
+         "mimeType": "image/jpeg",
+         "size": 195438
+        },
+        "title": "e.w. niedermeyer is live on Streamplace",
+        "uri": "https://stream.place/niedermeyer.online"
+       }
+      },
+      "status": "app.bsky.actor.status#live"
+     },
+     "status": "app.bsky.actor.status#live",
+     "embed": {
+      "external": {
+       "uri": "https://stream.place/niedermeyer.online",
+       "title": "e.w. niedermeyer is live on Streamplace",
+       "description": "Elon Take The Wheel Livestream: Alex Gibney, Director of \"MUSK\"",
+       "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreifbiu2m3dnnhmzq4dk6u4227p3xuq3zzqhhzvibhuojnz6unengny"
+      },
+      "$type": "app.bsky.embed.external#view"
+     },
+     "labels": [],
+     "expiresAt": "2026-10-20T17:00:37.680Z",
+     "isActive": false
+    }
+   },
+   "record": {
+    "$type": "app.bsky.feed.post",
+    "createdAt": "2026-11-18T17:05:26.596Z",
+    "embed": {
+     "$type": "app.bsky.embed.images",
+     "images": [
+      {
+       "alt": "Graphic showing the Germ DM button at the top of a Bluesky profile.",
+       "aspectRatio": {
+        "height": 2400,
+        "width": 2400
+       },
+       "image": {
+        "$type": "blob",
+        "ref": {
+         "$link": "bafkreiau3zyexluy3ri4q4az2fiiagzsmn5x4drfv2pttv7z4bzxd7nopu"
+        },
+        "mimeType": "image/jpeg",
+        "size": 1216309
+       }
+      }
+     ]
+    },
+    "facets": [
+     {
+      "$type": "app.bsky.richtext.facet",
+      "features": [
+       {
+        "$type": "app.bsky.richtext.facet#mention",
+        "did": "did:plc:4yvwfwxfz5sney4twepuzdu7"
+       }
+      ],
+      "index": {
+       "byteEnd": 281,
+       "byteStart": 265
+      }
+     }
+    ],
+    "langs": [
+     "en"
+    ],
+    "text": "Encrypted DMs from your Bluesky profile—now for Android and iOS!\n\nOur friends at Germ have built end-to-end encrypted messaging, including voice notes, on the same open protocol as Bluesky. Log in to Germ with your Bluesky account for fully private DMs.\n\nTry it: @germnetwork.com"
+   },
+   "embed": {
+    "images": [
+     {
+      "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreiau3zyexluy3ri4q4az2fiiagzsmn5x4drfv2pttv7z4bzxd7nopu",
+      "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreiau3zyexluy3ri4q4az2fiiagzsmn5x4drfv2pttv7z4bzxd7nopu",
+      "alt": "Graphic showing the Germ DM button at the top of a Bluesky profile.",
+      "aspectRatio": {
+       "height": 2400,
+       "width": 2400
+      }
+     }
+    ],
+    "$type": "app.bsky.embed.images#view"
+   },
+   "bookmarkCount": 512,
+   "replyCount": 137,
+   "repostCount": 552,
+   "likeCount": 3406,
+   "quoteCount": 144,
+   "indexedAt": "2026-11-18T17:05:30.047Z",
+   "labels": [],
+   "threadgate": {
+    "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.threadgate/3n2m24be4e223",
+    "cid": "bafyreidmo3dikc6jk6arxupivpnoe6ldnxqtwealo4wjnsbuhlgyfaxtxi",
+    "record": {
+     "$type": "app.bsky.feed.threadgate",
+     "createdAt": "2026-11-19T04:14:14.523Z",
+     "hiddenReplies": [
+      "at://did:plc:placeholder-parent-b/app.bsky.feed.post/pb"
+     ],
+     "post": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n2m24be4e223"
+    },
+    "lists": []
+   }
+  },
+  "replies": [
+   {
+    "$type": "app.bsky.feed.defs#threadViewPost",
+    "post": {
+     "uri": "at://did:plc:placeholder1/app.bsky.feed.post/r1",
+     "cid": "placeholder",
+     "author": {
+      "did": "did:plc:placeholder1",
+      "handle": "reply-author-1.example",
+      "displayName": "Reply author 1"
+     },
+     "record": {
+      "$type": "app.bsky.feed.post",
+      "createdAt": "2026-11-18T21:08:37.474Z",
+      "langs": [
+       "es"
+      ],
+      "reply": {
+       "parent": {
+        "cid": "placeholder",
+        "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n2m24be4e223"
+       },
+       "root": {
+        "cid": "placeholder",
+        "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n2m24be4e223"
+       }
+      },
+      "text": "Placeholder reply 1."
+     },
+     "indexedAt": "2026-11-18T21:08:38.642Z",
+     "replyCount": 0,
+     "repostCount": 0,
+     "likeCount": 0,
+     "quoteCount": 0
+    },
+    "replies": []
+   },
+   {
+    "$type": "app.bsky.feed.defs#threadViewPost",
+    "post": {
+     "uri": "at://did:plc:placeholder2/app.bsky.feed.post/r2",
+     "cid": "placeholder",
+     "author": {
+      "did": "did:plc:placeholder2",
+      "handle": "reply-author-2.example",
+      "displayName": "Reply author 2"
+     },
+     "record": {
+      "$type": "app.bsky.feed.post",
+      "createdAt": "2026-11-19T16:36:46.428Z",
+      "langs": [
+       "en"
+      ],
+      "reply": {
+       "parent": {
+        "cid": "placeholder",
+        "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n2m24be4e223"
+       },
+       "root": {
+        "cid": "placeholder",
+        "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n2m24be4e223"
+       }
+      },
+      "text": "Placeholder reply 2."
+     },
+     "indexedAt": "2026-11-19T16:36:45.352Z",
+     "replyCount": 0,
+     "repostCount": 0,
+     "likeCount": 1,
+     "quoteCount": 0
+    },
+    "replies": []
+   },
+   {
+    "$type": "app.bsky.feed.defs#threadViewPost",
+    "post": {
+     "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n2mkgfb4tk2d",
+     "cid": "bafyreif2sisjvqvshmnisis34mt6irs5ptxf3anfbg4qoruzjm6k6a5oim",
+     "author": {
+      "did": "did:plc:z72i7hdynmk6r22z27h6tvur",
+      "handle": "bsky.app",
+      "displayName": "Bluesky",
+      "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka",
+      "banner": "https://cdn.bsky.app/img/banner/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreichzyovokfzmymz36p5jibbjrhsur6n7hjnzxrpbt5jaydp2szvna",
+      "associated": {
+       "chat": {
+        "allowIncoming": "none"
+       },
+       "activitySubscription": {
+        "allowSubscriptions": "followers"
+       }
+      },
+      "labels": [],
+      "createdAt": "2023-04-12T04:53:57.057Z",
+      "verification": {
+       "verifications": [],
+       "verifiedStatus": "none",
+       "trustedVerifierStatus": "valid"
+      },
+      "status": {
+       "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.actor.status/self",
+       "cid": "bafyreihkojqw7p22odgjcbzjh5sh4vrntow24sd4nvntpqnddrd5pqma44",
+       "record": {
+        "$type": "app.bsky.actor.status",
+        "createdAt": "2026-10-20T16:00:37.680Z",
+        "durationMinutes": 60,
+        "embed": {
+         "$type": "app.bsky.embed.external",
+         "external": {
+          "$type": "app.bsky.embed.external#external",
+          "description": "Elon Take The Wheel Livestream: Alex Gibney, Director of \"MUSK\"",
+          "thumb": {
+           "$type": "blob",
+           "ref": {
+            "$link": "bafkreifbiu2m3dnnhmzq4dk6u4227p3xuq3zzqhhzvibhuojnz6unengny"
+           },
+           "mimeType": "image/jpeg",
+           "size": 195438
+          },
+          "title": "e.w. niedermeyer is live on Streamplace",
+          "uri": "https://stream.place/niedermeyer.online"
+         }
+        },
+        "status": "app.bsky.actor.status#live"
+       },
+       "status": "app.bsky.actor.status#live",
+       "embed": {
+        "external": {
+         "uri": "https://stream.place/niedermeyer.online",
+         "title": "e.w. niedermeyer is live on Streamplace",
+         "description": "Elon Take The Wheel Livestream: Alex Gibney, Director of \"MUSK\"",
+         "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreifbiu2m3dnnhmzq4dk6u4227p3xuq3zzqhhzvibhuojnz6unengny"
+        },
+        "$type": "app.bsky.embed.external#view"
+       },
+       "labels": [],
+       "expiresAt": "2026-10-20T17:00:37.680Z",
+       "isActive": false
+      }
+     },
+     "record": {
+      "$type": "app.bsky.feed.post",
+      "createdAt": "2026-11-18T21:57:26.111Z",
+      "embed": {
+       "$type": "app.bsky.embed.record",
+       "record": {
+        "cid": "bafyreicqge47boaftwp47z6a5f55zolzmtsc3i3sl7zbukbdo2yf2rlidm",
+        "uri": "at://did:plc:inz4fkbbp7ms3ixufw6xuvdi/app.bsky.feed.post/3n2lfzu4bbf24"
+       }
+      },
+      "facets": [
+       {
+        "$type": "app.bsky.richtext.facet",
+        "features": [
+         {
+          "$type": "app.bsky.richtext.facet#mention",
+          "did": "did:plc:4yvwfwxfz5sney4twepuzdu7"
+         }
+        ],
+        "index": {
+         "byteEnd": 31,
+         "byteStart": 15
+        }
+       },
+       {
+        "$type": "app.bsky.richtext.facet",
+        "features": [
+         {
+          "$type": "app.bsky.richtext.facet#mention",
+          "did": "did:plc:inz4fkbbp7ms3ixufw6xuvdi"
+         }
+        ],
+        "index": {
+         "byteEnd": 45,
+         "byteStart": 35
+        }
+       }
+      ],
+      "langs": [
+       "en"
+      ],
+      "reply": {
+       "parent": {
+        "cid": "bafyreidmek54k7omtngzcobp6dwrszrcmulo77uhgo2uttgmm5vwkwcdda",
+        "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n2m24be4e223"
+       },
+       "root": {
+        "cid": "bafyreidmek54k7omtngzcobp6dwrszrcmulo77uhgo2uttgmm5vwkwcdda",
+        "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n2m24be4e223"
+       }
+      },
+      "text": "Read all about @germnetwork.com in @wired.com:"
+     },
+     "embed": {
+      "record": {
+       "uri": "at://did:plc:inz4fkbbp7ms3ixufw6xuvdi/app.bsky.feed.post/3n2lfzu4bbf24",
+       "cid": "bafyreicqge47boaftwp47z6a5f55zolzmtsc3i3sl7zbukbdo2yf2rlidm",
+       "author": {
+        "did": "did:plc:inz4fkbbp7ms3ixufw6xuvdi",
+        "handle": "wired.com",
+        "displayName": "WIRED",
+        "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:inz4fkbbp7ms3ixufw6xuvdi/bafkreifrsmtmuymsd7trfqapt6rj32cjmq4yqahgrgmfck3rh2xbgfeh64",
+        "banner": "https://cdn.bsky.app/img/banner/plain/did:plc:inz4fkbbp7ms3ixufw6xuvdi/bafkreidwlh6dqyzv2vrlo7lynawy5ayqnye5qktl6eb5g62w5thkps6rji",
+        "associated": {
+         "chat": {
+          "allowIncoming": "none",
+          "allowGroupInvites": "none"
+         },
+         "activitySubscription": {
+          "allowSubscriptions": "followers"
+         }
+        },
+        "labels": [],
+        "createdAt": "2024-02-20T14:59:23.304Z",
+        "verification": {
+         "verifications": [
+          {
+           "issuer": "did:plc:z72i7hdynmk6r22z27h6tvur",
+           "issuerDisplayName": "Bluesky",
+           "issuerHandle": "bsky.app",
+           "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.graph.verification/3lndpvghzm32x",
+           "isValid": false,
+           "createdAt": "2025-04-21T10:47:38.316Z"
+          }
+         ],
+         "verifiedStatus": "invalid",
+         "trustedVerifierStatus": "valid"
+        }
+       },
+       "value": {
+        "$type": "app.bsky.feed.post",
+        "createdAt": "2026-11-18T11:06:09.766Z",
+        "embed": {
+         "$type": "app.bsky.embed.external",
+         "external": {
+          "description": "Germ DM is an encrypted messaging platform that uses “burner cards” instead of phone numbers or usernames to compartmentalize your conversations.",
+          "thumb": {
+           "$type": "blob",
+           "ref": {
+            "$link": "bafkreig2wiz5k5buskkhl45d7ibgszv6jlhxryp3itlxtc4esvyhxv46rm"
+           },
+           "mimeType": "image/jpeg",
+           "size": 172734
+          },
+          "title": "This Cool Signal Alternative Is Now on Android",
+          "uri": "https://buff.ly/vsKPmnw"
+         }
+        },
+        "text": "Germ DM is an encrypted messaging platform that uses “burner cards” instead of phone numbers or usernames to compartmentalize your conversations."
+       },
+       "labels": [],
+       "likeCount": 82,
+       "replyCount": 1,
+       "repostCount": 20,
+       "quoteCount": 3,
+       "indexedAt": "2026-11-18T11:06:11.246Z",
+       "embeds": [
+        {
+         "external": {
+          "uri": "https://buff.ly/vsKPmnw",
+          "title": "This Cool Signal Alternative Is Now on Android",
+          "description": "Germ DM is an encrypted messaging platform that uses “burner cards” instead of phone numbers or usernames to compartmentalize your conversations.",
+          "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:inz4fkbbp7ms3ixufw6xuvdi/bafkreig2wiz5k5buskkhl45d7ibgszv6jlhxryp3itlxtc4esvyhxv46rm"
+         },
+         "$type": "app.bsky.embed.external#view"
+        }
+       ],
+       "$type": "app.bsky.embed.record#viewRecord"
+      },
+      "$type": "app.bsky.embed.record#view"
+     },
+     "bookmarkCount": 82,
+     "replyCount": 20,
+     "repostCount": 76,
+     "likeCount": 1451,
+     "quoteCount": 1,
+     "indexedAt": "2026-11-18T21:57:26.440Z",
+     "labels": []
+    },
+    "replies": [
+     {
+      "$type": "app.bsky.feed.defs#threadViewPost",
+      "post": {
+       "uri": "at://did:plc:placeholder3/app.bsky.feed.post/r3",
+       "cid": "placeholder",
+       "author": {
+        "did": "did:plc:placeholder3",
+        "handle": "reply-author-3.example",
+        "displayName": "Reply author 3"
+       },
+       "record": {
+        "$type": "app.bsky.feed.post",
+        "createdAt": "2026-11-18T22:43:23.904Z",
+        "langs": [
+         "en"
+        ],
+        "reply": {
+         "parent": {
+          "cid": "placeholder",
+          "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n2mkgfb4tk2d"
+         },
+         "root": {
+          "cid": "placeholder",
+          "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n2m24be4e223"
+         }
+        },
+        "text": "Placeholder reply 3."
+       },
+       "indexedAt": "2026-11-18T22:43:22.152Z",
+       "replyCount": 0,
+       "repostCount": 0,
+       "likeCount": 5,
+       "quoteCount": 0
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,6 @@
+{
+ "_note": "Recorded 2026-12-19 with one plain request (no cookies, no account, no key) from Reddit's public oEmbed endpoint, for a post that does not exist.",
+ "status": 404,
+ "type": "text/plain; charset=utf-8",
+ "body": "not found\n"
+}

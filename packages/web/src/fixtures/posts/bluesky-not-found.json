@@ -1,0 +1,8 @@
+{
+ "_note": "Recorded 2026-12-19: HTTP 400 from public.api.bsky.app getPostThread for a post that does not exist.",
+ "status": 400,
+ "body": {
+  "error": "NotFound",
+  "message": "Post not found: at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3aaaaaaaaaaaa"
+ }
+}
