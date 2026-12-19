@@ -96,7 +96,7 @@ async function readSignedIn(ctx: PostCtx, post: { id: string; community: string;
     if (doc !== undefined) return { ...doc, facts: { ...doc.facts, notes: doc.facts.notes.filter((n) => !n.startsWith("read with the person's")) } };
   }
   if (plain.status !== 401 && plain.status !== 403) return `Reddit's post JSON gave ${plain.status}`;
-  const got = await seam.cookies!(post.canonical);
+  const got = await seam.cookies!(post.canonical, "post");
   if (got.kind !== "jar") return got.text;
   const header = cookieHeader(cookiesFor(parseJar(got.jar), jsonUrl, (ctx.nowSec ?? (() => Math.floor(Date.now() / 1000)))()).filter((c) => !INVALID_HEADER_VALUE_RE.test(c.value)));
   if (header === "") return "the person's browser has no reddit.com cookies";

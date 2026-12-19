@@ -7,6 +7,11 @@
 // The expansion reads t.co's redirect: the host's fetch must honour `redirect: "manual"` (then the `location` is
 // read), or follow it and give the final address as `Response.url`; otherwise the short link stays as it is.
 //
+// yt-dlp's info step was checked as the other route (version 2026.08.19, no cookies, public posts): for a post with
+// only text or only pictures it gives the text (its t.co links as they are), the author's name and handle, the time
+// and the counts, but no picture address and no quoted post; for a video post, the video's poster frames and formats.
+// It adds nothing this reader needs except counts, so it is not used here; a post's video goes through the video path.
+//
 // This reader never asks the sign-in seam for the person's cookies: no request it may make is known to use them.
 // Whether the oEmbed answer changes with a sign-in was not checked (it is a public embed endpoint), the post page is a
 // script shell either way, and X's own post API wants its web
@@ -110,8 +115,8 @@ async function readXPost(ctx: PostCtx, post: { id: string; canonical: string }):
   if (text !== "") lines.push(text);
   if (media.length > 0) {
     const what = media.length === 1 ? "a picture or video" : `${media.length} pictures or videos`;
-    notes.push(`the post has ${what}, which X serves only to a signed-in reader or its own script page`);
-    lines.push(`Pictures or videos: ${media.length} (X serves them only to a signed-in reader or its own script page): ${media.join(" ")}`);
+    notes.push(`the post has ${what}, which X serves only to a signed-in reader or its own script page: open the post in the browser tool to see them`);
+    lines.push(`Pictures or videos: ${media.length} (X serves them only to a signed-in reader or its own script page; open the post in the browser tool to see them): ${media.join(" ")}`);
   }
   notes.push("X's public answer does not say whether the post is a reply, and gives no replies without a sign-in");
   lines.push("## Comments\n\nX shows a post's replies only to a signed-in reader.");

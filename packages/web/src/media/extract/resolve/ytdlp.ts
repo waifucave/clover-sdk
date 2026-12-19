@@ -265,7 +265,7 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
     }
     if (signIn.cookies === undefined) return { kind: 'stopped', text: failureText(f, url, signIn, words.app), failure: f };
     // The person may take minutes to answer the system's question; a stop of the job ends the wait at once.
-    const got = await unlessStopped(signIn.cookies(url));
+    const got = await unlessStopped(signIn.cookies(url, 'video'));
     if (got === undefined || d.signal.aborted) return 'aborted';
     if (got.kind === 'stopped') return { kind: 'stopped', text: got.text, failure: f };
     jar.dir = await mkdtemp(join(d.tmpDir, 'signin-'));

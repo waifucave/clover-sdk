@@ -15,7 +15,7 @@ export {
 } from './browsers.ts';
 export { cookieHeader, cookiesFor, parseJar, siteCookies, toJar, type JarCookie } from '../media/jar.ts';
 export { refusedSite, siteHost, type SignInSite } from './sites.ts';
-export { noteText, openSiteSignIn, ranPast, readSiteCookies, signInSeam, sweepJars, tempFiles, type Announce, type SignInMachine } from './host.ts';
+export { noteText, openSiteSignIn, ranPast, readSiteCookies, signInSeam, sweepJars, tempFiles, whatOf, type Announce, type SignInMachine } from './host.ts';
 export { WeChatSession, wechatNoteText, type WeChatSessionOptions } from './wechat.ts';
 export { DEFAULT_SIGN_IN_WORDS, signInWords, type SignInWords } from './words.ts';
 

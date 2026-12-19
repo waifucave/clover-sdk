@@ -13,9 +13,9 @@ import { fileURLToPath } from "node:url";
 import * as signin from "./signin/index.ts";
 import {
   browserOrder, CHROMIUM, openSiteSignIn, parseJar, readFailure, readSiteCookies, refusedSite, signInSeam, siteCookies, sweepJars, tempFiles, toJar,
-  WeChatSession, type Browser, type Files, type Outside,
+  runLocally, whatOf, WeChatSession, type Browser, type Files, type Outside,
 } from "./signin/index.ts";
-import { viaWeChat, videoCapBytes, type CoreFetch, type MediaCtx, type SessionCheck } from "./media/index.ts";
+import { businessFailure, viaWeChat, videoCapBytes, type CoreFetch, type MediaCtx, type SessionCheck } from "./media/index.ts";
 import { readPost } from "./media/index.ts";
 import { mergeDomainLists } from "./domains.ts";
 
@@ -286,6 +286,28 @@ describe("the seam a host gets from the entry", () => {
     expect([r.kind, quiet.events]).toEqual(["stopped", []]);
   });
 
+  test("the first line says what is being fetched: a post, a page, a video", async () => {
+    const said: string[] = [];
+    const { outside } = fakeOutside({ def: "com.google.chrome", jars: { chrome: JAR } });
+    const seam = signInSeam({ platform: "darwin", outside, files: tempFiles(fresh()), nowSec: () => 1_000_000, ytDlp: "staged:yt", words: MOSS, announce: async (t) => { said.push(t); } });
+    await seam.cookies!("https://www.reddit.com/r/example/comments/abc123/a_post/");
+    await seam.cookies!("https://news.example/story/1");
+    await seam.cookies!(YT);
+    await seam.cookies!("https://news.example/clip/1", "video");
+    expect(said.map((t) => /for this (\w+)\./.exec(t)?.[1])).toEqual(["post", "page", "video", "video"]);
+    expect(whatOf("https://bsky.app/profile/someone.example/post/3abc")).toBe("post");
+  });
+
+  test("runLocally runs a program directly and says when the time limit stopped it", async () => {
+    const r = await runLocally(process.execPath, ["-e", "process.stdout.write('out'); process.stderr.write('err'); process.exit(3)"]);
+    expect(r).toEqual({ code: 3, stdout: "out", stderr: "err" });
+    const slow = await runLocally(process.execPath, ["-e", "setTimeout(() => {}, 10000)"], { timeoutMs: 300 });
+    expect(slow.timedOut).toBe(true);
+    let threw = false;
+    try { await runLocally(join(fresh(), "no-such-program"), []); } catch { threw = true; }
+    expect(threw).toBe(true);
+  });
+
   test("the root and media entries never import the sign-in entry", () => {
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
     const outside = walk(HERE).filter((f) => f.endsWith(".ts") && !f.includes(`${join(HERE, "signin")}`) && !f.endsWith(".test.ts") && !f.endsWith(".test-support.ts"));
@@ -311,6 +333,10 @@ describe("WeChat Channels' yuanbao session", () => {
       ...(o.announce === undefined ? {} : { announce: o.announce }),
       configured: () => o.configured ?? null,
     });
+
+  test("yuanbao rejecting the session partway through says so, and that the person has to sign in again", () => {
+    expect(businessFailure("auth")?.message).toBe("yuanbao rejected the WeChat session partway through resolving: the person has to sign in to yuanbao.tencent.com again.");
+  });
 
   test("acquire(false) never reads the browser: with nothing configured it is refused", async () => {
     const dir = fresh();

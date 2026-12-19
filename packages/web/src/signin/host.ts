@@ -22,7 +22,9 @@ import { join } from 'node:path';
 import { browserLabel, browserOrder, defaultBrowser, exportCookies, openInBrowser, READ_BROWSERS, type Browser, type Files, type Outside } from './browsers.ts';
 import { refusedSite, siteHost } from './sites.ts';
 import { signInWords, type SignInWords } from './words.ts';
-import type { CookieFetch, SessionSource, SignInSeam } from '../media/extract/seam.ts';
+import type { CookieFetch, SessionSource, SignInSeam, SignInWhat } from '../media/extract/seam.ts';
+import { isKnownVideoHost } from '../media/extract/resolve/index.ts';
+import { isPostAddress } from '../media/posts/index.ts';
 import { notAvailableYet } from '../media/extract/seam.ts';
 
 /** What the entry needs of the machine it runs on: all of it from the host, so rows run on fakes. */
@@ -79,15 +81,25 @@ const httpsUrl = (v: unknown): URL | undefined => {
   }
 };
 
+/** What an address is, for the lines: a post a post reader reads, a known video site's video, else a page. */
+export function whatOf(url: string): SignInWhat {
+  try {
+    if (isPostAddress(url)) return 'post';
+    return isKnownVideoHost(new URL(url).hostname) ? 'video' : 'page';
+  } catch {
+    return 'page';
+  }
+}
+
 /** The line `announce` is given, before anything runs (it can't name the browser yet). */
-export function noteText(site: string, words?: Partial<SignInWords>): string {
-  return `${site} needs your sign-in for this video. ${signInWords(words).app} reads this one site's cookies from your browser and doesn't keep them; your computer may ask once for access to the browser's saved keys.`;
+export function noteText(site: string, words?: Partial<SignInWords>, what: SignInWhat = 'video'): string {
+  return `${site} needs your sign-in for this ${what}. ${signInWords(words).app} reads this one site's cookies from your browser and doesn't keep them; your computer may ask once for access to the browser's saved keys.`;
 }
 
 /** The answer when there was nobody to tell first (in MOSS: the download ran on past its call). */
-export const ranPast = (site: string, words?: Partial<SignInWords>): string => {
+export const ranPast = (site: string, words?: Partial<SignInWords>, what: SignInWhat = 'video'): string => {
   const w = signInWords(words);
-  return `${site} needs the person's sign-in for this video. This download ran on past its call, so ${w.app} couldn't say so in the conversation first and didn't read their browser: call ${w.tool} again with the same address to use it.`;
+  return `${site} needs the person's sign-in for this ${what}. This download ran on past its call, so ${w.app} couldn't say so in the conversation first and didn't read their browser: call ${w.tool} again with the same address to use it.`;
 };
 
 /** Opens the site's sign-in page (in `browser` when it is one the entry reads and not the default, on a Mac) and says
@@ -109,19 +121,20 @@ async function openSignIn(url: string, m: SignInMachine, why: string, browser: B
 const isDefaultOf = (def: Browser | 'safari' | undefined, b: Browser | undefined): boolean => b === undefined || def === b;
 
 /** After a site refused without the person's sign-in: that one site's cookies from their browser, or a plain line. */
-export async function readSiteCookies(url: unknown, m: SignInMachine, announce: Announce | undefined): Promise<{ jar: string; browser: Browser } | { text: string }> {
+export async function readSiteCookies(url: unknown, m: SignInMachine, announce: Announce | undefined, what?: SignInWhat): Promise<{ jar: string; browser: Browser } | { text: string }> {
   const w = signInWords(m.words);
   const u = httpsUrl(url);
   if (u === undefined) return { text: `${w.app}'s sign-in part was asked about an address it can't read.` };
   const site = siteHost(u.toString());
+  const kind = what ?? whatOf(u.toString());
   const outside = m.outside;
   if (outside === undefined) return { text: `${w.app} can't read the person's browser here, so ${site} couldn't be given their sign-in.` };
   // The announcement comes first, before anything runs; with nobody to say it to, nothing runs.
-  if (announce === undefined) return { text: ranPast(site, w) };
+  if (announce === undefined) return { text: ranPast(site, w, kind) };
   try {
-    await announce(noteText(site, w));
+    await announce(noteText(site, w, kind));
   } catch {
-    return { text: `${site} needs the person's sign-in for this video, and ${w.app} couldn't say so in the conversation first, so their browser wasn't read.` };
+    return { text: `${site} needs the person's sign-in for this ${kind}, and ${w.app} couldn't say so in the conversation first, so their browser wasn't read.` };
   }
   const def = await defaultBrowser(m.platform, outside);
   const order = browserOrder(def);
@@ -130,21 +143,21 @@ export async function readSiteCookies(url: unknown, m: SignInMachine, announce: 
   if (got.kind === 'failed') return { text: got.text };
   if (got.browser === undefined) {
     const safari = def === 'safari' ? ` Their default browser is Safari, whose cookies ${w.app} doesn't read;` : '';
-    return { text: `${site} needs the person's sign-in for this video.${safari} ${w.app} found no browser here it reads (Firefox, Chrome, Brave, Edge, Chromium, Vivaldi, Opera or Whale): once they sign in to ${site} in one of them, call ${w.tool} again with the same address.` };
+    return { text: `${site} needs the person's sign-in for this ${kind}.${safari} ${w.app} found no browser here it reads (Firefox, Chrome, Brave, Edge, Chromium, Vivaldi, Opera or Whale): once they sign in to ${site} in one of them, call ${w.tool} again with the same address.` };
   }
   // Not signed in there: the sign-in page, in the browser that was read.
-  return openSignIn(u.toString(), m, `${site} needs the person's sign-in for this video, and ${browserLabel(got.browser)} has none for it.`, got.browser, isDefaultOf(def, got.browser));
+  return openSignIn(u.toString(), m, `${site} needs the person's sign-in for this ${kind}, and ${browserLabel(got.browser)} has none for it.`, got.browser, isDefaultOf(def, got.browser));
 }
 
 /** Still refused with the person's cookies: the site's sign-in page in their browser (`browser`, the one the cookies
  *  came from, when it is one the entry reads). */
-export async function openSiteSignIn(url: unknown, browser: unknown, m: SignInMachine): Promise<{ text: string }> {
+export async function openSiteSignIn(url: unknown, browser: unknown, m: SignInMachine, what?: SignInWhat): Promise<{ text: string }> {
   const w = signInWords(m.words);
   const u = httpsUrl(url);
   if (u === undefined) return { text: `${w.app}'s sign-in part was asked about an address it can't read.` };
   const b = typeof browser === 'string' && (READ_BROWSERS as readonly string[]).includes(browser) ? (browser as Browser) : undefined;
   const def = m.outside === undefined ? undefined : await defaultBrowser(m.platform, m.outside);
-  return openSignIn(u.toString(), m, `${refusedSite(u.toString()).host} still refused this video with the person's cookies.`, b, isDefaultOf(def, b));
+  return openSignIn(u.toString(), m, `${refusedSite(u.toString()).host} still refused this ${what ?? whatOf(u.toString())} with the person's cookies.`, b, isDefaultOf(def, b));
 }
 
 /**
@@ -157,8 +170,8 @@ export function signInSeam(m: SignInMachine & { announce?: Announce; wechat?: Se
   const none = notAvailableYet(w.app);
   return {
     refusedText: (host) => `${host} needs the person's sign-in for this video.`,
-    cookies: async (url) => {
-      const r = await readSiteCookies(url, m, m.announce);
+    cookies: async (url, what) => {
+      const r = await readSiteCookies(url, m, m.announce, what);
       return 'jar' in r ? { kind: 'jar', jar: r.jar, browser: r.browser } : { kind: 'stopped', text: r.text };
     },
     signIn: async (url, browser) => (await openSiteSignIn(url, browser, m)).text,

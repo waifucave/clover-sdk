@@ -172,11 +172,13 @@ export function classifyBusinessError(json: unknown, httpStatus: number): Busine
   return null;
 }
 
-export function businessFailure(cls: BusinessClass, app: string = DEFAULT_MEDIA_WORDS.app): ResolveFailure | null {
+/** `_app` is kept for callers that pass it: the line no longer names the host (a resolve only runs with a session the
+ *  host's source gave, so its sign-in is in use). */
+export function businessFailure(cls: BusinessClass, _app: string = DEFAULT_MEDIA_WORDS.app): ResolveFailure | null {
   if (cls === 'auth') {
     return {
       status: 'auth_expired', resolvedBy: 'wechat',
-      message: `yuanbao rejected the WeChat session partway through resolving: the person has to sign in again, and ${app} can't use their sign-in yet.`,
+      message: 'yuanbao rejected the WeChat session partway through resolving: the person has to sign in to yuanbao.tencent.com again.',
     };
   }
   if (cls === 'unsupported') {

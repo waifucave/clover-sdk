@@ -230,8 +230,8 @@ describe("X posts, from X's public oEmbed answer", () => {
     expect(d.markdown).toContain("Posted 2014-03-03T03:06:13.");
     expect(d.markdown).toContain("If only Bradley's arm was longer. Best photo ever.");
     expect(d.markdown).toContain("[pic.twitter.com/C9U5NOtGap](https://twitter.com/TheEllenShow/status/440322224407314432/photo/1)");
-    expect(d.markdown).toContain("Pictures or videos: 1 (X serves them only to a signed-in reader or its own script page): https://twitter.com/TheEllenShow/status/440322224407314432/photo/1");
-    expect(d.facts.notes[0]).toBe("the post has a picture or video, which X serves only to a signed-in reader or its own script page");
+    expect(d.markdown).toContain("Pictures or videos: 1 (X serves them only to a signed-in reader or its own script page; open the post in the browser tool to see them): https://twitter.com/TheEllenShow/status/440322224407314432/photo/1");
+    expect(d.facts.notes[0]).toBe("the post has a picture or video, which X serves only to a signed-in reader or its own script page: open the post in the browser tool to see them");
     expect(d.facts.video).toBeUndefined();
     expect(d.facts.images).toBe(0);
     expect(asked).toEqual([oembed(post), "https://t.co/C9U5NOtGap"]);
