@@ -188,6 +188,11 @@ export interface ToolDescriptor {
   // (`tools/concurrency.ts`); never by anything that asks whether a tool is read-only -- that is
   // `annotations.readOnlyHint`, which this never sets. Absent for every other tool.
   concurrencySafe?: true;
+  // The host's PER-CALL concurrency answer for this in-process MCP tool (`McpSdkServerConfig.concurrentCalls`,
+  // see `McpServerConcurrentCalls`): a synchronous pure function of a call's input. Read ONLY by the scheduler
+  // (`tools/concurrency.ts`, and the `exec` lock's shared side); never by anything that asks whether a tool is
+  // read-only. Absent for every other tool.
+  concurrentCall?: (input: unknown) => boolean;
   // WS-09 §1.1/§2: "alwaysLoad: true forces the server's complete tools eager (never deferred)".
   // Unconditionally overrides `deferred` to "eager" in resolveDeferral. The connection-lifecycle
   // half of this flag (forcing the nonblocking startup default to wait) is Lane A's own concern
@@ -1134,6 +1139,26 @@ function concurrentToolSet(raw: unknown): ReadonlySet<string> {
   return new Set(raw.filter((name): name is string => typeof name === "string"));
 }
 
+/**
+ * A HOST's per-call concurrency answers for some of one in-process server's tools
+ * (`McpSdkServerConfig.concurrentCalls`): server tool name -> a synchronous pure function of a call's input
+ * returning true exactly when THIS call may run beside the round's other calls. For a tool whose safety
+ * depends on the call's input (a generic caller forwarding each call to another tool chosen by its
+ * arguments). A scheduling fact only -- it never sets `annotations.readOnlyHint`. A tool that is also in a
+ * lane stays in its lane (the stricter answer); the per-call answer is asked before `concurrentTools`.
+ * Only an in-process (`sdk`) server carries it, and only the host can declare it. Read defensively: anything
+ * that is not a plain object whose entry for the tool is a function declares nothing for that tool, and a
+ * name the server does not list is ignored.
+ */
+export type McpServerConcurrentCalls = Readonly<Record<string, (input: unknown) => boolean>>;
+
+/** The per-call answer a raw `concurrentCalls` value declares for `toolName` (anything malformed declares nothing). */
+function concurrentCallFor(raw: unknown, toolName: string): ((input: unknown) => boolean) | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const fn = (raw as Record<string, unknown>)[toolName];
+  return typeof fn === "function" ? (fn as (input: unknown) => boolean) : undefined;
+}
+
 export function registerMcpServerTools(
   server: string,
   incomingTools: readonly McpToolDefinition[],
@@ -1143,6 +1168,7 @@ export function registerMcpServerTools(
     toolNames?: McpServerToolNames;
     toolLanes?: McpServerToolLanes;
     concurrentTools?: McpServerConcurrentTools;
+    concurrentCalls?: McpServerConcurrentCalls;
     /**
      * Clover A-M3: built-ins this session is NOT offered (`Options.tools` leaves them out) whose names the host's own
      * plain-named tools may take (`toolNames` mapping a tool to exactly that name): the core's `SendMessage`,
@@ -1272,9 +1298,14 @@ export function registerMcpServerTools(
     // SDK 0.0.40: the host's concurrency lane for this tool (`McpSdkServerConfig.toolLanes`), when valid.
     const lane = opts.toolLanes !== undefined && Object.hasOwn(opts.toolLanes, tool.name) ? opts.toolLanes[tool.name] : undefined;
     // SDK 0.0.41: a lane wins over `concurrentTools` (the stricter answer), so a tool gets at most one of them.
+    // A per-call answer (`concurrentCalls`) is stamped beside the blanket declaration; the scheduler asks it
+    // first, after the lane, so its verdict decides for the calls it judges.
+    const perCall = concurrentCallFor(opts.concurrentCalls, tool.name);
     const descriptor: ToolDescriptor = isValidConcurrencyLane(lane)
       ? { ...built, concurrencyLane: lane }
-      : concurrent.has(tool.name) ? { ...built, concurrencySafe: true } : built;
+      : concurrent.has(tool.name) || perCall !== undefined
+        ? { ...built, ...(concurrent.has(tool.name) ? { concurrencySafe: true as const } : {}), ...(perCall !== undefined ? { concurrentCall: perCall } : {}) }
+        : built;
     registry.set(canonicalName, existingEntry ? { ...existingEntry, descriptor } : { descriptor });
     mcpToolOwner.set(canonicalName, server);
     nowOwned.add(canonicalName);

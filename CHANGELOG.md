@@ -6,6 +6,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+### Per-call concurrency for in-process tools
+
+- `McpSdkServerConfig.concurrentCalls` (`{ <tool>: (input) => boolean }`, beside `concurrentTools` and `toolLanes`): a host can declare, per tool of an in-process (`sdk`) server, a synchronous pure function of a call's input that decides whether THAT call runs beside the round's other calls -- for a forwarding tool whose safety depends on the inner call its arguments name. Exactly `true` runs concurrently (up to 10 at once); `false`, any other value, or a throw is serial, and the throw is swallowed there, never failing the call. Asked after `readOnlyHint` and after a tool's lane (a laned tool stays in its lane), and before the blanket `concurrentTools` declaration. Scheduling only: it never makes the tool read-only anywhere else, and an external server, a plugin and a built-in have no way to declare it. The answers are functions, so they do not cross the `--config-json` wire to a spawned runtime, which schedules such calls serially; they take effect where the runtime runs in-process with the host's config. The same per-call answer decides the shared side of the `exec` lock for a nested call.
+
 ## 0.0.119
 
 ### Path keys without starting git

@@ -449,6 +449,10 @@ function toWireMcpServers(servers: Record<string, McpServerConfig> | undefined):
             ...(cfg.toolLanes !== undefined ? { toolLanes: { ...cfg.toolLanes } } : {}),
             // SDK 0.0.41: the host's concurrency-safe (NOT read-only) tools (`McpSdkServerConfig.concurrentTools`).
             ...(Array.isArray(cfg.concurrentTools) ? { concurrentTools: [...cfg.concurrentTools] } : {}),
+            // The host's per-call concurrency answers (`McpSdkServerConfig.concurrentCalls`) are FUNCTIONS:
+            // JSON cannot carry them across `--config-json`, so no wire copy is made -- a spawned runtime
+            // schedules those calls serially, and the answers take effect only where the runtime runs
+            // in-process with the host's own config (the descriptor is stamped at registration).
           }
         : cfg;
   }

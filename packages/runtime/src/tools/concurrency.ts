@@ -23,7 +23,13 @@
 //     `TaskOutput` / `Monitor` follow live tasks.
 //   - an MCP, in-process SDK or plugin tool is concurrent only when its server lists it `readOnlyHint: true`
 //     (claude's rule for MCP tools); otherwise it is in its host-declared lane (`McpSdkServerConfig.toolLanes`,
-//     in-process servers only), else concurrent when the HOST declared it concurrency-safe
+//     in-process servers only), else concurrent only for calls the HOST's per-call answer allows
+//     (`McpSdkServerConfig.concurrentCalls`, in-process servers only -- a synchronous pure function of the
+//     call's input, on the descriptor as `concurrentCall`, stamped at registration only from the host's own
+//     server config: exactly `true` runs beside others, `false`, any other value, or a throw is serial --
+//     swallowed there, never failing the call -- asked after the lane and before the blanket declaration, so
+//     a laned tool stays in its lane and the per-call verdict decides for the calls it judges), else
+//     concurrent when the HOST declared it concurrency-safe
 //     (`McpSdkServerConfig.concurrentTools`, SDK 0.0.41, in-process servers only -- a tool that is safe to
 //     run beside others without being read-only, like Winter's `SpawnSession`: the descriptor's
 //     `concurrencySafe`, which nothing but this scheduler reads), else serial.
@@ -46,6 +52,19 @@ export interface BashReadOnlyContext {
 
 export type CallScheduling = { kind: "concurrent" } | { kind: "lane"; lane: string } | { kind: "serial" };
 
+/**
+ * A host's per-call concurrency answer for ONE call: exactly `true` allows it beside others; `false`, any
+ * other value (a non-boolean, a promise), or a throw is serial -- the throw is swallowed here, so a host's
+ * judge that cannot answer never fails the call it was judging.
+ */
+export function concurrentCallAllows(answer: (input: unknown) => boolean, input: unknown): boolean {
+  try {
+    return answer(input) === true;
+  } catch {
+    return false;
+  }
+}
+
 /** How a call to `name` (the registered name it will run as) with `input` is scheduled. */
 export function schedulingForCall(name: string, input: unknown, bash?: BashReadOnlyContext): CallScheduling {
   const descriptor = getRegisteredTool(name)?.descriptor;
@@ -65,6 +84,11 @@ export function schedulingForCall(name: string, input: unknown, bash?: BashReadO
   if (descriptor.source === "mcp" || descriptor.source === "sdk" || descriptor.source === "plugin") {
     if (descriptor.annotations?.readOnlyHint === true) return { kind: "concurrent" };
     if (descriptor.concurrencyLane !== undefined) return { kind: "lane", lane: descriptor.concurrencyLane };
+    // A host-declared PER-CALL answer (in-process servers only -- stamped on the descriptor at registration,
+    // which only the host's own server config supplies; an external server, a plugin and a built-in have no
+    // way to declare one). Asked after the lane (a laned tool stays in its lane, the stricter answer) and
+    // before the blanket declaration: for a tool that carries one, its verdict decides for this call.
+    if (descriptor.concurrentCall !== undefined) return concurrentCallAllows(descriptor.concurrentCall, input) ? { kind: "concurrent" } : { kind: "serial" };
     // SDK 0.0.41: host-declared concurrency-safe (NOT read-only). Checked after the lane: a tool in both is
     // in its lane, the stricter answer (registration already keeps at most one of the two).
     if (descriptor.concurrencySafe === true) return { kind: "concurrent" };
@@ -115,7 +139,11 @@ export function enterToolLane(lanes: ToolLaneTails, lane: string, tail: Promise<
   return previous;
 }
 
-/** Whether a call to `name` always runs beside other concurrent calls (no lane, no input-dependence). */
-export function isConcurrencySafeTool(name: string): boolean {
-  return schedulingForCall(name, undefined).kind === "concurrent";
+/**
+ * Whether a call to `name` runs beside other concurrent calls. `input` is the call's real input, passed
+ * through to a per-call answer (`concurrentCalls`) when the tool carries one; omitted, such an answer is
+ * asked with `undefined` and a tool whose safety depends on its input answers serial -- never guessed.
+ */
+export function isConcurrencySafeTool(name: string, input?: unknown): boolean {
+  return schedulingForCall(name, input).kind === "concurrent";
 }
