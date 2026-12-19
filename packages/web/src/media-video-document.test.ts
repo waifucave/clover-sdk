@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mergeDomainLists } from "./domains.ts";
-import { commentsOf, videoCapBytes, videoDocument, vttText, YOUTUBE_COMMENT_ARGS, type CoreFetch, type MediaCtx, type WebDocument } from "./media/index.ts";
+import { commentsOf, JobManager, videoCapBytes, videoDocument, viaYtDlp, vttText, YOUTUBE_COMMENT_ARGS, type CoreFetch, type MediaCtx, type WebDocument } from "./media/index.ts";
 import { makeFake, type Fake, type FakeConfig } from "./media-fake-ytdlp.test-support.ts";
 
 // @ts-ignore -- `bun:test` has no types under the Node-only configs (the fence, this package's own tsconfig); it is imported only under Bun.
@@ -141,5 +141,38 @@ describe("the pieces", () => {
   test("comments: replies under their parent, a reply whose parent is not there left out", () => {
     const c = commentsOf([{ id: "a", parent: "root", text: "x" }, { id: "b", parent: "a", text: "y" }, { id: "c", parent: "gone", text: "z" }]);
     expect(c).toEqual([{ author: "someone", text: "x", replies: [{ author: "someone", text: "y" }] }]);
+  });
+});
+
+describe("the file and the document from one yt-dlp read", () => {
+  test("a download asked for its document reads the video once: one info run with the comment limits, one download; the document comes with the file", async () => {
+    const root = mkdtempSync(join(tmpdir(), "web-videodoc-test-"));
+    const tmp = join(root, "tmp");
+    mkdirSync(tmp, { recursive: true });
+    const fake = makeFake(join(root, "fake"), { info: { ...INFO, requested_formats: [{ filesize: 2000 }] }, fileBytes: 2000 });
+    const jobs = new JobManager({ pollMs: 20, log: () => {} });
+    try {
+      const asked: string[] = [];
+      const fetch: CoreFetch = async (url) => { asked.push(url); return url === VTT_URL ? new Response(VTT) : new Response("nope", { status: 404 }); };
+      const ctx: MediaCtx = { fetch, signal: new AbortController().signal, cancelled: () => false, blocked: () => mergeDomainLists(), tmpDir: tmp, freeBytes: async () => 1e12, askedUrl: YT, videoCap: videoCapBytes(undefined), written: new Set() };
+      const r = await viaYtDlp(ctx, YT, {}, {
+        programs: () => ({ ytDlp: fake.exe, jsRuntime: { kind: "deno", path: "/staged/deno" }, ffmpegDir: "/staged/ffmpeg" }),
+        env: fake.env, interpreter: process.execPath, jobs, document: {},
+      });
+      expect(r.kind).toBe("saved");
+      const runs = fake.runs();
+      expect(runs).toHaveLength(2);
+      expect(runs.filter((x) => x.args.includes("-J"))).toHaveLength(1);
+      for (const x of YOUTUBE_COMMENT_ARGS) expect(runs[0]!.args).toContain(x);
+      expect(runs[1]!.args).not.toContain("--write-comments");
+      const d = r.kind === "saved" ? r.document : undefined;
+      expect(d?.markdown).toContain("## Description");
+      expect(d?.markdown).toContain("## Transcript (en, captions)");
+      expect(d?.markdown).toContain("## Comments (2 of 1,234)");
+      expect(asked).toEqual([VTT_URL]);
+    } finally {
+      await jobs.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

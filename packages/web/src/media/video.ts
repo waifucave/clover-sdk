@@ -15,6 +15,8 @@ import { notAvailableYet, type SignInSeam } from "./extract/seam.ts";
 import { DOWNLOAD_MAX_BYTES, DOWNLOAD_REQUEST_MAX_MS, mediaWords } from "./contract.ts";
 import { ytDlpFetch, type Wanted } from "./extract/resolve/ytdlp.ts";
 import { WeChatHeadlessResolver } from "./extract/resolve/wechat.ts";
+import { commentArgsFor, documentFromInfo } from "./video-document.ts";
+import type { WebDocument } from "./document.ts";
 
 export type { Wanted } from "./extract/resolve/ytdlp.ts";
 
@@ -35,17 +37,22 @@ export interface VideoOptions {
   interpreter?: string;
   /** The download jobs; the host half's one shared manager unless a test hands its own. */
   jobs?: JobManager;
+  /** Set: the video's page as a document comes with the result (`document` on a saved or refused result), made from
+   *  the download's own info run, so yt-dlp reads the video once. Its comments are asked for in that run (YouTube's
+   *  limits, as `videoDocument`); `comments: false` or `transcript: false` leave them out. Left out, the run's
+   *  arguments are as they always were. A host wanting only the document calls `videoDocument` instead. */
+  document?: { comments?: boolean; transcript?: boolean };
 }
 
 export const NOT_INSTALLED = "The video tools aren't installed in this build yet, so no video was saved from this address.";
 
 export type VideoResult =
-  | { kind: "saved"; saved: Saved; title?: string; uploader?: string; site?: string }
+  | { kind: "saved"; saved: Saved; title?: string; uploader?: string; site?: string; document?: WebDocument }
   /** The address isn't a video yt-dlp takes. */
   | { kind: "not_video" }
   /** This build has no video tools. */
   | { kind: "unavailable" }
-  | { kind: "stopped"; text: string }
+  | { kind: "stopped"; text: string; document?: WebDocument }
   /** The download is going on in the background: how far it got, and what to do to keep waiting. */
   | { kind: "progress"; text: string };
 
@@ -74,10 +81,14 @@ export async function viaYtDlp(ctx: MediaCtx, url: string, want: Wanted, o: Vide
   if (p === undefined) return { kind: "unavailable" };
   const jobs = o.jobs ?? sharedJobs();
   await mkdir(ctx.tmpDir, { recursive: true });
-  const r = await jobs.call(jobHash("ytdlp", ctx.askedUrl ?? url, want), ctx.tmpDir, (job) => ytDlpFetch(url, want, {
+  const doc = o.document;
+  const infoArgs = doc === undefined || doc.comments === false ? [] : commentArgsFor(url);
+  // A job that gathers comments is another job than one that does not (its info run differs).
+  const key = jobHash("ytdlp", ctx.askedUrl ?? url, want) + (infoArgs.length > 0 ? ":comments" : "");
+  const r = await jobs.call(key, ctx.tmpDir, (job) => ytDlpFetch(url, want, {
     programs: p, tmpDir: ctx.tmpDir, workDir: job.dir, env: o.env ?? process.env, signal: job.ac.signal, freeBytes: ctx.freeBytes,
     videoLimit: ctx.videoLimit, hooks: job.hooks(), ...(o.signIn === undefined ? {} : { signIn: o.signIn }), fmtBytes, ...(ctx.words === undefined ? {} : { words: ctx.words }),
-    ...(o.interpreter === undefined ? {} : { launcher: o.interpreter }),
+    ...(o.interpreter === undefined ? {} : { launcher: o.interpreter }), ...(infoArgs.length > 0 ? { infoArgs } : {}),
   }), { signal: ctx.signal, ...(ctx.deadlineAt === undefined ? {} : { deadlineAt: ctx.deadlineAt }) });
   if (!r.done) return { kind: "progress", text: jobs.text(r.job, r.fresh) };
   // Two calls waiting on one job: the first takes the file.
@@ -88,11 +99,13 @@ export async function viaYtDlp(ctx: MediaCtx, url: string, want: Wanted, o: Vide
     if (!r.settled.ok) { keep = true; throw r.settled.error; }
     const out = r.settled.value;
     if (out.kind === "not_video") return out;
-    if (out.kind === "stopped") { keep = out.keep === true; return { kind: "stopped", text: out.text }; }
+    const document = doc === undefined || out.info === undefined ? undefined
+      : await documentFromInfo(ctx, out.info, url, { ...doc, ...(out.commentsFailed === undefined ? {} : { commentsFailed: out.commentsFailed }) });
+    if (out.kind === "stopped") { keep = out.keep === true; return { kind: "stopped", text: out.text, ...(document === undefined ? {} : { document }) }; }
     const detail = [out.height !== undefined ? `${out.height}p` : "", out.fps !== undefined ? `${Math.round(out.fps)} fps` : ""].filter(Boolean).join(" ");
     const saved = await adopt(ctx, out.file, url, { ...(out.durationSec === undefined ? {} : { durationSec: out.durationSec }), ...(detail === "" ? {} : { detail }), kind: out.audioOnly ? "audio" : "video" });
-    if ("stopped" in saved) return { kind: "stopped", text: saved.stopped };
-    return { kind: "saved", saved, ...(out.title === undefined ? {} : { title: out.title }), ...(out.uploader === undefined ? {} : { uploader: out.uploader }), ...(out.site === undefined ? {} : { site: out.site }) };
+    if ("stopped" in saved) return { kind: "stopped", text: saved.stopped, ...(document === undefined ? {} : { document }) };
+    return { kind: "saved", saved, ...(out.title === undefined ? {} : { title: out.title }), ...(out.uploader === undefined ? {} : { uploader: out.uploader }), ...(out.site === undefined ? {} : { site: out.site }), ...(document === undefined ? {} : { document }) };
   } finally {
     await jobs.finish(r.job, { keep });
   }

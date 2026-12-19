@@ -184,15 +184,22 @@ export interface YtDlpDeps {
   launcher?: string;
   /** The host's name and where its video limit is set, in the answers. */
   words?: Partial<MediaWords>;
+  /** More arguments for the info run only (the comments a document asks for). Left out, the info run is as always.
+   *  When the run with them fails, the info run is made once more without them. */
+  infoArgs?: string[];
 }
 
 export type YtDlpOutcome =
   /** The file is in `deps.workDir`. */
-  | { kind: 'saved'; file: string; title?: string; uploader?: string; site?: string; durationSec?: number; width?: number; height?: number; fps?: number; ext: string; audioOnly: boolean }
+  | { kind: 'saved'; file: string; title?: string; uploader?: string; site?: string; durationSec?: number; width?: number; height?: number; fps?: number; ext: string; audioOnly: boolean } & InfoSeen
   /** The address isn't one yt-dlp takes (or it has no video): the caller falls back to the page. */
   | { kind: 'not_video' }
   /** It can't be saved, and why, as the model should read it. */
-  | { kind: 'stopped'; text: string; failure?: ResolveFailure; keep?: true };
+  | ({ kind: 'stopped'; text: string; failure?: ResolveFailure; keep?: true } & InfoSeen);
+
+/** What the info run gave, on an outcome that came after it: the one video's info dict, and, when the run asked for
+ *  comments failed and the video was read again without them, what yt-dlp said. */
+export interface InfoSeen { info?: unknown; commentsFailed?: string }
 
 /** How long a download was quiet, in words. */
 export function quietFor(ms: number): string {
@@ -224,13 +231,15 @@ export async function ytDlpFetch(url: string, want: Wanted, d: YtDlpDeps): Promi
   // The person's cookies for this one site, when a refusal brought them: a jar removed whatever way the run ends.
   const jar: { dir?: string; browser?: string } = {};
   try {
-    return await fetchWith(url, want, d, jar);
+    const seen: InfoSeen = {};
+    const out = await fetchWith(url, want, d, jar, seen);
+    return out.kind === 'not_video' || seen.info === undefined ? out : { ...out, info: seen.info, ...(seen.commentsFailed === undefined ? {} : { commentsFailed: seen.commentsFailed }) };
   } finally {
     if (jar.dir !== undefined) await rm(jar.dir, { recursive: true, force: true }).catch(() => {});
   }
 }
 
-async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: string; browser?: string }): Promise<YtDlpOutcome> {
+async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: string; browser?: string }, seen: InfoSeen): Promise<YtDlpOutcome> {
   const words = mediaWords(d.words);
   const signIn = d.signIn ?? notAvailableYet(words.app);
   let cookieArgs: string[] = [];
@@ -285,7 +294,16 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
   };
 
   // 1. Ask what it would take, without taking it; a refusal for want of the person's sign-in asks again once with it.
-  let info = await exec([...base, '-J', '--', url], { timeoutMs: YT_DLP_INFO_MS });
+  let extra = d.infoArgs ?? [];
+  let info = await exec([...base, ...extra, '-J', '--', url], { timeoutMs: YT_DLP_INFO_MS });
+  if (info.code !== 0 && extra.length > 0 && !d.signal.aborted) {
+    const without = await exec([...base, '-J', '--', url], { timeoutMs: YT_DLP_INFO_MS });
+    if (without.code === 0) {
+      seen.commentsFailed = diagnostics(info).trim().split('\n').filter((l) => l.trim() !== '').slice(-2).join(' ').slice(-300);
+      extra = [];
+      info = without;
+    }
+  }
   for (;;) {
     if (d.signal.aborted) return stoppedBy(info);
     if (info.code === 0) break;
@@ -295,7 +313,7 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
     const next = await afterRefusal(f);
     if (next === 'aborted') return stoppedBy(info);
     if (next !== 'retry') return next;
-    info = await exec([...base, ...cookieArgs, '-J', '--', url], { timeoutMs: YT_DLP_INFO_MS });
+    info = await exec([...base, ...cookieArgs, ...extra, '-J', '--', url], { timeoutMs: YT_DLP_INFO_MS });
   }
   let parsed: YtDlpInfo | undefined;
   try { parsed = JSON.parse(info.stdout.trim().split('\n').filter((l) => l.startsWith('{')).pop() ?? '') as YtDlpInfo; } catch { /* below */ }
@@ -306,6 +324,7 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
   }
   const v = oneVideo(parsed);
   if (v === undefined) return { kind: 'not_video' };
+  seen.info = v;
   if (v.is_live === true) return { kind: 'stopped', text: 'it is a live stream, which has no end to save' };
 
   // 2. Does it fit? Before a byte is fetched: refuse only what could not, naming both sizes. No size given: go on, and

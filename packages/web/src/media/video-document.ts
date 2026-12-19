@@ -35,9 +35,13 @@ export const YOUTUBE_COMMENT_ARGS = ["--write-comments", "--extractor-args", `yo
 /** The info run's arguments: nothing downloaded; comments asked for only where yt-dlp can be told how many (YouTube),
  *  elsewhere only those yt-dlp gathers by itself ("if the extraction is known to be quick"). */
 export function videoDocumentArgs(p: Programs, env: NodeJS.ProcessEnv, url: string, comments: boolean): string[] {
-  let youtube = false;
-  try { youtube = /(^|\.)(youtube\.com|youtu\.be)$/i.test(new URL(url).hostname); } catch { /* not an address: yt-dlp says so */ }
-  return [...baseArgs(p, env), "--skip-download", ...(comments && youtube ? YOUTUBE_COMMENT_ARGS : []), "-J", "--", url];
+  return [...baseArgs(p, env), "--skip-download", ...(comments ? commentArgsFor(url) : []), "-J", "--", url];
+}
+
+/** The comment arguments an info run is given for this address: YouTube's limits, or none (other sites give what
+ *  yt-dlp gathers by itself). The same for the document's own run and for a download's info run. */
+export function commentArgsFor(url: string): string[] {
+  try { return /(^|\.)(youtube\.com|youtu\.be)$/i.test(new URL(url).hostname) ? YOUTUBE_COMMENT_ARGS : []; } catch { return []; }
 }
 
 interface Info extends YtDlpInfo {
@@ -132,17 +136,15 @@ export async function videoDocument(ctx: MediaCtx, url: string, o: VideoDocument
   const opts = { env: { ...env, DENO_DIR: join(cache, "deno"), XDG_CACHE_HOME: join(cache, "xdg") }, signal: ctx.signal, cwd: ctx.tmpDir, timeoutMs: YT_DLP_INFO_MS };
   const exec = (args: string[]) => (o.interpreter === undefined ? run(p.ytDlp, args, opts) : run(o.interpreter, [p.ytDlp, ...args], opts));
   const lastWords = (stderr: string): string => stderr.trim().split("\n").filter((l) => l.trim() !== "").slice(-2).join(" ").slice(-300);
-  const notes: string[] = [];
   const args = videoDocumentArgs(p, env, url, o.comments !== false);
   let r = await exec(args);
-  let commentsFailed = false;
+  let commentsFailed: string | undefined;
   // Gathering comments is the slow, fragile part: when the run that asked for them fails, the video is asked for once
   // more without them, and the document says the comments could not be gathered.
   if (r.code !== 0 && !ctx.signal.aborted && args.includes("--write-comments")) {
     const without = await exec(videoDocumentArgs(p, env, url, false));
     if (without.code === 0) {
-      notes.push(`the comments could not be gathered${lastWords(r.stderr) === "" ? "" : ` (yt-dlp said: ${lastWords(r.stderr)})`}`);
-      commentsFailed = true;
+      commentsFailed = lastWords(r.stderr);
       r = without;
     }
   }
@@ -154,7 +156,17 @@ export async function videoDocument(ctx: MediaCtx, url: string, o: VideoDocument
   let parsed: Info | undefined;
   try { parsed = oneVideo(JSON.parse(r.stdout) as Info) as Info | undefined; } catch { parsed = undefined; }
   if (parsed === undefined) return { stopped: "yt-dlp gave no video for this address" };
-  const i = parsed;
+  return documentFromInfo(ctx, parsed, url, { ...o, ...(commentsFailed === undefined ? {} : { commentsFailed }) });
+}
+
+/**
+ * The document from an info dict yt-dlp already gave (`videoDocument`'s own run, or a download's info run: `viaYtDlp`
+ * with `document` set hands it back on its result). Only the captions file is fetched, through the host's fetch.
+ */
+export async function documentFromInfo(ctx: MediaCtx, info: unknown, url: string, o: { comments?: boolean; transcript?: boolean; commentsFailed?: string } = {}): Promise<WebDocument> {
+  const i = (typeof info === "object" && info !== null ? info : {}) as Info;
+  const notes: string[] = [];
+  if (o.commentsFailed !== undefined) notes.push(`the comments could not be gathered${o.commentsFailed === "" ? "" : ` (yt-dlp said: ${o.commentsFailed})`}`);
   const site = i.extractor_key ?? i.extractor ?? undefined;
   const title = i.title ?? "(no title)";
   const lines: string[] = [`# ${title}`];
@@ -195,7 +207,7 @@ export async function videoDocument(ctx: MediaCtx, url: string, o: VideoDocument
   let comments: WebDocument["facts"]["comments"];
   const total = typeof i.comment_count === "number" ? i.comment_count : undefined;
   if (o.comments !== false) {
-    if (commentsFailed) {
+    if (o.commentsFailed !== undefined) {
       lines.push("## Comments\n\nThe comments could not be gathered.");
       comments = { included: 0, replies: 0, ...(total === undefined ? {} : { total }) };
     } else if (Array.isArray(i.comments)) {
