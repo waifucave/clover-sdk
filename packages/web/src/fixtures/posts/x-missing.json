@@ -1,0 +1,6 @@
+{
+ "_note": "Recorded 2026-12-19 with one plain request (no cookies, no account, no key) from X's public oEmbed endpoint. publish.x.com/oembed?url=https://x.com/jack/status/1: a post that does not exist or is not public (HTML body trimmed to its title)",
+ "status": 404,
+ "type": "text/html; charset=utf-8",
+ "body": "<!DOCTYPE html><html lang=\"en\" class=\"dog\"><head><title>X / ?</title></head><body></body></html>"
+}

@@ -4,7 +4,7 @@ import { harness, isBun, type BunTestModule } from "./harness.test-support.ts";
 import { expect } from "./expect.test-support.ts";
 import { readFileSync } from "node:fs";
 import { convertFetchedHtml } from "./html.ts";
-import { blueskyText, isPostAddress, pageDocument, readPost, renderComments, type CoreFetch, type PostCtx } from "./media/index.ts";
+import { blueskyText, isPostAddress, pageDocument, readPost, renderComments, xPostOf, xTimeOf, type CoreFetch, type PostCtx } from "./media/index.ts";
 
 // @ts-ignore -- `bun:test` has no types under the Node-only configs (the fence, this package's own tsconfig); it is imported only under Bun.
 const { describe, test } = await harness(isBun ? ((await import("bun:test")) as unknown as BunTestModule) : undefined);
@@ -64,20 +64,28 @@ describe("the comments section", () => {
 });
 
 /** A recorded answer from `fixtures/posts/`: its `_note` says where it came from and how it was trimmed. */
-const recorded = (name: string): { status: number; body: string } => {
+interface Answer { status: number; body: string; type?: string; headers?: Record<string, string> }
+const recorded = (name: string): Answer => {
   const j = JSON.parse(readFileSync(new URL(`./fixtures/posts/${name}`, import.meta.url), "utf8")) as Record<string, unknown>;
-  if ("status" in j) return { status: j["status"] as number, body: typeof j["body"] === "string" ? j["body"] : JSON.stringify(j["body"]) };
+  if ("status" in j) {
+    return {
+      status: j["status"] as number, body: typeof j["body"] === "string" ? j["body"] : JSON.stringify(j["body"]),
+      ...(typeof j["type"] === "string" ? { type: j["type"] } : {}), ...(typeof j["headers"] === "object" ? { headers: j["headers"] as Record<string, string> } : {}),
+    };
+  }
   const { _note, ...rest } = j;
   void _note;
   return { status: 200, body: JSON.stringify(rest) };
 };
 /** A context whose fetch answers from a table of recorded answers, keyed by the address asked; anything else is a 404. */
-function ctxOf(table: Record<string, { status: number; body: string; type?: string }>): { ctx: PostCtx; asked: string[] } {
+function ctxOf(table: Record<string, Answer>): { ctx: PostCtx; asked: string[] } {
   const asked: string[] = [];
   const fetch: CoreFetch = async (url) => {
     asked.push(url);
     const r = table[url];
-    return r === undefined ? new Response("not in the table", { status: 404 }) : new Response(r.body, { status: r.status, headers: { "content-type": r.type ?? "application/json" } });
+    return r === undefined
+      ? new Response("not in the table", { status: 404 })
+      : new Response(r.status === 301 || r.status === 302 || r.body === "" ? null : r.body, { status: r.status, headers: { "content-type": r.type ?? "application/json", ...r.headers } });
   };
   return { ctx: { fetch, signal: new AbortController().signal, blocked: () => [] }, asked };
 }
@@ -155,5 +163,50 @@ describe("Bluesky posts", () => {
     try { await readPost({ ...ctx, blocked: () => ["bsky.app"] }, "https://bsky.app/profile/bsky.app/post/3n2m24be4e223"); } catch (e) { said = (e as Error).message; }
     expect(said).toContain("is on the list of domains WebFetch never fetches (public.api.bsky.app)");
     expect(asked).toEqual([]);
+  });
+});
+
+const oembed = (post: string): string => `https://publish.x.com/oembed?url=${encodeURIComponent(post)}`;
+
+describe("X posts, from X's public oEmbed answer", () => {
+  test("which addresses are X posts; every form is read as x.com's own", () => {
+    for (const u of ["https://x.com/jack/status/20", "https://twitter.com/jack/status/20", "https://mobile.twitter.com/jack/status/20/photo/1", "https://x.com/i/web/status/20"]) expect(isPostAddress(u)).toBe(true);
+    for (const u of ["https://x.com/jack", "https://x.com/jack/likes", "https://notx.com/jack/status/20", "https://x.com.evil.example/jack/status/20"]) expect(isPostAddress(u)).toBe(false);
+    expect(xPostOf(new URL("https://twitter.com/jack/status/20?s=1"))?.canonical).toBe("https://x.com/jack/status/20");
+  });
+
+  test("a text post: the author's name and handle, the day, the text; one request", async () => {
+    const { ctx, asked } = ctxOf({ [oembed("https://x.com/jack/status/20")]: recorded("x-text.json") });
+    const d = (await readPost(ctx, "https://twitter.com/jack/status/20"))!;
+    expect(d.markdown).toBe("# X post by jack (@jack)\n\nPosted 2006-03-21\nAddress: https://x.com/jack/status/20\n\njust setting up my twttr\n\n## Comments\n\nX shows a post's replies only to a signed-in reader.\n");
+    expect(asked).toEqual([oembed("https://x.com/jack/status/20")]);
+    expect(d.facts.notes).toContain("X's public answer does not say whether the post is a reply, and gives no replies without a sign-in");
+  });
+
+  test("a post with a picture: its short link expanded (X's redirect, not followed), the picture said to need a sign-in", async () => {
+    const post = "https://x.com/TheEllenShow/status/440322224407314432";
+    const { ctx, asked } = ctxOf({ [oembed(post)]: recorded("x-image.json"), "https://t.co/C9U5NOtGap": recorded("x-tco-photo.json") });
+    const d = (await readPost(ctx, post))!;
+    expect(d.markdown).toContain("# X post by The Ellen Show (@TheEllenShow)");
+    expect(d.markdown).toContain("Posted 2014-03-03T03:06:13.");
+    expect(d.markdown).toContain("If only Bradley's arm was longer. Best photo ever.");
+    expect(d.markdown).toContain("[pic.twitter.com/C9U5NOtGap](https://twitter.com/TheEllenShow/status/440322224407314432/photo/1)");
+    expect(d.markdown).toContain("Pictures: 1 (X serves them only to a signed-in reader or its own script page)");
+    expect(d.facts.notes[0]).toBe("the post has a picture, which X serves only to a signed-in reader or its own script page");
+    expect(d.facts.images).toBe(0);
+    expect(asked).toEqual([oembed(post), "https://t.co/C9U5NOtGap"]);
+  });
+
+  test("a post X does not show without a sign-in is said so", async () => {
+    const { ctx } = ctxOf({ [oembed("https://x.com/jack/status/1")]: recorded("x-missing.json") });
+    let said = "";
+    try { await readPost(ctx, "https://x.com/jack/status/1"); } catch (e) { said = (e as Error).message; }
+    expect(said).toBe("X does not show this post without a sign-in: it does not exist, was deleted, or its account is protected");
+  });
+
+  test("an id's own time is used only when it agrees with X's day; an id from before 2010 carries none", () => {
+    expect(xTimeOf("440322224407314432", "2014-03-03")).toMatch(/^2014-03-03T/);
+    expect(xTimeOf("440322224407314432", "2016-01-01")).toBeUndefined();
+    expect(xTimeOf("20", "2006-03-21")).toBeUndefined();
   });
 });
