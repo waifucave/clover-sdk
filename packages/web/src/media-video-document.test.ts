@@ -94,7 +94,7 @@ describe("a video's page as a document", () => {
   row("no captions: no transcript, and a note says so; comments and transcript can be left out", { info: { ...INFO, subtitles: {}, automatic_captions: {} } }, async (e) => {
     const d = docOf(await e.doc());
     expect(d.facts.transcript).toBe(false);
-    expect(d.facts.notes).toEqual(["the video has no captions to make a transcript from"]);
+    expect(d.facts.notes).toEqual(["the video has no captions, so there is no transcript"]);
     const bare = docOf(await e.doc(YT, { comments: false, transcript: false }));
     expect(bare.markdown).not.toContain("## Comments");
     expect(bare.facts.comments).toBeUndefined();

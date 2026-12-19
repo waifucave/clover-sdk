@@ -188,7 +188,7 @@ export async function documentFromInfo(ctx: MediaCtx, info: unknown, url: string
   if (o.transcript !== false) {
     const track = captionTrack(i);
     if (track === undefined) {
-      notes.push("the video has no captions to make a transcript from");
+      notes.push("the video has no captions, so there is no transcript");
     } else {
       try {
         const res = await getText(ctx, track.url);
