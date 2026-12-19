@@ -83,6 +83,10 @@ export interface ExaSearchResultItem {
   highlights?: string[];
   /** The result's favicon when the backend sent an https one. */
   favicon?: string;
+  /** An image Exa associates with the result (its docs: "The URL of an image associated with the search result, if
+   *  available"; in practice the page's preview image), when it is an https one. Only the advanced tool's JSON
+   *  carries it. Nothing is fetched for it here: a host that wants the picture fetches the address itself. */
+  image?: string;
 }
 
 export interface ExaSearchParams {
@@ -237,7 +241,7 @@ function isLinkableUrl(url: string): boolean {
   return /^https?:\/\//i.test(url) && url.length <= EXA_URL_MAX_CHARACTERS;
 }
 
-/** The backend's favicon value, unchanged, when it is an https URL without credentials. */
+/** The backend's favicon or image value, unchanged, when it is an https URL without credentials. */
 function faviconOf(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length === 0 || value.length > FAVICON_MAX_CHARACTERS) return undefined;
   try {
@@ -258,6 +262,7 @@ function itemFromRecord(record: Record<string, unknown>): ExaSearchResultItem | 
   const rawHighlights = record["highlights"];
   const highlights = Array.isArray(rawHighlights) ? rawHighlights.filter((v): v is string => typeof v === "string").map((h) => capText(h, EXA_HIGHLIGHTS_MAX_CHARACTERS)) : typeof rawHighlights === "string" ? [capText(rawHighlights, EXA_HIGHLIGHTS_MAX_CHARACTERS)] : undefined;
   const favicon = faviconOf(record["favicon"]);
+  const image = faviconOf(record["image"]);
   return {
     url,
     title,
@@ -265,6 +270,7 @@ function itemFromRecord(record: Record<string, unknown>): ExaSearchResultItem | 
     text: capText(text.trim(), EXA_HIGHLIGHTS_MAX_CHARACTERS),
     ...(highlights !== undefined && highlights.length > 0 ? { highlights } : {}),
     ...(favicon !== undefined ? { favicon } : {}),
+    ...(image !== undefined ? { image } : {}),
   };
 }
 
