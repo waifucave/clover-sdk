@@ -95,8 +95,9 @@ export function formatArgs(w: Wanted): string[] {
   ];
 }
 
-/** What a progress line of the download run starts with: the final and the partial file's paths follow, tab-separated. */
-export const PROGRESS_TAG = 'WEBFETCHPROG';
+/** What a progress line of the download run starts with: the final and the partial file's paths follow, tab-separated.
+ *  The name is the one MOSS's web plugin used, kept so a host's existing fakes and rows read it unchanged. */
+export const PROGRESS_TAG = 'MOSSPROG';
 
 /** The arguments every run has, whatever it does. */
 export function baseArgs(p: Programs, env: NodeJS.ProcessEnv, progress = false): string[] {

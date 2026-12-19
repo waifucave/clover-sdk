@@ -63,7 +63,7 @@ const total = cfg.fileBytes ?? 2000;
 let have = args.includes("--continue") && existsSync(part) ? statSync(part).size : 0;
 if (have === 0) writeFileSync(part, "");
 appendFileSync(logPath, JSON.stringify({ resumedFrom: have }) + "\\n");
-if (args.includes("--progress-template")) process.stdout.write("WEBFETCHPROG\\t" + final + "\\t" + part + "\\n");
+if (args.includes("--progress-template")) process.stdout.write("MOSSPROG\\t" + final + "\\t" + part + "\\n");
 while (have < total) {
   const now = live();
   if (now.partBytes !== undefined && have >= now.partBytes && now.hold === true) { await sleep(20); continue; }

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { mergeDomainLists } from "./domains.ts";
 import {
-  describeSaved, fileDuration, findMedia, IMAGE_MAX_BYTES, JOB_RECORD_FILE, JobManager, MediaError, planPageMedia, saveResponse, savePageMedia,
+  checkAddress, describeSaved, fileDuration, findMedia, IMAGE_MAX_BYTES, JOB_RECORD_FILE, MIN_FREE_BYTES, JobManager, MediaError, planPageMedia, saveResponse, savePageMedia,
   videoCapBytes, videoLimitBytes, viaDirect, type CoreFetch, type MediaCtx, type MediaWords, type Saved, type VideoResult,
 } from "./media/index.ts";
 
@@ -121,6 +121,30 @@ function webm(): Buffer {
   const segment = Buffer.concat([Buffer.from([0x18, 0x53, 0x80, 0x67, 0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]), info, Buffer.from([0x1f, 0x43, 0xb6, 0x75, 0x80])]);
   return Buffer.concat([header, segment]);
 }
+
+describe("the checks every media address passes before any request", () => {
+  test("an http address is upgraded to https; credentials, a one-label host and another scheme are refused", () => {
+    const up = checkAddress("http://img.example/a.jpg", "https://post.example/", []);
+    expect(up.ok && up.url.href).toBe("https://img.example/a.jpg");
+    const rel = checkAddress("/m/a.jpg", "https://post.example/p/1", []);
+    expect(rel.ok && rel.url.href).toBe("https://post.example/m/a.jpg");
+    for (const [raw, why] of [["https://u:p@img.example/a.jpg", "embedded-credentials"], ["https://intranet/a.jpg", "single-label-hostname"], ["ftp://img.example/a.jpg", "isn't an https address"], ["not a url", "isn't a web address"]] as const) {
+      const r = checkAddress(raw, "about:blank", []);
+      expect(r.ok).toBe(false);
+      expect(!r.ok && r.reason).toContain(why);
+    }
+  });
+
+  test("the shipped dangerous-domain list holds as well as the host's own", () => {
+    const r = checkAddress("https://cdn.evil.example/a.jpg", "https://post.example/", ["evil.example"]);
+    expect(!r.ok && r.reason).toBe("is on the list of domains WebFetch never fetches (cdn.evil.example)");
+  });
+
+  row("a save is refused when the temp folder's disk would have under 2 GB free after it, before a byte is written", { free: MIN_FREE_BYTES + 500, table: { "https://img.example/a.png": () => ok(bytes(1000), "image/png", { "content-length": "1000" }) } }, async (e) => {
+    expect(await refusal(saveAddress(e, "https://img.example/a.png"))).toBe("the temp folder's disk would have under 2.0 GB free after it");
+    expect(e.files()).toEqual([]);
+  });
+});
 
 describe("a media address", () => {
   row("a direct image is saved and linked", { table: { "https://img.example/cat.png": () => ok(bytes(300), "image/png", { "content-length": "300" }) } }, async (e) => {

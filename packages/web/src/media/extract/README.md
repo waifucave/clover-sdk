@@ -35,7 +35,7 @@ restarts or lowers the quality. The program is not tied to the call: a cancelled
   the partial, and the next call's answer says "Download started".
 * **Clean-up.** After the hand-back, and after an hour with no call for the key, exactly the paths the job recorded are
   unlinked (every path yt-dlp reports writing, the final path, each with its `.part`, `.ytdl` and merge-temp siblings built
-  from the recorded path; the recorded list is also kept in a small file inside the job's own folder, `.web-job.json`, so
+  from the recorded path; the recorded list is also kept in a small file inside the job's own folder, `.moss-job.json`, so
   a restarted host knows it), each after an `lstat` and never through a link; then the folder is removed. If something
   unrecorded is left, the removal fails, the folder stays, and a log line says so. Never a glob, a pattern, a recursive
   removal.

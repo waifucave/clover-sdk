@@ -30,7 +30,8 @@ export const JOB_IDLE_MS = 60 * 60_000;
 /** How often a running job's files are looked at for progress. */
 export const JOB_POLL_MS = 2_000;
 /** The recorded paths of a job, kept in its own folder. */
-export const JOB_RECORD_FILE = ".web-job.json";
+/** The name is the one MOSS's web plugin used, kept so a job folder and a host's rows read the same after the move. */
+export const JOB_RECORD_FILE = ".moss-job.json";
 const RECORD_FILE = JOB_RECORD_FILE;
 /** The rate is read over this much of the most recent look-ups. */
 const RATE_WINDOW_MS = 30_000;
