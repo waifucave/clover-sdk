@@ -12,6 +12,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - The host passes everything outside the package: the fetch, the temp folder, the blocked-domain list, the size caps, the sign-in seam, the helper programs' paths (`programs()`), and optionally its own name and where its video limit is set (`words`). The package carries no program and never downloads or looks for one; without `programs()` a video site answers `unavailable`.
 - The protections are MOSS's, unchanged: https upgrade and the unfetchable and blocked-domain checks before any request, on every media address; the 2 GB disk-space floor; download jobs remove only their recorded paths, after an `lstat`, never through a link; a run kills only the child it started.
 - The ported engine's MIT notice is in the package's `NOTICE`, the programs' licences in `THIRD-PARTY.md`; both are in the published files. Runs under Node >= 20 and Bun.
+- Documents (`pageDocument`, `readPost`, `isPostAddress`, `videoDocument`): one address as one whole markdown document with facts beside it; images as addresses, nothing saved. Post readers for Bluesky (its public AppView), X and Reddit (their public oEmbed answers); what a site gives only to a signed-in reader is said in the document. A video's page through one yt-dlp info run, with comments and a captions transcript.
+- `ExaSearchResultItem.image`: the image Exa associates with a result, when it is an https address; nothing is fetched for it.
 
 ## 0.0.120
 

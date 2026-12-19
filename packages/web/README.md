@@ -268,6 +268,21 @@ const video = await viaYtDlp(ctx, videoPageUrl, {}, { programs: () => myPrograms
   `MediaError` (or a `{ kind: "stopped", text }`) whose text goes to the model as it stands.
 - **Node.** Runs under Node >= 20 as well as Bun.
 
+### Documents: one address as one markdown file
+
+A host that writes what it fetched to a file uses the documents: whole, uncut markdown with facts beside it
+(`{ markdown, facts: { kind, site, title, images, comments, transcript, video, notes, cut } }`). Nothing is saved by a
+document; an image in it is an address the agent can pass back to be saved.
+
+- `pageDocument(html, url)`: the page with links and images absolute, an image's lazily loaded address (`data-src`,
+  `srcset`, ...) found.
+- `readPost(ctx, url)` / `isPostAddress(url)`: a post from the site's own public answer, no account and no key:
+  Bluesky (everything: parent, quote, full-size images, video playlist, replies), X (oEmbed: author, day, text, short
+  links expanded; its pictures and replies need a sign-in and are said to), Reddit (oEmbed: title, author, community;
+  body, score and comments need a sign-in and are said to). `undefined` when no reader takes the address.
+- `videoDocument(ctx, url, { programs })`: a video's page through one yt-dlp info run, nothing downloaded: description,
+  counts, comments (YouTube: the first 100 top-level with one level of replies), transcript from the captions.
+
 ## Supported public API and versioning
 
 **What is supported.** Every name exported from `@waifucave/clover-web` and `@waifucave/clover-web/media`,
