@@ -44,7 +44,12 @@ export {
 export { MemoryWebFetchCache, WEB_FETCH_CACHE_MAX_BYTES, WEB_FETCH_CACHE_TTL_MS, type MemoryWebFetchCacheOptions, type WebFetchCache, type WebFetchCacheEntry } from "./cache.ts";
 export {
   buildWebFetchDigestRequest,
+  buildWebFetchMultiDigestRequest,
   cappedForDigest,
+  digestShares,
+  webFetchMultiDigestPrompt,
+  type WebFetchDigestDocument,
+  type WebFetchMultiDigestInput,
   webFetchDigestPrompt,
   WEB_FETCH_DIGEST_CONTENT_CAP,
   WEB_FETCH_PERMISSIVE_GUIDELINES,

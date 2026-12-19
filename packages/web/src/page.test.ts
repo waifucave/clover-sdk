@@ -4,7 +4,7 @@ import { harness, isBun, type BunTestModule } from "./harness.test-support.ts";
 import assert from "node:assert/strict";
 import { fetchWebPage, type FetchWebPageOptions } from "./page.ts";
 import { MemoryWebFetchCache, type WebFetchCacheEntry } from "./cache.ts";
-import { buildWebFetchDigestRequest, WEB_FETCH_DIGEST_CONTENT_CAP, WEB_FETCH_STRICT_GUIDELINES } from "./digest.ts";
+import { buildWebFetchDigestRequest, buildWebFetchMultiDigestRequest, digestShares, WEB_FETCH_DIGEST_CONTENT_CAP, WEB_FETCH_STRICT_GUIDELINES } from "./digest.ts";
 import { convertFetchedHtml, convertFetchedHtmlPage, htmlToMarkdown, WEB_FETCH_HTML_TRUNCATION_NOTICE } from "./html.ts";
 import http from "node:http";
 import net from "node:net";
@@ -220,6 +220,34 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
       const content = buildWebFetchDigestRequest({ text: "x".repeat(WEB_FETCH_DIGEST_CONTENT_CAP + 5), prompt: "p", guidelines: "permissive" }).messages[0].content;
       assert.ok(content.includes("x".repeat(WEB_FETCH_DIGEST_CONTENT_CAP) + WEB_FETCH_HTML_TRUNCATION_NOTICE));
       assert.ok(!content.includes("x".repeat(WEB_FETCH_DIGEST_CONTENT_CAP + 1)));
+    });
+  });
+
+  describe("buildWebFetchMultiDigestRequest: one question over several documents", () => {
+    test("each document numbered with its title and address, in order, in one user message", () => {
+      const content = buildWebFetchMultiDigestRequest({
+        documents: [{ url: "https://a.example/", title: "A", text: "AAA" }, { url: "https://b.example/", text: "BBB" }],
+        prompt: "Which is better?",
+      }).messages[0].content;
+      assert.equal(content, `\nWeb pages content:\n---\nDocument 1 of 2: A (https://a.example/)\n\nAAA\n---\nDocument 2 of 2: https://b.example/\n\nBBB\n---\n\nWhich is better?\n\n${WEB_FETCH_STRICT_GUIDELINES}\n`);
+    });
+
+    test("one document is exactly the one-document request", () => {
+      const one = buildWebFetchMultiDigestRequest({ documents: [{ url: "https://a.example/", title: "A", text: "PAGE" }], prompt: "What is it?" });
+      assert.deepEqual(one, buildWebFetchDigestRequest({ text: "PAGE", prompt: "What is it?" }));
+    });
+
+    test("the budget is shared fairly: a short document whole, the long ones cut to the same length with a note", () => {
+      assert.deepEqual(digestShares([10_000, 200_000, 300_000]), [10_000, 45_000, 45_000]);
+      assert.deepEqual(digestShares([1, 2, 3]), [1, 2, 3]);
+      const content = buildWebFetchMultiDigestRequest({
+        documents: [{ url: "https://s.example/", text: "s".repeat(10_000) }, { url: "https://l.example/", text: "l".repeat(200_000) }, { url: "https://m.example/", text: "m".repeat(300_000) }],
+        prompt: "p",
+      }).messages[0].content;
+      assert.ok(content.includes("s".repeat(10_000) + "\n---\n"));
+      assert.ok(content.includes("[This document was cut to its first 45,000 of 200,000 characters.]"));
+      assert.ok(content.includes("[This document was cut to its first 45,000 of 300,000 characters.]"));
+      assert.ok(!content.includes("l".repeat(45_001)));
     });
   });
 

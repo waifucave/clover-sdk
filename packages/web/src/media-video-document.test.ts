@@ -2,11 +2,11 @@
 // The fake yt-dlp prints a constructed info dict in yt-dlp's documented field names (yt-dlp itself is not run here).
 import { harness, isBun, type BunTestModule } from "./harness.test-support.ts";
 import { expect } from "./expect.test-support.ts";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mergeDomainLists } from "./domains.ts";
-import { commentsOf, JobManager, videoCapBytes, videoDocument, viaYtDlp, vttText, YOUTUBE_COMMENT_ARGS, type CoreFetch, type MediaCtx, type WebDocument } from "./media/index.ts";
+import { commentsOf, JobManager, pageDocument, videoCapBytes, videoDocument, viaYtDlp, vttText, YOUTUBE_COMMENT_ARGS, type CoreFetch, type MediaCtx, type WebDocument } from "./media/index.ts";
 import { makeFake, type Fake, type FakeConfig } from "./media-fake-ytdlp.test-support.ts";
 
 // @ts-ignore -- `bun:test` has no types under the Node-only configs (the fence, this package's own tsconfig); it is imported only under Bun.
@@ -130,6 +130,23 @@ describe("a video's page as a document", () => {
 
   row("an address that is no video is said so", { infoExit: 1, infoStderr: "ERROR: Unsupported URL: https://example.org/\n" }, async (e) => {
     expect(await e.doc("https://example.org/")).toEqual({ stopped: "yt-dlp does not read this address as a video" });
+  });
+});
+
+describe("several addresses at once", () => {
+  row("video documents and page documents read side by side: each its own, nothing left behind but the helpers' cache", { info: { ...INFO, webpage_url: undefined } }, async (e) => {
+    const urls = ["https://www.youtube.com/watch?v=one", "https://www.youtube.com/watch?v=two", "https://www.youtube.com/watch?v=three"];
+    const [[v1, v2, v3], [p1, p2]] = await Promise.all([
+      Promise.all(urls.map((u) => e.doc(u))),
+      Promise.all([pageDocument("<title>P1</title><img src='/a.png'>", "https://p1.example/x/"), pageDocument("<title>P2</title><img src='b.png'>", "https://p2.example/y/")]),
+    ]);
+    expect([v1, v2, v3].map((v) => docOf(v).facts.video)).toEqual(urls);
+    expect([v1, v2, v3].every((v) => docOf(v).facts.transcript)).toBe(true);
+    expect([p1!.facts.title, p2!.facts.title]).toEqual(["P1", "P2"]);
+    expect(p1!.markdown).toContain("https://p1.example/a.png");
+    expect(p2!.markdown).toContain("https://p2.example/y/b.png");
+    expect(e.fake.runs()).toHaveLength(3);
+    expect(readdirSync(join(e.root, "tmp"))).toEqual(["extract-cache"]);
   });
 });
 

@@ -14,6 +14,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - The ported engine's MIT notice is in the package's `NOTICE`, the programs' licences in `THIRD-PARTY.md`; both are in the published files. Runs under Node >= 20 and Bun.
 - Documents (`pageDocument`, `readPost`, `isPostAddress`, `videoDocument`): one address as one whole markdown document with facts beside it; images as addresses, nothing saved. Post readers for Bluesky (its public AppView), X and Reddit (their public oEmbed answers); what a site gives only to a signed-in reader is said in the document. A video's page through one yt-dlp info run, with comments and a captions transcript.
 - `ExaSearchResultItem.image`: the image Exa associates with a result, when it is an https address; nothing is fetched for it.
+- `viaYtDlp`'s `document` option: the file and its document from one yt-dlp read. `viaWeChat` and `viaDirect` take the settings asked for and, unable to apply them, save the full file and say so (`settingsNotApplied`).
+- `buildWebFetchMultiDigestRequest` (with `digestShares`, `webFetchMultiDigestPrompt`): one question over several fetched documents, the budget shared fairly; the one-document request is unchanged.
 
 ## 0.0.120
 
