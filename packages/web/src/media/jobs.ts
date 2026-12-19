@@ -4,13 +4,13 @@
 // and a second call for the same address and options ATTACHES to the running job (no second program, no restart).
 //
 // What a job keeps, and where:
-// * Its files live in a folder of its own under the host process's temp folder (`<TMPDIR>/job-<hash of the key>`): a
-//   restart of this host half finds the same folder and the download CONTINUES there (yt-dlp's `--continue`; a direct
-//   link's next Range request starts at the partial file's size). An ENGINE restart clears that temp folder by design
-//   (`clearPluginTemp`), so a partial does not survive one: the next call finds no job and no folder, and starts again from
-//   zero, which its answer says ("Download started").
+// * Its files live in a folder of its own under the host's temp folder (`<tmpDir>/job-<hash of the key>`): a restart of
+//   the host process finds the same folder and the download CONTINUES there (yt-dlp's `--continue`; a direct link's
+//   next Range request starts at the partial file's size). A host that clears its temp folder at start (MOSS's engine
+//   does) loses the partial: the next call finds no job and no folder, and starts again from zero, which its answer says
+//   ("Download started").
 // * Every path the job's program reports writing is RECORDED (in memory, and in a small file in the job's own folder so a
-//   restarted host half knows them too), each with its `.part`, `.ytdl` and merge-temp siblings built from the recorded
+//   restarted host process knows them too), each with its `.part`, `.ytdl` and merge-temp siblings built from the recorded
 //   path. Clean-up (after the hand-back, and after an hour with no call for the key) unlinks exactly those paths, each
 //   after an `lstat` and never through a link, and then removes the folder, which fails (and says so in the log) when
 //   something unrecorded is left in it. Never a glob, a pattern, a recursive removal, or a path from a tool call.
@@ -30,7 +30,8 @@ export const JOB_IDLE_MS = 60 * 60_000;
 /** How often a running job's files are looked at for progress. */
 export const JOB_POLL_MS = 2_000;
 /** The recorded paths of a job, kept in its own folder. */
-const RECORD_FILE = ".moss-job.json";
+export const JOB_RECORD_FILE = ".web-job.json";
+const RECORD_FILE = JOB_RECORD_FILE;
 /** The rate is read over this much of the most recent look-ups. */
 const RATE_WINDOW_MS = 30_000;
 
@@ -82,7 +83,14 @@ export class Job {
   #persist: Promise<void> = Promise.resolve();
   timer: ReturnType<typeof setInterval> | undefined;
 
-  constructor(readonly hash: string, tmpDir: string, private readonly now: () => number, private readonly log: (line: string) => void) {
+  readonly hash: string;
+  private readonly now: () => number;
+  private readonly log: (line: string) => void;
+
+  constructor(hash: string, tmpDir: string, now: () => number, log: (line: string) => void) {
+    this.hash = hash;
+    this.now = now;
+    this.log = log;
     this.dir = join(tmpDir, `job-${hash.slice(0, 24)}`);
     this.startedAt = this.lastCallAt = this.#growthAt = now();
   }

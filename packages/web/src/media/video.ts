@@ -1,8 +1,8 @@
 // WebFetch's video half: a known video site's address, or a page that shows a video its tags didn't hand over, is given
-// to the engine in `extract/` (yt-dlp, run through the `programs()` seam), and WeChat Channels to its own resolver; a
-// direct video or audio link is fetched in Range requests (`direct.ts`). The first two big kinds are DOWNLOAD JOBS
-// (`jobs.ts`): started in the background, waited for up to about eight minutes, attached by a second call.
-// Whatever it saves is moved into the plugin's temp folder and handed back like any other saved file.
+// to the engine in `extract/` (yt-dlp, at the path the host's `programs()` answers), and WeChat Channels to its own
+// resolver; a direct video or audio link is fetched in Range requests (`direct.ts`). The first two big kinds are
+// DOWNLOAD JOBS (`jobs.ts`): started in the background, waited for up to about eight minutes, attached by a second call.
+// Whatever it saves is moved into the host's temp folder and handed back like any other saved file.
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -10,17 +10,27 @@ import { pathToFileURL } from "node:url";
 import { directFetch } from "./direct.ts";
 import { jobHash, sharedJobs, type JobManager } from "./jobs.ts";
 import { fileDuration, fmtBytes, kindOf, type MediaCtx, type MediaKind, type Saved } from "./media.ts";
-import { programs as stagedPrograms, type Programs } from "./extract/programs.ts";
-import { NOT_AVAILABLE_YET, type SignInSeam } from "./extract/seam.ts";
+import { noPrograms, type Programs } from "./extract/programs.ts";
+import { notAvailableYet, type SignInSeam } from "./extract/seam.ts";
+import { DOWNLOAD_MAX_BYTES, DOWNLOAD_REQUEST_MAX_MS, mediaWords } from "./contract.ts";
 import { ytDlpFetch, type Wanted } from "./extract/resolve/ytdlp.ts";
 import { WeChatHeadlessResolver } from "./extract/resolve/wechat.ts";
 
 export type { Wanted } from "./extract/resolve/ytdlp.ts";
 
 export interface VideoOptions {
+  /** The helper programs' paths, or `undefined` when the host has none: then the answer is `{ kind: "unavailable" }`.
+   *  Left out: none. */
   programs?: () => Programs | undefined;
+  /** The person's sign-in, answered by the host; left out, nothing is signed in (`notAvailableYet`). */
   signIn?: SignInSeam;
+  /** The environment yt-dlp runs with (its proxy); left out, this process's. */
   env?: NodeJS.ProcessEnv;
+  /** The most one request of a direct link may read when the server answers no range (`DOWNLOAD_MAX_BYTES`). */
+  maxRequestBytes?: number;
+  /** How long the host lets one `download: true` request run (`DOWNLOAD_REQUEST_MAX_MS`); a Range request is stopped
+   *  30 seconds before it. */
+  requestMaxMs?: number;
   /** Test seam: runs yt-dlp as a script through this program. */
   interpreter?: string;
   /** The download jobs; the host half's one shared manager unless a test hands its own. */
@@ -42,7 +52,7 @@ export type VideoResult =
 /** Moves a finished file into the temp folder, where a tool hands files back from, and describes it. */
 async function adopt(ctx: MediaCtx, file: string, url: string, over: { durationSec?: number; detail?: string; kind?: "video" | "audio" }): Promise<Saved | { stopped: string }> {
   const size = (await stat(file)).size;
-  if (ctx.videoLimit !== undefined && size > ctx.videoLimit) return { stopped: `the file came to ${fmtBytes(size)}, over the ${fmtBytes(ctx.videoLimit)} limit set in the plugin's settings (Largest video WebFetch saves), so it wasn't kept.` };
+  if (ctx.videoLimit !== undefined && size > ctx.videoLimit) return { stopped: `the file came to ${fmtBytes(size)}, over the ${fmtBytes(ctx.videoLimit)} limit set in ${mediaWords(ctx.words).limitPlace}, so it wasn't kept.` };
   const dest = join(ctx.tmpDir, `${randomUUID().slice(0, 8)}-${basename(file)}`);
   await rename(file, dest);
   ctx.written.add(dest);
@@ -60,13 +70,13 @@ async function adopt(ctx: MediaCtx, file: string, url: string, over: { durationS
 /** The address through yt-dlp (`programs()` answering), as a download job: the job's own folder holds the partial and the
  *  finished file, and it is removed (by what was recorded) once the file is handed on. */
 export async function viaYtDlp(ctx: MediaCtx, url: string, want: Wanted, o: VideoOptions): Promise<VideoResult> {
-  const p = (o.programs ?? stagedPrograms)();
+  const p = (o.programs ?? noPrograms)();
   if (p === undefined) return { kind: "unavailable" };
   const jobs = o.jobs ?? sharedJobs();
   await mkdir(ctx.tmpDir, { recursive: true });
   const r = await jobs.call(jobHash("ytdlp", ctx.askedUrl ?? url, want), ctx.tmpDir, (job) => ytDlpFetch(url, want, {
     programs: p, tmpDir: ctx.tmpDir, workDir: job.dir, env: o.env ?? process.env, signal: job.ac.signal, freeBytes: ctx.freeBytes,
-    videoLimit: ctx.videoLimit, hooks: job.hooks(), ...(o.signIn === undefined ? {} : { signIn: o.signIn }), fmtBytes,
+    videoLimit: ctx.videoLimit, hooks: job.hooks(), ...(o.signIn === undefined ? {} : { signIn: o.signIn }), fmtBytes, ...(ctx.words === undefined ? {} : { words: ctx.words }),
     ...(o.interpreter === undefined ? {} : { launcher: o.interpreter }),
   }), { signal: ctx.signal, ...(ctx.deadlineAt === undefined ? {} : { deadlineAt: ctx.deadlineAt }) });
   if (!r.done) return { kind: "progress", text: jobs.text(r.job, r.fresh) };
@@ -95,6 +105,8 @@ export async function viaDirect(ctx: MediaCtx, url: string, what: { kind: MediaK
   await mkdir(ctx.tmpDir, { recursive: true });
   const r = await jobs.call(jobHash("direct", ctx.askedUrl ?? url), ctx.tmpDir, (job) => directFetch(job, url, {
     fetch: ctx.fetch, freeBytes: ctx.freeBytes, videoLimit: ctx.videoLimit, type: what.type, mediaKind: what.kind, knownSize, rangeBytes: jobs.rangeBytes,
+    maxRequestBytes: o.maxRequestBytes ?? DOWNLOAD_MAX_BYTES, requestMs: (o.requestMaxMs ?? DOWNLOAD_REQUEST_MAX_MS) - 30_000,
+    ...(ctx.words === undefined ? {} : { words: ctx.words }),
   }), { signal: ctx.signal, ...(ctx.deadlineAt === undefined ? {} : { deadlineAt: ctx.deadlineAt }) });
   if (!r.done) return { kind: "progress", text: jobs.text(r.job, r.fresh) };
   if (r.job.taken) return { kind: "stopped", text: "another call for the same address took the finished file" };
@@ -117,7 +129,8 @@ export async function viaWeChat(ctx: MediaCtx, url: string, o: VideoOptions): Pr
   const workDir = join(ctx.tmpDir, `wechat-${randomUUID().slice(0, 8)}`);
   try {
     await mkdir(workDir, { recursive: true, mode: 0o700 });
-    const r = await new WeChatHeadlessResolver((o.signIn ?? NOT_AVAILABLE_YET).wechat).resolve(url, {
+    const app = mediaWords(ctx.words).app;
+    const r = await new WeChatHeadlessResolver((o.signIn ?? notAvailableYet(app)).wechat, app).resolve(url, {
       workDir, fetch: ctx.fetch, signal: ctx.signal, duration: fileDuration,
     });
     if (r.status !== "ok") return { kind: "stopped", text: r.message };

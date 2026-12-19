@@ -1,16 +1,17 @@
 // MIT License, Copyright (c) 2026 yanlingLabs. Adapted from video-extract-mcp's src/resolve/ytdlp.ts: the error
-// classifier is ported as it was; the run is MOSS's (two runs, a size check between them, no quality cap, no captions).
-// The caption fetching, the manual-subtitle retry and the range retry served the dropped transcript half and are not
-// carried over. The cookie retry is MOSS's own: only after the site refused without the person's sign-in, once per
-// download, with the one site's cookies the sign-in child (`moss/sign-in`) read from the person's browser, in a jar in
-// this plugin's temp folder that is removed when the run ends and is never logged or handed to the model.
+// classifier is ported as it was; the run is this package's (two runs, a size check between them, no quality cap, no
+// captions). The caption fetching, the manual-subtitle retry and the range retry served the dropped transcript half and
+// are not carried over. The cookie retry: only after the site refused without the person's sign-in, once per download,
+// with the one site's cookies the host's sign-in seam read from the person's browser, in a jar in the host's temp folder
+// that is removed when the run ends and is never logged or handed to the model.
 import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { run } from '../util/run.ts';
 import { rangePastEnd } from '../util/range.ts';
 import type { Programs } from '../programs.ts';
 import type { ResolveFailure } from '../types.ts';
-import { NOT_AVAILABLE_YET, type SignInSeam } from '../seam.ts';
+import { notAvailableYet, type SignInSeam } from '../seam.ts';
+import { mediaWords, type MediaWords } from '../../contract.ts';
 
 export { rangePastEnd };
 
@@ -95,7 +96,7 @@ export function formatArgs(w: Wanted): string[] {
 }
 
 /** What a progress line of the download run starts with: the final and the partial file's paths follow, tab-separated. */
-export const PROGRESS_TAG = 'MOSSPROG';
+export const PROGRESS_TAG = 'WEBFETCHPROG';
 
 /** The arguments every run has, whatever it does. */
 export function baseArgs(p: Programs, env: NodeJS.ProcessEnv, progress = false): string[] {
@@ -180,6 +181,8 @@ export interface YtDlpDeps {
   fmtBytes: (n: number) => string;
   /** Test seam: a program that runs yt-dlp as a script (`<launcher> <ytDlp> <args>`), for a fake that is a script. */
   launcher?: string;
+  /** The host's name and where its video limit is set, in the answers. */
+  words?: Partial<MediaWords>;
 }
 
 export type YtDlpOutcome =
@@ -201,11 +204,11 @@ export function quietFor(ms: number): string {
  *  by the job (`JobHooks.stalledFor`). */
 export const YT_DLP_INFO_MS = 3 * 60_000;
 
-function failureText(f: ResolveFailure, url: string, signIn: SignInSeam): string {
+function failureText(f: ResolveFailure, url: string, signIn: SignInSeam, app: string): string {
   let host = url;
   try { host = new URL(url).hostname; } catch { /* the address as it is */ }
   if (f.status === 'auth_required') return signIn.refusedText(host);
-  if (f.status === 'unsupported' && f.reason === 'drm_protected') return "it is DRM-protected, which MOSS can't save";
+  if (f.status === 'unsupported' && f.reason === 'drm_protected') return `it is DRM-protected, which ${app} can't save`;
   if (f.status === 'not_found') return "it isn't available (removed, private, or the address is wrong)";
   if (f.status === 'rate_limited') return `${host} refused to hand over the media for now (usually temporary: try again in a few minutes)`;
   return `the video tool said: ${f.message}`;
@@ -227,7 +230,8 @@ export async function ytDlpFetch(url: string, want: Wanted, d: YtDlpDeps): Promi
 }
 
 async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: string; browser?: string }): Promise<YtDlpOutcome> {
-  const signIn = d.signIn ?? NOT_AVAILABLE_YET;
+  const words = mediaWords(d.words);
+  const signIn = d.signIn ?? notAvailableYet(words.app);
   let cookieArgs: string[] = [];
   /** After the site refused without the person's sign-in (never before): its cookies from their browser, once. 'retry'
    *  when there are some to try; otherwise what to answer. Refused again with them: their browser's sign-in page. */
@@ -245,11 +249,11 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
   };
   const afterRefusal = async (f: ResolveFailure): Promise<'retry' | 'aborted' | Extract<YtDlpOutcome, { kind: 'stopped' }>> => {
     if (jar.dir !== undefined) {
-      if (signIn.signIn === undefined) return { kind: 'stopped', text: failureText(f, url, signIn), failure: f };
+      if (signIn.signIn === undefined) return { kind: 'stopped', text: failureText(f, url, signIn, words.app), failure: f };
       const text = await unlessStopped(signIn.signIn(url, jar.browser));
       return text === undefined || d.signal.aborted ? 'aborted' : { kind: 'stopped', text, failure: f };
     }
-    if (signIn.cookies === undefined) return { kind: 'stopped', text: failureText(f, url, signIn), failure: f };
+    if (signIn.cookies === undefined) return { kind: 'stopped', text: failureText(f, url, signIn, words.app), failure: f };
     // The person may take minutes to answer the system's question; a stop of the job ends the wait at once.
     const got = await unlessStopped(signIn.cookies(url));
     if (got === undefined || d.signal.aborted) return 'aborted';
@@ -286,7 +290,7 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
     if (info.code === 0) break;
     const f = classifyYtDlpError(diagnostics(info));
     if (f.status === 'unsupported' && f.reason === 'extractor_unsupported') return { kind: 'not_video' };
-    if (f.status !== 'auth_required') return { kind: 'stopped', text: failureText(f, url, signIn), failure: f };
+    if (f.status !== 'auth_required') return { kind: 'stopped', text: failureText(f, url, signIn, words.app), failure: f };
     const next = await afterRefusal(f);
     if (next === 'aborted') return stoppedBy(info);
     if (next !== 'retry') return next;
@@ -312,7 +316,7 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
     const what = `the video${shape === '' ? '' : ` (${shape})`}`;
     const askLess = want.audioOnly === true ? '' : ' Ask for a lower maxHeight, or audioOnly, for something smaller.';
     if (d.videoLimit !== undefined && bytes > d.videoLimit) {
-      return { kind: 'stopped', text: `${what} is about ${d.fmtBytes(bytes)}, over the ${d.fmtBytes(d.videoLimit)} limit set in the plugin's settings (Largest video WebFetch saves), so it wasn't saved.${askLess}` };
+      return { kind: 'stopped', text: `${what} is about ${d.fmtBytes(bytes)}, over the ${d.fmtBytes(d.videoLimit)} limit set in ${words.limitPlace}, so it wasn't saved.${askLess}` };
     }
     // Merging writes the merged file while the parts are still there; what an earlier run of this download already
     // holds is not needed again.
@@ -373,7 +377,7 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
       continue;
     }
     // A refusal that comes back later (rate limit, a network failure) leaves a partial worth continuing.
-    return { kind: 'stopped', text: failureText(f, url, signIn), failure: f, ...(f.status === 'rate_limited' || f.status === 'extractor_failed' ? { keep: true as const } : {}) };
+    return { kind: 'stopped', text: failureText(f, url, signIn, words.app), failure: f, ...(f.status === 'rate_limited' || f.status === 'extractor_failed' ? { keep: true as const } : {}) };
   }
   const file = await producedFile(printed, d.workDir);
   if (file === undefined) return { kind: 'stopped', text: 'the video tool finished but wrote no file' };

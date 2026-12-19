@@ -8,6 +8,7 @@ import { partialPathFor, promotePartial, discardPartial, sweepStalePartials } fr
 import type { VideoResolver, ResolveOptions, ResolveResult, ResolveFailure } from '../types.ts';
 import { fetchToFile, MEDIA_DOWNLOAD_TIMEOUT_MS, type DownloadFetch } from '../util/download.ts';
 import { NOT_AVAILABLE_YET, USER_INFO_URL, applyRenewal, type SessionCheck, type SessionSource } from '../seam.ts';
+import { anySignal, DEFAULT_MEDIA_WORDS } from '../../contract.ts';
 
 /**
  * WeChat Channels (视频号) headless resolver. Its yuanbao session comes from
@@ -108,8 +109,8 @@ async function callApi(fetchFn: DownloadFetch, url: string, cookie: string, body
     const res = await fetchFn(url, {
       method: body === undefined ? 'GET' : 'POST',
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: signal ? anySignal([signal, timeout]) : timeout,
     });
     const text = await res.text();
     let json: unknown = null;
@@ -171,11 +172,11 @@ export function classifyBusinessError(json: unknown, httpStatus: number): Busine
   return null;
 }
 
-export function businessFailure(cls: BusinessClass): ResolveFailure | null {
+export function businessFailure(cls: BusinessClass, app: string = DEFAULT_MEDIA_WORDS.app): ResolveFailure | null {
   if (cls === 'auth') {
     return {
       status: 'auth_expired', resolvedBy: 'wechat',
-      message: "yuanbao rejected the WeChat session partway through resolving: the person has to sign in again, and MOSS can't use their sign-in yet.",
+      message: `yuanbao rejected the WeChat session partway through resolving: the person has to sign in again, and ${app} can't use their sign-in yet.`,
     };
   }
   if (cls === 'unsupported') {
@@ -242,7 +243,7 @@ function extractParsedExport(json: unknown): ParsedExport | null {
   if (!exportId) return null;
   const title = firstString(d, ['desc', 'title', 'objectDesc']);
   const author = firstString(d, ['author', 'nickname', 'authorName']);
-  return { exportId, title, author };
+  return { exportId, ...(title === undefined ? {} : { title }), ...(author === undefined ? {} : { author }) };
 }
 
 const IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp|bmp|svg|ico)(\?|$)/i;
@@ -276,7 +277,13 @@ export class WeChatHeadlessResolver implements VideoResolver {
   readonly name = 'wechat';
 
   /** `session` is the sign-in seam's WeChat session: in this slice it answers "not available yet". */
-  constructor(private readonly session: SessionSource = NOT_AVAILABLE_YET.wechat) {}
+  private readonly session: SessionSource;
+  /** The host's name in the answers. */
+  private readonly app: string;
+  constructor(session: SessionSource = NOT_AVAILABLE_YET.wechat, app: string = DEFAULT_MEDIA_WORDS.app) {
+    this.session = session;
+    this.app = app;
+  }
 
   canResolve(url: string): boolean {
     try { return WECHAT_HOST.test(new URL(url).hostname); } catch { return false; }
@@ -291,7 +298,7 @@ export class WeChatHeadlessResolver implements VideoResolver {
     }
     // Stage 1 (verified): getuserinfo vets the session before a resolve call is spent on it, and renews it -- both
     // inside acquire().
-    const got = await this.session.acquire(opts.userCookies === true, { videoUrl: url, requester: opts.requestedBy });
+    const got = await this.session.acquire(opts.userCookies === true, { videoUrl: url, ...(opts.requestedBy === undefined ? {} : { requester: opts.requestedBy }) });
     if (!got.ok) return got.failure;
     const r = await this.resolveWith(url, opts, got.cred.header);
     if (r.status === 'auth_expired') this.session.forget(got.cred.header);
@@ -304,7 +311,7 @@ export class WeChatHeadlessResolver implements VideoResolver {
     if (!parseRes.ok) {
       return { status: 'extractor_failed', resolvedBy: 'wechat', message: `Network error contacting WeChat resolver: ${parseRes.error}` };
     }
-    const parseFailure = businessFailure(classifyBusinessError(parseRes.json, parseRes.httpStatus));
+    const parseFailure = businessFailure(classifyBusinessError(parseRes.json, parseRes.httpStatus), this.app);
     if (parseFailure) return parseFailure;
 
     const parsedExport = extractParsedExport(parseRes.json);
@@ -321,7 +328,7 @@ export class WeChatHeadlessResolver implements VideoResolver {
     if (!objRes.ok) {
       return { status: 'extractor_failed', resolvedBy: 'wechat', message: `Network error contacting WeChat resolver: ${objRes.error}` };
     }
-    const objFailure = businessFailure(classifyBusinessError(objRes.json, objRes.httpStatus));
+    const objFailure = businessFailure(classifyBusinessError(objRes.json, objRes.httpStatus), this.app);
     if (objFailure) return objFailure;
 
     const mediaUrl = extractVideoUrl(objRes.json);

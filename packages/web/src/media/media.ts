@@ -2,20 +2,20 @@
 // plugin's temp folder and handed back as a `resource_link`; a page's declared media (its meta tags and JSON-LD, and
 // with `media: "all"` what its `<main>`/`<article>` holds) is found, checked like any address and saved the same way.
 //
-// * Every address goes through the core's fetch and passes the checks a page does before any request (https, the
+// * Every address goes through the host's fetch and passes the checks a page does before any request (https, the
 //   unfetchable list, the dangerous-domain list with the user's own).
-// * A file is written to `tmpDir` (the plugin process's own temp folder) and removed again on any failure or cancel.
+// * A file is written to `tmpDir` (the host's temp folder) and removed again on any failure or cancel.
 // * No video is analysed and no site extractor (YouTube, TikTok, Instagram, X) is here: a page that yields no media
 //   says so.
 import { randomUUID } from "node:crypto";
 import { open, rm, statfs, type FileHandle } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { isDomainBlocked, mergeDomainLists, unfetchableUrlReason, upgradeToHttps } from "@waifucave/clover-web";
-import { FILE_EXT_BY_TYPE, PUBLIC_DOWNLOAD_MAX_BYTES, type KeyedFetchOptions } from "@waifucave/moss-plugin-sdk";
-import type { ResourceLinkItem } from "./core-contract.ts";
+import { isDomainBlocked, mergeDomainLists } from "../domains.ts";
+import { unfetchableUrlReason, upgradeToHttps } from "../url.ts";
+import { DOWNLOAD_MAX_BYTES, MEDIA_FILE_EXT_BY_TYPE, mediaWords, type CoreFetch, type MediaWords, type ResourceLinkItem } from "./contract.ts";
 
-export type CoreFetch = (url: string, init?: RequestInit, opts?: KeyedFetchOptions) => Promise<Response>;
+export type { CoreFetch } from "./contract.ts";
 
 /** An image is at most 25 MB. */
 export const IMAGE_MAX_BYTES = 25 * 1024 * 1024;
@@ -41,10 +41,10 @@ export function videoLimitBytes(setting: unknown): number | undefined {
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) * 1024 * 1024 : undefined;
 }
 
-/** What one plain save of a page's media may write: the person's limit if there is one, and in any case what the core lets
- *  one fetch read (`PUBLIC_DOWNLOAD_MAX_BYTES`, 2 GiB). A direct video link has no such cap: it is a download job. */
-export function videoCapBytes(setting: unknown): number {
-  return Math.min(videoLimitBytes(setting) ?? Infinity, PUBLIC_DOWNLOAD_MAX_BYTES);
+/** What one plain save of a page's media may write: the person's limit if there is one, and in any case what the host lets
+ *  one fetch read (`max`, by default `DOWNLOAD_MAX_BYTES`, 2 GiB). A direct video link has no such cap: it is a download job. */
+export function videoCapBytes(setting: unknown, max: number = DOWNLOAD_MAX_BYTES): number {
+  return Math.min(videoLimitBytes(setting) ?? Infinity, max);
 }
 
 /** A reason the media could not be saved; its text goes to the model as it stands. */
@@ -69,6 +69,8 @@ export interface MediaCtx {
   videoLimit?: number;
   /** Every file this call has written and not removed: a cancel removes them. */
   written: Set<string>;
+  /** The host's name and where its video limit is set, in the answers; left out, `DEFAULT_MEDIA_WORDS`. */
+  words?: Partial<MediaWords>;
 }
 
 export async function statFree(dir: string): Promise<number> {
@@ -79,7 +81,7 @@ export async function statFree(dir: string): Promise<number> {
 // ---- addresses ------------------------------------------------------------------------------------------------
 
 /** An address as the checks a page passes: the https form, or why it can't be fetched. */
-export function checkAddress(raw: string, base: string, blocked: readonly string[]): { ok: true; url: URL } | { ok: false; reason: string } {
+export function checkAddress(raw: string, base: string, blocked: readonly string[], words?: Partial<MediaWords>): { ok: true; url: URL } | { ok: false; reason: string } {
   let url: URL;
   try {
     url = upgradeToHttps(new URL(raw, base));
@@ -89,7 +91,7 @@ export function checkAddress(raw: string, base: string, blocked: readonly string
   if (url.protocol !== "https:") return { ok: false, reason: "isn't an https address" };
   const why = unfetchableUrlReason(url);
   if (why !== undefined) return { ok: false, reason: `can't be fetched: ${why}` };
-  if (isDomainBlocked(url.hostname, mergeDomainLists(blocked))) return { ok: false, reason: `is on the list of domains MOSS never fetches (${url.hostname})` };
+  if (isDomainBlocked(url.hostname, mergeDomainLists(blocked))) return { ok: false, reason: `is on the list of domains ${mediaWords(words).app} never fetches (${url.hostname})` };
   return { ok: true, url };
 }
 
@@ -126,7 +128,7 @@ export function kindOf(type: string, url: string): { kind: MediaKind; type: stri
 }
 
 export function extFor(type: string, url: string): string {
-  const known = FILE_EXT_BY_TYPE[type];
+  const known = MEDIA_FILE_EXT_BY_TYPE[type];
   if (known !== undefined) return known;
   const sub = type.split("/")[1]?.replace(/[^a-z0-9]/g, "").slice(0, 8);
   const fromUrl = pathExt(url);
@@ -183,7 +185,16 @@ async function orAbort<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
 export class Sink {
   written = 0;
   private nextCheck = DISK_CHECK_EVERY_BYTES;
-  private constructor(readonly path: string, private handle: FileHandle, private readonly cap: number, private readonly ctx: MediaCtx) {}
+  readonly path: string;
+  private handle: FileHandle;
+  private readonly cap: number;
+  private readonly ctx: MediaCtx;
+  private constructor(path: string, handle: FileHandle, cap: number, ctx: MediaCtx) {
+    this.path = path;
+    this.handle = handle;
+    this.cap = cap;
+    this.ctx = ctx;
+  }
 
   static async open(ctx: MediaCtx, base: string, ext: string, cap: number, pending: number): Promise<Sink> {
     const free = await ctx.freeBytes(ctx.tmpDir);
@@ -482,7 +493,7 @@ async function hlsParts(ctx: MediaCtx, url: string, text: string, depth: number)
     if (depth > 0) throw new MediaError("the playlist lists playlists again");
     const v = pickVariant(text, url);
     if (v === undefined) throw new MediaError("the stream keeps its audio in a separate stream, which isn't supported yet");
-    const c = checkAddress(v.url, url, ctx.blocked());
+    const c = checkAddress(v.url, url, ctx.blocked(), ctx.words);
     if (!c.ok) throw new MediaError(`the stream's address ${c.reason}`);
     const res = await get(ctx, c.url.href, false);
     if (!res.ok) {
@@ -503,7 +514,7 @@ async function saveHls(ctx: MediaCtx, url: string, text: string): Promise<Saved>
   const sink = await Sink.open(ctx, nameBase(url), fmp4 ? "mp4" : "ts", ctx.videoCap, 0);
   try {
     for (const part of [...(plan.map === undefined ? [] : [plan.map]), ...plan.segments]) {
-      const c = checkAddress(part, url, ctx.blocked());
+      const c = checkAddress(part, url, ctx.blocked(), ctx.words);
       if (!c.ok) throw new MediaError(`a part's address ${c.reason}`);
       const res = await get(ctx, c.url.href, true);
       if (!res.ok) {
@@ -727,13 +738,13 @@ export function findMedia(html: string, all: boolean): Found {
 }
 
 /** What a page's media comes to for a mode: the checked addresses to try, in order, and the ones refused. */
-export function planPageMedia(found: Found, base: string, mode: MediaMode, blocked: readonly string[]): { video: URL[]; image: URL[]; refused: { raw: string; why: string }[] } {
+export function planPageMedia(found: Found, base: string, mode: MediaMode, blocked: readonly string[], words?: Partial<MediaWords>): { video: URL[]; image: URL[]; refused: { raw: string; why: string }[] } {
   const seen = new Set<string>();
   const out = { video: [] as URL[], image: [] as URL[], refused: [...found.skipped] };
   for (const c of found.candidates) {
     if (mode === "auto" && !c.declared) continue;
     if (/^\s*(data|blob|javascript):/i.test(c.raw)) continue;
-    const r = checkAddress(c.raw, base, blocked);
+    const r = checkAddress(c.raw, base, blocked, words);
     if (!r.ok) {
       out.refused.push({ raw: c.raw.slice(0, 200), why: r.reason });
       continue;

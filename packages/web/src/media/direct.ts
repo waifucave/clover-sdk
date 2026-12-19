@@ -1,13 +1,13 @@
-// A direct media link (a video or audio file at an address) as a download job: fetched through the core's fetch
-// (`download: true`) as back-to-back Range requests into the job's own `.part` file. Each request stays under the core's
-// 2 GiB and nine minutes (`PUBLIC_DOWNLOAD_MAX_BYTES`, `PUBLIC_DOWNLOAD_TOTAL_MS`), so the file as a whole has no such
-// limit; the fetch rule itself is unchanged. A server that ignores Range (answers 200 to a range) sends the whole file in
+// A direct media link (a video or audio file at an address) as a download job: fetched through the host's fetch
+// (`download: true`) as back-to-back Range requests into the job's own `.part` file. Each request stays under the host's
+// 2 GiB and nine minutes (`DOWNLOAD_MAX_BYTES`, `DOWNLOAD_REQUEST_MAX_MS` unless the host says otherwise), so the file as
+// a whole has no such limit; the fetch rule itself is unchanged. A server that ignores Range (answers 200 to a range) sends the whole file in
 // one request, which is taken as it comes when it is under 2 GiB and refused, naming its size, when it is over.
 // The same job as a yt-dlp one: one per address, attached by a second call, continued after a restart of this host half
 // (the next request starts at the partial file's size), removed by its recorded paths.
 import { open, rename, stat, truncate } from "node:fs/promises";
 import { join } from "node:path";
-import { PUBLIC_DOWNLOAD_MAX_BYTES, PUBLIC_DOWNLOAD_TOTAL_MS } from "@waifucave/moss-plugin-sdk";
+import { anySignal, DOWNLOAD_MAX_BYTES, DOWNLOAD_REQUEST_MAX_MS, mediaWords, type MediaWords } from "./contract.ts";
 import { extFor, fmtBytes, nameBase, type CoreFetch, type MediaKind } from "./media.ts";
 import { quietFor } from "./extract/resolve/ytdlp.ts";
 import type { Job } from "./jobs.ts";
@@ -29,8 +29,13 @@ export interface DirectDeps {
   knownSize: number | undefined;
   /** The bytes asked for in one Range request. */
   rangeBytes: number;
-  /** One request is stopped by this plugin at this, under the core's own nine minutes (its bytes are kept). */
+  /** One request is stopped by this package at this, under the host's own nine minutes (its bytes are kept); by default
+   *  `DOWNLOAD_REQUEST_MAX_MS` less 30 seconds. */
   requestMs?: number;
+  /** The most one request may read, when the server answers no range: by default `DOWNLOAD_MAX_BYTES` (2 GiB). */
+  maxRequestBytes?: number;
+  /** The host's name and where its video limit is set, in the answers. */
+  words?: Partial<MediaWords>;
 }
 
 /** `bytes a-b/total` → total. */
@@ -40,6 +45,8 @@ function totalOf(contentRange: string | null): number | undefined {
 }
 
 export async function directFetch(job: Job, url: string, d: DirectDeps): Promise<DirectOutcome> {
+  const limitPlace = mediaWords(d.words).limitPlace;
+  const maxRequestBytes = d.maxRequestBytes ?? DOWNLOAD_MAX_BYTES;
   const final = join(job.dir, `${nameBase(url)}.${extFor(d.type, url)}`);
   const part = `${final}.part`;
   job.record(final);
@@ -50,7 +57,7 @@ export async function directFetch(job: Job, url: string, d: DirectDeps): Promise
   const unfit = async (): Promise<DirectOutcome | undefined> => {
     if (total === undefined || checked) return undefined;
     checked = true;
-    if (d.videoLimit !== undefined && total > d.videoLimit) return { kind: "stopped", text: `it is ${fmtBytes(total)}, over the ${fmtBytes(d.videoLimit)} limit set in the plugin's settings (Largest video WebFetch saves), so it wasn't saved` };
+    if (d.videoLimit !== undefined && total > d.videoLimit) return { kind: "stopped", text: `it is ${fmtBytes(total)}, over the ${fmtBytes(d.videoLimit)} limit set in ${limitPlace}, so it wasn't saved` };
     const need = Math.max(0, total - have);
     const free = await d.freeBytes(job.dir);
     if (need > free) return { kind: "stopped", text: `it needs ${fmtBytes(need)}; ${fmtBytes(free)} free on the disk, so it wasn't downloaded` };
@@ -67,7 +74,7 @@ export async function directFetch(job: Job, url: string, d: DirectDeps): Promise
     if (total !== undefined && have >= total) break;
     const requested = have + d.rangeBytes - 1;
     let res: Response;
-    const signal = AbortSignal.any([job.ac.signal, AbortSignal.timeout(d.requestMs ?? PUBLIC_DOWNLOAD_TOTAL_MS - 30_000)]);
+    const signal = anySignal([job.ac.signal, AbortSignal.timeout(d.requestMs ?? DOWNLOAD_REQUEST_MAX_MS - 30_000)]);
     try {
       res = await d.fetch(url, { method: "GET", redirect: "follow", signal, headers: { accept: "*/*", range: `bytes=${have}-${requested}` } }, { download: true });
     } catch (err) {
@@ -97,9 +104,9 @@ export async function directFetch(job: Job, url: string, d: DirectDeps): Promise
       whole = true;
       const length = Number(res.headers.get("content-length"));
       if (Number.isFinite(length) && length > 0) {
-        if (length > PUBLIC_DOWNLOAD_MAX_BYTES) {
+        if (length > maxRequestBytes) {
           void res.body?.cancel().catch(() => {});
-          return { kind: "stopped", text: `the server sends the whole of its ${fmtBytes(length)} file in one go (it doesn't answer a range), and one request is read to ${fmtBytes(PUBLIC_DOWNLOAD_MAX_BYTES)} at most` };
+          return { kind: "stopped", text: `the server sends the whole of its ${fmtBytes(length)} file in one go (it doesn't answer a range), and one request is read to ${fmtBytes(maxRequestBytes)} at most` };
         }
         total = length;
       }
@@ -115,7 +122,7 @@ export async function directFetch(job: Job, url: string, d: DirectDeps): Promise
       void res.body?.cancel().catch(() => {});
       return refused;
     }
-    // Stream the body onto the partial file. A request cut by this plugin's own time (or the core's) keeps its bytes.
+    // Stream the body onto the partial file. A request cut by this package's own time (or the host's) keeps its bytes.
     const fh = await open(part, whole ? "w" : "a");
     let got = 0;
     let clean = false; // the body ended by itself, not by an error
@@ -136,7 +143,7 @@ export async function directFetch(job: Job, url: string, d: DirectDeps): Promise
             got += value.byteLength;
             have += value.byteLength;
             // No size given up front: the person's limit is held as the bytes come.
-            if (d.videoLimit !== undefined && have > d.videoLimit) return { kind: "stopped", text: `it went past the ${fmtBytes(d.videoLimit)} limit set in the plugin's settings (Largest video WebFetch saves), so it wasn't saved` };
+            if (d.videoLimit !== undefined && have > d.videoLimit) return { kind: "stopped", text: `it went past the ${fmtBytes(d.videoLimit)} limit set in ${limitPlace}, so it wasn't saved` };
           }
         } catch (err) {
           if (job.ac.signal.aborted) { if (job.stalledMs !== undefined) return stalled(); throw err; }

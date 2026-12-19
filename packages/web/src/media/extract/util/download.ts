@@ -3,6 +3,7 @@
 import { createWriteStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { anySignal } from '../../contract.ts';
 
 /** Overall media-transfer deadline. */
 export const MEDIA_DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
@@ -23,8 +24,8 @@ export async function fetchToFile(
   opts: { timeoutMs?: number; headers?: Record<string, string>; signal?: AbortSignal } = {},
 ): Promise<FetchToFileResult> {
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? MEDIA_DOWNLOAD_TIMEOUT_MS);
-  const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
-  const res = await fetchFn(url, { headers: opts.headers, signal }, { download: true });
+  const signal = opts.signal ? anySignal([opts.signal, timeout]) : timeout;
+  const res = await fetchFn(url, { ...(opts.headers === undefined ? {} : { headers: opts.headers }), signal }, { download: true });
   if (!res.ok || !res.body) {
     void res.body?.cancel().catch(() => {});
     return { ok: false, status: res.status };

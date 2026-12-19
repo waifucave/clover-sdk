@@ -12,6 +12,9 @@ copy of the code.
   your API key as fallback, with a circuit breaker and a pacer.
 - **`buildWebFetchDigestRequest({ text, prompt })`** builds the exact digest prompt Winter's WebFetch
   sends its model; you make the model call.
+- **`@waifucave/clover-web/media`**, a second entry: WebFetch's media half. An image, video, audio or HLS
+  address saved to a file; a page's declared media found and saved; a video site's video through yt-dlp
+  at the path you pass; a direct video link as a background download job. See [The media entry](#the-media-entry).
 
 ESM only. Runs under **Node >= 20** and **Bun >= 1.3**. **No runtime dependencies** -- only `node:*`
 built-ins (`http`, `https`, `dns`, `zlib`, `stream`, `os`).
@@ -226,9 +229,49 @@ await search.close();
 - The default transport is a minimal MCP Streamable HTTP client on the platform `fetch` (JSON and SSE
   responses, size-capped). A host with its own MCP client passes `transport` (`ExaTransport`).
 
+## The media entry
+
+`@waifucave/clover-web/media` is what MOSS's `WebFetch` saves media with, moved here so any host gets it. The
+root entry does not import it. It ships **no programs**: it never carries, downloads or looks for yt-dlp,
+deno, ffmpeg or ffprobe. You pass their paths, and without them a video site's address answers
+`{ kind: "unavailable" }`. Nothing GPL is in this package; the programs are separate programs a host supplies
+(their licences: [THIRD-PARTY.md](./THIRD-PARTY.md); the ported engine's: [NOTICE](./NOTICE)).
+
+```ts
+import { findMedia, planPageMedia, saveResponse, savePageMedia, statFree, videoCapBytes, viaDirect, viaYtDlp, type MediaCtx } from "@waifucave/clover-web/media";
+
+const ctx: MediaCtx = {
+  fetch: hostFetch,                 // (url, init?, { download?: true }) => Response; it keeps your own network guard
+  signal, cancelled: () => userCancelled,
+  blocked: () => myBlockedDomains,  // checked, with the shipped list, before ANY request for a media address
+  tmpDir, freeBytes: statFree,      // files are written there; a save stops under 2 GB free
+  videoCap: videoCapBytes(maxVideoMB), written: new Set(),
+  words: { app: "MyApp", limitPlace: "MyApp's settings" }, // optional: your name in the answers
+};
+const plan = planPageMedia(findMedia(html, false), pageUrl, "auto", ctx.blocked(), ctx.words);
+const { saved, notes } = await savePageMedia(ctx, plan, "auto"); // 1 video + 4 images ("all": 3 + 10)
+const video = await viaYtDlp(ctx, videoPageUrl, {}, { programs: () => myPrograms /* or undefined */, signIn: mySeam });
+```
+
+- **What the host passes.** The fetch (it must refuse private addresses on every hop: `fetchWebResource`'s
+  rules, or your own); the temp folder and `freeBytes`; the blocked-domain list; the size caps (`videoCap`,
+  `videoLimit`, `VideoOptions.maxRequestBytes`, default 2 GiB, and `requestMaxMs`, default nine minutes);
+  the sign-in seam (`SignInSeam`; left out, a site that wants the person's sign-in is said to need it, and
+  nothing is tried); the helper programs (`programs: () => Programs | undefined`); its own words (`words`).
+- **What it keeps, unchanged from MOSS.** Every address is upgraded to https and checked against the
+  unfetchable list and the blocked domains before any request, a playlist's every part and a page's every
+  media address included. A save is refused or stopped when the temp folder's disk would have under 2 GB.
+  Download jobs remove only the paths they recorded, each after an `lstat` and never through a link.
+  A run kills only the child it started.
+- **Results.** A saved file is `{ link: { type: "resource_link", uri, name, mimeType }, kind, type, bytes,
+  durationSec?, detail?, url }`; `describeSaved(saved)` is the one line MOSS shows. A refusal is a
+  `MediaError` (or a `{ kind: "stopped", text }`) whose text goes to the model as it stands.
+- **Node.** Runs under Node >= 20 as well as Bun.
+
 ## Supported public API and versioning
 
-**What is supported.** Every name exported from `@waifucave/clover-web`, with the types it declares.
+**What is supported.** Every name exported from `@waifucave/clover-web` and `@waifucave/clover-web/media`,
+with the types it declares.
 The core is `fetchWebPage`, `fetchWebResource`, the `WebFetchFailure` codes, `WebFetchCache` /
 `MemoryWebFetchCache`, `buildWebFetchDigestRequest`, `createExaSearchClient` with its result and
 failure codes, and `createExaBackendState` / `sharedExaBackendState`. The rule helpers
@@ -254,4 +297,6 @@ Pin an exact version and read the CHANGELOG entry before moving it.
 
 ## License
 
-MIT. See [LICENSE](./LICENSE).
+MIT. See [LICENSE](./LICENSE). The media entry's video engine is ported from `yanlingLabs/video-extract-mcp`
+(MIT); its notice is in [NOTICE](./NOTICE), and the programs a host may run through it are described in
+[THIRD-PARTY.md](./THIRD-PARTY.md).

@@ -1,13 +1,11 @@
 // MIT License, Copyright (c) 2026 yanlingLabs (the WeChat session types are ported from video-extract-mcp).
 //
-// The sign-in seam. Using the person's own sign-in runs as the person, so it is not this plugin's: a small child of
-// MOSS's tree, `moss/sign-in`, names the programs it runs outside its sandbox and is the only part judged to run
-// outside; WebFetch reaches it through a private point (`../signin.ts`, `SIGN_IN_POINT`). After a site refused without
-// the person's sign-in, never before, `cookies` asks it for that one site's cookies from the person's browser; refused
-// again with them, `signIn` has it open the site's sign-in page in their browser. WeChat Channels' session stays "not
-// available yet": the core's public fetch drops a request's Cookie header (`public-fetch.ts`, `PUBLIC_DROPPED_HEADERS`),
-// so its yuanbao.tencent.com calls can't carry one; the ported session code (`signin/wechatSession.ts` at 0a8d000d8)
-// returns with a ruling on that.
+// The sign-in seam. Using the person's own sign-in runs as the person, so it is never this package's: the host answers
+// the seam (MOSS, for one, through its own sign-in part). After a site refused without the person's sign-in, never
+// before, `cookies` asks the host for that one site's cookies from the person's browser; refused again with them,
+// `signIn` has the host open the site's sign-in page in their browser. With no seam, nothing is signed in and the answer
+// says so (`NOT_AVAILABLE_YET`). WeChat Channels' session stays "not available yet" here (a host whose fetch drops a
+// request's Cookie header can't carry one to yuanbao.tencent.com).
 import type { CookieUse, ResolveFailure, ResolveStatus } from './types.ts';
 
 export const YUANBAO_HOME = 'https://yuanbao.tencent.com/';
@@ -46,21 +44,30 @@ export interface SignInSeam {
   wechat: SessionSource;
 }
 
-export const SIGN_IN_NOT_AVAILABLE = "MOSS can't use the person's sign-in for video sites yet";
+/** The words for a host (`app`) that can't use the person's sign-in. */
+export const signInNotAvailable = (app: string): string => `${app} can't use the person's sign-in for video sites yet`;
+
+export const SIGN_IN_NOT_AVAILABLE = signInNotAvailable("WebFetch");
 
 export function fail(status: Exclude<ResolveStatus, 'ok'>, cookies: CookieUse, message: string): Acquired {
   return { ok: false, failure: { status, resolvedBy: 'wechat', message, cookies } };
 }
 
+/** Nothing is signed in and nothing can be, in the words of a host named `app`. */
+export function notAvailableYet(app: string): SignInSeam {
+  const words = signInNotAvailable(app);
+  return {
+    refusedText: (host) => `${host} needs the person's sign-in for this video, and ${words}.`,
+    wechat: {
+      hasConfigured: () => false,
+      acquire: async () => fail('auth_required', 'none', `WeChat Channels needs the person's signed-in yuanbao.tencent.com session, and ${words}.`),
+      forget: () => {},
+    },
+  };
+}
+
 /** The default: nothing is signed in and nothing can be. */
-export const NOT_AVAILABLE_YET: SignInSeam = {
-  refusedText: (host) => `${host} needs the person's sign-in for this video, and ${SIGN_IN_NOT_AVAILABLE}.`,
-  wechat: {
-    hasConfigured: () => false,
-    acquire: async () => fail('auth_required', 'none', `WeChat Channels needs the person's signed-in yuanbao.tencent.com session, and ${SIGN_IN_NOT_AVAILABLE}.`),
-    forget: () => {},
-  },
-};
+export const NOT_AVAILABLE_YET: SignInSeam = notAvailableYet("WebFetch");
 
 // C0 controls and DEL cannot appear in a header value.
 export const INVALID_HEADER_VALUE_RE = /[\x00-\x08\x0A-\x1F\x7F]/;
