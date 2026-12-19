@@ -651,11 +651,11 @@ export async function htmlToMarkdown(html: string): Promise<string> {
   return convertHtml(html, undefined);
 }
 
-function convertHtml(html: string, collector: Collector | undefined): string {
+function convertHtml(html: string, collector: Collector | undefined, budgetBytes: number = HTML_RENDER_BUDGET_BYTES): string {
   const root: Frame = { tag: "#root", attrs: {}, buf: [], insidePre: false, insideSkip: false, prefixDepth: 0 };
   const clean = (value: string): string => (collector !== undefined && value.length > 0 ? value.replace(MARKER_CHARS_RE, "") : value);
   const stack: Frame[] = [root];
-  const budget = { remaining: HTML_RENDER_BUDGET_BYTES };
+  const budget = { remaining: budgetBytes };
 
   /** Closes every frame from the top of the stack down to and including `frame`, rendering each into its NEW top's buf. A no-op if `frame` was already closed (not found). */
   function closeFrame(frame: Frame): void {
@@ -771,10 +771,17 @@ export interface HtmlDocumentConversion {
   cut?: string;
 }
 
+/** The document path's output budget: the page is converted whole, and an ordinary page's text is charged once per
+ *  block it sits in, so the budget grows with the page (64 times its length, at least the fixed 6 MiB, at most 256 MiB)
+ *  while still bounding what a hostile nesting can cost. */
+export function documentBudget(htmlLength: number): number {
+  return Math.min(256 * 1024 * 1024, Math.max(HTML_RENDER_BUDGET_BYTES, 64 * htmlLength));
+}
+
 export function convertHtmlDocument(html: string, base: URL): HtmlDocumentConversion {
   const whole = (input: string): HtmlDocumentConversion => {
     const collector: Collector = { anchors: [], base, images: [] };
-    const markdown = convertHtml(input, collector).replace(ANCHOR_MARKER_RE, "");
+    const markdown = convertHtml(input, collector, documentBudget(input.length)).replace(ANCHOR_MARKER_RE, "");
     const title = collector.title ?? collector.firstH1;
     return { markdown, ...(title !== undefined ? { title } : {}), images: collector.images ?? [] };
   };

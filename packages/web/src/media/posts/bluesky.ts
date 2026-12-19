@@ -166,7 +166,7 @@ export const blueskyReader: PostReader = {
       facts: {
         kind: "post", site: "Bluesky", title: `Bluesky post by ${author}`, images,
         comments: { included: c.included, replies: c.replies, ...(total === undefined ? {} : { total }) },
-        transcript: false, ...(media.video === undefined ? {} : { video: media.video }), notes: [],
+        transcript: false, ...(media.video === undefined ? {} : { video: webAddress(str(post["uri"]) ?? "", post["author"]) }), notes: [],
       },
     };
   },

@@ -21,7 +21,8 @@ export interface DocumentFacts {
   comments?: { included: number; replies: number; total?: number };
   /** Whether `markdown` holds a transcript (captions text). */
   transcript: boolean;
-  /** The address of a video the post or page holds, when the reader saw one: a host saves it with `viaYtDlp`. */
+  /** When the post or page holds a video: the address to give `viaYtDlp` to save it (the post's or video's page, never
+   *  a stream file; the stream's own address, where the site gives one, is in `markdown`). */
   video?: string;
   /** Plain lines for the host to pass on: what needs the person's sign-in, what the site does not serve, what was left out. */
   notes: string[];

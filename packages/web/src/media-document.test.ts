@@ -4,7 +4,7 @@ import { harness, isBun, type BunTestModule } from "./harness.test-support.ts";
 import { expect } from "./expect.test-support.ts";
 import { readFileSync } from "node:fs";
 import { convertFetchedHtml } from "./html.ts";
-import { blueskyText, isPostAddress, pageDocument, readPost, renderComments, xPostOf, xTimeOf, type CoreFetch, type PostCtx } from "./media/index.ts";
+import { blueskyText, isPostAddress, isWeChatArticle, pageDocument, readPost, renderComments, xPostOf, xTimeOf, type CoreFetch, type PostCtx } from "./media/index.ts";
 
 // @ts-ignore -- `bun:test` has no types under the Node-only configs (the fence, this package's own tsconfig); it is imported only under Bun.
 const { describe, test } = await harness(isBun ? ((await import("bun:test")) as unknown as BunTestModule) : undefined);
@@ -38,6 +38,24 @@ describe("a page as a document", () => {
     const text = await convertFetchedHtml(PAGE);
     expect(text).toContain("![lazy](data:image/svg+xml,%3Csvg%3E%3C/svg%3E)");
     expect(text).toContain("[a relative link](/next)");
+  });
+
+  test("a long page nested ten blocks deep is still converted whole", async () => {
+    const paragraphs = Array.from({ length: 2000 }, (_, i) => `<p>Paragraph ${i} ${"text ".repeat(100)}</p>`).join("");
+    const deep = `${"<div>".repeat(10)}${paragraphs}<p>THE END</p>${"</div>".repeat(10)}`;
+    expect(deep.length).toBeGreaterThan(1_000_000);
+    const d = await pageDocument(deep, "https://deep.example/");
+    expect(d.markdown).toContain("THE END");
+    expect(d.facts.cut).toBeUndefined();
+  });
+
+  test("a page nested to multiply its output still stops within the document's output budget, and says so", async () => {
+    const text = Array.from({ length: 6000 }, (_, i) => `<p>line ${i} ${"x".repeat(90)}</p>`).join("");
+    const hostile = `${"<div>".repeat(500)}${text}${"</div>".repeat(500)}`;
+    const started = Date.now();
+    const d = await pageDocument(hostile, "https://nested.example/");
+    expect(Date.now() - started).toBeLessThan(20_000);
+    expect(d.facts.cut).toBe("the page's HTML was too deeply nested to convert; its raw HTML is given instead");
   });
 
   test("the whole page: nothing is cut at the root entry's 1 MiB", async () => {
@@ -141,11 +159,11 @@ describe("Bluesky posts", () => {
     expect(d.facts.video).toBeUndefined(); // the post itself holds none
   });
 
-  test("a post with a video: its playlist is the video address for the host to save", async () => {
+  test("a post with a video: the post's address is the one to save it from; the stream's own address is in the text", async () => {
     const { ctx } = ctxOf({ [thread("bsky.app", "3n4pwhcnzok2b")]: recorded("bluesky-video.json") });
     const d = (await readPost(ctx, "https://bsky.app/profile/bsky.app/post/3n4pwhcnzok2b"))!;
-    expect(d.facts.video).toBe("https://video.bsky.app/watch/did%3Aplc%3Az72i7hdynmk6r22z27h6tvur/bafkreihebihyhaivkhrvdkqrkpdvqsbjw5z5slso4mgrmxbihgnzby463m/playlist.m3u8");
-    expect(d.markdown).toContain(`Video: ${d.facts.video}`);
+    expect(d.facts.video).toBe("https://bsky.app/profile/bsky.app/post/3n4pwhcnzok2b");
+    expect(d.markdown).toContain("Video: https://video.bsky.app/watch/did%3Aplc%3Az72i7hdynmk6r22z27h6tvur/bafkreihebihyhaivkhrvdkqrkpdvqsbjw5z5slso4mgrmxbihgnzby463m/playlist.m3u8");
     expect(d.facts.comments?.total).toBe(1021);
     expect(d.facts.comments?.replies).toBeGreaterThan(0); // replies to the comments, one level in
   });
@@ -157,10 +175,26 @@ describe("Bluesky posts", () => {
     expect(said).toBe("Bluesky says this post does not exist (it may have been deleted)");
   });
 
+  test("the address asked is checked before any request: a blocked site's post is refused", async () => {
+    const { ctx, asked } = ctxOf({});
+    let said = "";
+    try { await readPost({ ...ctx, blocked: () => ["x.com"] }, "https://x.com/jack/status/20"); } catch (e) { said = (e as Error).message; }
+    expect(said).toBe("https://x.com/jack/status/20 is on the list of domains WebFetch never fetches (x.com)");
+    expect(asked).toEqual([]);
+  });
+
+  test("a WeChat article is a page, not a Channels video", () => {
+    expect(isWeChatArticle("https://mp.weixin.qq.com/s/AbCdEf123")).toBe(true);
+    expect(isWeChatArticle("https://mp.weixin.qq.com/s?__biz=x&mid=1")).toBe(true);
+    expect(isWeChatArticle("https://channels.weixin.qq.com/web/pages/feed?oid=1")).toBe(false);
+    expect(isWeChatArticle("https://weixin.qq.com/sph/abc")).toBe(false);
+    expect(isPostAddress("https://mp.weixin.qq.com/s/AbCdEf123")).toBe(false);
+  });
+
   test("the API address is checked against the blocked domains before any request", async () => {
     const { ctx, asked } = ctxOf({});
     let said = "";
-    try { await readPost({ ...ctx, blocked: () => ["bsky.app"] }, "https://bsky.app/profile/bsky.app/post/3n2m24be4e223"); } catch (e) { said = (e as Error).message; }
+    try { await readPost({ ...ctx, blocked: () => ["public.api.bsky.app"] }, "https://bsky.app/profile/bsky.app/post/3n2m24be4e223"); } catch (e) { said = (e as Error).message; }
     expect(said).toContain("is on the list of domains WebFetch never fetches (public.api.bsky.app)");
     expect(asked).toEqual([]);
   });
@@ -192,13 +226,14 @@ describe("X posts, from X's public oEmbed answer", () => {
     expect(d.markdown).toContain("Posted 2014-03-03T03:06:13.");
     expect(d.markdown).toContain("If only Bradley's arm was longer. Best photo ever.");
     expect(d.markdown).toContain("[pic.twitter.com/C9U5NOtGap](https://twitter.com/TheEllenShow/status/440322224407314432/photo/1)");
-    expect(d.markdown).toContain("Pictures: 1 (X serves them only to a signed-in reader or its own script page)");
-    expect(d.facts.notes[0]).toBe("the post has a picture, which X serves only to a signed-in reader or its own script page");
+    expect(d.markdown).toContain("Pictures or videos: 1 (X serves them only to a signed-in reader or its own script page): https://twitter.com/TheEllenShow/status/440322224407314432/photo/1");
+    expect(d.facts.notes[0]).toBe("the post has a picture or video, which X serves only to a signed-in reader or its own script page");
+    expect(d.facts.video).toBeUndefined();
     expect(d.facts.images).toBe(0);
     expect(asked).toEqual([oembed(post), "https://t.co/C9U5NOtGap"]);
   });
 
-  test("a post X does not show without a sign-in is said so", async () => {
+  test("a post that does not exist (X's answer is the same for a deleted or protected one, not recorded here) is said so", async () => {
     const { ctx } = ctxOf({ [oembed("https://x.com/jack/status/1")]: recorded("x-missing.json") });
     let said = "";
     try { await readPost(ctx, "https://x.com/jack/status/1"); } catch (e) { said = (e as Error).message; }

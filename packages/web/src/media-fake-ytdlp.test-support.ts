@@ -29,6 +29,8 @@ export interface FakeConfig {
   /** The site refuses for want of the person's sign-in unless the run carries a `--cookies` jar holding this value:
    *  at the `-J` run (`info`) or at the download (`download`). */
   needsCookie?: { at: "info" | "download"; value: string };
+  /** A `-J` run that asks for comments (`--write-comments`) exits 1 and says this. */
+  commentsStderr?: string;
 }
 
 const SCRIPT = `
@@ -47,6 +49,7 @@ const refuse = () => { process.stderr.write("ERROR: [youtube] abc123: Sign in to
 if (cfg.hangMs) await sleep(cfg.hangMs);
 if (args.includes("-J")) {
   if (cfg.needsCookie?.at === "info" && !signedIn) refuse();
+  if (cfg.commentsStderr && args.includes("--write-comments")) { process.stderr.write(cfg.commentsStderr); process.exit(1); }
   if (cfg.infoExit) { process.stderr.write(cfg.infoStderr ?? "ERROR: failed\\n"); process.exit(cfg.infoExit); }
   if (cfg.infoSilentStderr) { process.stderr.write(cfg.infoSilentStderr); process.exit(0); }
   process.stdout.write(JSON.stringify(cfg.info) + "\\n");

@@ -107,6 +107,18 @@ describe("a video's page as a document", () => {
     expect(d.facts.notes).toEqual(["the captions could not be read (the site answered 404)"]);
   }, {});
 
+  row("when gathering the comments fails, the video is read once more without them and the document says so", { info: INFO, commentsStderr: "ERROR: [youtube] abc123: comments timed out\n" }, async (e) => {
+    const d = docOf(await e.doc());
+    const runs = e.fake.runs();
+    expect(runs).toHaveLength(2);
+    expect(runs[0]!.args).toContain("--write-comments");
+    expect(runs[1]!.args).not.toContain("--write-comments");
+    expect(d.markdown).toContain("## Description");
+    expect(d.markdown).toContain("## Comments\n\nThe comments could not be gathered.");
+    expect(d.facts.notes).toEqual(["the comments could not be gathered (yt-dlp said: ERROR: [youtube] abc123: comments timed out)"]);
+    expect(d.facts.comments).toEqual({ included: 0, replies: 0, total: 1234 });
+  });
+
   row("without helper programs there is no document and nothing runs", { info: INFO }, async (e) => {
     expect(await e.doc(YT, { programs: false })).toBeUndefined();
     expect(e.fake.runs()).toEqual([]);

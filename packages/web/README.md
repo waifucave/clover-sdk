@@ -280,6 +280,9 @@ document; an image in it is an address the agent can pass back to be saved.
   Bluesky (everything: parent, quote, full-size images, video playlist, replies), X (oEmbed: author, day, text, short
   links expanded; its pictures and replies need a sign-in and are said to), Reddit (oEmbed: title, author, community;
   body, score and comments need a sign-in and are said to). `undefined` when no reader takes the address.
+  X's short links are expanded from t.co's redirect: the host's fetch must honour `redirect: "manual"` or give the
+  final address as `Response.url`, or they stay short. `isWeChatArticle(url)` tells a WeChat article (a page) from a
+  WeChat Channels video, since `isWeChatHost` takes both.
 - `videoDocument(ctx, url, { programs })`: a video's page through one yt-dlp info run, nothing downloaded: description,
   counts, comments (YouTube: the first 100 top-level with one level of replies), transcript from the captions.
 

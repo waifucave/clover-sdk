@@ -129,12 +129,26 @@ export async function videoDocument(ctx: MediaCtx, url: string, o: VideoDocument
   const cache = join(ctx.tmpDir, "extract-cache");
   await mkdir(join(cache, "deno"), { recursive: true, mode: 0o700 });
   await mkdir(join(cache, "xdg"), { recursive: true, mode: 0o700 });
-  const args = videoDocumentArgs(p, env, url, o.comments !== false);
   const opts = { env: { ...env, DENO_DIR: join(cache, "deno"), XDG_CACHE_HOME: join(cache, "xdg") }, signal: ctx.signal, cwd: ctx.tmpDir, timeoutMs: YT_DLP_INFO_MS };
-  const r = o.interpreter === undefined ? await run(p.ytDlp, args, opts) : await run(o.interpreter, [p.ytDlp, ...args], opts);
+  const exec = (args: string[]) => (o.interpreter === undefined ? run(p.ytDlp, args, opts) : run(o.interpreter, [p.ytDlp, ...args], opts));
+  const lastWords = (stderr: string): string => stderr.trim().split("\n").filter((l) => l.trim() !== "").slice(-2).join(" ").slice(-300);
+  const notes: string[] = [];
+  const args = videoDocumentArgs(p, env, url, o.comments !== false);
+  let r = await exec(args);
+  let commentsFailed = false;
+  // Gathering comments is the slow, fragile part: when the run that asked for them fails, the video is asked for once
+  // more without them, and the document says the comments could not be gathered.
+  if (r.code !== 0 && !ctx.signal.aborted && args.includes("--write-comments")) {
+    const without = await exec(videoDocumentArgs(p, env, url, false));
+    if (without.code === 0) {
+      notes.push(`the comments could not be gathered${lastWords(r.stderr) === "" ? "" : ` (yt-dlp said: ${lastWords(r.stderr)})`}`);
+      commentsFailed = true;
+      r = without;
+    }
+  }
   if (r.code !== 0) {
     const f = classifyYtDlpError(r.stderr);
-    const said = r.stderr.trim().split("\n").filter((l) => l.trim() !== "").slice(-2).join(" ").slice(-300);
+    const said = lastWords(r.stderr);
     return { stopped: f.status === "unsupported" && f.reason === "extractor_unsupported" ? "yt-dlp does not read this address as a video" : `yt-dlp could not read this video${said === "" ? "" : `: ${said}`}` };
   }
   let parsed: Info | undefined;
@@ -158,7 +172,6 @@ export async function videoDocument(ctx: MediaCtx, url: string, o: VideoDocument
   let images = 0;
   if (typeof i.thumbnail === "string" && /^https?:/.test(i.thumbnail)) { lines.push(`![thumbnail](${i.thumbnail})`); images++; }
   if (typeof i.description === "string" && i.description.trim() !== "") lines.push(`## Description\n\n${i.description.trim()}`);
-  const notes: string[] = [];
   let transcript = false;
   if (o.transcript !== false) {
     const track = captionTrack(i);
@@ -182,7 +195,10 @@ export async function videoDocument(ctx: MediaCtx, url: string, o: VideoDocument
   let comments: WebDocument["facts"]["comments"];
   const total = typeof i.comment_count === "number" ? i.comment_count : undefined;
   if (o.comments !== false) {
-    if (Array.isArray(i.comments)) {
+    if (commentsFailed) {
+      lines.push("## Comments\n\nThe comments could not be gathered.");
+      comments = { included: 0, replies: 0, ...(total === undefined ? {} : { total }) };
+    } else if (Array.isArray(i.comments)) {
       const c = renderComments(commentsOf(i.comments), total);
       lines.push(c.markdown);
       comments = { included: c.included, replies: c.replies, ...(total === undefined ? {} : { total }) };

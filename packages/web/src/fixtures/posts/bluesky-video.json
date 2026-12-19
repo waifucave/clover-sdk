@@ -1,5 +1,5 @@
 {
- "_note": "Recorded 2026-12-19 from public.api.bsky.app app.bsky.feed.getPostThread (no account, no key), depth=2 parentHeight=1. Trimmed: the official bsky.app account's posts are as served; every other author's name, handle, did, avatar and text is replaced with a placeholder, and only the first 3 replies (1 reply each) are kept.",
+ "_note": "Recorded 2026-12-19 from public.api.bsky.app app.bsky.feed.getPostThread (no account, no key), depth=2 parentHeight=1. Trimmed: the official bsky.app account's posts are as served; every other author's name, handle, did, avatar and text is replaced with a placeholder (the addresses of other authors' posts they reply to included), and only the first 3 replies (1 reply each) are kept.",
  "thread": {
   "$type": "app.bsky.feed.defs#threadViewPost",
   "post": {
@@ -296,7 +296,7 @@
         "reply": {
          "parent": {
           "cid": "placeholder",
-          "uri": "at://did:plc:zzovrbv6nxhyum7w45vosann/app.bsky.feed.post/3n4py75jlrk2d"
+          "uri": "at://did:plc:placeholder-parent-c/app.bsky.feed.post/pc"
          },
          "root": {
           "cid": "placeholder",
