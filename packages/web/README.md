@@ -297,6 +297,35 @@ document; an image in it is an address the agent can pass back to be saved.
   documents: each numbered with its title and address, the 100,000-character budget shared fairly, a note where one
   was cut; one document gives exactly `buildWebFetchDigestRequest`'s request.
 
+## The sign-in entry
+
+`@waifucave/clover-web/signin` uses the person's own sign-in for a site, after the site refused without it (never
+before). It runs as the person, so it is its own entry: the root and media entries never import it, and nothing in the
+package calls it. A host wires it into the media entry's seam:
+
+```ts
+import { signInSeam, tempFiles, WeChatSession, runLocally } from "@waifucave/clover-web/signin";
+
+const machine = { platform: process.platform, outside: runLocally, files: tempFiles(myTempDir), nowSec: () => Math.floor(Date.now() / 1000), ytDlp: "/path/to/yt-dlp", words: { app: "MyApp", tool: "WebFetch" } };
+const announce = async (text: string) => showThePerson(text); // runs before any browser is read
+const seam = signInSeam({ ...machine, announce, cookieFetch: myCookieFetch, wechat: new WeChatSession({ ...machine, announce, fetch: myCookieFetch }) });
+await viaYtDlp(ctx, url, want, { programs, signIn: seam });
+```
+
+- `outside` runs a program as the person (MOSS passes its plugin API's `outside.run`; `runLocally` runs it directly).
+  The browser's store is read by yt-dlp (`--cookies-from-browser`), so the entry reads no database and decrypts
+  nothing, under Node and Bun alike. Safari is never read; at most one read may ask for the Keychain.
+- `announce` is told before any read (on a Mac the browser's store may ask for the Keychain). Without it, or when it
+  fails, nothing is read and the answer says so.
+- Only the refused site's cookies leave a read (`siteCookies`); the one temp jar is removed before it answers, and no
+  cookie value reaches a line, a note or an error.
+- `WeChatSession` gives WeChat Channels its yuanbao.tencent.com session: a configured one, the one this process last
+  got, then (only after yuanbao refused) the person's browser; with none there, yuanbao opens in that browser and the
+  answer says to call again. Every yuanbao call that carries the session goes through its `fetch`; the video's own
+  download goes through the public fetch with no cookie.
+- `cookieFetch`: a post reader's retry with the person's cookies. Reddit retries its post JSON once with them after a
+  refusal (not proven against Reddit yet: it needs a signed-in check). X never asks.
+
 ## Supported public API and versioning
 
 **What is supported.** Every name exported from `@waifucave/clover-web` and `@waifucave/clover-web/media`,

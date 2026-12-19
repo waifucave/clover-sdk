@@ -59,6 +59,9 @@
       "@waifucave/clover-web/media": [
         "./packages/web/src/media/index.ts"
       ],
+      "@waifucave/clover-web/signin": [
+        "./packages/web/src/signin/index.ts"
+      ],
       "@waifucave/clover-agent-runtime": [
         "./packages/runtime/src/index.ts"
       ],

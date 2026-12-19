@@ -6,6 +6,11 @@
 //
 // The expansion reads t.co's redirect: the host's fetch must honour `redirect: "manual"` (then the `location` is
 // read), or follow it and give the final address as `Response.url`; otherwise the short link stays as it is.
+//
+// This reader never asks the sign-in seam for the person's cookies: no request it may make uses them. The oEmbed
+// answer is the same signed in or not, the post page is a script shell either way, and X's own post API wants its web
+// app's built-in key besides the cookies, which this package does not send. Asking would read the person's browser
+// (and on a Mac may ask for the Keychain) for nothing.
 import { convertHtmlDocument } from "../../html.ts";
 import type { WebDocument } from "../document.ts";
 import { checkAddress, MediaError } from "../media.ts";

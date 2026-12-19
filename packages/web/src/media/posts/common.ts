@@ -5,6 +5,7 @@
 import { checkAddress, MediaError, type CoreFetch } from "../media.ts";
 import type { MediaWords } from "../contract.ts";
 import type { WebDocument } from "../document.ts";
+import type { SignInSeam } from "../extract/seam.ts";
 
 export interface PostCtx {
   /** The host's fetch (it must refuse private addresses on every hop). */
@@ -13,6 +14,11 @@ export interface PostCtx {
   /** The host's blocked domains; the shipped list is added to them. */
   blocked: () => readonly string[];
   words?: Partial<MediaWords>;
+  /** The host's sign-in seam: after a site refused without the person's sign-in (never before), a reader that can use
+   *  their cookies asks `cookies` once and retries through `cookieFetch`. Absent, or without `cookieFetch`: never asked. */
+  signIn?: Pick<SignInSeam, "cookies" | "cookieFetch">;
+  /** The clock, in seconds, for a jar's expiry (a test's fixed one). */
+  nowSec?: () => number;
 }
 
 /** A post reader: `match` says whether an address is a post it reads; `read` makes its document. */
@@ -25,11 +31,15 @@ export interface PostReader {
 /** The most a reader reads of one answer: a post's thread with its first page of replies is far below it. */
 export const POST_ANSWER_MAX_BYTES = 16 * 1024 * 1024;
 
-/** One GET of a site's public address, its answer read up to `POST_ANSWER_MAX_BYTES`. */
-export async function getText(ctx: PostCtx, raw: string): Promise<{ status: number; text: string; type: string }> {
+/** One GET of a site's public address, its answer read up to `POST_ANSWER_MAX_BYTES`. With `cookie` (a header made from
+ *  the jar the seam gave), the GET goes through the seam's `cookieFetch` instead of the public fetch. */
+export async function getText(ctx: PostCtx, raw: string, cookie?: string): Promise<{ status: number; text: string; type: string }> {
   const c = checkAddress(raw, raw, ctx.blocked(), ctx.words);
   if (!c.ok) throw new MediaError(`${raw} ${c.reason}`);
-  const res = await ctx.fetch(c.url.href, { signal: ctx.signal, headers: { accept: "application/json, text/html;q=0.9, */*;q=0.5" } });
+  const fetchFn = cookie === undefined ? ctx.fetch : ctx.signIn?.cookieFetch;
+  if (fetchFn === undefined) throw new MediaError("no fetch for a request with the person's cookies was given");
+  const headers: Record<string, string> = { accept: "application/json, text/html;q=0.9, */*;q=0.5", ...(cookie === undefined ? {} : { cookie }) };
+  const res = await fetchFn(c.url.href, { signal: ctx.signal, headers });
   const type = res.headers.get("content-type") ?? "";
   if (res.body === null) return { status: res.status, text: "", type };
   const reader = res.body.getReader();

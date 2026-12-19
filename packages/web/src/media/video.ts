@@ -155,9 +155,11 @@ async function finishOneFile(ctx: MediaCtx, r: VideoResult, want: Wanted | undef
           if ("stopped" in saved) {
             audioWhy = saved.stopped;
           } else {
-            // The video file is this call's own recorded file: removed, and no longer handed back.
-            await rm(videoFile, { force: true });
-            ctx.written.delete(videoFile);
+            // The video file, when it is this call's own recorded file: removed, and no longer handed back.
+            if (ctx.written.has(videoFile)) {
+              await rm(videoFile, { force: true });
+              ctx.written.delete(videoFile);
+            }
             out = { ...r, saved };
           }
         }
@@ -219,10 +221,18 @@ async function viaWeChatAsIs(ctx: MediaCtx, url: string, o: VideoOptions, want?:
   try {
     await mkdir(workDir, { recursive: true, mode: 0o700 });
     const app = mediaWords(ctx.words).app;
-    const r = await new WeChatHeadlessResolver((o.signIn ?? notAvailableYet(app)).wechat, app).resolve(url, {
+    const session = (o.signIn ?? notAvailableYet(app)).wechat;
+    const resolver = new WeChatHeadlessResolver(session, app);
+    const opts = {
       workDir, fetch: ctx.fetch, signal: ctx.signal, duration: fileDuration,
       ...(want === undefined ? {} : { want: { ...(want.maxHeight === undefined ? {} : { maxHeight: want.maxHeight }), ...(want.fps === undefined ? {} : { fps: want.fps }) } }),
-    });
+    };
+    let r = await resolver.resolve(url, opts);
+    // Refused without the person's browser (no session, or yuanbao rejected the one there was): only then, and only
+    // when the source can, their browser is asked, once.
+    if ((r.status === "auth_required" || r.status === "auth_expired") && session.readsBrowser === true) {
+      r = await resolver.resolve(url, { ...opts, userCookies: true });
+    }
     if (r.status !== "ok") return { result: { kind: "stopped", text: r.message } };
     const saved = await adopt(ctx, r.filePath, url, r.duration > 0 ? { durationSec: r.duration } : {});
     if ("stopped" in saved) return { result: { kind: "stopped", text: saved.stopped } };

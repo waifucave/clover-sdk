@@ -336,7 +336,7 @@ export class WeChatHeadlessResolver implements VideoResolver {
 
   private async resolveWith(url: string, opts: ResolveOptions, cookie: string): Promise<ResolveResult> {
     // Stage 2 (verified): parse the share link into a finder export id.
-    const parseRes = await callApi(opts.fetch, PARSE_URL, cookie, { type: 'video_channel_url', url, scene: 1 }, opts.signal);
+    const parseRes = await callApi(this.session.fetch ?? opts.fetch, PARSE_URL, cookie, { type: 'video_channel_url', url, scene: 1 }, opts.signal);
     if (!parseRes.ok) {
       return { status: 'extractor_failed', resolvedBy: 'wechat', message: `Network error contacting WeChat resolver: ${parseRes.error}` };
     }
@@ -353,7 +353,7 @@ export class WeChatHeadlessResolver implements VideoResolver {
 
     // Stage 3 (verified): export id -> direct media URL. exportId MUST be a singular string; the {exportIds:[...]} array
     // form fails with business-code 500.
-    const objRes = await callApi(opts.fetch, OBJECT_URL_URL, cookie, { exportId: parsedExport.exportId }, opts.signal);
+    const objRes = await callApi(this.session.fetch ?? opts.fetch, OBJECT_URL_URL, cookie, { exportId: parsedExport.exportId }, opts.signal);
     if (!objRes.ok) {
       return { status: 'extractor_failed', resolvedBy: 'wechat', message: `Network error contacting WeChat resolver: ${objRes.error}` };
     }

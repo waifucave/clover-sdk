@@ -17,6 +17,13 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `viaYtDlp`'s `document` option: the file and its document from one yt-dlp read. `viaWeChat` and `viaDirect` take the settings asked for: `audioOnly` copies the sound track out with the host's ffmpeg (stream copy, never a re-encode); size and frame rate apply where the site offers several versions (a seam; WeChat offers one today); `settingsNotApplied` names exactly what could not be applied, and the full file is then kept.
 - `buildWebFetchMultiDigestRequest` (with `digestShares`, `webFetchMultiDigestPrompt`): one question over several fetched documents, the budget shared fairly; the one-document request is unchanged.
 
+### `@waifucave/clover-web/signin`: the person's own sign-in for a site
+
+- A third entry of the web package, moved from MOSS's sign-in plugin: finding the person's browsers (`defaultBrowser`, `browserOrder`), one site's cookies from one of them as a jar (`exportCookies`, `readSiteCookies`), a site's sign-in page opened in that browser (`openSiteSignIn`), `signInSeam(...)`, which answers the media entry's `SignInSeam`, and `WeChatSession`, the yuanbao.tencent.com session source for WeChat Channels. The root and media entries never import it; nothing in the package calls it by itself.
+- The behaviours are MOSS's, unchanged: cookies are asked for only after a site refused, one site's cookies only, never a whole profile; the one temp jar a read writes is removed before it answers; Safari is never read; at most one read may ask for the Keychain, and the host's `announce` runs before any read (without it nothing is read). The browser's store is read by yt-dlp, run by the host's runner (`Outside`); the entry reads no database, decrypts nothing and adds no dependency, under Node and Bun alike.
+- The media entry's seam gains two optional fields: `SessionSource.fetch` (every yuanbao call that carries the session goes through it; the media download stays on the public fetch with no cookie) and `SignInSeam.cookieFetch` (a post reader's retry with the person's cookies). `SessionSource.readsBrowser` lets a WeChat resolve ask the browser only after yuanbao refused.
+- Reddit, with the host's seam and cookie fetch: refused without a sign-in, the post JSON is retried once with reddit.com's cookies (the post, its body, pictures and first 100 comments). Not proven against Reddit yet: it needs a signed-in check. X never asks for cookies: no request the reader may make uses them.
+
 ## 0.0.120
 
 ### Per-call concurrency for in-process tools
