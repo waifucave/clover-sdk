@@ -5389,6 +5389,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         const toolLanes = serverCfg.toolLanes;
         // SDK 0.0.41: the host's concurrency-safe, NOT read-only, tools (`McpSdkServerConfig.concurrentTools`).
         const concurrentTools = serverCfg.concurrentTools;
+        // The host's PER-CALL concurrency answers (`McpSdkServerConfig.concurrentCalls`): function-valued, so
+        // they reach the descriptors only when this config arrived in-process -- a spawned runtime's wire copy
+        // carries none (see query.ts's `toWireMcpServers`), and its calls schedule serially.
+        const concurrentCalls = serverCfg.concurrentCalls;
         // Clover A-M3: a plain name may take a built-in's name when this session isn't offered that built-in
         // (`config.tools` leaves it out) -- the host's own tool replaces it (registry.ts's `shadowBuiltins`).
         const shadowBuiltins = toolNames !== undefined && config.tools !== undefined
@@ -5399,6 +5403,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           ...(toolNames !== undefined ? { toolNames } : {}),
           ...(toolLanes !== undefined ? { toolLanes } : {}),
           ...(concurrentTools !== undefined ? { concurrentTools } : {}),
+          ...(concurrentCalls !== undefined ? { concurrentCalls } : {}),
           ...(shadowBuiltins.length > 0 ? { shadowBuiltins } : {}),
         });
         sdkMcpServerNames.push(serverName);

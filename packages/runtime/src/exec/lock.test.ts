@@ -21,9 +21,10 @@ beforeAll(() => {
   registerTool({ descriptor: mcpTool("mcp__srv__change", false) });
   registerTool({ descriptor: mcpTool("mcp__srv__look", true) });
   registerTool({ descriptor: mcpTool("mcp__other__change", false) });
+  registerTool({ descriptor: { ...mcpTool("mcp__srv__fwd", false), concurrentCall: (input: unknown) => typeof input === "object" && input !== null && (input as { ro?: unknown }).ro === true } });
 });
 afterAll(() => {
-  for (const name of ["mcp__srv__change", "mcp__srv__look", "mcp__other__change"]) unregisterToolForTest(name);
+  for (const name of ["mcp__srv__change", "mcp__srv__look", "mcp__other__change", "mcp__srv__fwd"]) unregisterToolForTest(name);
 });
 
 /** Enters, and lets go of the gate turn at once (the call passed its checks), as the door does. */
@@ -104,6 +105,12 @@ describe("exec lock: who runs together", () => {
   test("an MCP tool its server marks read-only takes the computer's shared side", () => {
     expect(lockClaimFor("mcp__srv__look", "alpha", "srv")).toEqual({ key: "alpha", side: "shared" });
     expect(lockClaimFor("mcp__srv__change", "alpha", "srv")).toEqual({ key: "server:srv", side: "exclusive" });
+  });
+
+  test("a per-call concurrent MCP tool takes the shared side only for a call its answer allows", () => {
+    expect(lockClaimFor("mcp__srv__fwd", "alpha", "srv", { ro: true })).toEqual({ key: "alpha", side: "shared" });
+    expect(lockClaimFor("mcp__srv__fwd", "alpha", "srv", { ro: false })).toEqual({ key: "server:srv", side: "exclusive" });
+    expect(lockClaimFor("mcp__srv__fwd", "alpha", "srv")).toEqual({ key: "server:srv", side: "exclusive" });
   });
 
   test("a call waiting for its gate turn holds no one else's lock", async () => {

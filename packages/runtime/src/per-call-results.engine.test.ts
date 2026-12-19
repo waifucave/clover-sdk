@@ -463,6 +463,59 @@ describe("host-declared concurrency-safe tools (McpSdkServerConfig.concurrentToo
   });
 });
 
+describe("host-declared per-call concurrency (McpSdkServerConfig.concurrentCalls)", () => {
+  const forwardServer = {
+    type: "sdk",
+    name: "fwdsrv",
+    tools: [{ name: "forward", inputSchema: { type: "object" } }],
+    // The host's per-call answer: this call runs beside others exactly when the call it forwards is read-only.
+    concurrentCalls: { forward: (input: unknown) => typeof input === "object" && input !== null && (input as { ro?: unknown }).ro === true },
+  };
+  const call = (id: string, ro: boolean): Call => ({ id, name: "mcp__fwdsrv__forward", input: { ro } });
+
+  test("three calls whose function says true are in flight together", async () => {
+    const g = gates(["a", "b", "c"]);
+    const started: string[] = [];
+    const doneNow = new Set<string>();
+    let overlapped = false;
+    const releaseAll = () => setTimeout(() => { g.release("a"); g.release("b"); g.release("c"); }, 1000); // fallback: a serial engine fails the assertion, never hangs
+    const { frames, toolMessages } = await run([call("a", true), call("b", true), call("c", true)], async (c) => {
+      started.push(c.id);
+      if (started.length === 1) releaseAll();
+      if (c.id === "c") {
+        // c started while a is still held (its gate was never released): the three overlap.
+        overlapped = started.includes("a") && started.includes("b") && !doneNow.has("a");
+        void flush().then(() => { g.release("a"); g.release("b"); g.release("c"); });
+      }
+      await g.wait(c.id);
+      doneNow.add(c.id);
+      return { output: `${c.id} result` };
+    }, { capabilities: ["winter.mcp"], mcpServers: { fwdsrv: forwardServer } });
+    expect(overlapped).toBe(true);
+    expect(resultFrames(frames).flat().sort()).toEqual(["a", "b", "c"]);
+    expect(idsOf((toolMessages[0] as { content: unknown }).content)).toEqual(["a", "b", "c"]);
+  });
+
+  test("a call whose function says false is a barrier: the first finishes before it starts, the third starts after it", async () => {
+    const g = gates(["a", "b", "c"]);
+    const done = new Set<string>();
+    let bStartedAfterADone = false;
+    let cStartedAfterBDone = false;
+    const { frames, toolMessages } = await run([call("a", true), call("b", false), call("c", true)], async (c) => {
+      if (c.id === "a") void flush().then(() => g.release("a")); // a finishes on its own once let go
+      if (c.id === "b") { bStartedAfterADone = done.has("a"); void flush().then(() => g.release("b")); }
+      if (c.id === "c") { cStartedAfterBDone = done.has("b"); g.release("c"); }
+      await g.wait(c.id);
+      done.add(c.id);
+      return { output: `${c.id} result` };
+    }, { capabilities: ["winter.mcp"], mcpServers: { fwdsrv: forwardServer } });
+    expect(bStartedAfterADone).toBe(true);
+    expect(cStartedAfterBDone).toBe(true);
+    expect(resultFrames(frames).flat().sort()).toEqual(["a", "b", "c"]);
+    expect(idsOf((toolMessages[0] as { content: unknown }).content)).toEqual(["a", "b", "c"]);
+  });
+});
+
 describe("a lane is held until the call's work has really stopped (two engines of one session)", () => {
   const laneServer = (name: string) => ({
     type: "sdk",
@@ -591,6 +644,65 @@ describe("schedulingForCall", () => {
       expect(schedulingForCall("mcp__ccsrv2__spawn", {})).toEqual({ kind: "serial" });
     } finally {
       unregisterMcpServerTools("ccsrv2");
+    }
+  });
+
+  test("a host's concurrentCalls: the per-call answer decides; throw, non-boolean and false are serial; a lane and readOnlyHint beat it; malformed or unknown entries are ignored", () => {
+    registerMcpServerTools("pcsrv", [
+      { name: "forward", inputSchema: { type: "object" } },
+      { name: "throws", inputSchema: { type: "object" } },
+      { name: "nonbool", inputSchema: { type: "object" } },
+      { name: "laned", inputSchema: { type: "object" } },
+      { name: "ro", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+      { name: "both", inputSchema: { type: "object" } },
+      { name: "notfn", inputSchema: { type: "object" } },
+      { name: "plain", inputSchema: { type: "object" } },
+    ], {
+      deferredDefault: false,
+      toolLanes: { laned: "the-lane" },
+      concurrentTools: ["both"],
+      concurrentCalls: {
+        forward: (input) => typeof input === "object" && input !== null && (input as { ro?: unknown }).ro === true,
+        throws: () => { throw new Error("boom"); },
+        nonbool: () => 1 as unknown as boolean,
+        laned: () => true,
+        ro: () => false,
+        both: () => false,
+        notfn: "yes" as unknown as (input: unknown) => boolean,
+        "no-such-tool": () => true,
+      },
+    });
+    try {
+      expect(schedulingForCall("mcp__pcsrv__forward", { ro: true })).toEqual({ kind: "concurrent" });
+      expect(schedulingForCall("mcp__pcsrv__forward", { ro: false })).toEqual({ kind: "serial" });
+      expect(schedulingForCall("mcp__pcsrv__forward", {})).toEqual({ kind: "serial" });
+      expect(schedulingForCall("mcp__pcsrv__throws", {})).toEqual({ kind: "serial" });
+      expect(schedulingForCall("mcp__pcsrv__nonbool", {})).toEqual({ kind: "serial" });
+      expect(schedulingForCall("mcp__pcsrv__laned", {})).toEqual({ kind: "lane", lane: "the-lane" });
+      // readOnlyHint is asked first: a read-only tool runs concurrently even when its per-call answer says no.
+      expect(schedulingForCall("mcp__pcsrv__ro", {})).toEqual({ kind: "concurrent" });
+      // The per-call answer is asked before the blanket declaration: its "no" keeps this call serial.
+      expect(schedulingForCall("mcp__pcsrv__both", {})).toEqual({ kind: "serial" });
+      expect(schedulingForCall("mcp__pcsrv__notfn", {})).toEqual({ kind: "serial" });
+      expect(schedulingForCall("mcp__pcsrv__plain", {})).toEqual({ kind: "serial" });
+      // Scheduling only, exactly like concurrentTools: the declaration never becomes a read-only fact.
+      expect(getRegisteredTool("mcp__pcsrv__forward")!.descriptor.annotations?.readOnlyHint).toBeUndefined();
+    } finally {
+      unregisterMcpServerTools("pcsrv");
+    }
+    // An external MCP tool -- registered with no host declarations, under the same tool name -- gets nothing.
+    registerMcpServerTools("extsrv", [{ name: "forward", inputSchema: { type: "object" } }], { deferredDefault: false });
+    try {
+      expect(schedulingForCall("mcp__extsrv__forward", { ro: true })).toEqual({ kind: "serial" });
+    } finally {
+      unregisterMcpServerTools("extsrv");
+    }
+    // Not an object at all: declares nothing.
+    registerMcpServerTools("pcsrv2", [{ name: "forward", inputSchema: { type: "object" } }], { deferredDefault: false, concurrentCalls: (() => true) as unknown as Record<string, (input: unknown) => boolean> });
+    try {
+      expect(schedulingForCall("mcp__pcsrv2__forward", {})).toEqual({ kind: "serial" });
+    } finally {
+      unregisterMcpServerTools("pcsrv2");
     }
   });
 

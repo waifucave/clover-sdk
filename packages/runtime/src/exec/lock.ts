@@ -8,6 +8,7 @@
 // the call is done. A waiter is granted strictly in arrival order, so two writes to one file land in call order.
 
 import { getRegisteredTool } from "../tools/registry.ts";
+import { concurrentCallAllows } from "../tools/concurrency.ts";
 
 export type LockSide = "shared" | "exclusive";
 
@@ -23,16 +24,19 @@ export interface LockClaim {
  * Which key and side a call takes. `computerKey` is the computer it lands on, already lower-cased
  * (`lower(input.computer ?? attachedComputer ?? localName)`).
  * - Write, Edit, NotebookEdit, apply_patch: the computer's exclusive side.
- * - An MCP or host tool its server marks read-only (or concurrency-safe): the computer's shared side.
+ * - An MCP or host tool its server marks read-only (or concurrency-safe, or per-call concurrent for THIS
+ *   call's `input`): the computer's shared side.
  * - Any other MCP or host tool: alone within its own server only (`server:<name>`, exclusive).
  * - Everything else (commands, reads, searches, web): the computer's shared side.
  */
-export function lockClaimFor(tool: string, computerKey: string, mcpServer: string | undefined): LockClaim {
+export function lockClaimFor(tool: string, computerKey: string, mcpServer: string | undefined, input?: unknown): LockClaim {
   if (EXCLUSIVE_TOOLS.has(tool)) return { key: computerKey, side: "exclusive" };
   const descriptor = getRegisteredTool(tool)?.descriptor;
   const external = descriptor !== undefined && (descriptor.source === "mcp" || descriptor.source === "sdk" || descriptor.source === "plugin");
   if (external) {
     if (descriptor.annotations?.readOnlyHint === true || descriptor.concurrencySafe === true) return { key: computerKey, side: "shared" };
+    // A host's per-call answer, judged on this call's real input exactly as the scheduler judges it.
+    if (descriptor.concurrentCall !== undefined && concurrentCallAllows(descriptor.concurrentCall, input)) return { key: computerKey, side: "shared" };
     return { key: `server:${mcpServer ?? tool}`, side: "exclusive" };
   }
   return { key: computerKey, side: "shared" };

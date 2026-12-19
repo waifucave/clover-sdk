@@ -455,7 +455,7 @@ class ExecCell {
     const id = `${this.opts.execToolUseId}__n${record.n}`;
     const engine = this.opts.engine;
     const computerKey = (engine.lockKeyFor?.({ name: translated.tool, input: translated.input }) ?? computerKeyFor(translated.input, this.state.attachedComputer, engine.localName)).toLowerCase();
-    const claim = lockClaimFor(translated.tool, computerKey, engine.serverOf(translated.tool));
+    const claim = lockClaimFor(translated.tool, computerKey, engine.serverOf(translated.tool), translated.input);
     this.myIds.add(id);
     let held: { gateDone: () => void; done: () => void };
     try {

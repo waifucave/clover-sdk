@@ -552,6 +552,26 @@ export interface McpSdkServerConfig {
    * ignored. Only an in-process (`sdk`) server may declare it; the host vouches for its own tools.
    */
   concurrentTools?: string[];
+  /**
+   * A Winter extension beside `concurrentTools`: a PER-CALL concurrency answer for some of this server's
+   * tools, keyed by the server's own tool name (`{ run_tool: (input) => ... }`). For a tool whose calls are
+   * safe to run beside others only sometimes -- a generic caller that forwards each call to another tool
+   * chosen by its arguments, so whether a call may run beside others depends on the call's INPUT -- the
+   * function answers per call. Exactly `true` runs beside the round's other concurrent calls (up to 10 at
+   * once); `false`, any other value, or a throw is serial, and the throw is swallowed there (it never fails
+   * the call). The function must be synchronous and pure: it is asked when the round is scheduled, with the
+   * call's own input.
+   *
+   * Asked after `readOnlyHint` and after the tool's lane (`toolLanes`: a tool in a lane stays in its lane,
+   * the stricter answer), and before the blanket `concurrentTools` declaration, whose answer it replaces
+   * for the calls it judges. Like `concurrentTools` it is a SCHEDULING statement only: it never makes the
+   * tool read-only anywhere else. An entry that is not a function, or names no tool of this server, is
+   * ignored. Only an in-process (`sdk`) server may declare it -- an external server, a plugin and a built-in
+   * have no way to say it. Because the answers are functions they cannot cross the `--config-json` wire to a
+   * spawned runtime (query.ts's wire copy carries none, and such a runtime schedules those calls serially);
+   * they take effect where the runtime runs in-process with the host's own config.
+   */
+  concurrentCalls?: Record<string, (input: unknown) => boolean>;
   /*
    * Which call is this? The runtime hands each call's own `tool_use_id` (the id a PreToolUse hook sees for it) to the
    * server that runs it, as `_meta["clover/toolUseId"]`: on the `tools/call` request of a stdio / HTTP / SSE server, and as
