@@ -338,8 +338,10 @@ describe("WeChat Channels", () => {
         const make = table[url];
         return make === undefined ? new Response("nope", { status: 404 }) : make();
       };
-      const r = await viaWeChat(wechatCtx(tmp, fetch), W, { signIn: seam });
+      const r = await viaWeChat(wechatCtx(tmp, fetch), W, { signIn: seam }, { maxHeight: 720, audioOnly: true });
       expect(r.kind).toBe("saved");
+      // WeChat's resolver gives one file: the settings asked for are not applied, and the result says so.
+      expect(r.kind === "saved" && r.settingsNotApplied).toBe("the size, frame-rate and audio-only settings do not apply to this site; the full file was saved");
       expect(r.kind === "saved" && [r.site, r.title]).toEqual(["WeChat Channels", "A channel video"]);
       expect(bodies[1]).toEqual({ exportId: "export/ABC" }); // the singular string, not a list
       expect(seen.at(-1)).toEqual({ url: "https://finder.video.qq.com/x/stodownload?token=t", cookie: null, download: true });

@@ -47,7 +47,9 @@ export interface VideoOptions {
 export const NOT_INSTALLED = "The video tools aren't installed in this build yet, so no video was saved from this address.";
 
 export type VideoResult =
-  | { kind: "saved"; saved: Saved; title?: string; uploader?: string; site?: string; document?: WebDocument }
+  | { kind: "saved"; saved: Saved; title?: string; uploader?: string; site?: string; document?: WebDocument;
+      /** Set when settings were asked for that this path cannot honour: the full file was saved, and this says so. */
+      settingsNotApplied?: string }
   /** The address isn't a video yt-dlp takes. */
   | { kind: "not_video" }
   /** This build has no video tools. */
@@ -111,9 +113,27 @@ export async function viaYtDlp(ctx: MediaCtx, url: string, want: Wanted, o: Vide
   }
 }
 
+/** The line a saved result carries when quality settings were asked for on a path that saves the site's one file. */
+export const SETTINGS_NOT_APPLIED = "the size, frame-rate and audio-only settings do not apply to this site; the full file was saved";
+
+/** Whether any of the settings only yt-dlp honours was asked for. */
+export function asksSettings(want: Wanted | undefined): boolean {
+  return want !== undefined && (want.maxHeight !== undefined || want.fps !== undefined || want.audioOnly === true || want.container !== undefined);
+}
+
+/** `r` with the settings line when settings were asked for: a path without them saves the full file, never refuses. */
+function noting(r: VideoResult, want: Wanted | undefined): VideoResult {
+  return r.kind === "saved" && asksSettings(want) ? { ...r, settingsNotApplied: SETTINGS_NOT_APPLIED } : r;
+}
+
 /** A direct video or audio link, fetched in Range requests as a download job. `knownSize` is what the first plain request
- *  said (Content-Length), checked against the disk before any body is fetched. */
-export async function viaDirect(ctx: MediaCtx, url: string, what: { kind: MediaKind; type: string }, knownSize: number | undefined, o: VideoOptions): Promise<VideoResult> {
+ *  said (Content-Length), checked against the disk before any body is fetched. `want` (the settings asked for) is not
+ *  applied: the file is the file; a saved result then says so in `settingsNotApplied`. */
+export async function viaDirect(ctx: MediaCtx, url: string, what: { kind: MediaKind; type: string }, knownSize: number | undefined, o: VideoOptions, want?: Wanted): Promise<VideoResult> {
+  return noting(await viaDirectAsIs(ctx, url, what, knownSize, o), want);
+}
+
+async function viaDirectAsIs(ctx: MediaCtx, url: string, what: { kind: MediaKind; type: string }, knownSize: number | undefined, o: VideoOptions): Promise<VideoResult> {
   const jobs = o.jobs ?? sharedJobs();
   await mkdir(ctx.tmpDir, { recursive: true });
   const r = await jobs.call(jobHash("direct", ctx.askedUrl ?? url), ctx.tmpDir, (job) => directFetch(job, url, {
@@ -138,7 +158,13 @@ export async function viaDirect(ctx: MediaCtx, url: string, what: { kind: MediaK
 }
 
 /** A WeChat Channels share link through the engine's own resolver (which needs the person's sign-in, not yet usable). */
-export async function viaWeChat(ctx: MediaCtx, url: string, o: VideoOptions): Promise<VideoResult> {
+/** WeChat Channels through its own resolver, which gives one file: `want` is not applied, and a saved result says so
+ *  in `settingsNotApplied`. */
+export async function viaWeChat(ctx: MediaCtx, url: string, o: VideoOptions, want?: Wanted): Promise<VideoResult> {
+  return noting(await viaWeChatAsIs(ctx, url, o), want);
+}
+
+async function viaWeChatAsIs(ctx: MediaCtx, url: string, o: VideoOptions): Promise<VideoResult> {
   const workDir = join(ctx.tmpDir, `wechat-${randomUUID().slice(0, 8)}`);
   try {
     await mkdir(workDir, { recursive: true, mode: 0o700 });

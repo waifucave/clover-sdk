@@ -157,6 +157,13 @@ describe("a media address", () => {
     expect(e.calls).toEqual([{ url: "https://img.example/cat.png", download: true }]);
   });
 
+  row("settings asked for on a direct file: the full file is saved, and the result says the settings did not apply", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
+    const r = await viaDirect(e.ctx, "https://v.example/clip.mp4", { kind: "video", type: "video/mp4" }, undefined, { jobs: e.jobs }, { maxHeight: 480, fps: 30 });
+    expect(r.kind === "saved" && r.settingsNotApplied).toBe("the size, frame-rate and audio-only settings do not apply to this site; the full file was saved");
+    const plain = await direct(e, "https://v.example/clip.mp4");
+    expect(plain.kind === "saved" && "settingsNotApplied" in plain).toBe(false);
+  });
+
   row("a direct video is fetched with download: true", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
     const s = savedOf(await direct(e, "https://v.example/clip.mp4"));
     expect(e.calls.map((c) => c.download)).toEqual([true]);
