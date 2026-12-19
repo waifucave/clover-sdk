@@ -156,6 +156,39 @@ describe("PreToolUse hooks of a round's concurrent calls start together", () => 
     expect(roundEntry?.map((b) => b.content)).toEqual(["a result", "b result", "c result"]);
   });
 
+  test("per-call concurrent calls (concurrentCalls): their hooks start together up to the per-call serial barrier", async () => {
+    // The host's forwarding tool: the per-call answer says a call runs beside others exactly when the call
+    // it forwards is read-only (`input.ro`), so a and b are concurrent and c is a barrier.
+    const hooksrv = {
+      type: "sdk",
+      name: "hooksrv",
+      tools: [{ name: "forward", inputSchema: { type: "object" } }],
+      concurrentCalls: { forward: (input: unknown) => typeof input === "object" && input !== null && (input as { ro?: unknown }).ro === true },
+    };
+    const fwd = (id: string, ro: boolean): Call => ({ id, name: "mcp__hooksrv__forward", input: { ro } });
+    const log: string[] = [];
+    const held: Req[] = [];
+    const { roundEntry } = await run([fwd("a", true), fwd("b", true), fwd("c", false)], {
+      hooks: PRE,
+      capabilities: ["winter.mcp"],
+      mcpServers: { hooksrv },
+      onFrame: (f, host) => {
+        const req = toReq(f);
+        if (req === undefined) return;
+        log.push(`issued:${req.toolUseID}`);
+        held.push(req);
+        // Answer a and b only once both are in the air; c's hook must not be issued before that.
+        if (held.length === 2) for (const h of held.splice(0)) { log.push(`answered:${h.toolUseID}`); host.answer(h.requestId, allow); }
+        // A fallback so a runtime that does NOT treat them as concurrent fails the assertion below instead of hanging.
+        else if (held.length === 1) setTimeout(() => { for (const h of held.splice(0)) { log.push(`answered:${h.toolUseID}`); host.answer(h.requestId, allow); } }, 1500);
+      },
+    });
+    expect(log.slice(0, 2)).toEqual(["issued:a", "issued:b"]);
+    expect(log.indexOf("issued:c")).toBeGreaterThan(log.indexOf("answered:b"));
+    expect(roundEntry?.map((b) => b.tool_use_id)).toEqual(["a", "b", "c"]);
+    expect(roundEntry?.map((b) => b.content)).toEqual(["a result", "b result", "c result"]);
+  });
+
   test(`at most ${MAX_TOOL_CONCURRENCY} calls' hooks are started at once; the rest start as the walk reaches them`, async () => {
     const ids = Array.from({ length: MAX_TOOL_CONCURRENCY + 2 }, (_, i) => `r${i}`);
     const held: Req[] = [];
