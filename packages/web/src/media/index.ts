@@ -28,3 +28,4 @@ export * from "./extract/util/download.ts";
 export * from "./extract/util/partials.ts";
 export * from "./extract/util/run.ts";
 export * from "./extract/media/ffmpeg.ts";
+export * from "./document.ts";
