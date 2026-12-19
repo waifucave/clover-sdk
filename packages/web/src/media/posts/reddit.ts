@@ -5,7 +5,7 @@
 // goes through the host's video path, as for any Reddit address.
 //
 // With the host's sign-in seam and its cookie fetch: the post JSON is asked without cookies first; only when Reddit
-// refused it (401, 403 or 429) is the seam asked, once, for reddit.com's cookies from the person's browser, and the
+// refused it (401 or 403; a rate limit is not a refusal) is the seam asked, once, for reddit.com's cookies from the person's browser, and the
 // same request retried with them. The post, its body and its first 100 comments with one level of replies come from
 // that answer. NOT PROVEN: this needs a signed-in check (the rows use a constructed answer in Reddit's listing shape,
 // not a recorded one). Nothing of the jar is kept, and no value of it reaches a note, an error or the document.
@@ -13,6 +13,7 @@ import { convertHtmlDocument } from "../../html.ts";
 import { MediaError } from "../media.ts";
 import { COMMENTS_MAX, quoteBlock, renderComments, type DocComment, type WebDocument } from "../document.ts";
 import { cookieHeader, cookiesFor, parseJar } from "../jar.ts";
+import { INVALID_HEADER_VALUE_RE } from "../extract/seam.ts";
 import { arr, getText, isObj, num, parseJson, str, type PostCtx, type PostReader } from "./common.ts";
 
 const HOSTS = new Set(["reddit.com", "www.reddit.com", "old.reddit.com", "new.reddit.com", "np.reddit.com", "m.reddit.com", "sh.reddit.com"]);
@@ -94,12 +95,18 @@ async function readSignedIn(ctx: PostCtx, post: { id: string; community: string;
     const doc = redditDocumentOf(parseJson(plain.text), post);
     if (doc !== undefined) return { ...doc, facts: { ...doc.facts, notes: doc.facts.notes.filter((n) => !n.startsWith("read with the person's")) } };
   }
-  if (plain.status !== 401 && plain.status !== 403 && plain.status !== 429) return `Reddit's post JSON gave ${plain.status}`;
+  if (plain.status !== 401 && plain.status !== 403) return `Reddit's post JSON gave ${plain.status}`;
   const got = await seam.cookies!(post.canonical);
   if (got.kind !== "jar") return got.text;
-  const header = cookieHeader(cookiesFor(parseJar(got.jar), jsonUrl, (ctx.nowSec ?? (() => Math.floor(Date.now() / 1000)))()));
+  const header = cookieHeader(cookiesFor(parseJar(got.jar), jsonUrl, (ctx.nowSec ?? (() => Math.floor(Date.now() / 1000)))()).filter((c) => !INVALID_HEADER_VALUE_RE.test(c.value)));
   if (header === "") return "the person's browser has no reddit.com cookies";
-  const signed = await getText(ctx, jsonUrl, header);
+  let signed: { status: number; text: string };
+  try {
+    signed = await getText(ctx, jsonUrl, header);
+  } catch {
+    // A failed request's error can carry a header value: never its words, a fixed line.
+    return "the request with the person's cookies failed";
+  }
   if (signed.status !== 200) return `Reddit refused the post JSON with the person's cookies too (${signed.status})`;
   return redditDocumentOf(parseJson(signed.text), post) ?? "Reddit's post JSON was not in the shape this reader knows";
 }

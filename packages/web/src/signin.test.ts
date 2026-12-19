@@ -348,7 +348,7 @@ describe("WeChat Channels' yuanbao session", () => {
     expect(!r2.ok && r2.failure.message).toBe("WeChat Channels needs the person's yuanbao.tencent.com sign-in, and Chrome has none that works. MOSS opened https://yuanbao.tencent.com/ in Chrome: ask them to sign in there (the WeChat QR code, or a phone number), then call WebFetch again with the same address.");
   });
 
-  test("the media entry asks the browser only after yuanbao refused; every yuanbao call goes through the session's fetch, the download through the public one with no Cookie", async () => {
+  test("the media entry asks the browser only when there is no session it may use without it (here: none configured); every yuanbao call goes through the session's fetch, the download through the public one with no Cookie", async () => {
     const dir = fresh();
     const { outside, events } = fakeOutside({ def: "com.google.chrome", jars: { chrome: YB_JAR } });
     const sessionCalls: { url: string; cookie: string | null }[] = [];
@@ -436,6 +436,21 @@ describe("Reddit with the person's cookies, after Reddit refused without them", 
       expect(doc?.markdown).toContain("Reddit shows this post's text, score and comments only to a signed-in reader.");
       expect(JSON.stringify(doc)).not.toContain(DUMMY);
     }
+  });
+
+  test("a cookie request that throws with the value in its message: a fixed line, and the value nowhere", async () => {
+    const { order, ctx } = setup({ anon: 403 });
+    const leaky: CoreFetch = async () => { throw new TypeError(`bad header value reddit_session=${DUMMY}`); };
+    const doc = await readPost({ ...ctx, signIn: { cookies: ctx.signIn.cookies, cookieFetch: leaky } }, POST);
+    expect(order.filter((s) => s.startsWith("seam"))).toHaveLength(1);
+    expect(doc?.facts.notes).toContain("the person's sign-in was not used: the request with the person's cookies failed");
+    expect(JSON.stringify(doc)).not.toContain(DUMMY);
+  });
+
+  test("a rate limit is not a refusal: the seam is not asked", async () => {
+    const { order, ctx } = setup({ anon: 429, signed: 200 });
+    await readPost(ctx, POST);
+    expect(order.some((s) => s.startsWith("seam"))).toBe(false);
   });
 
   test("no cookie fetch from the host: the post JSON is not asked and the seam never is", async () => {

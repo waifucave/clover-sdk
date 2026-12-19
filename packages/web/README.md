@@ -320,11 +320,13 @@ await viaYtDlp(ctx, url, want, { programs, signIn: seam });
 - Only the refused site's cookies leave a read (`siteCookies`); the one temp jar is removed before it answers, and no
   cookie value reaches a line, a note or an error.
 - `WeChatSession` gives WeChat Channels its yuanbao.tencent.com session: a configured one, the one this process last
-  got, then (only after yuanbao refused) the person's browser; with none there, yuanbao opens in that browser and the
+  got, then the person's browser (when yuanbao refused those, or there are none: then on the first call, after
+  `announce`); with none there, yuanbao opens in that browser and the
   answer says to call again. Every yuanbao call that carries the session goes through its `fetch`; the video's own
   download goes through the public fetch with no cookie.
 - `cookieFetch`: a post reader's retry with the person's cookies. Reddit retries its post JSON once with them after a
-  refusal (not proven against Reddit yet: it needs a signed-in check). X never asks.
+  refusal (401 or 403; not proven against Reddit yet: it needs a signed-in check). With `cookieFetch` passed, a Reddit
+  post a signed-out reader is refused runs `announce` and a browser read; leave it out to turn that off. X never asks.
 
 ## Supported public API and versioning
 
