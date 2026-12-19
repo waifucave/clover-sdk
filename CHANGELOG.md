@@ -6,6 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+## 0.0.121
+
 ### `@waifucave/clover-web/media`: WebFetch's media half
 
 - A second entry of the web package, moved from MOSS's web plugin: an image, video, audio or HLS address saved to a file; a page's declared media (meta tags, JSON-LD; with `"all"` what its `<main>`/`<article>` holds) found and saved, 1 video and 4 images by default, 3 and 10 with `"all"`; a known video site's video through yt-dlp, WeChat Channels through its own resolver, a direct video link as a background download job of Range requests. The root entry does not import it and keeps its size.

@@ -1,6 +1,6 @@
 {
   "name": "@waifucave/clover-web",
-  "version": "0.0.120",
+  "version": "0.0.121",
   "license": "MIT",
   "type": "module",
   "description": "Web search (Exa) and SSRF-guarded web fetching for agents, plus a media entry that saves images, video and audio, with no runtime dependencies. Runs under Node >= 20 and Bun.",
