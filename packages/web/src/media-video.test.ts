@@ -7,14 +7,15 @@ import { harness, isBun, type BunTestModule } from "./harness.test-support.ts";
 import { expect } from "./expect.test-support.ts";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mergeDomainLists } from "./domains.ts";
 import {
-  describeSaved, isKnownVideoHost, isWeChatHost, JOB_RECORD_FILE, JobManager, KNOWN_VIDEO_HOSTS, NOT_AVAILABLE_YET, notAvailableYet, pageShowsVideo,
+  chooseVariant, describeSaved, extractVariants, settingsLine, type MediaVariant, isKnownVideoHost, isWeChatHost, JOB_RECORD_FILE, JobManager, KNOWN_VIDEO_HOSTS, NOT_AVAILABLE_YET, notAvailableYet, pageShowsVideo,
   videoCapBytes, videoLimitBytes, viaWeChat, viaYtDlp, type CoreFetch, type MediaCtx, type MediaWords, type Programs, type SignInSeam, type VideoResult, type Wanted,
 } from "./media/index.ts";
 import { makeFake, type Fake, type FakeConfig } from "./media-fake-ytdlp.test-support.ts";
+import { makeFakeFfmpeg } from "./media-fake-ffmpeg.test-support.ts";
 
 // @ts-ignore -- `bun:test` has no types under the Node-only configs (the fence, this package's own tsconfig); it is imported only under Bun.
 const { describe, test } = await harness(isBun ? ((await import("bun:test")) as unknown as BunTestModule) : undefined);
@@ -340,13 +341,65 @@ describe("WeChat Channels", () => {
       };
       const r = await viaWeChat(wechatCtx(tmp, fetch), W, { signIn: seam }, { maxHeight: 720, audioOnly: true });
       expect(r.kind).toBe("saved");
-      // WeChat's resolver gives one file: the settings asked for are not applied, and the result says so.
-      expect(r.kind === "saved" && r.settingsNotApplied).toBe("the size, frame-rate and audio-only settings do not apply to this site; the full file was saved");
+      // WeChat's resolver gives one file: the size cannot be chosen, and with no ffmpeg given the sound cannot be copied
+      // out either; the full file is saved and the result names exactly those two.
+      expect(r.kind === "saved" && r.settingsNotApplied).toBe("the size setting does not apply to this site; audio only could not be applied (no ffmpeg was given); the full file was saved");
       expect(r.kind === "saved" && [r.site, r.title]).toEqual(["WeChat Channels", "A channel video"]);
       expect(bodies[1]).toEqual({ exportId: "export/ABC" }); // the singular string, not a list
       expect(seen.at(-1)).toEqual({ url: "https://finder.video.qq.com/x/stodownload?token=t", cookie: null, download: true });
       expect(readdirSync(tmp).filter((n) => n.startsWith("wechat-"))).toEqual([]);
     } finally { rmSync(tmp, { recursive: true, force: true }); }
+  });
+});
+
+describe("WeChat Channels and the settings", () => {
+  const W2 = "https://weixin.qq.com/sph/abc";
+  const seam: SignInSeam = { ...NOT_AVAILABLE_YET, wechat: { hasConfigured: () => true, forget: () => {}, acquire: async () => ({ ok: true, cred: { header: "hy_token=t; hy_user=u", origin: "wechat_cookie" } }) } };
+  const fetchOf = (): CoreFetch => async (url) => {
+    const table: Record<string, () => Response> = {
+      "https://yuanbao.tencent.com/api/weixin/get_parse_result": () => new Response(JSON.stringify({ code: 0, msg: "success", data: { wx_export_id: "export/ABC", author: "Tester", desc: "A channel video" } })),
+      "https://yuanbao.tencent.com/api/findergetobjecturl": () => new Response(JSON.stringify({ videoUrl: "https://finder.video.qq.com/x/stodownload?token=t" })),
+      "https://finder.video.qq.com/x/stodownload?token=t": () => new Response(new Uint8Array(3000).fill(5), { headers: { "content-type": "video/mp4" } }),
+    };
+    const make = table[url];
+    return make === undefined ? new Response("nope", { status: 404 }) : make();
+  };
+
+  test("audio only: the one MP4's sound track is copied out with the host's ffmpeg (stream copy), the video file removed", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "web-wechat-test-"));
+    const ff = makeFakeFfmpeg(join(tmp, "..", `${basename(tmp)}-ff`), { codec: "aac" });
+    try {
+      const ctx: MediaCtx = {
+        fetch: fetchOf(), signal: new AbortController().signal, cancelled: () => false, blocked: () => mergeDomainLists(), tmpDir: tmp, freeBytes: async () => 100 * GiB,
+        videoCap: videoCapBytes(undefined), written: new Set(),
+      };
+      const r = await viaWeChat(ctx, W2, { signIn: seam, programs: () => ({ ytDlp: "/none", jsRuntime: { kind: "deno", path: "/none" }, ffmpegDir: ff.dir }), interpreter: process.execPath, env: ff.env }, { audioOnly: true });
+      expect(r.kind).toBe("saved");
+      expect(r.kind === "saved" && [r.saved.kind, r.saved.type, r.saved.link.name.endsWith(".m4a"), r.site]).toEqual(["audio", "audio/mp4", true, "WeChat Channels"]);
+      expect(r.kind === "saved" && "settingsNotApplied" in r).toBe(false);
+      const args = ff.runs()[0]!;
+      for (const x of ["-map", "0:a:0", "-vn", "-c:a", "copy"]) expect(args).toContain(x);
+      expect(readdirSync(tmp).filter((n) => n.endsWith(".mp4"))).toEqual([]);
+      expect(readdirSync(tmp).filter((n) => n.endsWith(".m4a"))).toHaveLength(1);
+    } finally { rmSync(tmp, { recursive: true, force: true }); rmSync(ff.dir, { recursive: true, force: true }); }
+  });
+
+  test("the version seam: of several versions, the best at or under what was asked is taken (a made-up two-version answer: the site route gives one today)", () => {
+    const two: MediaVariant[] = [{ url: "https://v.example/1080", height: 1080, fps: 60 }, { url: "https://v.example/720", height: 720, fps: 30 }];
+    expect(chooseVariant(two, { maxHeight: 720 })).toEqual({ variant: two[1], applied: { maxHeight: true, fps: false } });
+    expect(chooseVariant(two, { maxHeight: 2160, fps: 60 })).toEqual({ variant: two[0], applied: { maxHeight: true, fps: true } });
+    expect(chooseVariant(two, { maxHeight: 360 })?.variant).toEqual(two[1]); // nothing at or under: the smallest there is
+    expect(chooseVariant(two, {})).toEqual({ variant: two[0], applied: { maxHeight: false, fps: false } });
+    // What the site gives today: one address, no height: nothing can be applied.
+    expect(extractVariants({ videoUrl: "https://finder.video.qq.com/x/stodownload?token=t" })).toEqual([{ url: "https://finder.video.qq.com/x/stodownload?token=t" }]);
+    expect(chooseVariant([{ url: "https://v.example/only" }], { maxHeight: 720 })?.applied).toEqual({ maxHeight: false, fps: false });
+  });
+
+  test("the settings line names only what was not applied", () => {
+    expect(settingsLine({ size: true, frameRate: true })).toBe("the size and frame-rate settings do not apply to this site; the full file was saved");
+    expect(settingsLine({ size: true, audioCopied: true })).toBe("the size setting does not apply to this site");
+    expect(settingsLine({ audioWhy: "no ffmpeg was given" })).toBe("audio only could not be applied (no ffmpeg was given); the full file was saved");
+    expect(settingsLine({})).toBeUndefined();
   });
 });
 

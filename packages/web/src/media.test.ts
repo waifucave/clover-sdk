@@ -7,7 +7,8 @@ import { expect } from "./expect.test-support.ts";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { makeFakeFfmpeg } from "./media-fake-ffmpeg.test-support.ts";
 import { mergeDomainLists } from "./domains.ts";
 import {
   checkAddress, describeSaved, fileDuration, findMedia, IMAGE_MAX_BYTES, JOB_RECORD_FILE, MIN_FREE_BYTES, JobManager, MediaError, planPageMedia, saveResponse, savePageMedia,
@@ -159,9 +160,44 @@ describe("a media address", () => {
 
   row("settings asked for on a direct file: the full file is saved, and the result says the settings did not apply", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
     const r = await viaDirect(e.ctx, "https://v.example/clip.mp4", { kind: "video", type: "video/mp4" }, undefined, { jobs: e.jobs }, { maxHeight: 480, fps: 30 });
-    expect(r.kind === "saved" && r.settingsNotApplied).toBe("the size, frame-rate and audio-only settings do not apply to this site; the full file was saved");
+    expect(r.kind === "saved" && r.settingsNotApplied).toBe("the size and frame-rate settings do not apply to this site; the full file was saved");
     const plain = await direct(e, "https://v.example/clip.mp4");
     expect(plain.kind === "saved" && "settingsNotApplied" in plain).toBe(false);
+  });
+
+  row("audio only on a direct file: the sound track is copied out with the host's ffmpeg (stream copy), the video file removed", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
+    const ff = makeFakeFfmpeg(join(e.dir, "..", `${basename(e.dir)}-ff`), { codec: "aac" });
+    try {
+      const r = await viaDirect(e.ctx, "https://v.example/clip.mp4", { kind: "video", type: "video/mp4" }, undefined,
+        { jobs: e.jobs, programs: () => ({ ytDlp: "/none", jsRuntime: { kind: "deno", path: "/none" }, ffmpegDir: ff.dir }), interpreter: process.execPath, env: ff.env }, { audioOnly: true });
+      const s = savedOf(r);
+      expect([s.kind, s.type]).toEqual(["audio", "audio/mp4"]);
+      expect(s.link.name.endsWith(".m4a")).toBe(true);
+      expect(r.kind === "saved" && "settingsNotApplied" in r).toBe(false);
+      const [args] = ff.runs();
+      for (const x of ["-vn", "-c:a", "copy", "-map", "0:a:0"]) expect(args).toContain(x);
+      expect(args!.join(" ")).not.toMatch(/libmp3lame|-b:a|-c:a (?!copy)/);
+      expect(e.files().filter((f) => f.endsWith(".mp4"))).toEqual([]); // the video file is gone
+      expect(e.files().filter((f) => f.endsWith(".m4a"))).toHaveLength(1);
+      expect([...e.ctx.written].every((f) => f.endsWith(".m4a"))).toBe(true);
+    } finally { rmSync(ff.dir, { recursive: true, force: true }); }
+  });
+
+  row("audio only with no ffmpeg given: the full file is kept, and the result says why", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
+    const r = await viaDirect(e.ctx, "https://v.example/clip.mp4", { kind: "video", type: "video/mp4" }, undefined, { jobs: e.jobs }, { audioOnly: true });
+    expect(savedOf(r).kind).toBe("video");
+    expect(r.kind === "saved" && r.settingsNotApplied).toBe("audio only could not be applied (no ffmpeg was given); the full file was saved");
+  });
+
+  row("audio only on a file with no sound track: the full file is kept, and the result says so", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
+    const ff = makeFakeFfmpeg(join(e.dir, "..", `${basename(e.dir)}-ff`), { codec: "" });
+    try {
+      const r = await viaDirect(e.ctx, "https://v.example/clip.mp4", { kind: "video", type: "video/mp4" }, undefined,
+        { jobs: e.jobs, programs: () => ({ ytDlp: "/none", jsRuntime: { kind: "deno", path: "/none" }, ffmpegDir: ff.dir }), interpreter: process.execPath, env: ff.env }, { audioOnly: true, maxHeight: 480 });
+      expect(savedOf(r).kind).toBe("video");
+      expect(r.kind === "saved" && r.settingsNotApplied).toBe("the size setting does not apply to this site; audio only could not be applied (the file has no sound track); the full file was saved");
+      expect(ff.runs()).toEqual([]); // nothing to copy: ffmpeg never ran
+    } finally { rmSync(ff.dir, { recursive: true, force: true }); }
   });
 
   row("a direct video is fetched with download: true", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {

@@ -269,6 +269,35 @@ function extractVideoUrl(json: unknown): string | null {
   return null;
 }
 
+/** One version of a video the object-url answer offers, with its height and frame rate when the answer gives them. */
+export interface MediaVariant { url: string; height?: number; fps?: number }
+
+/**
+ * The versions the object-url answer offers. The verified answer (an anonymous probe cannot see it; it was checked with
+ * a signed-in session when the resolver was written) names ONE address, so today this is one variant with no height
+ * or frame rate. This is the seam where smaller versions go, once a signed-in check shows the site offers them.
+ */
+export function extractVariants(json: unknown): MediaVariant[] {
+  const url = extractVideoUrl(json);
+  return url === null ? [] : [{ url }];
+}
+
+/**
+ * The version to take: with the size and frame rate asked for, the best (tallest, then fastest) at or under them,
+ * else the smallest there is; a setting counts as applied only when every version says its value for it. Nothing
+ * asked, or nothing known: the first (the site's own choice).
+ */
+export function chooseVariant(variants: readonly MediaVariant[], want: { maxHeight?: number; fps?: number } = {}): { variant: MediaVariant; applied: { maxHeight: boolean; fps: boolean } } | undefined {
+  if (variants.length === 0) return undefined;
+  const knows = (k: 'height' | 'fps') => variants.every((v) => typeof v[k] === 'number');
+  const applied = { maxHeight: want.maxHeight !== undefined && knows('height'), fps: want.fps !== undefined && knows('fps') };
+  if (!applied.maxHeight && !applied.fps) return { variant: variants[0]!, applied };
+  const fits = (v: MediaVariant) => (!applied.maxHeight || v.height! <= want.maxHeight!) && (!applied.fps || v.fps! <= want.fps!);
+  const order = (a: MediaVariant, b: MediaVariant) => (b.height ?? 0) - (a.height ?? 0) || (b.fps ?? 0) - (a.fps ?? 0);
+  const fitting = variants.filter(fits).sort(order);
+  return { variant: fitting[0] ?? [...variants].sort(order).at(-1)!, applied };
+}
+
 // ---------------------------------------------------------------------------
 // The resolver
 // ---------------------------------------------------------------------------
@@ -331,7 +360,8 @@ export class WeChatHeadlessResolver implements VideoResolver {
     const objFailure = businessFailure(classifyBusinessError(objRes.json, objRes.httpStatus), this.app);
     if (objFailure) return objFailure;
 
-    const mediaUrl = extractVideoUrl(objRes.json);
+    const chosen = chooseVariant(extractVariants(objRes.json), opts.want);
+    const mediaUrl = chosen?.variant.url;
     if (!mediaUrl) {
       return {
         status: 'extractor_failed', resolvedBy: 'wechat',
@@ -341,7 +371,8 @@ export class WeChatHeadlessResolver implements VideoResolver {
 
     const shareId = parseShareLink(url)?.shareId;
     const title = parsedExport.title || parsedExport.author || (shareId ? `WeChat video ${shareId}` : 'WeChat video');
-    return this.download(mediaUrl, opts, title);
+    const done = await this.download(mediaUrl, opts, title);
+    return done.status === 'ok' && chosen !== undefined && (chosen.applied.maxHeight || chosen.applied.fps) ? { ...done, applied: chosen.applied } : done;
   }
 
   /** Stage 4 (verified): the media URL is self-authenticated (token+sign) -- no cookie needed. */

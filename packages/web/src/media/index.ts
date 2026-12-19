@@ -18,6 +18,9 @@ export * from "./extract/resolve/index.ts";
 export * from "./extract/resolve/ytdlp.ts";
 export {
   businessFailure,
+  chooseVariant,
+  extractVariants,
+  type MediaVariant,
   checkSession,
   classifyBusinessError,
   parseShareLink,

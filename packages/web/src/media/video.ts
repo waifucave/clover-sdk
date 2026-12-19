@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { directFetch } from "./direct.ts";
 import { jobHash, sharedJobs, type JobManager } from "./jobs.ts";
 import { fileDuration, fmtBytes, kindOf, type MediaCtx, type MediaKind, type Saved } from "./media.ts";
@@ -15,6 +15,7 @@ import { notAvailableYet, type SignInSeam } from "./extract/seam.ts";
 import { DOWNLOAD_MAX_BYTES, DOWNLOAD_REQUEST_MAX_MS, mediaWords } from "./contract.ts";
 import { ytDlpFetch, type Wanted } from "./extract/resolve/ytdlp.ts";
 import { WeChatHeadlessResolver } from "./extract/resolve/wechat.ts";
+import { copyAudioOut } from "./extract/media/ffmpeg.ts";
 import { commentArgsFor, documentFromInfo } from "./video-document.ts";
 import type { WebDocument } from "./document.ts";
 
@@ -33,7 +34,7 @@ export interface VideoOptions {
   /** How long the host lets one `download: true` request run (`DOWNLOAD_REQUEST_MAX_MS`); a Range request is stopped
    *  30 seconds before it. */
   requestMaxMs?: number;
-  /** Test seam: runs yt-dlp as a script through this program. */
+  /** Test seam: runs yt-dlp (and, for audio only on a one-file path, ffprobe and ffmpeg) as scripts through this program. */
   interpreter?: string;
   /** The download jobs; the host half's one shared manager unless a test hands its own. */
   jobs?: JobManager;
@@ -113,24 +114,72 @@ export async function viaYtDlp(ctx: MediaCtx, url: string, want: Wanted, o: Vide
   }
 }
 
-/** The line a saved result carries when quality settings were asked for on a path that saves the site's one file. */
-export const SETTINGS_NOT_APPLIED = "the size, frame-rate and audio-only settings do not apply to this site; the full file was saved";
-
-/** Whether any of the settings only yt-dlp honours was asked for. */
-export function asksSettings(want: Wanted | undefined): boolean {
-  return want !== undefined && (want.maxHeight !== undefined || want.fps !== undefined || want.audioOnly === true || want.container !== undefined);
+/** What a path that saves the site's one file says of the settings it could not apply: only those, by name. */
+export function settingsLine(notApplied: { size?: boolean; frameRate?: boolean; container?: boolean; audioWhy?: string; audioCopied?: boolean }): string | undefined {
+  const names = [notApplied.size ? "size" : "", notApplied.frameRate ? "frame-rate" : "", notApplied.container ? "container" : ""].filter(Boolean);
+  const parts: string[] = [];
+  if (names.length > 0) {
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+    parts.push(`the ${list} setting${names.length === 1 ? " does" : "s do"} not apply to this site`);
+  }
+  if (notApplied.audioWhy !== undefined) parts.push(`audio only could not be applied (${notApplied.audioWhy})`);
+  if (parts.length === 0) return undefined;
+  return `${parts.join("; ")}${notApplied.audioCopied === true ? "" : "; the full file was saved"}`;
 }
 
-/** `r` with the settings line when settings were asked for: a path without them saves the full file, never refuses. */
-function noting(r: VideoResult, want: Wanted | undefined): VideoResult {
-  return r.kind === "saved" && asksSettings(want) ? { ...r, settingsNotApplied: SETTINGS_NOT_APPLIED } : r;
+/**
+ * A one-file path's saved result, finished for the settings asked: with `audioOnly`, the sound track is copied out of
+ * the saved file with the host's ffmpeg (stream copy, never a re-encode) and the video file removed; with no ffmpeg,
+ * no sound track, or a failed copy, the full file stays and the result says why. Size, frame rate and container are
+ * named as not applied unless the resolver chose a version that honours them (`applied`).
+ */
+async function finishOneFile(ctx: MediaCtx, r: VideoResult, want: Wanted | undefined, o: VideoOptions, applied?: { maxHeight: boolean; fps: boolean }): Promise<VideoResult> {
+  if (r.kind !== "saved" || want === undefined) return r;
+  let out: VideoResult & { kind: "saved" } = r;
+  let audioWhy: string | undefined;
+  if (want.audioOnly === true && r.saved.kind === "video") {
+    const p = (o.programs ?? noPrograms)();
+    if (p === undefined) {
+      audioWhy = "no ffmpeg was given";
+    } else {
+      const videoFile = fileURLToPath(r.saved.link.uri);
+      const work = join(ctx.tmpDir, `audio-${randomUUID().slice(0, 8)}`);
+      await mkdir(work, { recursive: true, mode: 0o700 });
+      try {
+        const base = basename(videoFile).replace(/\.[^.]+$/, "").replace(/^[0-9a-f]{8}-/, "");
+        const got = await copyAudioOut(p.ffmpegDir, videoFile, work, base, { ...(o.interpreter === undefined ? {} : { interpreter: o.interpreter }), env: o.env ?? process.env, signal: ctx.signal });
+        if (!got.ok) {
+          audioWhy = got.why;
+        } else {
+          const saved = await adopt(ctx, got.file, r.saved.url, { kind: "audio", ...(r.saved.durationSec === undefined ? {} : { durationSec: r.saved.durationSec }), detail: got.codec });
+          if ("stopped" in saved) {
+            audioWhy = saved.stopped;
+          } else {
+            // The video file is this call's own recorded file: removed, and no longer handed back.
+            await rm(videoFile, { force: true });
+            ctx.written.delete(videoFile);
+            out = { ...r, saved };
+          }
+        }
+      } finally {
+        await rm(work, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+  }
+  const line = settingsLine({
+    size: want.maxHeight !== undefined && applied?.maxHeight !== true,
+    frameRate: want.fps !== undefined && applied?.fps !== true,
+    container: want.container !== undefined && want.audioOnly !== true,
+    ...(audioWhy === undefined ? {} : { audioWhy }), audioCopied: out !== r,
+  });
+  return line === undefined ? out : { ...out, settingsNotApplied: line };
 }
 
 /** A direct video or audio link, fetched in Range requests as a download job. `knownSize` is what the first plain request
  *  said (Content-Length), checked against the disk before any body is fetched. `want` (the settings asked for) is not
  *  applied: the file is the file; a saved result then says so in `settingsNotApplied`. */
 export async function viaDirect(ctx: MediaCtx, url: string, what: { kind: MediaKind; type: string }, knownSize: number | undefined, o: VideoOptions, want?: Wanted): Promise<VideoResult> {
-  return noting(await viaDirectAsIs(ctx, url, what, knownSize, o), want);
+  return finishOneFile(ctx, await viaDirectAsIs(ctx, url, what, knownSize, o), want, o);
 }
 
 async function viaDirectAsIs(ctx: MediaCtx, url: string, what: { kind: MediaKind; type: string }, knownSize: number | undefined, o: VideoOptions): Promise<VideoResult> {
@@ -161,21 +210,23 @@ async function viaDirectAsIs(ctx: MediaCtx, url: string, what: { kind: MediaKind
 /** WeChat Channels through its own resolver, which gives one file: `want` is not applied, and a saved result says so
  *  in `settingsNotApplied`. */
 export async function viaWeChat(ctx: MediaCtx, url: string, o: VideoOptions, want?: Wanted): Promise<VideoResult> {
-  return noting(await viaWeChatAsIs(ctx, url, o), want);
+  const r = await viaWeChatAsIs(ctx, url, o, want);
+  return finishOneFile(ctx, r.result, want, o, r.applied);
 }
 
-async function viaWeChatAsIs(ctx: MediaCtx, url: string, o: VideoOptions): Promise<VideoResult> {
+async function viaWeChatAsIs(ctx: MediaCtx, url: string, o: VideoOptions, want?: Wanted): Promise<{ result: VideoResult; applied?: { maxHeight: boolean; fps: boolean } }> {
   const workDir = join(ctx.tmpDir, `wechat-${randomUUID().slice(0, 8)}`);
   try {
     await mkdir(workDir, { recursive: true, mode: 0o700 });
     const app = mediaWords(ctx.words).app;
     const r = await new WeChatHeadlessResolver((o.signIn ?? notAvailableYet(app)).wechat, app).resolve(url, {
       workDir, fetch: ctx.fetch, signal: ctx.signal, duration: fileDuration,
+      ...(want === undefined ? {} : { want: { ...(want.maxHeight === undefined ? {} : { maxHeight: want.maxHeight }), ...(want.fps === undefined ? {} : { fps: want.fps }) } }),
     });
-    if (r.status !== "ok") return { kind: "stopped", text: r.message };
+    if (r.status !== "ok") return { result: { kind: "stopped", text: r.message } };
     const saved = await adopt(ctx, r.filePath, url, r.duration > 0 ? { durationSec: r.duration } : {});
-    if ("stopped" in saved) return { kind: "stopped", text: saved.stopped };
-    return { kind: "saved", saved, ...(r.title === "" ? {} : { title: r.title }), site: "WeChat Channels" };
+    if ("stopped" in saved) return { result: { kind: "stopped", text: saved.stopped } };
+    return { result: { kind: "saved", saved, ...(r.title === "" ? {} : { title: r.title }), site: "WeChat Channels" }, ...(r.applied === undefined ? {} : { applied: r.applied }) };
   } finally {
     await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }

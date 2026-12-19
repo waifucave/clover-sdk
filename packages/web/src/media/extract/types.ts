@@ -22,6 +22,9 @@ export interface ResolvedMedia {
   title: string;
   duration: number;
   resolvedBy: 'ytdlp' | 'wechat';
+  /** Which of the size and frame-rate settings asked for (`ResolveOptions.want`) the file honours: a resolver that
+   *  could choose among versions of the video says so here; absent, none was. */
+  applied?: { maxHeight: boolean; fps: boolean };
   /** Absent means 'none'. */
   cookies?: CookieUse;
 }
@@ -49,6 +52,8 @@ export interface ResolveOptions {
   signal?: AbortSignal;
   /** The length of a saved file, when known (the web plugin's header reader). */
   duration?: (file: string) => Promise<number | undefined>;
+  /** The size and frame rate asked for: a resolver offered several versions takes the best at or under them. */
+  want?: { maxHeight?: number; fps?: number };
 }
 
 export interface VideoResolver {

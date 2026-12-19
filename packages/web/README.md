@@ -286,8 +286,11 @@ document; an image in it is an address the agent can pass back to be saved.
 - `videoDocument(ctx, url, { programs })`: a video's page through one yt-dlp info run, nothing downloaded: description,
   counts, comments (YouTube: the first 100 top-level with one level of replies), transcript from the captions.
 - `viaYtDlp(ctx, url, want, { ..., document: {} })`: the file and the document from ONE yt-dlp read (the download's info
-  run gathers the comments; the result carries `document`). `viaWeChat` and `viaDirect` save their one file in full
-  and set `settingsNotApplied` when `maxHeight`/`fps`/`audioOnly`/`container` were asked for.
+  run gathers the comments; the result carries `document`).
+- `viaWeChat` and `viaDirect` save the site's one file. `audioOnly` copies its sound track out with the host's ffmpeg
+  (`programs().ffmpegDir`; stream copy, never a re-encode) and removes the video file. `maxHeight` and `fps` apply only
+  where the site offers several versions (the WeChat resolver's `extractVariants`/`chooseVariant` seam; today the site
+  route returns one). Whatever could not be applied is named in `settingsNotApplied`, and the full file is kept.
 - Several addresses at once: documents keep no state between calls; what they share is the download-job manager (one
   job per address and settings, by design) and yt-dlp's cache folder under the temp folder. Saved files get unique
   names. `buildWebFetchMultiDigestRequest({ documents: [{ url, title?, text }], prompt })` asks one question over several
