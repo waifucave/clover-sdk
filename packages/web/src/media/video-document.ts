@@ -64,18 +64,26 @@ const clock = (s: number): string => {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
 };
 
-/** yt-dlp's comment list (flat, each with its `parent`: "root" or a comment's id) as top-level comments with their replies. */
-export function commentsOf(list: unknown): DocComment[] {
+/** yt-dlp's comment list (flat, each with its `parent`: "root" or a comment's id) as top-level comments with their replies.
+ *  A comment's time is given as yt-dlp knows it: an exact time when it has one; when its time is an estimate (YouTube's
+ *  "6 years ago", which yt-dlp keeps beside the estimated `timestamp` in `_time_text`), the site's own words, and with
+ *  `estimatedTimes` and no words, the day only. */
+export function commentsOf(list: unknown, o: { estimatedTimes?: boolean } = {}): DocComment[] {
   const top: (DocComment & { id?: string })[] = [];
   const byId = new Map<string, DocComment>();
   const pending: { parent: string; c: DocComment }[] = [];
   for (const raw of arr(list).filter(isObj)) {
     const text = str(raw["text"]) ?? "";
     const ts = num(raw["timestamp"]);
+    const words = str(raw["_time_text"]);
+    const date = words !== undefined ? words
+      : ts === undefined ? undefined
+      : o.estimatedTimes === true ? new Date(ts * 1000).toISOString().slice(0, 10)
+      : new Date(ts * 1000).toISOString();
     const score = num(raw["like_count"]);
     const c: DocComment = {
       author: str(raw["author"]) ?? "someone", text,
-      ...(ts === undefined ? {} : { date: new Date(ts * 1000).toISOString() }),
+      ...(date === undefined ? {} : { date }),
       ...(score === undefined ? {} : { score }),
     };
     const parent = str(raw["parent"]) ?? "root";
@@ -205,15 +213,17 @@ export async function documentFromInfo(ctx: MediaCtx, info: unknown, url: string
     }
   }
   let comments: WebDocument["facts"]["comments"];
-  const total = typeof i.comment_count === "number" ? i.comment_count : undefined;
+  // yt-dlp's `comment_count` is the site's own count only when it gathered no comments: once it gathers them, it
+  // replaces the count with how many it gathered (extractor/common.py, `extract_comments`), under this run's limits.
+  const total = typeof i.comment_count === "number" && !Array.isArray(i.comments) ? i.comment_count : undefined;
   if (o.comments !== false) {
     if (o.commentsFailed !== undefined) {
       lines.push("## Comments\n\nThe comments could not be gathered.");
       comments = { included: 0, replies: 0, ...(total === undefined ? {} : { total }) };
     } else if (Array.isArray(i.comments)) {
-      const c = renderComments(commentsOf(i.comments), total);
+      const c = renderComments(commentsOf(i.comments, { estimatedTimes: site === "Youtube" }));
       lines.push(c.markdown);
-      comments = { included: c.included, replies: c.replies, ...(total === undefined ? {} : { total }) };
+      comments = { included: c.included, replies: c.replies };
     } else {
       lines.push(`## Comments\n\n${total === undefined ? "yt-dlp gathered no comments for this site." : `The site counts ${total.toLocaleString("en-US")} comments; yt-dlp gathered none of them for this site.`}`);
       comments = { included: 0, replies: 0, ...(total === undefined ? {} : { total }) };

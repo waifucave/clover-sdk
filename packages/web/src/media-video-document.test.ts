@@ -24,7 +24,7 @@ const INFO = {
   automatic_captions: { en: [{ ext: "vtt", url: "https://captions.example/auto.vtt" }] },
   comments: [
     { id: "c1", parent: "root", author: "@first", text: "Great video", timestamp: 1_700_000_100, like_count: 50 },
-    { id: "c2", parent: "root", author: "@second", text: "Second comment", like_count: 3 },
+    { id: "c2", parent: "root", author: "@second", text: "Second comment", like_count: 3, timestamp: 1_600_000_000, _time_text: "3 years ago" },
     { id: "r1", parent: "c1", author: "@someone", text: "Thanks!", like_count: 7 },
   ],
 };
@@ -78,8 +78,10 @@ describe("a video's page as a document", () => {
     expect(d.markdown).toContain("![thumbnail](https://i.ytimg.com/vi/abc123/maxresdefault.jpg)");
     expect(d.markdown).toContain("## Description\n\nWhat the video is about.\nSecond line.");
     expect(d.markdown).toContain("## Transcript (en, captions)\n\nHello and welcome.\nThis is the video.\nFish & chips.");
-    expect(d.markdown).toContain("## Comments (2 of 1,234)\n\n- **@first** (2023-11-14T22:15:00.000Z, 50 likes): Great video\n  - **@someone** (7 likes): Thanks!\n- **@second** (3 likes): Second comment");
-    expect(d.facts).toEqual({ kind: "video", site: "Youtube", title: "A video", images: 1, comments: { included: 2, replies: 1, total: 1234 }, transcript: true, video: YT, notes: [] });
+    // yt-dlp's comment_count (1,234 here) is how many it gathered once it gathers any, not the site's own count: no total.
+    // YouTube's comment times are estimates: the site's words when yt-dlp kept them, else the day only.
+    expect(d.markdown).toContain("## Comments (the first 2)\n\n- **@first** (2023-11-14, 50 likes): Great video\n  - **@someone** (7 likes): Thanks!\n- **@second** (3 years ago, 3 likes): Second comment");
+    expect(d.facts).toEqual({ kind: "video", site: "Youtube", title: "A video", images: 1, comments: { included: 2, replies: 1 }, transcript: true, video: YT, notes: [] });
     expect(e.asked).toEqual([VTT_URL]); // the captions file only, never the video
   });
 
@@ -107,7 +109,7 @@ describe("a video's page as a document", () => {
     expect(d.facts.notes).toEqual(["the captions could not be read (the site answered 404)"]);
   }, {});
 
-  row("when gathering the comments fails, the video is read once more without them and the document says so", { info: INFO, commentsStderr: "ERROR: [youtube] abc123: comments timed out\n" }, async (e) => {
+  row("when gathering the comments fails, the video is read once more without them and the document says so", { info: { ...INFO, comments: undefined }, commentsStderr: "ERROR: [youtube] abc123: comments timed out\n" }, async (e) => {
     const d = docOf(await e.doc());
     const runs = e.fake.runs();
     expect(runs).toHaveLength(2);
@@ -155,6 +157,12 @@ describe("the pieces", () => {
     expect(vttText(VTT)).toBe("Hello and welcome.\nThis is the video.\nFish & chips.");
   });
 
+  test("comment times: exact where the site gives them, the day or the site's words where they are estimates", () => {
+    const list = [{ id: "a", parent: "root", text: "x", timestamp: 1_700_000_100 }, { id: "b", parent: "root", text: "y", timestamp: 1_700_000_100, _time_text: "2 years ago" }];
+    expect(commentsOf(list).map((c) => c.date)).toEqual(["2023-11-14T22:15:00.000Z", "2 years ago"]);
+    expect(commentsOf(list, { estimatedTimes: true }).map((c) => c.date)).toEqual(["2023-11-14", "2 years ago"]);
+  });
+
   test("comments: replies under their parent, a reply whose parent is not there left out", () => {
     const c = commentsOf([{ id: "a", parent: "root", text: "x" }, { id: "b", parent: "a", text: "y" }, { id: "c", parent: "gone", text: "z" }]);
     expect(c).toEqual([{ author: "someone", text: "x", replies: [{ author: "someone", text: "y" }] }]);
@@ -185,7 +193,7 @@ describe("the file and the document from one yt-dlp read", () => {
       const d = r.kind === "saved" ? r.document : undefined;
       expect(d?.markdown).toContain("## Description");
       expect(d?.markdown).toContain("## Transcript (en, captions)");
-      expect(d?.markdown).toContain("## Comments (2 of 1,234)");
+      expect(d?.markdown).toContain("## Comments (the first 2)");
       expect(asked).toEqual([VTT_URL]);
     } finally {
       await jobs.close();

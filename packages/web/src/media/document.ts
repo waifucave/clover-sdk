@@ -60,7 +60,8 @@ function commentHead(c: DocComment): string {
   return `**${c.author}**${bits.length > 0 ? ` (${bits.join(", ")})` : ""}`;
 }
 
-/** The comments section: "## Comments (100 of 12,431)" and each comment with its replies indented one level. */
+/** The comments section: "## Comments (100 of 12,431)" when `total` is the site's own count, "## Comments (the first 100)"
+ *  without one, and each comment with its replies indented one level. */
 export function renderComments(comments: readonly DocComment[], total?: number): { markdown: string; included: number; replies: number } {
   const shown = comments.slice(0, COMMENTS_MAX);
   let replies = 0;
@@ -72,7 +73,8 @@ export function renderComments(comments: readonly DocComment[], total?: number):
       lines.push(`  - ${commentHead(r)}: ${r.text.replace(/\n+/g, "\n    ")}`);
     }
   }
-  const of = total !== undefined && total !== shown.length ? `${count(shown.length)} of ${count(total)}` : count(shown.length);
+  // With the site's own count: "100 of 12,431". Without one, only what is here is said: "the first 100".
+  const of = total !== undefined ? (total !== shown.length ? `${count(shown.length)} of ${count(total)}` : count(shown.length)) : `the first ${count(shown.length)}`;
   return { markdown: `## Comments (${of})\n\n${shown.length > 0 ? lines.join("\n") : "None."}`, included: shown.length, replies };
 }
 

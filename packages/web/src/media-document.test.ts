@@ -73,6 +73,10 @@ describe("the comments section", () => {
     expect([r.included, r.replies]).toEqual([2, 1]);
   });
 
+  test("without the site's own count, only what is here is said", () => {
+    expect(renderComments([{ author: "a", text: "x" }]).markdown).toBe("## Comments (the first 1)\n\n- **a**: x");
+  });
+
   test("at most 100 top-level comments", () => {
     const many = Array.from({ length: 150 }, (_, i) => ({ author: `u${i}`, text: "x" }));
     const r = renderComments(many, 150);
