@@ -68,3 +68,26 @@ each session needs its own JavaScript realm: run one session per Bun `Worker`.
 ## License
 
 MIT — see [`LICENSE`](./LICENSE), which ships in the published tarball.
+
+## Host sandbox reports
+
+For a host-owned folder of projects, put the parent in both `filesystem.denyWrite` and
+`filesystem.allowWriteWithin`, then list each existing project directory in
+`filesystem.allowWrite`. Set `sandboxFromHost: true` for session settings. Each project
+costs one path regardless of key length. Only its contents reopen. Siblings, new names
+beside it, and nested denies stay closed. Check `writeNotReopened` on the command result.
+Command sandboxing uses Seatbelt on macOS and bubblewrap on Linux. Windows has no
+command sandbox.
+
+On Linux, `RunCommandResult.denyPatternsNotWalkedEverywhere` lists distinct read regexes
+searched only under writable roots. Matches elsewhere are outside that command's search.
+`denyPatternWalkDetails` gives one `{ pattern, folder, why }` per distinct cause.
+`filesystem-root` means the search would start at `/`. `unbounded-above-root` means
+an unbounded pattern starts at or above a writable root. `paired-folder-holds-root`
+means a caller-supplied search folder contains a writable root.
+
+A read regex with no identifiable or supplied folder throws `SandboxConfigError` with
+`code === "unwalkable-read-pattern"` before walking. Its `denyPatternWalkDetails` has
+`folder: null` and `why: "no-walkable-folder"`. A walk that starts and hits a limit
+instead reports `unfinishedReadWalks` with its patterns, folder, limits (`by`) and
+masked paths. The command can still run.

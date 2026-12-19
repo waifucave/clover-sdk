@@ -198,7 +198,13 @@ export const DEFAULT_SANDBOX_SETTINGS: Readonly<SandboxSettings> = Object.freeze
 /** What a typed `SandboxConfigError` refused, for a host to match on (the message is for people and may change): `unwalkable-read-pattern` a read deny regex that names no folder the Linux
  *  sandbox can walk (not `^/` and a literal path, or a top-level `|`) and that no `denyReadGlobEntries` entry pairs with one. */
 export type SandboxConfigErrorCode = "unwalkable-read-pattern";
+/** Where a Linux read pattern was searched only under writable roots, or why it could not be walked at all. */
+export type DenyPatternWalkDetail =
+  | { pattern: string; folder: null; why: "no-walkable-folder" }
+  | { pattern: string; folder: string; why: "filesystem-root" | "unbounded-above-root" | "paired-folder-holds-root" };
 export class SandboxConfigError extends Error {
+  /** A refused read pattern has no walkable folder. */
+  readonly denyPatternWalkDetails?: DenyPatternWalkDetail[];
   /** Set on the refusals a host can act on (`SandboxConfigErrorCode`); absent on the others. */
   readonly code?: SandboxConfigErrorCode;
   /** The patterns the refusal is about, as the caller passed them. */
@@ -209,6 +215,7 @@ export class SandboxConfigError extends Error {
     if (detail !== undefined) {
       this.code = detail.code;
       this.patterns = [...detail.patterns];
+      this.denyPatternWalkDetails = detail.patterns.map(pattern => ({ pattern, folder: null, why: "no-walkable-folder" }));
     }
   }
 }
@@ -1841,8 +1848,8 @@ export function linuxSandboxListsFor(
   input: SeatbeltProfileInput,
   expand: (prefix: string, regexes: readonly RegExp[], hint?: { first?: boolean; remaining?: number; levels?: number }) => string[][] | { found: string[][]; complete: boolean; unwalked?: string[]; short?: WalkShortfall[]; collapsed?: string[] },
   /** `sizeOf`: an earlier walk's entry count for a prefix (linux-bwrap.ts `walkSizes`), to walk the small ones first. */
-  o: { sizeOf?: (prefix: string) => number | undefined } = {},
-): { deniesInServedRoots?: { read: string[]; write: string[] }; writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[]; allowRead?: string[]; reopened?: string[]; writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[]; denyPatternsNotWalkedEverywhere?: string[]; unfinishedReadWalks?: UnfinishedReadWalk[] } {
+  o: { sizeOf?: (prefix: string) => number | undefined; /** Include host diagnostics only for the command report, keeping the mount plan unchanged. */ includeWalkDetails?: boolean } = {},
+): { deniesInServedRoots?: { read: string[]; write: string[] }; writableRoots: string[]; denyWrite: string[]; denyRead: string[]; ensureFolders: string[]; notHeld?: { root: string; prefix: string }[]; allowRead?: string[]; reopened?: string[]; writeNotReopened?: { path: string; reason: string; code: WriteNotReopenedCode }[]; denyPatternsNotWalkedEverywhere?: string[]; denyPatternWalkDetails?: DenyPatternWalkDetail[]; unfinishedReadWalks?: UnfinishedReadWalk[] } {
   const brand = input.brand ?? WINTER_BRAND;
   const durableRoot = input.storeHome ?? input.winterHome;
   const allRoots = [...new Set([input.cwd, ...(input.writableRoots ?? [])].map(canon))];
@@ -1939,6 +1946,11 @@ export function linuxSandboxListsFor(
   // A regex that names no folder (not `^/` and a literal path, or several top-level branches) can't be walked: refused, unless a `denyReadGlobEntries` entry pairs it
   // with a folder. One anchored at `/` (`/**/.env`) is walked under the roots only, the residual this file states; the run says so (`denyPatternsNotWalkedEverywhere`).
   const notWalkedEverywhere = new Set<string>();
+  const walkDetails = new Map<string, DenyPatternWalkDetail>();
+  const rootsOnly = (pattern: string, folder: string, why: Exclude<DenyPatternWalkDetail["why"], "no-walkable-folder">) => {
+    notWalkedEverywhere.add(pattern);
+    if (o.includeWalkDetails) walkDetails.set(JSON.stringify([pattern, folder, why]), { pattern, folder, why });
+  };
   const paired = new Set((input.denyReadGlobEntries ?? []).filter((e) => e.fixedPrefix !== "/" && e.fixedPrefix !== "").map((e) => e.regex));
   const callerPattern = (source: string, given: readonly string[], into: Set<string>, kind: "read" | "write"): void => {
     const anchorDir = regexAnchorDir(source);
@@ -1961,7 +1973,7 @@ export function linuxSandboxListsFor(
       throw new SandboxConfigError(`sandbox: the read deny pattern ${JSON.stringify(source)} names no folder the Linux sandbox can walk to find its matches (it does not start with ^/ and a literal path, or it has a top-level |), and no denyReadGlobEntries entry pairs it with its folder: refused (a deny that would mask nothing outside the writable roots is never applied as if it held; split a glob with computeDenyPaths)`, { code: "unwalkable-read-pattern", patterns: [source] });
     }
     if (anchorDir === "/") {
-      notWalkedEverywhere.add(source);
+      rootsOnly(source, "/", "filesystem-root");
       expandUnder(distinctOnce(roots, () => roots), source, into);
       return;
     }
@@ -1979,7 +1991,7 @@ export function linuxSandboxListsFor(
     // An UNBOUNDED pattern whose folder holds a writable root (`~/**/x`, a folder above the project): the same residual as one anchored at `/`. Walked under the roots
     // only and reported: the home itself is never walked, so a large home never hides itself from every command. The file tools still judge such a rule at each call, everywhere.
     if (levels === undefined && holdsARoot(own)) {
-      notWalkedEverywhere.add(source);
+      rootsOnly(source, own, "unbounded-above-root");
       if (linked !== undefined) expandUnder(roots.filter((r) => r === own || r.startsWith(`${own}/`)), source, into, undefined, linked);
       expandUnder(distinctOnce(roots, () => roots), source, into);
       return;
@@ -2007,7 +2019,7 @@ export function linuxSandboxListsFor(
     // An entry whose folder is `/` (`/**/.env`: `globDenyEntriesOf` pairs it with "/") is the residual: walked under the roots, never from `/` (before this its walk
     // started at `/` and read the whole disk until its share of the command's allowance ran out, masking whatever it had reached by then).
     if (e.fixedPrefix === "/" || e.fixedPrefix === "" || regexAnchorDir(e.regex) === "/") {
-      notWalkedEverywhere.add(e.regex);
+      rootsOnly(e.regex, "/", "filesystem-root");
       expandUnder(distinctOnce(roots, () => roots), e.regex, readInto(e.regex));
       continue;
     }
@@ -2015,7 +2027,7 @@ export function linuxSandboxListsFor(
     if (regexAnchorDir(e.regex) !== undefined) { callerPattern(e.regex, [], readInto(e.regex), "read"); continue; }
     // One that names none, paired with a folder: walked there; an entry folder that holds a writable root is the residual (roots only, reported).
     const f = canonOnce(e.fixedPrefix);
-    if (holdsARoot(f)) { notWalkedEverywhere.add(e.regex); expandUnder(distinctOnce(roots, () => roots), e.regex, readInto(e.regex)); continue; }
+    if (holdsARoot(f)) { rootsOnly(e.regex, f, "paired-folder-holds-root"); expandUnder(distinctOnce(roots, () => roots), e.regex, readInto(e.regex)); continue; }
     expandUnder([f], e.regex, readInto(e.regex));
   }
   // `allowRead`: the user's plain read denies (not the firm ones), for the allows that count (below, once every deny is in).
@@ -2211,7 +2223,7 @@ export function linuxSandboxListsFor(
     f.masked = f.masked.filter((m) => !isServed(m) && (!maskOnly.has(m) || denyRead.has(m)));
     if (f.collapsed !== undefined) { f.collapsed = f.collapsed.filter((c) => f.masked.includes(c)); if (f.collapsed.length === 0) delete f.collapsed; }
   }
-  return { ...(servedDenies !== undefined ? { deniesInServedRoots: servedDenies } : {}), writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...((reopening?.reopened.length ?? 0) > 0 ? { reopened: reopening!.reopened.map((r) => r.root) } : {}), ...((reopening?.notReopened.length ?? 0) > 0 ? { writeNotReopened: reopening!.notReopened } : {}), ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}), ...(notWalkedEverywhere.size > 0 ? { denyPatternsNotWalkedEverywhere: [...notWalkedEverywhere] } : {}), ...(unfinishedReads.length > 0 ? { unfinishedReadWalks: unfinishedReads } : {}) };
+  return { ...(servedDenies !== undefined ? { deniesInServedRoots: servedDenies } : {}), writableRoots: roots, denyWrite: [...denyWrite], denyRead: [...denyRead], ensureFolders, ...((reopening?.reopened.length ?? 0) > 0 ? { reopened: reopening!.reopened.map((r) => r.root) } : {}), ...((reopening?.notReopened.length ?? 0) > 0 ? { writeNotReopened: reopening!.notReopened } : {}), ...(notHeld.length > 0 ? { notHeld } : {}), ...(allowRead.length > 0 ? { allowRead } : {}), ...(notWalkedEverywhere.size > 0 ? { denyPatternsNotWalkedEverywhere: [...notWalkedEverywhere] } : {}), ...(walkDetails.size > 0 ? { denyPatternWalkDetails: [...walkDetails.values()] } : {}), ...(unfinishedReads.length > 0 ? { unfinishedReadWalks: unfinishedReads } : {}) };
 }
 
 /** Linux: a folder whose walk for a read deny pattern could not finish within one command's allowance (`PATTERN_WALK_PER_COMMAND`): the part the walk did not reach was masked

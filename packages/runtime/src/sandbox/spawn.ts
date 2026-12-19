@@ -36,6 +36,7 @@ import {
   SandboxConfigError,
   type SandboxSettings,
   type WriteNotReopenedCode,
+  type DenyPatternWalkDetail,
   type UnfinishedReadWalk,
 } from "./profile.ts";
 import { globDenyEntriesOf, splitDenyPathsByGlobShape, type GlobDenyEntry } from "../permissions/file-rules.ts";
@@ -617,6 +618,9 @@ export interface RunCommandResult {
    *  land here: a pattern anchored at `/` (`/**` + `/.env`, a rule's `**` form); an UNBOUNDED pattern whose own folder holds a writable root (`~/**` + `/.env` with the
    *  project inside the home); and a `denyReadGlobEntries` entry paired with `/` (or with no folder), or with a folder that holds a writable root. A host can tell its person. */
   denyPatternsNotWalkedEverywhere?: string[];
+  /** Linux: one entry per distinct pattern, folder and reason for searching only writable roots.
+   * See unfinishedReadWalks for walks that started but hit a limit. */
+  denyPatternWalkDetails?: DenyPatternWalkDetail[];
   /** Linux: the write roots that named a host's walk stop but are NOT served from elsewhere (`servedWriteRootsChecked`): the stop is a symbolic link, or the root's real path
    *  does not lie under it. Each kept every protection of an ordinary root. */
   servedRootsRefused?: ServedRootRefused[];
@@ -1292,12 +1296,13 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     try { const st = lstatSync(c); if (st.isDirectory()) rootIds.set(c, { dev: st.dev, ino: st.ino }); else unrecorded.add(c); } catch { unrecorded.add(c); }
   }
   linuxSpawnStepForTest?.("recorded");
-  const lists = linuxSandboxListsFor(listsInput, perCommandExpander({ extraStops: servedStops }), { sizeOf: (p) => walkSizes.get(p) });
+  const lists = linuxSandboxListsFor(listsInput, perCommandExpander({ extraStops: servedStops }), { sizeOf: (p) => walkSizes.get(p), includeWalkDetails: true });
   // A root whose walk couldn't finish isn't writable this run (fails closed). Said on the result (`notWritable`) for every
   // command, whatever its exit, and by Bash in its note outside the output cap (`notWritableLine`): a command that wrote
   // there and exited 0 anyway would otherwise lose the write unseen.
   report.notWritable = (lists.notHeld ?? []).map((n) => n.root);
   if ((lists.writeNotReopened ?? []).length > 0) report.writeNotReopened = lists.writeNotReopened!;
+  if (lists.denyPatternWalkDetails) report.denyPatternWalkDetails = lists.denyPatternWalkDetails;
   if ((lists.denyPatternsNotWalkedEverywhere ?? []).length > 0) report.denyPatternsNotWalkedEverywhere = lists.denyPatternsNotWalkedEverywhere!;
   if ((lists.unfinishedReadWalks ?? []).length > 0) report.unfinishedReadWalks = lists.unfinishedReadWalks!;
   if (lists.deniesInServedRoots !== undefined) report.deniesInServedRoots = lists.deniesInServedRoots;
@@ -1915,6 +1920,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ...((runReport.writeRootsLeftOut ?? []).length > 0 ? { writeRootsLeftOut: runReport.writeRootsLeftOut } : {}),
         ...((runReport.writeRootsReadOnly ?? []).length > 0 ? { writeRootsReadOnly: runReport.writeRootsReadOnly } : {}),
         ...(runReport.deniesInServedRoots !== undefined ? { deniesInServedRoots: runReport.deniesInServedRoots } : {}),
+        ...(runReport.denyPatternWalkDetails ? { denyPatternWalkDetails: runReport.denyPatternWalkDetails } : {}),
         ...((runReport.denyPatternsNotWalkedEverywhere ?? []).length > 0 ? { denyPatternsNotWalkedEverywhere: runReport.denyPatternsNotWalkedEverywhere } : {}),
         ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: runReport.unfinishedReadWalks } : {}),
         ...(runReport.allowReadBind !== undefined ? { allowReadBind: runReport.allowReadBind } : {}),

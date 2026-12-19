@@ -70,6 +70,10 @@ issue, or send a patch.
 
 ## Development
 
+Use Bun 1.4.2 as in CI. On macOS, Bun 1.3.14's test runner retains module directory
+descriptors after a Worker closes, including in a standalone Worker importing local packages.
+Run the descriptor loop with the CI version to measure the session's own handles.
+
 ```sh
 pnpm install --frozen-lockfile   # never `bun install`
 bun run typecheck                # both tsconfigs

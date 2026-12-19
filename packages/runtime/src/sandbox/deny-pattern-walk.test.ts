@@ -41,7 +41,7 @@ function scratch() {
   const mossRegex = `^${escapeRegex(base)}/[^/]+/${escapeRegex("home")}(/|$)`;
   return { top, cwd, base, mossRegex };
 }
-const lists = (input: Record<string, unknown>) => linuxSandboxListsFor({ allowNetwork: false, ...input } as unknown as SeatbeltProfileInput, perCommandExpander() as never);
+const lists = (input: Record<string, unknown>) => linuxSandboxListsFor({ allowNetwork: false, ...input } as unknown as SeatbeltProfileInput, perCommandExpander() as never, { includeWalkDetails: true });
 
 describe("the walk finds a caller's pattern under the folder its regex names (every OS: the lists only read the disk)", () => {
   test("MOSS's hand-built shape, the regex ALONE (no prefix, no entry), a base with a dot, a space and a bracket: both bots' homes are masked, nothing else", () => {
@@ -65,6 +65,7 @@ describe("the walk finds a caller's pattern under the folder its regex names (ev
       let read: unknown;
       try { lists({ cwd: x.cwd, denyReadRegexes: [source] }); } catch (e) { read = e; }
       expect(read).toBeInstanceOf(SandboxConfigError);
+      expect((read as SandboxConfigError).denyPatternWalkDetails).toEqual([{ pattern: source, folder: null, why: "no-walkable-folder" }]);
       expect([(read as SandboxConfigError).code, (read as SandboxConfigError).patterns]).toEqual(["unwalkable-read-pattern", [source]]);
       expect((read as Error).message).toContain(JSON.stringify(source));
       expect((read as Error).message).toContain("denyReadGlobEntries");
@@ -82,6 +83,14 @@ describe("the walk finds a caller's pattern under the folder its regex names (ev
     const l = lists({ cwd: x.cwd, writableRoots: [x.cwd, x.top], ...d });
     expect(l.denyRead).toContain(join(x.base, "s1", "home", "secret.txt"));
     expect(l.denyPatternsNotWalkedEverywhere).toEqual(d.denyReadRegexes!);
+    expect(l.denyPatternWalkDetails).toEqual([{ pattern: d.denyReadRegexes![0]!, folder: "/", why: "filesystem-root" }]);
+  });
+  test("a paired folder holding a root is reported once per folder with the original pattern", () => {
+    const x = scratch();
+    const regex = ".*/secret[.]txt$";
+    const l = lists({ cwd: join(x.base, "s1"), denyReadGlobEntries: [x.top, x.base, x.base].map(fixedPrefix => ({ regex, fixedPrefix })) });
+    expect(l.denyPatternsNotWalkedEverywhere).toEqual([regex]);
+    expect(l.denyPatternWalkDetails).toEqual([x.top, x.base].map(folder => ({ pattern: regex, folder, why: "paired-folder-holds-root" })));
   });
   test("production's split is unchanged (computeDenyPaths): the regex, its prefix and its paired entry, as main gives them", () => {
     const B = "/nonexistent-clover-dpw/h o.m[e]/scratch";
@@ -239,9 +248,10 @@ describe("by shape: an unbounded read pattern above a writable root is the resid
     const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${y.h}/**/secret.txt`] } } } as never);
     const asked: string[] = [];
     const real = perCommandExpander();
-    const l = linuxSandboxListsFor({ allowNetwork: false, cwd: y.proj, writableRoots: [y.proj], ...d } as unknown as SeatbeltProfileInput, ((p: string, rs: readonly RegExp[], h?: object) => { asked.push(p); return p === y.proj ? real(p, rs, h as never) : { found: rs.map(() => []), complete: false }; }) as never);
+    const l = linuxSandboxListsFor({ allowNetwork: false, cwd: y.proj, writableRoots: [y.proj], ...d } as unknown as SeatbeltProfileInput, ((p: string, rs: readonly RegExp[], h?: object) => { asked.push(p); return p === y.proj ? real(p, rs, h as never) : { found: rs.map(() => []), complete: false }; }) as never, { includeWalkDetails: true });
     expect(asked).not.toContain(y.h);
     expect(l.denyRead).toContain(join(y.proj, "sub", "secret.txt"));
+    expect(l.denyPatternWalkDetails).toEqual([{ pattern: d.denyReadRegexes![0]!, folder: y.h, why: "unbounded-above-root" }]);
     expect(l.denyPatternsNotWalkedEverywhere).toContain(d.denyReadRegexes![0]);
   });
   test("(b) a BOUNDED pattern at the same home (`~/*/secret.txt`) is walked at the home to its depth, whole; when that walk can't finish the home is masked whole for reads and named", () => {
@@ -273,7 +283,7 @@ async function run(label: string, x: ReturnType<typeof scratch>, command: string
     console.log(`deny-pattern-walk mounts [${label}]: ${out.slice(at + MOUNTS.length).trim().split("\n").map((l) => l.replace(x.top, "<top>")).join(" | ") || "NONE"}`);
     out = out.slice(0, at);
   }
-  return { ...(res as object), out, err } as { out: string; err: string; denyPatternsNotWalkedEverywhere?: string[]; unfinishedReadWalks?: { folder: string; patterns: string[] }[]; notWritable?: string[] };
+  return { ...(res as object), out, err } as { out: string; err: string; denyPatternsNotWalkedEverywhere?: string[]; denyPatternWalkDetails?: unknown[]; unfinishedReadWalks?: { folder: string; patterns: string[] }[]; notWritable?: string[] };
 }
 
 describe.skipIf(skipReal)("on the real sandbox", () => {
@@ -370,5 +380,6 @@ describe.skipIf(skipReal)("on the real sandbox", () => {
     const r = await run("root-anchored", x, "echo end", d, [x.top]);
     expect(r.out).toContain("end");
     expect(r.denyPatternsNotWalkedEverywhere).toEqual(d.denyReadRegexes!);
+    expect(r.denyPatternWalkDetails).toEqual([{ pattern: d.denyReadRegexes![0]!, folder: "/", why: "filesystem-root" }]);
   }, 60_000);
 });
