@@ -1,0 +1,355 @@
+{
+ "_note": "Recorded 2026-12-19 from public.api.bsky.app app.bsky.feed.getPostThread (no account, no key), depth=2 parentHeight=1. Trimmed: the official bsky.app account's posts are as served; every other author's name, handle, did, avatar and text is replaced with a placeholder, and only the first 3 replies (1 reply each) are kept.",
+ "thread": {
+  "$type": "app.bsky.feed.defs#threadViewPost",
+  "post": {
+   "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4pwhcnzok2b",
+   "cid": "bafyreieulnq7mrzuextxkdy2endsnevzob6hiiuy3d53jmhdh5uagbicri",
+   "author": {
+    "did": "did:plc:z72i7hdynmk6r22z27h6tvur",
+    "handle": "bsky.app",
+    "displayName": "Bluesky",
+    "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka",
+    "banner": "https://cdn.bsky.app/img/banner/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreichzyovokfzmymz36p5jibbjrhsur6n7hjnzxrpbt5jaydp2szvna",
+    "associated": {
+     "chat": {
+      "allowIncoming": "none"
+     },
+     "activitySubscription": {
+      "allowSubscriptions": "followers"
+     }
+    },
+    "labels": [],
+    "createdAt": "2023-04-12T04:53:57.057Z",
+    "verification": {
+     "verifications": [],
+     "verifiedStatus": "none",
+     "trustedVerifierStatus": "valid"
+    },
+    "status": {
+     "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.actor.status/self",
+     "cid": "bafyreihkojqw7p22odgjcbzjh5sh4vrntow24sd4nvntpqnddrd5pqma44",
+     "record": {
+      "$type": "app.bsky.actor.status",
+      "createdAt": "2026-10-20T16:00:37.680Z",
+      "durationMinutes": 60,
+      "embed": {
+       "$type": "app.bsky.embed.external",
+       "external": {
+        "$type": "app.bsky.embed.external#external",
+        "description": "Elon Take The Wheel Livestream: Alex Gibney, Director of \"MUSK\"",
+        "thumb": {
+         "$type": "blob",
+         "ref": {
+          "$link": "bafkreifbiu2m3dnnhmzq4dk6u4227p3xuq3zzqhhzvibhuojnz6unengny"
+         },
+         "mimeType": "image/jpeg",
+         "size": 195438
+        },
+        "title": "e.w. niedermeyer is live on Streamplace",
+        "uri": "https://stream.place/niedermeyer.online"
+       }
+      },
+      "status": "app.bsky.actor.status#live"
+     },
+     "status": "app.bsky.actor.status#live",
+     "embed": {
+      "external": {
+       "uri": "https://stream.place/niedermeyer.online",
+       "title": "e.w. niedermeyer is live on Streamplace",
+       "description": "Elon Take The Wheel Livestream: Alex Gibney, Director of \"MUSK\"",
+       "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreifbiu2m3dnnhmzq4dk6u4227p3xuq3zzqhhzvibhuojnz6unengny"
+      },
+      "$type": "app.bsky.embed.external#view"
+     },
+     "labels": [],
+     "expiresAt": "2026-10-20T17:00:37.680Z",
+     "isActive": false
+    }
+   },
+   "record": {
+    "$type": "app.bsky.feed.post",
+    "createdAt": "2026-12-15T17:01:04.314Z",
+    "embed": {
+     "$type": "app.bsky.embed.video",
+     "alt": "Many posts requesting an edit button appear onscreen before the announcement that post editing is here in beta",
+     "aspectRatio": {
+      "height": 1620,
+      "width": 1080
+     },
+     "presentation": "default",
+     "video": {
+      "$type": "blob",
+      "ref": {
+       "$link": "bafkreihebihyhaivkhrvdkqrkpdvqsbjw5z5slso4mgrmxbihgnzby463m"
+      },
+      "mimeType": "video/mp4",
+      "size": 5005859
+     }
+    },
+    "langs": [
+     "en"
+    ],
+    "text": "Post editing is here in beta!\n\nNow you have five minutes after publishing to correct your text. Edit history is public, and you won’t be able to change images or video after posting.\n\nGet access to the beta at Settings > Beta features. Try it out and let us know what you think."
+   },
+   "embed": {
+    "cid": "bafkreihebihyhaivkhrvdkqrkpdvqsbjw5z5slso4mgrmxbihgnzby463m",
+    "playlist": "https://video.bsky.app/watch/did%3Aplc%3Az72i7hdynmk6r22z27h6tvur/bafkreihebihyhaivkhrvdkqrkpdvqsbjw5z5slso4mgrmxbihgnzby463m/playlist.m3u8",
+    "thumbnail": "https://video.bsky.app/watch/did%3Aplc%3Az72i7hdynmk6r22z27h6tvur/bafkreihebihyhaivkhrvdkqrkpdvqsbjw5z5slso4mgrmxbihgnzby463m/thumbnail.jpg",
+    "alt": "Many posts requesting an edit button appear onscreen before the announcement that post editing is here in beta",
+    "aspectRatio": {
+     "height": 1620,
+     "width": 1080
+    },
+    "presentation": "default",
+    "$type": "app.bsky.embed.video#view"
+   },
+   "bookmarkCount": 555,
+   "replyCount": 1021,
+   "repostCount": 3668,
+   "likeCount": 12147,
+   "quoteCount": 2894,
+   "indexedAt": "2026-12-15T17:01:05.647Z",
+   "editedAt": "2026-12-15T17:04:07.741Z",
+   "labels": []
+  },
+  "replies": [
+   {
+    "$type": "app.bsky.feed.defs#threadViewPost",
+    "post": {
+     "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4pwsvl75s2b",
+     "cid": "bafyreiazsn7l4z2mf4rif3bv334zy56sfr2ljftlorjk3npevqz43womru",
+     "author": {
+      "did": "did:plc:z72i7hdynmk6r22z27h6tvur",
+      "handle": "bsky.app",
+      "displayName": "Bluesky",
+      "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka",
+      "banner": "https://cdn.bsky.app/img/banner/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreichzyovokfzmymz36p5jibbjrhsur6n7hjnzxrpbt5jaydp2szvna",
+      "associated": {
+       "chat": {
+        "allowIncoming": "none"
+       },
+       "activitySubscription": {
+        "allowSubscriptions": "followers"
+       }
+      },
+      "labels": [],
+      "createdAt": "2023-04-12T04:53:57.057Z",
+      "verification": {
+       "verifications": [],
+       "verifiedStatus": "none",
+       "trustedVerifierStatus": "valid"
+      },
+      "status": {
+       "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.actor.status/self",
+       "cid": "bafyreihkojqw7p22odgjcbzjh5sh4vrntow24sd4nvntpqnddrd5pqma44",
+       "record": {
+        "$type": "app.bsky.actor.status",
+        "createdAt": "2026-10-20T16:00:37.680Z",
+        "durationMinutes": 60,
+        "embed": {
+         "$type": "app.bsky.embed.external",
+         "external": {
+          "$type": "app.bsky.embed.external#external",
+          "description": "Elon Take The Wheel Livestream: Alex Gibney, Director of \"MUSK\"",
+          "thumb": {
+           "$type": "blob",
+           "ref": {
+            "$link": "bafkreifbiu2m3dnnhmzq4dk6u4227p3xuq3zzqhhzvibhuojnz6unengny"
+           },
+           "mimeType": "image/jpeg",
+           "size": 195438
+          },
+          "title": "e.w. niedermeyer is live on Streamplace",
+          "uri": "https://stream.place/niedermeyer.online"
+         }
+        },
+        "status": "app.bsky.actor.status#live"
+       },
+       "status": "app.bsky.actor.status#live",
+       "embed": {
+        "external": {
+         "uri": "https://stream.place/niedermeyer.online",
+         "title": "e.w. niedermeyer is live on Streamplace",
+         "description": "Elon Take The Wheel Livestream: Alex Gibney, Director of \"MUSK\"",
+         "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreifbiu2m3dnnhmzq4dk6u4227p3xuq3zzqhhzvibhuojnz6unengny"
+        },
+        "$type": "app.bsky.embed.external#view"
+       },
+       "labels": [],
+       "expiresAt": "2026-10-20T17:00:37.680Z",
+       "isActive": false
+      }
+     },
+     "record": {
+      "$type": "app.bsky.feed.post",
+      "createdAt": "2026-12-15T17:07:33.244Z",
+      "langs": [
+       "en"
+      ],
+      "reply": {
+       "parent": {
+        "cid": "bafyreieulnq7mrzuextxkdy2endsnevzob6hiiuy3d53jmhdh5uagbicri",
+        "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4pwhcnzok2b"
+       },
+       "root": {
+        "cid": "bafyreieulnq7mrzuextxkdy2endsnevzob6hiiuy3d53jmhdh5uagbicri",
+        "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4pwhcnzok2b"
+       }
+      },
+      "text": "A few additional details:\n\n- One edit per post.\n- Yes, you can edit ALT text.\n\nAny other questions? Let us know."
+     },
+     "bookmarkCount": 47,
+     "replyCount": 163,
+     "repostCount": 385,
+     "likeCount": 2525,
+     "quoteCount": 108,
+     "indexedAt": "2026-12-15T17:07:34.148Z",
+     "labels": []
+    },
+    "replies": [
+     {
+      "$type": "app.bsky.feed.defs#threadViewPost",
+      "post": {
+       "uri": "at://did:plc:placeholder1/app.bsky.feed.post/r1",
+       "cid": "placeholder",
+       "author": {
+        "did": "did:plc:placeholder1",
+        "handle": "reply-author-1.example",
+        "displayName": "Reply author 1"
+       },
+       "record": {
+        "$type": "app.bsky.feed.post",
+        "createdAt": "2026-12-15T22:39:36.562Z",
+        "langs": [
+         "en"
+        ],
+        "reply": {
+         "parent": {
+          "cid": "placeholder",
+          "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4pwsvl75s2b"
+         },
+         "root": {
+          "cid": "placeholder",
+          "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4pwhcnzok2b"
+         }
+        },
+        "text": "Placeholder reply 1."
+       },
+       "indexedAt": "2026-12-15T22:39:38.556Z",
+       "replyCount": 0,
+       "repostCount": 0,
+       "likeCount": 1,
+       "quoteCount": 0
+      }
+     }
+    ]
+   },
+   {
+    "$type": "app.bsky.feed.defs#threadViewPost",
+    "post": {
+     "uri": "at://did:plc:placeholder2/app.bsky.feed.post/r2",
+     "cid": "placeholder",
+     "author": {
+      "did": "did:plc:placeholder2",
+      "handle": "reply-author-2.example",
+      "displayName": "Reply author 2"
+     },
+     "record": {
+      "$type": "app.bsky.feed.post",
+      "createdAt": "2026-12-15T17:32:17.975Z",
+      "langs": [
+       "en"
+      ],
+      "reply": {
+       "parent": {
+        "cid": "placeholder",
+        "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4pwhcnzok2b"
+       },
+       "root": {
+        "cid": "placeholder",
+        "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4pwhcnzok2b"
+       }
+      },
+      "text": "Placeholder reply 2."
+     },
+     "indexedAt": "2026-12-15T17:32:17.241Z",
+     "replyCount": 1,
+     "repostCount": 0,
+     "likeCount": 8,
+     "quoteCount": 0
+    },
+    "replies": [
+     {
+      "$type": "app.bsky.feed.defs#threadViewPost",
+      "post": {
+       "uri": "at://did:plc:placeholder3/app.bsky.feed.post/r3",
+       "cid": "placeholder",
+       "author": {
+        "did": "did:plc:placeholder3",
+        "handle": "reply-author-3.example",
+        "displayName": "Reply author 3"
+       },
+       "record": {
+        "$type": "app.bsky.feed.post",
+        "createdAt": "2026-12-16T01:13:42+00:00",
+        "reply": {
+         "parent": {
+          "cid": "placeholder",
+          "uri": "at://did:plc:zzovrbv6nxhyum7w45vosann/app.bsky.feed.post/3n4py75jlrk2d"
+         },
+         "root": {
+          "cid": "placeholder",
+          "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4pwhcnzok2b"
+         }
+        },
+        "text": "Placeholder reply 3."
+       },
+       "indexedAt": "2026-12-16T01:13:43.440Z",
+       "replyCount": 0,
+       "repostCount": 0,
+       "likeCount": 1,
+       "quoteCount": 0
+      }
+     }
+    ]
+   },
+   {
+    "$type": "app.bsky.feed.defs#threadViewPost",
+    "post": {
+     "uri": "at://did:plc:placeholder4/app.bsky.feed.post/r4",
+     "cid": "placeholder",
+     "author": {
+      "did": "did:plc:placeholder4",
+      "handle": "reply-author-4.example",
+      "displayName": "Reply author 4"
+     },
+     "record": {
+      "$type": "app.bsky.feed.post",
+      "createdAt": "2026-12-16T00:56:59.290Z",
+      "langs": [
+       "en"
+      ],
+      "reply": {
+       "parent": {
+        "cid": "placeholder",
+        "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4pwhcnzok2b"
+       },
+       "root": {
+        "cid": "placeholder",
+        "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4pwhcnzok2b"
+       }
+      },
+      "text": "Placeholder reply 4."
+     },
+     "indexedAt": "2026-12-16T00:57:00.540Z",
+     "replyCount": 0,
+     "repostCount": 0,
+     "likeCount": 3,
+     "quoteCount": 0
+    },
+    "replies": []
+   }
+  ]
+ }
+}

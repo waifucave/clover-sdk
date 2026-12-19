@@ -29,3 +29,4 @@ export * from "./extract/util/partials.ts";
 export * from "./extract/util/run.ts";
 export * from "./extract/media/ffmpeg.ts";
 export * from "./document.ts";
+export * from "./posts/index.ts";
