@@ -1,0 +1,6 @@
+{
+ "_note": "Recorded 2026-12-19 with one plain request (no cookies, no account, no key) from Reddit's public oEmbed endpoint, www.reddit.com/oembed?url=https://www.reddit.com/r/announcements/comments/3djjxw/lets_talk_content_ama/",
+ "status": 200,
+ "type": "application/json",
+ "body": "{\"author_name\":\"spez\",\"html\":\"\\u003cblockquote class=\\\"reddit-embed-bq\\\" style=\\\"height:316px\\\" \\u003e\\n\\u003ca href=\\\"https://www.reddit.com/r/announcements/comments/3djjxw/lets_talk_content_ama/\\\"\\u003eLet\\u0026#39;s talk content. AMA.\\u003c/a\\u003e\\u003cbr\\u003e by\\n\\u003ca href=\\\"https://www.reddit.com/user/spez/\\\"\\u003eu/spez\\u003c/a\\u003e in\\n\\u003ca href=\\\"https://www.reddit.com/r/announcements/\\\"\\u003eannouncements\\u003c/a\\u003e\\n\\u003c/blockquote\\u003e\\n\\u003cscript async src=\\\"https://embed.reddit.com/widgets.js\\\" charset=\\\"UTF-8\\\"\\u003e\\u003c/script\\u003e\",\"provider_name\":\"reddit\",\"provider_url\":\"https://www.reddit.com\",\"title\":\"Let's talk content. AMA.\",\"type\":\"rich\",\"height\":316}"
+}

@@ -3,15 +3,17 @@
 // addresses go where is the host's routing; `isPostAddress` is the predicate it asks first.
 import type { WebDocument } from "../document.ts";
 import { blueskyReader } from "./bluesky.ts";
+import { redditReader } from "./reddit.ts";
 import { xReader } from "./x.ts";
 import type { PostCtx, PostReader } from "./common.ts";
 
 export { blueskyReader, blueskyText } from "./bluesky.ts";
 export { xPostOf, xReader, xTimeOf } from "./x.ts";
+export { redditPostOf, redditReader } from "./reddit.ts";
 export { POST_ANSWER_MAX_BYTES, type PostCtx, type PostReader } from "./common.ts";
 
 /** Every reader, in the order they are asked. */
-export const POST_READERS: readonly PostReader[] = [blueskyReader, xReader];
+export const POST_READERS: readonly PostReader[] = [blueskyReader, xReader, redditReader];
 
 function parse(raw: string | URL): URL | undefined {
   try { return raw instanceof URL ? raw : new URL(raw); } catch { return undefined; }

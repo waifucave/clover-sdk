@@ -166,6 +166,7 @@ describe("Bluesky posts", () => {
   });
 });
 
+const oembedReddit = (post: string): string => `https://www.reddit.com/oembed?url=${encodeURIComponent(post)}`;
 const oembed = (post: string): string => `https://publish.x.com/oembed?url=${encodeURIComponent(post)}`;
 
 describe("X posts, from X's public oEmbed answer", () => {
@@ -208,5 +209,31 @@ describe("X posts, from X's public oEmbed answer", () => {
     expect(xTimeOf("440322224407314432", "2014-03-03")).toMatch(/^2014-03-03T/);
     expect(xTimeOf("440322224407314432", "2016-01-01")).toBeUndefined();
     expect(xTimeOf("20", "2006-03-21")).toBeUndefined();
+  });
+});
+
+describe("Reddit posts, from Reddit's public oEmbed answer", () => {
+  const POST = "https://www.reddit.com/r/announcements/comments/3djjxw/lets_talk_content_ama/";
+  test("which addresses are Reddit posts", () => {
+    expect(isPostAddress("https://old.reddit.com/r/announcements/comments/3djjxw/lets_talk_content_ama/")).toBe(true);
+    expect(isPostAddress("https://www.reddit.com/r/announcements/comments/3djjxw")).toBe(true);
+    expect(isPostAddress("https://www.reddit.com/r/announcements/")).toBe(false);
+    expect(isPostAddress("https://v.redd.it/abc")).toBe(false);
+  });
+
+  test("the title, the author and the community; what needs a sign-in said; one request", async () => {
+    const { ctx, asked } = ctxOf({ [oembedReddit(POST)]: recorded("reddit-post.json") });
+    const d = (await readPost(ctx, "https://old.reddit.com/r/announcements/comments/3djjxw/lets_talk_content_ama/"))!;
+    expect(d.markdown).toBe("# Let's talk content. AMA.\n\nReddit post by [u/spez](https://www.reddit.com/user/spez/) in [r/announcements](https://www.reddit.com/r/announcements/)\nAddress: https://www.reddit.com/r/announcements/comments/3djjxw/lets_talk_content_ama/\n\nReddit shows this post's text, score and comments only to a signed-in reader.\n\n## Comments\n\nReddit shows a post's comments only to a signed-in reader.\n");
+    expect(d.facts.title).toBe("Let's talk content. AMA.");
+    expect(asked).toEqual([oembedReddit(POST)]);
+  });
+
+  test("a post that does not exist is said so", async () => {
+    const missing = "https://www.reddit.com/r/announcements/comments/zzzzzz9/";
+    const { ctx } = ctxOf({ [oembedReddit(missing)]: recorded("reddit-missing.json") });
+    let said = "";
+    try { await readPost(ctx, missing); } catch (e) { said = (e as Error).message; }
+    expect(said).toBe("Reddit says this post does not exist, or it was removed or is in a private community");
   });
 });
