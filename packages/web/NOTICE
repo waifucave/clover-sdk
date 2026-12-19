@@ -13,7 +13,9 @@ yanlingLabs/video-extract-mcp
 
 The video resolve-and-download code of the `./media` entry (in the sources, `src/media/extract/`: the
 yt-dlp error classifier and run, the WeChat Channels resolver, the run, download, partial-file and range
-helpers, the ffprobe reader and the shared types) is ported from this project. Each ported file carries a
+helpers, the ffprobe reader and the shared types) is ported from this project, and so is the sign-in code
+of the `./signin` entry (`src/signin/`: the browser lookups and the cookie read through yt-dlp, the
+sign-in-page table, the WeChat session; and the jar code in `src/media/jar.ts`). Each ported file carries a
 header line naming the file it came from. Its licence text, as the project gives it:
 
     MIT License

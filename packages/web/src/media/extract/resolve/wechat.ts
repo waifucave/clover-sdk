@@ -172,11 +172,13 @@ export function classifyBusinessError(json: unknown, httpStatus: number): Busine
   return null;
 }
 
-export function businessFailure(cls: BusinessClass, app: string = DEFAULT_MEDIA_WORDS.app): ResolveFailure | null {
+/** `_app` is kept for callers that pass it: the line no longer names the host (a resolve only runs with a session the
+ *  host's source gave, so its sign-in is in use). */
+export function businessFailure(cls: BusinessClass, _app: string = DEFAULT_MEDIA_WORDS.app): ResolveFailure | null {
   if (cls === 'auth') {
     return {
       status: 'auth_expired', resolvedBy: 'wechat',
-      message: `yuanbao rejected the WeChat session partway through resolving: the person has to sign in again, and ${app} can't use their sign-in yet.`,
+      message: 'yuanbao rejected the WeChat session partway through resolving: the person has to sign in to yuanbao.tencent.com again.',
     };
   }
   if (cls === 'unsupported') {
@@ -336,7 +338,7 @@ export class WeChatHeadlessResolver implements VideoResolver {
 
   private async resolveWith(url: string, opts: ResolveOptions, cookie: string): Promise<ResolveResult> {
     // Stage 2 (verified): parse the share link into a finder export id.
-    const parseRes = await callApi(opts.fetch, PARSE_URL, cookie, { type: 'video_channel_url', url, scene: 1 }, opts.signal);
+    const parseRes = await callApi(this.session.fetch ?? opts.fetch, PARSE_URL, cookie, { type: 'video_channel_url', url, scene: 1 }, opts.signal);
     if (!parseRes.ok) {
       return { status: 'extractor_failed', resolvedBy: 'wechat', message: `Network error contacting WeChat resolver: ${parseRes.error}` };
     }
@@ -353,7 +355,7 @@ export class WeChatHeadlessResolver implements VideoResolver {
 
     // Stage 3 (verified): export id -> direct media URL. exportId MUST be a singular string; the {exportIds:[...]} array
     // form fails with business-code 500.
-    const objRes = await callApi(opts.fetch, OBJECT_URL_URL, cookie, { exportId: parsedExport.exportId }, opts.signal);
+    const objRes = await callApi(this.session.fetch ?? opts.fetch, OBJECT_URL_URL, cookie, { exportId: parsedExport.exportId }, opts.signal);
     if (!objRes.ok) {
       return { status: 'extractor_failed', resolvedBy: 'wechat', message: `Network error contacting WeChat resolver: ${objRes.error}` };
     }

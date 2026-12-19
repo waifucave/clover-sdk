@@ -4,9 +4,16 @@
 // the seam (MOSS, for one, through its own sign-in part). After a site refused without the person's sign-in, never
 // before, `cookies` asks the host for that one site's cookies from the person's browser; refused again with them,
 // `signIn` has the host open the site's sign-in page in their browser. With no seam, nothing is signed in and the answer
-// says so (`NOT_AVAILABLE_YET`). WeChat Channels' session stays "not available yet" here (a host whose fetch drops a
-// request's Cookie header can't carry one to yuanbao.tencent.com).
+// says so (`NOT_AVAILABLE_YET`). WeChat Channels' yuanbao.tencent.com session comes from `wechat`; its calls carry the
+// session, so they go through the source's own `fetch` (the host's, for that purpose) when it has one: a host's public
+// fetch may drop a request's Cookie header on purpose. The package's sign-in entry (`@waifucave/clover-web/signin`)
+// answers all of it; this entry never imports it.
 import type { CookieUse, ResolveFailure, ResolveStatus } from './types.ts';
+import type { DownloadFetch } from './util/download.ts';
+
+/** The host's fetch for a request that carries the person's cookies: it keeps the host's network guard and sends the
+ *  Cookie header it is given. */
+export type CookieFetch = DownloadFetch;
 
 export const YUANBAO_HOME = 'https://yuanbao.tencent.com/';
 export const USER_INFO_URL = 'https://yuanbao.tencent.com/api/getuserinfo';
@@ -29,7 +36,14 @@ export interface SessionSource {
   acquire(userCookies: boolean, page?: { videoUrl?: string; requester?: string }): Promise<Acquired>;
   /** Drops a remembered session after yuanbao rejected it mid-resolve. */
   forget(header: string): void;
+  /** The fetch every yuanbao call that carries the session goes through. Absent: the resolve's own. */
+  fetch?: DownloadFetch;
+  /** `acquire(true)` may read the person's browser: asked only after `acquire(false)` was refused. */
+  readsBrowser?: boolean;
 }
+
+/** What is being fetched, for the line the person is told first: "for this video", "for this post", "for this page". */
+export type SignInWhat = 'video' | 'post' | 'page';
 
 /** What the sign-in child answered for one site: its cookies as a Netscape jar (that site's alone), or what to say. */
 export type SiteCookies = { kind: 'jar'; jar: string; browser?: string } | { kind: 'stopped'; text: string };
@@ -38,10 +52,12 @@ export interface SignInSeam {
   /** The line WebFetch gives when a site refused without the person's sign-in and nothing else can be tried. */
   refusedText(host: string): string;
   /** After the site refused (never before): that one site's cookies from the person's browser. Absent: none is tried. */
-  cookies?(url: string): Promise<SiteCookies>;
+  cookies?(url: string, what?: SignInWhat): Promise<SiteCookies>;
   /** Refused again with them: the site's sign-in page opened in the browser they came from; the words for the answer. */
   signIn?(url: string, browser?: string): Promise<string>;
   wechat: SessionSource;
+  /** The host's fetch for a post reader's retry with the person's cookies. Absent: no reader asks for them. */
+  cookieFetch?: CookieFetch;
 }
 
 /** The words for a host (`app`) that can't use the person's sign-in. */

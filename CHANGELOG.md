@@ -6,6 +6,14 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+### `@waifucave/clover-web/signin`: the person's own sign-in for a site
+
+- A third entry of the web package, moved from MOSS's sign-in plugin: finding the person's browsers (`defaultBrowser`, `browserOrder`), one site's cookies from one of them as a jar (`exportCookies`, `readSiteCookies`), a site's sign-in page opened in that browser (`openSiteSignIn`), `signInSeam(...)`, which answers the media entry's `SignInSeam`, and `WeChatSession`, the yuanbao.tencent.com session source for WeChat Channels. The root and media entries never import it; nothing in the package calls it by itself.
+- The behaviours are MOSS's, unchanged: cookies are asked for only after a site refused, one site's cookies only, never a whole profile; the one temp jar a read writes is removed before it answers; Safari is never read; at most one read may ask for the Keychain, and the host's `announce` runs before any read (without it nothing is read). The browser's store is read by yt-dlp, run by the host's runner (`Outside`); the entry reads no database, decrypts nothing and adds no dependency, under Node and Bun alike.
+- The media entry's seam gains two optional fields: `SessionSource.fetch` (every yuanbao call that carries the session goes through it; the media download stays on the public fetch with no cookie) and `SignInSeam.cookieFetch` (a post reader's retry with the person's cookies). `SessionSource.readsBrowser` lets a WeChat resolve ask the browser when the session it has was refused, or when it has none (then on the first call, after `announce`).
+- Reddit, with the host's seam and cookie fetch: refused without a sign-in, the post JSON is retried once with reddit.com's cookies (the post, its body, pictures and first 100 comments). Not proven against Reddit yet: it needs a signed-in check. X never asks for cookies: no request the reader may make is known to use them (X's own post API also wants its web app's built-in key, which is not sent). yt-dlp's info step gives an X post's text, author and time but no picture addresses, so the X reader stays on oEmbed and its document says to open the post in the browser tool for its pictures.
+- The first line the person is told names what is fetched ("for this video", "for this post", "for this page"); `SignInSeam.cookies` takes it as an optional second argument (`SignInWhat`). yuanbao rejecting a session partway through now says the person has to sign in to yuanbao.tencent.com again.
+
 ## 0.0.121
 
 ### `@waifucave/clover-web/media`: WebFetch's media half

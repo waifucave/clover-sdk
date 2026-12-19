@@ -3,7 +3,7 @@
   "version": "0.0.121",
   "license": "MIT",
   "type": "module",
-  "description": "Web search (Exa) and SSRF-guarded web fetching for agents, plus a media entry that saves images, video and audio, with no runtime dependencies. Runs under Node >= 20 and Bun.",
+  "description": "Web search (Exa) and SSRF-guarded web fetching for agents, plus a media entry that saves images, video and audio, and a sign-in entry that uses the person's own browser sign-in for a site after it refused, with no runtime dependencies. Runs under Node >= 20 and Bun.",
   "engines": {
     "node": ">=20",
     "bun": ">=1.3"
@@ -29,6 +29,11 @@
       "types": "./dist/media/index.d.ts",
       "bun": "./src/media/index.ts",
       "default": "./dist/media/index.js"
+    },
+    "./signin": {
+      "types": "./dist/signin/index.d.ts",
+      "bun": "./src/signin/index.ts",
+      "default": "./dist/signin/index.js"
     }
   },
   "files": [
@@ -51,6 +56,10 @@
       "./media": {
         "types": "./dist/media/index.d.ts",
         "default": "./dist/media/index.js"
+      },
+      "./signin": {
+        "types": "./dist/signin/index.d.ts",
+        "default": "./dist/signin/index.js"
       }
     }
   },

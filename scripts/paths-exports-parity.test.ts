@@ -125,8 +125,9 @@ describe("P7a pre-publish (item 4): tsconfig `paths` and package `exports` agree
     // sides: the coding agent as an ACP agent, and the protocol layer Clover's ACP client uses). 24 since 0.0.72's
     // runtime `./lookalike` (Clover's look-alike map, vendored, which Clover's gate compares with its own). 25 since the
     // runtime's `./sandbox` (the command sandbox, for a host that runs a command under the same rule as a session's Bash). 26
-    // since `@waifucave/clover-web/media` (WebFetch's media half, moved from MOSS's web plugin).
-    expect(expected.size).toBe(26);
+    // since `@waifucave/clover-web/media` (WebFetch's media half, moved from MOSS's web plugin). 27 since
+    // `@waifucave/clover-web/signin` (the person's own sign-in for a site, moved from MOSS's sign-in plugin).
+    expect(expected.size).toBe(27);
     // P9a-3: the darwin-arm64 platform package is publishable but BIN-ONLY -- no `exports` map, so it
     // contributes zero specifiers here and must not be counted on the RHS (this test's own denominator
     // is "packages this parity check actually covers", not "every publishable package" -- the platform
