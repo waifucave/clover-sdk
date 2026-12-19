@@ -6,6 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+## 0.0.122
+
 ### `@waifucave/clover-web/signin`: the person's own sign-in for a site
 
 - A third entry of the web package, moved from MOSS's sign-in plugin: finding the person's browsers (`defaultBrowser`, `browserOrder`), one site's cookies from one of them as a jar (`exportCookies`, `readSiteCookies`), a site's sign-in page opened in that browser (`openSiteSignIn`), `signInSeam(...)`, which answers the media entry's `SignInSeam`, and `WeChatSession`, the yuanbao.tencent.com session source for WeChat Channels. The root and media entries never import it; nothing in the package calls it by itself.
