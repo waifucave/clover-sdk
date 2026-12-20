@@ -6,6 +6,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+## 0.0.123
+
+- Web package: a public X post's pictures; a WeChat Channels post's text, author and date beside its video, and alone for a text-only request; the video versions a site offers are chosen by height and frame rate.
+
 ## 0.0.122
 
 ### `@waifucave/clover-web/signin`: the person's own sign-in for a site
