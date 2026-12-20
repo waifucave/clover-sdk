@@ -8,7 +8,8 @@ import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { buildProductionWiring } from "../production-wiring.ts";
 import { hostCodePathAllowed } from "./host-code-protection.ts";
 import { attachPersonFloor } from "./person-floor.ts";
-import { writeReopens, insideOrEqualAny, type SandboxSettings } from "./profile.ts";
+import { perCommandExpander } from "./linux-bwrap.ts";
+import { fitSeatbeltProfile, linuxSandboxListsFor, writeReopens, insideOrEqualAny, type SandboxSettings } from "./profile.ts";
 import { mergeAnswerWithFloor } from "./person-floor.ts";
 import { isSandboxAvailable, linuxSandboxReady, runCommand } from "./spawn.ts";
 import { createSessionReadState } from "../tools/read-state.ts";
@@ -30,6 +31,24 @@ function fakeCtx(sandboxSettings: SandboxSettings, overrides: Partial<ToolExecut
   } as ToolExecutionContext;
 }
 const fold = process.platform === "darwin";
+
+test("100 project folders use the same rule counts for short and long keys and keep the working folder writable", () => {
+  const parent = temp("projects");
+  function measure(length: number) {
+    const roots = Array.from({ length: 100 }, (_, i) => mk(parent, "k".repeat(length) + i));
+    const cwd = roots[0]!;
+    const input = { cwd, writableRoots: roots, denyWritePaths: [parent], allowWriteWithin: [parent], allowNetwork: false };
+    const plan = linuxSandboxListsFor(input, perCommandExpander({ sizes: new Map() }));
+    expect(plan.reopened).toEqual(roots);
+    expect(plan.writableRoots).toContain(cwd);
+    expect(plan.notHeld).toBeUndefined();
+    expect(plan.denyWrite).toContain(parent);
+    const mac = fitSeatbeltProfile(input);
+    expect(mac.leftOut).toEqual([]);
+    return [plan.denyWrite.length, plan.reopened!.length, mac.filters];
+  }
+  expect(measure(160)).toEqual(measure(4));
+}, 30_000);
 
 describe("writeReopens: the one rule", () => {
   const base = temp("pure");

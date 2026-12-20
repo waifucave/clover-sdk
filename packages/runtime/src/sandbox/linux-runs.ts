@@ -1,4 +1,4 @@
-import type { UnfinishedReadWalk, WriteNotReopenedCode } from "./profile.ts";
+import type { DenyPatternWalkDetail, UnfinishedReadWalk, WriteNotReopenedCode } from "./profile.ts";
 // Linux (#74's review B1, check 2): the sandboxed runs alive in this realm, what each must check at its end, and the
 // ends a run doesn't reach on its own.
 //
@@ -104,6 +104,9 @@ export interface RunReport {
   /** Linux: the caller's read deny patterns walked under the writable roots only (`linuxSandboxListsFor`): one anchored at `/` (`/**` + `/.env`), an unbounded one whose
    *  own folder holds a writable root (`~/**` + `/.env`), and an entry paired with `/` or with a folder that holds a writable root (`RunCommandResult`'s field says more). */
   denyPatternsNotWalkedEverywhere?: string[];
+  /** Linux: one entry per distinct pattern, folder and reason for searching only writable roots.
+   * See unfinishedReadWalks for walks that started but hit a limit. */
+  denyPatternWalkDetails?: DenyPatternWalkDetail[];
   /** The write roots left out of this command's sandbox (`RunCommandResult.writeRootsLeftOut`). */
   writeRootsLeftOut?: WriteRootLeftOut[];
   /** The write roots bound but read-only to the command, each with the write deny that covers it (`RunCommandResult.writeRootsReadOnly`). */
