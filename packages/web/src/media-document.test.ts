@@ -230,11 +230,43 @@ describe("X posts, from X's public oEmbed answer", () => {
     expect(d.markdown).toContain("Posted 2014-03-03T03:06:13.");
     expect(d.markdown).toContain("If only Bradley's arm was longer. Best photo ever.");
     expect(d.markdown).toContain("[pic.twitter.com/C9U5NOtGap](https://twitter.com/TheEllenShow/status/440322224407314432/photo/1)");
-    expect(d.markdown).toContain("Pictures or videos: 1 (X serves them only to a signed-in reader or its own script page; open the post in the browser tool to see them): https://twitter.com/TheEllenShow/status/440322224407314432/photo/1");
-    expect(d.facts.notes[0]).toBe("the post has a picture or video, which X serves only to a signed-in reader or its own script page: open the post in the browser tool to see them");
+    expect(d.markdown).toContain("pictures available without an account");
+    expect(d.facts.notes[0]).toContain("pictures available without an account");
     expect(d.facts.video).toBeUndefined();
     expect(d.facts.images).toBe(0);
-    expect(asked).toEqual([oembed(post), "https://t.co/C9U5NOtGap"]);
+    expect(asked).toEqual([oembed(post), "https://t.co/C9U5NOtGap", "https://cdn.syndication.twimg.com/tweet-result?id=440322224407314432&lang=en", post]);
+  });
+
+  test("a public X page can supply the picture when the embed has only a link", async () => {
+    const post = "https://x.com/TheEllenShow/status/440322224407314432";
+    const photo = "https://pbs.twimg.com/media/example.jpg";
+    const { ctx } = ctxOf({
+      [oembed(post)]: recorded("x-image.json"),
+      [post]: { status: 200, type: "text/html", body: `<meta content="${photo}" property="og:image">` },
+    });
+    const doc = (await readPost(ctx, post))!;
+    expect(doc.facts.images).toBe(1);
+    expect(doc.markdown).toContain(photo);
+  });
+
+  test("X photo addresses belong to the requested post and exclude movie posters", async () => {
+    const post = "https://x.com/TheEllenShow/status/440322224407314432";
+    const photo = "https://pbs.twimg.com/media/example.jpg";
+    const { ctx } = ctxOf({
+      [oembed(post)]: recorded("x-image.json"),
+      "https://cdn.syndication.twimg.com/tweet-result?id=440322224407314432&lang=en": {
+        status: 200, body: JSON.stringify({ id_str: "440322224407314432", mediaDetails: [
+          { type: "photo", media_url_https: photo }, { type: "photo", media_url_https: photo },
+          { type: "video", media_url_https: "https://pbs.twimg.com/media/movie.jpg" },
+          { type: "photo", media_url_https: "https://pbs.twimg.com/media/second.png" },
+        ] }),
+      },
+    });
+    const doc = (await readPost(ctx, post))!;
+    expect(doc.facts.images).toBe(2);
+    expect(doc.markdown).toContain(`![Picture 1](${photo})`);
+    expect(doc.markdown).toContain("Best photo ever");
+    expect(doc.markdown).not.toContain("movie.jpg");
   });
 
   test("a post that does not exist (X's answer is the same for a deleted or protected one, not recorded here) is said so", async () => {

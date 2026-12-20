@@ -278,7 +278,7 @@ document; an image in it is an address the agent can pass back to be saved.
   `srcset`, ...) found.
 - `readPost(ctx, url)` / `isPostAddress(url)`: a post from the site's own public answer, no account and no key:
   Bluesky (everything: parent, quote, full-size images, video playlist, replies), X (oEmbed: author, day, text, short
-  links expanded; its pictures and replies need a sign-in and are said to), Reddit (oEmbed: title, author, community;
+  links expanded, public picture addresses from X’s embed or metadata when available, a note when withheld, no replies), Reddit (oEmbed: title, author, community;
   body, score and comments need a sign-in and are said to). `undefined` when no reader takes the address.
   X's short links are expanded from t.co's redirect: the host's fetch must honour `redirect: "manual"` or give the
   final address as `Response.url`, or they stay short. `isWeChatArticle(url)` tells a WeChat article (a page) from a
@@ -287,7 +287,7 @@ document; an image in it is an address the agent can pass back to be saved.
   counts, comments (YouTube: the first 100 top-level with one level of replies), transcript from the captions.
 - `viaYtDlp(ctx, url, want, { ..., document: {} })`: the file and the document from ONE yt-dlp read (the download's info
   run gathers the comments; the result carries `document`).
-- `viaWeChat` and `viaDirect` save the site's one file. `audioOnly` copies its sound track out with the host's ffmpeg
+- `viaWeChat` includes the available description, author and date as a document. Both `viaWeChat` and `viaDirect` save a file. `audioOnly` copies its sound track out with the host's ffmpeg
   (`programs().ffmpegDir`; stream copy, never a re-encode) and removes the video file. `maxHeight` and `fps` apply only
   where the site offers several versions (the WeChat resolver's `extractVariants`/`chooseVariant` seam; today the site
   route returns one). Whatever could not be applied is named in `settingsNotApplied`, and the full file is kept.

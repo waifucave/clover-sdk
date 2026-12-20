@@ -7,6 +7,8 @@
 //
 // Field names, the comment fields and `max_comments` are yt-dlp's own, as its README and `extractor/common.py` give
 // them at the tag the first host pins (2026.12.06).
+import { WeChatHeadlessResolver } from "./extract/resolve/wechat.ts";
+import type { SignInSeam } from "./extract/seam.ts";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { COMMENTS_MAX, renderComments, type DocComment, type WebDocument } from "./document.ts";
@@ -17,6 +19,7 @@ import { run } from "./extract/util/run.ts";
 import { arr, getText, isObj, num, str } from "./posts/common.ts";
 
 export interface VideoDocumentOptions {
+  signIn?: SignInSeam;
   /** The helper programs' paths (as for `viaYtDlp`); none: the answer is `undefined`. */
   programs?: () => Programs | undefined;
   env?: NodeJS.ProcessEnv;
@@ -135,6 +138,10 @@ export function captionTrack(i: Info): { url: string; lang: string; automatic: b
  * site refuses, wants a sign-in, the address is no video) is a `{ stopped }` with yt-dlp's reason.
  */
 export async function videoDocument(ctx: MediaCtx, url: string, o: VideoDocumentOptions = {}): Promise<WebDocument | { stopped: string } | undefined> {
+  if (o.signIn !== undefined) {
+    const channels = new WeChatHeadlessResolver(o.signIn.wechat);
+    if (channels.canResolve(url)) return channels.document(url, ctx);
+  }
   const p = (o.programs ?? noPrograms)();
   if (p === undefined) return undefined;
   const env = o.env ?? process.env;

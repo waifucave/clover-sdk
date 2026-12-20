@@ -20,6 +20,7 @@ export interface ResolvedMedia {
   filePath: string;
   platform: string;
   title: string;
+  post?: { description?: string; author?: string; date?: string };
   duration: number;
   resolvedBy: 'ytdlp' | 'wechat';
   /** Which of the size and frame-rate settings asked for (`ResolveOptions.want`) the file honours: a resolver that

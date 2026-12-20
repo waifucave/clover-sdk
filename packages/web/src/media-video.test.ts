@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { mergeDomainLists } from "./domains.ts";
 import {
   chooseVariant, describeSaved, extractVariants, settingsLine, type MediaVariant, isKnownVideoHost, isWeChatHost, JOB_RECORD_FILE, JobManager, KNOWN_VIDEO_HOSTS, NOT_AVAILABLE_YET, notAvailableYet, pageShowsVideo,
-  videoCapBytes, videoLimitBytes, viaWeChat, viaYtDlp, type CoreFetch, type MediaCtx, type MediaWords, type Programs, type SignInSeam, type VideoResult, type Wanted,
+  videoCapBytes, videoLimitBytes, videoDocument, viaWeChat, viaYtDlp, type CoreFetch, type MediaCtx, type MediaWords, type Programs, type SignInSeam, type VideoResult, type Wanted,
 } from "./media/index.ts";
 import { makeFake, type Fake, type FakeConfig } from "./media-fake-ytdlp.test-support.ts";
 import { makeFakeFfmpeg } from "./media-fake-ffmpeg.test-support.ts";
@@ -328,7 +328,7 @@ describe("WeChat Channels", () => {
       const seam: SignInSeam = { ...NOT_AVAILABLE_YET, wechat: { hasConfigured: () => true, forget: () => {}, acquire: async () => ({ ok: true, cred: { header: "hy_token=t; hy_user=u", origin: "wechat_cookie" } }) } };
       const bodies: unknown[] = [];
       const table: Record<string, () => Response> = {
-        "https://yuanbao.tencent.com/api/weixin/get_parse_result": () => new Response(JSON.stringify({ code: 0, msg: "success", data: { wx_export_id: "export/ABC", author: "Tester", desc: "A channel video" } })),
+        "https://yuanbao.tencent.com/api/weixin/get_parse_result": () => new Response(JSON.stringify({ code: 0, msg: "success", data: { wx_export_id: "export/ABC", author: "Tester", desc: "A channel video", create_time: 1704067200 } })),
         "https://yuanbao.tencent.com/api/findergetobjecturl": () => new Response(JSON.stringify({ videoUrl: "https://finder.video.qq.com/x/stodownload?token=t" })),
         "https://finder.video.qq.com/x/stodownload?token=t": () => new Response(new Uint8Array(3000).fill(5), { headers: { "content-type": "video/mp4" } }),
       };
@@ -339,12 +339,20 @@ describe("WeChat Channels", () => {
         const make = table[url];
         return make === undefined ? new Response("nope", { status: 404 }) : make();
       };
+      const post = await videoDocument(wechatCtx(tmp, fetch), W, { signIn: seam });
+      expect(post && "markdown" in post && post.markdown).toContain("Author: Tester");
+      expect(seen.map(s => s.url)).toEqual(["https://yuanbao.tencent.com/api/weixin/get_parse_result"]);
+      expect(readdirSync(tmp)).toEqual([]);
+      bodies.length = 0;
       const r = await viaWeChat(wechatCtx(tmp, fetch), W, { signIn: seam }, { maxHeight: 720, audioOnly: true });
       expect(r.kind).toBe("saved");
       // WeChat's resolver gives one file: the size cannot be chosen, and with no ffmpeg given the sound cannot be copied
       // out either; the full file is saved and the result names exactly those two.
       expect(r.kind === "saved" && r.settingsNotApplied).toBe("the size setting does not apply to this site; audio only could not be applied (no ffmpeg was given); the full file was saved");
       expect(r.kind === "saved" && [r.site, r.title]).toEqual(["WeChat Channels", "A channel video"]);
+      expect(r.kind === "saved" && r.document?.markdown).toContain("Author: Tester");
+      expect(r.kind === "saved" && r.document?.markdown).toContain("Posted: 2024-01-01");
+      expect(r.kind === "saved" && r.document?.markdown).toContain("A channel video");
       expect(bodies[1]).toEqual({ exportId: "export/ABC" }); // the singular string, not a list
       expect(seen.at(-1)).toEqual({ url: "https://finder.video.qq.com/x/stodownload?token=t", cookie: null, download: true });
       expect(readdirSync(tmp).filter((n) => n.startsWith("wechat-"))).toEqual([]);
@@ -357,7 +365,7 @@ describe("WeChat Channels and the settings", () => {
   const seam: SignInSeam = { ...NOT_AVAILABLE_YET, wechat: { hasConfigured: () => true, forget: () => {}, acquire: async () => ({ ok: true, cred: { header: "hy_token=t; hy_user=u", origin: "wechat_cookie" } }) } };
   const fetchOf = (): CoreFetch => async (url) => {
     const table: Record<string, () => Response> = {
-      "https://yuanbao.tencent.com/api/weixin/get_parse_result": () => new Response(JSON.stringify({ code: 0, msg: "success", data: { wx_export_id: "export/ABC", author: "Tester", desc: "A channel video" } })),
+      "https://yuanbao.tencent.com/api/weixin/get_parse_result": () => new Response(JSON.stringify({ code: 0, msg: "success", data: { wx_export_id: "export/ABC", author: "Tester", desc: "A channel video", create_time: 1704067200 } })),
       "https://yuanbao.tencent.com/api/findergetobjecturl": () => new Response(JSON.stringify({ videoUrl: "https://finder.video.qq.com/x/stodownload?token=t" })),
       "https://finder.video.qq.com/x/stodownload?token=t": () => new Response(new Uint8Array(3000).fill(5), { headers: { "content-type": "video/mp4" } }),
     };
@@ -384,8 +392,44 @@ describe("WeChat Channels and the settings", () => {
     } finally { rmSync(tmp, { recursive: true, force: true }); rmSync(ff.dir, { recursive: true, force: true }); }
   });
 
+  test("Channels downloads the offered version that fits both limits without conversion", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "web-wechat-test-"));
+    try {
+      const selected = "https://finder.video.qq.com/small.mp4";
+      const downloads: string[] = [];
+      const fetch: CoreFetch = async (url, init, opts) => {
+        if (url.endsWith("/findergetobjecturl")) return Response.json({
+          videoUrl: "https://finder.video.qq.com/original.mp4",
+          variants: [
+            { videoUrl: "https://finder.video.qq.com/fast.mp4", height: 720, fps: 60 },
+            { videoUrl: selected, height: 720, fps: 30 },
+          ],
+        });
+        if (url.endsWith(".mp4")) {
+          downloads.push(url);
+          return new Response(new Uint8Array(3000).fill(5), { headers: { "content-type": "video/mp4" } });
+        }
+        return fetchOf()(url, init, opts);
+      };
+      const ctx: MediaCtx = {
+        fetch, signal: new AbortController().signal, cancelled: () => false, blocked: () => mergeDomainLists(), tmpDir: tmp,
+        freeBytes: async () => 100 * GiB, videoCap: videoCapBytes(undefined), written: new Set(),
+      };
+      const r = await viaWeChat(ctx, W2, { signIn: seam }, { maxHeight: 720, fps: 30 });
+      expect(downloads).toEqual([selected]);
+      expect(r.kind).toBe("saved");
+      expect(r.kind === "saved" && r.settingsNotApplied).toBeUndefined();
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+  });
+
   test("the version seam: of several versions, the best at or under what was asked is taken (a made-up two-version answer: the site route gives one today)", () => {
     const two: MediaVariant[] = [{ url: "https://v.example/1080", height: 1080, fps: 60 }, { url: "https://v.example/720", height: 720, fps: 30 }];
+    const options = extractVariants({ data: { variants: [
+      { videoUrl: "https://finder.video.qq.com/a.mp4", height: 1080, fps: 60 },
+      { videoUrl: "https://finder.video.qq.com/b.mp4", height: 720, fps: 30 },
+    ] } });
+    expect(chooseVariant(options, { maxHeight: 720, fps: 30 })?.variant.url).toBe("https://finder.video.qq.com/b.mp4");
+    expect(chooseVariant(options, { maxHeight: 360 })?.applied.maxHeight).toBe(false);
     expect(chooseVariant(two, { maxHeight: 720 })).toEqual({ variant: two[1], applied: { maxHeight: true, fps: false } });
     expect(chooseVariant(two, { maxHeight: 2160, fps: 60 })).toEqual({ variant: two[0], applied: { maxHeight: true, fps: true } });
     expect(chooseVariant(two, { maxHeight: 360 })?.variant).toEqual(two[1]); // nothing at or under: the smallest there is
