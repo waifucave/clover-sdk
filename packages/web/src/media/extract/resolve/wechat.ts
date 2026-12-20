@@ -2,6 +2,7 @@
 //
 // CLEAN-ROOM: this resolution was derived from Tencent's own served frontend and authenticated probes. The widely
 // known reference implementation carries a Commons Clause: NEVER consult it when changing this file, and do not open it.
+import type { WebDocument } from '../../document.ts';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { partialPathFor, promotePartial, discardPartial, sweepStalePartials } from '../util/partials.ts';
@@ -12,7 +13,7 @@ import { anySignal, DEFAULT_MEDIA_WORDS } from '../../contract.ts';
 
 /**
  * WeChat Channels (视频号) headless resolver. Its yuanbao session comes from
- * the sign-in seam (`../seam.ts`), which answers "not available yet" for now.
+ * the sign-in seam (`../seam.ts`), supplied by the host.
  *
  * Ported from video-extract-mcp's verified clean-room implementation.
  *
@@ -107,7 +108,7 @@ async function callApi(fetchFn: DownloadFetch, url: string, cookie: string, body
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     const res = await fetchFn(url, {
-      method: body === undefined ? 'GET' : 'POST',
+      method: body === undefined ? 'GET' : 'POST', redirect: 'error',
       headers,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: signal ? anySignal([signal, timeout]) : timeout,
@@ -116,20 +117,9 @@ async function callApi(fetchFn: DownloadFetch, url: string, cookie: string, body
     let json: unknown = null;
     try { json = text ? JSON.parse(text) : null; } catch { /* non-JSON body; treat as no data */ }
     return { ok: true, httpStatus: res.status, json, setCookies: res.headers.getSetCookie() };
-  } catch (e) {
-    // Defense in depth (independent of any validation of the cookie): Node's fetch throws a
-    // TypeError both for a generic network failure ("fetch failed", safe -- confirmed by local
-    // reproduction) AND for a header-construction/validation failure, where the message embeds
-    // the OFFENDING HEADER VALUE VERBATIM (confirmed locally: `Headers.append: "<cookie>..." is
-    // an invalid header value.`). Node does not distinguish the two cases by error type, so any
-    // TypeError here is treated as potentially unsafe and never forwarded. Non-TypeError errors
-    // (abort/timeout DOMExceptions, other network errors) are safe to forward -- confirmed by
-    // local reproduction to never embed request data -- and forwarding them keeps real
-    // diagnostics (e.g. "The operation was aborted due to timeout") available to the caller.
-    const message = e instanceof TypeError
-      ? 'network or request error contacting WeChat resolver'
-      : (e as Error).message;
-    return { ok: false, error: message };
+  } catch {
+    // A transport error can include the request headers.
+    return { ok: false, error: 'network or request error contacting WeChat resolver' };
   }
 }
 
@@ -235,7 +225,7 @@ function dataOf(json: unknown): Record<string, unknown> {
   return {};
 }
 
-interface ParsedExport { exportId: string; title?: string; author?: string; }
+interface ParsedExport { exportId: string; title?: string; author?: string; date?: string; description?: string; }
 
 /** Verified shape: { code:0, data:{ wx_export_id, author, desc, cover_url, playable_url } }.
  *  A missing/empty wx_export_id means the shared video is unavailable to this account. */
@@ -245,7 +235,21 @@ function extractParsedExport(json: unknown): ParsedExport | null {
   if (!exportId) return null;
   const title = firstString(d, ['desc', 'title', 'objectDesc']);
   const author = firstString(d, ['author', 'nickname', 'authorName']);
-  return { exportId, ...(title === undefined ? {} : { title }), ...(author === undefined ? {} : { author }) };
+  const description = firstString(d, ['desc', 'description', 'objectDesc']);
+  const raw = d.create_time ?? d.createTime ?? d.publish_time ?? d.publishTime ?? d.date;
+  const stamp = typeof raw === 'number' || (typeof raw === 'string' && /^\d{10,13}$/.test(raw))
+    ? Number(raw) * (Number(raw) < 1e12 ? 1000 : 1)
+    : typeof raw === 'string' ? Date.parse(raw) : NaN;
+  const date = Number.isFinite(new Date(stamp).getTime()) ? new Date(stamp).toISOString() : undefined;
+  return { exportId, ...(date ? { date } : {}), ...(description ? { description } : {}), ...(title === undefined ? {} : { title }), ...(author === undefined ? {} : { author }) };
+}
+
+export function channelsDocument(url: string, title: string, post: Pick<ParsedExport, 'author' | 'date' | 'description'>): WebDocument {
+  const { author, description, date } = post;
+  return {
+    markdown: ['# WeChat Channels', author && `Author: ${author}`, date && `Posted: ${date}`, `Address: ${url}`, description ?? title].filter(Boolean).join('\n\n') + '\n',
+    facts: { kind: 'post', site: 'WeChat Channels', title, images: 0, transcript: false, notes: [] },
+  };
 }
 
 const IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp|bmp|svg|ico)(\?|$)/i;
@@ -274,30 +278,43 @@ function extractVideoUrl(json: unknown): string | null {
 /** One version of a video the object-url answer offers, with its height and frame rate when the answer gives them. */
 export interface MediaVariant { url: string; height?: number; fps?: number }
 
-/**
- * The versions the object-url answer offers. The verified answer (an anonymous probe cannot see it; it was checked with
- * a signed-in session when the resolver was written) names ONE address, so today this is one variant with no height
- * or frame rate. This is the seam where smaller versions go, once a signed-in check shows the site offers them.
- */
+/** The usual reply has just videoUrl. Only use additional versions explicitly named in the reply. */
 export function extractVariants(json: unknown): MediaVariant[] {
-  const url = extractVideoUrl(json);
-  return url === null ? [] : [{ url }];
+  const data = dataOf(json);
+  const versions = data.variants ?? data.formats ?? data.videoList;
+  const result = new Map<string, MediaVariant>();
+  const positive = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  for (const item of [json, ...(Array.isArray(versions) ? versions : [])]) {
+    const url = extractVideoUrl(item);
+    if (!url) continue;
+    const { height, fps, frameRate } = dataOf(item);
+    const rate = fps ?? frameRate;
+    result.set(url, { url, ...(positive(height) ? { height: Number(height) } : {}), ...(positive(rate) ? { fps: Number(rate) } : {}) });
+  }
+  return [...result.values()];
 }
 
 /**
  * The version to take: with the size and frame rate asked for, the best (tallest, then fastest) at or under them,
- * else the smallest there is; a setting counts as applied only when every version says its value for it. Nothing
+ * else the smallest measured one. Ignore unmeasured versions for a requested dimension when it is offered. Nothing
  * asked, or nothing known: the first (the site's own choice).
  */
 export function chooseVariant(variants: readonly MediaVariant[], want: { maxHeight?: number; fps?: number } = {}): { variant: MediaVariant; applied: { maxHeight: boolean; fps: boolean } } | undefined {
   if (variants.length === 0) return undefined;
-  const knows = (k: 'height' | 'fps') => variants.every((v) => typeof v[k] === 'number');
-  const applied = { maxHeight: want.maxHeight !== undefined && knows('height'), fps: want.fps !== undefined && knows('fps') };
-  if (!applied.maxHeight && !applied.fps) return { variant: variants[0]!, applied };
-  const fits = (v: MediaVariant) => (!applied.maxHeight || v.height! <= want.maxHeight!) && (!applied.fps || v.fps! <= want.fps!);
+  const measured = (v: MediaVariant) => Number(want.maxHeight !== undefined && v.height !== undefined)
+    + Number(want.fps !== undefined && v.fps !== undefined);
+  const best = variants.reduce((n, v) => Math.max(n, measured(v)), 0);
+  if (!best) return { variant: variants[0]!, applied: { maxHeight: false, fps: false } };
+  const candidates = variants.filter(v => measured(v) === best);
+  const fits = (v: MediaVariant) => (want.maxHeight === undefined || v.height === undefined || v.height <= want.maxHeight)
+    && (want.fps === undefined || v.fps === undefined || v.fps <= want.fps);
   const order = (a: MediaVariant, b: MediaVariant) => (b.height ?? 0) - (a.height ?? 0) || (b.fps ?? 0) - (a.fps ?? 0);
-  const fitting = variants.filter(fits).sort(order);
-  return { variant: fitting[0] ?? [...variants].sort(order).at(-1)!, applied };
+  const fitting = candidates.filter(fits).sort(order);
+  const variant = fitting[0] ?? candidates.sort(order).at(-1)!;
+  return { variant, applied: {
+    maxHeight: want.maxHeight !== undefined && variant.height !== undefined && variant.height <= want.maxHeight,
+    fps: want.fps !== undefined && variant.fps !== undefined && variant.fps <= want.fps,
+  } };
 }
 
 // ---------------------------------------------------------------------------
@@ -307,7 +324,7 @@ export function chooseVariant(variants: readonly MediaVariant[], want: { maxHeig
 export class WeChatHeadlessResolver implements VideoResolver {
   readonly name = 'wechat';
 
-  /** `session` is the sign-in seam's WeChat session: in this slice it answers "not available yet". */
+  /** `session` is the sign-in seam's WeChat session: the default cannot sign in. */
   private readonly session: SessionSource;
   /** The host's name in the answers. */
   private readonly app: string;
@@ -336,7 +353,22 @@ export class WeChatHeadlessResolver implements VideoResolver {
     return { ...r, cookies: got.cred.origin };
   }
 
-  private async resolveWith(url: string, opts: ResolveOptions, cookie: string): Promise<ResolveResult> {
+  /** Text-only requests end at the share response. No media address or file is requested. */
+  async document(url: string, opts: Pick<ResolveOptions, 'fetch' | 'signal'>): Promise<WebDocument | { stopped: string }> {
+    if (!this.canResolve(url)) return { stopped: 'Not a WeChat Channels share link.' };
+    for (const browser of [false, true]) {
+      const got = await this.session.acquire(browser, { videoUrl: url });
+      const result = got.ok ? await this.parse(url, opts, got.cred.header) : got.failure;
+      if (!('status' in result)) return channelsDocument(url, result.title ?? 'WeChat Channels', result);
+      if (got.ok && result.status === 'auth_expired') this.session.forget(got.cred.header);
+      if (browser || !this.session.readsBrowser || !['auth_required', 'auth_expired'].includes(result.status)) {
+        return { stopped: result.message };
+      }
+    }
+    return { stopped: 'WeChat Channels needs a sign-in.' };
+  }
+
+  private async parse(url: string, opts: Pick<ResolveOptions, 'fetch' | 'signal'>, cookie: string): Promise<ParsedExport | ResolveFailure> {
     // Stage 2 (verified): parse the share link into a finder export id.
     const parseRes = await callApi(this.session.fetch ?? opts.fetch, PARSE_URL, cookie, { type: 'video_channel_url', url, scene: 1 }, opts.signal);
     if (!parseRes.ok) {
@@ -352,6 +384,13 @@ export class WeChatHeadlessResolver implements VideoResolver {
         message: 'WeChat resolver returned no export id -- the shared video is unavailable (removed, private, or expired).',
       };
     }
+
+    return parsedExport;
+  }
+
+  private async resolveWith(url: string, opts: ResolveOptions, cookie: string): Promise<ResolveResult> {
+    const parsedExport = await this.parse(url, opts, cookie);
+    if ('status' in parsedExport) return parsedExport;
 
     // Stage 3 (verified): export id -> direct media URL. exportId MUST be a singular string; the {exportIds:[...]} array
     // form fails with business-code 500.
@@ -374,7 +413,10 @@ export class WeChatHeadlessResolver implements VideoResolver {
     const shareId = parseShareLink(url)?.shareId;
     const title = parsedExport.title || parsedExport.author || (shareId ? `WeChat video ${shareId}` : 'WeChat video');
     const done = await this.download(mediaUrl, opts, title);
-    return done.status === 'ok' && chosen !== undefined && (chosen.applied.maxHeight || chosen.applied.fps) ? { ...done, applied: chosen.applied } : done;
+    if (done.status !== 'ok') return done;
+    const { description, author, date } = parsedExport;
+    return { ...done, post: { ...(description ? { description } : {}), ...(author ? { author } : {}), ...(date ? { date } : {}) },
+      ...(chosen && (chosen.applied.maxHeight || chosen.applied.fps) ? { applied: chosen.applied } : {}) };
   }
 
   /** Stage 4 (verified): the media URL is self-authenticated (token+sign) -- no cookie needed. */

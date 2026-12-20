@@ -1,22 +1,5 @@
-// X (Twitter): a post from X's public oEmbed endpoint (`publish.x.com/oembed`), the one public answer X gives a reader
-// without an account: the author's name and handle, the day, and the text with its links (X's t.co short links,
-// each expanded with one request to t.co, which X answers with a redirect). The post page itself is a script shell,
-// and X's embed widget's data endpoint refuses a plain request, so X's own pictures and videos, a quoted post (it is
-// a link in the text), whether the post is a reply, and its replies are not in what X serves without a sign-in.
-//
-// The expansion reads t.co's redirect: the host's fetch must honour `redirect: "manual"` (then the `location` is
-// read), or follow it and give the final address as `Response.url`; otherwise the short link stays as it is.
-//
-// yt-dlp's info step was checked as the other route (version 2026.08.19, no cookies, public posts): for a post with
-// only text or only pictures it gives the text (its t.co links as they are), the author's name and handle, the time
-// and the counts, but no picture address and no quoted post; for a video post, the video's poster frames and formats.
-// It adds nothing this reader needs except counts, so it is not used here; a post's video goes through the video path.
-//
-// This reader never asks the sign-in seam for the person's cookies: no request it may make is known to use them.
-// Whether the oEmbed answer changes with a sign-in was not checked (it is a public embed endpoint), the post page is a
-// script shell either way, and X's own post API wants its web
-// app's built-in key besides the cookies, which this package does not send. Asking would read the person's browser
-// (and on a Mac may ask for the Keychain) for nothing.
+// X supplies the post text through oEmbed. For pictures, only use X's own public
+// embed data and post metadata. Either can refuse or return a script shell.
 import { convertHtmlDocument } from "../../html.ts";
 import type { WebDocument } from "../document.ts";
 import { checkAddress, MediaError } from "../media.ts";
@@ -70,6 +53,45 @@ async function expand(ctx: PostCtx, short: string): Promise<string | undefined> 
   }
 }
 
+async function pictures(ctx: PostCtx, post: { id: string; canonical: string }, html: string): Promise<string[]> {
+  const found = new Set<string>();
+  const add = (value: unknown) => {
+    if (typeof value !== "string") return;
+    const raw = value.replaceAll("&amp;", "&");
+    if (!/^https:\/\/pbs\.twimg\.com\/media\/[A-Za-z0-9_-]+(?:\.[a-zA-Z0-9]+)?(?:\?[A-Za-z0-9_=&%-]+)?$/.test(raw)) return;
+    if (checkAddress(raw, raw, ctx.blocked(), ctx.words).ok) found.add(raw);
+  };
+  const tags = (source: string, inline: boolean) => {
+    for (const [tag] of source.matchAll(/<(?:meta|img)\b[^>]*>/gi)) {
+      if (inline ? !/^<img/i.test(tag) : !/^<meta/i.test(tag) || !/\b(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image(?::src)?)["']/i.test(tag)) continue;
+      add(/\s(?:content|src)=["']([^"']+)["']/i.exec(tag)?.[1]);
+    }
+  };
+  tags(html, true);
+  if (found.size || !/pic\.(?:twitter|x)\.com|\/photo\/\d+/i.test(html)) return [...found];
+
+  const optional = async (url: string) => {
+    try {
+      const r = await getText(ctx, url);
+      return r.status === 200 ? r.text : "";
+    } catch (err) {
+      if (ctx.signal.aborted) throw err;
+      return "";
+    }
+  };
+  const data = parseJson(await optional(`https://cdn.syndication.twimg.com/tweet-result?id=${post.id}&lang=en`));
+  if (isObj(data) && data["id_str"] === post.id) {
+    if (Array.isArray(data["mediaDetails"])) {
+      for (const m of data["mediaDetails"]) if (isObj(m) && m["type"] === "photo") add(m["media_url_https"]);
+    }
+    if (!found.size && Array.isArray(data["photos"])) {
+      for (const m of data["photos"]) if (isObj(m)) add(m["url"]);
+    }
+  }
+  if (!found.size) tags(await optional(post.canonical), false);
+  return [...found];
+}
+
 export const xReader: PostReader = {
   site: "X",
   match: (url) => xPostOf(url) !== undefined,
@@ -99,7 +121,7 @@ async function readXPost(ctx: PostCtx, post: { id: string; canonical: string }):
   const lines: string[] = [];
   const media: string[] = [];
   // Expand X's short links: the text says where each leads. One that leads to this post's own photo or video page is
-  // one of its pictures or videos, which X serves only to a signed-in reader.
+  // a reference to media, not itself a downloadable file.
   const shorts = [...new Set([...text.matchAll(/\]\((https?:\/\/t\.co\/[A-Za-z0-9]+)\)/g)].map((m) => m[1]!))].slice(0, SHORT_LINKS_MAX);
   for (const short of shorts) {
     const to = await expand(ctx, short);
@@ -113,17 +135,21 @@ async function readXPost(ctx: PostCtx, post: { id: string; canonical: string }):
   lines.push(`# X post by ${name}${handle === undefined ? "" : ` (@${handle})`}`);
   lines.push(`Posted ${time ?? day ?? "(no date)"}\nAddress: ${post.canonical}`);
   if (text !== "") lines.push(text);
-  if (media.length > 0) {
-    const what = media.length === 1 ? "a picture or video" : `${media.length} pictures or videos`;
-    notes.push(`the post has ${what}, which X serves only to a signed-in reader or its own script page: open the post in the browser tool to see them`);
-    lines.push(`Pictures or videos: ${media.length} (X serves them only to a signed-in reader or its own script page; open the post in the browser tool to see them): ${media.join(" ")}`);
+  const video = media.some(link => /\/video\/\d+/.test(link));
+  const images = await pictures(ctx, post, html + "\n" + media.join(" "));
+  if (images.length) {
+    lines.push(images.map((address, i) => `![Picture ${i + 1}](${address})`).join("\n\n"));
+  } else if (media.some(link => /\/photo\/\d+/.test(link)) || (!video && /pic\.(?:twitter|x)\.com/i.test(html))) {
+    const note = "X did not make this post’s pictures available without an account.";
+    notes.push(note);
+    lines.push(note);
   }
   notes.push("X's public answer does not say whether the post is a reply, and gives no replies without a sign-in");
   lines.push("## Comments\n\nX shows a post's replies only to a signed-in reader.");
   return {
     markdown: lines.join("\n\n") + "\n",
     facts: {
-      kind: "post", site: "X", title: `X post by ${name}${handle === undefined ? "" : ` (@${handle})`}`, images: 0,
+      kind: "post", site: "X", title: `X post by ${name}${handle === undefined ? "" : ` (@${handle})`}`, images: images.length, ...(video ? { video: post.canonical } : {}),
       comments: { included: 0, replies: 0 }, transcript: false, notes,
     },
   };

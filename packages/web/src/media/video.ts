@@ -14,7 +14,7 @@ import { noPrograms, type Programs } from "./extract/programs.ts";
 import { notAvailableYet, type SignInSeam } from "./extract/seam.ts";
 import { DOWNLOAD_MAX_BYTES, DOWNLOAD_REQUEST_MAX_MS, mediaWords } from "./contract.ts";
 import { ytDlpFetch, type Wanted } from "./extract/resolve/ytdlp.ts";
-import { WeChatHeadlessResolver } from "./extract/resolve/wechat.ts";
+import { channelsDocument, WeChatHeadlessResolver } from "./extract/resolve/wechat.ts";
 import { copyAudioOut } from "./extract/media/ffmpeg.ts";
 import { commentArgsFor, documentFromInfo } from "./video-document.ts";
 import type { WebDocument } from "./document.ts";
@@ -208,9 +208,7 @@ async function viaDirectAsIs(ctx: MediaCtx, url: string, what: { kind: MediaKind
   }
 }
 
-/** A WeChat Channels share link through the engine's own resolver (which needs the person's sign-in, not yet usable). */
-/** WeChat Channels through its own resolver, which gives one file: `want` is not applied, and a saved result says so
- *  in `settingsNotApplied`. */
+/** Select an offered version, then report any settings the source couldn't supply. */
 export async function viaWeChat(ctx: MediaCtx, url: string, o: VideoOptions, want?: Wanted): Promise<VideoResult> {
   const r = await viaWeChatAsIs(ctx, url, o, want);
   return finishOneFile(ctx, r.result, want, o, r.applied);
@@ -236,7 +234,8 @@ async function viaWeChatAsIs(ctx: MediaCtx, url: string, o: VideoOptions, want?:
     if (r.status !== "ok") return { result: { kind: "stopped", text: r.message } };
     const saved = await adopt(ctx, r.filePath, url, r.duration > 0 ? { durationSec: r.duration } : {});
     if ("stopped" in saved) return { result: { kind: "stopped", text: saved.stopped } };
-    return { result: { kind: "saved", saved, ...(r.title === "" ? {} : { title: r.title }), site: "WeChat Channels" }, ...(r.applied === undefined ? {} : { applied: r.applied }) };
+    const document = channelsDocument(url, r.title, r.post ?? {});
+    return { result: { kind: "saved", saved, document, ...(r.title === "" ? {} : { title: r.title }), site: "WeChat Channels" }, ...(r.applied === undefined ? {} : { applied: r.applied }) };
   } finally {
     await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
