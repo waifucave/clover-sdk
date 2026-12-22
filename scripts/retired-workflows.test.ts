@@ -10,7 +10,7 @@
 // Also allowed: guided-owner-matrix-resume-reviewed.yml, a FRESH one-run workflow (its own gate: scripts/guided-owner-matrix-resume-gates.test.ts, trigger branch
 // cowork/guided-owner-matrix-resume-run, never created by its author, unarmed). Once its run is spent, retire it the same way: delete it and move its branch to SPENT_BRANCHES.
 //
-// And local-model.yml: the local model engine started for real and its candidate models measured, on GitHub's runners (it downloads
+// And local-model.yml: the local model engine started for real with a small model of the script's own, on GitHub's runners (it downloads
 // gigabytes, so it runs on a change of its own files on the lane's branch, or by hand).
 //
 // This test keeps them gone: (1) no retired file exists, (2) no workflow names a retired or spent trigger branch, (3) every remaining workflow is on the reviewed allow-list.

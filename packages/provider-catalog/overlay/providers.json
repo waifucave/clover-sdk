@@ -1060,7 +1060,7 @@
         "tier": "local"
       },
       "scope": "llm",
-      "$comment": "The model this SDK runs ITSELF (provider-runtime `local-engine/`): no server of the person's, no account, no key. `defaultEndpoints.api` names no server and is never asked (the schema wants an address): the adapter goes to the door its host names, or to the engine this computer's sessions share. Its rows are the models the engine is pinned for (`local-engine/pins.ts` LOCAL_MODELS); which of them is on a computer is what was staged there."
+      "$comment": "The model this SDK runs ITSELF (provider-runtime `local-engine/`): no server of the person's, no account, no key. `defaultEndpoints.api` names no server and is never asked (the schema wants an address): the adapter goes to the door its host names, or to the engine this computer's sessions share. It has no rows here: the model is the host's own, which describes it (`localModelCatalog`)."
     },
     {
       "id": "llamafile",

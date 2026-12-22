@@ -1,7 +1,7 @@
 name: local-model
-# The local model engine for real, on every system it is pinned for: the pinned model measured on its tasks (scripts/local-model/). It downloads gigabytes, so it runs only when its own files change on the lane's branch, or by
-# hand. It publishes nothing and uses no credential: the engine and the models come from their makers' public addresses,
-# pinned by commit and SHA-256.
+# The local engine for real, on every system it is pinned for, with a small model of the script's own (scripts/local-model/run.ts). It
+# downloads a gigabyte, so it runs only when its own files change on the lane's branch, or by hand. It publishes nothing and uses no
+# credential: the engine and the model come from their makers' public addresses, pinned by commit and SHA-256.
 on:
   workflow_dispatch: {}
   push:
@@ -16,15 +16,14 @@ concurrency:
   group: local-model-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  measure:
-    name: ${{ matrix.model }} on ${{ matrix.os }}
+  run:
+    name: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15]
-        model: [lfm3-vl-2b]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 100
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -33,10 +32,5 @@ jobs:
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - run: pnpm install --frozen-lockfile
-      - name: measure
-        shell: bash
-        run: |
-          bun scripts/local-model/measure.ts --model "${{ matrix.model }}" --dir "$RUNNER_TEMP/local-model" --rounds 3 --out result.json
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "result-${{ matrix.model }}-${{ matrix.os }}", path: result.json, if-no-files-found: ignore }
+      - shell: bash
+        run: bun scripts/local-model/run.ts "$RUNNER_TEMP/local-model"

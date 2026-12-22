@@ -3,9 +3,11 @@
 The runtime can run a language model itself, on the computer it runs on: provider `local`, no account, no key, no other app and no network.
 A caller names it like any other model (`local/<id>`).
 
-- **The pin.** `packages/provider-runtime/src/local-engine/pins.ts` names the engine (llama.cpp's own `llama-server`, a build per system) and the
-  models that were measured, each by address, commit and SHA-256. `LOCAL_MODEL` is the one line that says which model ships.
-- **Staging.** A build calls `stageLocalEngine({ dir, target })`. It downloads the pinned files, checks each, and lays out `engine/`, `model/`
+- **The model is the host's.** This package pins the engine, llama.cpp's own `llama-server` with a build per system (`packages/provider-runtime/src/local-engine/pins.ts`),
+  and names no model. A host brings one that llama.cpp runs, with its own facts (`LocalModelPin`): its files by address and SHA-256, its licence text, its sampling,
+  the context to run it with and the memory it asks for. `localModelCatalog(model)` describes it as a session's catalog
+  (`Options.modelProviders.catalog`, a file the host writes).
+- **Staging.** A build calls `stageLocalEngine({ dir, target, model })`. It downloads the files, checks each, and lays out `engine/`, `model/`
   and `local-model.json`, the licence texts with them. Nothing is downloaded while a session runs.
 - **Running.** The host says where the folder is (`configureLocalEngine`). The engine starts at the first request, on this computer's loopback with a
   key of its own, and is let go after five idle minutes. Every session shares one; requests wait in line. With too little memory it
@@ -20,8 +22,8 @@ A caller names it like any other model (`local/<id>`).
   engine, model or context wrote them. Without that folder nothing is ever written.
 - **A small model's tools.** `Options.toolDescriptions` gives a session's tools shorter words. The schemas and the checks stay the same.
 - **Privacy.** The engine is started offline, and logs errors only: nothing a person writes leaves the computer or reaches a log.
-- **Measuring.** `scripts/local-model/measure.ts` asks a model the tasks in `tasks.ts` through the same door, adapter and flags. The workflow
-  `local-model` does it on GitHub's runners for the pinned one, and measures coming back to a long chat with its file and without.
+- **Trying it.** `scripts/local-model/run.ts` runs the engine for real with a small model of its own, on GitHub's runners (the workflow `local-model`), and measures
+  coming back to a long chat with its file and without.
 
 ## Why llama.cpp on a Mac too
 

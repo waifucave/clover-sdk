@@ -1,4 +1,4 @@
-// Staging the local model engine's files: the pinned engine and model, downloaded for a BUILD (never by a session), each
+// Staging the local model engine's files: the pinned engine and the host's model, downloaded for a BUILD (never by a session), each
 // checked against its SHA-256 before anything reads it, laid out as `LocalEngineFiles` below expects:
 //
 //   <dir>/engine/llama-server[.exe]  and the backend libraries beside it
@@ -15,7 +15,7 @@ import { chmodSync, createReadStream, createWriteStream, existsSync, lstatSync, 
 import { basename, dirname, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { LOCAL_ENGINE, LOCAL_MODEL, type LocalEngineTarget, type LocalModelPin, type PinnedFile } from "./pins.ts";
+import { LOCAL_ENGINE, type LocalEngineTarget, type LocalModelPin, type PinnedFile } from "./pins.ts";
 
 /** Where a staged engine and model are, for `createLocalEngine`. */
 export interface LocalEngineFiles {
@@ -159,7 +159,8 @@ export interface StageLocalEngineOptions {
   /** The folder to stage into. */
   dir: string;
   target: LocalEngineTarget;
-  model?: LocalModelPin;
+  /** The model to stage beside the engine. */
+  model: LocalModelPin;
   /** Where downloads are kept between builds; default beside `dir`. */
   cache?: string;
   /** `false`: the engine alone, with no model (a build that puts the weights in later). */
@@ -167,9 +168,9 @@ export interface StageLocalEngineOptions {
   log?(line: string): void;
 }
 
-/** Downloads, checks and lays out the pinned engine and model. For a build script: it uses the network and a gigabyte or more. */
+/** Downloads, checks and lays out the pinned engine and the host's model. For a build script: it uses the network and a gigabyte or more. */
 export async function stageLocalEngine(o: StageLocalEngineOptions): Promise<{ engineFiles: string[] }> {
-  const model = o.model ?? LOCAL_MODEL;
+  const { model } = o;
   const cache = o.cache ?? `${o.dir}.cache`;
   const archive = LOCAL_ENGINE.archives[o.target];
   await fetchPinnedFile(archive, join(cache, archive.name), o.log);

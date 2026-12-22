@@ -12,12 +12,20 @@ import type { ConnectionProfile, ProviderContext, ProviderEvent, TurnRequest } f
 import { localPictureMark, openLocalEngineDoor, type LocalEngineDoor } from "./door.ts";
 import { createLocalEngine, LocalEngineError, localEngineArgs, memoryRefusal, type LocalEngine, type LocalEngineOptions } from "./engine.ts";
 import { keptEngineFile, localEngineTarget, readLocalEngineFiles, writeLocalEngineManifest, type LocalEngineFiles } from "./files.ts";
-import { LOCAL_ENGINE, LOCAL_MODEL, LOCAL_MODELS, type LocalModelPin } from "./pins.ts";
+import { localModelCatalog } from "./catalog.ts";
+import { LOCAL_ENGINE, type LocalModelPin } from "./pins.ts";
 import { closeSharedLocalEngine, configureLocalEngine, sharedLocalEngineUrl } from "./shared.ts";
 
 const FAKE = fileURLToPath(new URL("./fixtures/fake-llama-server.mjs", import.meta.url));
 const GIB = 1024 ** 3;
-const MODEL: LocalModelPin = LOCAL_MODELS["lfm3-vl-2b"];
+const file = (name: string) => ({ name, url: `https://example.invalid/${name}`, bytes: 1, sha256: "0".repeat(64) });
+/** A host's model, as it hands one over. */
+const MODEL: LocalModelPin = {
+  id: "small", displayName: "Small", repository: "example/small", revision: "1", license: { name: "MIT", url: "https://example.invalid/LICENSE", file: file("LICENSE") },
+  weights: file("w.gguf"), vision: file("v.gguf"), contextTokens: 16_384,
+  sampling: { temperature: 0.1, topK: 50, topP: 1, minP: 0, repeatPenalty: 1.1 }, minTotalMemoryBytes: 6 * GIB, minFreeMemoryBytes: 2 * GIB,
+};
+const { vision: _none, ...TEXT_ONLY } = { ...MODEL, id: "words", displayName: "Words" };
 const files: LocalEngineFiles = { server: "/nowhere/llama-server", model: MODEL, weights: "/nowhere/w.gguf", vision: "/nowhere/v.gguf" };
 
 const cleanups: Array<() => unknown> = [];
@@ -46,22 +54,15 @@ const adapter = () => createShippedAdapters(loadCatalog()).find((a) => a.id === 
 async function doorTo(engine: LocalEngine): Promise<LocalEngineDoor> { const door = await openLocalEngineDoor(engine); cleanups.push(() => door.close()); return door; }
 
 describe("the pins", () => {
-  test("every file is named by a commit or a release tag and a SHA-256, and every pinned model has a catalog row that says the engine's context", () => {
-    const catalog = loadCatalog();
-    for (const model of Object.values(LOCAL_MODELS) as LocalModelPin[]) {
-      for (const f of [model.weights, model.vision, model.license.file]) {
-        if (f === undefined) continue;
-        expect(f.url).toMatch(/^https:\/\/huggingface\.co\/[^/]+\/[^/]+\/resolve\/[0-9a-f]{40}\//);
-        expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
-      }
-      const row = catalog.models.find((m) => m.key === `local/${model.id}`)!;
-      expect(row.contextWindow?.value).toBe(model.contextTokens);
-      expect(row.inputModalities.value.includes("image")).toBe(model.vision !== undefined);
-      expect(row.displayName).toBe(model.displayName);
-      expect(row.strength).toBe("weak");
-    }
+  test("the engine's builds are named by its release tag and a SHA-256; this package's own catalog names no local model", () => {
     for (const a of Object.values(LOCAL_ENGINE.archives)) { expect(a.url).toContain(`/${LOCAL_ENGINE.tag}/`); expect(a.sha256).toMatch(/^[0-9a-f]{64}$/); }
-    expect(Object.values(LOCAL_MODELS)).toContain(LOCAL_MODEL as never);
+    expect(loadCatalog().models.filter((m) => m.providerId === "local")).toEqual([]);
+  });
+  test("a host's model is described by its own facts: its context, its pictures, its tools", () => {
+    const { providers, models } = localModelCatalog(MODEL);
+    expect(providers.map((p) => [p.id, p.adapterId])).toEqual([["local", "winter.local-engine"]]);
+    expect(models.map((m) => [m.key, m.displayName, m.contextWindow?.value, m.maxOutputTokens?.value, m.inputModalities.value, m.toolCalling.value, m.strength])).toEqual([["local/small", "Small", 16_384, 4_096, ["text", "image"], "native", "weak"]]);
+    expect(localModelCatalog(TEXT_ONLY).models[0]!.inputModalities.value).toEqual(["text"]);
   });
   test("this package's targets are the four MOSS ships for", () => {
     expect([localEngineTarget("darwin", "arm64"), localEngineTarget("win32", "x64"), localEngineTarget("linux", "x64"), localEngineTarget("linux", "arm64"), localEngineTarget("darwin", "x64")]).toEqual(["darwin-arm64", "windows-x64", "linux-x64", "linux-arm64", undefined]);
@@ -108,7 +109,7 @@ describe("the engine", () => {
     const { engine, log } = engineFor({ memory: () => ({ totalBytes: 4 * GIB }) });
     const err = await engine.acquire().then(() => undefined, (e: unknown) => e);
     expect(err).toBeInstanceOf(LocalEngineError);
-    expect((err as Error).message).toBe("This computer has too little memory for the local model: it has 4 GB and LFM3-VL 2B needs 6 GB.");
+    expect((err as Error).message).toBe("This computer has too little memory for the local model: it has 4 GB and Small needs 6 GB.");
     expect(engine.refusal()?.lasting).toBe(true);
     expect(log()).toEqual([]);
   });
@@ -226,7 +227,7 @@ describe("the door and the adapter", () => {
     const door = await doorTo(engine);
     const events = await run(adapter().streamTurn(ask("hi"), ctxFor({ baseUrl: door.baseUrl, local: true, endpointOrigin: "user" })));
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ type: "error", error: { code: "capability", retryable: false, providerCode: "local_engine_too_little_memory", message: "This computer has too little memory for the local model: it has 4 GB and LFM3-VL 2B needs 6 GB." } });
+    expect(events[0]).toMatchObject({ type: "error", error: { code: "capability", retryable: false, providerCode: "local_engine_too_little_memory", message: "This computer has too little memory for the local model: it has 4 GB and Small needs 6 GB." } });
   });
   test("the door answers its own address alone: another path and a web page's request are refused", async () => {
     const { engine } = engineFor();
@@ -325,7 +326,7 @@ describe("what the model has read, kept", () => {
     writeFileSync(join(folder, "s_1.kv"), "broken");
     expect((await c.say("s_1")).at(-1)).toMatchObject({ type: "done" });
     await c.off();
-    const other = engineFor({ reading: { dir: c.dir }, files: { ...files, model: LOCAL_MODELS["qwen3.5-4b"] } });
+    const other = engineFor({ reading: { dir: c.dir }, files: { ...files, model: TEXT_ONLY } });
     (await other.engine.acquire(undefined, "s_1")).release();
     expect(other.log().some((l) => l.startsWith("restore"))).toBe(false);
     expect(readdirSync(c.dir)).toHaveLength(1);
