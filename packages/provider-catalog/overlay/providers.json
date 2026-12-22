@@ -1029,6 +1029,40 @@
       "scope": "llm"
     },
     {
+      "id": "local",
+      "displayName": "Local model",
+      "protocols": [
+        "openai-chat-completions"
+      ],
+      "authKinds": [
+        "local-none"
+      ],
+      "defaultEndpoints": {
+        "api": "http://127.0.0.1:9931/v1"
+      },
+      "modelDiscovery": "local",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.local-engine",
+      "family": "local-openai",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "approved",
+        "reasons": []
+      },
+      "pricingBasis": "free",
+      "admission": {
+        "basis": "local",
+        "citation": "local",
+        "tier": "local"
+      },
+      "scope": "llm",
+      "$comment": "The model this SDK runs ITSELF (provider-runtime `local-engine/`): no server of the person's, no account, no key. `defaultEndpoints.api` names no server and is never asked (the schema wants an address): the adapter goes to the door its host names, or to the engine this computer's sessions share. It has no rows here: the model is the host's own, which describes it (`localModelCatalog`)."
+    },
+    {
       "id": "llamafile",
       "displayName": "llamafile (local)",
       "protocols": [

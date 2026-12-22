@@ -137,7 +137,7 @@ describe("WS-13b §2: `defaultEndpoints.api` is the API ROOT, because the adapte
     // reach. A hand-authored overlay row is exactly where this class comes back.
     const { loadCatalog } = await import("@waifucave/clover-provider-catalog");
     const catalog = loadCatalog();
-    const appending = new Set(["winter.openai-chat-completions", "winter.openai-responses", "winter.local-openai", "winter.codex-oauth", "winter.anthropic-messages", "winter.azure-openai"]);
+    const appending = new Set(["winter.openai-chat-completions", "winter.openai-responses", "winter.local-openai", "winter.local-engine", "winter.codex-oauth", "winter.anthropic-messages", "winter.azure-openai"]);
     const offenders = catalog.providers
       .filter((p) => appending.has(p.adapterId))
       .map((p) => [p.id, p.defaultEndpoints["api"] ?? ""] as const)

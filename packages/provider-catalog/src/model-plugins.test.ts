@@ -128,7 +128,7 @@ describe("adapterIdForEntry", () => {
     expect(adapterIdForEntry(code, { adapterId: "winter.openai-chat-completions" })).toEqual({ ok: true, adapterId: "plugin.acme--models.adapter" });
     expect(adapterIdForEntry({ ...code, trusted: true }, { adapterId: "winter.bedrock-converse" })).toEqual({ ok: true, adapterId: "winter.bedrock-converse" });
     expect(adapterIdForEntry({ ...code, trusted: true }, { adapterId: "winter.openai-chat-completions" })).toMatchObject({ ok: false, code: "adapter-id-generic" });
-    for (const id of ["winter.openai-chat-completions", "winter.local-openai", "winter.openai-responses", "winter.anthropic-messages"]) expect(GENERIC_ADAPTER_IDS.has(id)).toBe(true);
+    for (const id of ["winter.openai-chat-completions", "winter.local-openai", "winter.local-engine", "winter.openai-responses", "winter.anthropic-messages"]) expect(GENERIC_ADAPTER_IDS.has(id)).toBe(true);
   });
 
   test("an entry with both an endpoint and an adapter, or neither, is refused", () => {

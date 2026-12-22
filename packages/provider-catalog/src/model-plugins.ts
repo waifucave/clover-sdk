@@ -40,7 +40,7 @@ export const ENDPOINT_PROTOCOLS: readonly EndpointProtocol[] = ["openai-chat", "
 
 /** The SDK's generic adapters, by the endpoint protocol they serve; the first is the default. */
 export const GENERIC_ENDPOINT_ADAPTERS: Readonly<Record<EndpointProtocol, readonly string[]>> = {
-  "openai-chat": ["winter.openai-chat-completions", "winter.local-openai"],
+  "openai-chat": ["winter.openai-chat-completions", "winter.local-openai", "winter.local-engine"],
   "openai-responses": ["winter.openai-responses"],
   "anthropic-messages": ["winter.anthropic-messages"],
 };

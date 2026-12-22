@@ -55,7 +55,7 @@ describe("a session on the host's model plugins", () => {
     const providers = hostModelProviders({ catalogPath: file.path, catalogSha256: file.sha256, hostAdapters: [{ id: "winter.bedrock-converse", version: "1", family: "bedrock", protocol: "bedrock-converse" }] }, sender);
     expect(providers.catalog.providers.map((p) => p.id)).toEqual(["groq", "anthropic", "bedrock"]);
     const adapters = providers.adapters(providers.catalog);
-    expect(adapters.map((a) => a.id).sort()).toEqual(["winter.anthropic-messages", "winter.bedrock-converse", "winter.local-openai", "winter.openai-chat-completions", "winter.openai-responses"]);
+    expect(adapters.map((a) => a.id).sort()).toEqual(["winter.anthropic-messages", "winter.bedrock-converse", "winter.local-engine", "winter.local-openai", "winter.openai-chat-completions", "winter.openai-responses"]);
     const registry = createRegistry(providers.catalog);
     for (const a of adapters) registry.register(a);
     const groq = registry.resolve({ model: "groq/llama-3.3-70b-versatile" });

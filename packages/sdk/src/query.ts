@@ -1258,6 +1258,7 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     ...(options.topLevelNames !== undefined ? { topLevelNames: { ...options.topLevelNames } } : {}),
     ...(typeof options.notificationPreamble === "string" && options.notificationPreamble.trim() !== "" ? { notificationPreamble: options.notificationPreamble } : {}),
     ...(options.legacyToolNames !== undefined ? { legacyToolNames: { ...options.legacyToolNames } } : {}),
+    ...(options.toolDescriptions !== undefined ? { toolDescriptions: structuredClone(options.toolDescriptions) } : {}),
     ...(options.reservedMcpServerNames !== undefined ? { reservedMcpServerNames: [...options.reservedMcpServerNames] } : {}),
     // Task 6 (WS-07 §6.4): same pure-passthrough convention as every field above.
     ...(options.allowDangerouslySkipPermissions !== undefined ? { allowDangerouslySkipPermissions: options.allowDangerouslySkipPermissions } : {}),

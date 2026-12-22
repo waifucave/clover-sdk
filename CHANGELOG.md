@@ -6,6 +6,9 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- The local model (provider `local`): the runtime runs a language model itself on the person's computer, with no account, other app or network; streaming, tools, pictures, stopping and the context limit as with any provider. The engine is llama.cpp's own server, pinned; the model is the host's (`LocalModelPin`, `localModelCatalog`), staged beside it by a build (`stageLocalEngine`). It starts at the first request and is let go when idle; a host may have what it read of each chat kept, so coming back to a long one doesn't wait (`docs/local-model.md`).
+- `Options.toolDescriptions`: shorter words for a session's tools, their schemas and checks unchanged.
+
 ## 0.0.123
 
 - Web package: a public X post's pictures; a WeChat Channels post's text, author and date beside its video, and alone for a text-only request; the video versions a site offers are chosen by height and frame rate.

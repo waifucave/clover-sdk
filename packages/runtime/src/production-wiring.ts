@@ -31,12 +31,12 @@ import { placeKey } from "./sandbox/profile.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { InitPluginInfo, RuntimeConfig, SdkPluginConfig, Settings, SettingSource } from "@waifucave/clover-agent-sdk";
-import { OVERLAY_NEVER_KEYS, resolveWinterHome, isUnset, pluginCacheDirEnvName, providerManagedByHostEnvName, storeHomeEnvName } from "@waifucave/clover-agent-sdk";
+import { OVERLAY_NEVER_KEYS, envName, resolveWinterHome, isUnset, pluginCacheDirEnvName, providerManagedByHostEnvName, storeHomeEnvName } from "@waifucave/clover-agent-sdk";
 import { applyHostManagedSettingsFilter, filterSettingsEnv, type EnvFilterTier } from "./settings/env-filter.ts";
 // P7a (D19): the two process-level brand surfaces this module installs per session -- see (10b).
 import { rebrandStandingServerTools } from "./tools/registry.ts";
 import { canonicalAliases, WINTER_CANONICAL_ALIASES } from "./toolsearch/aliases.ts";
-import { installBrandIdentity } from "@waifucave/clover-provider-runtime";
+import { configureLocalEngine, installBrandIdentity } from "@waifucave/clover-provider-runtime";
 import { resolveSettingsDetailed, filterEscalatingDefaultMode, providerSettingsFrom } from "./settings/resolve.ts";
 import { sourceRule, rawToRuleValue, type SourcedRuleEntry } from "./permissions/ruleset.ts";
 import { validatePermissionRuleString } from "./permissions/grammar.ts";
@@ -826,6 +826,10 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // `requireBrand`, never Winter's.
   const brand = requireBrand(config.brand);
   if (config.brand !== undefined) installBrand(config.brand);
+  // The model this SDK runs itself: the folder a host staged its files into (`<PREFIX>LOCAL_MODEL_DIR`). A host that owns
+  // the engine names its door as the provider's connection instead, and needs no variable.
+  const localModelDir = env[envName(brand, "LOCAL_MODEL_DIR")];
+  if (localModelDir !== undefined && localModelDir !== "") configureLocalEngine({ dir: localModelDir });
   // WS-25: the MCP sign-in test seam is read from the ORIGINAL process env, HERE, before any settings
   // tier's `env` block is merged into `env` below -- a settings file must never be able to move the
   // session's sign-ins (and every tier refuses the name as well, settings/env-filter.ts).

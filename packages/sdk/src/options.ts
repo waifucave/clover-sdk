@@ -35,6 +35,7 @@ import type {
   HostMessageListAnswer,
   HostSessionStopRequest,
   HostSessionStopAnswer,
+  ToolWords,
 } from "./protocol/config.ts";
 import type { SettingSource } from "./settings/types.ts";
 import type { SessionStore } from "./store/session-store.ts";
@@ -575,6 +576,8 @@ export interface Options {
   notificationPreamble?: string;
   /** DISCLOSED WINTER option: a tool's old names, `{ <old>: <current> }`. See `RuntimeConfig.legacyToolNames`. */
   legacyToolNames?: Record<string, string>;
+  /** CLOVER option (the local model): shorter words for the runtime's own tools, by name. See `RuntimeConfig.toolDescriptions`. */
+  toolDescriptions?: Record<string, ToolWords>;
   /** DISCLOSED WINTER option: MCP server names only the host's own in-process servers may use. See `RuntimeConfig.reservedMcpServerNames`. */
   reservedMcpServerNames?: string[];
 
