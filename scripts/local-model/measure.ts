@@ -174,7 +174,7 @@ async function comingBack(keep: boolean): Promise<{ firstRead: Asked; back: Aske
   const one = createLocalEngine({ files: staged!, idleMs: 500, log, ...(keep ? { reading: { dir: keepsIn } } : {}) });
   const its = await openLocalEngineDoor(one);
   const say = (chat: string, messages: ProviderMessageLike[]): Promise<Asked> => ask({ model: model.id, system: SYSTEM, tools: TOOLS, messages, maxOutputTokens: 60 }, undefined, ctxOf(its.addressOf(chat)));
-  const letGo = async (): Promise<void> => { for (let i = 0; i < 1_200 && one.state() !== "off"; i++) await Bun.sleep(100); held("the engine is let go", one.state() === "off" && serverMemory() === undefined, one.state()); };
+  const letGo = async (): Promise<void> => { for (let i = 0; i < 1_200 && (one.state() !== "off" || serverMemory() !== undefined); i++) await Bun.sleep(100); held("the engine is let go", one.state() === "off" && serverMemory() === undefined, one.state()); };
   const day = "The harbour keeper wrote down the wind, the tide and the names of the boats that came in before the rain. ";
   const long: ProviderMessageLike[] = [{ role: "user", content: `This is my log. The code word is walnut.\n${day.repeat(320)}\nSay only: read.` }];
   const firstRead = await say("s_long", long);
