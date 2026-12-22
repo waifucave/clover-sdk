@@ -1230,8 +1230,9 @@ describe("standing floors", () => {
     // The twelve locals name the DEFAULT id `createLocalOpenAIAdapter` exports. They previously named
     // `winter.openai-chat-completions`, which forced a host to register the local adapter under the
     // chat adapter's id and SHADOW it for openai/openrouter/deepseek.
+    // `local` is the model this SDK runs itself: the same family on an adapter of its own.
     for (const provider of catalog.providers.filter((p) => p.family === "local-openai")) {
-      expect([provider.id, provider.adapterId]).toEqual([provider.id, "winter.local-openai"]);
+      expect([provider.id, provider.adapterId]).toEqual([provider.id, provider.id === "local" ? "winter.local-engine" : "winter.local-openai"]);
     }
   });
 
@@ -1584,7 +1585,7 @@ describe("notices cover copied files (WS-13 §13)", () => {
  */
 describe("WS-13b §2: `defaultEndpoints.api` carries the API ROOT on both layers", () => {
   /** The adapters that append their own protocol path to `connection.baseUrl`. */
-  const APPENDING = new Set(["winter.openai-chat-completions", "winter.openai-responses", "winter.local-openai", "winter.codex-oauth", "winter.anthropic-messages", "winter.azure-openai"]);
+  const APPENDING = new Set(["winter.openai-chat-completions", "winter.openai-responses", "winter.local-openai", "winter.local-engine", "winter.codex-oauth", "winter.anthropic-messages", "winter.azure-openai"]);
   const PROTOCOL_PATH = /\/chat\/completions$|\/responses$|\/v1\/messages$|\/v1beta\/models$/;
 
   test.each([

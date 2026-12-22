@@ -220,3 +220,7 @@ export type {
   ReasoningBlockItem,
   FitVerdict,
 } from "./continuity/index.ts";
+// 2026-12-22: the local model engine -- a language model this SDK runs itself (provider `local`): its pins, its staging
+// for a build script, the one process every session shares and the door a host hands them (`local-engine/`).
+export * from "./local-engine/index.ts";
+export { LOCAL_ENGINE_WAIT_MS, createLocalEngineAdapter } from "./adapters/openai/local-engine.ts";

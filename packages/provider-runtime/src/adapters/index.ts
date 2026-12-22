@@ -34,6 +34,7 @@ import { createResponsesAdapter, createChatCompletionsAdapter, createCodexOauthA
 import { websocketRowsOf } from "./openai/responses-websocket.ts";
 import { createAzureOpenAIAdapter } from "./openai/azure.ts";
 import { createLocalOpenAIAdapter } from "./openai/local.ts";
+import { createLocalEngineAdapter } from "./openai/local-engine.ts";
 
 /**
  * A per-adapter descriptor lookup: the model id (provider-local id, catalog key, or alias) a request
@@ -91,6 +92,7 @@ export const SHIPPED_ADAPTER_IDS = [
   "winter.xai-oauth",
   "winter.azure-openai",
   "winter.local-openai",
+  "winter.local-engine",
   "winter.anthropic-messages",
   "winter.google-generate-content",
   "winter.vertex-gemini",
@@ -196,6 +198,8 @@ export function createShippedAdapters(catalog: WinterCatalog): ProviderAdapter[]
     // Registered under the id the catalog's twelve local rows actually point at (see
     // `LocalAdapterOptions.id`'s own header for why that id is overridable at all).
     createLocalOpenAIAdapter({ descriptors: lookup("winter.local-openai"), identityHeaders, id: "winter.local-openai" }),
+    // The model this SDK runs itself (provider `local`): the chat adapter's turn, on the engine this computer shares.
+    createLocalEngineAdapter({ descriptors: lookup("winter.local-engine"), identityHeaders }),
     // Lane B — Anthropic Messages, Google GenerateContent, and Vertex over the same wire mapping.
     // These take the CATALOG rather than a lookup (their own option shape) and derive the same rows.
     createAnthropicMessagesAdapter({ catalog }),

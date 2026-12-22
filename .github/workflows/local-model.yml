@@ -1,0 +1,73 @@
+name: local-model
+# The local model engine for real, on every system it is pinned for, and its candidate models measured on the same tasks
+# (scripts/local-model/). It downloads gigabytes, so it runs only when its own files change on the lane's branch, or by
+# hand. It publishes nothing and uses no credential: the engine and the models come from their makers' public addresses,
+# pinned by commit and SHA-256.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ["lane/local-model"]
+    paths:
+      - ".github/workflows/local-model.yml"
+      - "scripts/local-model/**"
+      - "packages/provider-runtime/src/local-engine/**"
+permissions:
+  contents: read
+concurrency:
+  group: local-model-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  convert:
+    name: Qwen3.5-2B from Qwen's own weights
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - id: kept
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/converted
+          key: qwen3.5-2b-b13368-${{ hashFiles('scripts/local-model/convert.sh') }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: scripts/local-model/convert.sh "$RUNNER_TEMP/convert" "$GITHUB_WORKSPACE/converted"
+      - run: sha256sum converted/*.gguf
+      - uses: actions/upload-artifact@v4
+        with: { name: qwen3.5-2b, path: converted/*.gguf, compression-level: 0, retention-days: 3 }
+  measure:
+    name: ${{ matrix.model }} on ${{ matrix.os }}
+    needs: convert
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15]
+        model: [lfm3-vl-2b]
+        include:
+          - { os: ubuntu-24.04, model: lfm3-1.7b }
+          - { os: ubuntu-24.04, model: qwen3.5-2b }
+          - { os: ubuntu-24.04, model: qwen3.5-4b }
+          - { os: macos-15, model: qwen3.5-2b }
+          - { os: macos-15, model: qwen3.5-4b }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "1.4.2" }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.model == 'qwen3.5-2b'
+        uses: actions/download-artifact@v4
+        with: { name: qwen3.5-2b, path: converted }
+      - name: measure
+        shell: bash
+        run: |
+          extra=(--model "${{ matrix.model }}")
+          if [ "${{ matrix.model }}" = "qwen3.5-2b" ]; then extra=(--weights converted/Qwen3.5-2B-Q4_K_M.gguf --vision converted/mmproj-Qwen3.5-2B-Q8_0.gguf --name "Qwen3.5 2B"); fi
+          bun scripts/local-model/measure.ts "${extra[@]}" --dir "$RUNNER_TEMP/local-model" --rounds 3 --out result.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "result-${{ matrix.model }}-${{ matrix.os }}", path: result.json, if-no-files-found: ignore }

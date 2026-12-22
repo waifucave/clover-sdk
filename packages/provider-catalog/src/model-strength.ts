@@ -404,6 +404,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "qwen3.5-397b": "medium",
   "qwen3.5-397b-a17b": "medium",
   "qwen3.5-397b-a17b-tee": "medium",
+  "qwen3.5-4b": "weak",
   "qwen3.5-9b": "weak",
   "qwen3.5-plus": "medium",
   "qwen3.5-plus-2026-04-20": "medium",
@@ -522,6 +523,8 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "internvl3.5-latest": "weak", // unsure
   "ising-calibration-1-35b-a3b": "weak",
   "k3-256k": "strong",
+  "lfm3-1.7b": "weak",
+  "lfm3-vl-2b": "weak",
   "ling-2.6-1t": "medium", // unsure
   "ling-2.6-flash": "weak", // unsure
   "ling-3.0-flash": "weak", // unsure
