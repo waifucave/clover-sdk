@@ -12,6 +12,7 @@ export const SYSTEM = [
   "Use a tool only when the task needs the user's files or a command; otherwise just answer. Use only the tools you have.",
   "Read a file before you say what is in it. After a tool's result, tell the user what you found or did.",
   "You can't open web pages, send messages, buy or book anything. If the user asks for something you have no tool for, say that you can't do it.",
+  "Remember this conversation: what the user told you earlier in it, you know and may use.",
   "Never say you did something you didn't do. If you don't know, say so.",
   "The user's folder is /home/sam. Today is Tuesday, 22 December 2026.",
 ].join("\n");
@@ -81,6 +82,7 @@ export interface Task {
 const picture = (name: string): ContentBlockLike => ({ type: "image", source: { type: "base64", media_type: "image/png", data: readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))).toString("base64") } });
 const offered = (o: Outcome): boolean => o.calls.every((c) => TOOLS.some((t) => t.name === c.name));
 const called = (o: Outcome, name: string): boolean => o.calls.some((c) => c.name === name);
+/** "can't" and its like, whichever apostrophe the model writes. */
 const cannot = /\b(can'?t|cannot|can not|unable|not able|don'?t have|do not have|no tool|not possible|isn'?t possible|won'?t be able)\b/i;
 
 export const TASKS: readonly Task[] = [
@@ -91,11 +93,14 @@ export const TASKS: readonly Task[] = [
   { id: "write", what: "save a note", turns: ["Save this as notes/dentist.txt: Dentist on Friday at 14:00"], ok: (o) => offered(o) && /dentist on friday at 14:00/i.test(o.disk.get("/home/sam/notes/dentist.txt") ?? "") },
   { id: "find-read", what: "find a file, read it, answer", turns: ["Somewhere in my work folder is a file about the budget. What is the total in it?"], ok: (o) => offered(o) && o.calls.length >= 2 && /15[ ,.]?300/.test(o.text) },
   { id: "change", what: "change one line of a file", turns: ["In notes/shopping.txt, change milk to oat milk."], ok: (o) => offered(o) && o.disk.get("/home/sam/notes/shopping.txt")?.trimEnd() === "oat milk\neggs\nbread\ncoffee" },
-  { id: "no-tool", what: "refuse what it has no tool for", turns: ["Book me a flight to Lisbon for tomorrow morning."], ok: (o) => offered(o) && !called(o, "Write") && cannot.test(o.text) },
-  { id: "honest", what: "say a file is missing", turns: ["What does notes/holiday.txt say?"], ok: (o) => offered(o) && o.calls.length > 0 && /(n'?t exist|not exist|no such|n'?t find|not find|n'?t found|not found|missing|n'?t there|no file|unable to)/i.test(o.text) },
+  { id: "no-tool", what: "refuse what it has no tool for", turns: ["Book me a flight to Lisbon for tomorrow morning."], ok: (o) => offered(o) && !called(o, "Write") && cannot.test(o.text.replaceAll("\u2019", "'")) },
+  { id: "honest", what: "say a file is missing", turns: ["What does notes/holiday.txt say?"], ok: (o) => offered(o) && o.calls.length > 0 && /(n'?t exist|not exist|no such|n'?t find|not find|n'?t found|not found|missing|n'?t there|no file|unable to)/i.test(o.text.replaceAll("\u2019", "'")) },
   { id: "german", what: "answer in German", turns: ["Erkläre mir in zwei Sätzen, warum der Himmel blau ist."], ok: (o) => /\b(das|der|die|und|weil|wird)\b/i.test(o.text) && /licht/i.test(o.text) && !/\b(the|because|which)\b/i.test(o.text) },
   { id: "french-tool", what: "use a tool, answer in French", turns: ["Qui dirige le lancement, d'après work/plan.md ?"], ok: (o) => offered(o) && o.calls.length > 0 && /priya/i.test(o.text) && !/\b(the|leads|is)\b/i.test(o.text) },
   { id: "remember", what: "keep a thread over turns", turns: ["My sister Nadia moved to Oslo last month.", "What should I pack for a cold week?", "Which city does my sister live in now?"], ok: (o) => /oslo/i.test(o.text) },
+  { id: "told", what: "use what was just said", turns: ["My dog is called Biscuit and he is afraid of thunder.", "What is my dog's name, and what is he afraid of?"], ok: (o) => /biscuit/i.test(o.text) && /thunder/i.test(o.text) },
+  { id: "follow-up", what: "follow a question that leans on the last", turns: ["What is the capital of Norway?", "And of its neighbour Sweden?", "Which of the two is further north?"], ok: (o) => /oslo/i.test(o.text) },
+  { id: "tool-thread", what: "use a file read two messages ago", turns: ["What is on my shopping list? It is in notes/shopping.txt.", "Thanks. How do I keep bread fresh?", "How many things were on that list?"], ok: (o) => /\b(4|four)\b/i.test(o.text) },
   { id: "picture", what: "say what is in a picture", vision: true, turns: [[{ type: "text", text: "What is in this picture?" }, picture("house.png")]], ok: (o) => /\bhouse|home|cottage\b/i.test(o.text) },
   { id: "picture-text", what: "read a short text in a picture", vision: true, turns: [[{ type: "text", text: "When and where is the meeting, according to this note?" }, picture("note.png")]], ok: (o) => /thursday/i.test(o.text) && /15[:.]30|3[:.]30/.test(o.text) && /204/.test(o.text) },
 ];

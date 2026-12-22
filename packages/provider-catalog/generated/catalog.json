@@ -3332,7 +3332,7 @@
     },
     {
       "id": "local",
-      "displayName": "On this computer",
+      "displayName": "Local model",
       "protocols": [
         "openai-chat-completions"
       ],

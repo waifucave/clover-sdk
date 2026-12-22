@@ -67,8 +67,8 @@ describe("the pins", () => {
     expect([localEngineTarget("darwin", "arm64"), localEngineTarget("win32", "x64"), localEngineTarget("linux", "x64"), localEngineTarget("linux", "arm64"), localEngineTarget("darwin", "x64")]).toEqual(["darwin-arm64", "windows-x64", "linux-x64", "linux-arm64", undefined]);
   });
   test("only the server, its libraries and the licence texts are kept of the engine's archive", () => {
-    expect(["llama-server", "llama-server.exe", "ggml-vulkan.dll", "libllama.so.0.1", "libggml-metal.dylib", "LICENSE-httplib"].every(keptEngineFile)).toBe(true);
-    expect(["llama-cli", "llama-bench", "llama-quantize.exe", "rpc-server", "README.md"].some(keptEngineFile)).toBe(false);
+    expect(["llama-server", "llama-server.exe", "libllama-server-impl.so", "llama-common.dll", "ggml-vulkan.dll", "libllama.so.0.1", "libggml-metal.dylib", "LICENSE-httplib"].every(keptEngineFile)).toBe(true);
+    expect(["llama-cli", "llama-bench", "libllama-bench-impl.so", "llama-cli-impl.dll", "llama-quantize.exe", "rpc-server", "README.md"].some(keptEngineFile)).toBe(false);
   });
 });
 

@@ -97,6 +97,8 @@ export async function fetchPinnedFile(file: PinnedFile, to: string, log: (line: 
 export function keptEngineFile(name: string): boolean {
   if (name === LOCAL_ENGINE.executable || name === `${LOCAL_ENGINE.executable}.exe`) return true;
   if (/^LICENSE/i.test(name)) return true;
+  // Each of the maker's other programs has its own library (`llama-bench-impl` and so on); the server loads its own alone.
+  if (/^(lib)?llama-.*-impl\./.test(name) && !/^(lib)?llama-server-impl\./.test(name)) return false;
   return /\.(dll|dylib)$/i.test(name) || /\.so(\.\d+)*$/.test(name);
 }
 
