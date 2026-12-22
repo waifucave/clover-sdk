@@ -1,0 +1,59 @@
+name: local-model-mlx
+# The local model's second engine, for Apple silicon (native/local-engine-mlx): built, and asked the same tasks as the first
+# (scripts/local-model/). A runner's Mac is a virtual one with a part of a graphics chip, so this says whether it builds and answers; how
+# fast it is on a real Mac is what scripts/local-model/compare-on-a-mac.sh prints there. Publishes nothing and uses no credential.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ["lane/local-model"]
+    paths:
+      - ".github/workflows/local-model-mlx.yml"
+      - "native/local-engine-mlx/**"
+      - "scripts/local-model/mlx-weights.ts"
+permissions:
+  contents: read
+concurrency:
+  group: local-model-mlx-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: xcodebuild -version && swift --version
+      # `swift build` doesn't compile Metal's shaders; xcodebuild does, into a bundle beside the program.
+      - name: build
+        working-directory: native/local-engine-mlx
+        run: |
+          set -o pipefail
+          xcodebuild -downloadComponent MetalToolchain || true
+          xcodebuild build -scheme local-engine-mlx -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/dd" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|warning: unre|BUILD|Resolved|@ " | tail -60
+          out="$RUNNER_TEMP/local-engine-mlx"; mkdir -p "$out"
+          products="$RUNNER_TEMP/dd/Build/Products/Release"
+          ls -la "$products"
+          cp "$products/local-engine-mlx" "$out/"
+          cp -R "$products"/*.bundle "$out/"
+          # Signed for this computer alone, as every arm64 program must be to start.
+          codesign --force --sign - "$out/local-engine-mlx"
+          du -sk "$out"/* && otool -L "$out/local-engine-mlx" | tail -30
+          find "$RUNNER_TEMP/dd" -name Package.resolved -exec cat {} \; ; find . -name Package.resolved -exec cat {} \;
+      - uses: actions/upload-artifact@v4
+        with: { name: local-engine-mlx, path: "${{ runner.temp }}/local-engine-mlx", retention-days: 30 }
+  ask:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "1.4.2" }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with: { name: local-engine-mlx, path: mlx-engine }
+      - name: both engines, the same model and prompts
+        run: ROUNDS=1 scripts/local-model/compare-on-a-mac.sh "$RUNNER_TEMP/compare" "$GITHUB_WORKSPACE/mlx-engine"

@@ -3,27 +3,36 @@
 //
 //   bun scripts/local-model/measure.ts --model lfm3-vl-2b --dir <folder> [--rounds 3] [--out results.json]
 //   bun scripts/local-model/measure.ts --stage-only …      downloads and lays out the files, and says what they are
+//   --server <program> --weights <folder>                  another engine that speaks the same calls (native/local-engine-mlx, a Mac)
 //   --weights <file> --vision <file> --name "Qwen3.5 2B"   a model with no published pin (converted on the runner)
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { cpus, totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import {
   LOCAL_ENGINE, LOCAL_MODELS, computerMemory, createLocalEngine, createLocalEngineAdapter, createMemoryCredentialStore, localEngineTarget, openLocalEngineDoor, readLocalEngineFiles, stageLocalEngine, writeLocalEngineManifest,
-  type ContentBlockLike, type LocalModelId, type LocalModelPin, type PinnedFile, type ProviderContext, type ProviderMessageLike, type TurnRequest,
+  type ContentBlockLike, type LocalEngineFiles, type LocalModelId, type LocalModelPin, type PinnedFile, type ProviderContext, type ProviderMessageLike, type TurnRequest,
 } from "@waifucave/clover-provider-runtime";
 import { SYSTEM, TASKS, TOOLS, files as diskFiles, runTool, type Call, type Outcome, type Task } from "./tasks.ts";
 
-const { values: arg } = parseArgs({ options: { model: { type: "string" }, dir: { type: "string" }, rounds: { type: "string", default: "3" }, out: { type: "string" }, "stage-only": { type: "boolean", default: false }, weights: { type: "string" }, vision: { type: "string" }, name: { type: "string" }, cache: { type: "string" }, "any-memory": { type: "boolean", default: false } } });
+const { values: arg } = parseArgs({ options: { model: { type: "string" }, dir: { type: "string" }, rounds: { type: "string", default: "3" }, out: { type: "string" }, "stage-only": { type: "boolean", default: false }, server: { type: "string" }, weights: { type: "string" }, vision: { type: "string" }, name: { type: "string" }, cache: { type: "string" }, "any-memory": { type: "boolean", default: false } } });
 const target = localEngineTarget();
 if (target === undefined || arg.dir === undefined) throw new Error("usage: --dir <folder> --model <id>, on a system the engine is pinned for");
 const dir = arg.dir;
 const log = (line: string): void => console.log(line);
 
 let model: LocalModelPin;
-if (arg.weights !== undefined) {
+let staged: LocalEngineFiles | undefined;
+if (arg.server !== undefined) {
+  // The same model in the other engine's own form: a folder, its size the folder's.
+  if (arg.weights === undefined || arg.model === undefined) throw new Error("--server needs --weights <folder> and --model <id>");
+  const pin: LocalModelPin = LOCAL_MODELS[arg.model as LocalModelId];
+  const bytes = readdirSync(arg.weights).reduce((n, f) => n + statSync(join(arg.weights!, f)).size, 0);
+  model = { ...pin, displayName: arg.name ?? pin.displayName, weights: { name: basename(arg.weights), url: "", sha256: "", bytes }, ...(pin.vision === undefined ? {} : { vision: { ...pin.vision, bytes: 0 } }) };
+  staged = { server: arg.server, model, weights: arg.weights };
+} else if (arg.weights !== undefined) {
   const own = (path: string): PinnedFile => ({ name: basename(path), url: "", bytes: statSync(path).size, sha256: "" });
   model = { ...LOCAL_MODELS["qwen3.5-4b"], id: "qwen3.5-2b", displayName: arg.name ?? "converted", repository: "Qwen/Qwen3.5-2B", weights: own(arg.weights), ...(arg.vision === undefined ? {} : { vision: own(arg.vision) }), minTotalMemoryBytes: 6 * 1024 ** 3, minFreeMemoryBytes: 2 * 1024 ** 3 };
   await stageLocalEngine({ dir, target, weights: false, log, ...(arg.cache === undefined ? {} : { cache: arg.cache }) });
@@ -38,9 +47,10 @@ if (arg.weights !== undefined) {
 }
 if (arg["stage-only"]) process.exit(0);
 
-const staged = readLocalEngineFiles(dir);
+staged ??= readLocalEngineFiles(dir);
 if (staged === undefined) throw new Error("the staged folder isn't whole");
-if (process.platform === "linux" || process.platform === "darwin") {
+const program = basename(staged.server);
+if (arg.server === undefined && process.platform !== "win32") {
   const devices = spawnSync(staged.server, ["--list-devices"], { encoding: "utf8" });
   log(`devices: ${(devices.stdout + devices.stderr).trim().split("\n").slice(-6).join(" | ")}`);
 }
@@ -52,7 +62,7 @@ function serverMemory(): number | undefined {
     const r = spawnSync("powershell", ["-NoProfile", "-Command", "(Get-Process llama-server | Measure-Object -Property PeakWorkingSet64 -Maximum).Maximum"], { encoding: "utf8" });
     const v = n(r.stdout); return v === undefined ? undefined : Math.round(v / 1_048_576);
   }
-  const pid = spawnSync("pgrep", ["-n", "-f", "engine/llama-server"], { encoding: "utf8" }).stdout.trim();
+  const pid = spawnSync("pgrep", ["-n", "-f", program], { encoding: "utf8" }).stdout.trim();
   if (pid === "") return undefined;
   if (process.platform === "linux") {
     const kb = /^VmHWM:\s+(\d+)/m.exec((() => { try { return readFileSync(`/proc/${pid}/status`, "utf8"); } catch { return ""; } })())?.[1];
@@ -65,7 +75,7 @@ function serverMemory(): number | undefined {
 const engine = createLocalEngine({ files: staged, idleMs: 60_000, log, ...(arg["any-memory"] ? { memory: () => ({ totalBytes: 64 * 1024 ** 3 }) } : {}) });
 const no = engine.refusal();
 log(`computer: ${process.platform} ${process.arch}, ${cpus().length} processors (${cpus()[0]?.model}), ${(totalmem() / 1024 ** 3).toFixed(1)} GB, free ${((computerMemory().freeBytes ?? 0) / 1024 ** 3).toFixed(1)} GB`);
-const head = { model: model.id, name: model.displayName, target, engine: LOCAL_ENGINE.tag, processors: cpus().length, processor: cpus()[0]?.model, totalGb: Math.round(totalmem() / 1024 ** 3), downloadMb: Math.round((model.weights.bytes + (model.vision?.bytes ?? 0)) / 1_000_000) };
+const head = { model: model.id, name: model.displayName, target, engine: arg.server === undefined ? `llama.cpp ${LOCAL_ENGINE.tag}` : "MLX", processors: cpus().length, processor: cpus()[0]?.model, totalGb: Math.round(totalmem() / 1024 ** 3), downloadMb: Math.round((model.weights.bytes + (model.vision?.bytes ?? 0)) / 1_000_000) };
 if (no !== undefined) {
   log(`REFUSED: ${no.reason}`);
   if (arg.out !== undefined) writeFileSync(arg.out, JSON.stringify({ ...head, refused: no.reason }, null, 2));
