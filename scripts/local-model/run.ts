@@ -127,7 +127,8 @@ async function comingBack(keep: boolean): Promise<{ firstRead: Asked; back: Aske
   if (keep) {
     const other = await say("s_other", [{ role: "user", content: "What is the capital of Australia? One word." }]);
     held("another chat isn't touched by it", /canberra/i.test(other.text) && !/walnut|harbour/i.test(other.text), other.text || other.error);
-    const note: ProviderMessageLike[] = [{ role: "user", content: [{ type: "text", text: "What is in this picture?" }, house] }];
+    // Long enough to be worth a file: a short chat is read again quicker than it is brought back (`WORTH_TOKENS`).
+    const note: ProviderMessageLike[] = [{ role: "user", content: [{ type: "text", text: `${day.repeat(40)}\nWhat is in this picture?` }, house] }];
     const seen = await say("s_picture", note);
     await letGo();
     const again = await say("s_picture", [...note, { role: "assistant", content: seen.text }, { role: "user", content: "Say in one word what the picture shows." }]);
