@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.125
+
+- The local model: stopping the engine while another stop is under way waits until its process has ended.
+
 ## 0.0.124
 
 - The local model (provider `local`): the runtime runs a language model itself on the person's computer, with no account, other app or network; streaming, tools, pictures, stopping and the context limit as with any provider. The engine is llama.cpp's own server, pinned; the model is the host's (`LocalModelPin`, `localModelCatalog`), staged beside it by a build (`stageLocalEngine`). It starts at the first request and is let go when idle; a host may have what it read of each chat kept, so coming back to a long one doesn't wait (`docs/local-model.md`).
