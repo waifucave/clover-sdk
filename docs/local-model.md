@@ -20,5 +20,6 @@ A caller names it like any other model (`local/<id>`).
 ## A second engine for Apple silicon
 
 `native/local-engine-mlx` is a small server over Apple's MLX that answers the same calls, so `measure.ts --server` can ask it the same tasks.
-It is not shipped and nothing chooses it. `scripts/local-model/compare-on-a-mac.sh` runs both engines on a real Mac and prints speed, time to the
+It is not shipped and nothing chooses it. Tools, pictures, stopping and the context limit work on it; it reads the whole conversation again at
+each message, where the first engine keeps what it read. `scripts/local-model/compare-on-a-mac.sh` runs both engines on a real Mac and prints speed, time to the
 first word and memory side by side. An installer would carry one engine's weights, never both.

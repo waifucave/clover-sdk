@@ -72,6 +72,15 @@ function serverMemory(): number | undefined {
   return v === undefined ? undefined : Math.round(v / 1024);
 }
 
+/** macOS counts what the graphics chip holds in a process's footprint, not in its resident memory: `top` prints it, in MB here. */
+function serverFootprint(): number | undefined {
+  if (process.platform !== "darwin") return undefined;
+  const pid = spawnSync("pgrep", ["-n", "-f", program], { encoding: "utf8" }).stdout.trim();
+  if (pid === "") return undefined;
+  const said = /(\d+(?:\.\d+)?)([KMG])/.exec(spawnSync("top", ["-l", "1", "-pid", pid, "-stats", "mem"], { encoding: "utf8" }).stdout.trim().split("\n").at(-1) ?? "");
+  return said === null ? undefined : Math.round(Number(said[1]) * ({ K: 1 / 1024, M: 1, G: 1024 } as Record<string, number>)[said[2]!]!);
+}
+
 const engine = createLocalEngine({ files: staged, idleMs: 60_000, log, ...(arg["any-memory"] ? { memory: () => ({ totalBytes: 64 * 1024 ** 3 }) } : {}) });
 const no = engine.refusal();
 log(`computer: ${process.platform} ${process.arch}, ${cpus().length} processors (${cpus()[0]?.model}), ${(totalmem() / 1024 ** 3).toFixed(1)} GB, free ${((computerMemory().freeBytes ?? 0) / 1024 ** 3).toFixed(1)} GB`);
@@ -159,6 +168,7 @@ for (const task of TASKS) {
   log(`${r.ok}/${r.of}  ${task.id.padEnd(13)} ${task.what}${r.sample === undefined ? "" : `\n      ${r.sample}`}`);
 }
 const memoryMb = serverMemory();
+const footprintMb = serverFootprint();
 
 // Stopping mid-answer: the generation really ends, so the next message isn't held up by it.
 const stop = new AbortController();
@@ -176,6 +186,6 @@ log(`after stop: ${engine.state()}, process ${serverMemory() === undefined ? "go
 const median = (v: number[]): number => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)] ?? -1;
 const ok = Object.values(results).reduce((n, r) => n + r.ok, 0);
 const of = Object.values(results).reduce((n, r) => n + r.of, 0);
-const summary = { ...head, success: `${ok}/${of}`, coldFirstMs: Math.round(cold.firstMs ?? -1), newPromptFirstMs: Math.round(fresh.firstMs ?? -1), nextFirstMs: Math.round(again.firstMs ?? -1), medianFirstMs: Math.round(median(firsts)), promptTokens: cold.prompt, promptTokensPerSecond: Math.round(((fresh.prompt - fresh.cached) / ((fresh.firstMs ?? 1) / 1000)) * 10) / 10, tokensPerSecond: Math.round((tokens / (genMs / 1000)) * 10) / 10, memoryMb, stoppedNextMs: Math.round(after.firstMs ?? -1), overflow: over.error, tasks: results };
+const summary = { ...head, success: `${ok}/${of}`, coldFirstMs: Math.round(cold.firstMs ?? -1), newPromptFirstMs: Math.round(fresh.firstMs ?? -1), nextFirstMs: Math.round(again.firstMs ?? -1), medianFirstMs: Math.round(median(firsts)), promptTokens: cold.prompt, promptTokensPerSecond: Math.round(((fresh.prompt - fresh.cached) / ((fresh.firstMs ?? 1) / 1000)) * 10) / 10, tokensPerSecond: Math.round((tokens / (genMs / 1000)) * 10) / 10, memoryMb, ...(footprintMb === undefined ? {} : { footprintMb }), stoppedNextMs: Math.round(after.firstMs ?? -1), overflow: over.error, tasks: results };
 if (arg.out !== undefined) writeFileSync(arg.out, JSON.stringify(summary, null, 2));
 log(JSON.stringify({ ...summary, tasks: Object.fromEntries(Object.entries(results).map(([k, r]) => [k, `${r.ok}/${r.of}`])) }));
