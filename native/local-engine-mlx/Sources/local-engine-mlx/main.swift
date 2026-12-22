@@ -28,9 +28,9 @@ func fail(_ text: String) -> Never {
     exit(1)
 }
 
-guard let folder = option("--model"), let port = option("--port").flatMap(UInt16.init) else {
-    fail("usage: local-engine-mlx --model <folder> --port <n>")
-}
+let usage = "usage: local-engine-mlx --model <folder> --port <n>"
+let folder: String = option("--model") ?? { fail(usage) }()
+let port: UInt16 = option("--port").flatMap(UInt16.init) ?? { fail(usage) }()
 let key = ProcessInfo.processInfo.environment["LLAMA_API_KEY"] ?? ""
 let contextTokens = option("--ctx-size").flatMap(Int.init) ?? 16_384
 let number = { (name: String) -> Float? in option(name).flatMap(Float.init) }
@@ -156,7 +156,10 @@ struct Refused: Error { let status: String; let type: String; let message: Strin
 func sendable(_ value: Any) -> any Sendable {
     switch value {
     case let v as String: return v
-    case let v as NSNumber: return CFGetTypeID(v) == CFBooleanGetTypeID() ? v.boolValue : (CFNumberIsFloatType(v) ? v.doubleValue : v.intValue)
+    case let v as NSNumber:
+        if CFGetTypeID(v) == CFBooleanGetTypeID() { return v.boolValue }
+        if CFNumberIsFloatType(v) { return v.doubleValue }
+        return v.intValue
     case let v as [Any]: return v.map { sendable($0) }
     case let v as Object: return v.mapValues { sendable($0) }
     default: return ""
