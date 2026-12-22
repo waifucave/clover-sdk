@@ -22,7 +22,7 @@ export const SYSTEM = [
 
 const str = (description: string) => ({ type: "string", description });
 export const TOOLS: Tools = [
-  { name: "Read", description: "Reads a text file and returns its lines.", inputSchema: { type: "object", properties: { file_path: str("The file's full path") }, required: ["file_path"] } },
+  { name: "Read", description: "Reads a file: a text's lines, or a picture, which you then see.", inputSchema: { type: "object", properties: { file_path: str("The file's full path") }, required: ["file_path"] } },
   { name: "Write", description: "Creates a file, or replaces all of it.", inputSchema: { type: "object", properties: { file_path: str("The file's full path"), content: str("The whole text of the file") }, required: ["file_path", "content"] } },
   { name: "Edit", description: "Replaces a piece of text in a file.", inputSchema: { type: "object", properties: { file_path: str("The file's full path"), old_string: str("The exact text to replace"), new_string: str("The text to put in its place") }, required: ["file_path", "old_string", "new_string"] } },
   { name: "Glob", description: "Finds files by name, for example **/*report*.", inputSchema: { type: "object", properties: { pattern: str("The name pattern"), path: str("The folder to look in") }, required: ["pattern"] } },

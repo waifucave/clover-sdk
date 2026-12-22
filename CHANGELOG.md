@@ -6,6 +6,9 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- The local model (provider `local`): the runtime runs a language model itself on the person's computer, with no account, other app or network; streaming, tools, pictures, stopping and the context limit as with any provider. The engine and the model are one pin, staged by a build (`stageLocalEngine`), started at the first request and let go when idle (`docs/local-model.md`).
+- `Options.toolDescriptions`: shorter words for a session's tools, their schemas and checks unchanged.
+
 ## 0.0.123
 
 - Web package: a public X post's pictures; a WeChat Channels post's text, author and date beside its video, and alone for a text-only request; the video versions a site offers are chosen by height and frame rate.

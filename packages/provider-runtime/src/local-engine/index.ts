@@ -4,7 +4,7 @@ export { fetchPinnedFile, keptEngineFile, localEngineTarget, readLocalEngineFile
 export type { LocalEngineFiles, StageLocalEngineOptions } from "./files.ts";
 export { LOCAL_ENGINE_IDLE_MS, LOCAL_ENGINE_START_MS, LocalEngineError, computerMemory, createLocalEngine, localEngineArgs, memoryRefusal } from "./engine.ts";
 export type { ComputerMemory, LocalEngine, LocalEngineErrorCode, LocalEngineLease, LocalEngineOptions, LocalEngineState } from "./engine.ts";
-export { openLocalEngineDoor } from "./door.ts";
-export type { LocalEngineDoor } from "./door.ts";
+export { localPictureMark, openLocalEngineDoor } from "./door.ts";
+export type { LocalEngineDoor, LocalEngineDoorOptions, LocalPicture } from "./door.ts";
 export { closeSharedLocalEngine, configureLocalEngine, localEngineHost, sharedLocalEngineUrl } from "./shared.ts";
 export type { LocalEngineHost } from "./shared.ts";

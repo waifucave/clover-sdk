@@ -9,7 +9,7 @@ import { createShippedAdapters } from "../adapters/index.ts";
 import { createLocalEngineAdapter } from "../adapters/openai/local-engine.ts";
 import { createMemoryCredentialStore } from "../credentials/memory.ts";
 import type { ConnectionProfile, ProviderContext, ProviderEvent, TurnRequest } from "../types.ts";
-import { openLocalEngineDoor, type LocalEngineDoor } from "./door.ts";
+import { localPictureMark, openLocalEngineDoor, type LocalEngineDoor } from "./door.ts";
 import { createLocalEngine, LocalEngineError, localEngineArgs, memoryRefusal, type LocalEngine, type LocalEngineOptions } from "./engine.ts";
 import { keptEngineFile, localEngineTarget, readLocalEngineFiles, writeLocalEngineManifest, type LocalEngineFiles } from "./files.ts";
 import { LOCAL_ENGINE, LOCAL_MODEL, LOCAL_MODELS, type LocalModelPin } from "./pins.ts";
@@ -213,6 +213,27 @@ describe("the door and the adapter", () => {
     expect((await fetch(`${origin}/v1/models`)).status).toBe(404);
     expect((await fetch(`${door.baseUrl}/models`, { headers: { origin: "https://example.com" } })).status).toBe(404);
     expect(engine.state()).toBe("off");
+  });
+
+  test("a mark in the user's message becomes the picture the host has for it; an unknown one, or a model without eyes, is told there is none to see", async () => {
+    const name = "a".repeat(24);
+    const picture = async (asked: string) => (asked === name ? { mediaType: "image/png", data: "AAAA" } : undefined);
+    const last = (lines: string[]) => (JSON.parse(lines.filter((l) => l.startsWith("ask ")).at(-1)!.slice(4)) as { messages: { role: string; content: unknown }[] }).messages;
+    const { engine, log } = engineFor();
+    const door = await openLocalEngineDoor(engine, { picture });
+    cleanups.push(() => door.close());
+    const ctx = ctxFor({ baseUrl: door.baseUrl, local: true, endpointOrigin: "user" });
+    await run(adapter().streamTurn(ask(`what is this ${localPictureMark(name)} ${localPictureMark("b".repeat(24))}`, { system: localPictureMark(name) }), ctx));
+    expect(last(log())).toEqual([
+      { role: "system", content: localPictureMark(name) },
+      { role: "user", content: [{ type: "text", text: "what is this (the picture is below) (a picture you can't see)" }, { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } }] },
+    ]);
+    const { vision: _, ...blind } = MODEL;
+    const other = engineFor({ files: { server: files.server, model: blind, weights: files.weights } });
+    const plain = await openLocalEngineDoor(other.engine, { picture });
+    cleanups.push(() => plain.close());
+    await run(adapter().streamTurn(ask(`and this ${localPictureMark(name)}`), ctxFor({ baseUrl: plain.baseUrl, local: true, endpointOrigin: "user" })));
+    expect(last(other.log())).toEqual([{ role: "user", content: "and this (a picture you can't see)" }]);
   });
 });
 

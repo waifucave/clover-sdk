@@ -5,6 +5,10 @@
 //
 // It listens on 127.0.0.1 alone, under a path made for this run; a request that carries an `Origin` (a web page's) or
 // another path is refused.
+//
+// A session's input is text. A picture a person attached to it is a MARK in that text (`localPictureMark`), put there by the host; the door
+// asks the host for the mark's picture and gives the model the picture itself, in the same message. Only a name the host made is ever
+// looked up, and only in the user's messages.
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
 import { LocalEngineError, type LocalEngine } from "./engine.ts";
@@ -13,6 +17,42 @@ export interface LocalEngineDoor {
   /** What a session's connection names: `http://127.0.0.1:<port>/<key>/v1`. */
   readonly baseUrl: string;
   close(): Promise<void>;
+}
+
+/** A picture as the model is given it. */
+export interface LocalPicture { mediaType: string; data: string }
+export interface LocalEngineDoorOptions {
+  /** The picture a mark names, base64; undefined: there is none, or it can't be read. */
+  picture?(name: string): Promise<LocalPicture | undefined>;
+}
+
+/** What stands in a message's text for a picture: `name` is the host's own, and hard to guess (letters, digits, `-` and `_`, 16 to 64). */
+export const localPictureMark = (name: string): string => `[[picture:${name}]]`;
+const MARK = /\[\[picture:([A-Za-z0-9_-]{16,64})\]\]/g;
+
+type Part = { type: string; text?: string; image_url?: { url: string } };
+
+/** The request with each mark's picture in its message. A model without eyes, or a picture that can't be had, is told so in its place. */
+async function withPictures(body: Buffer, sees: boolean, picture: NonNullable<LocalEngineDoorOptions["picture"]>): Promise<Buffer> {
+  if (!body.includes("[[picture:")) return body;
+  let ask: { messages?: { role?: string; content?: string | Part[] | null }[] };
+  try { ask = JSON.parse(body.toString("utf8")) as typeof ask; } catch { return body; }
+  for (const message of ask.messages ?? []) {
+    if (message.role !== "user" || message.content === undefined || message.content === null) continue;
+    const parts: Part[] = typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content;
+    const pictures: Part[] = [];
+    for (const part of parts) {
+      if (part.type !== "text" || part.text === undefined) continue;
+      const found = new Map<string, LocalPicture | undefined>();
+      for (const [, name] of part.text.matchAll(MARK)) if (!found.has(name!)) found.set(name!, sees ? await picture(name!).catch(() => undefined) : undefined);
+      if (found.size === 0) continue;
+      part.text = part.text.replace(MARK, (_, name: string) => (found.get(name) === undefined ? "(a picture you can't see)" : "(the picture is below)"));
+      for (const p of found.values()) if (p !== undefined) pictures.push({ type: "image_url", image_url: { url: `data:${p.mediaType};base64,${p.data}` } });
+    }
+    if (pictures.length > 0 || typeof message.content !== "string") message.content = [...parts, ...pictures];
+    else message.content = parts[0]!.text!;
+  }
+  return Buffer.from(JSON.stringify(ask));
 }
 
 const MAX_BODY_BYTES = 64 * 1024 * 1024;
@@ -26,7 +66,7 @@ function answer(res: ServerResponse, status: number, body: unknown): void {
 const refused = (res: ServerResponse, status: number, message: string, code: string): void =>
   answer(res, status, { error: { message, type: code, code } });
 
-export async function openLocalEngineDoor(engine: LocalEngine): Promise<LocalEngineDoor> {
+export async function openLocalEngineDoor(engine: LocalEngine, o: LocalEngineDoorOptions = {}): Promise<LocalEngineDoor> {
   const key = randomBytes(24).toString("base64url");
   const allowed = (segment: string): boolean => {
     const a = Buffer.from(segment);
@@ -37,6 +77,15 @@ export async function openLocalEngineDoor(engine: LocalEngine): Promise<LocalEng
   const forward = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const left = new AbortController();
     res.once("close", () => { if (!res.writableEnded) left.abort(); });
+    const asked: Buffer[] = [];
+    let bytes = 0;
+    for await (const chunk of req as AsyncIterable<Buffer>) {
+      bytes += chunk.length;
+      if (bytes > MAX_BODY_BYTES) return refused(res, 413, "That is too much for the local model.", "request_too_large");
+      asked.push(chunk);
+    }
+    const whole = Buffer.concat(asked);
+    const body = o.picture === undefined ? whole : await withPictures(whole, engine.model.vision !== undefined, o.picture);
     const lease = await engine.acquire(left.signal);
     await new Promise<void>((resolve) => {
       let over = false;
@@ -48,7 +97,7 @@ export async function openLocalEngineDoor(engine: LocalEngine): Promise<LocalEng
       };
       const up = request(`${lease.baseUrl}/chat/completions`, {
         method: "POST",
-        headers: { "content-type": "application/json", accept: req.headers.accept ?? "*/*", authorization: `Bearer ${lease.apiKey}`, ...(req.headers["content-length"] === undefined ? {} : { "content-length": req.headers["content-length"] }) },
+        headers: { "content-type": "application/json", accept: req.headers.accept ?? "*/*", authorization: `Bearer ${lease.apiKey}`, "content-length": String(body.length) },
       }, (from) => {
         res.writeHead(from.statusCode ?? 502, { "content-type": from.headers["content-type"] ?? "application/json", "cache-control": "no-store" });
         res.flushHeaders();
@@ -62,12 +111,7 @@ export async function openLocalEngineDoor(engine: LocalEngine): Promise<LocalEng
         done();
       });
       left.signal.addEventListener("abort", () => { up.destroy(); done(); }, { once: true });
-      let bytes = 0;
-      req.on("data", (chunk: Buffer) => {
-        bytes += chunk.length;
-        if (bytes > MAX_BODY_BYTES) { up.destroy(); refused(res, 413, "That is too much for the local model.", "request_too_large"); done(); }
-      });
-      req.pipe(up);
+      up.end(body);
     });
   };
 
