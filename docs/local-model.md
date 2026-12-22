@@ -9,7 +9,8 @@ A caller names it like any other model (`local/<id>`).
   and `local-model.json`, the licence texts with them. Nothing is downloaded while a session runs.
 - **Running.** The host says where the folder is (`configureLocalEngine`). The engine starts at the first request, on this computer's loopback with a
   key of its own, and is let go after five idle minutes. Every session shares one; requests wait in line. With too little memory it
-  isn't started, and the refusal says so (`minTotalMemoryBytes`, `minFreeMemoryBytes`).
+  isn't started, and the refusal says so (`minTotalMemoryBytes`, `minFreeMemoryBytes`). It uses the graphics chip where there is one. Should it die
+  on it by itself, it is started on the processor from then on.
 - **Pictures.** A session's input is text. A host puts a mark in it (`localPictureMark`) and gives the door the picture behind it
   (`openLocalEngineDoor(engine, { picture })`): the model gets the picture itself. Pictures a tool returns reach it as with any provider.
 - **A small model's tools.** `Options.toolDescriptions` gives a session's tools shorter words. The schemas and the checks stay the same.

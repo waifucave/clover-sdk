@@ -105,7 +105,7 @@ export interface LocalEngineOptions {
 }
 
 /** The server's arguments for one model. Exported so a measurement runs exactly what a person's computer runs. */
-export function localEngineArgs(files: LocalEngineFiles, port: number, idleMs: number = LOCAL_ENGINE_IDLE_MS): string[] {
+export function localEngineArgs(files: LocalEngineFiles, port: number, idleMs: number = LOCAL_ENGINE_IDLE_MS, processorOnly = false): string[] {
   const m = files.model;
   const s = m.sampling;
   return [
@@ -133,6 +133,8 @@ export function localEngineArgs(files: LocalEngineFiles, port: number, idleMs: n
     ...(s.presencePenalty === undefined ? [] : ["--presence-penalty", String(s.presencePenalty)]),
     // Errors only: at any higher level the server's log could carry what a person wrote.
     "--log-verbosity", "1",
+    // Without the graphics chip: how it is started once a start with it has failed here.
+    ...(processorOnly ? ["--device", "none", ...(files.vision === undefined ? [] : ["--no-mmproj-offload"])] : []),
     // This process stops it when idle. Should this process die first, the server lets the model go by itself.
     "--sleep-idle-seconds", String(Math.max(60, Math.ceil((idleMs * 2) / 1000))),
   ];
@@ -179,6 +181,8 @@ interface Running {
   apiKey: string;
   exited: Promise<void>;
   gone: boolean;
+  /** It is being stopped on purpose. */
+  ending: boolean;
 }
 
 const RECORD = "local-engine-process.json";
@@ -193,6 +197,9 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
   let idle: ReturnType<typeof setTimeout> | undefined;
   /** Raised by `stop()`: a start under way when it was called doesn't survive it. */
   let epoch = 0;
+  /** The server died by itself while it could use the graphics chip (a driver that doesn't work is the usual reason): from
+   *  then on, as long as this host runs, it is started on the processor alone. */
+  let processorOnly = false;
 
   const killAtExit = (): void => { running?.child.kill("SIGKILL"); };
 
@@ -223,17 +230,19 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
     await stopLeftover();
     const port = await freePort();
     const apiKey = randomBytes(24).toString("base64url");
-    const args = localEngineArgs(o.files, port, idleMs);
+    const withChip = !processorOnly;
+    const args = localEngineArgs(o.files, port, idleMs, processorOnly);
     const env = childEnv(apiKey);
     const began = Date.now();
     const child = o.launch?.(args, env) ?? spawn(o.files.server, args, { cwd: dirname(o.files.server), env, stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     let tail = "";
     child.stderr?.on("data", (chunk: Buffer) => { tail = (tail + chunk.toString("utf8")).slice(-2_000); });
     const run: Running = {
-      child, apiKey, baseUrl: `http://127.0.0.1:${port}/v1`, gone: false,
+      child, apiKey, baseUrl: `http://127.0.0.1:${port}/v1`, gone: false, ending: false,
       exited: new Promise<void>((resolve) => {
         const over = (): void => {
           run.gone = true;
+          if (withChip && !run.ending) processorOnly = true;
           if (running === run) running = undefined;
           resolve();
         };
@@ -250,8 +259,13 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
     const deadline = began + (o.startMs ?? LOCAL_ENGINE_START_MS);
     for (;;) {
       if (at !== epoch) {
+        run.ending = true;
         child.kill("SIGKILL");
         throw new LocalEngineError("stopped", "The local model was stopped while it was starting.");
+      }
+      if (run.gone && withChip) {
+        log("the local model didn't start with this computer's graphics chip; it starts on the processor");
+        return await start(at);
       }
       if (run.gone) {
         const why = tail.trim().split("\n").at(-1)?.slice(0, 300);
@@ -260,6 +274,7 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
       const ok = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2_000) }).then(async (r) => { await r.body?.cancel(); return r.ok; }, () => false);
       if (ok) break;
       if (Date.now() > deadline) {
+        run.ending = true;
         child.kill("SIGKILL");
         throw new LocalEngineError("start-failed", "The local model took too long to start on this computer.");
       }
@@ -330,6 +345,7 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
       running = undefined;
       process.removeListener("exit", killAtExit);
       if (run !== undefined && !run.gone) {
+        run.ending = true;
         run.child.kill("SIGTERM");
         const over = await Promise.race([run.exited.then(() => true), wait(STOP_GRACE_MS).then(() => false)]);
         if (!over) run.child.kill("SIGKILL");

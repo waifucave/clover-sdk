@@ -121,6 +121,29 @@ describe("the engine", () => {
     await expect(engine.acquire()).rejects.toThrow("The local model couldn't start on this computer: error: no such model.");
     expect(engine.state()).toBe("off");
   });
+  test("a graphics chip that doesn't work: the start is tried again on the processor, and every later one is on it", async () => {
+    const { engine, log } = engineFor({ env: { FAKE_CHIP: "broken" } });
+    (await engine.acquire()).release();
+    await engine.stop();
+    (await engine.acquire()).release();
+    const began = log().filter((l) => l.startsWith("start "));
+    expect(began.map((l) => l.includes('"--device","none","--no-mmproj-offload"'))).toEqual([false, true, true]);
+  });
+  test("a server that dies on the graphics chip before it answers: the turn is asked again, on the processor", async () => {
+    const { engine, log } = engineFor();
+    const door = await doorTo(engine);
+    const ctx = ctxFor({ baseUrl: door.baseUrl, local: true, endpointOrigin: "user" });
+    const events = await run(adapter().streamTurn(ask("CRASH"), ctx));
+    expect(events.some((e) => e.type === "error")).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+    expect(starts(log())).toBe(2);
+    // One let go on purpose says nothing about the chip.
+    const other = engineFor();
+    (await other.engine.acquire()).release();
+    await other.engine.stop();
+    (await other.engine.acquire()).release();
+    expect(other.log().filter((l) => l.startsWith("start ")).some((l) => l.includes('"--device"'))).toBe(false);
+  });
   test("a turn that stops waiting for the start leaves it to the others", async () => {
     const { engine } = engineFor();
     const stop = new AbortController();

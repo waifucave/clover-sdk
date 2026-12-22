@@ -9,6 +9,8 @@ const log = process.env.FAKE_LOG;
 const say = (line) => { if (log) appendFileSync(log, `${line}\n`); };
 if (process.env.FAKE_FAIL === "1") { process.stderr.write("error: no such model\n"); process.exit(3); }
 const key = process.env.LLAMA_API_KEY;
+const chip = !(args.includes("--device") && at("--device") === "none");
+if (process.env.FAKE_CHIP === "broken" && chip) { say(`start ${process.pid} ${JSON.stringify(args)}`); process.stderr.write("error: the driver\n"); process.exit(3); }
 say(`start ${process.pid} ${JSON.stringify(args)}`);
 const sse = (res, value) => res.write(`data: ${typeof value === "string" ? value : JSON.stringify(value)}\n\n`);
 const chunk = (delta, finish = null) => ({ id: "c1", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: finish }] });
@@ -29,6 +31,7 @@ const server = createServer(async (req, res) => {
     return;
   }
   res.writeHead(200, { "content-type": "text/event-stream" });
+  if (text.includes("CRASH") && chip) process.exit(4);
   if (text.includes("FOREVER")) {
     let n = 0;
     const timer = setInterval(() => sse(res, chunk({ content: `${n++} ` })), 10);
