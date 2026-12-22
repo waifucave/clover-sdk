@@ -669,6 +669,13 @@ export interface RuntimeAgentDefinition {
   whenToUseLean?: string;
 }
 
+/** A built-in tool's words for the model: its description, and the inputs it is told of (each with its own words). An
+ *  input left out is not mentioned; a required one always is. See `RuntimeConfig.toolDescriptions`. */
+export interface ToolWords {
+  description: string;
+  properties?: Record<string, string>;
+}
+
 export interface RuntimeConfig {
   /** Dedicated protocol opt-in; no context text, callback or filesystem authority. */
   requiredRuntimeContext?: RuntimeContextConfig;
@@ -840,6 +847,14 @@ export interface RuntimeConfig {
    * that names a registered tool is ignored (the live tool wins).
    */
   legacyToolNames?: Record<string, string>;
+  /**
+   * CLOVER option (the local model): how the runtime's OWN tools are described to the model, by registered name, in place of
+   * their full text. For a session on a small model on the person's own computer: the built-in descriptions run to
+   * thousands of words, which such a model reads slowly and follows poorly. Only what the model is TOLD changes: the call
+   * is checked against the tool's whole schema and runs exactly as before. A tool that is not the runtime's own keeps its
+   * host's words, and a name no tool has does nothing.
+   */
+  toolDescriptions?: Record<string, ToolWords>;
   /**
    * Winter extension: MCP server NAMES no server may take in this session except the host's own
    * in-process (`type: "sdk"`) servers in `mcpServers` -- whatever its origin: a settings scope, a plugin's

@@ -170,6 +170,7 @@ import { ensureDefaultMessagingRuntimeRegistered } from "./messaging/reference-a
 import { createHostMessagingPort } from "./messaging/host-port.ts";
 // Phase 4 Task 3 (WS-07 §11 / RULING P2-M): the child permission-policy comparator.
 import { computeChildPolicy } from "./permissions/auto/inheritance.ts";
+import { withToolWords } from "./tools/tool-words.ts";
 import { currentToolName as resolveCurrentToolName, inheritDefinitionTools } from "./tools/current-tool-name.ts";
 import { PolicyStateStore, WinterPermissionError, assertKnownPermissionMode, isPermissionMode, BUBBLE_PERMISSION_MODE } from "./permissions/policy-state.ts";
 import { emptyRuleSet, buildSdkSourcedEntries, flushHookAuditJournals, sourceRule, type SourcedRuleEntry } from "./permissions/ruleset.ts";
@@ -9274,7 +9275,14 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     return { networkAllowed, unsandboxedAllowed: sandboxSettingsForSession.allowUnsandboxedCommands !== false };
   };
 
-  const toolSpecFor = (descriptor: { advertisedName: string; canonicalName: string; source: ToolDescriptor["source"]; description: string; inputSchema: unknown }): ProviderToolSpec => {
+  // `RuntimeConfig.toolDescriptions`: the host's own words for a built-in, over the text and inputs it would be shown with.
+  const toolSpecFor = (descriptor: Parameters<typeof fullToolSpecFor>[0]): ProviderToolSpec => {
+    const spec = fullToolSpecFor(descriptor);
+    const words = descriptor.source === "builtin" && config.toolDescriptions !== undefined && Object.hasOwn(config.toolDescriptions, descriptor.canonicalName) ? config.toolDescriptions[descriptor.canonicalName] : undefined;
+    return words === undefined ? spec : withToolWords(spec, words);
+  };
+
+  const fullToolSpecFor = (descriptor: { advertisedName: string; canonicalName: string; source: ToolDescriptor["source"]; description: string; inputSchema: unknown }): ProviderToolSpec => {
     // ONLY THE RUNTIME'S OWN BUILT-INS ARE DECORATED. Every branch below is keyed on a NAME, and a host's in-process
     // tool may take a built-in's name (`toolNames` + `shadowBuiltins`) precisely to REPLACE that built-in: its
     // definition is the host's, and the model is offered it exactly as the host wrote it -- never the Agent slot enum,
