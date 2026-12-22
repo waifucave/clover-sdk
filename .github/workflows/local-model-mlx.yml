@@ -17,19 +17,19 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - run: xcodebuild -version && swift --version
-      # `swift build` doesn't compile Metal's shaders; xcodebuild does, into a bundle beside the program.
+      # Xcode 27: 26.6's compiler refuses a file of MLX's own. `swift build` doesn't compile Metal's shaders; xcodebuild does, into a bundle beside the program.
       - name: build
         working-directory: native/local-engine-mlx
         run: |
           set -o pipefail
           xcodebuild -downloadComponent MetalToolchain || true
-          xcodebuild build -scheme local-engine-mlx -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/dd" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|warning: unre|BUILD|Resolved|@ " | tail -60
+          xcodebuild build -scheme local-engine-mlx -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/dd" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|\*\* BUILD|@ [0-9a-f]" | tail -60
           out="$RUNNER_TEMP/local-engine-mlx"; mkdir -p "$out"
           products="$RUNNER_TEMP/dd/Build/Products/Release"
           ls -la "$products"
@@ -43,7 +43,7 @@ jobs:
         with: { name: local-engine-mlx, path: "${{ runner.temp }}/local-engine-mlx", retention-days: 30 }
   ask:
     needs: build
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
