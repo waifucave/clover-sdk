@@ -12,10 +12,13 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
 import { LocalEngineError, type LocalEngine } from "./engine.ts";
+import { CHAT_NAME } from "./reading.ts";
 
 export interface LocalEngineDoor {
   /** What a session's connection names: `http://127.0.0.1:<port>/<key>/v1`. */
   readonly baseUrl: string;
+  /** The same for one chat, so what the model has read of it can be kept (`LocalEngineOptions.reading`). A name that is no `CHAT_NAME` gives `baseUrl`. */
+  addressOf(chat: string): string;
   close(): Promise<void>;
 }
 
@@ -55,6 +58,13 @@ async function withPictures(body: Buffer, sees: boolean, picture: NonNullable<Lo
   return Buffer.from(JSON.stringify(ask));
 }
 
+/** The tokens the engine holds after an answer, by the count at the stream's end; undefined: it was cut short. */
+const tokensIn = (end: string): number | undefined => {
+  const count = (name: string): number => Number(new RegExp(`"${name}":\\s*(\\d+)`).exec(end)?.[1]);
+  const all = count("prompt_tokens") + count("completion_tokens");
+  return Number.isFinite(all) ? all : undefined;
+};
+
 const MAX_BODY_BYTES = 64 * 1024 * 1024;
 
 function answer(res: ServerResponse, status: number, body: unknown): void {
@@ -74,7 +84,7 @@ export async function openLocalEngineDoor(engine: LocalEngine, o: LocalEngineDoo
     return a.length === b.length && timingSafeEqual(a, b);
   };
 
-  const forward = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  const forward = async (req: IncomingMessage, res: ServerResponse, chat: string | undefined): Promise<void> => {
     const left = new AbortController();
     res.once("close", () => { if (!res.writableEnded) left.abort(); });
     const asked: Buffer[] = [];
@@ -86,13 +96,14 @@ export async function openLocalEngineDoor(engine: LocalEngine, o: LocalEngineDoo
     }
     const whole = Buffer.concat(asked);
     const body = o.picture === undefined ? whole : await withPictures(whole, engine.model.vision !== undefined, o.picture);
-    const lease = await engine.acquire(left.signal);
+    const lease = await engine.acquire(left.signal, chat);
     await new Promise<void>((resolve) => {
       let over = false;
+      let end = "";
       const done = (): void => {
         if (over) return;
         over = true;
-        lease.release();
+        lease.release(tokensIn(end));
         resolve();
       };
       const up = request(`${lease.baseUrl}/chat/completions`, {
@@ -101,6 +112,7 @@ export async function openLocalEngineDoor(engine: LocalEngine, o: LocalEngineDoo
       }, (from) => {
         res.writeHead(from.statusCode ?? 502, { "content-type": from.headers["content-type"] ?? "application/json", "cache-control": "no-store" });
         res.flushHeaders();
+        from.on("data", (piece: Buffer) => { end = (end + piece.toString("latin1")).slice(-2_000); });
         from.pipe(res);
         from.once("close", () => { if (!from.complete) res.destroy(); done(); });
       });
@@ -116,14 +128,16 @@ export async function openLocalEngineDoor(engine: LocalEngine, o: LocalEngineDoo
   };
 
   const server = createServer((req, res) => {
-    const [, first = "", ...rest] = (req.url ?? "").split("?")[0]!.split("/");
+    const [, first = "", ...after] = (req.url ?? "").split("?")[0]!.split("/");
+    const chat = after[0] === "chat" && CHAT_NAME.test(after[1] ?? "") ? after[1] : undefined;
+    const rest = chat === undefined ? after : after.slice(2);
     if (req.headers.origin !== undefined || !allowed(first)) return refused(res, 404, "Not found", "not_found");
     const path = rest.join("/");
     if (req.method === "GET" && path === "v1/models") {
       return answer(res, 200, { object: "list", data: [{ id: engine.model.id, object: "model", display_name: engine.model.displayName, context_window: engine.model.contextTokens }] });
     }
     if (req.method === "POST" && path === "v1/chat/completions") {
-      void forward(req, res).catch((err: unknown) => {
+      void forward(req, res, chat).catch((err: unknown) => {
         if (err instanceof LocalEngineError) return refused(res, 422, err.message, `local_engine_${err.code.replaceAll("-", "_")}`);
         refused(res, 502, "The local model couldn't answer.", "local_engine_failed");
       });
@@ -142,8 +156,10 @@ export async function openLocalEngineDoor(engine: LocalEngine, o: LocalEngineDoo
   server.unref();
   const address = server.address();
   if (typeof address !== "object" || address === null) throw new Error("the local model's door has no address");
+  const origin = `http://127.0.0.1:${address.port}/${key}`;
   return {
-    baseUrl: `http://127.0.0.1:${address.port}/${key}/v1`,
+    baseUrl: `${origin}/v1`,
+    addressOf: (chat) => (CHAT_NAME.test(chat) ? `${origin}/chat/${chat}/v1` : `${origin}/v1`),
     close: () => new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }),
   };
 }

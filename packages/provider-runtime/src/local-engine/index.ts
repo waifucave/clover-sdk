@@ -6,5 +6,7 @@ export { LOCAL_ENGINE_IDLE_MS, LOCAL_ENGINE_START_MS, LocalEngineError, computer
 export type { ComputerMemory, LocalEngine, LocalEngineErrorCode, LocalEngineLease, LocalEngineOptions, LocalEngineState } from "./engine.ts";
 export { localPictureMark, openLocalEngineDoor } from "./door.ts";
 export type { LocalEngineDoor, LocalEngineDoorOptions, LocalPicture } from "./door.ts";
+export { CHAT_NAME } from "./reading.ts";
+export type { KeptReadingOptions } from "./reading.ts";
 export { closeSharedLocalEngine, configureLocalEngine, localEngineHost, sharedLocalEngineUrl } from "./shared.ts";
 export type { LocalEngineHost } from "./shared.ts";

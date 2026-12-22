@@ -3,54 +3,34 @@
 //
 //   bun scripts/local-model/measure.ts --model lfm3-vl-2b --dir <folder> [--rounds 3] [--out results.json]
 //   bun scripts/local-model/measure.ts --stage-only …      downloads and lays out the files, and says what they are
-//   --server <program> --weights <folder>                  another engine that speaks the same calls (native/local-engine-mlx, a Mac)
-//   --weights <file> --vision <file> --name "Qwen3.5 2B"   a model with no published pin (converted on the runner)
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus, totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import {
-  LOCAL_ENGINE, LOCAL_MODELS, computerMemory, createLocalEngine, createLocalEngineAdapter, createMemoryCredentialStore, localEngineTarget, openLocalEngineDoor, readLocalEngineFiles, stageLocalEngine, writeLocalEngineManifest,
-  type ContentBlockLike, type LocalEngineFiles, type LocalModelId, type LocalModelPin, type PinnedFile, type ProviderContext, type ProviderMessageLike, type TurnRequest,
+  LOCAL_ENGINE, LOCAL_MODELS, computerMemory, createLocalEngine, createLocalEngineAdapter, createMemoryCredentialStore, localEngineTarget, openLocalEngineDoor, readLocalEngineFiles, stageLocalEngine,
+  type ContentBlockLike, type LocalModelId, type LocalModelPin, type ProviderContext, type ProviderMessageLike, type TurnRequest,
 } from "@waifucave/clover-provider-runtime";
 import { SYSTEM, TASKS, TOOLS, files as diskFiles, runTool, type Call, type Outcome, type Task } from "./tasks.ts";
 
-const { values: arg } = parseArgs({ options: { model: { type: "string" }, dir: { type: "string" }, rounds: { type: "string", default: "3" }, out: { type: "string" }, "stage-only": { type: "boolean", default: false }, server: { type: "string" }, weights: { type: "string" }, vision: { type: "string" }, name: { type: "string" }, cache: { type: "string" }, "any-memory": { type: "boolean", default: false } } });
+const { values: arg } = parseArgs({ options: { model: { type: "string" }, dir: { type: "string" }, rounds: { type: "string", default: "3" }, out: { type: "string" }, "stage-only": { type: "boolean", default: false }, weights: { type: "string" }, vision: { type: "string" }, name: { type: "string" }, cache: { type: "string" }, "any-memory": { type: "boolean", default: false } } });
 const target = localEngineTarget();
 if (target === undefined || arg.dir === undefined) throw new Error("usage: --dir <folder> --model <id>, on a system the engine is pinned for");
 const dir = arg.dir;
 const log = (line: string): void => console.log(line);
 
-let model: LocalModelPin;
-let staged: LocalEngineFiles | undefined;
-if (arg.server !== undefined) {
-  // The same model in the other engine's own form: a folder, its size the folder's.
-  if (arg.weights === undefined || arg.model === undefined) throw new Error("--server needs --weights <folder> and --model <id>");
-  const pin: LocalModelPin = LOCAL_MODELS[arg.model as LocalModelId];
-  const bytes = readdirSync(arg.weights).reduce((n, f) => n + statSync(join(arg.weights!, f)).size, 0);
-  model = { ...pin, displayName: arg.name ?? pin.displayName, weights: { name: basename(arg.weights), url: "", sha256: "", bytes }, ...(pin.vision === undefined ? {} : { vision: { ...pin.vision, bytes: 0 } }) };
-  staged = { server: arg.server, model, weights: arg.weights };
-} else if (arg.weights !== undefined) {
-  const own = (path: string): PinnedFile => ({ name: basename(path), url: "", bytes: statSync(path).size, sha256: "" });
-  model = { ...LOCAL_MODELS["qwen3.5-4b"], id: "qwen3.5-2b", displayName: arg.name ?? "converted", repository: "Qwen/Qwen3.5-2B", weights: own(arg.weights), ...(arg.vision === undefined ? {} : { vision: own(arg.vision) }), minTotalMemoryBytes: 6 * 1024 ** 3, minFreeMemoryBytes: 2 * 1024 ** 3 };
-  await stageLocalEngine({ dir, target, weights: false, log, ...(arg.cache === undefined ? {} : { cache: arg.cache }) });
-  mkdirSync(join(dir, "model"), { recursive: true });
-  for (const f of [arg.weights, arg.vision]) if (f !== undefined) copyFileSync(f, join(dir, "model", basename(f)));
-  writeLocalEngineManifest(dir, model);
-} else {
-  model = LOCAL_MODELS[(arg.model ?? "") as LocalModelId];
-  if (model === undefined) throw new Error(`no pinned model ${arg.model}; there are ${Object.keys(LOCAL_MODELS).join(", ")}`);
-  const { engineFiles } = await stageLocalEngine({ dir, target, model, log, ...(arg.cache === undefined ? {} : { cache: arg.cache }) });
-  log(`engine ${LOCAL_ENGINE.tag} for ${target}: ${engineFiles.length} files, ${Math.round(engineFiles.reduce((n, f) => n + statSync(join(dir, "engine", f)).size, 0) / 1_048_576)} MB unpacked\n  ${engineFiles.join(" ")}`);
-}
+const model: LocalModelPin = LOCAL_MODELS[(arg.model ?? "") as LocalModelId];
+if (model === undefined) throw new Error(`no pinned model ${arg.model}; there are ${Object.keys(LOCAL_MODELS).join(", ")}`);
+const { engineFiles } = await stageLocalEngine({ dir, target, model, log, ...(arg.cache === undefined ? {} : { cache: arg.cache }) });
+log(`engine ${LOCAL_ENGINE.tag} for ${target}: ${engineFiles.length} files, ${Math.round(engineFiles.reduce((n, f) => n + statSync(join(dir, "engine", f)).size, 0) / 1_048_576)} MB unpacked\n  ${engineFiles.join(" ")}`);
 if (arg["stage-only"]) process.exit(0);
 
-staged ??= readLocalEngineFiles(dir);
+const staged = readLocalEngineFiles(dir);
 if (staged === undefined) throw new Error("the staged folder isn't whole");
 const program = basename(staged.server);
-if (arg.server === undefined && process.platform !== "win32") {
+if (process.platform !== "win32") {
   const devices = spawnSync(staged.server, ["--list-devices"], { encoding: "utf8" });
   log(`devices: ${(devices.stdout + devices.stderr).trim().split("\n").slice(-6).join(" | ")}`);
 }
@@ -84,7 +64,7 @@ function serverFootprint(): number | undefined {
 const engine = createLocalEngine({ files: staged, idleMs: 60_000, log, ...(arg["any-memory"] ? { memory: () => ({ totalBytes: 64 * 1024 ** 3 }) } : {}) });
 const no = engine.refusal();
 log(`computer: ${process.platform} ${process.arch}, ${cpus().length} processors (${cpus()[0]?.model}), ${(totalmem() / 1024 ** 3).toFixed(1)} GB, free ${((computerMemory().freeBytes ?? 0) / 1024 ** 3).toFixed(1)} GB`);
-const head = { model: model.id, name: model.displayName, target, engine: arg.server === undefined ? `llama.cpp ${LOCAL_ENGINE.tag}` : "MLX", processors: cpus().length, processor: cpus()[0]?.model, totalGb: Math.round(totalmem() / 1024 ** 3), downloadMb: Math.round((model.weights.bytes + (model.vision?.bytes ?? 0)) / 1_000_000) };
+const head = { model: model.id, name: model.displayName, target, engine: `llama.cpp ${LOCAL_ENGINE.tag}`, processors: cpus().length, processor: cpus()[0]?.model, totalGb: Math.round(totalmem() / 1024 ** 3), downloadMb: Math.round((model.weights.bytes + (model.vision?.bytes ?? 0)) / 1_000_000) };
 if (no !== undefined) {
   log(`REFUSED: ${no.reason}`);
   if (arg.out !== undefined) writeFileSync(arg.out, JSON.stringify({ ...head, refused: no.reason }, null, 2));
@@ -94,16 +74,17 @@ const door = await openLocalEngineDoor(engine);
 const catalog = loadCatalog();
 const row = catalog.models.find((m) => m.key === `local/${model.id}`);
 const adapter = createLocalEngineAdapter({ descriptors: () => row });
-const ctx: ProviderContext = { connection: { providerId: "local", baseUrl: door.baseUrl, local: true, endpointOrigin: "user" }, credentials: createMemoryCredentialStore(), authRef: { kind: "none" }, stallTimeoutMs: 600_000, log: () => {} };
+const ctxOf = (baseUrl: string): ProviderContext => ({ connection: { providerId: "local", baseUrl, local: true, endpointOrigin: "user" }, credentials: createMemoryCredentialStore(), authRef: { kind: "none" }, stallTimeoutMs: 600_000, log: () => {} });
+const ctx = ctxOf(door.baseUrl);
 
 interface Asked { text: string; calls: Array<Call & { id: string }>; firstMs?: number; totalMs: number; prompt: number; cached: number; output: number; genMs: number; stop?: string; error?: string }
-async function ask(req: TurnRequest, onText?: () => void): Promise<Asked> {
+async function ask(req: TurnRequest, onText?: () => void, at: ProviderContext = ctx): Promise<Asked> {
   const began = performance.now();
   let first: number | undefined;
   let last = began;
   const out: Asked = { text: "", calls: [], totalMs: 0, prompt: 0, cached: 0, output: 0, genMs: 0 };
   const args = new Map<string, { name: string; json: string }>();
-  for await (const e of adapter.streamTurn(req, ctx)) {
+  for await (const e of adapter.streamTurn(req, at)) {
     if (e.type === "text_delta" || e.type === "tool_call_start") { first ??= performance.now(); last = performance.now(); }
     if (e.type === "text_delta") { out.text += e.text; onText?.(); }
     else if (e.type === "tool_call_start") args.set(e.id, { name: e.name, json: "" });
@@ -183,9 +164,51 @@ await door.close();
 await engine.stop();
 log(`after stop: ${engine.state()}, process ${serverMemory() === undefined ? "gone" : "STILL THERE"}`);
 
+// COMING BACK. A long chat, the engine let go, the next message: read again from the start, and brought back from its file. Then what a file must never
+// change: another chat's answer, and a chat with a picture.
+const keepsIn = join(dir, "reading");
+rmSync(keepsIn, { recursive: true, force: true });
+const wrong: string[] = [];
+const held = (what: string, good: boolean, saw: unknown): void => { log(`${good ? "ok   " : "WRONG"} ${what}${good ? "" : `: ${JSON.stringify(saw).slice(0, 300)}`}`); if (!good) wrong.push(what); };
+async function comingBack(keep: boolean): Promise<{ firstRead: Asked; back: Asked }> {
+  const one = createLocalEngine({ files: staged!, idleMs: 500, log, ...(keep ? { reading: { dir: keepsIn } } : {}) });
+  const its = await openLocalEngineDoor(one);
+  const say = (chat: string, messages: ProviderMessageLike[]): Promise<Asked> => ask({ model: model.id, system: SYSTEM, tools: TOOLS, messages, maxOutputTokens: 60 }, undefined, ctxOf(its.addressOf(chat)));
+  const letGo = async (): Promise<void> => { for (let i = 0; i < 1_200 && one.state() !== "off"; i++) await Bun.sleep(100); held("the engine is let go", one.state() === "off" && serverMemory() === undefined, one.state()); };
+  const day = "The harbour keeper wrote down the wind, the tide and the names of the boats that came in before the rain. ";
+  const long: ProviderMessageLike[] = [{ role: "user", content: `This is my log. The code word is walnut.\n${day.repeat(320)}\nSay only: read.` }];
+  const firstRead = await say("s_long", long);
+  await letGo();
+  const next: ProviderMessageLike[] = [...long, { role: "assistant", content: firstRead.text }, { role: "user", content: "What is the code word in my log?" }];
+  const back = await say("s_long", next);
+  held("the long chat goes on as it was", /walnut/i.test(back.text), back.text || back.error);
+  if (keep) {
+    const other = await say("s_other", [{ role: "user", content: "What is the capital of Australia? One word." }]);
+    held("another chat isn't touched by it", /canberra/i.test(other.text) && !/walnut|harbour/i.test(other.text), other.text || other.error);
+    const note: ProviderMessageLike[] = [{ role: "user", content: TASKS.find((t) => t.id === "picture-text")!.turns[0]! }];
+    const seen = await say("s_picture", note);
+    await letGo();
+    const again = await say("s_picture", [...note, { role: "assistant", content: seen.text }, { role: "user", content: "Which room, according to the note?" }]);
+    held("a chat with a picture is found back", /204/.test(again.text) && again.cached > 0, { text: again.text, cached: again.cached, error: again.error });
+    const longAgain = await say("s_long", [...next, { role: "assistant", content: back.text }, { role: "user", content: "And who wrote the wind down?" }]);
+    held("the long chat is found back a second time, after others", /keeper/i.test(longAgain.text) && longAgain.cached > 4_000, { text: longAgain.text, cached: longAgain.cached });
+  }
+  await its.close();
+  await one.stop();
+  return { firstRead, back };
+}
+const without = await comingBack(false);
+const with_ = await comingBack(true);
+const files = readdirSync(keepsIn).flatMap((d) => readdirSync(join(keepsIn, d)).map((f) => ({ f, mb: Math.round(statSync(join(keepsIn, d, f)).size / 1_048_576) })));
+rmSync(keepsIn, { recursive: true, force: true });
+const comeBack = { tokens: with_.firstRead.prompt, firstReadMs: Math.round(with_.firstRead.firstMs ?? -1), readAgainMs: Math.round(without.back.firstMs ?? -1), broughtBackMs: Math.round(with_.back.firstMs ?? -1), kept: with_.back.cached, files };
+log(`coming back to a chat of ${comeBack.tokens} tokens, the engine's start included: ${comeBack.readAgainMs} ms read again, ${comeBack.broughtBackMs} ms brought back (${comeBack.kept} tokens kept); ${files.map((f) => `${f.f} ${f.mb} MB`).join(", ")}`);
+held("brought back, not read again", with_.back.cached > 4_000, with_.back.cached);
+
 const median = (v: number[]): number => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)] ?? -1;
 const ok = Object.values(results).reduce((n, r) => n + r.ok, 0);
 const of = Object.values(results).reduce((n, r) => n + r.of, 0);
-const summary = { ...head, success: `${ok}/${of}`, coldFirstMs: Math.round(cold.firstMs ?? -1), newPromptFirstMs: Math.round(fresh.firstMs ?? -1), nextFirstMs: Math.round(again.firstMs ?? -1), medianFirstMs: Math.round(median(firsts)), promptTokens: cold.prompt, promptTokensPerSecond: Math.round(((fresh.prompt - fresh.cached) / ((fresh.firstMs ?? 1) / 1000)) * 10) / 10, tokensPerSecond: Math.round((tokens / (genMs / 1000)) * 10) / 10, memoryMb, ...(footprintMb === undefined ? {} : { footprintMb }), stoppedNextMs: Math.round(after.firstMs ?? -1), overflow: over.error, tasks: results };
+const summary = { ...head, success: `${ok}/${of}`, coldFirstMs: Math.round(cold.firstMs ?? -1), newPromptFirstMs: Math.round(fresh.firstMs ?? -1), nextFirstMs: Math.round(again.firstMs ?? -1), medianFirstMs: Math.round(median(firsts)), promptTokens: cold.prompt, promptTokensPerSecond: Math.round(((fresh.prompt - fresh.cached) / ((fresh.firstMs ?? 1) / 1000)) * 10) / 10, tokensPerSecond: Math.round((tokens / (genMs / 1000)) * 10) / 10, memoryMb, ...(footprintMb === undefined ? {} : { footprintMb }), stoppedNextMs: Math.round(after.firstMs ?? -1), overflow: over.error, comeBack, wrong, tasks: results };
 if (arg.out !== undefined) writeFileSync(arg.out, JSON.stringify(summary, null, 2));
 log(JSON.stringify({ ...summary, tasks: Object.fromEntries(Object.entries(results).map(([k, r]) => [k, `${r.ok}/${r.of}`])) }));
+if (wrong.length > 0) process.exit(1);

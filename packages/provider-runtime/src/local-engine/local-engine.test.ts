@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -257,6 +257,92 @@ describe("the door and the adapter", () => {
     cleanups.push(() => plain.close());
     await run(adapter().streamTurn(ask(`and this ${localPictureMark(name)}`), ctxFor({ baseUrl: plain.baseUrl, local: true, endpointOrigin: "user" })));
     expect(last(other.log())).toEqual([{ role: "user", content: "and this (a picture you can't see)" }]);
+  });
+});
+
+describe("what the model has read, kept", () => {
+  const chatting = async (o: Parameters<typeof engineFor>[0] = {}) => {
+    const dir = join(temp(), "reading");
+    const { engine, log } = engineFor({ reading: { dir }, idleMs: 60, ...o });
+    const door = await doorTo(engine);
+    const say = (chat: string, tokens = 900) => run(adapter().streamTurn(ask(`TOKENS ${tokens} of ${chat}`), ctxFor({ baseUrl: door.addressOf(chat), local: true, endpointOrigin: "user" })));
+    const kept = () => (existsSync(dir) ? readdirSync(dir).flatMap((d) => readdirSync(join(dir, d)).sort()) : []);
+    const orders = () => log().filter((l) => /^(start|save|restore|stop)/.test(l)).map((l) => l.split(" ").slice(0, l.startsWith("s") && !l.startsWith("save") ? 1 : 2).join(" "));
+    return { engine, door, dir, say, kept, orders, log, off: () => until(() => engine.state() === "off") };
+  };
+
+  test("a chat is written when the engine is let go, and its next message finds it back; the file is this account's alone", async () => {
+    const c = await chatting();
+    await c.say("s_1");
+    await c.off();
+    expect(c.kept()).toEqual(["s_1.kv"]);
+    if (process.platform !== "win32") {
+      const folder = join(c.dir, readdirSync(c.dir)[0]!);
+      expect([statSync(c.dir).mode & 0o777, statSync(folder).mode & 0o777, statSync(join(folder, "s_1.kv")).mode & 0o777]).toEqual([0o700, 0o700, 0o600]);
+    }
+    await c.say("s_1", 1_000);
+    expect(c.orders()).toEqual(["start", "save s_1.new", "stop", "start", "restore s_1.kv"]);
+  });
+  test("two chats in turn: the one that leaves the slot is written once it has grown enough, and each is found back after a let-go", async () => {
+    const c = await chatting();
+    await c.say("s_1");
+    await c.say("s_2");
+    await c.say("s_1", 950);
+    await c.off();
+    expect(c.orders()).toEqual(["start", "save s_1.new", "save s_2.new", "stop"]);
+    await c.say("s_2", 1_000);
+    await c.say("s_1", 1_000);
+    expect(c.orders().slice(4)).toEqual(["start", "restore s_2.kv", "save s_2.new", "restore s_1.kv"]);
+  });
+  test("a turn that comes while a chat is being written waits for that and is answered by the same engine", async () => {
+    const c = await chatting({ env: { FAKE_SAVE_MS: "300" } });
+    await c.say("s_1");
+    await Bun.sleep(150); // let go after 60 ms: it is being written now
+    const events = await c.say("s_1", 1_000);
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+    expect(starts(c.log())).toBe(1);
+    await c.off();
+  });
+  test("a chat that is forgotten leaves nothing, one being written then included; forgetting all removes the folder", async () => {
+    const c = await chatting({ env: { FAKE_SAVE_MS: "300" } });
+    await c.say("s_1");
+    await Bun.sleep(150);
+    c.engine.forget("s_1");
+    await c.off();
+    expect(c.kept()).toEqual([]);
+    await c.say("s_2");
+    await c.off();
+    expect(c.kept()).toEqual(["s_2.kv"]);
+    c.engine.forgetAll();
+    expect(existsSync(c.dir)).toBe(false);
+    expect((await c.say("s_2")).at(-1)).toMatchObject({ type: "done" });
+  });
+  test("a file the engine won't have is removed and the chat is read again; one of another model or engine is removed unread", async () => {
+    const c = await chatting();
+    await c.say("s_1");
+    await c.off();
+    const folder = join(c.dir, readdirSync(c.dir)[0]!);
+    writeFileSync(join(folder, "s_1.kv"), "broken");
+    expect((await c.say("s_1")).at(-1)).toMatchObject({ type: "done" });
+    await c.off();
+    const other = engineFor({ reading: { dir: c.dir }, files: { ...files, model: LOCAL_MODELS["qwen3.5-4b"] } });
+    (await other.engine.acquire(undefined, "s_1")).release();
+    expect(other.log().some((l) => l.startsWith("restore"))).toBe(false);
+    expect(readdirSync(c.dir)).toHaveLength(1);
+    expect(c.kept()).toEqual([]);
+  });
+  test("so many files and no more, the longest unused first; a short chat isn't worth one; a chat with no name, or no folder, writes nothing", async () => {
+    const dir = join(temp(), "reading");
+    const c = await chatting({ reading: { dir, maxFiles: 2 } });
+    for (const chat of ["s_1", "s_2", "s_3"]) { await c.say(chat); await c.off(); await Bun.sleep(20); }
+    await c.say("s_4", 100);
+    await c.off();
+    expect(readdirSync(dir).flatMap((d) => readdirSync(join(dir, d)).sort())).toEqual(["s_2.kv", "s_3.kv"]);
+    expect(c.door.addressOf("../up")).toBe(c.door.baseUrl);
+    const plain = engineFor({ idleMs: 60 });
+    (await plain.engine.acquire(undefined, "s_1")).release(5_000);
+    await until(() => plain.engine.state() === "off" && plain.log().includes("stop"));
+    expect(plain.log().some((l) => l.includes("slot-save-path") || l.startsWith("save"))).toBe(false);
   });
 });
 

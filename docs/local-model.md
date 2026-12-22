@@ -13,14 +13,28 @@ A caller names it like any other model (`local/<id>`).
   on it by itself, it is started on the processor from then on.
 - **Pictures.** A session's input is text. A host puts a mark in it (`localPictureMark`) and gives the door the picture behind it
   (`openLocalEngineDoor(engine, { picture })`): the model gets the picture itself. Pictures a tool returns reach it as with any provider.
+- **Coming back to a chat.** With the engine goes what it had read, and a chat of 15,000 tokens takes 9 s to read again on an M4 Pro and 29 s on an M1. A host
+  that names a folder (`LocalEngineOptions.reading`) and gives each chat its own address (`door.addressOf(chat)`) has it kept (`reading.ts`): written when the engine
+  is let go, or when another chat takes its one slot, and brought back at the chat's next message in a fraction of a second. The files are made from what the person wrote:
+  this account's alone, at most 12 and 1 GB, about 13 KB a token, removed with `engine.forget(chat)` and `engine.forgetAll()`, and removed unread when another
+  engine, model or context wrote them. Without that folder nothing is ever written.
 - **A small model's tools.** `Options.toolDescriptions` gives a session's tools shorter words. The schemas and the checks stay the same.
 - **Privacy.** The engine is started offline, and logs errors only: nothing a person writes leaves the computer or reaches a log.
 - **Measuring.** `scripts/local-model/measure.ts` asks a model the tasks in `tasks.ts` through the same door, adapter and flags. The workflow
-  `local-model` does it on GitHub's runners for every candidate.
+  `local-model` does it on GitHub's runners for the pinned one, and measures coming back to a long chat with its file and without.
 
-## A second engine for Apple silicon
+## Why llama.cpp on a Mac too
 
-`native/local-engine-mlx` is a small server over Apple's MLX that answers the same calls, so `measure.ts --server` can ask it the same tasks.
-It is not shipped and nothing chooses it. Tools, pictures, stopping and the context limit work on it; it reads the whole conversation again at
-each message, where the first engine keeps what it read. `scripts/local-model/compare-on-a-mac.sh` runs both engines on a real Mac and prints speed, time to the
-first word and memory side by side. An installer would carry one engine's weights, never both.
+Apple's MLX was built behind the same calls and measured beside llama.cpp on two Macs, with the same model and prompts. It writes faster and is slower
+to answer, above all in a long chat: it kept nothing of what it had read, so it read the whole chat again at each message. It would also have put a Mac
+installer over GitHub's 2 GiB a file. So one engine ships everywhere.
+
+| | tokens/s | first token: cold | new prompt | next message | tasks |
+|---|---|---|---|---|---|
+| M4 Pro, 24 GB, llama.cpp | 170.5 | 1.9 s | 0.27 s | 0.03 s | 32/34 |
+| M4 Pro, 24 GB, MLX | 203.9 | 6.3 s | 0.37 s | 0.44 s | 30/34 |
+| M1, 8 GB, llama.cpp | 43.1 | 4.0 s | 0.98 s | 0.11 s | 33/34 |
+| M1, 8 GB, MLX | 56.7 | 9.4 s | 1.7 s | 1.9 s | 31/34 |
+
+In one growing chat llama.cpp's next message stays under 0.2 s up to 15,000 tokens on the M1, and under 0.1 s up to 31,000 on the M4 Pro. MLX took 10.8 s
+at 17,900 tokens on the M4 Pro.
