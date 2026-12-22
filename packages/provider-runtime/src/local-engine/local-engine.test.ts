@@ -105,6 +105,15 @@ describe("the engine", () => {
     expect(starts(log())).toBe(2);
     again.release();
   });
+  test("a stop that comes while another is under way is over when the process has ended, as the first is", async () => {
+    const { engine, log } = engineFor();
+    (await engine.acquire()).release();
+    const pid = Number(log().find((l) => l.startsWith("start "))!.split(" ")[1]);
+    const first = engine.stop();
+    await engine.stop();
+    expect(() => process.kill(pid, 0)).toThrow();
+    await first;
+  });
   test("on a computer with too little memory it says so and starts nothing", async () => {
     const { engine, log } = engineFor({ memory: () => ({ totalBytes: 4 * GIB }) });
     const err = await engine.acquire().then(() => undefined, (e: unknown) => e);

@@ -214,6 +214,8 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
   const record = o.stateDir === undefined ? undefined : join(o.stateDir, RECORD);
   let running: Running | undefined;
   let starting: Promise<Running> | undefined;
+  /** The end of the process last told to stop. */
+  let ending: Promise<void> | undefined;
   let held = 0;
   let idle: ReturnType<typeof setTimeout> | undefined;
   /** Raised by `stop()`: a start under way when it was called doesn't survive it. */
@@ -434,11 +436,15 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
       process.removeListener("exit", killAtExit);
       if (run !== undefined && !run.gone) {
         run.ending = true;
+        ending = run.exited;
         run.child.kill("SIGTERM");
         const over = await Promise.race([run.exited.then(() => true), wait(STOP_GRACE_MS).then(() => false)]);
         if (!over) run.child.kill("SIGKILL");
         await run.exited;
         log("the local model was let go");
+      } else {
+        // Another stop is under way (it was being let go for being idle): this one is over when that one is.
+        await ending;
       }
       if (record !== undefined) rmSync(record, { force: true });
     },
