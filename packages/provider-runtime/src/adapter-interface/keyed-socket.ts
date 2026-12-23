@@ -16,15 +16,16 @@
 //      it, and it was sent the key).
 //   5. NO TIME LIMIT WHILE DATA FLOWS. One idle watchdog, re-armed by every data frame either way (a ping does not
 //      count): silence for the limit (five minutes by default, a request's own `idleTimeoutMs` held to 1 s - 30 min)
-//      closes with 1001 and `idle_timeout`. The same limit bounds the handshake. A socket lives at most 65 minutes.
+//      closes with 1001 and `idle_timeout`. The same limit bounds the handshake. A socket lives at most 65 minutes,
+//      then closes with 1001 and says `time`: nothing is wrong, and another can be opened.
 //   6. A 401 GETS ONE RETRY, with a token newer than the one sent; otherwise the 401 is the answer (`refused`).
 //
-// Text messages only, at most 16 MiB each way: an incoming binary message closes with 1003, an oversize one with
-// 1009, and a `send` over the limit returns false with nothing sent. Every failure is a `KeyedFetchError` from the
+// Text messages, and binary ones where the caller asks for them (`bytes`), at most 16 MiB each way: an incoming binary
+// message nobody asked for closes with 1003, an oversize one with 1009, and a `send` over the limit returns false with nothing sent. Every failure is a `KeyedFetchError` from the
 // fetch's closed list. Nothing here logs.
 import { hostAllowed, isLoopbackHost, parseNetworkHosts } from "./network-hosts.ts";
 import { DEFAULT_KEYED_IDLE_TIMEOUT_MS, KeyedFetchError, checkedAuthEntries, clampKeyedIdleTimeoutMs, currentToken, keyHeaderValue, newerToken, pickAuthEntry, type KeyedAuthEntry, type KeyedToken } from "./keyed-rules.ts";
-import type { KeyedSocket, KeyedSocketInit, KeyedSocketOpen, KeyedSocketOptions } from "./types.ts";
+import type { KeyedSocket, KeyedSocketInit, KeyedSocketOptions } from "./types.ts";
 import { defaultWsConnect, openWebSocket, type WsCloseInfo, type WsConnect, type WsConnection } from "./ws-client.ts";
 
 /** The longest message either way. */
@@ -48,6 +49,14 @@ export interface KeyedSocketConfig {
   /** Test seams: the message limit and the life backstop. */
   maxMessageBytes?: number;
   maxLifetimeMs?: number;
+}
+
+/** The socket as the host that opened it has it: it can hold the server back while the plugin takes nothing. */
+export interface HostKeyedSocket extends KeyedSocket {
+  sendBytes(bytes: Uint8Array): boolean;
+  readonly waiting: number;
+  pause(): void;
+  resume(): void;
 }
 
 /** The https (or http) twin of a socket URL: what the plugin's `network:` hosts are written against. */
@@ -80,7 +89,7 @@ function checkedToken(token: KeyedToken): KeyedToken {
   return token;
 }
 
-export function createKeyedSocket(config: KeyedSocketConfig): KeyedSocketOpen {
+export function createKeyedSocket(config: KeyedSocketConfig): (url: string, init?: KeyedSocketInit, options?: KeyedSocketOptions) => Promise<HostKeyedSocket> {
   const hosts = parseNetworkHosts(config.hosts);
   const entries = checkedAuthEntries(config.auth);
   const defaultIdleMs = config.idleTimeoutMs ?? DEFAULT_KEYED_IDLE_TIMEOUT_MS;
@@ -88,7 +97,7 @@ export function createKeyedSocket(config: KeyedSocketConfig): KeyedSocketOpen {
   const maxMessageBytes = config.maxMessageBytes ?? MAX_KEYED_SOCKET_MESSAGE_BYTES;
   const maxLifetimeMs = config.maxLifetimeMs ?? KEYED_SOCKET_MAX_LIFETIME_MS;
 
-  return async (rawUrl: string, init: KeyedSocketInit = {}, options: KeyedSocketOptions = {}): Promise<KeyedSocket> => {
+  return async (rawUrl: string, init: KeyedSocketInit = {}, options: KeyedSocketOptions = {}): Promise<HostKeyedSocket> => {
     const signal = init.signal;
     if (signal?.aborted === true) throw new KeyedFetchError("aborted", "the socket was aborted before it was opened");
     const idleMs = options.idleTimeoutMs === undefined ? defaultIdleMs : clampKeyedIdleTimeoutMs(options.idleTimeoutMs);
@@ -118,7 +127,7 @@ export function createKeyedSocket(config: KeyedSocketConfig): KeyedSocketOpen {
       const sent: Array<[string, string]> = [];
       headers.forEach((value, name) => sent.push([name, value]));
       if (entry !== undefined && token !== null) sent.push([entry.header, keyHeaderValue(entry, token)]);
-      const opened = await openWebSocket({ url, headers: sent, protocols, connect, timeoutMs: idleMs, maxMessageBytes, ...(signal !== undefined ? { signal } : {}) });
+      const opened = await openWebSocket({ url, headers: sent, protocols, connect, timeoutMs: idleMs, maxMessageBytes, bytes: options.bytes === true, ...(signal !== undefined ? { signal } : {}) });
       if (opened.ok) return keyedSocketOver(opened.conn, idleMs, maxLifetimeMs);
       switch (opened.reason) {
         case "aborted":
@@ -150,13 +159,16 @@ export function createKeyedSocket(config: KeyedSocketConfig): KeyedSocketOpen {
 }
 
 /** The `KeyedSocket` over an open connection: the idle watchdog, the life backstop, and late-set handlers. */
-function keyedSocketOver(conn: WsConnection, idleMs: number, maxLifetimeMs: number): KeyedSocket {
+function keyedSocketOver(conn: WsConnection, idleMs: number, maxLifetimeMs: number): HostKeyedSocket {
+  type Closed = Parameters<NonNullable<KeyedSocket["onclose"]>>[0];
   let onmessage: ((text: string) => void) | undefined;
-  let onclose: ((info: { code: number; reason: string; error?: KeyedFetchError }) => void) | undefined;
+  let onbytes: ((bytes: Uint8Array) => void) | undefined;
+  let onclose: ((info: Closed) => void) | undefined;
   // Messages and a close that arrive before the owner set its handlers (the bytes after the handshake's head are
   // read at once) wait here, and go out when it does.
-  const early: string[] = [];
-  let closed: { code: number; reason: string; error?: KeyedFetchError } | undefined;
+  const early: Array<string | Uint8Array> = [];
+  let closed: Closed | undefined;
+  let timeUp = false;
   let closeReported = false;
   let why: KeyedFetchError | undefined;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -169,7 +181,10 @@ function keyedSocketOver(conn: WsConnection, idleMs: number, maxLifetimeMs: numb
     }, idleMs);
     idleTimer.unref?.();
   };
-  const lifeTimer = setTimeout(() => conn.close(1001, "socket lifetime reached"), maxLifetimeMs);
+  const lifeTimer = setTimeout(() => {
+    timeUp = true;
+    conn.close(1001, "time");
+  }, maxLifetimeMs);
   lifeTimer.unref?.();
   arm();
 
@@ -179,9 +194,19 @@ function keyedSocketOver(conn: WsConnection, idleMs: number, maxLifetimeMs: numb
     onclose(closed);
   };
   conn.ondata = arm;
-  conn.onmessage = (text) => {
-    if (onmessage === undefined) early.push(text);
-    else onmessage(text);
+  /** Hands over what waits, in order, as far as there is a handler for it. */
+  const drain = (): void => {
+    while (early.length > 0) {
+      const next = early[0]!;
+      if (typeof next === "string" ? onmessage === undefined : onbytes === undefined) return;
+      early.shift();
+      if (typeof next === "string") onmessage!(next);
+      else onbytes!(next);
+    }
+  };
+  conn.onmessage = conn.onbytes = (message: string | Uint8Array) => {
+    early.push(message);
+    drain();
   };
   conn.onclose = (info: WsCloseInfo) => {
     if (idleTimer !== undefined) clearTimeout(idleTimer);
@@ -191,17 +216,17 @@ function keyedSocketOver(conn: WsConnection, idleMs: number, maxLifetimeMs: numb
       (info.cause === "network"
         ? new KeyedFetchError("network", "the socket failed in transport")
         : info.cause === "binary"
-          ? new KeyedFetchError("refused", "the server sent a binary message; a keyed socket carries text only")
+          ? new KeyedFetchError("refused", "the server sent a binary message; this socket was opened for text only")
           : info.cause === "oversize"
             ? new KeyedFetchError("refused", "the server sent a message over the size limit")
             : info.cause === "bad_utf8" || info.cause === "protocol"
               ? new KeyedFetchError("refused", "the server broke the WebSocket protocol")
               : undefined);
-    closed = { code: info.code, reason: info.reason, ...(error !== undefined ? { error } : {}) };
+    closed = { code: info.code, reason: info.reason, ...(error !== undefined ? { error } : timeUp && info.cause === "local" ? { time: true as const } : {}) };
     reportClose();
   };
 
-  const socket: KeyedSocket = {
+  const socket: HostKeyedSocket = {
     protocol: conn.protocol,
     send(text: string): boolean {
       if (closed !== undefined) return false;
@@ -209,6 +234,17 @@ function keyedSocketOver(conn: WsConnection, idleMs: number, maxLifetimeMs: numb
       if (ok) arm();
       return ok;
     },
+    sendBytes(bytes: Uint8Array): boolean {
+      if (closed !== undefined) return false;
+      const ok = conn.sendBytes(bytes);
+      if (ok) arm();
+      return ok;
+    },
+    get waiting() {
+      return conn.waiting;
+    },
+    pause: () => conn.pause(),
+    resume: () => conn.resume(),
     close(code = 1000, reason = ""): void {
       // A caller may close with 1000 or an application code (3000-4999); anything else closes as 1000.
       conn.close(code === 1000 || (code >= 3000 && code <= 4999) ? code : 1000, reason);
@@ -218,7 +254,14 @@ function keyedSocketOver(conn: WsConnection, idleMs: number, maxLifetimeMs: numb
     },
     set onmessage(handler) {
       onmessage = handler;
-      if (handler !== undefined) for (const text of early.splice(0)) handler(text);
+      drain();
+    },
+    get onbytes() {
+      return onbytes;
+    },
+    set onbytes(handler) {
+      onbytes = handler;
+      drain();
     },
     get onclose() {
       return onclose;

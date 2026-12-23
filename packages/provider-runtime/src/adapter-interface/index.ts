@@ -4,7 +4,7 @@
 export { MODEL_ADAPTER_INTERFACE_VERSION } from "./types.ts";
 export type { AdapterContext, AdapterDiscoveryContext, AdapterSecrets, KeyedFetch, KeyedFetchInit, KeyedFetchOptions, KeyedSocket, KeyedSocketInit, KeyedSocketOpen, KeyedSocketOptions, ModelAdapter } from "./types.ts";
 export { KEYED_SOCKET_MAX_LIFETIME_MS, MAX_KEYED_SOCKET_MESSAGE_BYTES, createKeyedSocket } from "./keyed-socket.ts";
-export type { KeyedSocketConfig } from "./keyed-socket.ts";
+export type { HostKeyedSocket, KeyedSocketConfig } from "./keyed-socket.ts";
 export { defaultWsConnect } from "./ws-client.ts";
 export type { WsConnect } from "./ws-client.ts";
 export { AUTH_SCHEME_RE, DEFAULT_KEYED_IDLE_TIMEOUT_MS, DEFAULT_KEY_PLACEMENT, KEY_HEADERS, KeyedFetchError, MAX_KEYED_IDLE_TIMEOUT_MS, MIN_KEYED_IDLE_TIMEOUT_MS, clampKeyedIdleTimeoutMs, createKeyedFetch } from "./keyed-fetch.ts";

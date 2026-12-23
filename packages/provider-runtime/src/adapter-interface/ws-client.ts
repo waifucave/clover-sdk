@@ -9,7 +9,7 @@
 //     (no header, no body is read past the head);
 //   * masks every frame it sends, reassembles fragmented messages, answers pings, and closes with the close
 //     handshake (at most `closeWaitMs`, then the connection is dropped);
-//   * carries text only: a binary message closes the socket with 1003, a message over `maxMessageBytes` with 1009,
+//   * carries text only, unless its caller asks for bytes too: a binary message then closes the socket with 1003; a message over `maxMessageBytes` with 1009,
 //     text that is not UTF-8 with 1007, a framing error with 1002.
 import { createHash, randomBytes } from "node:crypto";
 import type { Socket } from "node:net";
@@ -57,6 +57,8 @@ export interface WsOpenOptions {
   signal?: AbortSignal;
   maxMessageBytes: number;
   closeWaitMs?: number;
+  /** Binary messages are taken (`onbytes`) and sent (`sendBytes`) too. */
+  bytes?: boolean;
 }
 
 export type WsOpenFailure =
@@ -80,8 +82,16 @@ export interface WsConnection {
   readonly protocol: string;
   /** False when closed or `text` is over the message limit (nothing is sent then). */
   send(text: string): boolean;
+  /** As `send`, for a binary message; false too on a socket opened without `bytes`. */
+  sendBytes(bytes: Uint8Array): boolean;
+  /** Bytes sent that the connection hasn't taken yet. */
+  readonly waiting: number;
+  /** Reads nothing more from the server until `resume`: what it sends then waits on its side. */
+  pause(): void;
+  resume(): void;
   close(code?: number, reason?: string): void;
   onmessage: ((text: string) => void) | undefined;
+  onbytes: ((bytes: Uint8Array) => void) | undefined;
   onclose: ((info: WsCloseInfo) => void) | undefined;
   /** Every data frame received (a fragment counts; a ping or pong does not). */
   ondata: (() => void) | undefined;
@@ -237,7 +247,7 @@ export async function openWebSocket(options: WsOpenOptions): Promise<{ ok: true;
     socket.destroy();
     return { ok: false, reason: "bad_handshake" };
   }
-  const conn = new Connection(socket, protocol, options.maxMessageBytes, options.closeWaitMs ?? DEFAULT_CLOSE_WAIT_MS);
+  const conn = new Connection(socket, protocol, options.maxMessageBytes, options.closeWaitMs ?? DEFAULT_CLOSE_WAIT_MS, options.bytes === true);
   // The reader starts on the next turn of the event loop (the connection stays paused until then), so the owner
   // has set its handlers before the first message -- the bytes that came with the handshake's head included.
   setImmediate(() => conn.start(answer.rest));
@@ -246,6 +256,7 @@ export async function openWebSocket(options: WsOpenOptions): Promise<{ ok: true;
 
 class Connection implements WsConnection {
   onmessage: ((text: string) => void) | undefined;
+  onbytes: ((bytes: Uint8Array) => void) | undefined;
   onclose: ((info: WsCloseInfo) => void) | undefined;
   ondata: (() => void) | undefined;
   private buffer = Buffer.alloc(0);
@@ -258,6 +269,10 @@ class Connection implements WsConnection {
   /** The message being reassembled (its fragments), or undefined between messages. */
   private parts: Buffer[] | undefined;
   private partBytes = 0;
+  /** The message being reassembled is a binary one. */
+  private binary = false;
+  private started = false;
+  private paused = false;
   private closeSent = false;
   private ended = false;
   private closeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -271,15 +286,31 @@ class Connection implements WsConnection {
     readonly protocol: string,
     private readonly maxMessageBytes: number,
     private readonly closeWaitMs: number,
+    private readonly bytes: boolean,
   ) {}
 
   start(rest: Buffer): void {
+    this.started = true;
     this.socket.on("data", (chunk: Buffer) => this.receive(chunk));
     this.socket.on("error", () => this.end({ code: 1006, reason: "", cause: "network" }));
     this.socket.on("close", () => this.end({ code: 1006, reason: "", cause: "network" }));
     if (rest.length > 0) this.receive(rest);
     if (this.socket.destroyed) return this.end({ code: 1006, reason: "", cause: "network" });
-    this.socket.resume();
+    if (!this.paused) this.socket.resume();
+  }
+
+  get waiting(): number {
+    return this.ended ? 0 : this.socket.writableLength;
+  }
+
+  pause(): void {
+    this.paused = true;
+    if (this.started && !this.closeSent) this.socket.pause();
+  }
+
+  resume(): void {
+    this.paused = false;
+    if (this.started && !this.ended) this.socket.resume();
   }
 
   unref(): void {
@@ -287,11 +318,18 @@ class Connection implements WsConnection {
   }
 
   send(text: string): boolean {
+    return this.write(0x1, Buffer.from(text, "utf8"));
+  }
+
+  sendBytes(bytes: Uint8Array): boolean {
+    return this.bytes && this.write(0x2, bytes);
+  }
+
+  private write(opcode: number, payload: Uint8Array): boolean {
     if (this.closeSent || this.ended) return false;
-    const payload = Buffer.from(text, "utf8");
     if (payload.length > this.maxMessageBytes) return false;
     try {
-      this.socket.write(encodeFrame(0x1, payload));
+      this.socket.write(encodeFrame(opcode, payload));
       return true;
     } catch {
       return false;
@@ -315,6 +353,9 @@ class Connection implements WsConnection {
       this.parts = undefined;
     }
     this.closing ??= info;
+    // The close's answer has to be read, however long the owner takes over what came before it.
+    this.paused = false;
+    if (this.started) this.socket.resume();
     if (!this.closeSent) {
       this.closeSent = true;
       try {
@@ -423,11 +464,13 @@ class Connection implements WsConnection {
       case 0xa:
         return;
       case 0x2:
-        return this.fail({ code: 1003, reason: "text only", cause: "binary" });
+        if (!this.bytes) return this.fail({ code: 1003, reason: "text only", cause: "binary" });
+      // falls through
       case 0x1:
         if (this.parts !== undefined) return this.fail({ code: 1002, reason: "protocol error", cause: "protocol" });
         this.parts = [];
         this.partBytes = 0;
+        this.binary = opcode === 0x2;
         break;
       case 0x0:
         if (this.parts === undefined) return this.fail({ code: 1002, reason: "protocol error", cause: "protocol" });
@@ -443,6 +486,7 @@ class Connection implements WsConnection {
     this.parts = undefined;
     this.partBytes = 0;
     if (this.closeSent) return;
+    if (this.binary) return this.onbytes?.(new Uint8Array(whole.buffer, whole.byteOffset, whole.byteLength));
     let text: string;
     try {
       text = this.utf8.decode(whole);

@@ -7,6 +7,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 ## Unreleased
 
 - The repository names its Bun in `.bun-version` (1.4.4, was 1.4.2 written out in each workflow): CI and releases read it, so the compiled runtime carries Bun 1.4.4. The Linux guest's review bundle stays on 1.3.14, the version of the base it is compiled onto.
+- The keyed socket carries bytes where they are asked for: `KeyedSocketOptions.bytes`, `sendBytes` and `onbytes`, through `keyedSocketDoor` too, so xAI's and Fish Audio's live sound go through a host's socket. Without `bytes` a binary message closes it, as before. `waiting` says how much hasn't left yet, a host can hold the server back (`pause`, `resume`), and a socket closed because it was open for 65 minutes says `time`, which is no error. All of it is additive: the adapter interface stays at version 1.
 
 ## 0.0.131
 

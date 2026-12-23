@@ -9,7 +9,7 @@ export type Frame = string | Uint8Array;
 export type LiveNews = { ready?: true; turn?: string; settled?: string; whole?: string; done?: true; pause?: true; language?: string; failed?: string };
 
 export interface LiveWire {
-  /** Sends or gets bytes: a host whose connection carries text alone can't serve it. */
+  /** Sends or gets bytes: a host's connection must carry them. */
   bytes: boolean;
   /** Its key goes in the address and not in a header: a host's door, which places keys in headers only, can't serve it either. */
   keyInAddress?: true;

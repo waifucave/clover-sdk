@@ -163,10 +163,14 @@ export function keyedSocketDoor(open: KeyedSocketOpen, sentinel: string | undefi
       }
       return split.carried && authName !== undefined ? { ...split.plain, [SOCKET_AUTH_IDENTITY]: authName } : split.plain;
     },
-    open(url, headers) {
+    open(url, headers, options) {
       return new KeyedWebSocket(async (signal) => {
         const { plain, carried } = withoutSentinel(url, headers, sentinel);
-        return open(url, { headers: plain, signal }, carried && authName !== undefined ? { auth: authName } : { auth: false });
+        const bytes = options?.bytes === true;
+        const socket = await open(url, { headers: plain, signal }, { auth: carried && authName !== undefined ? authName : false, ...(bytes ? { bytes } : {}) });
+        if (!bytes || socket.sendBytes !== undefined) return socket;
+        socket.close();
+        throw capability("this host's socket carries text only");
       });
     },
   };
@@ -179,8 +183,9 @@ class KeyedWebSocket implements ProviderWebSocketLike {
   onerror: ((event?: { type?: string; status?: number }) => void) | null = null;
   onclose: ((event?: { code: number; reason: string }) => void) | null = null;
   private handler: ((event: { data: string }) => void) | null = null;
-  /** Messages that arrived before the consumer set `onmessage`, delivered when it does; at most 16 MiB in all. */
-  private early: string[] = [];
+  private bytesHandler: ((bytes: Uint8Array) => void) | null = null;
+  /** Messages that arrived before the consumer set the handler for them, delivered when it does; at most 16 MiB in all. */
+  private early: Array<string | Uint8Array> = [];
   private earlyBytes = 0;
   private socket: KeyedSocket | undefined;
   private closed = false;
@@ -206,17 +211,19 @@ class KeyedWebSocket implements ProviderWebSocketLike {
         return;
       }
       this.socket = socket;
-      socket.onmessage = (text) => {
-        if (this.handler !== null) return this.handler({ data: text });
-        this.earlyBytes += Buffer.byteLength(text);
+      const take = (message: string | Uint8Array): void => {
+        this.earlyBytes += typeof message === "string" ? Buffer.byteLength(message) : message.length;
         // Kept within the one-message cap: a consumer that never reads cannot make this grow without bound.
         if (this.earlyBytes > MAX_KEYED_SOCKET_MESSAGE_BYTES) {
           this.early = [];
           socket.close(1000, "");
           return;
         }
-        this.early.push(text);
+        this.early.push(message);
+        this.drain();
       };
+      socket.onmessage = take;
+      socket.onbytes = take;
       socket.onclose = (info) => {
         this.closed = true;
         this.onclose?.({ code: info.code, reason: info.reason });
@@ -231,16 +238,38 @@ class KeyedWebSocket implements ProviderWebSocketLike {
 
   set onmessage(handler: ((event: { data: string }) => void) | null) {
     this.handler = handler;
-    if (handler === null) return;
-    const early = this.early;
-    this.early = [];
-    this.earlyBytes = 0;
-    for (const text of early) handler({ data: text });
+    this.drain();
+  }
+
+  get onbytes(): ((bytes: Uint8Array) => void) | null {
+    return this.bytesHandler;
+  }
+
+  set onbytes(handler: ((bytes: Uint8Array) => void) | null) {
+    this.bytesHandler = handler;
+    this.drain();
+  }
+
+  /** Hands over what waits, in order, as far as there is a handler for it. */
+  private drain(): void {
+    while (this.early.length > 0) {
+      const next = this.early[0]!;
+      if (typeof next === "string" ? this.handler === null : this.bytesHandler === null) return;
+      this.early.shift();
+      this.earlyBytes -= typeof next === "string" ? Buffer.byteLength(next) : next.length;
+      if (typeof next === "string") this.handler!({ data: next });
+      else this.bytesHandler!(next);
+    }
   }
 
   send(text: string): void {
     if (this.socket === undefined || this.closed) throw new Error("the socket is not open");
     if (!this.socket.send(text)) throw new Error("the socket did not take the message (closed, or over its size limit)");
+  }
+
+  sendBytes(bytes: Uint8Array): void {
+    if (this.socket === undefined || this.closed) throw new Error("the socket is not open");
+    if (this.socket.sendBytes?.(bytes) !== true) throw new Error("the socket did not take the message (closed, or over its size limit)");
   }
 
   close(code?: number, reason?: string): void {

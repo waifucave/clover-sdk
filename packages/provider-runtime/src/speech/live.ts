@@ -5,7 +5,7 @@
 // (`onCut`); either way `finish()` answers with the words so far.
 //
 // The connection: the host's socket door when the call runs inside `runWithProviderSocket` (`keyedSocketDoor`: `apiKey` is then the placeholder it puts the key in
-// place of; it carries text and places keys in headers, so today OpenAI alone goes through it), else the platform's WebSocket with `apiKey` in its headers, which only Bun's can.
+// place of; it places keys in headers, so Google, which takes its key in the address, doesn't go through it), else the platform's WebSocket with `apiKey` in its headers, which only Bun's can.
 import { speechPriceAt, type SpeechModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { requireBunRuntime } from "../bun-required.ts";
 import { createEndpointPolicy } from "../endpoint-policy.ts";
@@ -80,14 +80,14 @@ function connect(url: string, headers: Record<string, string>, wire: LiveWire, m
   const on = { open: () => {}, frame: (_: Frame) => {}, end: (_?: number) => {} };
   const door = providerSocketDoor();
   if (door !== undefined) {
-    if (wire.bytes) throw fault("capability", `${m.displayName} sends live sound as bytes, and this host's connection carries text only`);
     if (wire.keyInAddress === true) throw fault("capability", `${m.displayName} takes its key in the address, and this host's connection puts keys in headers only`);
-    const s = door.open(url, headers);
+    const s = door.open(url, headers, wire.bytes ? { bytes: true } : undefined);
     s.onopen = () => on.open();
     s.onmessage = (e) => on.frame(e.data);
+    s.onbytes = (b) => on.frame(b);
     s.onerror = (e) => on.end(e?.status);
     s.onclose = () => on.end();
-    return { on, send: (f) => s.send(f as string), close: () => s.close(1000) };
+    return { on, send: (f) => { if (typeof f === "string") s.send(f); else s.sendBytes!(f); }, close: () => s.close(1000) };
   }
   requireBunRuntime("openTranscription", "WebSocket with headers", "the key goes in the handshake, which another runtime's WebSocket can't set; run it inside runWithProviderSocket with a door of your own");
   const s = new (WebSocket as unknown as new (url: string, o: { headers: Record<string, string> }) => WebSocket)(url, { headers });

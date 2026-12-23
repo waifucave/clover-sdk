@@ -216,12 +216,16 @@ export interface KeyedFetchOptions {
 export interface KeyedSocket {
     readonly protocol: string;
     send(text: string): boolean;
+    sendBytes?(bytes: Uint8Array): boolean;
+    readonly waiting?: number;
     close(code?: number, reason?: string): void;
     onmessage?: ((text: string) => void) | undefined;
+    onbytes?: ((bytes: Uint8Array) => void) | undefined;
     onclose?: ((info: {
         code: number;
         reason: string;
         error?: KeyedFetchError;
+        time?: true;
     }) => void) | undefined;
 }
 
@@ -239,6 +243,7 @@ export type KeyedSocketOpen = (url: string, init?: KeyedSocketInit, options?: Ke
 export interface KeyedSocketOptions {
     auth?: string | false;
     idleTimeoutMs?: number;
+    bytes?: boolean;
 }
 
 // packages/provider-runtime/src/adapter-interface/types.ts ModelAdapter

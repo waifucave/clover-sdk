@@ -160,10 +160,24 @@ test("through the SDK's own keyed socket OpenAI's live sound runs with the host'
   const keyed = createKeyedSocket({ hosts: [new URL(p.url).host], auth: { mine: { source: { current: async () => ({ value: "the-hosts-own-dummy", generation: 1 }), newer: async () => null } } } });
   await runWithProviderSocket(keyedSocketDoor(keyed, "placeholder-0001", "mine"), async () => {
     expect((await speak("openai/gpt-transcribe", p.url, { apiKey: "placeholder-0001" })).r.text).toBe("Yes.");
-    for (const model of ["xai/grok-voice-transcribe-2.0", "fish-audio/transcribe-2-pro"]) expect(() => openTranscription({ model, apiKey: "placeholder-0001" })).toThrow("this host's connection carries text only");
     expect(() => openTranscription({ model: "google/gemini-transcribe-1", apiKey: "placeholder-0001" })).toThrow("puts keys in headers only");
   });
   expect([turn, p.seen.headers.authorization]).toEqual([".....", "Bearer the-hosts-own-dummy"]);
+});
+
+test("one that sends bytes goes through the host's socket too, and a host whose socket has none says it didn't open", async () => {
+  let sound = 0;
+  const p = provider({ frame(f, say) {
+    const m = unpack(f as Uint8Array) as any;
+    if (m.type === "config") say(pack({ type: "session_started" }));
+    if (m.type === "audio") sound += m.data.length;
+    if (m.type === "audio_done") { say(pack({ type: "committed", text: "Yes." })); say(pack({ type: "session_done" })); }
+  } });
+  const keyed = createKeyedSocket({ hosts: [new URL(p.url).host], auth: { mine: { source: { current: async () => ({ value: "the-hosts-own-dummy", generation: 1 }), newer: async () => null } } } });
+  const said = await runWithProviderSocket(keyedSocketDoor(keyed, "placeholder-0001", "mine"), () => speak("fish-audio/transcribe-2-pro", p.url, { apiKey: "placeholder-0001" }));
+  expect([said.r.text, sound, p.seen.headers.authorization]).toEqual(["Yes.", 16_000, "Bearer the-hosts-own-dummy"]);
+  const textOnly = async () => ({ protocol: "", send: () => true, close: () => {} });
+  await expect(runWithProviderSocket(keyedSocketDoor(textOnly, "placeholder-0001", "mine"), () => speak("fish-audio/transcribe-2-pro", p.url, { apiKey: "placeholder-0001" }))).rejects.toMatchObject({ code: "network" });
 });
 
 test("packed messages come back as they went", () => {

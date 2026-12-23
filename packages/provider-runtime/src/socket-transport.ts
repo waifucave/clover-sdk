@@ -20,15 +20,22 @@ export interface ProviderWebSocketLike {
   onerror: ((event?: { type?: string; status?: number }) => void) | null;
   onclose: ((event?: { code: number; reason: string }) => void) | null;
   onmessage: ((event: { data: string }) => void) | null;
+  /** A binary message, on a socket opened with `bytes`. */
+  onbytes?: ((bytes: Uint8Array) => void) | null;
   /** Throws when the socket is closed or the text is over its limit (nothing is sent then). */
   send(text: string): void;
+  /** As `send`, for a binary message. */
+  sendBytes?(bytes: Uint8Array): void;
   close(code?: number, reason?: string): void;
   unref?(): void;
 }
 
 export interface ProviderSocketDoor {
-  /** Opens a socket to `url` with the request's `headers` (the call's credential placeholder in them, as for HTTP). */
-  open(url: string, headers: Record<string, string>): ProviderWebSocketLike;
+  /**
+   * Opens a socket to `url` with the request's `headers` (the call's credential placeholder in them, as for HTTP). `bytes`: it must carry binary messages
+   * too; where the host's can't, it fails before `open`.
+   */
+  open(url: string, headers: Record<string, string>, options?: { bytes?: boolean }): ProviderWebSocketLike;
   /**
    * What identifies a socket opened with `headers`, for reuse across calls: the headers without the one carrying
    * this call's credential placeholder (a fresh value per call), with the `auth` entry it stands for instead.

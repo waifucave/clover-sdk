@@ -71,24 +71,34 @@ export interface KeyedSocketInit {
   signal?: AbortSignal;
 }
 
-/** As `KeyedFetchOptions`: which `auth` entry, and how long silence (no data message either way) may last. */
+/**
+ * As `KeyedFetchOptions`: which `auth` entry, and how long silence (no data message either way) may last. `bytes`: the
+ * socket carries binary messages too (additive); a host that can't refuses it or opens one without `sendBytes`.
+ */
 export interface KeyedSocketOptions {
   auth?: string | false;
   idleTimeoutMs?: number;
+  bytes?: boolean;
 }
 
 /**
- * An open keyed socket: text messages only, each at most 16 MiB either way. The handshake's answer is never
+ * An open keyed socket: text messages, and binary ones (`sendBytes`, `onbytes`) where it was opened with `bytes`, each
+ * at most 16 MiB either way, or the host's lower limit. The handshake's answer is never
  * handed over (only the sub-protocol the server agreed, `""` for none). `send` is false when the socket is
  * closed or the text is over the limit (nothing is sent then). `onclose` runs once; its `error` says why when
- * the socket did not close cleanly (`idle_timeout`, `network`, `refused`).
+ * the socket did not close cleanly (`idle_timeout`, `network`, `refused`). `time`: it was open as long as a socket may
+ * be, and nothing is wrong: another can be opened. `waiting`: bytes sent that haven't left yet, for a sender that
+ * would sooner drop some than fall behind.
  */
 export interface KeyedSocket {
   readonly protocol: string;
   send(text: string): boolean;
+  sendBytes?(bytes: Uint8Array): boolean;
+  readonly waiting?: number;
   close(code?: number, reason?: string): void;
   onmessage?: ((text: string) => void) | undefined;
-  onclose?: ((info: { code: number; reason: string; error?: KeyedFetchError }) => void) | undefined;
+  onbytes?: ((bytes: Uint8Array) => void) | undefined;
+  onclose?: ((info: { code: number; reason: string; error?: KeyedFetchError; time?: true }) => void) | undefined;
 }
 
 /**

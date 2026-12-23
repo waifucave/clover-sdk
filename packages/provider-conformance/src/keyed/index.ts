@@ -336,7 +336,8 @@ export type KeyedSocketCaseId =
   | "idle-ends-typed"
   | "data-keeps-alive"
   | "oversize-send-refused"
-  | "text-only";
+  | "text-only"
+  | "bytes-when-asked";
 
 export const KEYED_SOCKET_CASES: ReadonlyArray<ConformanceCaseSpec<KeyedSocketCaseId>> = [
   { id: "declared-hosts-only", question: "is a socket to a host the plugin did not declare refused before any handshake?" },
@@ -353,7 +354,8 @@ export const KEYED_SOCKET_CASES: ReadonlyArray<ConformanceCaseSpec<KeyedSocketCa
   { id: "idle-ends-typed", question: "does silence past the idle limit close the socket with `idle_timeout`?" },
   { id: "data-keeps-alive", question: "does a socket that keeps receiving data outlive the idle limit?" },
   { id: "oversize-send-refused", question: "is a message over 16 MiB refused by `send` (false, nothing sent)?" },
-  { id: "text-only", question: "does an incoming binary message close the socket (1003)?" },
+  { id: "text-only", question: "does an incoming binary message close a socket not opened for bytes (1003)?" },
+  { id: "bytes-when-asked", question: "do binary messages go both ways on a socket opened with `bytes` (or does it show, by no `sendBytes`, that the host carries none)?" },
 ];
 
 /** What the kit asks an implementation to build: the reference's own config shape. */
@@ -522,6 +524,18 @@ export async function runKeyedSocketConformance(subject: string, make: KeyedSock
       const socket = await make({ hosts: [f.host] })(f.url);
       const info = await closeOf(socket);
       check(info.code === 1003, `a binary message closed the socket with ${info.code}, not 1003`);
+    },
+    "bytes-when-asked": async () => {
+      const f = fake({ binaryAfterOpen: true });
+      const socket = await make({ hosts: [f.host] })(f.url, {}, { bytes: true });
+      if (socket.sendBytes === undefined) return socket.close();
+      const got = await new Promise<Uint8Array>((resolve) => (socket.onbytes = resolve));
+      check(got.join(",") === "1,2,3", `a binary message arrived as ${got.join(",")}`);
+      check(socket.sendBytes(new TextEncoder().encode("packed")) === true, "sendBytes refused a small message");
+      check(socket.send("text") === true, "a socket opened for bytes refused a text");
+      await Bun.sleep(50);
+      socket.close();
+      check(f.received.join(",") === "packed,text", `the server got ${f.received.join(",")}`);
     },
   };
 

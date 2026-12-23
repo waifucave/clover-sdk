@@ -16,9 +16,10 @@ const pins: [
   Exactly<keyof ModelAdapter, "interfaceVersion" | "id" | "version" | "family" | "protocol" | "validateCredential" | "listModels" | "streamTurn" | "countTokens" | "mapEffort" | "capabilities">,
   Exactly<keyof AdapterContext, "connection" | "fetch" | "socket" | "secrets" | "stallTimeoutMs" | "log">,
   // The keyed socket (additive, version 1): a request names which key and how long silence may last, as the fetch.
-  Exactly<keyof KeyedSocketOptions, "auth" | "idleTimeoutMs">,
+  Exactly<keyof KeyedSocketOptions, "auth" | "idleTimeoutMs" | "bytes">,
   Exactly<keyof KeyedSocketInit, "headers" | "protocols" | "signal">,
-  Exactly<keyof KeyedSocket, "protocol" | "send" | "close" | "onmessage" | "onclose">,
+  // Bytes, and how much still waits to leave, are additive too: a host without them leaves them out.
+  Exactly<keyof KeyedSocket, "protocol" | "send" | "sendBytes" | "waiting" | "close" | "onmessage" | "onbytes" | "onclose">,
   Exactly<Exclude<keyof AdapterDiscoveryContext, keyof AdapterContext>, "signal" | "limits">,
   Exactly<keyof KeyedFetchInit, "method" | "headers" | "body" | "signal">,
   // A request names WHICH key and how long silence may last; never where the key goes (review B1).

@@ -63,7 +63,7 @@ async function refusal(p: Promise<unknown>): Promise<KeyedFetchError> {
   throw new Error("the socket opened");
 }
 
-function closed(socket: KeyedSocket): Promise<{ code: number; reason: string; error?: KeyedFetchError }> {
+function closed(socket: KeyedSocket): Promise<{ code: number; reason: string; error?: KeyedFetchError; time?: true }> {
   return new Promise((r) => (socket.onclose = r));
 }
 
@@ -131,7 +131,7 @@ describe("the keyed socket", () => {
   test("the handshake's answer is never handed over: the socket shows only the agreed sub-protocol", async () => {
     const s = server();
     const socket = await createKeyedSocket({ hosts: [`127.0.0.1:${s.port}`], auth: { a: fixed(KEY) } })(s.url);
-    expect(Object.keys(socket).sort()).toEqual(["close", "onclose", "onmessage", "protocol", "send"]);
+    expect(Object.keys(socket).sort()).toEqual(["close", "onbytes", "onclose", "onmessage", "pause", "protocol", "resume", "send", "sendBytes", "waiting"]);
     socket.close();
   });
 
@@ -231,6 +231,50 @@ describe("the keyed socket", () => {
     const info = await closed(socket);
     expect(info.code).toBe(1003);
     expect(info.error?.code).toBe("refused");
+  });
+
+  test("opened for bytes: binary messages and texts go both ways, in their order", async () => {
+    const s = server({ onOpen: (ws) => (ws.send(new Uint8Array([0, 255])), ws.send("then text"), ws.send(new Uint8Array(70_000).fill(7))) });
+    const socket = await createKeyedSocket({ hosts: [`127.0.0.1:${s.port}`] })(s.url, {}, { bytes: true });
+    const got: string[] = [];
+    let all!: () => void;
+    const three = new Promise<void>((r) => (all = r));
+    // The texts' handler comes first: the bytes that came before the text still come before it.
+    socket.onmessage = (t) => got.push(t);
+    await Bun.sleep(30);
+    expect(got).toEqual([]);
+    socket.onbytes = (b) => { got.push(`${b.length}:${b[0]}`); if (got.length === 3) all(); };
+    await three;
+    expect(got).toEqual(["2:0", "then text", "70000:7"]);
+    expect([socket.sendBytes(new Uint8Array(3)), socket.sendBytes(new Uint8Array(MAX_KEYED_SOCKET_MESSAGE_BYTES + 1))]).toEqual([true, false]);
+    const plain = await createKeyedSocket({ hosts: [`127.0.0.1:${s.port}`] })(server().url.replace(/:\d+\//, `:${s.port}/`));
+    expect(plain.sendBytes(new Uint8Array(3))).toBe(false);
+    socket.close();
+    plain.close();
+  });
+
+  test("held back, nothing arrives until it goes on; its close comes through all the same", async () => {
+    const s = server();
+    const socket = await createKeyedSocket({ hosts: [`127.0.0.1:${s.port}`] })(s.url);
+    const got: string[] = [];
+    socket.onmessage = (t) => got.push(t);
+    socket.pause();
+    socket.send("one");
+    await Bun.sleep(50);
+    expect(got).toEqual([]);
+    socket.resume();
+    await Bun.sleep(50);
+    expect([got, socket.waiting]).toEqual([["echo:3"], 0]);
+    socket.pause();
+    const end = closed(socket);
+    socket.close();
+    expect((await end).code).toBe(1000);
+  });
+
+  test("a socket that was open as long as one may be closes saying so, and that isn't an error", async () => {
+    const s = server();
+    const socket = await createKeyedSocket({ hosts: [`127.0.0.1:${s.port}`], maxLifetimeMs: 60 })(s.url);
+    expect(await closed(socket)).toEqual({ code: 1001, reason: "time", time: true });
   });
 
   test("a message and a close that arrive before the handlers are set are delivered when they are", async () => {
