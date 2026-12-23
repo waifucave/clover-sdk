@@ -4,8 +4,9 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.129
 
+- 0.0.128 was tagged but never published; this release holds everything listed under it.
 - Linux: a sandbox that stopped before the command ran is always set up again. Now and then its report was judged before it had been read to its end, and the command failed with bubblewrap's words.
 - Claude: a deferred tool that was withdrawn in a conversation (its server went away for a moment) and is loaded again is offered again with a `tool_addition`, the one way back the mid-conversation page documents. Before, only the load's own result named it.
 - The local model engine says `off` once its process has ended; until then `stopping` (new in `LocalEngineState`). A turn that comes in between waits for it: before, it could start a second copy beside the first, or be refused for want of memory the first was about to give back.
