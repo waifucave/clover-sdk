@@ -277,6 +277,34 @@ describe("a plugin's speaker", () => {
     expect(h.seen).toHaveLength(asked);
   });
 
+  test("a take: spoken while it is written, ended when he talks over it, and what was heard known to the word", async () => {
+    const h = host((s) => { const words = String(s.json.text).split(" "); return sse({ audio_base64: b64(sound(words.length)), chunk_seq: 0, chunk_audio_offset_sec: 0, alignment: { segments: words.map((text, i) => ({ text, start: i, end: i + 1 })) } }); });
+    const reader = (await FISH.speak({ take: "t1", voice: "clara" }, h.ctx)).getReader();
+    expect(h.seen).toHaveLength(0);
+    expect(await FISH.say({ take: "t1", text: "The door is op" })).toEqual({ on: true });
+    await FISH.say({ take: "t1", text: "en. It is cold outs" });
+    // The first sentence sounds while the second is still being written.
+    expect((await reader.read()).value!.length).toBe(sound(4).length);
+    expect(h.seen.map((s) => [s.json.text, s.headers.authorization])).toEqual([["The door is open.", "Bearer the-persons-dummy"]]);
+    await expect(FISH.speak({ take: "t1" }, h.ctx)).rejects.toThrow("already");
+    await reader.cancel();
+    expect(await FISH.heard({ take: "t1", seconds: 2.5 })).toEqual({ heard: "The door", unheard: "is open. It is cold outs", exact: true });
+    await Bun.sleep(5);
+    expect(await FISH.say({ take: "t1", text: "ide." })).toEqual({ on: false });
+    expect(await FISH.heard({ take: "never", seconds: 1 })).toBeUndefined();
+    expect(h.seen).toHaveLength(1);
+  });
+
+  test("a take that is written to its end closes its stream; one that fails says why on it", async () => {
+    const eleven = speechSpeakerHandlers({ models: ["elevenlabs/eleven_flash_v2_5"], auth: "mine", name: "ElevenLabs" });
+    const out = await eleven.speak({ take: "a" }, host(() => new Response(JSON.stringify({ audio_base64: b64(sound(1)) })), undefined, "xi-api-key").ctx);
+    await eleven.say({ take: "a", text: "One. Two.", end: true });
+    expect((await new Response(out).arrayBuffer()).byteLength).toBe(sound(2).length);
+    const bad = await FISH.speak({ take: "b" }, host(() => Response.json({}, { status: 402 })).ctx);
+    await FISH.say({ take: "b", text: "One.", end: true });
+    await expect(new Response(bad).arrayBuffer()).rejects.toThrow("Your Fish Audio account has no credit left.");
+  });
+
   test("what went wrong before the first sound is one plain sentence", async () => {
     const said = async (status: number, key?: null) => { const e = (await FISH.speak({ text: "One." }, host(() => Response.json({ message: "the-persons-dummy and more" }, { status }), key === null ? null : undefined).ctx).catch((x: Error) => x)) as Error; stop!(); return e.message; };
     expect(await said(401)).toBe("Fish Audio didn't take your key.");

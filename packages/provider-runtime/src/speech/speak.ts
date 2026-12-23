@@ -78,6 +78,8 @@ export interface Speech {
   flush(): void;
   /** No more text: resolves when all its sound was handed over, rejects with why it wasn't. */
   finish(): Promise<SpeechSpent>;
+  /** How it ends, as `finish` answers it, for whoever only wants to know: nobody has to wait for it. */
+  readonly over: Promise<SpeechSpent>;
   /** Ends it at once: nothing more is handed over, and `finish` rejects as `aborted`. */
   stop(): void;
   /** What a person has heard after so many seconds of the sound. Also after `stop`. */
@@ -267,6 +269,7 @@ export function openSpeech(req: SpeechRequest): Speech {
       if (!over && !last) { add(cutter.end()); last = true; void hand(); }
       return ended;
     },
+    over: ended,
     stop,
     spent,
     heard(seconds) {

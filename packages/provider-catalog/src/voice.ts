@@ -22,7 +22,7 @@ export interface VoiceModelDescriptor {
   endpoint: string;
   /** What the provider documents this call for. A subscription sign-in is listed only where its own pages say so: today none do. */
   authKinds: readonly "api-key"[];
-  /** In the order they came into force. `estimated`: the provider bills tokens, and this is its own estimate by length. */
+  /** In the order they came into force. `estimated`: the provider bills tokens, and this is what they come to by the length of the sound (`$comment` says how). */
   price: readonly VoicePrice[];
   estimated?: true;
   /** The longest text of one request, where the provider states one. */
@@ -107,8 +107,8 @@ export const VOICE_MODELS: readonly VoiceModelDescriptor[] = [
   },
   { ...FISH, id: "fish-audio/s2-pro", upstreamId: "s2-pro", displayName: "Fish Audio S2 Pro", price: FISH_PAID },
   {
-    ...FISH, id: "fish-audio/s1", upstreamId: "s1", displayName: "Fish Audio S1", price: FISH_PAID, endsOn: "2026-12-31", successor: "s3-pro",
-    $comment: "After that day Fish serves a request for it with s3-pro, at the same price.",
+    ...FISH, id: "fish-audio/s1", upstreamId: "s1", displayName: "Fish Audio S1", price: FISH_PAID, endsOn: "2027-01-01", successor: "s3-pro",
+    $comment: "Retired on 2026-12-31: after that day Fish serves a request for it with s3-pro, at the same price.",
   },
   {
     id: "xai/tts", provider: "xai", upstreamId: "tts", displayName: "Grok Text to Speech", endpoint: "https://api.grok.com/v1", authKinds: ["api-key"], price: [{ usd: 15, per: "million-characters" }],
@@ -138,7 +138,7 @@ export const VOICE_MODELS: readonly VoiceModelDescriptor[] = [
     sources: [...ELEVEN.sources, "https://elevenlabs.io/docs/eleven-api/guides/how-to/websockets/realtime-tdd"],
     $comment: "Documented on a connection for live text alone, which this package doesn't open yet.",
   },
-  { ...OPENAI_ENDS, id: "openai/gpt-4o-mini-tts", upstreamId: "gpt-4o-mini-tts", displayName: "GPT-4o mini TTS", price: [{ usd: 0.864, per: "hour" }], estimated: true, $comment: `${OPENAI_WHY} Its price is the $12 per million sound tokens at an assistant's 20 tokens a second.` },
+  { ...OPENAI_ENDS, id: "openai/gpt-4o-mini-tts", upstreamId: "gpt-4o-mini-tts", displayName: "GPT-4o mini TTS", price: [{ usd: 0.864, per: "hour" }], estimated: true, $comment: `${OPENAI_WHY} Its page prices sound tokens and doesn't say how many a second has; this takes the 20 a second of OpenAI's conversation models.` },
   { ...OPENAI_ENDS, id: "openai/tts-1", upstreamId: "tts-1", displayName: "TTS-1", price: [{ usd: 15, per: "million-characters" }], $comment: OPENAI_WHY },
   { ...OPENAI_ENDS, id: "openai/tts-1-hd", upstreamId: "tts-1-hd", displayName: "TTS-1 HD", price: [{ usd: 30, per: "million-characters" }], $comment: OPENAI_WHY },
 ];

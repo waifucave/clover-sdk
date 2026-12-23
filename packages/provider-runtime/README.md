@@ -106,7 +106,8 @@ the person talks over it. Brackets in the text are said as signs; `marks: true` 
 the ear, such as code or a table, is the caller's to leave out.
 
 A failure is a `ProviderRequestError`, and what came before a sentence that failed is still handed over. The key works as for `transcribe`. A plugin whose host
-keeps it exports `speechSpeakerHandlers({ models, auth, name })`: its `speak`, `ready` and `voices`. ElevenLabs takes its key in `xi-api-key`, so the plugin's
+keeps it exports `speechSpeakerHandlers({ models, auth, name })`: its `speak`, `ready` and `voices`. For a text still being written, `speak({ take, voice })` answers
+a stream that stays open, `say({ take, text })` adds to it, the last call with `end: true`, and `heard({ take, seconds })` answers as above. ElevenLabs takes its key in `xi-api-key`, so the plugin's
 `auth` entry places it there.
 
 ## Supported public API and versioning (0.0.56)

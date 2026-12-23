@@ -2,8 +2,11 @@
 // there) and `voices` (what to choose from). The sister of `speechListenerHandlers`.
 //
 // The key stays with the host, as there. `speak` answers once the first sound is there: until then a failure rejects it with one plain sentence for the person.
+//
+// A text that is still being written is a `take`, as a recording still being spoken is for a listener: `speak({ take })` answers its stream at once, `say` adds
+// to it, and `heard` answers what of it had sounded, also after the stream was cancelled. Only bytes and plain data cross to a plugin, so it takes the three.
 import { keyTrouble, whyNot, withHostKey, type SpeechHandlerContext } from "./plugin-words.ts";
-import { openSpeech, speechVoices, voiceModel, type Voice } from "./speak.ts";
+import { openSpeech, speechVoices, voiceModel, type Heard, type Speech, type Voice } from "./speak.ts";
 import { SPEAK_WIRES } from "./speak-wire.ts";
 
 export interface SpeechSpeakerOptions {
@@ -17,10 +20,16 @@ export interface SpeechSpeakerOptions {
 
 /** The host's names for raw 16-bit samples: "pcm16-24k". */
 const RATE = /^pcm16-(\d+(?:\.\d+)?)k$/;
+/** How long a take that is over can still be asked what was heard of it. */
+const KEEP_MS = 60_000;
 const text = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
 
 export function speechSpeakerHandlers(o: SpeechSpeakerOptions): {
-  speak(args: { text?: unknown; voice?: unknown; model?: unknown; format?: unknown; language?: unknown; speed?: unknown }, ctx: SpeechHandlerContext): Promise<ReadableStream<Uint8Array>>;
+  speak(args: { take?: unknown; text?: unknown; voice?: unknown; model?: unknown; format?: unknown; language?: unknown; speed?: unknown }, ctx: SpeechHandlerContext): Promise<ReadableStream<Uint8Array>>;
+  /** More of a take's text, cut anywhere; `flush`: what was given is a sentence, whatever comes next; `end`: nothing more comes. `on`: it is still being spoken. */
+  say(args: { take?: unknown; text?: unknown; flush?: unknown; end?: unknown }): Promise<{ on: boolean }>;
+  /** What a person has heard of a take after so many seconds of its sound; nothing for a take that is long over. */
+  heard(args: { take?: unknown; seconds?: unknown }): Promise<Heard | undefined>;
   ready(args: unknown, ctx: SpeechHandlerContext): Promise<{ ready: boolean; why?: string }>;
   voices(args: { model?: unknown; language?: unknown; search?: unknown } | null | undefined, ctx: SpeechHandlerContext): Promise<{ voices: Voice[]; more: boolean } | { note: string }>;
 } {
@@ -36,13 +45,15 @@ export function speechSpeakerHandlers(o: SpeechSpeakerOptions): {
     if (m === undefined) throw new Error(`${o.name} has no voice model "${String(named).slice(0, 60)}" here.`);
     return m;
   };
+  const takes = new Map<string, { speech: Speech; on: boolean }>();
   const doing = { name: o.name, aim: "To speak", what: "speak with this voice", it: "speak it" };
 
   return {
     async speak(args, ctx) {
-      const said = text(args.text), language = text(args.language), voice = text(args.voice);
+      const take = text(args.take), said = text(args.text), language = text(args.language), voice = text(args.voice);
       const format = args.format ?? "pcm16-24k", rate = Number(RATE.exec(String(format))?.[1]) * 1_000;
-      if (said === undefined) throw new TypeError("a speaker is given a text");
+      if (said === undefined && take === undefined) throw new TypeError("a speaker is given a text");
+      if (take !== undefined && takes.has(take)) throw new TypeError("this take is being spoken already");
       if (!Number.isInteger(rate)) throw new Error(`"${String(format).slice(0, 40)}" isn't a format ${o.name} speaks in.`);
       const model = modelOf(args.model);
       const ended = new AbortController();
@@ -59,6 +70,8 @@ export function speechSpeakerHandlers(o: SpeechSpeakerOptions): {
       const speech = withHostKey(ctx, o.auth, (apiKey) => {
         const s = openSpeech({
           model: model.id, sampleRate: rate, apiKey, signal: AbortSignal.any([ctx.signal, ended.signal]),
+          // Asked for where it costs no waiting: `heard` is then right to the word.
+          ...(take !== undefined && model.timing !== undefined && model.timing.whole !== true ? { onWords: () => {} } : {}),
           ...(voice !== undefined ? { voice } : {}), ...(language !== undefined ? { language } : {}), ...(typeof args.speed === "number" ? { speed: args.speed } : {}),
           async onAudio(samples) {
             out.enqueue(samples);
@@ -66,13 +79,37 @@ export function speechSpeakerHandlers(o: SpeechSpeakerOptions): {
             if ((out.desiredSize ?? 1) <= 0) await new Promise<void>((ok) => { room = ok; });
           },
         });
-        s.say(said);
+        if (said !== undefined) s.say(said);
         return s;
       });
+      if (take !== undefined) {
+        const t = { speech, on: true };
+        takes.set(take, t);
+        speech.over.then(() => { try { out.close(); } catch { /* it was cancelled */ } }, (err: unknown) => { try { out.error(why(err)); } catch { /* it was cancelled */ } }).finally(() => {
+          t.on = false;
+          (setTimeout(() => takes.delete(take), KEEP_MS) as { unref?(): void }).unref?.();
+        });
+        return stream;
+      }
       const all = speech.finish();
       all.then(() => { try { out.close(); } catch { /* it was cancelled */ } ready(); }, (err: unknown) => { if (started) try { out.error(why(err)); } catch { /* it was cancelled */ } });
       await Promise.race([begun, all.catch((err: unknown) => { throw why(err); })]);
       return stream;
+    },
+
+    async say(args) {
+      const t = takes.get(text(args.take) ?? "");
+      if (t === undefined || !t.on) return { on: false };
+      const more = text(args.text);
+      if (more !== undefined) t.speech.say(more);
+      if (args.end === true) void t.speech.finish();
+      else if (args.flush === true) t.speech.flush();
+      return { on: true };
+    },
+
+    async heard(args) {
+      const seconds = typeof args.seconds === "number" && args.seconds > 0 ? args.seconds : 0;
+      return takes.get(text(args.take) ?? "")?.speech.heard(seconds);
     },
 
     async ready(_, ctx) {
