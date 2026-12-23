@@ -166,6 +166,35 @@ export function foldToolState(epoch: ToolEpochAttachment, changes: readonly Prov
   return { declared, available };
 }
 
+/**
+ * The tools this epoch withdrew (`tool_removal`) and a ToolSearch result has loaded again since. The
+ * mid-conversation page documents one way back for a withdrawn tool, a later `tool_addition`; it says
+ * nothing of a `tool_reference` in a result, so the load alone doesn't re-offer it.
+ */
+export function loadedSinceWithdrawn(history: readonly ProviderMessage[], epochIndex: number, changes: readonly ProviderMessage[]): Set<string> {
+  const own = new Set(changes);
+  const withdrawn = new Set<string>();
+  const loaded = new Set<string>();
+  for (const message of history.slice(epochIndex + 1)) {
+    if (own.has(message)) {
+      const change = message.meta!.attachment as ToolChangesAttachment;
+      for (const name of change.remove) {
+        withdrawn.add(name);
+        loaded.delete(name);
+      }
+      for (const { name } of change.add) {
+        withdrawn.delete(name);
+        loaded.delete(name);
+      }
+    } else if (typeof message.content !== "string") {
+      for (const block of message.content) {
+        if (block.type === "tool_result") for (const name of block.loadedTools ?? []) if (withdrawn.has(name)) loaded.add(name);
+      }
+    }
+  }
+  return loaded;
+}
+
 /** The frozen `tools` array for a NEW epoch. OpenAI's client tool search never declares a deferred tool (it rides the search output). */
 export function epochToolsFor(live: readonly ProviderToolSpec[], mechanism: ToolChangeMechanism): ProviderToolSpec[] {
   return live.filter((t) => mechanism !== "openai" || t.deferLoading !== true).map((t) => ({ ...t }));
@@ -190,13 +219,13 @@ export type ToolDiff =
  *
  * `live` is the engine's own per-request list (sorted by name; on a deferred-loading row, deferred tools
  * carry `deferLoading`, which means "declared, not shown"). Deterministic: removals and additions are in
- * name order, declarations in `live` order.
+ * name order, declarations in `live` order. `loadedAgain`: see `loadedSinceWithdrawn`.
  */
-export function diffToolState(live: readonly ProviderToolSpec[], state: ToolState, mechanism: ToolChangeMechanism, caps: ToolChangeCaps = {}): ToolDiff {
-  return mechanism === "openai" ? diffOpenAi(live, state, caps) : diffAnthropic(live, state, mechanism);
+export function diffToolState(live: readonly ProviderToolSpec[], state: ToolState, mechanism: ToolChangeMechanism, caps: ToolChangeCaps = {}, loadedAgain: ReadonlySet<string> = new Set()): ToolDiff {
+  return mechanism === "openai" ? diffOpenAi(live, state, caps) : diffAnthropic(live, state, mechanism, loadedAgain);
 }
 
-function diffAnthropic(live: readonly ProviderToolSpec[], state: ToolState, mechanism: "anthropic-reference" | "anthropic-inline"): ToolDiff {
+function diffAnthropic(live: readonly ProviderToolSpec[], state: ToolState, mechanism: "anthropic-reference" | "anthropic-inline", loadedAgain: ReadonlySet<string>): ToolDiff {
   const inline = mechanism === "anthropic-inline";
   const declaredByName = new Map(state.declared.map((t) => [t.name, t] as const));
   // "Keep at least one non-deferred tool in `tools`" -- and on a reference-only row a late tool can only
@@ -239,6 +268,8 @@ function diffAnthropic(live: readonly ProviderToolSpec[], state: ToolState, mech
         // new declaration comes out deferred. (An eager tool that stays AVAILABLE while set to on demand
         // keeps its eager declaration and stays callable; nothing here hides it.)
         if (have === undefined && declaredAs.deferLoading !== true) return { kind: "new-epoch", reason: `the tool "${spec.name}" is now deferred, but its declaration is not` };
+        // Withdrawn earlier in this epoch, back, and loaded again: offered again from here on.
+        if (have === undefined && loadedAgain.has(spec.name)) add.push({ type: "reference", name: spec.name });
         continue;
       }
       // Stale. Visible already -> redefine it by value where the row can; still hidden -> a later reference

@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- Claude: a deferred tool that was withdrawn in a conversation (its server went away for a moment) and is loaded again is offered again with a `tool_addition`, the one way back the mid-conversation page documents. Before, only the load's own result named it.
+
 ## 0.0.128
 
 - A session whose host brings its own search tool (`hostToolSearch`) is told of its deferred tools under that tool's name, never `ToolSearch`.

@@ -11,6 +11,7 @@ import {
   epochChangeMessages,
   epochToolsFor,
   foldToolState,
+  loadedSinceWithdrawn,
   referenceableLoadedNames,
   type ToolChangeMechanism,
   type ToolChangesAttachment,
@@ -58,6 +59,23 @@ describe("the diff table, by reference (`mid-conversation-tool-changes-2026-07-0
     const loaded = [...deferred, changes({ declare: [], remove: [], add: [{ type: "reference", name: "D" }] }), changes({ declare: [], remove: ["D"], add: [] })];
     expect(diffToolState([spec("A"), spec("D", "D tool", { deferLoading: true })], stateOf(loaded), "anthropic-reference")).toEqual({ kind: "same" });
     expect(diffToolState([spec("A"), spec("D", "D tool")], stateOf(loaded), "anthropic-reference")).toEqual({ kind: "change", change: { declare: [], remove: [], add: [{ type: "reference", name: "D" }] } });
+  });
+
+  test("a withdrawn deferred tool that is back stays deferred until it is loaded again; the load offers it by a reference addition, once", () => {
+    const load = (id: string): ProviderMessage => ({ role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "ok", loadedTools: ["D"] }] });
+    const live = [spec("A"), spec("D", "D tool", { deferLoading: true })];
+    const again = (h: ProviderMessage[]) => { const at = activeToolEpoch(h, "anthropic-reference", "m")!.index; return loadedSinceWithdrawn(h, at, epochChangeMessages(h, at, "anthropic-reference")); };
+    const diffOf = (h: ProviderMessage[]) => diffToolState(live, stateOf(h), "anthropic-reference", {}, again(h));
+    const gone = [{ role: "user" as const, content: "go" }, epoch(live), load("t1"), changes({ declare: [], remove: ["D"], add: [] })];
+    expect(diffOf(gone)).toEqual({ kind: "same" });
+    const loaded = [...gone, load("t2")];
+    const diff = diffOf(loaded);
+    expect(diff).toEqual({ kind: "change", change: { declare: [], remove: [], add: [{ type: "reference", name: "D" }] } });
+    if (diff.kind !== "change") throw new Error("unreachable");
+    const offered = [...loaded, changes(diff.change)];
+    expect(stateOf(offered).available.has("D")).toBe(true);
+    expect(diffOf(offered)).toEqual({ kind: "same" });
+    expect(diffOf([...offered, load("t3")])).toEqual({ kind: "same" });
   });
 
   test("a withdrawn tool declared EAGER cannot return by reference (a tool_reference to an undeferred tool is refused): a new epoch on a reference-only row", () => {

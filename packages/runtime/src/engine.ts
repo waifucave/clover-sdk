@@ -273,6 +273,7 @@ import {
   epochChangeMessages,
   epochToolsFor,
   foldToolState,
+  loadedSinceWithdrawn,
   referenceableLoadedNames,
   TOOL_CHANGES_ATTACHMENT,
   TOOL_EPOCH_ATTACHMENT,
@@ -9544,7 +9545,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     const referenced = (): Set<string> => referencedToolNames(messages, modelKey ?? null);
     let changes = epochChangeMessages(messages, active.index, mechanism);
     let state = foldToolState(active.epoch, changes, referenced());
-    let diff = diffToolState(current, state, mechanism, caps);
+    let diff = diffToolState(current, state, mechanism, caps, loadedSinceWithdrawn(messages, active.index, changes));
     if (diff.kind === "new-epoch") {
       // The mechanism cannot say this (a reference-only row whose tool changed its definition, a row
       // with no way to withdraw a tool, ...): today's rebuild, once, as the start of a new epoch.
