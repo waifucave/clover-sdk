@@ -144,6 +144,8 @@ export interface ConnectedMcpClient {
    * one.
    */
   readonly protocolVersion?: string;
+  /** The server's own `instructions`, as it gave them when it connected; the protocol has no word for a change of them. */
+  readonly instructions?: string;
   listTools(): Promise<McpToolInfo[]>;
   listResources(): Promise<McpResourceInfo[]>;
   readResource(uri: string, opts?: { timeoutMs?: number }): Promise<McpResourceContent[]>;
@@ -560,11 +562,13 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
 
     await raceConnect(client, transport, connectTimeoutMs);
     const protocolVersion = client.getNegotiatedProtocolVersion();
+    const instructions = client.getInstructions();
 
     let closed = false;
     return {
       serverName: name,
       ...(protocolVersion !== undefined ? { protocolVersion } : {}),
+      ...(typeof instructions === "string" && instructions.trim() !== "" ? { instructions } : {}),
       // A REAL, LIVE re-query every call -- NOT a snapshot frozen at connect time. This is
       // load-bearing, not merely "more correct": mcp/lifecycle.ts's own `refreshServerTools`
       // (RefreshMcpTools, WS-09 §1.4) exists specifically to observe a server's tool list changing

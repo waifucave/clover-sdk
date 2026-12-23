@@ -177,6 +177,7 @@ export function registerDefaultChildEngineFactory(opts: DefaultChildEngineFactor
       ...(config.web !== undefined ? { parentWeb: config.web } : {}),
       // The host's reserved server names and old tool names hold for every descendant too.
       ...(config.reservedMcpServerNames !== undefined ? { parentReservedMcpServerNames: config.reservedMcpServerNames } : {}),
+      ...(config.mcpServerInstructions !== undefined ? { parentMcpServerInstructions: config.mcpServerInstructions } : {}),
       ...(config.legacyToolNames !== undefined ? { parentLegacyToolNames: config.legacyToolNames } : {}),
       // Phase 5 Task 8: see this interface's own fields for why each is a real gap.
       ...(opts.systemPromptAssembler !== undefined ? { systemPromptAssembler: opts.systemPromptAssembler } : {}),

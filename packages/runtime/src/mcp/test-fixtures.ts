@@ -72,6 +72,8 @@ export interface FixtureServerSpec {
   onToolCall?: (params: { name: string; arguments?: Record<string, unknown>; _meta?: Record<string, unknown> }) => void;
   /** WS-23: advertise `tools.listChanged`, so a client wires its list-changed handler. */
   toolsListChanged?: boolean;
+  /** What the server says about using it, given when a client connects. */
+  instructions?: string;
 }
 
 // A fixed, small "echo" + "boom" + one text + one blob resource default -- most tests only need
@@ -90,7 +92,7 @@ export function defaultFixtureSpec(): FixtureServerSpec {
 }
 
 export function createFixtureMcpServer(spec: FixtureServerSpec): Server {
-  const server = new Server({ name: spec.name ?? "fixture", version: "1.0.0" }, { capabilities: { tools: spec.toolsListChanged === true ? { listChanged: true } : {}, resources: {} } });
+  const server = new Server({ name: spec.name ?? "fixture", version: "1.0.0" }, { capabilities: { tools: spec.toolsListChanged === true ? { listChanged: true } : {}, resources: {} }, ...(spec.instructions !== undefined ? { instructions: spec.instructions } : {}) });
   const toolsNow = (): FixtureTool[] => spec.tools ?? [];
   const resourcesNow = (): FixtureResource[] => spec.resources ?? [];
 

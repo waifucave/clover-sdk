@@ -370,6 +370,7 @@ function toWireState(slot: ConnectionSlot): McpServerState {
   // negotiated it. A disabled slot keeps its idle connection (disableSlot's own comment), and so
   // keeps reporting that connection's version, which is the truth.
   const protocolVersion = slot.client?.protocolVersion;
+  const instructions = slot.state === "connected" ? slot.client?.instructions : undefined;
   return {
     name: slot.name,
     state: slot.state,
@@ -377,6 +378,7 @@ function toWireState(slot: ConnectionSlot): McpServerState {
     ...(slot.errorCode !== undefined ? { errorCode: slot.errorCode } : {}),
     ...(slot.error !== undefined ? { error: slot.error } : {}),
     ...(protocolVersion !== undefined ? { protocolVersion } : {}),
+    ...(instructions !== undefined ? { instructions } : {}),
   };
 }
 

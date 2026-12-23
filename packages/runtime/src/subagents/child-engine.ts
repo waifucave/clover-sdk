@@ -293,6 +293,8 @@ export interface ChildEngineFactoryDeps {
   parentWeb?: RuntimeConfig["web"];
   /** `RuntimeConfig.reservedMcpServerNames`: an agent's own inline server never takes one (it is connected under a free name instead). */
   parentReservedMcpServerNames?: RuntimeConfig["reservedMcpServerNames"];
+  /** `RuntimeConfig.mcpServerInstructions`: what the host leaves out for the session, it leaves out for its agents. */
+  parentMcpServerInstructions?: RuntimeConfig["mcpServerInstructions"];
   /** `RuntimeConfig.legacyToolNames`, so a child resolves the host's old tool names as its parent does. */
   parentLegacyToolNames?: RuntimeConfig["legacyToolNames"];
   /**
@@ -1694,6 +1696,7 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
       ...(deps.parentAutoMemory !== undefined ? { autoMemory: deps.parentAutoMemory } : {}),
       ...(deps.parentWeb !== undefined ? { web: deps.parentWeb } : {}),
       ...(deps.parentReservedMcpServerNames !== undefined ? { reservedMcpServerNames: deps.parentReservedMcpServerNames } : {}),
+      ...(deps.parentMcpServerInstructions !== undefined ? { mcpServerInstructions: deps.parentMcpServerInstructions } : {}),
       ...(deps.parentLegacyToolNames !== undefined ? { legacyToolNames: deps.parentLegacyToolNames } : {}),
       model: resolvedModel.effectiveModel,
       permissionMode: inherit.policy.effectiveMode,

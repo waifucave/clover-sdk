@@ -101,6 +101,10 @@ function estimated(input: Omit<ContextUsageInput, "model" | "window" | "threshol
       for (const s of skillsIn(a)) items.skills.set(s.name, estimateTextTokens(s.text));
       continue;
     }
+    if (a?.type === "mcp_instructions_delta") {
+      parts.mcpInstructions += tokens;
+      continue;
+    }
     if (a?.type === "agent_listing_delta") {
       parts.agents += tokens;
       const names = strings(a["addedTypes"]), lines = strings(a["addedLines"]);

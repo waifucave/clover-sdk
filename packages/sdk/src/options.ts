@@ -578,6 +578,8 @@ export interface Options {
   legacyToolNames?: Record<string, string>;
   /** CLOVER option (the local model): shorter words for the runtime's own tools, by name. See `RuntimeConfig.toolDescriptions`. */
   toolDescriptions?: Record<string, ToolWords>;
+  /** CLOVER option: `false` leaves out what connected MCP servers say about using them. See `RuntimeConfig.mcpServerInstructions`. */
+  mcpServerInstructions?: boolean;
   /** DISCLOSED WINTER option: MCP server names only the host's own in-process servers may use. See `RuntimeConfig.reservedMcpServerNames`. */
   reservedMcpServerNames?: string[];
 

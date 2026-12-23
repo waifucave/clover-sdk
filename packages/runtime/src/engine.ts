@@ -157,6 +157,7 @@ import { resolveBuiltinCommand, looksLikeCommand, type CommandResolver } from ".
 import { createMcpLifecycle, FIRST_TURN_MCP_WAIT_DEFAULT_MS, firstTurnMcpWaitDeadlineMs, isMcpImageItem, mcpResultWithImages, resolveMcpServerSources, registerSessionMcpLifecycle, type McpLifecycle, type McpServerSource } from "./mcp/lifecycle.ts";
 import { createElicitationAsker } from "./mcp/elicitation.ts";
 // WS-25 (MCP OAuth): the session's sign-ins, the needs-auth call hint and the needs-auth notice.
+import { mcpInstructionsDelta } from "./mcp/instructions.ts";
 import { createSessionMcpOAuth, mcpNeedsAuthAttachment, needsAuthToolHint } from "./mcp-auth/engine-wiring.ts";
 import type { McpOAuthStore } from "./mcp-auth/store.ts";
 import type { HostCredentialChannel } from "./provider/host-credentials.ts";
@@ -9231,6 +9232,13 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       const offeredNow = [...advertisedPartition.eager, ...advertisedPartition.deferred].map((d) => d.advertisedName);
       const deferredDelta = computeDeferredToolsDelta(deferredNow, offeredNow, messages, config.hostToolSearch);
       if (deferredDelta !== undefined) produced.push(deferredDelta);
+    }
+    // CLOVER: the connected MCP servers' own instructions (mcp/instructions.ts), of those this session can use. A host that leaves them out has none told, and
+    // a resumed history that had them hears that they no longer apply.
+    if (systemPromptAssembler !== undefined && exactRequestLayout === undefined) {
+      const usable = new Set(sessionCallableTools.map((d) => mcpServerOwningTool(d.canonicalName))); // inside a script too
+      const instructions = mcpInstructionsDelta(config.mcpServerInstructions === false ? [] : (effectiveMcpStateSource?.snapshot() ?? []), messages, (s) => s.toolNames.length === 0 || usable.has(s.name));
+      if (instructions !== undefined) produced.push(instructions);
     }
     // SDK 0.0.16 Lane N: the MID-TURN delivery. After a tool round the engine drains the
     // `next`-priority notifications addressed to ITS OWN agent id and appends them to the tool

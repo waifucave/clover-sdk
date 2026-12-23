@@ -10,7 +10,7 @@ export interface ContextUsageParts {
   memoryFiles: number;
   /** The list of skills the model is given. A skill it has loaded is a message. */
   skills: number;
-  /** The runtime sends no server's own instructions today, so this is 0. */
+  /** What the connected MCP servers say about using them, as the model was told. */
   mcpInstructions: number;
   /** The list of agents the model is given. */
   agents: number;

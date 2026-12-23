@@ -27,6 +27,8 @@ export interface McpServerState {
    * have a version). Additive: every consumer that predates it reads name/state/toolNames only.
    */
   protocolVersion?: string;
+  /** What the connected server says about using it, in its own words and uncut (mcp/instructions.ts tells the model). Only while it is connected. */
+  instructions?: string;
 }
 
 export interface McpServerStateSource {
@@ -127,6 +129,8 @@ export function createFakeMcpServerStateSource(
       toolNames,
       ...(errorCode !== undefined ? { errorCode } : {}),
       ...(error !== undefined ? { error } : {}),
+      // A connection's own, like the error: given anew with each.
+      ...(extra?.instructions !== undefined ? { instructions: extra.instructions } : {}),
     });
     notify();
   }

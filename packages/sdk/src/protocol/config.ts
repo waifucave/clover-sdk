@@ -856,6 +856,11 @@ export interface RuntimeConfig {
    */
   toolDescriptions?: Record<string, ToolWords>;
   /**
+   * CLOVER option: whether the model is told what a connected MCP server says about using it (its `instructions`), as the server's own words, each cut at 4,096
+   * characters: once, and again when a server comes, goes or says something else. On unless `false`. A host's own in-process servers have none.
+   */
+  mcpServerInstructions?: boolean;
+  /**
    * Winter extension: MCP server NAMES no server may take in this session except the host's own
    * in-process (`type: "sdk"`) servers in `mcpServers` -- whatever its origin: a settings scope, a plugin's
    * `.mcp.json`, an explicit non-sdk entry, the live `mcp_set_servers` door (each refused typed
