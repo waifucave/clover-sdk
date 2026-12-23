@@ -169,6 +169,19 @@ export function bwrapHasDisableUserns(bin: string): boolean {
   return known;
 }
 
+const jsonStatusCache = new Map<string, boolean>();
+/** Whether this bubblewrap says how a run ended on a descriptor of its own (`--json-status-fd`, 0.4.0 and later), from its `--help`, once per binary. */
+export function bwrapHasJsonStatus(bin: string): boolean {
+  const key = bwrapProbeKey(bin);
+  let known = key === undefined ? undefined : jsonStatusCache.get(key);
+  if (known === undefined) {
+    const r = spawnSync(bin, ["--help"], { encoding: "utf8", timeout: 5_000 });
+    known = `${r.stdout ?? ""}${r.stderr ?? ""}`.includes("--json-status-fd");
+    if (key !== undefined) jsonStatusCache.set(key, known);
+  }
+  return known;
+}
+
 const bindFdCache = new Map<string, boolean>();
 /** Whether this bubblewrap binds a descriptor (`--bind-fd`/`--ro-bind-fd`, 0.10.0 and later), from its `--help`, once per
  *  binary. Without it an allowed path is bound by path and re-checked right before the spawn (`recheckAllowed`). */
