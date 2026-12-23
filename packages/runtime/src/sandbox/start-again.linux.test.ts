@@ -56,7 +56,7 @@ describe("a sandbox that stopped before the command ran", () => {
     const p = place();
     writeFileSync(join(p.cwd, "words"), said);
     const r = await p.run("echo x >> ran; cat words >&2; exit 1");
-    expect([r.exitCode, r.err, p.ran(), r.startedAgain]).toEqual([1, said, 1, undefined]);
+    expect([r.exitCode, r.err.startsWith(said), p.ran(), r.startedAgain]).toEqual([1, true, 1, undefined]); // (the sandbox's own note on a failed command follows)
   });
 
   linuxTest("what a command says on either output comes as it is said, and it sees no descriptor of the report", async () => {
