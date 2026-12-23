@@ -137,6 +137,8 @@ export interface WinterModelDescriptor {
     pricing?: CapabilityEvidence<ModelPricing>;
     classifierEligible?: CapabilityEvidence<boolean>;
     unsupportedParameters: string[];
+    successor?: CapabilityEvidence<string>;
+    endsOn?: CapabilityEvidence<string>;
     status: ModelStatus;
 }
 
