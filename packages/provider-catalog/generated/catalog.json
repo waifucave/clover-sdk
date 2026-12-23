@@ -7352,7 +7352,7 @@
         "api-key"
       ],
       "defaultEndpoints": {
-        "api": "https://api.x.ai/v1"
+        "api": "https://api.grok.com/v1"
       },
       "modelDiscovery": "openai-models",
       "liveCatalogAuthority": "unknown",
@@ -7373,7 +7373,7 @@
       "pricingBasis": "token",
       "admission": {
         "basis": "api-key",
-        "citation": "https://docs.x.ai/docs/overview — xAI's own developer overview, retrieved 2026-09-06: `\"base_url\": \"https://api.x.ai/v1\"` with `Authorization: Bearer $XAI_API_KEY`, driven through the OpenAI client. Audit §2.1/§2.5 records the same base and that this key path is token-priced, distinct from the subscription OAuth flow.",
+        "citation": "https://docs.grok.com/developers/rest-api-reference — xAI's own API reference (docs.x.ai leads there now), retrieved 2026-12-23: inference is served at `https://api.grok.com`, and every sample of https://docs.grok.com/overview sets `https://api.grok.com/v1`, with `Authorization: Bearer $XAI_API_KEY`. No page names an end for the older `https://api.x.ai/v1` (read 2026-09-06 as the documented base), which on 2026-12-23 still answered as this one does (asked without a key). Audit §2.1/§2.5: this key path is token-priced, distinct from the subscription OAuth flow.",
         "tier": "fetched-document"
       },
       "scope": "llm",

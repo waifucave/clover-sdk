@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- xAI's API key row is at `https://api.grok.com/v1`, the address its documentation names everywhere now. No end is given for `https://api.x.ai/v1`, and an address a person set stays.
+
 ## 0.0.129
 
 - 0.0.128 was tagged but never published; this release holds everything listed under it.

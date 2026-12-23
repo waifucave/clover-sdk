@@ -5,7 +5,7 @@
 // catalog's facts and the adapter's behaviour together, not either against a fixture of itself.
 //
 // NO NETWORK, AND NO LOOPBACK EITHER. The base-URL rule is only provable against the real host
-// (`api.x.ai`), which a loopback fake cannot stand in for, so `globalThis.fetch` is replaced for the
+// (`api.grok.com`), which a loopback fake cannot stand in for, so `globalThis.fetch` is replaced for the
 // duration of each test: every request `boundedFetch` makes is RECORDED (url, method, headers, parsed
 // body) and answered from a script. Nothing leaves the process, and the recorded requests — never the
 // config that produced them — are what every assertion reads.
@@ -93,11 +93,11 @@ const xaiCtx = () => testContext({ providerId: "xai" });
 const ask = (overrides: Partial<TurnRequest>): TurnRequest => ({ model: "grok-4.7", messages: [{ role: "user", content: "What is 101*3?" }], ...overrides });
 
 describe("the base URL is the PROVIDER's own, never the adapter's vendor's (WS-23 item 2)", () => {
-  test("an `xai` turn with NO connection baseUrl goes to api.x.ai — the catalog row's endpoint, via the shipped wiring", async () => {
+  test("an `xai` turn with NO connection baseUrl goes to api.grok.com — the catalog row's endpoint, via the shipped wiring", async () => {
     const requests = stubFetch(() => turnStream());
     const events = await collect(responsesAdapter().streamTurn(ask({}), xaiCtx()));
     expect(events.filter((e) => e.type === "error")).toEqual([]);
-    expect(requests.map((r) => [r.method, r.url])).toEqual([["POST", "https://api.x.ai/v1/responses"]]);
+    expect(requests.map((r) => [r.method, r.url])).toEqual([["POST", "https://api.grok.com/v1/responses"]]);
     expect(requests[0]!.authorization).toBe(`Bearer ${TEST_API_KEY}`);
   });
 
@@ -107,11 +107,11 @@ describe("the base URL is the PROVIDER's own, never the adapter's vendor's (WS-2
     expect(requests.map((r) => r.url)).toEqual(["https://api.openai.com/v1/responses"]);
   });
 
-  test("credential validation and discovery follow the same rule: `GET api.x.ai/v1/models`", async () => {
+  test("credential validation and discovery follow the same rule: `GET api.grok.com/v1/models`", async () => {
     const requests = stubFetch(() => new Response(JSON.stringify({ data: [{ id: "grok-4.7" }] }), { status: 200, headers: { "content-type": "application/json" } }));
     const status = await responsesAdapter().validateCredential({ kind: "keychain", account: "openai:test" }, xaiCtx());
     expect(status).toEqual({ ok: true });
-    expect(requests.map((r) => [r.method, r.url])).toEqual([["GET", "https://api.x.ai/v1/models"]]);
+    expect(requests.map((r) => [r.method, r.url])).toEqual([["GET", "https://api.grok.com/v1/models"]]);
   });
 
   test("a provider the catalog does not put on this adapter has NO endpoint: refused typed, and nothing is sent", async () => {
@@ -136,15 +136,15 @@ describe("the base URL is the PROVIDER's own, never the adapter's vendor's (WS-2
   test("OpenAI's account headers ride ONLY an `openai` turn — never an `xai` one on the same adapter (fix round 1, M5)", async () => {
     // A host that configures `organization`/`project` does so for its OpenAI account. xAI's endpoint is
     // a REVIEWED one, so the endpoint gate would have let them through; the provider gate does not.
-    const endpoints: Record<string, string> = { openai: "https://api.openai.com/v1", xai: "https://api.x.ai/v1" };
+    const endpoints: Record<string, string> = { openai: "https://api.openai.com/v1", xai: "https://api.grok.com/v1" };
     const adapter = createResponsesAdapter({ descriptors: () => undefined, organization: "org-test-ws23", project: "proj-test-ws23", generatedBaseUrls: (id) => endpoints[id] });
     const requests = stubFetch((request) => (request.method === "GET" ? new Response(JSON.stringify({ data: [] }), { status: 200 }) : turnStream()));
     await collect(adapter.streamTurn(ask({}), xaiCtx()));
     await adapter.validateCredential({ kind: "keychain", account: "openai:test" }, xaiCtx());
     await collect(adapter.streamTurn(ask({ model: "gpt-4.1" }), testContext({ providerId: "openai" })));
     expect(requests.map((r) => [new URL(r.url).host, r.organization, r.project])).toEqual([
-      ["api.x.ai", null, null],
-      ["api.x.ai", null, null],
+      ["api.grok.com", null, null],
+      ["api.grok.com", null, null],
       ["api.openai.com", "org-test-ws23", "proj-test-ws23"],
     ]);
   });

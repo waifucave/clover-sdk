@@ -388,7 +388,7 @@ describe("T10 wiring: `connectionForProvider` never demotes a reviewed endpoint 
     expect([openaiConnection?.baseUrl, openaiConnection?.endpointOrigin]).toEqual([OPENAI_API_BASE_URL, "reviewed"]);
     const xai = real.providers.find((p) => p.id === "xai")!;
     const xaiConnection = connectionForProvider(baseConfig({ model: "x" }), real, xai);
-    expect([xaiConnection?.baseUrl, xaiConnection?.endpointOrigin]).toEqual(["https://api.x.ai/v1", "reviewed"]);
+    expect([xaiConnection?.baseUrl, xaiConnection?.endpointOrigin]).toEqual(["https://api.grok.com/v1", "reviewed"]);
   });
 
   test("a MULTI-provider adapter's rows DO get the catalog endpoint — there is no single vendor default to fall back to", () => {

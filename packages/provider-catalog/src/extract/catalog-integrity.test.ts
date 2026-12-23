@@ -2617,7 +2617,7 @@ describe("WS-23: the api-key `xai` provider speaks Responses, and its rows say w
       "winter.openai-responses",
       "openai-responses",
       ["openai-responses", "openai-chat-completions"],
-      "https://api.x.ai/v1",
+      "https://api.grok.com/v1",
     ]);
     // Its `/v1/responses` has never been probed, so it is not moved on inference from the api-key row.
     expect(catalog.providers.find((p) => p.id === "xai-oauth")!.adapterId).toBe("winter.xai-oauth");
