@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- Speech to text for a recording: `transcribe({ model, audio, format, language?, apiKey? })` in `@waifucave/clover-provider-runtime`, over OpenAI (GPT Transcribe), Google (Gemini Transcribe 1), xAI (Grok Transcribe 2), Fish Audio (Transcribe 2) and OpenRouter. It answers the words, the language, the length and the cost. Inside a host's own transport (`runWithProviderTransport`) no key is passed, so a key stays where the person entered it.
+- The speech catalogue, `SPEECH_MODELS` in `@waifucave/clover-provider-catalog`: per model its limits, languages, price per hour of sound (with the day a price changes), its live sibling and the pages it was read from. It is a list of its own: none of these models can be picked for a session. `SPEECH_KEY_ONLY` names the sign-ins a provider's pages don't allow for it (the Grok account).
+- Live sound is in the catalogue and not built yet. Nothing here has been run against a real account; the tests answer in the shapes the providers document.
+
 ## 0.0.127
 
 - A resumed session has its task list again: it is rebuilt from the TaskCreate and TaskUpdate calls in its transcript, with the same ids, across compactions and with its subagents' tasks.

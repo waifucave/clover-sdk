@@ -51,6 +51,26 @@ files, `README.md` and `LICENSE`. It does **not** ship `src/`: the TypeScript so
 <https://github.com/waifucave/clover-sdk>, which is where to read them, file an issue, or send
 a patch.
 
+## Speech to text
+
+```ts
+import { SPEECH_MODELS } from "@waifucave/clover-provider-catalog";
+import { transcribe } from "@waifucave/clover-provider-runtime";
+
+const { text, language, seconds, costUsd } = await transcribe({
+  model: "openai/gpt-transcribe", // an id from SPEECH_MODELS
+  audio, // a Uint8Array: a wav, mp3, flac, ogg, m4a or webm file, or raw samples as "pcm16"
+  format: "pcm16",
+  sampleRate: 16_000,
+  language: "de", // optional: what the person speaks
+  apiKey,
+});
+```
+
+Leave `apiKey` out inside `runWithProviderTransport` when the host's transport adds the key itself. A failure is a `ProviderRequestError` with the same codes as a
+model call's (`auth`, `billing`, `rate_limit`, `capability`, `aborted` ...); neither the sound nor the words are ever in it. Live sound is not built yet: a model's
+`live` in the catalogue says what the provider offers.
+
 ## Supported public API and versioning (0.0.56)
 
 **What is supported.** Every name exported from the two entry points below, with the types they
