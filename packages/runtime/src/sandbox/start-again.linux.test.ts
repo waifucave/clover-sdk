@@ -31,7 +31,7 @@ function place() {
 }
 
 /** `each` over and over while another process saves the file, until a sandbox was set up again `want` times (or the count is reached). */
-async function whileSaved(file: string, each: () => Promise<number>, want = 3, most = 1_000): Promise<{ commands: number; again: number }> {
+async function whileSaved(file: string, each: () => Promise<number>, want = 3, most = 3_000): Promise<{ commands: number; again: number }> {
   const saver = Bun.spawn([process.execPath, join(import.meta.dir, "start-again.fixture.ts"), file], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
   await saver.stdout.getReader().read(); // its first line: it saves from here on
   let commands = 0, again = 0;

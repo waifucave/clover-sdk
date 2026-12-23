@@ -8,6 +8,7 @@ console.log("saving");
 for (let n = 0; going; n++) {
   writeFileSync(`${path}.tmp`, `{"n":${n}}\n`);
   renameSync(`${path}.tmp`, path);
-  await new Promise((r) => setTimeout(r, 2));
+  // Never in a beat: on a computer whose starts take just as long as the pause, one start after another met the next save.
+  await new Promise((r) => setTimeout(r, 3 + Math.random() * 9));
 }
 process.exit(0);
