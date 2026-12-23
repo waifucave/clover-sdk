@@ -4,6 +4,11 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- `openConversation` speaks the Realtime protocol: GPT Realtime 2.1 and 2.1 mini, Grok Voice 3.0 and Fish Audio Realtime 1 mini, by one adapter. Work handed to the host's agent is promised at once and told when it is done, once nobody speaks. Talked over, the player empties, and OpenAI and xAI learn how much of the sound was played.
+- Conversation models say what they can be told (`settings`), and OpenAI's two their price by tokens; `conversationPriceAt` gives none for those. Eleven Realtime v1 Mini and Max are listed and not built: only a browser's way in is documented. A voice's turn that was talked over carries `cut`.
+
 ## 0.0.133
 
 - A live spoken conversation: `openConversation({ model, onAudio, onAsk, ... })` in `@waifucave/clover-provider-runtime`. With Fish Audio Live 3 the person talks with the host's own agent: a turn that ended is an ask, the agent's text is spoken as it is written, talking over it stops the sound at once, and the host learns what was heard and what wasn't; a cough, or words to somebody else, cost the answer nothing. With GPT Live 1.2 and 1.1 the model talks by itself and hands work over, with what was said since the last time. The sound's clock, the answers' order, the price and one plain end (`time` when it lasted as long as one may) are the same for both. A host's socket says `time` through `keyedSocketDoor` too, which ends a conversation as its time and not as a fault.

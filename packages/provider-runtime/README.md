@@ -137,9 +137,14 @@ A model is one of two things, and its row says which (`words`):
 - `agent`: the person talks with your own agent. The model hears each turn to its end and speaks your agent's words as they stand. It tells what was heard of
   each answer. A cough that cut the voice off isn't a turn: the answer goes on where it stopped.
 - `itself`: the model talks by itself, by its `instructions`, and hands work over. An ask carries what was said since the last one, and the answer is retold in
-  the model's own words. `note(text)` is something for it to know and not to say. Nothing says how much was heard.
+  the model's own words. `note(text)` is something for it to know and not to say. Nothing says how much was heard; a turn it was cut off in is marked `cut`.
+  GPT Live, GPT Realtime, Grok Voice and Fish Audio Realtime are such models. Its one tool is asking your agent: what the agent may do stays with the agent.
 
-Silence is sent while the microphone gives none, since both providers reckon time by the sound. An answer to a newer ask takes the place of the one before;
+What a model can be told is in its row (`settings`); anything else is refused, not dropped. Its price is by the hour (`price`) or by tokens (`tokens`), where an
+hour depends on who speaks how much: `spent()` counts what the provider has billed so far. A row with `built: false` is listed and not spoken with: ElevenLabs
+documents only a browser's way in to its two.
+
+Silence is sent while the microphone gives none, since the providers reckon time by the sound. An answer to a newer ask takes the place of the one before;
 `answer()` without an ask waits until the voice is free. `hush()` stops the voice, `listen(false)` the hearing. It ends once, with `onEnd`: `time` means it lasted
 as long as one may, nothing is wrong, and another can be opened; its `costUsd` is the conversation's alone, without the agent's work. What the person said is
 heard, so it may be misheard, and it is no approval of anything.
