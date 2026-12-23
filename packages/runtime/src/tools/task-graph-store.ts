@@ -126,9 +126,9 @@ export function resetTaskGraphStoreForTest(sessionId?: string): void {
   else sessions.delete(sessionId);
 }
 
-export function createTask(sessionId: string, input: TaskCreateInput): TaskGraphRow {
+export function createTask(sessionId: string, input: TaskCreateInput, id: string = randomUUID()): TaskGraphRow {
   const row: TaskGraphRow = {
-    id: randomUUID(),
+    id,
     subject: input.subject,
     description: input.description,
     status: "pending",
@@ -139,6 +139,18 @@ export function createTask(sessionId: string, input: TaskCreateInput): TaskGraph
   };
   sessionMap(sessionId).set(row.id, row);
   return row;
+}
+
+/** One change a transcript holds (task-graph-restore.ts). */
+export type TaskChange = { kind: "create"; id: string; input: TaskCreateInput } | { kind: "update"; input: TaskUpdateInput };
+
+/** The session's list as these changes made it, in place of what it held. */
+export function replayTasks(sessionId: string, changes: readonly TaskChange[]): void {
+  sessions.delete(sessionId);
+  for (const c of changes) {
+    if (c.kind === "create") createTask(sessionId, c.input, c.id);
+    else updateTask(sessionId, c.input);
+  }
 }
 
 export function getTask(sessionId: string, taskId: string): TaskGraphRow | undefined {
