@@ -17,6 +17,8 @@ export interface Told {
   ending(seconds: number): void;
   /** The provider's own count of the seconds open, so far. */
   counted(seconds: number): void;
+  /** More was billed that isn't by the time. */
+  paid(usd: number): void;
   /** Something was refused. `code`: the provider's word for it, never its message. `fatal`: its connection closes next, and that is why. */
   trouble(code: string, fatal?: boolean): void;
   /** The provider said it is over. `code`: why, when it isn't by our own wish or its time. */

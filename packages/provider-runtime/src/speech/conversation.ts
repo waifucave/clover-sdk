@@ -10,13 +10,14 @@
 //
 // Whoever plays the sound takes the voice's echo out of the microphone's: neither provider does. Whoever answers says nothing here that allows something: an
 // ask is words heard through a microphone, and no more than that.
-import { conversationPriceAt, CONVERSATION_MODELS, type ConversationModelDescriptor } from "@waifucave/clover-provider-catalog";
+import { conversationPriceAt, CONVERSATION_MODELS, type ConversationModelDescriptor, type ConversationSetting } from "@waifucave/clover-provider-catalog";
 import { createEndpointPolicy } from "../endpoint-policy.ts";
 import { ProviderRequestError } from "../http.ts";
 import { providerSocketDoor } from "../socket-transport.ts";
 import { CONVERSATION_RATE, Unreadable, type Driver, type DriverMaker } from "./conversation-driver.ts";
 import { fish } from "./conversation-fish.ts";
 import { openai } from "./conversation-openai.ts";
+import { realtime } from "./conversation-realtime.ts";
 import { openLine, resampler, type Frame, type Line, type LineEnd } from "./line.ts";
 
 export interface ConversationWords {
@@ -26,11 +27,13 @@ export interface ConversationWords {
   text: string;
   /** The turn is over. With no text it wasn't one (a cough, words to somebody else): what was shown of it goes. */
   settled: boolean;
+  /** The voice was cut off in this turn: not all of it was heard. */
+  cut?: true;
 }
 
 export interface ConversationAsk {
   id: string;
-  /** What the person said: heard, so it may be misheard. Empty where the model asked before its words were written down. */
+  /** What the person said, or what a model that talks by itself makes of it in its own words: heard, so it may be misheard. Empty where nothing was written down yet. */
   text: string;
   language?: string;
   /** For a model that talks by itself: all that was said since its last ask, by both, in order. */
@@ -79,7 +82,7 @@ export interface ConversationRequest {
   /** An id of `CONVERSATION_MODELS`. */
   model: string;
   voice?: string;
-  /** The language the voice speaks, for a model that lists some. A model that talks by itself is told in its `instructions`. */
+  /** The language of the conversation, for a model whose row takes one (`settings`); another is told in its `instructions`, or finds it itself. */
   language?: string;
   /** For a model that talks by itself: how it speaks, and when it hands work over. */
   instructions?: string;
@@ -87,7 +90,7 @@ export interface ConversationRequest {
   history?: readonly { who: "person" | "voice"; text: string }[];
   /** For the same: how soon it answers in a pause. */
   eagerness?: "low" | "medium" | "high";
-  /** For a model that speaks the agent's words: names and words the person may say, to hear them right. */
+  /** Names and words the person may say, to hear them right, for a model whose row takes them. */
   terms?: readonly string[];
   /** Of the samples sent: 16-bit little-endian mono. 24000 when absent. */
   sampleRate?: number;
@@ -135,7 +138,8 @@ export interface Conversation {
   stop(): void;
 }
 
-const MAKERS: Record<string, DriverMaker> = { "fish-audio": fish, openai };
+const makerOf = (m: ConversationModelDescriptor): DriverMaker => (m.words === "agent" ? fish : m.upstreamId.startsWith("gpt-live") ? openai : realtime);
+const SETTINGS: readonly ConversationSetting[] = ["instructions", "history", "eagerness", "language", "terms"];
 const fault = (code: "capability" | "auth" | "billing" | "rate_limit" | "network" | "timeout" | "aborted" | "server", message: string): ProviderRequestError =>
   new ProviderRequestError({ code, message, retryable: code === "network" || code === "timeout" || code === "rate_limit" });
 /** Bytes of a millisecond of sound. */
@@ -149,15 +153,14 @@ export const conversationModel = (id: string): ConversationModelDescriptor | und
 function checked(req: ConversationRequest): { model: ConversationModelDescriptor; make: DriverMaker; base: string } {
   const model = conversationModel(req.model);
   if (model === undefined) throw fault("capability", `"${String(req.model)}" isn't a conversation model`);
-  const make = MAKERS[model.provider];
-  if (make === undefined || !model.built) throw fault("capability", `${model.displayName} isn't spoken with here`);
-  const foreign = (model.words === "agent" ? ["instructions", "history", "eagerness"] as const : ["terms", "language"] as const).find((k) => req[k] !== undefined);
-  if (foreign !== undefined) throw fault("capability", model.words === "agent" ? `${model.displayName} speaks the agent's words: it takes no ${foreign}` : `${model.displayName} talks by itself: it takes no ${foreign}, only instructions`);
+  if (!model.built) throw fault("capability", `${model.displayName} isn't spoken with here`);
+  const foreign = SETTINGS.find((k) => req[k] !== undefined && !model.settings.includes(k));
+  if (foreign !== undefined) throw fault("capability", `${model.displayName} ${model.words === "agent" ? "speaks the agent's words" : "talks by itself"}: it takes no ${foreign}`);
   if (req.apiKey === undefined && providerSocketDoor() === undefined) throw fault("auth", `no key for ${model.provider}`);
   const base = (req.baseUrl ?? model.endpoint).replace(/\/+$/, "");
   const made = createEndpointPolicy(base, req.baseUrl === undefined ? { generated: true } : { generated: false, local: /^https?:\/\/(127\.0\.0\.1|\[::1\]|localhost)(:|\/|$)/.test(base) });
   if (!made.ok) throw fault("capability", made.reason);
-  return { model, make, base };
+  return { model, make: makerOf(model), base };
 }
 
 export function openConversation(req: ConversationRequest): Conversation {
@@ -168,7 +171,7 @@ export function openConversation(req: ConversationRequest): Conversation {
 
   let isReady = false, over = false, listening = true, finishing = false;
   /** When it was ready; the sound's clock, moved on when time was lost (the computer slept); and how much sound went out on it. */
-  let started = 0, clock = 0, sentMs = 0, counted: number | undefined, last: string | undefined;
+  let started = 0, clock = 0, sentMs = 0, counted: number | undefined, last: string | undefined, paid = 0;
   let held = new Uint8Array(0);
   /** What the agent said before the voice was there: its greeting. */
   let early: Frame[] = [];
@@ -180,7 +183,7 @@ export function openConversation(req: ConversationRequest): Conversation {
 
   const spent = (): { seconds: number; costUsd: number } => {
     const seconds = counted ?? (started === 0 ? 0 : Math.ceil((Date.now() - started) / 1000));
-    return { seconds, costUsd: (seconds / 3600) * conversationPriceAt(model, new Date()) };
+    return { seconds, costUsd: (seconds / 3600) * (conversationPriceAt(model, new Date()) ?? 0) + paid };
   };
   const end = (why: ConversationEnd["why"], error?: ProviderRequestError, exact = false): void => {
     if (over) return;
@@ -245,6 +248,7 @@ export function openConversation(req: ConversationRequest): Conversation {
     words: (w) => req.onWords?.(w),
     answered: (a) => req.onAnswered?.(a),
     ending: (s) => { if (!over) req.onEnding?.(s); },
+    paid: (usd) => { paid += usd; },
     counted: (s) => { counted = Math.max(counted ?? 0, s); },
     trouble(code, fatal) {
       if (fatal === true || !isReady) last = code;

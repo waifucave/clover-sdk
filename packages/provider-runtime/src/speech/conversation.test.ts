@@ -374,6 +374,159 @@ describe("a model that talks by itself (GPT Live)", () => {
   });
 });
 
+describe("a model that talks by itself over the Realtime protocol (OpenAI, xAI, Fish Audio)", () => {
+  const b64 = (ms: number) => Buffer.alloc(ms * 48, 1).toString("base64");
+  const live = async (model: string, more: Partial<ConversationRequest> = {}) => {
+    const p = provider(false, (m, say) => { if (m.type === "session.update") say({ type: "session.updated", session: {} }); });
+    const { h, handlers } = host();
+    const c = openConversation({ model, baseUrl: p.url, apiKey: KEY, ...handlers, ...more });
+    await c.ready;
+    const items = () => p.got.filter((m) => m.type === "conversation.item.create").map((m) => m.item as Message);
+    return { p, h, c, items, creates: () => p.got.filter((m) => m.type === "response.create").length, ask: (id: string, request: string) => p.say({ type: "response.function_call_arguments.done", item_id: "i", call_id: id, name: "ask_agent", arguments: JSON.stringify({ request }) }) };
+  };
+  const ALL = ["openai/gpt-realtime-2.1", "xai/grok-voice-3.0", "fish-audio/realtime-1-mini"];
+
+  test("each is set up in its own way, with one tool and what was said before", async () => {
+    const instructions = "Be brief.", history = [{ who: "person", text: "Hello." }, { who: "voice", text: "Hi." }] as const;
+    const of = async (model: string, more: Partial<ConversationRequest>) => {
+      const { p, c, items } = await live(model, { instructions, history, ...more });
+      await until(() => items().length === 2);
+      expect(items().map((i) => [i.role, i.content[0].type, i.content[0].text])).toEqual([["user", "input_text", "Hello."], ["assistant", "output_text", "Hi."]]);
+      c.stop();
+      stop!();
+      const s = p.got[0]!.session as Message;
+      expect([p.auth, s.instructions, s.tools.map((t: Message) => t.name)]).toEqual([`Bearer ${KEY}`, instructions, ["ask_agent"]]);
+      return { path: p.path, s };
+    };
+    const openai = await of(ALL[0]!, { eagerness: "low", language: "de-AT" });
+    expect([openai.path, openai.s.audio]).toEqual(["/v1/realtime?model=gpt-realtime-2.1", { input: { format: { type: "audio/pcm", rate: 24_000 }, turn_detection: { type: "semantic_vad", eagerness: "low" }, transcription: { model: "gpt-transcribe", languages: ["de"] } }, output: { format: { type: "audio/pcm", rate: 24_000 }, voice: "marin" } }]);
+    const xai = await of(ALL[1]!, { language: "es-MX", terms: ["Yuzu"], voice: "rex" });
+    expect([xai.path, xai.s.voice, xai.s.turn_detection, xai.s.audio.input.transcription]).toEqual(["/v1/realtime?model=grok-voice-3.0", "rex", { type: "server_vad" }, { language_hint: "es-MX", keyterms: ["Yuzu"] }]);
+    const fishy = await of(ALL[2]!, { language: "en-GB" });
+    expect([fishy.path, fishy.s.fish, fishy.s.audio.input.transcription, "voice" in fishy.s.audio.output]).toEqual(["/v1/realtime?model=realtime-1-mini", { language: "en-GB" }, { language: "en" }, false]);
+  });
+
+  test("an answer that is there at once is the call's result; one that takes long is promised, and told once the voice is free", async () => {
+    for (const model of ALL) {
+      const { p, h, c, items, creates, ask } = await live(model);
+      const goesOn = model.startsWith("fish");
+      p.say({ type: "conversation.item.input_audio_transcription.completed", item_id: "u1", transcript: " Is it green?" });
+      ask("c1", "Do the tests pass?");
+      await until(() => h.asks.length === 1, "the ask");
+      expect(h.asks[0]).toEqual({ id: "c1", text: "Do the tests pass?", since: [{ who: "person", text: "Is it green?" }] });
+      const quick = c.answer("c1");
+      quick.say("They do.");
+      quick.end();
+      await until(() => items().length === 1);
+      expect(items()[0]).toEqual({ type: "function_call_output", call_id: "c1", output: "They do." });
+      if (!goesOn) await until(() => creates() === 1, "a word on it");
+      p.say({ type: "response.created", response: { id: "r1" } });
+      p.say({ type: "response.done", response: { status: "completed" } });
+      ask("c2", "Fix them.");
+      await until(() => items().length === 2, "the promise");
+      expect(items()[1]!.output).toContain("being worked on");
+      // It speaks of that when the agent is done: nothing talks into it.
+      p.say({ type: "response.created", response: { id: "r2" } });
+      p.say({ type: "response.output_audio.delta", item_id: "v2", delta: b64(300) });
+      await until(() => h.audio.length === 1);
+      const before = creates(), heardAt = Date.now();
+      const slow = c.answer("c2");
+      slow.say("Two are fixed.");
+      slow.end();
+      p.say({ type: "response.done", response: { status: "completed" } });
+      await until(() => creates() === before + 1, "the answer's turn");
+      expect(Date.now() - heardAt).toBeGreaterThanOrEqual(250);
+      const told = items()[2]!;
+      expect([told.role, told.content[0].text]).toEqual([model.startsWith("xai") ? "user" : "system", '(This is not the person speaking.) The agent\'s answer to "Fix them.": Two are fixed.\nTell the person now, in your own words.']);
+      expect(() => c.answer("c9")).toThrow('no work was asked for as "c9"');
+      c.stop();
+      stop!();
+    }
+  }, 20_000);
+
+  test("talked over: the sound stops, those that need it learn how much was played, and what still comes of it goes nowhere", async () => {
+    for (const model of ALL) {
+      const { p, h, c } = await live(model);
+      p.say({ type: "response.created", response: { id: "r1" } });
+      p.say({ type: "response.output_audio_transcript.delta", item_id: "v1", delta: "A long story." });
+      p.say({ type: "response.output_audio.delta", item_id: "v1", delta: b64(5_000) });
+      p.say({ type: "response.output_audio_transcript.done", item_id: "v1", transcript: "A long story." });
+      await until(() => h.audio.length === 1);
+      const from = Date.now();
+      await Bun.sleep(100);
+      p.say({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+      p.say({ type: "response.output_audio.delta", item_id: "v1", delta: b64(100) });
+      p.say({ type: "response.done", response: { status: "cancelled", status_details: { type: "cancelled", reason: "turn_detected" } } });
+      p.say({ type: "conversation.item.input_audio_transcription.completed", item_id: "u1", transcript: "Stop." });
+      await until(() => h.words.some((w) => w.who === "person"));
+      expect([h.stops, h.audio.length, h.trouble]).toEqual([1, 1, []]);
+      expect(h.words.find((w) => w.settled)).toEqual({ who: "voice", turn: "v1", text: "A long story.", settled: true, cut: true });
+      const cut = p.got.find((m) => m.type === "conversation.item.truncate");
+      if (model.startsWith("fish")) expect(cut).toBeUndefined();
+      else {
+        expect(cut).toMatchObject({ item_id: "v1", content_index: 0 });
+        expect(cut!.audio_end_ms).toBeGreaterThanOrEqual(90);
+        expect(cut!.audio_end_ms).toBeLessThanOrEqual(Date.now() - from + 50);
+      }
+      c.stop();
+      stop!();
+    }
+  });
+
+  test("hush, a note, what the agent says by itself, a noise that was no turn, and an answer the host's request came too early for", async () => {
+    const { p, h, c, items, creates } = await live(ALL[0]!);
+    c.note("The window shows the list.");
+    await until(() => items().length === 1);
+    await Bun.sleep(30);
+    expect([items()[0]!.role, creates()]).toEqual(["system", 0]);
+    // The person makes a noise while the agent has something to say.
+    p.say({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+    await Bun.sleep(30);
+    const own = c.answer();
+    own.say("A question waits on your screen.");
+    own.end();
+    await until(() => items().length === 2);
+    expect(creates()).toBe(0);
+    p.say({ type: "input_audio_buffer.speech_stopped", item_id: "u1" });
+    await until(() => creates() === 1, "what waited").catch(() => until(() => creates() === 1, "what waited"));
+    p.say({ type: "error", error: { type: "invalid_request_error", code: "conversation_already_has_active_response", message: `x ${KEY}` } });
+    p.say({ type: "response.done", response: { status: "completed" } });
+    await until(() => creates() === 2, "the second try");
+    p.say({ type: "response.created", response: { id: "r2" } });
+    p.say({ type: "response.output_audio.delta", item_id: "v2", delta: b64(2_000) });
+    await until(() => h.audio.length === 1);
+    c.hush();
+    await until(() => p.got.some((m) => m.type === "conversation.item.truncate"));
+    expect([p.got.some((m) => m.type === "response.cancel"), h.stops, h.trouble]).toEqual([true, 1, []]);
+    c.stop();
+  }, 20_000);
+
+  test("what it costs: tokens as they are counted, or the time and the texts; its last minutes are told where it says when it ends", async () => {
+    const { p, c, h } = await live(ALL[0]!);
+    // The provider's own example.
+    p.say({ type: "response.done", response: { status: "completed", usage: { input_token_details: { text_tokens: 119, audio_tokens: 13, cached_tokens: 64, cached_tokens_details: { text_tokens: 64, audio_tokens: 0 } }, output_token_details: { text_tokens: 30, audio_tokens: 91 } } } });
+    p.say({ type: "conversation.item.input_audio_transcription.completed", item_id: "u1", transcript: "Hi.", usage: { type: "duration", seconds: 10 } });
+    await until(() => h.words.length === 1);
+    expect(c.spent().costUsd).toBeCloseTo((55 * 4 + 64 * 0.4 + 13 * 32 + 30 * 24 + 91 * 64) / 1e6 + (10 / 3600) * 0.27, 10);
+    p.say({ type: "session.updated", session: { expires_at: Math.floor(Date.now() / 1000) + 3 } });
+    await Bun.sleep(20);
+    p.close(1000);
+    await until(() => h.ends.length === 1);
+    expect(h.ends[0]!.why).toBe("time");
+    stop!();
+    const second = await live(ALL[1]!);
+    second.c.note("One.");
+    second.c.note("Two.");
+    const { seconds, costUsd } = second.c.spent();
+    expect(costUsd).toBeCloseTo((seconds / 3600) * 4.8 + 0.008, 10);
+    second.c.stop();
+  });
+
+  test("ElevenLabs is listed and not spoken with: its way in for a server isn't documented", () => {
+    expect(() => openConversation({ model: "elevenlabs/eleven_realtime_v1_mini", apiKey: KEY, onAudio: () => {}, onAsk: () => {} })).toThrow("isn't spoken with here");
+  });
+});
+
 describe("what goes wrong", () => {
   const silent = { onAudio: () => {}, onAsk: () => {} };
   test("what a model has no place for is refused, not left out", () => {
@@ -382,6 +535,7 @@ describe("what goes wrong", () => {
     expect(open({ instructions: "Be brief." })).toThrow("it takes no instructions");
     expect(open({ language: "it" })).toThrow('not "it"');
     expect(open({ model: "openai/gpt-live-1.2", terms: ["Yuzu"] })).toThrow("it takes no terms");
+    expect(open({ model: "openai/gpt-live-1.2", language: "de" })).toThrow("it takes no language");
     expect(open({ sampleRate: 4_000 })).toThrow("8 to 48 kHz");
     expect(() => openConversation({ ...silent, model: "fish-audio/live-3" })).toThrow("no key for fish-audio");
   });

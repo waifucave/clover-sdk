@@ -139,4 +139,4 @@ export { VOICE_MODELS, voiceModelEnded, voiceModelsOf, voicePriceAt } from "./vo
 export type { VoiceModelDescriptor, VoicePrice } from "./voice.ts";
 // Live spoken conversations (2026-12-23).
 export { CONVERSATION_MODELS, conversationModelsOf, conversationPriceAt } from "./conversation.ts";
-export type { ConversationModelDescriptor, ConversationVoice } from "./conversation.ts";
+export type { ConversationModelDescriptor, ConversationSetting, ConversationTokenPrice, ConversationVoice } from "./conversation.ts";

@@ -11,10 +11,23 @@ export interface ConversationVoice {
   language?: string;
 }
 
+/** US dollars per million tokens, for a model whose provider bills those: what an hour comes to depends on who speaks how much. */
+export interface ConversationTokenPrice {
+  audioIn: number;
+  audioCached: number;
+  audioOut: number;
+  textIn: number;
+  textCached: number;
+  textOut: number;
+}
+
+/** What `openConversation` can be told for a model, beside its voice. */
+export type ConversationSetting = "instructions" | "history" | "eagerness" | "language" | "terms";
+
 export interface ConversationModelDescriptor {
   /** `<provider>/<upstream id>`. */
   id: string;
-  /** The provider a person connects: a `providers.json` id, except `fish-audio`, which has no language model and so no row there. */
+  /** The provider a person connects: a `providers.json` id, except `fish-audio` and `elevenlabs`, which have no language model and so no row there. */
   provider: string;
   upstreamId: string;
   displayName: string;
@@ -25,8 +38,12 @@ export interface ConversationModelDescriptor {
    * `itself`: this model talks by itself, by its own `instructions`, and hands work to the agent, whose results it retells in its own words.
    */
   words: "agent" | "itself";
-  /** By the hour the conversation is open, silence included; the agent's own work is paid beside it. In the order the prices came into force. */
+  settings: readonly ConversationSetting[];
+  /** By the hour the conversation is open, silence included; the agent's own work is paid beside it. In the order the prices came into force. Empty with `tokens`. */
   price: readonly VoicePrice[];
+  tokens?: ConversationTokenPrice;
+  /** What each text it is given costs beside its time. */
+  perTextUsd?: number;
   /** The longest one conversation may last, where the provider states it: another can be opened then. */
   maxSeconds?: number;
   /** Whether it says how much of each answer was heard. */
@@ -51,7 +68,7 @@ const READ = "2026-12-23";
 const voices = (list: string, language?: string): ConversationVoice[] => list.split(" ").map((v) => { const [name, id] = v.split("="); return { id: id ?? name!.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), name: name!, ...(language !== undefined ? { language } : {}) }; });
 
 const OPENAI = {
-  provider: "openai", endpoint: "https://api.openai.com", authKinds: ["api-key"], words: "itself", receipts: false, built: true, readOn: READ,
+  provider: "openai", endpoint: "https://api.openai.com", authKinds: ["api-key"], words: "itself", settings: ["instructions", "history", "eagerness"], receipts: false, built: true, readOn: READ,
   // 0.05 USD a minute.
   price: [{ usd: 3, per: "hour" }],
   defaultVoice: "marin",
@@ -64,9 +81,24 @@ const OPENAI = {
   otherVoices: "a custom voice of the account",
 } as const satisfies Partial<ConversationModelDescriptor>;
 
+// The OpenAI Realtime protocol, which three others speak as well.
+const REALTIME = {
+  provider: "openai", endpoint: "https://api.openai.com", authKinds: ["api-key"], words: "itself", settings: ["instructions", "history", "eagerness", "language"], receipts: false, built: true, readOn: READ,
+  price: [], defaultVoice: "marin", voices: voices("Marin Cedar Alloy Ash Ballad Coral Echo Sage Shimmer Verse"),
+  $comment: "Billed by tokens: a second heard is about 10, a second spoken about 20, and what was said before counts again, mostly at the cached price, with each answer. The person's words are written down by gpt-transcribe, billed beside it.",
+} as const satisfies Partial<ConversationModelDescriptor>;
+const REALTIME_PAGES = ["https://developers.openai.com/api/docs/guides/realtime-conversations", "https://developers.openai.com/api/reference/resources/realtime/client-events", "https://developers.openai.com/api/docs/guides/voice-latency-cost"];
+const ELEVEN = {
+  provider: "elevenlabs", endpoint: "https://api.elevenlabs.io", authKinds: ["api-key"], words: "itself", settings: ["instructions"], receipts: false, built: false, readOn: READ,
+  // 0.08 USD a minute, and its tokens beside it, whose price stands on its price page alone.
+  price: [{ usd: 4.8, per: "hour" }], voices: [], otherVoices: "any voice of the account's library",
+  sources: ["https://elevenlabs.io/docs/overview/models", "https://elevenlabs.io/docs/eleven-agents/guides/openai-realtime-compatibility", "https://elevenlabs.io/pricing/api"],
+  $comment: "It speaks the Realtime protocol, but only its browser way in, by a short-lived secret, is documented: its guide says connecting from a server isn't published yet, and that the models reach accounts gradually. Tokens are billed beside the hour.",
+} as const satisfies Partial<ConversationModelDescriptor>;
+
 export const CONVERSATION_MODELS: readonly ConversationModelDescriptor[] = [
   {
-    id: "fish-audio/live-3", provider: "fish-audio", upstreamId: "live-3", displayName: "Fish Audio Live 3", endpoint: "https://api.fish.audio", authKinds: ["api-key"], words: "agent",
+    id: "fish-audio/live-3", provider: "fish-audio", upstreamId: "live-3", displayName: "Fish Audio Live 3", endpoint: "https://api.fish.audio", authKinds: ["api-key"], words: "agent", settings: ["language", "terms"],
     price: [{ usd: 1, per: "hour" }], maxSeconds: 1_800, receipts: true, languages: ["en", "zh", "ja", "es", "pt", "fr", "de", "ko"],
     voices: voices("Clara=1c8ce946e6c847e6a3b32a88cce2a1e4 Nora=ea43bb2019214265a675f69fe4bcc14e Owen=a47bfeff3bc1493cb92a04c8fe4eb762 Marco=b905eff67d954eb7bbe0754e6e62b3ea Milo=f022291776c7474eb71403c454142ba6 Jonah=c2bc3b0c9c7943f3a49e5b7cdb730792 Harper=95df3b76803249da8b36795a55e9a535 Patricia=c4e84d4cd97b4153bcd78560460f1c61 Maddie=90f9c20fa030430c85ddf3b6608ed1ad Ethan=283c705d24334216964ff9ec67c6b987 Tyler=6b352181d9064977b3ec46de5cf01b39 Brianna=d50f7dccfb994c238f639be665dc325b"),
     otherVoices: "any voice of the Fish Voice Library, by its id", built: true, readOn: READ,
@@ -75,8 +107,26 @@ export const CONVERSATION_MODELS: readonly ConversationModelDescriptor[] = [
   },
   { ...OPENAI, id: "openai/gpt-live-1.2", upstreamId: "gpt-live-1.2", displayName: "GPT Live 1.2", sources: ["https://developers.openai.com/api/docs/models/gpt-live-1.2", "https://developers.openai.com/api/docs/guides/voice-websockets?api=live", "https://developers.openai.com/api/docs/guides/live-conversations"] },
   { ...OPENAI, id: "openai/gpt-live-1.1", upstreamId: "gpt-live-1.1", displayName: "GPT Live 1.1", sources: ["https://developers.openai.com/api/docs/models/gpt-live-1.1", "https://developers.openai.com/api/docs/guides/live-conversations"] },
+  { ...REALTIME, id: "openai/gpt-realtime-2.1", upstreamId: "gpt-realtime-2.1", displayName: "GPT Realtime 2.1", tokens: { audioIn: 32, audioCached: 0.4, audioOut: 64, textIn: 4, textCached: 0.4, textOut: 24 }, sources: ["https://developers.openai.com/api/docs/models/gpt-realtime-2.1", ...REALTIME_PAGES] },
+  { ...REALTIME, id: "openai/gpt-realtime-2.1-mini", upstreamId: "gpt-realtime-2.1-mini", displayName: "GPT Realtime 2.1 mini", tokens: { audioIn: 10, audioCached: 0.3, audioOut: 20, textIn: 0.6, textCached: 0.06, textOut: 2.4 }, sources: ["https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini", ...REALTIME_PAGES] },
+  {
+    id: "xai/grok-voice-3.0", provider: "xai", upstreamId: "grok-voice-3.0", displayName: "Grok Voice 3.0", endpoint: "https://api.grok.com", authKinds: ["api-key"], words: "itself", settings: ["instructions", "history", "language", "terms"],
+    // 0.08 USD a minute.
+    price: [{ usd: 4.8, per: "hour" }], perTextUsd: 0.004, receipts: false, built: true, readOn: READ,
+    languages: ["en", "ar", "bn", "zh", "fr", "de", "hi", "id", "it", "ja", "ko", "pt", "ru", "es", "tr", "vi"], defaultVoice: "eve", voices: voices("Eve"), otherVoices: "any voice of xAI's text to speech, by its id (speechVoices), or a custom one",
+    sources: ["https://docs.x.ai/developers/model-capabilities/audio/speech-to-speech", "https://docs.x.ai/developers/rest-api-reference/inference/voice", "https://docs.x.ai/developers/pricing"],
+    $comment: "It finds the person's language itself; `language` helps it write their words down (Spanish and Portuguese with their region). What counts as a text input isn't defined: each message given to it is counted as one.",
+  },
+  {
+    id: "fish-audio/realtime-1-mini", provider: "fish-audio", upstreamId: "realtime-1-mini", displayName: "Fish Audio Realtime 1 mini", endpoint: "https://api.fish.audio", authKinds: ["api-key"], words: "itself", settings: ["instructions", "history", "eagerness", "language"],
+    price: [{ usd: 1.2, per: "hour" }], receipts: false, built: true, readOn: READ, defaultVoice: "2321552f1b0d4120b89e59a108bfa9d7", voices: voices("Reese=2321552f1b0d4120b89e59a108bfa9d7", "en"), otherVoices: "any voice of the Fish Voice Library, by its id",
+    sources: ["https://docs.fish.audio/features/fish-realtime", "https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits"],
+    $comment: "Tried by its maker on English calls only. Billed by the second, silence included.",
+  },
+  { ...ELEVEN, id: "elevenlabs/eleven_realtime_v1_mini", upstreamId: "eleven_realtime_v1_mini", displayName: "Eleven Realtime v1 Mini" },
+  { ...ELEVEN, id: "elevenlabs/eleven_realtime_v1_max", upstreamId: "eleven_realtime_v1_max", displayName: "Eleven Realtime v1 Max" },
 ];
 
 export const conversationModelsOf = (provider: string): ConversationModelDescriptor[] => CONVERSATION_MODELS.filter((m) => m.provider === provider);
-/** US dollars an hour on that day. */
-export const conversationPriceAt = (m: Pick<ConversationModelDescriptor, "price">, at: Date): number => voicePriceAt(m.price, at).usd;
+/** US dollars an hour on that day; none for a model billed by its `tokens`. */
+export const conversationPriceAt = (m: Pick<ConversationModelDescriptor, "price">, at: Date): number | undefined => (m.price.length === 0 ? undefined : voicePriceAt(m.price, at).usd);
