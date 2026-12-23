@@ -68,8 +68,17 @@ const { text, language, seconds, costUsd } = await transcribe({
 ```
 
 Leave `apiKey` out inside `runWithProviderTransport` when the host's transport adds the key itself. A failure is a `ProviderRequestError` with the same codes as a
-model call's (`auth`, `billing`, `rate_limit`, `capability`, `aborted` ...); neither the sound nor the words are ever in it. Live sound is not built yet: a model's
-`live` in the catalogue says what the provider offers.
+model call's (`auth`, `billing`, `rate_limit`, `capability`, `aborted` ...); neither the sound nor the words are ever in it.
+
+As it is spoken, for a model whose `live` in the catalogue is built:
+
+```ts
+const live = openTranscription({ model: "openai/gpt-transcribe", sampleRate: 16_000, apiKey, onWords: ({ settled, turn }) => show(settled, turn) });
+live.send(samples); // 16-bit mono, as they come; they wait until the provider is ready
+const { text } = await live.finish(); // or live.stop()
+```
+
+It needs Bun (the key goes in the handshake), or a host's own door (`runWithProviderSocket`), which carries text only: OpenAI's and Google's protocols.
 
 ## Supported public API and versioning (0.0.56)
 

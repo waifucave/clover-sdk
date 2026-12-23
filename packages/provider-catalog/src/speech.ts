@@ -55,7 +55,7 @@ export const SPEECH_MODELS: readonly SpeechModelDescriptor[] = [
     id: "openai/gpt-transcribe", provider: "openai", upstreamId: "gpt-transcribe", displayName: "GPT Transcribe",
     endpoint: "https://api.openai.com/v1", authKinds: ["api-key"],
     recording: { maxBytes: 25 * 1024 * 1024, price: [{ perHourUsd: 0.27 }] },
-    live: { upstreamId: "gpt-live-transcribe", price: [{ perHourUsd: 1.02 }], built: false },
+    live: { upstreamId: "gpt-live-transcribe", price: [{ perHourUsd: 1.02 }], built: true },
     sources: ["https://developers.openai.com/api/docs/guides/speech-to-text", "https://developers.openai.com/api/docs/guides/realtime-transcription", "https://developers.openai.com/api/docs/pricing"],
     readOn: READ,
     $comment: "Hints are ISO 639-1 codes (also zh-cn, zh-tw, zh-hk); the page gives no closed list. whisper-1 and the gpt-4o transcribers shut down on 2027-02-26 and have no row.",
@@ -65,7 +65,7 @@ export const SPEECH_MODELS: readonly SpeechModelDescriptor[] = [
     endpoint: "https://generativelanguage.googleapis.com", authKinds: ["api-key"],
     // 100 MB is a request's limit, and the sound in it is base64.
     recording: { maxBytes: 74 * 1024 * 1024, maxSeconds: 8 * 3600, price: [{ perHourUsd: 0.19 }], estimated: true },
-    live: { upstreamId: "gemini-transcribe-live-1", price: [{ perHourUsd: 0.384 }], estimated: true, maxSessionSeconds: 600, built: false },
+    live: { upstreamId: "gemini-transcribe-live-1", price: [{ perHourUsd: 0.384 }], estimated: true, maxSessionSeconds: 600, built: true },
     languages: [
       "af-ZA", "am-ET", "ar-EG", "as-IN", "az-AZ", "be-BY", "bg-BG", "bn-BD", "bn-IN", "bs-BA", "ca-ES", "ceb", "cmn-Hans-CN", "cs-CZ", "da-DK", "de-DE", "el-GR", "en-US", "en-GB", "en-IN",
       "es-419", "es-US", "et-EE", "fa-IR", "fi-FI", "fil-PH", "fr-FR", "gl-ES", "gu-IN", "ha-NG", "he-IL", "hi-IN", "hr-HR", "hu-HU", "hy-AM", "id-ID", "is-IS", "it-IT", "ja-JP", "jv-ID",
@@ -80,7 +80,7 @@ export const SPEECH_MODELS: readonly SpeechModelDescriptor[] = [
     id: "xai/grok-voice-transcribe-2.0", provider: "xai", upstreamId: "grok-voice-transcribe-2.0", displayName: "Grok Transcribe 2",
     endpoint: "https://api.grok.com/v1", authKinds: ["api-key"],
     recording: { maxBytes: 500 * 1024 * 1024, price: [{ perHourUsd: 0.1 }] },
-    live: { upstreamId: "grok-voice-transcribe-2.0", price: [{ perHourUsd: 0.2 }], built: false },
+    live: { upstreamId: "grok-voice-transcribe-2.0", price: [{ perHourUsd: 0.2 }], built: true },
     languages: [
       "ar", "bs", "bg", "yue", "ca", "zh", "hr", "cs", "da", "nl", "en", "fil", "fi", "fr", "de", "el", "hi", "hu", "id", "it", "ja", "ko", "mk", "ms", "nb", "fa", "pl", "pt", "ro", "ru", "sk",
       "es", "sv", "th", "tr", "uk", "ur", "vi", "es-MX", "es-ES", "pt-BR", "pt-PT", "ar-EG", "ar-AE", "ar-SA",
@@ -94,7 +94,7 @@ export const SPEECH_MODELS: readonly SpeechModelDescriptor[] = [
     endpoint: "https://api.fish.audio", authKinds: ["api-key"],
     // Fish states a length and no size for this model; the size is this package's own bound (an hour of 128 kbps MP3 is about 55 MiB).
     recording: { maxBytes: 100 * 1024 * 1024, maxSeconds: 3600, price: [{ perHourUsd: 0.06 }, { perHourUsd: 0.16, from: "2027-01-01" }] },
-    live: { upstreamId: "transcribe-stream-2", price: [{ perHourUsd: 0.12 }, { perHourUsd: 0.26, from: "2027-01-01" }], maxSessionSeconds: 3 * 3600, built: false },
+    live: { upstreamId: "transcribe-stream-2", price: [{ perHourUsd: 0.12 }, { perHourUsd: 0.26, from: "2027-01-01" }], maxSessionSeconds: 3 * 3600, built: true },
     languages: [
       "sq", "ar", "hy", "as", "az", "bn", "bs", "hr", "sr", "zh", "cs", "da", "nl", "en", "fr", "de", "el", "gu", "he", "hi", "id", "it", "ja", "kn", "ko", "ml", "mr", "or", "fa", "pl", "pt",
       "pa", "ru", "si", "es", "tl", "ta", "te", "th", "tr", "ur", "uz", "vi",
