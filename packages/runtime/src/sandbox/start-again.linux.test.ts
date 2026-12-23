@@ -30,13 +30,13 @@ function place() {
   return { cwd, file, run, ran };
 }
 
-/** `each` over and over, the file saved a few times by another process while it runs, until a sandbox was set up again `want` times (or the count is reached). */
-async function whileSaved(file: string, each: () => Promise<number>, want = 3, most = 3_000): Promise<{ commands: number; again: number }> {
+/** `each` over and over, the file saved a few times by another process while it runs, until a sandbox was set up again `want` times (or the time is up). */
+async function whileSaved(file: string, each: () => Promise<number>, want = 3, forMs = 100_000): Promise<{ commands: number; again: number }> {
   const saver = Bun.spawn([process.execPath, join(import.meta.dir, "start-again.fixture.ts"), file], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
   const said = saver.stdout.getReader();
   let commands = 0, again = 0;
   try {
-    while (again < want && commands < most) {
+    for (const until = Date.now() + forMs; again < want && Date.now() < until;) {
       saver.stdin.write("save\n");
       saver.stdin.flush();
       again += await each();

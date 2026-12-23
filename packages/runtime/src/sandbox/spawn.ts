@@ -1541,6 +1541,8 @@ async function runCommandOnce(opts: RunCommandOptions, start: LinuxStart): Promi
   }
 }
 
+/** How long the end of a command waits for the rest of bubblewrap's report, when bubblewrap may have said why it stopped. */
+const BWRAP_REPORT_WAIT_MS = 1_000;
 /** How often a command's sandbox is set up at most. */
 const LINUX_STARTS_MAX = 5;
 /** One start: whether another may follow, and (set at its end) what bubblewrap said when it stopped before the command. */
@@ -1900,6 +1902,9 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
     // What bubblewrap says about its own end, and what it may be saying about a mount: its words are held back until it is clear whose they are, so that a
     // start that is made again leaves nothing on the command's output. Anything else goes straight through.
     let bwrapStatus = "", sawStdout = false;
+    // Its report read to its end: the child's `close` can come before that, and half a report doesn't say yet that the command ran.
+    let bwrapReportRead = false;
+    let bwrapReport: Promise<void> | undefined;
     let heldStderr: Buffer | undefined = statusPipe && start.again && hostOutput === undefined ? Buffer.alloc(0) : undefined;
     const letGoStderr = (): void => { const h = heldStderr; heldStderr = undefined; if (h !== undefined && h.length > 0) onChunk(h, opts.onStderr); };
     const BWRAP_SAYS = "bwrap: ";
@@ -1907,6 +1912,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       const pipe = child.stdio[3 + (childFds?.length ?? 0)] as NodeJS.ReadableStream | null | undefined;
       pipe?.on("data", (d: Buffer) => { if (bwrapStatus.length < 4096) bwrapStatus += d.toString("utf8"); });
       pipe?.on("error", () => {});
+      bwrapReport = new Promise((r) => pipe?.once("end", () => { bwrapReportRead = true; r(); }));
     }
     let outputDone: Promise<unknown> | undefined;
     try { outputDone = hostOutput?.start(chunk => onChunk(chunk, opts.onStdout), chunk => onChunk(chunk, opts.onStderr)); }
@@ -1958,7 +1964,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       settled = true;
       clearTimeout(timer);
       opts.signal?.removeEventListener("abort", onAbort);
-      if (heldStderr !== undefined && !timedOut && !aborted && !streamKilled && linuxStartLost({ exitCode, status: bwrapStatus, stdout: sawStdout, stderr: heldStderr.toString("utf8") })) { start.lost = heldStderr; heldStderr = undefined; }
+      if (heldStderr !== undefined && bwrapReportRead && !timedOut && !aborted && !streamKilled && linuxStartLost({ exitCode, status: bwrapStatus, stdout: sawStdout, stderr: heldStderr.toString("utf8") })) { start.lost = heldStderr; heldStderr = undefined; }
       else letGoStderr();
       // Linux: a failed command whose sandbox held folders for missing protected paths says which, as lane C's fence
       // does (a write there fails as a read-only file system, which alone doesn't say why).
@@ -2146,7 +2152,11 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       // A normal end under the holder is the command's own code; no status line (the holder failed or crashed), or a
       // timeout, abort, stream kill or stop, keeps the child's own.
       const reported = commandEnd !== undefined && !timedOut && !aborted && !streamKilled && !stopping ? commandEnd.code : code;
-      if(outputDone)void outputDone.then(()=>finish(reported),()=>finish(detached ? reported : null));else finish(reported);
+      if(outputDone)void outputDone.then(()=>finish(reported),()=>finish(detached ? reported : null));
+      else if (bwrapReport !== undefined && !bwrapReportRead && heldStderr !== undefined && heldStderr.length > 0) {
+        const late = setTimeout(() => finish(reported), BWRAP_REPORT_WAIT_MS);
+        void bwrapReport.then(() => { clearTimeout(late); finish(reported); });
+      } else finish(reported);
     });
     child.on("error", (err) => {
       dropProfileFile();
