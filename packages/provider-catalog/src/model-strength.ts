@@ -514,6 +514,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "doubao-seed-2.1-pro-260915": "medium", // unsure
   "doubao-seed-2.1-turbo": "weak", // unsure
   "doubao-seed-2.1-turbo-260628": "weak", // unsure
+  "doubao-seed-2.2-turbo-261215": "medium", // unsure
   "doubao-seed-evolving": "weak", // unsure
   "elorian/glimpse": "weak", // unsure
   "finetuned-llama-3-70b": "weak",

@@ -25845,12 +25845,11 @@
         "supported": {
           "value": true,
           "source": "official-doc",
-          "sourceRef": "https://learn.microsoft.com/en-ie/azure/ai-foundry/openai/how-to/reasoning — GPT-6 reasoning feature table (retrieved 2026-09-19).",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — GPT-6 reasoning models table: Reasoning effort supported for `gpt-6-astra`; \"These models don't support none\"; low to xhigh, and \"max works only with GPT-6 or GPT-5.6 models and the Responses API\".",
           "confidence": "declared",
-          "observedAt": "2026-09-19T00:00:00Z"
+          "observedAt": "2026-12-23T00:00:00Z"
         },
         "efforts": [
-          "none",
           "low",
           "medium",
           "high",
@@ -25929,12 +25928,20 @@
         "supported": {
           "value": true,
           "source": "official-doc",
-          "sourceRef": "MAKER page for the model this row serves (the serving provider's own pages state nothing for it): https://developers.openai.com/api/docs/models/gpt-6-luna (read 2026-09-27): \"reasoning.effort supports none, low, medium (default), high, xhigh, and max\" — effort values ['none', 'low', 'medium', 'high', 'xhigh', 'max'] (via `reasoning.effort`) are not recorded: not the literal this adapter sends, or not the serving provider's own statement",
-          "confidence": "inferred",
-          "observedAt": "2026-09-27T00:00:00Z"
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — GPT-6 reasoning models table: Reasoning effort supported for `gpt-6-luna`; it supports function tools on Chat Completions \"only when reasoning_effort is none\"; low to xhigh, and \"max works only with GPT-6 or GPT-5.6 models and the Responses API\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
         },
-        "efforts": [],
-        "continuation": "none"
+        "efforts": [
+          "none",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "none",
+        "defaultEffort": "medium"
       },
       "canonicalModelId": "gpt-6-luna",
       "modelFamily": "gpt",
@@ -26003,14 +26010,588 @@
         "supported": {
           "value": true,
           "source": "official-doc",
-          "sourceRef": "MAKER page for the model this row serves (the serving provider's own pages state nothing for it): https://developers.openai.com/api/docs/models/gpt-6-sol (read 2026-09-27): \"reasoning.effort supports none, low, medium (default), high, xhigh, and max\" — effort values ['none', 'low', 'medium', 'high', 'xhigh', 'max'] (via `reasoning.effort`) are not recorded: not the literal this adapter sends, or not the serving provider's own statement",
-          "confidence": "inferred",
-          "observedAt": "2026-09-27T00:00:00Z"
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — GPT-6 reasoning models table: Reasoning effort supported for `gpt-6-sol`; it supports function tools on Chat Completions \"only when reasoning_effort is none\"; low to xhigh, and \"max works only with GPT-6 or GPT-5.6 models and the Responses API\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
         },
-        "efforts": [],
-        "continuation": "none"
+        "efforts": [
+          "none",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "none",
+        "defaultEffort": "medium"
       },
       "canonicalModelId": "gpt-6-sol",
+      "modelFamily": "gpt",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-openai/gpt-6.1-sol",
+      "providerId": "azure-openai",
+      "upstreamId": "gpt-6.1-sol",
+      "displayName": "GPT-6.1 Sol (Azure deployment)",
+      "aliases": [],
+      "endpoints": [
+        "chat",
+        "responses"
+      ],
+      "contextWindow": {
+        "value": 1050000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-sol (2026-09-29): context window 1,050,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-sol (2026-09-29): max output tokens 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-sol (2026-09-29): text and image input",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-sol (2026-09-29): text output",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-sol (2026-09-29): functions, tools, and parallel tool calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-sol (2026-09-29): structured outputs",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — GPT-6 reasoning models table: Reasoning effort supported for `gpt-6.1-sol`; \"These models don't support none\"; low to xhigh, and \"max works only with GPT-6 or GPT-5.6 models and the Responses API\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "medium",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — \"When using the latest reasoning models with the Responses API you can use the reasoning summary parameter to receive summaries\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "reasoning.summary",
+            "values": [
+              "auto",
+              "detailed"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-10-05) — \"When using the latest reasoning models with the Responses API you can use the reasoning summary parameter\"; the page's API and feature support table marks Reasoning summary as supported for this model. Values from the page's example, `auto`, `concise` or `detailed` (\"gpt-5 series do not support concise\", so `concise` is not listed). Responses API only: the adapter's Chat Completions leg sends no `reasoning.summary`. Not supported with multi-agent orchestration, which Winter does not enable.",
+          "confidence": "declared",
+          "observedAt": "2026-10-05T00:00:00Z"
+        },
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "experimental",
+      "maxInputTokens": {
+        "value": 922000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-sol (2026-09-29): Input: 922,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "gpt-6.1-sol",
+      "modelFamily": "gpt",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-openai/gpt-6.1-terra",
+      "providerId": "azure-openai",
+      "upstreamId": "gpt-6.1-terra",
+      "displayName": "GPT-6.1 Terra (Azure deployment)",
+      "aliases": [],
+      "endpoints": [
+        "chat",
+        "responses"
+      ],
+      "contextWindow": {
+        "value": 1050000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-terra (2026-10-26): context window 1,050,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-terra (2026-10-26): max output tokens 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-terra (2026-10-26): text and image input",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-terra (2026-10-26): text output",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-terra (2026-10-26): functions, tools, and parallel tool calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-terra (2026-10-26): structured outputs",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — GPT-6 reasoning models table: Reasoning effort supported for `gpt-6.1-terra`; it supports function tools on Chat Completions \"only when reasoning_effort is none\"; low to xhigh, and \"max works only with GPT-6 or GPT-5.6 models and the Responses API\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "none",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "medium",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — \"When using the latest reasoning models with the Responses API you can use the reasoning summary parameter to receive summaries\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "reasoning.summary",
+            "values": [
+              "auto",
+              "detailed"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-10-05) — \"When using the latest reasoning models with the Responses API you can use the reasoning summary parameter\"; the page's API and feature support table marks Reasoning summary as supported for this model. Values from the page's example, `auto`, `concise` or `detailed` (\"gpt-5 series do not support concise\", so `concise` is not listed). Responses API only: the adapter's Chat Completions leg sends no `reasoning.summary`. Not supported with multi-agent orchestration, which Winter does not enable.",
+          "confidence": "declared",
+          "observedAt": "2026-10-05T00:00:00Z"
+        },
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "experimental",
+      "maxInputTokens": {
+        "value": 922000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.1-terra (2026-10-26): Input: 922,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "gpt-6.1-terra",
+      "modelFamily": "gpt",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-openai/gpt-6.2-astra",
+      "providerId": "azure-openai",
+      "upstreamId": "gpt-6.2-astra",
+      "displayName": "GPT-6.2 Astra (Azure deployment)",
+      "aliases": [],
+      "endpoints": [
+        "chat",
+        "responses"
+      ],
+      "contextWindow": {
+        "value": 1050000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-astra (2026-11-17): context window 1,050,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-astra (2026-11-17): max output tokens 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-astra (2026-11-17): text and image input",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-astra (2026-11-17): text output",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-astra (2026-11-17): functions, tools, and parallel tool calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-astra (2026-11-17): structured outputs",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — GPT-6 reasoning models table: Reasoning effort supported for `gpt-6.2-astra`; \"These models don't support none\"; low to xhigh, and \"max works only with GPT-6 or GPT-5.6 models and the Responses API\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "medium",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — \"When using the latest reasoning models with the Responses API you can use the reasoning summary parameter to receive summaries\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "reasoning.summary",
+            "values": [
+              "auto",
+              "detailed"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-10-05) — \"When using the latest reasoning models with the Responses API you can use the reasoning summary parameter\"; the page's API and feature support table marks Reasoning summary as supported for this model. Values from the page's example, `auto`, `concise` or `detailed` (\"gpt-5 series do not support concise\", so `concise` is not listed). Responses API only: the adapter's Chat Completions leg sends no `reasoning.summary`. Not supported with multi-agent orchestration, which Winter does not enable.",
+          "confidence": "declared",
+          "observedAt": "2026-10-05T00:00:00Z"
+        },
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "experimental",
+      "maxInputTokens": {
+        "value": 922000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-astra (2026-11-17): Input: 922,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "gpt-6.2-astra",
+      "modelFamily": "gpt",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-openai/gpt-6.2-sol",
+      "providerId": "azure-openai",
+      "upstreamId": "gpt-6.2-sol",
+      "displayName": "GPT-6.2 Sol (Azure deployment)",
+      "aliases": [],
+      "endpoints": [
+        "chat",
+        "responses"
+      ],
+      "contextWindow": {
+        "value": 1050000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-sol (2026-11-17): context window 1,050,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-sol (2026-11-17): max output tokens 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-sol (2026-11-17): text and image input",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-sol (2026-11-17): text output",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-sol (2026-11-17): functions, tools, and parallel tool calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-sol (2026-11-17): structured outputs",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — GPT-6 reasoning models table: Reasoning effort supported for `gpt-6.2-sol`; \"These models don't support none\"; low to xhigh, and \"max works only with GPT-6 or GPT-5.6 models and the Responses API\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "medium",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — \"When using the latest reasoning models with the Responses API you can use the reasoning summary parameter to receive summaries\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "reasoning.summary",
+            "values": [
+              "auto",
+              "detailed"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-10-05) — \"When using the latest reasoning models with the Responses API you can use the reasoning summary parameter\"; the page's API and feature support table marks Reasoning summary as supported for this model. Values from the page's example, `auto`, `concise` or `detailed` (\"gpt-5 series do not support concise\", so `concise` is not listed). Responses API only: the adapter's Chat Completions leg sends no `reasoning.summary`. Not supported with multi-agent orchestration, which Winter does not enable.",
+          "confidence": "declared",
+          "observedAt": "2026-10-05T00:00:00Z"
+        },
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "experimental",
+      "maxInputTokens": {
+        "value": 922000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.2-sol (2026-11-17): Input: 922,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "gpt-6.2-sol",
+      "modelFamily": "gpt",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-openai/gpt-6.3-astra",
+      "providerId": "azure-openai",
+      "upstreamId": "gpt-6.3-astra",
+      "displayName": "GPT-6.3 Astra (Azure deployment)",
+      "aliases": [],
+      "endpoints": [
+        "chat",
+        "responses"
+      ],
+      "contextWindow": {
+        "value": 1050000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.3-astra (2026-12-11): context window 1,050,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.3-astra (2026-12-11): max output tokens 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.3-astra (2026-12-11): text and image input",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.3-astra (2026-12-11): text output",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.3-astra (2026-12-11): functions, tools, and parallel tool calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.3-astra (2026-12-11): structured outputs",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — GPT-6 reasoning models table: Reasoning effort supported for `gpt-6.3-astra`; \"These models don't support none\"; low to xhigh, and \"max works only with GPT-6 or GPT-5.6 models and the Responses API\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "medium",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-12-23) — \"When using the latest reasoning models with the Responses API you can use the reasoning summary parameter to receive summaries\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "reasoning.summary",
+            "values": [
+              "auto",
+              "detailed"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (read 2026-10-05) — \"When using the latest reasoning models with the Responses API you can use the reasoning summary parameter\"; the page's API and feature support table marks Reasoning summary as supported for this model. Values from the page's example, `auto`, `concise` or `detailed` (\"gpt-5 series do not support concise\", so `concise` is not listed). Responses API only: the adapter's Chat Completions leg sends no `reasoning.summary`. Not supported with multi-agent orchestration, which Winter does not enable.",
+          "confidence": "declared",
+          "observedAt": "2026-10-05T00:00:00Z"
+        },
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "experimental",
+      "maxInputTokens": {
+        "value": 922000,
+        "source": "official-doc",
+        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure (read 2026-12-23) — gpt-6.3-astra (2026-12-11): Input: 922,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "gpt-6.3-astra",
       "modelFamily": "gpt",
       "strength": "strong"
     },
@@ -30837,6 +31418,378 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "canonicalModelId": "claude-sonnet-4.6",
+      "modelFamily": "claude",
+      "strength": "medium"
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-fable-5-2",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-fable-5-2",
+      "displayName": "Claude Fable 5.2 (Bedrock)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-2.html (read 2026-12-23): \"Context window: 1M tokens\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-2.html (read 2026-12-23): Input Modalities: Image Yes, Text Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-2.html (read 2026-12-23): Output Modalities: Text Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-2.html (read 2026-12-23): \"Client-side tool calling — Yes ( tool_choice types auto and none only)\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-2.html (read 2026-12-23): \"Client-side tool calling — Yes ( tool_choice types auto and none only)\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-2.html (read 2026-12-23): \"Max output tokens: 128K\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "claude-fable-5.2",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-haiku-5-5",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-haiku-5-5",
+      "displayName": "Claude Haiku 5.5 (Bedrock)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html (read 2026-12-23): \"Context window: 1M tokens\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html (read 2026-12-23): Input Modalities: Image Yes, Text Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html (read 2026-12-23): Output Modalities: Text Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html (read 2026-12-23): \"Client-side tool calling — Yes\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html (read 2026-12-23): \"Client-side tool calling — Yes\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html (read 2026-12-23): \"Max output tokens: 128K\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "claude-haiku-5.5",
+      "modelFamily": "claude",
+      "strength": "weak"
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-opus-5-5",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-opus-5-5",
+      "displayName": "Claude Opus 5.5 (Bedrock)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html (read 2026-12-23): \"Context window: 1M tokens\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html (read 2026-12-23): Input Modalities: Image Yes, Text Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html (read 2026-12-23): Output Modalities: Text Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html (read 2026-12-23): \"Client-side tool calling — Yes ( tool_choice types auto and none only)\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html (read 2026-12-23): \"Client-side tool calling — Yes ( tool_choice types auto and none only)\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html (read 2026-12-23): \"Max output tokens: 128K\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "claude-opus-5.5",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-opus-5-6",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-opus-5-6",
+      "displayName": "Claude Opus 5.6 (Bedrock)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html (read 2026-12-23): \"Context window: 1M tokens\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html (read 2026-12-23): Input Modalities: Image Yes, Text Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html (read 2026-12-23): Output Modalities: Text Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html (read 2026-12-23): \"Client-side tool calling — Yes ( tool_choice types auto and none only)\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html (read 2026-12-23): \"Client-side tool calling — Yes ( tool_choice types auto and none only)\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html (read 2026-12-23): \"Max output tokens: 128K\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "claude-opus-5.6",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-sonnet-5-5",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-sonnet-5-5",
+      "displayName": "Claude Sonnet 5.5 (Bedrock)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html (read 2026-12-23): \"Context window: 1M tokens\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html (read 2026-12-23): Input Modalities: Image Yes, Text Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html (read 2026-12-23): Output Modalities: Text Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html (read 2026-12-23): \"Client-side tool calling — Yes ( tool_choice types auto and none only)\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html (read 2026-12-23): \"Client-side tool calling — Yes ( tool_choice types auto and none only)\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html (read 2026-12-23): \"Max output tokens: 128K\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "claude-sonnet-5.5",
+      "modelFamily": "claude",
+      "strength": "medium"
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-sonnet-5-6",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-sonnet-5-6",
+      "displayName": "Claude Sonnet 5.6 (Bedrock)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html (read 2026-12-23): \"Context window: 1M tokens\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html (read 2026-12-23): Input Modalities: Image Yes, Text Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html (read 2026-12-23): Output Modalities: Text Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html (read 2026-12-23): \"Client-side tool calling — Yes ( tool_choice types auto and none only)\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html (read 2026-12-23): \"Client-side tool calling — Yes ( tool_choice types auto and none only)\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html (read 2026-12-23): \"Max output tokens: 128K\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "claude-sonnet-5.6",
       "modelFamily": "claude",
       "strength": "medium"
     },
@@ -36133,6 +37086,89 @@
       "strength": "strong"
     },
     {
+      "key": "cloudflare-workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+      "providerId": "cloudflare-workers-ai",
+      "upstreamId": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+      "displayName": "DeepSeek V4.1 Flash 1214",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://developers.cloudflare.com/workers-ai/models/deepseek-v4.1-flash-1214/ (read 2026-12-23): Context Window 1,048,576 tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://developers.cloudflare.com/workers-ai/models/deepseek-v4.1-flash-1214/ (read 2026-12-23): Vision Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: the source states no output modality for this model, so `text` is Winter's inference for a chat model, NOT a vendor statement",
+        "confidence": "unknown",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://developers.cloudflare.com/workers-ai/models/deepseek-v4.1-flash-1214/ (read 2026-12-23): Function calling Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.cloudflare.com/workers-ai/models/deepseek-v4.1-flash-1214/ (read 2026-12-23): Function calling Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://developers.cloudflare.com/workers-ai/models/deepseek-v4.1-flash-1214/ (read 2026-12-23): Reasoning none low high (default) max",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "none",
+          "low",
+          "high",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.3,
+          "outputPerMTokUsd": 1.2,
+          "cacheReadPerMTokUsd": 0.006
+        },
+        "source": "official-doc",
+        "sourceRef": "https://developers.cloudflare.com/workers-ai/models/deepseek-v4.1-flash-1214/ (read 2026-12-23): Unit Pricing $0.3 per M input, $1.2 per M output, $0.006 per M cached input tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "deepseek-v4.1-flash-1214",
+      "modelFamily": "deepseek",
+      "strength": "medium"
+    },
+    {
       "key": "cloudflare-workers-ai/@cf/google/gemma-4-26b-a4b-it",
       "providerId": "cloudflare-workers-ai",
       "upstreamId": "@cf/google/gemma-4-26b-a4b-it",
@@ -37400,6 +38436,91 @@
       "canonicalModelId": "@cf/qwen/qwq-32b",
       "modelFamily": "other",
       "strength": "weak"
+    },
+    {
+      "key": "cloudflare-workers-ai/@cf/thinkingmachines/inkling-2-small",
+      "providerId": "cloudflare-workers-ai",
+      "upstreamId": "@cf/thinkingmachines/inkling-2-small",
+      "displayName": "Inkling 2 Small",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://developers.cloudflare.com/workers-ai/models/inkling-2-small/ (read 2026-12-23): Context Window 1,048,576 tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://developers.cloudflare.com/workers-ai/models/inkling-2-small/ (read 2026-12-23): Vision Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: the source states no output modality for this model, so `text` is Winter's inference for a chat model, NOT a vendor statement",
+        "confidence": "unknown",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://developers.cloudflare.com/workers-ai/models/inkling-2-small/ (read 2026-12-23): Function calling Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.cloudflare.com/workers-ai/models/inkling-2-small/ (read 2026-12-23): Function calling Yes",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://developers.cloudflare.com/workers-ai/models/inkling-2-small/ (read 2026-12-23): Reasoning none minimal low medium high (default) max",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.3,
+          "outputPerMTokUsd": 1,
+          "cacheReadPerMTokUsd": 0.1
+        },
+        "source": "official-doc",
+        "sourceRef": "https://developers.cloudflare.com/workers-ai/models/inkling-2-small/ (read 2026-12-23): Unit Pricing $0.3 per M input, $1 per M output, $0.1 per M cached input tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "thinkingmachines/inkling-2-small",
+      "modelFamily": "other",
+      "strength": "medium"
     },
     {
       "key": "cloudflare-workers-ai/@cf/zai-org/glm-4.7-flash",
@@ -57823,6 +58944,104 @@
       "canonicalModelId": "doubao-seed-2.1-turbo-260628",
       "modelFamily": "other",
       "strength": "weak"
+    },
+    {
+      "key": "doubao/doubao-seed-2-2-turbo-261215",
+      "providerId": "doubao",
+      "upstreamId": "doubao-seed-2-2-turbo-261215",
+      "displayName": "Doubao Seed 2.2 Turbo",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1024000,
+        "source": "official-doc",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1330310 (read 2026-12-23): \"上下文窗口: 1024K\"; K expanded as decimal, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 256000,
+        "source": "official-doc",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1330310 (read 2026-12-23): \"最大输出: 256K\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image",
+          "video"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1330310 (read 2026-12-23): \"多模态理解\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: the source states no output modality for this model, so `text` is Winter's inference for a chat model, NOT a vendor statement",
+        "confidence": "unknown",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1330310 (read 2026-12-23): \"工具调用\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1330310 (read 2026-09-27): \"函数调用 ✓\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://www.volcengine.com/docs/82379/1956279 (read 2026-12-23): `doubao-seed-2-2-turbo-261215` default high; \"传入 minimal ：将关闭思考\", medium maps to high, xhigh maps to max.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "minimal",
+          "low",
+          "high",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.447,
+          "outputPerMTokUsd": 2.235,
+          "cacheReadPerMTokUsd": 0.02235
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-12-23): \"Doubao-Seed-2.2-turbo | 输入长度 [0, 1024] | 3.00 | ... | 0.15 | ... | 15.00\" — CNY 3 input / 15 output / 0.15 cached input per 1M tokens; USD = CNY x 0.149 (ECB reference rate of 2026-12-22: 0.14911). Audio input is dearer and not recorded.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1330310 (read 2026-12-23): \"结构化输出\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "doubao-seed-2.2-turbo-261215",
+      "modelFamily": "other",
+      "strength": "medium"
     },
     {
       "key": "doubao/doubao-seed-evolving",
@@ -90075,7 +91294,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 262144,
         "source": "official-doc",
@@ -90554,7 +91773,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 163840,
         "source": "official-doc",
@@ -90641,7 +91860,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "reasoning": {
         "supported": {
           "value": true,
@@ -91074,7 +92293,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 131072,
         "source": "official-doc",
@@ -91368,7 +92587,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "reasoning": {
         "supported": {
           "value": true,
@@ -92225,7 +93444,7 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "nemotron-3-super-120b-a12b",
       "modelFamily": "nemotron",
       "strength": "medium"
@@ -92922,7 +94141,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 131072,
         "source": "official-doc",
@@ -93250,6 +94469,79 @@
       "strength": "medium"
     },
     {
+      "key": "nvidia/qwen/qwen4-35b-a3b",
+      "providerId": "nvidia",
+      "upstreamId": "qwen/qwen4-35b-a3b",
+      "displayName": "Qwen4 35B A3B",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://build.nvidia.com/qwen/qwen4-35b-a3b (read 2026-12-23): \"contextLength\":1048576",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://build.nvidia.com/qwen/qwen4-35b-a3b (read 2026-12-23): \"inputModalities\":[\"Text\",\"Image\"]",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://build.nvidia.com/qwen/qwen4-35b-a3b (read 2026-12-23): \"outputModalities\":[\"Text\"]",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://build.nvidia.com/qwen/qwen4-35b-a3b (read 2026-12-23): \"modelCapability\":{\"functionCalling\":true}",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://build.nvidia.com/qwen/qwen4-35b-a3b (read 2026-12-23): \"functionCalling\":true",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://build.nvidia.com/qwen/qwen4-35b-a3b (read 2026-12-23): \"modelCapability\":{\"reasoning\":true}; the page lists no effort values.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://build.nvidia.com/qwen/qwen4-35b-a3b (read 2026-12-23): \"structuredOutput\":true",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "qwen4-35b-a3b",
+      "modelFamily": "qwen",
+      "strength": "weak"
+    },
+    {
       "key": "nvidia/sarvamai/sarvam-m",
       "providerId": "nvidia",
       "upstreamId": "sarvamai/sarvam-m",
@@ -93532,6 +94824,79 @@
       "strength": "weak"
     },
     {
+      "key": "nvidia/thinkingmachines/inkling-2-small",
+      "providerId": "nvidia",
+      "upstreamId": "thinkingmachines/inkling-2-small",
+      "displayName": "Inkling 2 Small",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://build.nvidia.com/thinkingmachines/inkling-2-small (read 2026-12-23): \"contextLength\":1048576",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://build.nvidia.com/thinkingmachines/inkling-2-small (read 2026-12-23): \"inputModalities\":[\"Text\",\"Image\"]",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://build.nvidia.com/thinkingmachines/inkling-2-small (read 2026-12-23): \"outputModalities\":[\"Text\"]",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://build.nvidia.com/thinkingmachines/inkling-2-small (read 2026-12-23): \"modelCapability\":{\"functionCalling\":true}",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://build.nvidia.com/thinkingmachines/inkling-2-small (read 2026-12-23): \"functionCalling\":true",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://build.nvidia.com/thinkingmachines/inkling-2-small (read 2026-12-23): \"modelCapability\":{\"reasoning\":true}; the page lists no effort values.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://build.nvidia.com/thinkingmachines/inkling-2-small (read 2026-12-23): \"structuredOutput\":true",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "thinkingmachines/inkling-2-small",
+      "modelFamily": "other",
+      "strength": "medium"
+    },
+    {
       "key": "nvidia/upstage/solar-10.7b-instruct",
       "providerId": "nvidia",
       "upstreamId": "upstage/solar-10.7b-instruct",
@@ -93717,7 +95082,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "reasoning": {
         "supported": {
           "value": true,
@@ -143787,7 +145152,7 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "deepseek-v4-flash-202605",
       "modelFamily": "deepseek",
       "strength": "medium"
@@ -143875,6 +145240,85 @@
       "strength": "strong"
     },
     {
+      "key": "tencent-token-plan-anthropic/deepseek-v4.1-flash-1214",
+      "providerId": "tencent-token-plan-anthropic",
+      "upstreamId": "deepseek-v4.1-flash-1214",
+      "displayName": "DeepSeek V4.1 Flash 1214 (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `deepseek-v4.1-flash-1214`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `deepseek-v4.1-flash-1214`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 384000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `deepseek-v4.1-flash-1214`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130070 — the Token Plan's Claude Code guide sets ANTHROPIC_BASE_URL to https://api.lkeap.cloud.tencent.com/plan/anthropic (this row's endpoint); the plan's model list is https://cloud.tencent.com/document/product/1823/130119",
+        "confidence": "inferred",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130070 — the Token Plan's Claude Code guide sets ANTHROPIC_BASE_URL to https://api.lkeap.cloud.tencent.com/plan/anthropic (this row's endpoint); the plan's model list is https://cloud.tencent.com/document/product/1823/130119",
+        "confidence": "inferred",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `deepseek-v4.1-flash-1214`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "deepseek-v4.1-flash-1214",
+      "modelFamily": "deepseek",
+      "strength": "medium"
+    },
+    {
       "key": "tencent-token-plan-anthropic/glm-5",
       "providerId": "tencent-token-plan-anthropic",
       "upstreamId": "glm-5",
@@ -143950,7 +145394,7 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "glm-5",
       "modelFamily": "glm",
       "strength": "strong"
@@ -144031,7 +145475,7 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "glm-5.1",
       "modelFamily": "glm",
       "strength": "strong"
@@ -144278,6 +145722,85 @@
       "strength": "medium"
     },
     {
+      "key": "tencent-token-plan-anthropic/glm-5.4",
+      "providerId": "tencent-token-plan-anthropic",
+      "upstreamId": "glm-5.4",
+      "displayName": "GLM-5.4 (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `glm-5.4`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `glm-5.4`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `glm-5.4`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130070 — the Token Plan's Claude Code guide sets ANTHROPIC_BASE_URL to https://api.lkeap.cloud.tencent.com/plan/anthropic (this row's endpoint); the plan's model list is https://cloud.tencent.com/document/product/1823/130119",
+        "confidence": "inferred",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130070 — the Token Plan's Claude Code guide sets ANTHROPIC_BASE_URL to https://api.lkeap.cloud.tencent.com/plan/anthropic (this row's endpoint); the plan's model list is https://cloud.tencent.com/document/product/1823/130119",
+        "confidence": "inferred",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `glm-5.4`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "glm-5.4",
+      "modelFamily": "glm",
+      "strength": "strong"
+    },
+    {
       "key": "tencent-token-plan-anthropic/hy3",
       "providerId": "tencent-token-plan-anthropic",
       "upstreamId": "hy3",
@@ -144374,6 +145897,192 @@
       "strength": "medium"
     },
     {
+      "key": "tencent-token-plan-anthropic/hy4",
+      "providerId": "tencent-token-plan-anthropic",
+      "upstreamId": "hy4",
+      "displayName": "Hy4 (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 960000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists structured output.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists Cache caching.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "hy4",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
+      "key": "tencent-token-plan-anthropic/hy4-flash",
+      "providerId": "tencent-token-plan-anthropic",
+      "upstreamId": "hy4-flash",
+      "displayName": "Hy4 Flash (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4-flash`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 960000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4-flash`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4-flash`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists structured output.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists Cache caching.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4-flash`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "hy4-flash",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
       "key": "tencent-token-plan-anthropic/hy4-preview",
       "providerId": "tencent-token-plan-anthropic",
       "upstreamId": "hy4-preview",
@@ -144461,7 +146170,7 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "hy4-preview",
       "modelFamily": "hunyuan",
       "strength": "medium"
@@ -144625,6 +146334,85 @@
       "strength": "strong"
     },
     {
+      "key": "tencent-token-plan-anthropic/kimi-k3.1-pro",
+      "providerId": "tencent-token-plan-anthropic",
+      "upstreamId": "kimi-k3.1-pro",
+      "displayName": "Kimi K3.1 Pro (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `kimi-k3.1-pro`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `kimi-k3.1-pro`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `kimi-k3.1-pro`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130070 — the Token Plan's Claude Code guide sets ANTHROPIC_BASE_URL to https://api.lkeap.cloud.tencent.com/plan/anthropic (this row's endpoint); the plan's model list is https://cloud.tencent.com/document/product/1823/130119",
+        "confidence": "inferred",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130070 — the Token Plan's Claude Code guide sets ANTHROPIC_BASE_URL to https://api.lkeap.cloud.tencent.com/plan/anthropic (this row's endpoint); the plan's model list is https://cloud.tencent.com/document/product/1823/130119",
+        "confidence": "inferred",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `kimi-k3.1-pro`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "kimi-k3.1-pro",
+      "modelFamily": "kimi",
+      "strength": "strong"
+    },
+    {
       "key": "tencent-token-plan-anthropic/minimax-m2.7",
       "providerId": "tencent-token-plan-anthropic",
       "upstreamId": "minimax-m2.7",
@@ -144700,7 +146488,7 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
       "modelFamily": "minimax",
       "strength": "medium"
@@ -144777,6 +146565,243 @@
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
       "modelFamily": "minimax",
+      "strength": "medium"
+    },
+    {
+      "key": "tencent-token-plan-anthropic/minimax-m4",
+      "providerId": "tencent-token-plan-anthropic",
+      "upstreamId": "minimax-m4",
+      "displayName": "MiniMax M4 (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130070 — the Token Plan's Claude Code guide sets ANTHROPIC_BASE_URL to https://api.lkeap.cloud.tencent.com/plan/anthropic (this row's endpoint); the plan's model list is https://cloud.tencent.com/document/product/1823/130119",
+        "confidence": "inferred",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130070 — the Token Plan's Claude Code guide sets ANTHROPIC_BASE_URL to https://api.lkeap.cloud.tencent.com/plan/anthropic (this row's endpoint); the plan's model list is https://cloud.tencent.com/document/product/1823/130119",
+        "confidence": "inferred",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 256000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "minimax-m4",
+      "modelFamily": "minimax",
+      "strength": "strong"
+    },
+    {
+      "key": "tencent-token-plan-anthropic/minimax-m4-highspeed",
+      "providerId": "tencent-token-plan-anthropic",
+      "upstreamId": "minimax-m4-highspeed",
+      "displayName": "MiniMax M4 Highspeed (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4-highspeed`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4-highspeed`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130070 — the Token Plan's Claude Code guide sets ANTHROPIC_BASE_URL to https://api.lkeap.cloud.tencent.com/plan/anthropic (this row's endpoint); the plan's model list is https://cloud.tencent.com/document/product/1823/130119",
+        "confidence": "inferred",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130070 — the Token Plan's Claude Code guide sets ANTHROPIC_BASE_URL to https://api.lkeap.cloud.tencent.com/plan/anthropic (this row's endpoint); the plan's model list is https://cloud.tencent.com/document/product/1823/130119",
+        "confidence": "inferred",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4-highspeed`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 256000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4-highspeed`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "minimax-m4-highspeed",
+      "modelFamily": "minimax",
+      "strength": "strong"
+    },
+    {
+      "key": "tencent-token-plan-anthropic/step-5",
+      "providerId": "tencent-token-plan-anthropic",
+      "upstreamId": "step-5",
+      "displayName": "Step 5 (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `step-5`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `step-5`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `step-5`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130070 — the Token Plan's Claude Code guide sets ANTHROPIC_BASE_URL to https://api.lkeap.cloud.tencent.com/plan/anthropic (this row's endpoint); the plan's model list is https://cloud.tencent.com/document/product/1823/130119",
+        "confidence": "inferred",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130070 — the Token Plan's Claude Code guide sets ANTHROPIC_BASE_URL to https://api.lkeap.cloud.tencent.com/plan/anthropic (this row's endpoint); the plan's model list is https://cloud.tencent.com/document/product/1823/130119",
+        "confidence": "inferred",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `step-5`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "step-5",
+      "modelFamily": "other",
       "strength": "medium"
     },
     {
@@ -144907,7 +146932,7 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "deepseek-v4-flash-202605",
       "modelFamily": "deepseek",
       "strength": "medium"
@@ -144999,6 +147024,89 @@
       "strength": "strong"
     },
     {
+      "key": "tencent-token-plan/deepseek-v4.1-flash-1214",
+      "providerId": "tencent-token-plan",
+      "upstreamId": "deepseek-v4.1-flash-1214",
+      "displayName": "DeepSeek V4.1 Flash 1214 (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `deepseek-v4.1-flash-1214`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `deepseek-v4.1-flash-1214`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 384000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `deepseek-v4.1-flash-1214`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `deepseek-v4.1-flash-1214`: Function Calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-09-27): \"deepseek-v4-pro-202606 row: 深度思考 ✓ / Function Calling ✓\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `deepseek-v4.1-flash-1214`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "deepseek-v4.1-flash-1214",
+      "modelFamily": "deepseek",
+      "strength": "medium"
+    },
+    {
       "key": "tencent-token-plan/glm-5",
       "providerId": "tencent-token-plan",
       "upstreamId": "glm-5",
@@ -145078,7 +147186,7 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "glm-5",
       "modelFamily": "glm",
       "strength": "strong"
@@ -145163,7 +147271,7 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "glm-5.1",
       "modelFamily": "glm",
       "strength": "strong"
@@ -145422,6 +147530,89 @@
       "strength": "medium"
     },
     {
+      "key": "tencent-token-plan/glm-5.4",
+      "providerId": "tencent-token-plan",
+      "upstreamId": "glm-5.4",
+      "displayName": "GLM-5.4 (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `glm-5.4`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `glm-5.4`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `glm-5.4`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `glm-5.4`: Function Calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-09-27): \"glm-5.3 row: 深度思考 ✓ / Function Calling ✓\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `glm-5.4`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "glm-5.4",
+      "modelFamily": "glm",
+      "strength": "strong"
+    },
+    {
       "key": "tencent-token-plan/hy3",
       "providerId": "tencent-token-plan",
       "upstreamId": "hy3",
@@ -145522,6 +147713,200 @@
       "strength": "medium"
     },
     {
+      "key": "tencent-token-plan/hy4",
+      "providerId": "tencent-token-plan",
+      "upstreamId": "hy4",
+      "displayName": "Hy4 (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 960000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4`: Function Calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists structured output.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists Cache caching.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "hy4",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
+      "key": "tencent-token-plan/hy4-flash",
+      "providerId": "tencent-token-plan",
+      "upstreamId": "hy4-flash",
+      "displayName": "Hy4 Flash (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4-flash`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 960000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4-flash`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4-flash`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4-flash`: Function Calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists structured output.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists Cache caching.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `hy4-flash`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "hy4-flash",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
       "key": "tencent-token-plan/hy4-preview",
       "providerId": "tencent-token-plan",
       "upstreamId": "hy4-preview",
@@ -145613,7 +147998,7 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "hy4-preview",
       "modelFamily": "hunyuan",
       "strength": "medium"
@@ -145787,6 +148172,89 @@
       "strength": "strong"
     },
     {
+      "key": "tencent-token-plan/kimi-k3.1-pro",
+      "providerId": "tencent-token-plan",
+      "upstreamId": "kimi-k3.1-pro",
+      "displayName": "Kimi K3.1 Pro (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `kimi-k3.1-pro`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `kimi-k3.1-pro`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `kimi-k3.1-pro`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `kimi-k3.1-pro`: Function Calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-09-27): \"kimi-k3 row: 深度思考 ✓ / Function Calling ✓\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `kimi-k3.1-pro`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "kimi-k3.1-pro",
+      "modelFamily": "kimi",
+      "strength": "strong"
+    },
+    {
       "key": "tencent-token-plan/minimax-m2.7",
       "providerId": "tencent-token-plan",
       "upstreamId": "minimax-m2.7",
@@ -145866,7 +148334,7 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
       "modelFamily": "minimax",
       "strength": "medium"
@@ -145947,6 +148415,251 @@
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
       "modelFamily": "minimax",
+      "strength": "medium"
+    },
+    {
+      "key": "tencent-token-plan/minimax-m4",
+      "providerId": "tencent-token-plan",
+      "upstreamId": "minimax-m4",
+      "displayName": "MiniMax M4 (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4`: Function Calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-09-27): \"minimax-m3 row: 深度思考 ✓ / Function Calling ✓\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 256000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "minimax-m4",
+      "modelFamily": "minimax",
+      "strength": "strong"
+    },
+    {
+      "key": "tencent-token-plan/minimax-m4-highspeed",
+      "providerId": "tencent-token-plan",
+      "upstreamId": "minimax-m4-highspeed",
+      "displayName": "MiniMax M4 Highspeed (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4-highspeed`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4-highspeed`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4-highspeed`: Function Calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-09-27): \"minimax-m3 row: 深度思考 ✓ / Function Calling ✓\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4-highspeed`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 256000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `minimax-m4-highspeed`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "minimax-m4-highspeed",
+      "modelFamily": "minimax",
+      "strength": "strong"
+    },
+    {
+      "key": "tencent-token-plan/step-5",
+      "providerId": "tencent-token-plan",
+      "upstreamId": "step-5",
+      "displayName": "Step 5 (Token Plan)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `step-5`: context window 1M; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `step-5`: maximum input; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `step-5`: maximum output; k/M expanded as decimal",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130060 (read 2026-12-23) — the plan page documents no image input for its models, so text only, as on the sibling rows.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `step-5`: Function Calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-09-27): \"glm-5.3 row: 深度思考 ✓ / Function Calling ✓\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-12-23) — `step-5`: 深度思考",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "step-5",
+      "modelFamily": "other",
       "strength": "medium"
     },
     {
@@ -146565,7 +149278,7 @@
         "observedAt": "2026-09-25T10:06:30Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "hy4-preview",
       "modelFamily": "hunyuan",
       "strength": "medium"
@@ -148023,7 +150736,7 @@
         "observedAt": "2026-09-25T10:06:30Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "hy4-preview",
       "modelFamily": "hunyuan",
       "strength": "medium"

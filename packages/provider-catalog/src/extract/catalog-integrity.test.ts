@@ -363,6 +363,21 @@ describe("2026-12-23 refresh", () => {
     // Still served by its own page although a short public list leaves it out.
     expect(row("ollama-cloud/deepseek-v4-pro").status).toBe("candidate");
   });
+
+  test("Bedrock and Azure: the current Claude and GPT-6 models under the ids those clouds give them, unpriced", () => {
+    for (const id of ["claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]) {
+      const r = row(`bedrock/global.anthropic.${id}`);
+      expect([id, r.canonicalModelId, r.contextWindow!.value, r.maxOutputTokens!.value, r.reasoning, r.pricing]).toEqual([id, id.replace(/-(\d)-(\d)$/, "-$1.$2"), 1000000, 128000, undefined, undefined]);
+    }
+    const all = ["low", "medium", "high", "xhigh", "max"];
+    for (const id of ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-astra"]) expect([id, row(`azure-openai/${id}`).reasoning!.efforts, row(`azure-openai/${id}`).pricing]).toEqual([id, all, undefined]);
+    for (const id of ["gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna"]) expect([id, row(`azure-openai/${id}`).reasoning!.efforts]).toEqual([id, ["none", ...all]]);
+  });
+
+  test("every family slot names a model some provider still serves", () => {
+    const served = new Set(catalog.models.filter((m) => m.status !== "deprecated").map((m) => m.canonicalModelId));
+    for (const family of catalog.families) for (const slot of family.slots) expect([family.id, slot.name, served.has(slot.canonicalModelId)]).toEqual([family.id, slot.name, true]);
+  });
 });
 
 describe("pricing (R6-H, R6-9)", () => {
@@ -550,6 +565,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "cloudflare-workers-ai/@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
       "cloudflare-workers-ai/@cf/deepseek-ai/deepseek-v4-flash-0731",
       "cloudflare-workers-ai/@cf/deepseek-ai/deepseek-v4-pro-0813",
+      "cloudflare-workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1214",
       "cloudflare-workers-ai/@cf/google/gemma-4-26b-a4b-it",
       "cloudflare-workers-ai/@cf/ibm-granite/granite-4.0-h-micro",
       "cloudflare-workers-ai/@cf/meta/llama-3.1-8b-instruct-fp8",
@@ -568,6 +584,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "cloudflare-workers-ai/@cf/qwen/qwen3-30b-a3b-fp8",
       "cloudflare-workers-ai/@cf/qwen/qwen3.8-27b",
       "cloudflare-workers-ai/@cf/qwen/qwq-32b",
+      "cloudflare-workers-ai/@cf/thinkingmachines/inkling-2-small",
       "cloudflare-workers-ai/@cf/zai-org/glm-4.7-flash",
       "cloudflare-workers-ai/@cf/zai-org/glm-5.2",
       "cloudflare-workers-ai/@cf/zai-org/glm-5.3",
@@ -725,6 +742,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "doubao/doubao-seed-2-1-pro-260628",
       "doubao/doubao-seed-2-1-pro-260915",
       "doubao/doubao-seed-2-1-turbo-260628",
+      "doubao/doubao-seed-2-2-turbo-261215",
       "doubao/doubao-seed-evolving",
       "fireworks/deepseek-v4p1-flash",
       "fireworks/deepseek-v4p1-flash-1214",
