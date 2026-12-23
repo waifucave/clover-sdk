@@ -70,6 +70,8 @@ const { text, language, seconds, costUsd } = await transcribe({
 A host that keeps the key to itself passes its placeholder as `apiKey` and runs the call inside `runWithProviderTransport(keyedTransport(fetch, placeholder, authName), ...)`. A failure is a `ProviderRequestError` with the same codes as a
 model call's (`auth`, `billing`, `rate_limit`, `capability`, `aborted` ...); neither the sound nor the words are ever in it.
 
+A plugin whose host keeps the key exports `speechListenerHandlers({ model, auth, name })`: its `listen` and `ready`.
+
 As it is spoken, for a model whose `live` in the catalogue is built:
 
 ```ts

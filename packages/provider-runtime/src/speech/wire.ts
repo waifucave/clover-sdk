@@ -20,6 +20,8 @@ export interface WireAnswer {
   costUsd?: number;
 }
 export interface SpeechWire {
+  /** A free request, after the endpoint, that the provider answers with 401 when the key is wrong. */
+  check: string;
   /** The header the key goes in. */
   key(apiKey: string): Record<string, string>;
   request(m: SpeechModelDescriptor, base: string, audio: Uint8Array, file: AudioFile, language: string | undefined): WireRequest;
@@ -54,7 +56,8 @@ export function languageHint(m: SpeechModelDescriptor, language: string | undefi
 }
 
 /** OpenAI's form, which OpenRouter takes too; they differ in how a language is named. */
-const openai = (languageField: "languages[]" | "language"): SpeechWire => ({
+const openai = (languageField: "languages[]" | "language", check: string): SpeechWire => ({
+  check,
   key: bearer,
   request: (m, at, audio, file, language) => form(`${at}/audio/transcriptions`, [
     ["model", m.upstreamId], ["response_format", "json"], ...(language !== undefined ? [[languageField, language] as const] : []), ["file", audio, `audio.${file}`, AUDIO_TYPES[file]],
@@ -68,6 +71,7 @@ const openai = (languageField: "languages[]" | "language"): SpeechWire => ({
 });
 
 const google: SpeechWire = {
+  check: "/v1beta/models?pageSize=1",
   key: (k) => ({ "x-goog-api-key": k }),
   request: (m, at, audio, file, language) => ({
     url: `${at}/v1beta/interactions`,
@@ -89,6 +93,7 @@ const google: SpeechWire = {
 };
 
 const xai: SpeechWire = {
+  check: "/api-key",
   key: bearer,
   // The file must be the last field.
   request: (m, at, audio, file, language) => form(`${at}/stt`, [["model", m.upstreamId], ...(language !== undefined ? [["language", language] as const] : []), ["file", audio, `audio.${file}`, AUDIO_TYPES[file]]]),
@@ -96,6 +101,7 @@ const xai: SpeechWire = {
 };
 
 const fish: SpeechWire = {
+  check: "/model?page_size=1",
   key: bearer,
   // The model goes in a header: a missing or unknown one is served and billed as another model, without an error. Its marks for speakers and noises are turned
   // off; left on, they stand among the words.
@@ -105,4 +111,4 @@ const fish: SpeechWire = {
   answer: (j) => (text(j.text) ? { text: j.text, ...(text(j.language_code) ? { language: j.language_code } : {}), ...(num(j.duration) ? { seconds: j.duration } : {}) } : undefined),
 };
 
-export const SPEECH_WIRES: Readonly<Record<string, SpeechWire>> = { openai: openai("languages[]"), openrouter: openai("language"), google, xai, "fish-audio": fish };
+export const SPEECH_WIRES: Readonly<Record<string, SpeechWire>> = { openai: openai("languages[]", "/models"), openrouter: openai("language", "/key"), google, xai, "fish-audio": fish };
