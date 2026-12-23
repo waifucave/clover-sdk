@@ -4,6 +4,15 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- Text to speech, for a text that is still being written: `openSpeech({ model, voice?, language?, onAudio, onWords?, apiKey? })` in `@waifucave/clover-provider-runtime`, over Fish Audio, xAI, Google and ElevenLabs. Each sentence is spoken as soon as it is whole; `stop()` ends it at once, and `heard(seconds)` answers which words had sounded by then and which hadn't. `onWords` says when each word sounds, where the provider does (Google doesn't). All of it goes over HTTP, so also through a host's keyed fetch.
+- `speechVoices({ model, search?, language? })`: a provider's voices to choose from.
+- `speechSpeakerHandlers({ models, auth, name })`: a provider's speaking models as the `speak`, `ready` and `voices` a speaking plugin exports. The key stays with the host.
+- The voice catalogue, `VOICE_MODELS` in `@waifucave/clover-provider-catalog`: per model its price by bytes, characters or sound (with the day it changes: Google's doubles on 2027-01-01), languages, timing, sources, and the announced end and successor: OpenAI's three end on 2027-01-06 and Fish Audio's S1 on 2026-12-31. OpenAI's are listed for that and never built. `voiceModelEnded` and `voicePriceAt` read them for a day.
+- A plugin's `auth` entry can place its key in `xi-api-key` (ElevenLabs), which is taken out of answers and off redirects as the others are.
+- Nothing here has been run against a real account; the tests answer in the shapes the providers document.
+
 ## 0.0.130
 
 - xAI: a request with the person's own API key goes to `https://api.grok.com/v1`, the address xAI's documentation names now. The older `https://api.x.ai/v1` still answered on 2026-12-23. An address a person set stays. The sign-in with a subscription is unchanged.

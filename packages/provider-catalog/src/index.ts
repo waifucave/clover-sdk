@@ -134,3 +134,6 @@ export function __resetCatalogCacheForTests(): void {
 // 2026-12-23: speech to text, a list of its own beside the language models'.
 export { SPEECH_KEY_ONLY, SPEECH_MODELS, speechModelsOf, speechPriceAt } from "./speech.ts";
 export type { SpeechModelDescriptor, SpeechPrice } from "./speech.ts";
+// 2026-12-23: text to speech, likewise.
+export { VOICE_MODELS, voiceModelEnded, voiceModelsOf, voicePriceAt } from "./voice.ts";
+export type { VoiceModelDescriptor, VoicePrice } from "./voice.ts";

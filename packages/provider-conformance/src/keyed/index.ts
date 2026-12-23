@@ -100,7 +100,7 @@ export const KEYED_FETCH_CASES: ReadonlyArray<ConformanceCaseSpec<KeyedFetchCase
   { id: "declared-hosts-only", question: "is a request to a host the plugin did not declare refused before anything is sent?" },
   { id: "https-or-loopback", question: "is plain http refused except to this computer's loopback?" },
   { id: "key-in-placement", question: "does the key go where its auth entry declares (default `Authorization: Bearer`), and only there, whatever the request asks?" },
-  { id: "placement-closed-list", question: "is an auth entry whose placement is off the closed list (`authorization`, `x-api-key`, `api-key`, `x-goog-api-key`) refused when the fetch is built?" },
+  { id: "placement-closed-list", question: "is an auth entry whose placement is off the closed list (`authorization`, `x-api-key`, `api-key`, `x-goog-api-key`, `xi-api-key`) refused when the fetch is built?" },
   { id: "key-never-echoed", question: "is every response header that carries the key removed before the caller sees it?" },
   { id: "caller-cannot-set-the-key", question: "is a request that sets the key's header itself refused?" },
   { id: "abort-reaches-token-wait", question: "does the caller's abort end a request still waiting on its token source?" },
@@ -554,7 +554,7 @@ export const MODEL_ADAPTER_CASES: ReadonlyArray<ConformanceCaseSpec<ModelAdapter
 ];
 
 const CONTEXT_MEMBERS: ReadonlySet<string> = new Set(["connection", "fetch", "socket", "secrets", "stallTimeoutMs", "log", "signal", "limits"]);
-const CREDENTIAL_HEADERS = ["authorization", "proxy-authorization", "x-api-key", "api-key", "x-goog-api-key"];
+const CREDENTIAL_HEADERS = ["authorization", "proxy-authorization", "x-api-key", "api-key", "x-goog-api-key", "xi-api-key"];
 
 export interface RunModelAdapterConformanceOptions {
   subject: string;

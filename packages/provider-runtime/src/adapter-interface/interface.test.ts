@@ -23,7 +23,7 @@ const pins: [
   Exactly<keyof KeyedFetchInit, "method" | "headers" | "body" | "signal">,
   // A request names WHICH key and how long silence may last; never where the key goes (review B1).
   Exactly<keyof KeyedFetchOptions, "auth" | "idleTimeoutMs">,
-  Exactly<KeyPlacement["header"], "authorization" | "x-api-key" | "api-key" | "x-goog-api-key">,
+  Exactly<KeyPlacement["header"], "authorization" | "x-api-key" | "api-key" | "x-goog-api-key" | "xi-api-key">,
   Exactly<keyof KeyedAuthEntry, "source" | "placement">,
   // No credential store and no reference: the members that made an adapter hold the key are gone.
   Exactly<Extract<keyof AdapterContext, "credentials" | "authRef">, never>,

@@ -7,7 +7,7 @@
 //      to this computer's loopback (a model served locally, a test's fake). No user info in a URL.
 //   2. THE KEY IS ADDED HERE, WHERE ITS ENTRY SAYS. Each `auth` entry carries its placement, declared
 //      once (the plugin's manifest, held by the core) and taken from a closed list: `authorization`
-//      with a scheme (default `Bearer`), `x-api-key`, `api-key` or `x-goog-api-key`. A request names
+//      with a scheme (default `Bearer`), `x-api-key`, `api-key`, `x-goog-api-key` or `xi-api-key`. A request names
 //      only WHICH entry; it never chooses where the key goes, so it can never steer the key into a
 //      header a server reflects (`origin`, `x-request-id`) or one that changes the request (`host`). A
 //      request that sets its entry's header itself is refused (`credential_header`).

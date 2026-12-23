@@ -40,7 +40,7 @@ function form(url: string, parts: readonly FormPart[], headers: Record<string, s
 }
 
 /** The provider's own spelling of a language, or `undefined` when it doesn't list it (it then finds the language itself). */
-export function languageHint(m: SpeechModelDescriptor, language: string | undefined): string | undefined {
+export function languageHint(m: Pick<SpeechModelDescriptor, "provider" | "languages">, language: string | undefined): string | undefined {
   if (language === undefined) return undefined;
   const wanted = language.replace(/_/g, "-").toLowerCase();
   if (m.languages === undefined) return base(wanted) === "zh" && /^zh-(cn|tw|hk)$/.test(wanted) && m.provider === "openai" ? wanted : base(wanted);

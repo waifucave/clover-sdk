@@ -83,6 +83,32 @@ const { text } = await live.finish(); // or live.stop()
 It needs Bun, or a host's own door (`runWithProviderSocket` with `keyedSocketDoor`). That door carries text and places keys in headers, so today only OpenAI's
 live sound goes through it. If the provider ends it in the middle, `onCut` is told and `finish()` answers with the words so far.
 
+## Text to speech
+
+```ts
+import { VOICE_MODELS } from "@waifucave/clover-provider-catalog";
+import { openSpeech, speechVoices } from "@waifucave/clover-provider-runtime";
+
+const speech = openSpeech({
+  model: "fish-audio/s3-pro", // an id from VOICE_MODELS whose `built` is true
+  voice, // optional: an id from speechVoices({ model, apiKey, search: "warm" })
+  apiKey,
+  onAudio: (samples) => player.write(samples), // 16-bit mono at 24 kHz, in order; a promise it returns is waited for
+  onWords: (words, sentence) => highlight(words), // optional: when each word sounds, for a model whose `timing` says so
+});
+speech.say("The first sentence. The sec"); // as it is written, cut anywhere: each sentence is spoken as soon as it is whole
+speech.say("ond one.");
+const { seconds, costUsd } = await speech.finish();
+```
+
+`stop()` ends it at once, and `heard(seconds)` says which words had sounded after so many seconds of it and which hadn't: what a conversation goes on from when
+the person talks over it. Brackets in the text are said as signs; `marks: true` lets the provider's own directions (`[laugh]`) through. What makes no sense to
+the ear, such as code or a table, is the caller's to leave out.
+
+A failure is a `ProviderRequestError`, and what came before a sentence that failed is still handed over. The key works as for `transcribe`. A plugin whose host
+keeps it exports `speechSpeakerHandlers({ models, auth, name })`: its `speak`, `ready` and `voices`. ElevenLabs takes its key in `xi-api-key`, so the plugin's
+`auth` entry places it there.
+
 ## Supported public API and versioning (0.0.56)
 
 **What is supported.** Every name exported from the two entry points below, with the types they

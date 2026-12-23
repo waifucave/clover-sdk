@@ -74,6 +74,7 @@ export const CREDENTIAL_HEADER_NAMES: readonly string[] = [
   "x-api-key",
   "api-key",
   "x-goog-api-key",
+  "xi-api-key",
   "x-amz-security-token",
   "x-amz-date",
   "x-amz-content-sha256",

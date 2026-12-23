@@ -5,3 +5,8 @@ export { speechListenerHandlers } from "./plugin-listener.ts";
 export type { SpeechHandlerContext, SpeechListenerOptions } from "./plugin-listener.ts";
 export { openTranscription } from "./live.ts";
 export type { LiveRequest, LiveTranscription, LiveWords } from "./live.ts";
+// Text to speech (2026-12-23): `openSpeech` for a text while it is written, `speechVoices` for the voices to choose from.
+export { openSpeech, speechVoices, voiceModel } from "./speak.ts";
+export type { Heard, Speech, SpeechRequest, SpeechSpent, SpokenWord, Voice } from "./speak.ts";
+export { speechSpeakerHandlers } from "./plugin-speaker.ts";
+export type { SpeechSpeakerOptions } from "./plugin-speaker.ts";

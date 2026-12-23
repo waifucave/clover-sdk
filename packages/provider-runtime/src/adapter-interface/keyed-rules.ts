@@ -26,7 +26,7 @@ export interface KeyedTokenSource {
 }
 
 /** The only headers a key may go in (rule 2). */
-export const KEY_HEADERS = ["authorization", "x-api-key", "api-key", "x-goog-api-key"] as const;
+export const KEY_HEADERS = ["authorization", "x-api-key", "api-key", "x-goog-api-key", "xi-api-key"] as const;
 export type KeyHeader = (typeof KEY_HEADERS)[number];
 
 /** Where an `auth` entry's key goes: declared once per entry, never per request. */
