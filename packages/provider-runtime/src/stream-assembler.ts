@@ -98,7 +98,8 @@ export type AssemblerStreamEvent =
   | { type: "content_block_start"; index: number; content_block: { type: "text"; text: "" } | { type: "thinking"; thinking: ""; signature: "" } | { type: "redacted_thinking"; data: "" } | { type: "tool_use"; id: string; name: string; input: Record<string, never> } }
   | { type: "content_block_delta"; index: number; delta: { type: "text_delta"; text: string } | { type: "thinking_delta"; thinking: string } | { type: "input_json_delta"; partial_json: string } }
   | { type: "content_block_stop"; index: number }
-  | { type: "message_delta"; delta: { stop_reason: AssembledStopReason } }
+  /** `usage`: the tokens this request's model wrote, where the provider said so before the end. */
+  | { type: "message_delta"; delta: { stop_reason: AssembledStopReason }; usage?: { output_tokens: number } }
   | { type: "message_stop" };
 
 /** One live step of one reasoning block. `blockId` is a fresh UUID per block; every `start` gets exactly one `end`. Never carries opaque material. */
@@ -337,7 +338,7 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
         case "done":
           stopReason = event.stopReason;
           stopDetails = event.stopDetails;
-          emitter.messageStop(event.stopReason);
+          emitter.messageStop(event.stopReason, usage?.outputTokens);
           break;
         case "error":
           // An overflow the stream reported before producing anything is not a committed turn --
@@ -544,10 +545,10 @@ class StreamEventEmitter {
     this.emit({ type: "content_block_stop", index });
   }
 
-  messageStop(stopReason: AssembledStopReason): void {
+  messageStop(stopReason: AssembledStopReason, outputTokens: number | undefined): void {
     if (!this.streaming) return;
     this.closeText();
-    this.emit({ type: "message_delta", delta: { stop_reason: stopReason } });
+    this.emit({ type: "message_delta", delta: { stop_reason: stopReason }, ...(outputTokens === undefined ? {} : { usage: { output_tokens: outputTokens } }) });
     this.emit({ type: "message_stop" });
   }
 
