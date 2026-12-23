@@ -190,3 +190,6 @@ export function fakeCompactionController(opts?: {
     },
   };
 }
+
+/** A controller's refusal of a conversation that is short already; the `compact` control answers it as `nothing_to_compact`. */
+export class NothingToCompactError extends Error {}

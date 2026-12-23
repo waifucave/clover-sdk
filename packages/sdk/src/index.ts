@@ -1,4 +1,6 @@
 export { query } from "./query.ts";
+export { compactionRoom } from "./context-usage.ts";
+export type { ContextUsage, ContextUsageItem, ContextUsageParts } from "./context-usage.ts";
 export { prepareGuidedQuery, claimGuidedQuery, consumeGuidedQueryCorrelation, closeGuidedQuery, GUIDED_QUERY_CONFIG_MAX_BYTES, GUIDED_QUERY_CORRELATION_CAPACITY } from "./guided-query-preparation.ts";
 export type { GuidedQueryPreparation, GuidedQueryClaim, GuidedQueryCallbacks, GuidedQueryCorrelation } from "./guided-query-preparation.ts";
 export { claimGuidedGuestIssuer } from "./guided-guest-attestation.ts";

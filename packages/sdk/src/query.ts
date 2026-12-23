@@ -1,3 +1,4 @@
+import type { ContextUsage } from "./context-usage.ts";
 import { RUNTIME_CONTEXT_SUBTYPE, RUNTIME_CONTEXT_VERSION, parseRuntimeContextRequest, parseRuntimeContextSnapshot } from "./runtime-context.ts";
 import { claimGuidedQuery, closeGuidedQuery, assertGuidedQueryCorrelation, assertGuidedQueryClaimActive, type GuidedQueryClaim, type GuidedQueryCorrelation, type GuidedQueryPreparation } from "./guided-query-preparation.ts";
 import { retireGuidedGuestTicket, spendGuidedGuestTicket } from "./guided-guest-attestation.ts";
@@ -234,14 +235,23 @@ export interface Query extends AsyncGenerator<SdkMessage> {
    * WS-23 -- WINTER-ONLY, additive: compact the conversation NOW, on the model the session is live on,
    * and resolve once it has finished (`retainedCount`: the messages kept beside the summary). A host
    * calls it before a switch to another provider whose model cannot hold the conversation, so the model
-   * being left writes the summary. Rejects with `busy` while a turn (or another compaction) runs, and
-   * with `compaction_failed` when there was nothing to compact or the summarizer failed.
+   * being left writes the summary. Rejects with the code `busy` while a turn (or another compaction)
+   * runs, `nothing_to_compact` when the conversation is short already, and `compaction_failed` when the summary failed.
    *
    * OPTIONAL on the interface (every `Query` this package returns has it): a host's own structural
    * `Query` double -- the router's test peers, a daemon's fakes -- keeps type-checking without it, and a
    * caller checks for it before calling.
    */
   compact?(opts?: { customInstructions?: string }): Promise<{ retainedCount: number }>;
+  /**
+   * CLOVER, additive: what the session's context holds now, part by part, for a host that shows it. It only reads, and starts no model request; it answers while
+   * the agent rests, while a turn runs and right after `compact()`. `null` for a new session before its first
+   * request; a resumed one that has sent nothing yet is estimated (without the live instructions a host gives through `requiredContext`).
+   * claude's own `SDKContextUsage` names its categories for display and has no `measured`, no threshold and no list of deferred tools, so this has its own shape.
+   *
+   * OPTIONAL on the interface for the same reason as `compact`; every `Query` this package returns has it, and it rejects on a runtime that predates it.
+   */
+  contextUsage?(): Promise<ContextUsage | null>;
   /**
    * WS-25 -- reconnect ONE MCP server now (the runtime's `mcp_reconnect` control subtype), and resolve
    * once it is connected; rejects when the reconnect fails or leaves the server `failed`/`needs-auth`.
@@ -2061,6 +2071,10 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     const payload = await sendControlRequest("compact", opts?.customInstructions !== undefined ? { custom_instructions: opts.customInstructions } : {});
     const retained = typeof payload === "object" && payload !== null ? (payload as { retained_count?: unknown }).retained_count : undefined;
     return { retainedCount: typeof retained === "number" ? retained : 0 };
+  };
+  gen.contextUsage = async () => {
+    const payload = await sendControlRequest("context_usage", undefined);
+    return (payload as { usage?: ContextUsage | null } | null | undefined)?.usage ?? null;
   };
   // WS-25: the pinned `reconnectMcpServer(serverName)` over the runtime's existing `mcp_reconnect`
   // subtype (payload `{ serverName }`, rpc/mcp-control.ts). Rejects with the runtime's own error when the

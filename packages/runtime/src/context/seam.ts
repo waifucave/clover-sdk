@@ -157,6 +157,8 @@ export interface SystemPromptAssembler {
    * per session context rather than once per turn. Absent = no index-0 message.
    */
   userContext?(input: SystemPromptInput): ContextEntry[];
+  /** The files a `claudeMd` value this assembler gave is made of, each with its text in it (`Query.contextUsage`); none for any other value. */
+  instructionFiles?(claudeMd: string): readonly { path: string; text: string }[];
   /**
    * WS-24 (I-1 fix round): the plan-mode block's render inputs -- `plansDirectory` (the session's own
    * project dot-dir default, config then settings then the brand's), `plansDirectoryFallback` (the

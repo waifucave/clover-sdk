@@ -256,10 +256,14 @@ export interface InstructionsContextFile {
   content: string;
 }
 
+/** Each file's entry in the `claudeMd` value. Only a truly empty file is skipped; a whitespace-only one still gets its (empty) entry. */
+export function instructionsContextEntries(files: readonly InstructionsContextFile[]): { path: string; text: string }[] {
+  return files.filter((file) => file.content !== "").map((file) => ({ path: file.path, text: `Contents of ${file.path}${INSTRUCTIONS_CONTEXT_LABELS[file.kind]}:\n\n${file.content.trim()}` }));
+}
+
 /** The `claudeMd` userContext value, or `undefined` when no file has content (the key is then omitted). */
 export function renderInstructionsContext(files: readonly InstructionsContextFile[]): string | undefined {
-  // Only a truly empty file is skipped; a whitespace-only one still gets its (empty) entry.
-  const entries = files.filter((file) => file.content !== "").map((file) => `Contents of ${file.path}${INSTRUCTIONS_CONTEXT_LABELS[file.kind]}:\n\n${file.content.trim()}`);
+  const entries = instructionsContextEntries(files);
   if (entries.length === 0) return undefined;
-  return `${INSTRUCTIONS_CONTEXT_HEADER}\n\n${entries.join("\n\n")}`;
+  return `${INSTRUCTIONS_CONTEXT_HEADER}\n\n${entries.map((e) => e.text).join("\n\n")}`;
 }

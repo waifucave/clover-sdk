@@ -106,6 +106,9 @@ import { getDefaultMessagingRuntime, UnattributableSenderError, classifyDelivery
 import type { ContinuityEndpoint, MessageOrigin, ProviderNativeState, SystemPromptBlock, ToolChangeSet, TurnRequest } from "@waifucave/clover-provider-runtime";
 // P6 fix wave (Ruling E-2): the two PURE continuity functions the switch point calls. Value imports
 // from the provider-runtime barrel, one direction (runtime -> provider-runtime), same as every adapter.
+import type { ContextUsage } from "@waifucave/clover-agent-sdk";
+import { NothingToCompactError } from "./compaction/seam.ts";
+import { contextFit, contextUsage, type CountedTool } from "./context/usage.ts";
 import { ESTIMATE_CHARS_PER_TOKEN, ESTIMATE_MARGIN, WinterProviderResolutionError, classifySwitch, replaysNatively, isServerToolBlockType, estimateTextTokens, estimateValueTokens, fitBudgetTokens, fitVerdict, isWinterBookkeepingItem, reasoningBlockItems, separateReasoningBlocks, withinImageBudget, type FitVerdict } from "@waifucave/clover-provider-runtime";
 export type { MessageOrigin, ProviderNativeState };
 // R6-7: the sidecar record types the persistence seam carries. `store/provider-state.ts` imports
@@ -3683,7 +3686,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // `cacheDiagnostics.previousMessageId`. Cleared by a compaction (the history it fingerprinted is gone).
   let lastMainResponse: { id: string; modelKey: string | undefined } | undefined;
   // WS-23: the last main-loop request's system, index-0 context and tools, for compaction to reuse.
-  let lastMainRequestShape: { modelKey: string | undefined; system: { system: string; systemBlocks?: SystemPromptBlock[] }; userContextText: string | undefined; tools: ProviderToolSpec[]; toolPlan?: Omit<ToolPlan, "tools"> } | undefined;
+  let lastMainRequestShape: { modelKey: string | undefined; system: { system: string; systemBlocks?: SystemPromptBlock[] }; userContextText: string | undefined; tools: ProviderToolSpec[]; /** As it went out, the live workspace layer included. */ sent: { system: string; userContext: readonly ContextEntry[] }; toolPlan?: Omit<ToolPlan, "tools"> } | undefined;
   const applyPendingEffort = (): void => {
     if (pendingEffort === undefined) return;
     liveEffort = pendingEffort.effort;
@@ -6724,7 +6727,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // kept past the link itself until a turn start consumes them: `mcp_set_servers` settles at once while its
   // new servers are still `pending`.
   const mcpControlTouched = new Set<string>();
-  let compactOnControl: ((instructions: string | null) => Promise<{ ok: true; summary: string; retainedCount: number } | { ok: false; error: string }>) | undefined;
+  /** `context_usage`: what the session's context holds, or null while no request was laid out. */
+  let contextUsageOnControl: (() => Promise<ContextUsage | null>) | undefined;
+  let compactOnControl: ((instructions: string | null) => Promise<{ ok: true; summary: string; retainedCount: number } | { ok: false; error: string; code?: "nothing_to_compact" }>) | undefined;
   /** True while the RUNNING turn is one a task notification started (no host input produced it). */
   let turnStartedByNotification = false;
   /** Set at the one place `userFrames.end()` is called -- nothing may be written after it. */
@@ -7451,7 +7456,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
                   output.write(
                     outcome.ok
                       ? { type: "control_response", requestId: cf.requestId, ok: true, payload: { compacted: true, retained_count: outcome.retainedCount } }
-                      : { type: "control_response", requestId: cf.requestId, ok: false, error: { code: "compaction_failed", message: outcome.error } },
+                      : { type: "control_response", requestId: cf.requestId, ok: false, error: { code: outcome.code ?? "compaction_failed", message: outcome.error } },
                   ),
                 (err: unknown) => output.write({ type: "control_response", requestId: cf.requestId, ok: false, error: { code: "compaction_failed", message: err instanceof Error ? err.message : String(err) } }),
               )
@@ -7516,6 +7521,14 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
                 const refusal = err instanceof HostRunCommandRefusal ? err : undefined;
                 output.write({ type: "control_response", requestId: cf.requestId, ok: false, error: { code: refusal?.code ?? "run_failed", message: err instanceof Error ? err.message : String(err) } });
               },
+            );
+            continue;
+          }
+          // CLOVER: `context_usage` (`Query.contextUsage`), payload-free. Answered at once, whatever runs: it only counts.
+          if (cf.subtype === "context_usage") {
+            void (contextUsageOnControl?.() ?? Promise.resolve(null)).then(
+              (usage) => output.write({ type: "control_response", requestId: cf.requestId, ok: true, payload: { usage } }),
+              (err: unknown) => output.write({ type: "control_response", requestId: cf.requestId, ok: false, error: { code: "context_usage_failed", message: err instanceof Error ? err.message : String(err) } }),
             );
             continue;
           }
@@ -8491,7 +8504,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // 2026-10-07: `opts.estimatedTokens` is the caller's own estimate of the history (a switch's fit check);
   // absent, one is taken here -- by that same estimator -- whenever the accountant has measured nothing yet,
   // so `pre_tokens` never reads 0 for a resumed session's first compaction.
-  const performCompaction = async (trigger: "auto" | "manual", customInstructions: string | null, opts: { reason?: "overflow"; provider?: Provider; maxInputChars?: number; estimatedTokens?: number } = {}): Promise<{ ok: true; summary: string; retainedCount: number } | { ok: false; error: string }> => {
+  const performCompaction = async (trigger: "auto" | "manual", customInstructions: string | null, opts: { reason?: "overflow"; provider?: Provider; maxInputChars?: number; estimatedTokens?: number } = {}): Promise<{ ok: true; summary: string; retainedCount: number } | { ok: false; error: string; code?: "nothing_to_compact" }> => {
     if (compactionController === undefined) {
       return { ok: false, error: "No compaction controller is configured for this session (R5-4: the compaction vehicle is supplied by the host; the engine never summarizes on its own)." };
     }
@@ -8542,7 +8555,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // carries exactly this pair -- `compact_result: "failed"` + `compact_error`.
       const text = err instanceof Error ? err.message : String(err);
       output.write({ type: "data", message: { type: "system", subtype: "status", status: null, compact_result: "failed", compact_error: text, uuid: randomUUID(), session_id: config.sessionId } });
-      return { ok: false, error: text };
+      return { ok: false, error: text, ...(err instanceof NothingToCompactError ? { code: "nothing_to_compact" as const } : {}) };
     }
 
     // Phase 5 Task 8 (rider 17): THE ENGINE NOW SAYS SO, which is what `compaction/seam.ts`'s
@@ -8590,6 +8603,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       }
     }
 
+    // The provider's count goes with the history it counted; how it stood to the estimate stays, for the estimate until the next one.
+    const before = contextCounted !== undefined && lastMainRequestShape !== undefined ? contextUsageParts(lastMainRequestShape) : undefined;
+    if (before !== undefined) contextFitNow = contextFit(before);
+    contextCounted = undefined;
     messages.length = 0;
     messages.push({ role: "user", content: result.summary }, ...result.retained);
     // WS-23 (reasoning-state): bookkeeping waiting for its reply is persisted only if the compacted
@@ -8693,6 +8710,58 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     });
     const outcome = await performCompaction("auto", null, { reason: "overflow", estimatedTokens: fit.estimatedTokens, ...(source !== undefined ? { provider: source } : {}), ...(bound !== undefined ? { maxInputChars: bound } : {}) });
     return outcome.ok;
+  };
+
+  // CLOVER: `Query.contextUsage` (context/usage.ts has the counting). The request as it was laid out last, with the history as it is now.
+  /** What the provider's last count covers; undefined when none stands. */
+  let contextCounted: { messages: number; loaded: ReadonlySet<string> } | undefined;
+  let contextFitNow = 1;
+  type UsageShape = Pick<NonNullable<typeof lastMainRequestShape>, "tools" | "sent">;
+  /** A resumed session that has sent nothing yet: as its next request would be laid out. Nothing of it is kept, so the first turn still builds its own. */
+  const layoutBeforeFirstRequest = async (): Promise<UsageShape> => {
+    const input = promptInput();
+    const assembled = assemblePrompt(input);
+    const context = await buildSessionContext(assembled, input);
+    return { tools: providerToolSpecs(), sent: { system: requestSystem(assembled, context).system, userContext: context.userContext } };
+  };
+  const contextUsageParts = (shape: UsageShape) => {
+    const memory = shape.sent.userContext.find(([key]) => key === "claudeMd")?.[1];
+    const before = renderUserContext(shape.sent.userContext.filter(([key]) => key !== "claudeMd"));
+    const byName = new Map([...advertisedPartition.eager, ...advertisedPartition.deferred].map((d) => [d.advertisedName, d] as const));
+    // The runtime's own tools that carry a server's name (the message tools' twins) are none of a server the person added.
+    const serverOf = (canonicalName: string): string | undefined => {
+      const server = mcpServerOwningTool(canonicalName) ?? /^mcp__(.+?)__/.exec(canonicalName)?.[1];
+      return server === sessionBrand.mcpServerName ? undefined : server;
+    };
+    // A tool of a server is one object as long as it is the same tool; the runtime's own are written for each request.
+    const tool = (spec: ProviderToolSpec, d: ToolDescriptor | undefined, sent: boolean, since = false): CountedTool => {
+      const server = serverOf(d?.canonicalName ?? spec.name);
+      return { spec, key: server !== undefined && d !== undefined ? d : spec, ...(server !== undefined ? { server } : {}), sent, ...(since ? { since } : {}) };
+    };
+    const tools: CountedTool[] = [];
+    const sent = new Set<string>();
+    for (const spec of shape.tools) {
+      if (spec.deferLoading === true) continue; // declared by name only: counted below, by whether it was loaded
+      sent.add(spec.name);
+      const d = byName.get(spec.name);
+      tools.push(tool(spec, d, true));
+    }
+    for (const d of advertisedPartition.deferred) if (!sent.has(d.advertisedName)) tools.push(tool(toolSpecFor(d), d, loadedToolSet.isLoaded(d.canonicalName), contextCounted?.loaded.has(d.canonicalName) === false));
+    // The answer to the counted request is in its count, and follows its history.
+    const from = contextCounted?.messages;
+    const answer = from === undefined ? -1 : messages.findIndex((m, i) => i >= from && m.role === "assistant");
+    const covered = answer === -1 ? from : answer + 1;
+    const owns = ownedBy(currentProviderIdentity?.modelKey ?? currentModel);
+    return {
+      system: shape.sent.system, memory, memoryFiles: memory !== undefined ? (systemPromptAssembler?.instructionFiles?.(memory) ?? []) : [], before, tools, messages,
+      counted: covered !== undefined ? { tokens: contextAccountant.contextTokens(), messages: covered } : undefined,
+      replays: (m: ProviderMessage): boolean => (m.origin === undefined || currentProviderIdentity === undefined ? owns(m) : replaysNatively(m.origin, currentProviderIdentity)),
+    };
+  };
+  contextUsageOnControl = async () => {
+    if (lastMainRequestShape === undefined && messages.length === 0) return null;
+    const now = contextUsageParts(lastMainRequestShape ?? (await layoutBeforeFirstRequest()));
+    return contextUsage({ ...now, model: currentModel, window: contextAccountant.limit(), threshold: compactionThreshold(), fit: contextFitNow });
   };
 
   // WS-23 (decision 5): the `compact` control's runner -- an AUTO compaction (the host asked, not the
@@ -8812,7 +8881,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   const ensureSessionContext = async (assembled: AssembledPrompt, input: SystemPromptInput): Promise<SessionContext> => {
     const sourceGeneration = sourceReadRestrictionGeneration();
     if (sourceGeneration !== sessionContextSourceGeneration) { clearSessionContext(); sessionContextSourceGeneration = sourceGeneration; }
-    if (sessionContext !== undefined) return sessionContext;
+    return (sessionContext ??= await buildSessionContext(assembled, input));
+  };
+  const buildSessionContext = async (assembled: AssembledPrompt, input: SystemPromptInput): Promise<SessionContext> => {
     // SDK 0.0.16 (P16-7): a fork's own exact userContext -- the PARENT's captured entries, rendered
     // through the SAME `renderUserContext` the parent's own request used, so the text is
     // byte-identical without needing to capture the rendered string itself (a pure function of the
@@ -8830,8 +8901,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // spurious `date_change` attachment the parent's own captured bytes never anticipated.
     if (exactRequestLayout !== undefined) {
       const userContext = requiredContext === undefined ? exactRequestLayout.userContext : exactRequestLayout.userContext.filter(([key]) => key !== "claudeMd");
-      sessionContext = { userContext, userContextText: renderUserContext(userContext), systemContextText: undefined, date: undefined };
-      return sessionContext;
+      return { userContext, userContextText: renderUserContext(userContext), systemContextText: undefined, date: undefined };
     }
     const placement = assembled.systemContextPlacement ?? "none";
     const gitStatus = placement !== "none" ? await computeGitStatus(config.cwd) : undefined;
@@ -8843,13 +8913,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // `excludeDynamicSections`: the git status goes FIRST, ahead of the user context entries.
     if (placement === "userContext" && gitStatus !== undefined) userContext = [["gitStatus", gitStatus], ...userContext];
     const dated = userContext.find(([key]) => key === "currentDate");
-    sessionContext = {
+    return {
       userContext,
       userContextText: renderUserContext(userContext),
       systemContextText: placement === "system" && gitStatus !== undefined ? renderSystemContext([["gitStatus", gitStatus]]) : undefined,
       date: dated !== undefined ? input.date : undefined,
     };
-    return sessionContext;
   };
   registerSessionContextReload(config.sessionId, config.agentId, clearSessionContext);
   facetDisposers.push(() => {
@@ -10456,7 +10525,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         }
         // WS-23: what compaction's summary reuses (see `compactionPrefixRequest`).
         const { tools: _declared, ...toolPlanRest } = toolPlan;
-        lastMainRequestShape = { modelKey: currentProviderIdentity?.modelKey ?? currentModel, system: baseSystem, userContextText: context.userContextText, tools: toolSpecs, toolPlan: toolPlanRest };
+        lastMainRequestShape = { modelKey: currentProviderIdentity?.modelKey ?? currentModel, system: baseSystem, userContextText: context.userContextText, tools: toolSpecs, toolPlan: toolPlanRest, sent: { system: outboundSystem.system, userContext: liveContext.userContext } };
         // The layout a byte-exact fork (a later lane) will reuse: exactly what this request carries.
         recordSessionRequestLayout(config.sessionId, config.agentId, {
           ...(baseSystem.system.length > 0 ? { system: baseSystem.system } : {}),
@@ -10527,6 +10596,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // 3's and Lane K's, which is why the accountant is also an EngineOptions injection point.
         if (turn.usage !== undefined) {
           contextAccountant.record(turn.usage);
+          // The request's own history, and the tools it had loaded; its answer joins them next.
+          contextCounted = { messages: messages.length, loaded: new Set(advertisedPartition.deferred.filter((d) => loadedToolSet.isLoaded(d.canonicalName)).map((d) => d.canonicalName)) };
           priceGeneration(turn.usage);
           turnUsage.input_tokens += turn.usage.inputTokens;
           turnUsage.output_tokens += turn.usage.outputTokens;

@@ -41,7 +41,7 @@ import type { AssembledPrompt, SystemPromptAssembler, SystemPromptInput } from "
 import { renderEnvironmentContextValue, renderEnvironmentSection, renderStaticEnvironmentSection, type EnvironmentInput } from "./dynamic-sections.ts";
 import { MINIMAL_PROMPT, MINIMAL_PROMPT_VERSION } from "./minimal-prompt.ts";
 import { dropCodingInstructionsSection, resolvePresetSystemPrompt, WINTER_CODE_PRESET_VERSION } from "./winter-code-preset.ts";
-import { discoverWinterMd, projectInstructionRoot, renderInstructionsContext, type InstructionsContextFile } from "./winter-md.ts";
+import { discoverWinterMd, projectInstructionRoot, instructionsContextEntries, renderInstructionsContext, type InstructionsContextFile } from "./winter-md.ts";
 import { loadRules } from "./rules.ts";
 import { autoMemoryEnabled, loadMemoryIndex, MEMORY_INDEX_BASENAME, renderAutoMemoryContextValue, renderAutoMemorySection } from "./memory.ts";
 import { neutralizeReminderTags } from "./injection.ts";
@@ -232,6 +232,8 @@ function resolveContext(deps: SystemPromptAssemblerDeps, input: SystemPromptInpu
 
 export function createSystemPromptAssembler(deps: SystemPromptAssemblerDeps = {}): SystemPromptAssembler {
   if (deps.admittedGuidanceOnly === true && deps.requiredContext === undefined) throw new Error("required_context_unavailable");
+  /** The files behind the last `claudeMd` value, for `instructionFiles`. */
+  let lastInstructions: { claudeMd: string; files: { path: string; text: string }[] } | undefined;
   return {
     ...(deps.requiredContext !== undefined ? { requiredContext: deps.requiredContext } : {}),
     assemble(input: SystemPromptInput): AssembledPrompt {
@@ -330,6 +332,8 @@ export function createSystemPromptAssembler(deps: SystemPromptAssemblerDeps = {}
       };
     },
 
+    instructionFiles: (claudeMd: string) => (lastInstructions?.claudeMd === claudeMd ? lastInstructions.files : []),
+
     userContext(input: SystemPromptInput): ContextEntry[] {
       const { brand, home, settingSources, region, memoryDir, environment } = resolveContext(deps, input);
       const entries: ContextEntry[] = [];
@@ -376,7 +380,10 @@ export function createSystemPromptAssembler(deps: SystemPromptAssemblerDeps = {}
           if (index !== null) files.push({ path: join(memoryDir, MEMORY_INDEX_BASENAME), kind: "auto-memory", content: neutralizeReminderTags(index) });
         }
         const claudeMd = renderInstructionsContext(files);
-        if (claudeMd !== undefined) entries.push(["claudeMd", claudeMd]);
+        if (claudeMd !== undefined) {
+          entries.push(["claudeMd", claudeMd]);
+          lastInstructions = { claudeMd, files: instructionsContextEntries(files) };
+        }
       }
 
       entries.push(["currentDate", `Today's date is ${input.date}.`]);

@@ -85,5 +85,5 @@ test("compact() with nothing to compact rejects typed, and the session carries o
   }
   await pending;
   expect(failure).toBeInstanceOf(WinterRpcError);
-  expect((failure as WinterRpcError).code).toBe("compaction_failed");
+  expect((failure as WinterRpcError).code).toBe("nothing_to_compact");
 });

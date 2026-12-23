@@ -38,7 +38,8 @@ export interface CompactionControllerOptions {
   toolInputPreviewChars?: number;
 }
 
-export class NothingToCompactError extends Error {}
+import { NothingToCompactError } from "./seam.ts";
+export { NothingToCompactError } from "./seam.ts";
 
 /** WS-23: the redacted window cut to `maxChars` from the OLDEST end, and how many messages that left out. */
 function boundedForSummary(messages: ProviderMessage[], maxChars: number | undefined): { messages: ProviderMessage[]; omitted: number } {
