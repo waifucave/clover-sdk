@@ -10,6 +10,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A command started in the background no longer points to the deprecated TaskOutput.
 - macOS: what the sandbox stopped is reported for a background command (with its end) and for a command that ends well (its refused writes), not only for a foreground command that failed. The host gets the refused writes as data, never out of a command's own output: `sandbox_stopped_writes` (`{ operation, path }[]`, at most 50) on the PostToolUse and PostToolUseFailure hook inputs and on a background command's `task_notification`. Cost: about 2 ms at the end of a command that ends well, and one `log stream` process for as long as a background command runs.
 - An ended model names the model that takes its place: `successor` on a `deprecated` catalog row, read from the vendor's own page, and `successorOf(catalog, key)`. Filled in for every ended row of Anthropic, OpenAI, Google (Gemini API and Vertex) and xAI, and for OpenRouter's Grok Build 0.1. xAI names none for Grok Build 0.1; its models page names Grok 4.7 for code, so that row says `inferred`.
+- A model with an announced end carries the day, `endsOn` (OpenAI, Anthropic, Google), and its successor; `modelEnded(row, now)` and `successorOf(catalog, key, now)` count it as ended from that day on, without a new catalogue.
 
 ## 0.0.127
 

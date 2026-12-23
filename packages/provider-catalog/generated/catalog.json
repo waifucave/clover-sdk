@@ -20421,6 +20421,20 @@
       "unsupportedParameters": [
         "thinking.type.adaptive"
       ],
+      "successor": {
+        "value": "claude-opus-5-6",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement January 22, 2027; recommended replacement `claude-opus-5-6` or `claude-opus-5-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-01-22",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement January 22, 2027; recommended replacement `claude-opus-5-6` or `claude-opus-5-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "candidate",
       "deferredToolLoading": {
         "value": true,
@@ -44516,6 +44530,20 @@
       "unsupportedParameters": [
         "thinking.type.adaptive"
       ],
+      "successor": {
+        "value": "claude-opus-5-6",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement January 22, 2027; recommended replacement `claude-opus-5-6` or `claude-opus-5-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-01-22",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement January 22, 2027; recommended replacement `claude-opus-5-6` or `claude-opus-5-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "candidate",
       "deferredToolLoading": {
         "value": true,
@@ -63078,6 +63106,20 @@
         "observedAt": "2026-09-25T08:40:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gemini-3.5-flash-lite",
+        "source": "official-doc",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/deprecations — May 7, 2027, \"the earliest possible\" date; recommended replacement `gemini-3.5-flash-lite`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-05-07",
+        "source": "official-doc",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/deprecations — May 7, 2027, \"the earliest possible\" date; recommended replacement `gemini-3.5-flash-lite`",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "candidate",
       "canonicalModelId": "gemini-3.1-flash-lite",
       "modelFamily": "gemini",
@@ -65224,6 +65266,20 @@
       "unsupportedParameters": [
         "candidate_count"
       ],
+      "successor": {
+        "value": "gemini-3.5-flash-lite",
+        "source": "official-doc",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/deprecations — May 7, 2027, \"the earliest possible\" date; recommended replacement `gemini-3.5-flash-lite`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-05-07",
+        "source": "official-doc",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/deprecations — May 7, 2027, \"the earliest possible\" date; recommended replacement `gemini-3.5-flash-lite`",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "candidate",
       "canonicalModelId": "gemini-3.1-flash-lite",
       "modelFamily": "gemini",
@@ -98059,6 +98115,20 @@
         "observedAt": "2026-09-05T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6-luna",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown January 14, 2027; recommended replacement `gpt-6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-01-14",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown January 14, 2027; recommended replacement `gpt-6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "candidate",
       "promptCacheKey": {
         "value": true,
@@ -98276,6 +98346,20 @@
         "observedAt": "2026-09-19T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6-luna",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown January 14, 2027; recommended replacement `gpt-6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-01-14",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown January 14, 2027; recommended replacement `gpt-6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "candidate",
       "promptCacheKey": {
         "value": true,
@@ -98599,6 +98683,20 @@
         "observedAt": "2026-09-19T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6-luna",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown January 14, 2027; recommended replacement `gpt-6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-01-14",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown January 14, 2027; recommended replacement `gpt-6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "candidate",
       "promptCacheKey": {
         "value": true,
@@ -98698,6 +98796,20 @@
         "observedAt": "2026-09-19T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6-luna",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown January 14, 2027; recommended replacement `gpt-6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-01-14",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown January 14, 2027; recommended replacement `gpt-6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "candidate",
       "promptCacheKey": {
         "value": true,
@@ -98908,6 +99020,20 @@
         "observedAt": "2026-09-19T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6-luna",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown January 14, 2027; recommended replacement `gpt-6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-01-14",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown January 14, 2027; recommended replacement `gpt-6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "candidate",
       "promptCacheKey": {
         "value": true,
@@ -99526,6 +99652,20 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6.2-sol",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown April 1, 2027; recommended replacement `gpt-6.2-sol`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-04-01",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown April 1, 2027; recommended replacement `gpt-6.2-sol`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -100214,6 +100354,20 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6.2-sol",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown April 1, 2027; recommended replacement `gpt-6.2-sol`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-04-01",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown April 1, 2027; recommended replacement `gpt-6.2-sol`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -101334,6 +101488,20 @@
         "observedAt": "2026-09-19T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6-luna",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown April 1, 2027; recommended replacement `gpt-6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-04-01",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shutdown April 1, 2027; recommended replacement `gpt-6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "candidate",
       "promptCacheKey": {
         "value": true,
@@ -155142,6 +155310,20 @@
         }
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gemini-4-hydrogen",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions — retirement January 28, 2027; replacement `gemini-4-hydrogen`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-01-28",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions — retirement January 28, 2027; replacement `gemini-4-hydrogen`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "experimental",
       "canonicalModelId": "gemini-3.6-flash",
       "modelFamily": "gemini",
@@ -155276,6 +155458,20 @@
         }
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gemini-4-hydrogen",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions — retirement January 28, 2027; replacement `gemini-4-hydrogen`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-01-28",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions — retirement January 28, 2027; replacement `gemini-4-hydrogen`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "experimental",
       "canonicalModelId": "gemini-3.7-flash",
       "modelFamily": "gemini",

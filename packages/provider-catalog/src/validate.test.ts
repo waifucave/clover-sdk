@@ -742,7 +742,8 @@ describe("WS-13b §1: rows are evidence", () => {
     expect(at(() => {})).toEqual([]);
     expect(at((r) => { r.get("xai/grok-build-0.1")!.successor!.value = "grok-none"; }).join("\n")).toContain('"xai/grok-none" is no row of this catalog that can still be used');
     expect(at((r) => { r.get("openai/o3")!.successor!.value = "gpt-5"; }).join("\n")).toContain('"openai/gpt-5" is no row of this catalog that can still be used');
-    expect(at((r) => { r.get("xai/grok-build-0.1")!.status = "candidate"; }).join("\n")).toContain("only a deprecated row names a successor");
+    expect(at((r) => { r.get("xai/grok-build-0.1")!.status = "candidate"; }).join("\n")).toContain("only a deprecated row, or one with an announced end, names a successor");
+    for (const day of ["2027-02-30", "2027-13-01", "January 14, 2027"]) expect(at((r) => { (r.get("openai/gpt-4o") as unknown as { endsOn: { value: string } }).endsOn.value = day; }).join("\n")).toContain("expected a day as YYYY-MM-DD");
   });
 
   test("a row with NO admission object at all fails the same way", () => {

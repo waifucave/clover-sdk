@@ -945,7 +945,12 @@ function checkModel(errs: Errors, v: unknown, path: string): void {
   // 0.0.128: the row that takes an ended model's place (which row it is, is checked over the whole catalog below).
   checkEvidence(errs, v["successor"], `${path}.successor`, (val, p) => {
     if (typeof val !== "string" || val.length === 0) errs.add(p, `expected a model id of the same provider, got ${describe(val)}`);
-    else if (v["status"] !== "deprecated") errs.add(p, "only a deprecated row names a successor");
+    else if (v["status"] !== "deprecated" && v["endsOn"] === undefined) errs.add(p, "only a deprecated row, or one with an announced end, names a successor");
+  }, false);
+  checkEvidence(errs, v["endsOn"], `${path}.endsOn`, (val, p) => {
+    const day = typeof val === "string" && /^\d{4}-\d{2}-\d{2}$/.test(val) ? new Date(`${val}T00:00:00Z`) : undefined;
+    if (day === undefined || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== val) errs.add(p, `expected a day as YYYY-MM-DD, got ${describe(val)}`);
+    else if (v["status"] === "deprecated") errs.add(p, "a deprecated row has ended already: it carries no announced end");
   }, false);
   if (v["reasoning"] !== undefined) checkReasoning(errs, v["reasoning"], `${path}.reasoning`);
 }
