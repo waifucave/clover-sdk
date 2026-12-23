@@ -34,6 +34,16 @@ describe("foldProviderStream (provider-runtime)", () => {
     expect(raw.map((e) => e.type)).toEqual(["message_start", "content_block_start", "content_block_delta", "content_block_delta", "content_block_delta", "content_block_stop", "message_delta", "message_stop"]);
   });
 
+  test("a request's end says the tokens its model wrote, where the provider said so; a turn without a count says none", async () => {
+    const end = async (turn: ProviderEvent[]) => {
+      const raw: AssemblerStreamEvent[] = [];
+      await foldProviderStream(events(turn), { sink: { onStreamEvent: (e) => raw.push(e) } });
+      return raw.find((e) => e.type === "message_delta");
+    };
+    expect(await end(fakeTextTurn("ok", { usage: { inputTokens: 10, outputTokens: 42 } }))).toEqual({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 42 } });
+    expect(await end([{ type: "message_start" }, { type: "text_delta", text: "ok" }, { type: "done", stopReason: "end_turn" }])).toEqual({ type: "message_delta", delta: { stop_reason: "end_turn" } });
+  });
+
   test("a throwing sink ends the turn (a host stopping early); a throwing progress observer does not", async () => {
     const stopped = (await foldProviderStream(events(fakeTextTurn("ok")), { sink: { onTextDelta: () => { throw new Error("client went away"); } } }).catch((e: unknown) => e)) as ProviderStreamError;
     expect(stopped).toBeInstanceOf(ProviderStreamError);
