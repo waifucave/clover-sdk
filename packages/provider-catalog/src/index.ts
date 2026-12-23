@@ -130,3 +130,7 @@ export function loadCatalog(): WinterCatalog {
 export function __resetCatalogCacheForTests(): void {
   cached = undefined;
 }
+
+// 2026-12-23: speech to text, a list of its own beside the language models'.
+export { SPEECH_KEY_ONLY, SPEECH_MODELS, speechModelsOf, speechPriceAt } from "./speech.ts";
+export type { SpeechModelDescriptor, SpeechPrice } from "./speech.ts";

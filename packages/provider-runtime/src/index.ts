@@ -224,3 +224,5 @@ export type {
 // for a build script, the one process every session shares and the door a host hands them (`local-engine/`).
 export * from "./local-engine/index.ts";
 export { LOCAL_ENGINE_WAIT_MS, createLocalEngineAdapter } from "./adapters/openai/local-engine.ts";
+// 2026-12-23: speech to text for a recording, over the speech catalogue.
+export * from "./speech/index.ts";

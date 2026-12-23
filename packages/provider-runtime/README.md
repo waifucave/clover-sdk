@@ -51,6 +51,36 @@ files, `README.md` and `LICENSE`. It does **not** ship `src/`: the TypeScript so
 <https://github.com/waifucave/clover-sdk>, which is where to read them, file an issue, or send
 a patch.
 
+## Speech to text
+
+```ts
+import { SPEECH_MODELS } from "@waifucave/clover-provider-catalog";
+import { transcribe } from "@waifucave/clover-provider-runtime";
+
+const { text, language, seconds, costUsd } = await transcribe({
+  model: "openai/gpt-transcribe", // an id from SPEECH_MODELS
+  audio, // a Uint8Array: a wav, mp3, flac, ogg, m4a or webm file, or raw samples as "pcm16"
+  format: "pcm16",
+  sampleRate: 16_000,
+  language: "de", // optional: what the person speaks
+  apiKey,
+});
+```
+
+A host that keeps the key to itself passes its placeholder as `apiKey` and runs the call inside `runWithProviderTransport(keyedTransport(fetch, placeholder, authName), ...)`. A failure is a `ProviderRequestError` with the same codes as a
+model call's (`auth`, `billing`, `rate_limit`, `capability`, `aborted` ...); neither the sound nor the words are ever in it.
+
+As it is spoken, for a model whose `live` in the catalogue is built:
+
+```ts
+const live = openTranscription({ model: "openai/gpt-transcribe", sampleRate: 16_000, apiKey, onWords: ({ settled, turn }) => show(settled, turn) });
+live.send(samples); // 16-bit mono, as they come; they wait until the provider is ready
+const { text } = await live.finish(); // or live.stop()
+```
+
+It needs Bun, or a host's own door (`runWithProviderSocket` with `keyedSocketDoor`). That door carries text and places keys in headers, so today only OpenAI's
+live sound goes through it. If the provider ends it in the middle, `onCut` is told and `finish()` answers with the words so far.
+
 ## Supported public API and versioning (0.0.56)
 
 **What is supported.** Every name exported from the two entry points below, with the types they
@@ -138,6 +168,7 @@ not the same as runnable on every path — these exports need the Bun runtime:
 | `startAnthropicConsoleBrokerLogin()` | `@waifucave/clover-provider-runtime` | `Bun.spawn` | Spawns Anthropic's own `ant` binary (`auth login`) and pipes its stdin/stdout/stderr for the host-brokered Console login (P10a-1 amendment) — never a loopback listener, since this SDK is not itself a party to the OAuth exchange. |
 | `refreshAnthropicBearer()` | `@waifucave/clover-provider-runtime` | `Bun.spawn` | Spawns `ant auth print-credentials` to mint the native provider's bearer token from the profile the login above wrote. |
 | `logoutAnthropicConsole()` | `@waifucave/clover-provider-runtime` | `Bun.spawn` | Spawns `ant auth logout`. |
+| `openTranscription()` | `@waifucave/clover-provider-runtime` | Bun's `WebSocket` | The key goes in the handshake's headers, which another runtime's `WebSocket` can't set. Inside a host's own socket door it runs without Bun. |
 
 (`startCodexLogin()` and the two loopback fakes go through one `runLoginFlow`/`Bun.serve` seam, which
 is not on either barrel and which a consumer cannot call. The Console-broker trio is a SEPARATE
