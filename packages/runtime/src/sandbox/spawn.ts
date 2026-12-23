@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
 import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath, type WriteRootLeftOut, type WriteRootReadOnly } from "./linux-runs.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
-import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, linuxAllowBindMode, openAllowedNoFollow, openRootNoFollow, WriteRootChangedError, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, mountTablePoints, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes, type WalkShortfall } from "./linux-bwrap.ts";
+import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, bwrapHasJsonStatus, linuxAllowBindMode, openAllowedNoFollow, openRootNoFollow, WriteRootChangedError, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, mountTablePoints, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes, type WalkShortfall } from "./linux-bwrap.ts";
 import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, perCommandEnded, type LauncherReport, type SandboxApplied } from "./launcher.ts";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -419,6 +419,8 @@ async function runBrokeredCommand(opts: RunCommandOptions, bound: NonNullable<Re
 export interface RunCommandOptions {
   /** Set by the shell tools when `opts.settings` is a per-command result of the host (`SandboxFor`): said on the result (`applied`). */
   sandboxApplied?: "per-command";
+  /** With it: the host's answer for one more spawn of the same command, its inputs, or undefined when it gives none (`runCommandLocally`, Linux). */
+  startAgain?: () => Promise<Partial<RunCommandOptions> | undefined>;
   /** Trusted host lifecycle owner; called only for the OS child close event. */
   onProcessClosed?: ()=>void;
   /** Trusted broker only: use parent-owned POSIX read fds instead of Bun eager buffers. */
@@ -663,6 +665,8 @@ export interface RunCommandResult {
   /** Linux: a `ready` stage of the launcher chain ended without writing its byte (whatever its exit code): the SANDBOX could not start (nothing
    *  of the command ran), `reason` being the stage's first line on stderr. The run's `exitCode` is then the stage's and is not the command's. */
   launcherFailed?: { stage: string; reason: string };
+  /** Linux: how many times the sandbox was set up again before the command ran (`runCommandLocally`); absent when the first time did it. */
+  startedAgain?: number;
   /** Present when the command ended but left processes running (`(cmd) &`, `nohup … &`, and with a holder also setsid
    *  and double forks): the run ends now, and they are the caller's to adopt (a background task). */
   leftBehind?: LeftBehind;
@@ -1244,7 +1248,7 @@ export function rootsOverArgLimit<L extends { writableRoots: string[]; reopened?
   }
 }
 
-function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; recordRoots: { cwd: string; writableRoots: string[] }; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport }; env?: NodeJS.ProcessEnv } {
+function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; recordRoots: { cwd: string; writableRoots: string[] }; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport }; env?: NodeJS.ProcessEnv; jsonStatus: boolean } {
   const bin = findBwrap();
   const launcherSetting = opts.settings.launcher;
   const hasStages = launcherSetting !== undefined && ((launcherSetting.outer ?? []).length > 0 || (launcherSetting.inner ?? []).length > 0);
@@ -1388,12 +1392,16 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
       rmSync(dir, { recursive: true, force: true });
     }
     let file = bin;
-    let args = [...plan.args, "--", "/bin/bash", "-c", opts.command];
+    // The descriptor bubblewrap says its end on (`JsonStatus`): the child's next one after the filter's and the allowed paths', before a launcher's.
+    const jsonStatus = bwrapHasJsonStatus(bin);
+    const statusFd = 3 + 1 + plan.fds.length;
+    const head = jsonStatus ? [...plan.args, "--json-status-fd", String(statusFd)] : plan.args;
+    let args = [...head, "--", "/bin/bash", "-c", opts.command];
     let launcher: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport } | undefined;
     if (launcherSetting !== undefined && hasStages) {
       // The host's stages around bubblewrap (`launcher.ts`): the runtime's argv goes through unchanged, and the host's
       // descriptors follow the runtime's own (the filter's, then the allowed paths').
-      const composed = composeLauncher({ launcher: launcherSetting, bwrap: bin, bwrapArgsHead: plan.args, shell: joined ? joinedShell(opts.command, engineNetworkNamespace(), heldEnv!.held) : ["/bin/bash", "-c", opts.command], firstFd: 3 + 1 + plan.fds.length, writableRoots: lists.writableRoots });
+      const composed = composeLauncher({ launcher: launcherSetting, bwrap: bin, bwrapArgsHead: head, shell: joined ? joinedShell(opts.command, engineNetworkNamespace(), heldEnv!.held) : ["/bin/bash", "-c", opts.command], firstFd: statusFd + (jsonStatus ? 1 : 0), writableRoots: lists.writableRoots });
       file = composed.file;
       args = composed.args;
       launcher = { stdio: composed.stdio, ready: composed.ready, report: composed.report };
@@ -1446,7 +1454,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     if (plan.readOnlyRoots.length > 0) report.writeRootsReadOnly = plan.readOnlyRoots;
     if (plan.leftOut.length > 0) report.allowReadLeftOut = [...plan.leftOut];
     linuxSpawnStepForTest?.("planned");
-    return { file, args, ...(launcher !== undefined ? { launcher } : {}), ...(heldEnv !== undefined ? { env: heldEnv.env } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, recordRoots, quarantineRoot };
+    return { file, args, ...(launcher !== undefined ? { launcher } : {}), ...(heldEnv !== undefined ? { env: heldEnv.env } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, recordRoots, quarantineRoot, jsonStatus };
   } catch (error) {
     for (const a of new Set([...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)])) {
       try { closeSync(a); } catch { /* already closed */ }
@@ -1520,12 +1528,12 @@ export function checkSocketRootsAreVolumes(roots: readonly string[], allowMovesI
   }
 }
 
-export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCommandResult> {
+async function runCommandOnce(opts: RunCommandOptions, start: LinuxStart): Promise<RunCommandResult> {
   // A launcher whose descriptors the runtime owns (a per-command result): closed once the child has them (`closeOwned`, called right after the
   // spawn) and, whatever else happens, when this ends (a refusal before the spawn included). Closing is once-only (`closeOwnedLauncherFds`).
   const closeOwned = (): void => closeOwnedLauncherFds(opts.settings.launcher);
   try {
-    return await runCommandLocallyBody(opts, closeOwned);
+    return await runCommandLocallyBody(opts, closeOwned, start);
   } finally {
     closeOwned();
     // A per-command answer's spawn is over (a background command's too: this resolves when its child ends).
@@ -1533,7 +1541,59 @@ export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCom
   }
 }
 
-async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => void): Promise<RunCommandResult> {
+/** How often a command's sandbox is set up at most. */
+const LINUX_STARTS_MAX = 5;
+/** One start: whether another may follow, and (set at its end) what bubblewrap said when it stopped before the command. */
+interface LinuxStart { again: boolean; lost?: Buffer }
+
+/**
+ * Whether bubblewrap stopped while it was mounting, before the command: Linux drops a mount when the file it covers is saved by replacing it, and bubblewrap,
+ * met between a mount and its next step, gives up. The proof is bubblewrap's own: with `--json-status-fd` it writes the command's exit code only when its
+ * setup had finished, so none, with its own exit code for a failed setup, is a command that never ran. Its words only say which failure it was.
+ */
+export function linuxStartLost(o: { exitCode: number | null; status: string; stdout: boolean; stderr: string }): boolean {
+  return o.exitCode === 1 && !o.stdout && o.status.includes('"child-pid"') && !o.status.includes('"exit-code"') && /^bwrap: Can't (?:bind mount|remount) /.test(o.stderr);
+}
+
+/** How much input written before the command ran is kept for its next start; past it there is none. */
+const KEPT_INPUT_MAX = 1024 * 1024;
+
+/**
+ * Runs a command. On Linux a sandbox that stopped before the command ran (`linuxStartLost`) is set up again, `LINUX_STARTS_MAX` times at most; a command that
+ * started is never run twice. The caller sees one run: nothing of the lost start's output, its input handed on, `onSpawned` once more with the new pid.
+ */
+export async function runCommandLocally(opts: RunCommandOptions): Promise<RunCommandResult> {
+  if (process.platform !== "linux" || opts.hostOwnedOutput !== undefined) return runCommandOnce(opts, { again: false });
+  type Spawned = Parameters<NonNullable<RunCommandOptions["onSpawned"]>>[0];
+  let now: Spawned | undefined, stopped = false, closed = false, keptBytes = 0;
+  const kept: string[] = [];
+  const onSpawned = opts.onSpawned === undefined ? undefined : (info: Spawned): void => {
+    now = info;
+    for (const d of kept) void info.writeStdin?.(d).catch(() => {});
+    if (closed) info.closeStdin?.();
+    opts.onSpawned!({
+      ...info,
+      ...(info.writeStdin === undefined ? {} : { writeStdin: (d: string) => { keptBytes += d.length; if (keptBytes <= KEPT_INPUT_MAX) kept.push(d); return now!.writeStdin!(d); } }),
+      ...(info.closeStdin === undefined ? {} : { closeStdin: () => { closed = true; now!.closeStdin!(); } }),
+      ...(info.stopOwnedProcess === undefined ? {} : { stopOwnedProcess: () => { stopped = true; now!.stopOwnedProcess!(); } }),
+    });
+  };
+  let run: RunCommandOptions = { ...opts, ...(onSpawned === undefined ? {} : { onSpawned }) };
+  const perCommand = opts.sandboxApplied === "per-command";
+  for (let n = 1; ; n++) {
+    const start: LinuxStart = { again: n < LINUX_STARTS_MAX && (perCommand ? opts.startAgain !== undefined : opts.settings.launcher?.fdsOwned !== true) };
+    const result = await runCommandOnce(run, start);
+    const said = (r: RunCommandResult): RunCommandResult => (n === 1 ? r : { ...r, startedAgain: n - 1 });
+    if (start.lost === undefined) return said(result);
+    // The host's per-command answer was for that one spawn: the next one gets its own.
+    const over = stopped || keptBytes > KEPT_INPUT_MAX || opts.signal?.aborted === true;
+    const next = over ? undefined : perCommand ? await opts.startAgain!().catch(() => undefined) : {};
+    if (next === undefined) { opts.onStderr?.(start.lost); return said(result); }
+    run = { ...run, ...next };
+  }
+}
+
+async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => void, start: LinuxStart): Promise<RunCommandResult> {
   const { posture, sandboxOverrideRequested } = resolveExecutionPath({
     settings: opts.settings,
     command: opts.matchCommand ?? opts.command,
@@ -1561,6 +1621,8 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   // Linux: the seccomp filter's fd (the child's fd 3) and the note for a write refused in a held folder.
   // ...then the allowed paths' descriptors, the child's fds 4 on (`FIRST_ALLOW_FD`).
   let childFds: number[] | undefined;
+  // ...then the pipe bubblewrap says its end on, where it can (`linuxStartLost`).
+  let statusPipe = false;
   // Linux, a bubblewrap without `--bind-fd`: the allowed paths bound by path, re-checked right before the spawn.
   let allowRecheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[] = [];
   let heldNote = "";
@@ -1608,6 +1670,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         spawnArgs = linux.args;
         profile = linux.profile;
         childFds = linux.childFds;
+        statusPipe = linux.jsonStatus;
         launcherRun = linux.launcher;
         if (linux.env !== undefined) spawnEnv = linux.env;
         allowRecheck = linux.recheck;
@@ -1746,7 +1809,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         ? spawn(holder, ["3", spawnFile, ...spawnArgs], { cwd: opts.cwd, stdio: [opts.stdin === true ? "pipe" : "ignore", out, err, "pipe"], detached: true, env: opts.env })
         : spawn(spawnFile, spawnArgs, {
           cwd: opts.cwd,
-          stdio: childFds !== undefined ? [opts.stdin === true ? "pipe" : "ignore", out, err, ...childFds, ...(launcherRun?.stdio ?? [])] : [opts.stdin === true ? "pipe" : "ignore", out, err],
+          stdio: childFds !== undefined ? [opts.stdin === true ? "pipe" : "ignore", out, err, ...childFds, ...(statusPipe ? ["pipe" as const] : []), ...(launcherRun?.stdio ?? [])] : [opts.stdin === true ? "pipe" : "ignore", out, err],
           // Process-group kill (WS-12 §5.2, carried): `detached: true` makes this child its own group
           // leader (setsid), so a negative-pid signal below reaps sandbox-exec + bash + any forked or
           // backgrounded grandchildren -- closing every pipe fd so stream collection unblocks promptly.
@@ -1834,14 +1897,30 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         killGroup();
       }
     };
+    // What bubblewrap says about its own end, and what it may be saying about a mount: its words are held back until it is clear whose they are, so that a
+    // start that is made again leaves nothing on the command's output. Anything else goes straight through.
+    let bwrapStatus = "", sawStdout = false;
+    let heldStderr: Buffer | undefined = statusPipe && start.again && hostOutput === undefined ? Buffer.alloc(0) : undefined;
+    const letGoStderr = (): void => { const h = heldStderr; heldStderr = undefined; if (h !== undefined && h.length > 0) onChunk(h, opts.onStderr); };
+    const BWRAP_SAYS = "bwrap: ";
+    if (statusPipe) {
+      const pipe = child.stdio[3 + (childFds?.length ?? 0)] as NodeJS.ReadableStream | null | undefined;
+      pipe?.on("data", (d: Buffer) => { if (bwrapStatus.length < 4096) bwrapStatus += d.toString("utf8"); });
+      pipe?.on("error", () => {});
+    }
     let outputDone: Promise<unknown> | undefined;
     try { outputDone = hostOutput?.start(chunk => onChunk(chunk, opts.onStdout), chunk => onChunk(chunk, opts.onStderr)); }
     catch (error) { outputDone = Promise.reject(error); }
     // A failed output stops the run; once the process is gone there is nothing to stop (and nothing to let go).
     void outputDone?.catch(() => { if (detached) return; streamKilled = true; hostOutput?.dispose(); if (!exited) killGroup(); });
     if (!hostOutput) {
-      child.stdout!.on("data", (d: Buffer) => onChunk(d, opts.onStdout));
-      child.stderr!.on("data", (d: Buffer) => onChunk(d, opts.onStderr));
+      child.stdout!.on("data", (d: Buffer) => { sawStdout = true; letGoStderr(); onChunk(d, opts.onStdout); });
+      child.stderr!.on("data", (d: Buffer) => {
+        if (heldStderr === undefined) return onChunk(d, opts.onStderr);
+        heldStderr = Buffer.concat([heldStderr, d]);
+        const said = heldStderr.toString("latin1", 0, BWRAP_SAYS.length);
+        if (heldStderr.length > 64 * 1024 || !BWRAP_SAYS.startsWith(said)) letGoStderr();
+      });
       // A let-go stream reports nothing more.
       child.stdout!.on("error", () => {});
       child.stderr!.on("error", () => {});
@@ -1868,7 +1947,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
     const readySeen = new Set<string>();
     let launcherFirstLine = "";
     for (const r of launcherRun?.ready ?? []) {
-      const pipe = child.stdio[3 + (childFds?.length ?? 0) + r.stdioIndex] as NodeJS.ReadableStream | null | undefined;
+      const pipe = child.stdio[3 + (childFds?.length ?? 0) + (statusPipe ? 1 : 0) + r.stdioIndex] as NodeJS.ReadableStream | null | undefined;
       pipe?.on("data", () => readySeen.add(r.stage));
       pipe?.on("error", () => {});
     }
@@ -1879,9 +1958,11 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       settled = true;
       clearTimeout(timer);
       opts.signal?.removeEventListener("abort", onAbort);
+      if (heldStderr !== undefined && !timedOut && !aborted && !streamKilled && linuxStartLost({ exitCode, status: bwrapStatus, stdout: sawStdout, stderr: heldStderr.toString("utf8") })) { start.lost = heldStderr; heldStderr = undefined; }
+      else letGoStderr();
       // Linux: a failed command whose sandbox held folders for missing protected paths says which, as lane C's fence
       // does (a write there fails as a read-only file system, which alone doesn't say why).
-      if (heldNote !== "" && exitCode !== 0 && !aborted && !streamKilled) opts.onStderr?.(Buffer.from(heldNote));
+      if (heldNote !== "" && start.lost === undefined && exitCode !== 0 && !aborted && !streamKilled) opts.onStderr?.(Buffer.from(heldNote));
       // B1: what the command made at a protected path the sandbox couldn't hold is moved aside now, at ITS end (a
       // background command's too), and said.
       // What was moved aside, what couldn't be and what couldn't be swept: data on the result, never on the command's own

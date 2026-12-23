@@ -192,5 +192,7 @@ export async function withPerCommandSandbox<T extends object>(ctx: ToolExecution
   if (per === undefined) return session;
   if (!per.ok) return { ok: false, reason: per.reason };
   const { dangerouslyDisableSandbox: _override, ...rest } = base as T & { dangerouslyDisableSandbox?: boolean };
-  return { ok: true, options: { ...rest, ...per.inputs, sandboxApplied: "per-command" } as unknown as T, settings: per.settings, perCommand: true, release: () => { closeOwnedLauncherFds(per.settings.launcher); perCommandEnded(per.settings); } };
+  // A start the sandbox lost before the command ran (`runCommandLocally`, Linux) asks for its own answer: `attempt` counts it.
+  const startAgain = async () => { const again = await perCommandSandbox(ctx, call); return again?.ok === true ? again.inputs : undefined; };
+  return { ok: true, options: { ...rest, ...per.inputs, sandboxApplied: "per-command", startAgain } as unknown as T, settings: per.settings, perCommand: true, release: () => { closeOwnedLauncherFds(per.settings.launcher); perCommandEnded(per.settings); } };
 }
