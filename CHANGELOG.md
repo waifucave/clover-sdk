@@ -4,6 +4,13 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.126
+
+- New models: Claude Opus 5.6 and Sonnet 5.6, GPT-6.3 Astra and its fast mode, Gemini Helium, GLM-5.4, MiniMax M4, Kimi K3.2 Flash, Mistral 5 Flash and Nano, Muse Ember 1.1, Step 5, LongCat 2.5, Doubao Seed 2.2 Turbo and others, on the providers that sell them. 148 rows are marked deprecated and 83 prices corrected; no row is removed.
+- Short names moved: `opus` and `sonnet` mean the 5.6 models, `astra` GPT-6.3 Astra, GLM `strong` GLM-5.4, Qwen `max` Qwen4-Max. Two slots have new names: Muse `contributor` is `ember`, MiniMax `m2.7` is `flash`.
+- Claude Opus 5.6 needs an organisation that allows 30-day data retention; with zero retention, name Opus 5.5.
+- Bedrock: a Claude model's effort goes in `output_config`, its thinking is adaptive and sent back unchanged, and a forced tool choice goes as `auto` where AWS accepts only `auto` and `none`.
+
 ## 0.0.125
 
 - The local model: stopping the engine while another stop is under way waits until its process has ended.
