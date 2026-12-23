@@ -4,10 +4,11 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.134
 
 - `openConversation` speaks the Realtime protocol: GPT Realtime 2.1 and 2.1 mini, Grok Voice 3.0 and Fish Audio Realtime 1 mini, by one adapter. Work handed to the host's agent is promised at once and told when it is done, once nobody speaks. Talked over, the player empties, and OpenAI and xAI learn how much of the sound was played.
 - Conversation models say what they can be told (`settings`), and OpenAI's two their price by tokens; `conversationPriceAt` gives none for those. Eleven Realtime v1 Mini and Max are listed and not built: only a browser's way in is documented. A voice's turn that was talked over carries `cut`.
+- Nothing here has been run against a real account; the tests answer in the shapes the providers document.
 
 ## 0.0.133
 
