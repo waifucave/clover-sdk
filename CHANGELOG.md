@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.131
 
 - Text to speech, for a text that is still being written: `openSpeech({ model, voice?, language?, onAudio, onWords?, apiKey? })` in `@waifucave/clover-provider-runtime`, over Fish Audio, xAI, Google and ElevenLabs. Each sentence is spoken as soon as it is whole; `stop()` ends it at once, and `heard(seconds)` answers which words had sounded by then and which hadn't. `onWords` says when each word sounds, where the provider does (Google doesn't). All of it goes over HTTP, so also through a host's keyed fetch.
 - `speechVoices({ model, search?, language? })`: a provider's voices to choose from.
