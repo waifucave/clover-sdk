@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.137
 
 - The model is told what a connected MCP server says about using it (its `instructions`), which was left out until now: once, and again when a server comes, goes or says something else. Each text is cut at 4,096 characters, as claude documents for its own; all together hold 32,000, and a server whose text no longer fits is named with its length. They are quoted, and under a heading that names the server and says that these are its words and not the user's. Only servers the session can use; a host's own in-process servers have none. It counts as `parts.mcpInstructions` in `Query.contextUsage()`. `mcpServerInstructions: false` leaves them out, for the session's agents too.
 
