@@ -9158,7 +9158,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (exactRequestLayout === undefined) {
       const deferredNow = deferredToolNamesToAnnounce();
       const offeredNow = [...advertisedPartition.eager, ...advertisedPartition.deferred].map((d) => d.advertisedName);
-      const deferredDelta = computeDeferredToolsDelta(deferredNow, offeredNow, messages);
+      const deferredDelta = computeDeferredToolsDelta(deferredNow, offeredNow, messages, config.hostToolSearch);
       if (deferredDelta !== undefined) produced.push(deferredDelta);
     }
     // SDK 0.0.16 Lane N: the MID-TURN delivery. After a tool round the engine drains the

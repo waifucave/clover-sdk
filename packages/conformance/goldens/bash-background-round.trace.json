@@ -121,7 +121,7 @@
           {
             "type": "tool_result",
             "tool_use_id": "bash-bg-call-1",
-            "content": "background task TASKID started\noutput_file: /winter-fixture-tasks/TASKID.output\n[sandbox: config-disabled]\nRead or grep that file for output as it accumulates; use task_output to peek, task_stop to stop it."
+            "content": "background task TASKID started\noutput_file: /winter-fixture-tasks/TASKID.output\n[sandbox: config-disabled]\nRead or grep that file for output as it accumulates; TaskStop stops it."
           }
         ]
       }

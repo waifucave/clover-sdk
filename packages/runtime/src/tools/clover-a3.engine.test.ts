@@ -119,6 +119,13 @@ describe("shadowBuiltins in a session", () => {
 });
 
 describe("hostToolSearch", () => {
+  test("the deferred names are announced with the host's own search tool, never with ToolSearch", async () => {
+    const d = await drive({ mcpServers: coreServer(["Glossary"]), tools: BUILTINS, deferTools: ["Glob"], toolSearchEnabled: true, hostToolSearch: "Glossary" }, [{ kind: "text", text: "ok" }]);
+    const said = JSON.stringify(d.requests[0]!.messages);
+    expect(said).toContain("The following deferred tools are now available via Glossary:\\nGlob");
+    expect(said).not.toContain("ToolSearch");
+  });
+
   test("deferral stays on with ToolSearch left out; the host tool's _meta loads a deferred built-in", async () => {
     const d = await drive(
       { mcpServers: coreServer(["Glossary"]), tools: BUILTINS, deferTools: ["Glob"], toolSearchEnabled: true, hostToolSearch: "Glossary" },

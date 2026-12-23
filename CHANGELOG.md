@@ -4,6 +4,11 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- A session whose host brings its own search tool (`hostToolSearch`) is told of its deferred tools under that tool's name, never `ToolSearch`.
+- A command started in the background no longer points to the deprecated TaskOutput.
+
 ## 0.0.127
 
 - A resumed session has its task list again: it is rebuilt from the TaskCreate and TaskUpdate calls in its transcript, with the same ids, across compactions and with its subagents' tasks.
