@@ -1,7 +1,9 @@
 // Live speech to text over a loopback stand-in for each provider. The messages are RECONSTRUCTED from the providers' own reference pages (the catalogue's
 // `sources`, read 2026-12-23), not recorded from a live account; the keys are dummies.
 import { afterEach, describe, expect, test } from "bun:test";
-import { runWithProviderSocket, type ProviderWebSocketLike } from "../socket-transport.ts";
+import { keyedSocketDoor } from "../adapter-interface/keyed-bridge.ts";
+import { createKeyedSocket } from "../adapter-interface/keyed-socket.ts";
+import { runWithProviderSocket } from "../socket-transport.ts";
 import { openTranscription, type LiveRequest, type LiveWords } from "./index.ts";
 import { join } from "./live-wire.ts";
 import { pack, unpack } from "./msgpack.ts";
@@ -118,6 +120,18 @@ describe("what goes wrong", () => {
     p = provider({ frame(_f, say) { say({ type: "error", error: { code: "invalid_api_key", message: `bad key ${KEY}` } }); } });
     await expect(speak("openai/gpt-transcribe", p.url)).rejects.toMatchObject({ code: "server", message: "GPT Transcribe ended the transcription (invalid_api_key)" });
   });
+  test("the connection ends in the middle: that is told, and the words that came are kept", async () => {
+    const p = provider({ open(say) { say({ type: "transcript.created" }); say({ type: "transcript.partial", text: "Run the tests.", is_final: true, speech_final: true }); }, frame(_f, _say, close) { close(); } });
+    const cut: string[] = [];
+    let heard!: () => void;
+    const words = new Promise<void>((r) => (heard = r));
+    const t = openTranscription({ model: "xai/grok-voice-transcribe-2.0", baseUrl: p.url, apiKey: KEY, onWords: () => heard(), onCut: (e) => cut.push(`${e.code}: ${e.message}`) });
+    await words;
+    t.send(PIECE);
+    while (cut.length === 0) await Bun.sleep(5);
+    expect((await t.finish()).text).toBe("Run the tests.");
+    expect(cut).toEqual(["network: the connection to Grok Transcribe 2 ended"]);
+  });
   test("the person's stop ends it, and nothing goes out after it", async () => {
     let frames = 0;
     const p = provider({ open(say) { say({ type: "transcript.created" }); }, frame() { frames++; } });
@@ -135,24 +149,21 @@ describe("what goes wrong", () => {
   });
 });
 
-test("a host's own door carries it with no key of ours, where it is all text; one that speaks in bytes is refused there", async () => {
-  const sent: string[] = [];
-  const socket: ProviderWebSocketLike = { binaryType: "", onopen: null, onerror: null, onclose: null, onmessage: null, close() {}, send(t) {
-    sent.push(t);
-    const m = JSON.parse(t);
-    if (m.type === "session.update") queueMicrotask(() => socket.onmessage?.({ data: JSON.stringify({ type: "session.updated" }) }));
-    if (m.type === "input_audio_buffer.commit") queueMicrotask(() => socket.onmessage?.({ data: JSON.stringify({ type: "conversation.item.input_audio_transcription.completed", transcript: "Yes." }) }));
-  } };
-  const opened: { url: string; headers: Record<string, string> }[] = [];
-  const door = { identity: (h: Record<string, string>) => h, open(url: string, headers: Record<string, string>) { opened.push({ url, headers }); queueMicrotask(() => socket.onopen?.()); return socket; } };
-  await runWithProviderSocket(door, async () => {
-    const t = openTranscription({ model: "openai/gpt-transcribe" });
-    t.send(PIECE);
-    expect((await t.finish()).text).toBe("Yes.");
-    for (const model of ["xai/grok-voice-transcribe-2.0", "fish-audio/transcribe-2-pro"]) expect(() => openTranscription({ model })).toThrow("this host's connection carries text only");
+test("through the SDK's own keyed socket OpenAI's live sound runs with the host's key; the others say why they can't", async () => {
+  let turn = "";
+  const p = provider({ frame(f, say) {
+    const m = JSON.parse(f as string);
+    if (m.type === "session.update") say({ type: "session.updated" });
+    if (m.type === "input_audio_buffer.append") turn += ".";
+    if (m.type === "input_audio_buffer.commit") say({ type: "conversation.item.input_audio_transcription.completed", transcript: "Yes." });
+  } });
+  const keyed = createKeyedSocket({ hosts: [new URL(p.url).host], auth: { mine: { source: { current: async () => ({ value: "the-hosts-own-dummy", generation: 1 }), newer: async () => null } } } });
+  await runWithProviderSocket(keyedSocketDoor(keyed, "placeholder-0001", "mine"), async () => {
+    expect((await speak("openai/gpt-transcribe", p.url, { apiKey: "placeholder-0001" })).r.text).toBe("Yes.");
+    for (const model of ["xai/grok-voice-transcribe-2.0", "fish-audio/transcribe-2-pro"]) expect(() => openTranscription({ model, apiKey: "placeholder-0001" })).toThrow("this host's connection carries text only");
+    expect(() => openTranscription({ model: "google/gemini-transcribe-1", apiKey: "placeholder-0001" })).toThrow("puts keys in headers only");
   });
-  expect(opened).toEqual([{ url: "wss://api.openai.com/v1/realtime?intent=transcription", headers: {} }]);
-  expect(sent).toHaveLength(3);
+  expect([turn, p.seen.headers.authorization]).toEqual([".....", "Bearer the-hosts-own-dummy"]);
 });
 
 test("packed messages come back as they went", () => {

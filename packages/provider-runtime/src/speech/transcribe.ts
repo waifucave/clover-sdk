@@ -1,7 +1,7 @@
 // Speech to text for one recording, over the providers of the speech catalogue: `transcribe({ model, audio, ... })`.
 //
-// The key: `apiKey`, or none, when the call runs inside `runWithProviderTransport` with a transport that adds it (a host's keyed fetch: the key stays where the
-// person entered it, and this package never sees it). Every request goes through `boundedFetch`, so the endpoint rules, redirects and limits are the adapters'.
+// The key: `apiKey`. A host that keeps the key to itself runs the call inside `runWithProviderTransport(keyedTransport(fetch, placeholder, authName))` and passes
+// the placeholder: its keyed fetch puts the key where the placeholder stood. A transport that adds a key whatever it is sent needs none. Every request goes through `boundedFetch`, so the endpoint rules, redirects and limits are the adapters'.
 //
 // Nothing of the sound or the words is kept, logged or put into an error.
 import { SPEECH_MODELS, speechPriceAt, type SpeechModelDescriptor } from "@waifucave/clover-provider-catalog";
@@ -23,6 +23,7 @@ export interface TranscribeRequest {
   sampleRate?: number;
   /** The language spoken, when the person said so (`de`, `en-US`). A language the provider doesn't list is left out, and it finds the language itself. */
   language?: string;
+  /** The key, or the placeholder the host's transport puts it in place of (see this file's header). */
   apiKey?: string;
   /** Another address for the same API, such as a test's. The catalogue's when absent. */
   baseUrl?: string;

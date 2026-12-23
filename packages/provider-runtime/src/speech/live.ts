@@ -1,16 +1,17 @@
 // Speech to text as it is spoken: `openTranscription({ model, sampleRate, onWords, ... })`, over the models whose `live` is built.
 //
 // The caller sends samples as they come, hears the words so far each time they change, and `finish()` answers with all of them. Sound sent before the provider is
-// ready waits here. What was settled is never lost: a provider that doesn't say it is done is given a few seconds, then the words so far are the answer.
+// ready waits here. Words that came are never lost: a provider that doesn't say it is done is given a few seconds, and one whose connection ends is told
+// (`onCut`); either way `finish()` answers with the words so far.
 //
-// The connection: the host's socket door when the call runs inside `runWithProviderSocket` (its key stays with it; the door carries text alone, so the providers
-// that speak in bytes are refused there), else the platform's WebSocket with `apiKey` in its headers, which only Bun's can.
+// The connection: the host's socket door when the call runs inside `runWithProviderSocket` (`keyedSocketDoor`: `apiKey` is then the placeholder it puts the key in
+// place of; it carries text and places keys in headers, so today OpenAI alone goes through it), else the platform's WebSocket with `apiKey` in its headers, which only Bun's can.
 import { speechPriceAt, type SpeechModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { requireBunRuntime } from "../bun-required.ts";
 import { createEndpointPolicy } from "../endpoint-policy.ts";
 import { ProviderRequestError } from "../http.ts";
 import { providerSocketDoor } from "../socket-transport.ts";
-import { join, LIVE_WIRES, type Frame, type LiveNews } from "./live-wire.ts";
+import { join, LIVE_WIRES, type Frame, type LiveNews, type LiveWire } from "./live-wire.ts";
 import { speechModel, type Transcription } from "./transcribe.ts";
 import { languageHint } from "./wire.ts";
 
@@ -29,6 +30,8 @@ export interface LiveRequest {
   language?: string;
   /** Called with all the words so far, each time they change. */
   onWords?: (words: LiveWords) => void;
+  /** The provider ended it in the middle; `finish()` still answers with the words so far. Not called when there are none: `finish()` rejects then. */
+  onCut?: (why: ProviderRequestError) => void;
   apiKey?: string;
   baseUrl?: string;
   signal?: AbortSignal;
@@ -73,11 +76,12 @@ function resampler(from: number, to: number): (b: Uint8Array) => Uint8Array {
 
 interface Socket { send(f: Frame): void; close(): void; on: { open(): void; frame(f: Frame): void; end(status?: number): void } }
 
-function connect(url: string, headers: Record<string, string>, bytes: boolean, m: SpeechModelDescriptor): Socket {
+function connect(url: string, headers: Record<string, string>, wire: LiveWire, m: SpeechModelDescriptor): Socket {
   const on = { open: () => {}, frame: (_: Frame) => {}, end: (_?: number) => {} };
   const door = providerSocketDoor();
   if (door !== undefined) {
-    if (bytes) throw fault("capability", `${m.displayName} sends live sound as bytes, and this host's connection carries text only`);
+    if (wire.bytes) throw fault("capability", `${m.displayName} sends live sound as bytes, and this host's connection carries text only`);
+    if (wire.keyInAddress === true) throw fault("capability", `${m.displayName} takes its key in the address, and this host's connection puts keys in headers only`);
     const s = door.open(url, headers);
     s.onopen = () => on.open();
     s.onmessage = (e) => on.frame(e.data);
@@ -111,7 +115,7 @@ export function openTranscription(req: LiveRequest): LiveTranscription {
   const { url, headers, first } = wire.open(model, base, rate, languageHint(model, req.language), req.apiKey);
   const read = wire.reader();
   let settled = "", turn = "", whole: string | undefined, language: string | undefined;
-  let isReady = false, ending = false, over = false, sent = 0, waiting: Uint8Array[] = [], held = 0;
+  let opened = false, isReady = false, ending = false, over = false, sent = 0, waiting: Uint8Array[] = [], held = 0;
   let toReady!: { ok(): void; no(e: Error): void }, toEnd!: { ok(t: Transcription): void; no(e: Error): void };
   const ready = new Promise<void>((ok, no) => { toReady = { ok, no }; });
   const ended = new Promise<Transcription>((ok, no) => { toEnd = { ok, no }; });
@@ -139,12 +143,19 @@ export function openTranscription(req: LiveRequest): LiveTranscription {
     const all = (whole ?? join(settled, turn)).trim();
     toEnd.ok({ text: all, ...(language !== undefined ? { language } : {}), seconds, costUsd: (seconds / 3600) * speechPriceAt(live.price, new Date()) });
   };
+  /** The provider's doing: words that came stay the answer. */
+  const cut = (e: ProviderRequestError): void => {
+    if (over) return;
+    if (join(settled, turn) === "") return fail(e);
+    done();
+    req.onCut?.(e);
+  };
   const stop = (): void => fail(fault("aborted", "the transcription was stopped"));
   /** A provider that doesn't say it is done: a few seconds after its last message, sooner when that one settled the last turn. */
   const lastWords = (soon = false): void => { clearTimeout(clock); clock = setTimeout(done, soon ? Math.min(1_500, req.finishMs ?? 10_000) : req.finishMs ?? 10_000); };
 
   const hear = (n: LiveNews): void => {
-    if (n.failed !== undefined) return fail(fault("server", `${model.displayName} ended the transcription (${n.failed})`));
+    if (n.failed !== undefined) return cut(fault("server", `${model.displayName} ended the transcription (${n.failed})`));
     if (n.language !== undefined) language = n.language;
     if (n.ready === true && !isReady) {
       isReady = true;
@@ -169,24 +180,25 @@ export function openTranscription(req: LiveRequest): LiveTranscription {
   else {
     req.signal?.addEventListener("abort", stop, { once: true });
     try {
-      socket = connect(url, headers, wire.bytes, model);
+      socket = connect(url, headers, wire, model);
     } catch (e) {
       close();
       throw e;
     }
     // xAI needs no first message and says itself when it is ready; the others are told what to do first.
-    socket.on.open = () => { for (const f of first) socket!.send(f); };
+    socket.on.open = () => { opened = true; for (const f of first) socket!.send(f); };
     socket.on.frame = (f) => {
       if (over) return;
       let message: Record<string, unknown>;
-      try { message = wire.message(f); } catch { return fail(fault("server", `${model.displayName} sent something that can't be read`)); }
+      try { message = wire.message(f); } catch { return cut(fault("server", `${model.displayName} sent something that can't be read`)); }
       hear(read(message));
     };
     socket.on.end = (status) => {
       if (over) return;
       // Closed after we ended it: the words so far are the words.
       if (ending && isReady) return done();
-      fail(status === 401 || status === 403 ? fault("auth", `${model.displayName} refused the key`) : fault("network", `the connection to ${model.displayName} ended`));
+      // The platform's socket doesn't say why a handshake was refused; the key is the likeliest reason.
+      cut(status === 401 || status === 403 ? fault("auth", `${model.displayName} refused the key`) : fault("network", opened ? `the connection to ${model.displayName} ended` : `the connection to ${model.displayName} didn't open; is the key right?`));
     };
   }
 

@@ -71,7 +71,7 @@ const google: SpeechWire = {
   key: (k) => ({ "x-goog-api-key": k }),
   request: (m, at, audio, file, language) => ({
     url: `${at}/v1beta/interactions`,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "api-revision": "2026-05-20" },
     body: JSON.stringify({
       model: m.upstreamId,
       input: [{ type: "audio", data: Buffer.from(audio.buffer, audio.byteOffset, audio.byteLength).toString("base64"), mime_type: AUDIO_TYPES[file] }],

@@ -1,11 +1,12 @@
 // A multipart body as bytes, with its content type. Encoded here and not by the platform's `FormData`: a request may go through a host's keyed fetch, which takes
 // bytes and headers, and a `FormData` turned into bytes there has lost its boundary.
+import { randomBytes } from "node:crypto";
 
 export type FormPart = readonly [name: string, value: string] | readonly [name: string, file: Uint8Array, filename: string, type: string];
 
 export function multipart(parts: readonly FormPart[]): { body: Uint8Array; contentType: string } {
   // 144 random bits: it can't stand in the sound.
-  const boundary = `clover-${[...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+  const boundary = `clover-${randomBytes(18).toString("hex")}`;
   const text = new TextEncoder();
   const chunks: Uint8Array[] = [];
   for (const p of parts) {

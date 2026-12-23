@@ -67,7 +67,7 @@ const { text, language, seconds, costUsd } = await transcribe({
 });
 ```
 
-Leave `apiKey` out inside `runWithProviderTransport` when the host's transport adds the key itself. A failure is a `ProviderRequestError` with the same codes as a
+A host that keeps the key to itself passes its placeholder as `apiKey` and runs the call inside `runWithProviderTransport(keyedTransport(fetch, placeholder, authName), ...)`. A failure is a `ProviderRequestError` with the same codes as a
 model call's (`auth`, `billing`, `rate_limit`, `capability`, `aborted` ...); neither the sound nor the words are ever in it.
 
 As it is spoken, for a model whose `live` in the catalogue is built:
@@ -78,7 +78,8 @@ live.send(samples); // 16-bit mono, as they come; they wait until the provider i
 const { text } = await live.finish(); // or live.stop()
 ```
 
-It needs Bun (the key goes in the handshake), or a host's own door (`runWithProviderSocket`), which carries text only: OpenAI's and Google's protocols.
+It needs Bun, or a host's own door (`runWithProviderSocket` with `keyedSocketDoor`). That door carries text and places keys in headers, so today only OpenAI's
+live sound goes through it. If the provider ends it in the middle, `onCut` is told and `finish()` answers with the words so far.
 
 ## Supported public API and versioning (0.0.56)
 
@@ -167,6 +168,7 @@ not the same as runnable on every path — these exports need the Bun runtime:
 | `startAnthropicConsoleBrokerLogin()` | `@waifucave/clover-provider-runtime` | `Bun.spawn` | Spawns Anthropic's own `ant` binary (`auth login`) and pipes its stdin/stdout/stderr for the host-brokered Console login (P10a-1 amendment) — never a loopback listener, since this SDK is not itself a party to the OAuth exchange. |
 | `refreshAnthropicBearer()` | `@waifucave/clover-provider-runtime` | `Bun.spawn` | Spawns `ant auth print-credentials` to mint the native provider's bearer token from the profile the login above wrote. |
 | `logoutAnthropicConsole()` | `@waifucave/clover-provider-runtime` | `Bun.spawn` | Spawns `ant auth logout`. |
+| `openTranscription()` | `@waifucave/clover-provider-runtime` | Bun's `WebSocket` | The key goes in the handshake's headers, which another runtime's `WebSocket` can't set. Inside a host's own socket door it runs without Bun. |
 
 (`startCodexLogin()` and the two loopback fakes go through one `runLoginFlow`/`Bun.serve` seam, which
 is not on either barrel and which a consumer cannot call. The Console-broker trio is a SEPARATE

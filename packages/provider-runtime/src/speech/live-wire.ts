@@ -11,6 +11,8 @@ export type LiveNews = { ready?: true; turn?: string; settled?: string; whole?: 
 export interface LiveWire {
   /** Sends or gets bytes: a host whose connection carries text alone can't serve it. */
   bytes: boolean;
+  /** Its key goes in the address and not in a header: a host's door, which places keys in headers only, can't serve it either. */
+  keyInAddress?: true;
   /** The sample rate it is sent. */
   rate(given: number): number;
   open(m: SpeechModelDescriptor, base: string, rate: number, language: string | undefined, apiKey: string | undefined): { url: string; headers: Record<string, string>; first: Frame[] };
@@ -56,6 +58,7 @@ const openai: LiveWire = {
 
 const google: LiveWire = {
   bytes: false,
+  keyInAddress: true,
   rate: () => 16_000,
   open: (m, base, _rate, language, key) => ({
     // The address is where its reference puts a key; it is never logged or put into an error.

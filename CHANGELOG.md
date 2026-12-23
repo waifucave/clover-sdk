@@ -6,9 +6,9 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
-- Speech to text for a recording: `transcribe({ model, audio, format, language?, apiKey? })` in `@waifucave/clover-provider-runtime`, over OpenAI (GPT Transcribe), Google (Gemini Transcribe 1), xAI (Grok Transcribe 2), Fish Audio (Transcribe 2) and OpenRouter. It answers the words, the language, the length and the cost. Inside a host's own transport (`runWithProviderTransport`) no key is passed, so a key stays where the person entered it.
+- Speech to text for a recording: `transcribe({ model, audio, format, language?, apiKey? })` in `@waifucave/clover-provider-runtime`, over OpenAI (GPT Transcribe), Google (Gemini Transcribe 1), xAI (Grok Transcribe 2), Fish Audio (Transcribe 2) and OpenRouter. It answers the words, the language, the length and the cost. A host that keeps keys to itself runs it inside its keyed fetch (`keyedTransport`) and passes the placeholder instead of the key.
 - The speech catalogue, `SPEECH_MODELS` in `@waifucave/clover-provider-catalog`: per model its limits, languages, price per hour of sound (with the day a price changes), its live sibling and the pages it was read from. It is a list of its own: none of these models can be picked for a session. `SPEECH_KEY_ONLY` names the sign-ins a provider's pages don't allow for it (the Grok account).
-- Live sound: `openTranscription({ model, sampleRate, onWords, language?, apiKey? })`, over the same providers but OpenRouter: samples go in as they are spoken, the words so far come back each time they change, and `finish()` answers with all of them. Inside a host's own socket door (`runWithProviderSocket`) it runs without a key for OpenAI and Google; xAI and Fish Audio speak in bytes, which that door doesn't carry, and say so.
+- Live sound: `openTranscription({ model, sampleRate, onWords, language?, apiKey? })`, over the same providers but OpenRouter: samples go in as they are spoken, the words so far come back each time they change, and `finish()` answers with all of them. Through a host's keyed socket only OpenAI's runs today: that door carries text and places keys in headers, while xAI and Fish Audio send bytes and Google takes its key in the address. The others say so.
 - Nothing here has been run against a real account; the tests answer in the shapes the providers document.
 
 ## 0.0.127

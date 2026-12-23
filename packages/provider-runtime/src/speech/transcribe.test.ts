@@ -3,6 +3,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { SPEECH_MODELS } from "@waifucave/clover-provider-catalog";
 import { runWithProviderTransport } from "../http.ts";
+import { createKeyedFetch } from "../adapter-interface/keyed-fetch.ts";
+import { keyedTransport } from "../adapter-interface/keyed-bridge.ts";
 import { transcribe } from "./index.ts";
 import { languageHint } from "./wire.ts";
 
@@ -94,7 +96,21 @@ describe("a recording is written down", () => {
 });
 
 describe("the key can stay with the host", () => {
-  test("inside a host's transport no key is asked for or sent, and the sound arrives whole", async () => {
+  test("through the SDK's own keyed fetch: the placeholder goes in, the host's key comes out, the sound whole", async () => {
+    for (const [model, scheme, header] of [["fish-audio/transcribe-2-pro", "Bearer ", "authorization"], ["google/gemini-transcribe-1", "", "x-goog-api-key"]] as const) {
+      const p = provider({ text: "Hello.", steps: [{ type: "model_output", content: [{ type: "text", text: "Hello." }] }] });
+      const keyed = createKeyedFetch({
+        hosts: [new URL(p.url).host],
+        auth: { mine: { source: { current: async () => ({ value: "the-hosts-own-dummy", generation: 1 }), newer: async () => null }, ...(header === "x-goog-api-key" ? { placement: { header } } : {}) } },
+      });
+      const r = await runWithProviderTransport(keyedTransport(keyed, "placeholder-0001", "mine"), () => say(model, p.url, { apiKey: "placeholder-0001" }));
+      expect([r.text, p.seen[0]!.headers[header]]).toEqual(["Hello.", `${scheme}the-hosts-own-dummy`]);
+      expect(JSON.stringify(p.seen[0]!.headers)).not.toContain("placeholder");
+      if (p.seen[0]!.file !== undefined) expect(samplesOf(p.seen[0]!.file.bytes)).toEqual(SAMPLES);
+      stop!();
+    }
+  });
+  test("inside a transport that adds a key by itself no key is asked for or sent, and the sound arrives whole", async () => {
     const p = provider({ text: "Hello.", duration: 1 });
     const hops: string[] = [];
     const r = await runWithProviderTransport(async (url, init) => {
