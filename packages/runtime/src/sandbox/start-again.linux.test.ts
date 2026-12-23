@@ -30,12 +30,20 @@ function place() {
   return { cwd, file, run, ran };
 }
 
-/** `each` over and over while another process saves the file, until a sandbox was set up again `want` times (or the count is reached). */
+/** `each` over and over, the file saved a few times by another process while it runs, until a sandbox was set up again `want` times (or the count is reached). */
 async function whileSaved(file: string, each: () => Promise<number>, want = 3, most = 3_000): Promise<{ commands: number; again: number }> {
   const saver = Bun.spawn([process.execPath, join(import.meta.dir, "start-again.fixture.ts"), file], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
-  await saver.stdout.getReader().read(); // its first line: it saves from here on
+  const said = saver.stdout.getReader();
   let commands = 0, again = 0;
-  try { while (again < want && commands < most) { again += await each(); commands++; } } finally { saver.stdin.end(); await saver.exited; }
+  try {
+    while (again < want && commands < most) {
+      saver.stdin.write("save\n");
+      saver.stdin.flush();
+      again += await each();
+      await said.read(); // its saves for this command are done: none is left for the next
+      commands++;
+    }
+  } finally { saver.stdin.end(); await saver.exited; }
   return { commands, again };
 }
 
@@ -67,7 +75,7 @@ describe("a sandbox that stopped before the command ran", () => {
     expect(Number(r.out.trim())).toBeLessThanOrEqual(5); // its three, the folder `ls` reads, and the filter's
   });
 
-  linuxTest("a file saved over and over: every command runs, each exactly once, with nothing of a lost start on its output", async () => {
+  linuxTest("a file saved while it starts: every command runs, each exactly once, with nothing of a lost start on its output", async () => {
     const p = place();
     const came = new Set<string>();
     const n = await whileSaved(p.file, async () => {
