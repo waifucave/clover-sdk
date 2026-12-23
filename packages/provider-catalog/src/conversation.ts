@@ -123,6 +123,20 @@ export const CONVERSATION_MODELS: readonly ConversationModelDescriptor[] = [
     sources: ["https://docs.fish.audio/features/fish-realtime", "https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits"],
     $comment: "Tried by its maker on English calls only. Billed by the second, silence included.",
   },
+  {
+    id: "google/gemini-live-1", provider: "google", upstreamId: "gemini-live-1", displayName: "Gemini Live 1", endpoint: "https://generativelanguage.googleapis.com", authKinds: ["api-key"], words: "itself", settings: ["instructions", "history", "language"],
+    price: [], tokens: { audioIn: 3, audioCached: 0.15, audioOut: 12, textIn: 0.75, textCached: 0.0375, textOut: 4.5 }, receipts: false, built: true, readOn: READ,
+    defaultVoice: "Fola", voices: voices("Fola=Fola"), otherVoices: "any of its over 2,000 preset voices, by name",
+    sources: ["https://aistudio.google.com/docs/models/gemini-live-1", "https://aistudio.google.com/docs/live-api/live-interactions"],
+    $comment: "Over 70 languages, which its page doesn't list. Billed by tokens: a minute heard comes to about 0.005 USD, a minute spoken to 0.018. A connection lasts an hour at most, and less when Google's server restarts.",
+  },
+  {
+    id: "google/gemini-live-duplex-1", provider: "google", upstreamId: "gemini-live-duplex-1", displayName: "Gemini Live Duplex 1", endpoint: "https://generativelanguage.googleapis.com", authKinds: ["api-key"], words: "itself", settings: ["instructions", "history", "language"],
+    // 0.09 USD a minute, and its thinking's tokens beside it.
+    price: [{ usd: 5.4, per: "hour" }], receipts: false, built: false, readOn: READ, defaultVoice: "Fola", voices: voices("Fola=Fola", "en"),
+    sources: ["https://aistudio.google.com/docs/models/gemini-live-duplex-1", "https://aistudio.google.com/docs/live-api/duplex"],
+    $comment: "Both speak at once, made for English. It takes no text during a conversation, and a tool's answer has to come within about 20 seconds, so the answer to work that takes longer has no way back to it; nor has anything the agent says by itself.",
+  },
   { ...ELEVEN, id: "elevenlabs/eleven_realtime_v1_mini", upstreamId: "eleven_realtime_v1_mini", displayName: "Eleven Realtime v1 Mini" },
   { ...ELEVEN, id: "elevenlabs/eleven_realtime_v1_max", upstreamId: "eleven_realtime_v1_max", displayName: "Eleven Realtime v1 Max" },
 ];

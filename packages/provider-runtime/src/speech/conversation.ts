@@ -16,6 +16,7 @@ import { ProviderRequestError } from "../http.ts";
 import { providerSocketDoor } from "../socket-transport.ts";
 import { CONVERSATION_RATE, Unreadable, type Driver, type DriverMaker } from "./conversation-driver.ts";
 import { fish } from "./conversation-fish.ts";
+import { google } from "./conversation-google.ts";
 import { openai } from "./conversation-openai.ts";
 import { realtime } from "./conversation-realtime.ts";
 import { openLine, resampler, type Frame, type Line, type LineEnd } from "./line.ts";
@@ -138,7 +139,7 @@ export interface Conversation {
   stop(): void;
 }
 
-const makerOf = (m: ConversationModelDescriptor): DriverMaker => (m.words === "agent" ? fish : m.upstreamId.startsWith("gpt-live") ? openai : realtime);
+const makerOf = (m: ConversationModelDescriptor): DriverMaker => (m.words === "agent" ? fish : m.provider === "google" ? google : m.upstreamId.startsWith("gpt-live") ? openai : realtime);
 const SETTINGS: readonly ConversationSetting[] = ["instructions", "history", "eagerness", "language", "terms"];
 const fault = (code: "capability" | "auth" | "billing" | "rate_limit" | "network" | "timeout" | "aborted" | "server", message: string): ProviderRequestError =>
   new ProviderRequestError({ code, message, retryable: code === "network" || code === "timeout" || code === "rate_limit" });

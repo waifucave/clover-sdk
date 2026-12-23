@@ -12,12 +12,13 @@ afterEach(() => { stop?.(); stop = undefined; });
 
 /** A provider: `on` hears each message but the sound, which is counted. */
 function provider(packed: boolean, on: (m: Message, say: (m: Message) => void, close: (code?: number) => void) => void) {
-  const seen = { path: "", auth: null as string | null, got: [] as Message[], sound: [] as Uint8Array[], say: (_: Message): void => {}, close: (_?: number): void => {} };
+  const seen = { path: "", auth: null as string | null, key: null as string | null, got: [] as Message[], sound: [] as Uint8Array[], say: (_: Message): void => {}, close: (_?: number): void => {} };
   const server = Bun.serve({
     hostname: "127.0.0.1", port: 0,
     fetch(req, srv) {
       seen.path = new URL(req.url).pathname + new URL(req.url).search;
       seen.auth = req.headers.get("authorization");
+      seen.key = req.headers.get("x-goog-api-key");
       return srv.upgrade(req) ? undefined : new Response("?", { status: 400 });
     },
     websocket: {
@@ -524,6 +525,106 @@ describe("a model that talks by itself over the Realtime protocol (OpenAI, xAI, 
 
   test("ElevenLabs is listed and not spoken with: its way in for a server isn't documented", () => {
     expect(() => openConversation({ model: "elevenlabs/eleven_realtime_v1_mini", apiKey: KEY, onAudio: () => {}, onAsk: () => {} })).toThrow("isn't spoken with here");
+  });
+});
+
+describe("Google's Gemini Live 1", () => {
+  const b64 = (ms: number) => Buffer.alloc(ms * 48, 1).toString("base64");
+  const live = async (more: Partial<ConversationRequest> = {}) => {
+    const p = provider(false, (m, say) => {
+      if (m.event_type === "interaction.create") say({ event_type: "interaction.created", interaction_id: "i" });
+      if (m.event_type === "interaction.complete") say({ event_type: "interaction.completed" });
+    });
+    const { h, handlers } = host();
+    const c = openConversation({ model: "google/gemini-live-1", baseUrl: p.url, apiKey: KEY, ...handlers, ...more });
+    await c.ready;
+    const of = (type: string) => p.got.filter((m) => m.event_type === type);
+    return { p, h, c, of };
+  };
+
+  test("is set up with its key in its own header, one tool, what was said before told silently, and the sound at 16 kHz", async () => {
+    const ready = Date.now();
+    const { p, c, of } = await live({ instructions: "Be brief.", language: "de-DE", history: [{ who: "person", text: "Hello." }, { who: "voice", text: "Hi." }] });
+    expect(p.path).toBe("/v1beta/interactions/live");
+    expect([p.key, p.auth]).toEqual([KEY, null]);
+    expect(p.got[0]).toMatchObject({
+      event_type: "interaction.create", model: "gemini-live-1", store: false, system_instruction: "Be brief.", input_mode: "silent", tools: [{ name: "ask_agent" }],
+      input: [{ type: "user_input", content: [{ type: "text", text: "Hello." }] }, { type: "model_output", content: [{ type: "text", text: "Hi." }] }],
+      generation_config: { speech_config: [{ voice: "Fola", language: "de-DE" }], audio_config: { input_stream: "audio/pcm;rate=16000", vad_mode: "auto" } },
+    });
+    await until(() => of("input.audio.append").length >= 10, "the sound's clock");
+    const pieces = of("input.audio.append").map((m) => Buffer.from(m.data as string, "base64").length);
+    // Whole samples, and as many as the time that passed: 32 bytes a millisecond, not the 48 the host gives.
+    const sent = pieces.reduce((n, x) => n + x, 0), took = Date.now() - ready;
+    expect(pieces.every((n) => n > 0 && n % 2 === 0)).toBe(true);
+    expect([sent / 32 <= took + 200, sent / 32 >= took - 400]).toEqual([true, true]);
+    c.finish();
+  });
+
+  test("work is handed over with what was said; a late answer is told once the voice is free, and what is only for it to know goes with it", async () => {
+    const { p, h, c, of } = await live();
+    p.say({ event_type: "output.transcript.start", transcript_id: "t1", source: "user" });
+    p.say({ event_type: "output.transcript.delta", transcript_id: "t1", transcription_type: "interim", text: "Fix the tents" });
+    p.say({ event_type: "output.transcript.delta", transcript_id: "t1", transcription_type: "final", text: "Fix the tests." });
+    p.say({ event_type: "output.transcript.stop", transcript_id: "t1" });
+    p.say({ event_type: "interaction.status_update", status: "in_progress" });
+    p.say({ event_type: "function_call", call_id: "c1", name: "ask_agent", arguments: { request: "Fix the tests." } });
+    await until(() => h.asks.length === 1);
+    expect(h.asks[0]).toEqual({ id: "c1", text: "Fix the tests.", since: [{ who: "person", text: "Fix the tests." }] });
+    await until(() => of("function_result").length === 1, "the promise");
+    expect(of("function_result")[0]).toMatchObject({ call_id: "c1", name: "ask_agent", is_error: false, result: { answer: expect.stringContaining("being worked on") } });
+    p.say({ event_type: "output.audio.append", data: b64(300) });
+    await until(() => h.audio.length === 1);
+    const from = Date.now();
+    c.note("The window shows the list.");
+    const a = c.answer("c1");
+    a.say("Two are fixed.");
+    a.end();
+    p.say({ event_type: "interaction.status_update", status: "idle" });
+    await until(() => of("input").length === 1, "the answer's turn");
+    expect(Date.now() - from).toBeGreaterThanOrEqual(250);
+    const text = (of("input")[0]!.content as Message[])[0]!.text as string;
+    expect([text.includes("The window shows the list."), text.includes('The agent\'s answer to "Fix the tests.": Two are fixed.')]).toEqual([true, true]);
+    expect(() => c.answer("c9")).toThrow('no work was asked for as "c9"');
+    c.stop();
+  }, 20_000);
+
+  test("talked over the player empties and the turn is told as cut; hushed, the rest of what it says isn't played", async () => {
+    const { p, h, c } = await live();
+    const speak = (id: string) => {
+      p.say({ event_type: "interaction.status_update", status: "in_progress" });
+      p.say({ event_type: "output.transcript.start", transcript_id: id, source: "model" });
+      p.say({ event_type: "output.transcript.delta", transcript_id: id, transcription_type: "final", text: "A long story." });
+      p.say({ event_type: "output.audio.append", data: b64(5_000) });
+    };
+    speak("v1");
+    await until(() => h.audio.length === 1);
+    p.say({ event_type: "output.interrupted" });
+    await until(() => h.stops === 1);
+    expect(h.words.find((w) => w.settled)).toEqual({ who: "voice", turn: "v1", text: "A long story.", settled: true, cut: true });
+    p.say({ event_type: "interaction.status_update", status: "idle" });
+    speak("v2");
+    await until(() => h.audio.length === 2);
+    c.hush();
+    p.say({ event_type: "output.audio.append", data: b64(100) });
+    p.say({ event_type: "interaction.status_update", status: "idle" });
+    p.say({ event_type: "output.audio.append", data: b64(100) });
+    await until(() => h.audio.length === 3);
+    expect([h.stops, h.trouble]).toEqual([2, []]);
+    c.stop();
+  });
+
+  test("it costs its tokens; a server that is about to restart ends it as its time; the full-duplex model is listed and not spoken with", async () => {
+    const { p, c, h } = await live();
+    p.say({ event_type: "usage_update", usage: { input_tokens_by_modality: [{ modality: "audio", tokens: 1_000 }, { modality: "text", tokens: 200 }], cached_tokens_by_modality: [{ modality: "audio", tokens: 400 }], output_tokens_by_modality: [{ modality: "audio", tokens: 500 }], total_thought_tokens: 10 } });
+    await until(() => c.spent().costUsd > 0);
+    expect(c.spent().costUsd).toBeCloseTo((600 * 3 + 400 * 0.15 + 500 * 12 + 200 * 0.75 + 10 * 4.5) / 1e6, 12);
+    p.say({ event_type: "interaction.requires_reconnection" });
+    await Bun.sleep(20);
+    p.close(1000);
+    await until(() => h.ends.length === 1);
+    expect(h.ends[0]!.why).toBe("time");
+    expect(() => openConversation({ model: "google/gemini-live-duplex-1", apiKey: KEY, onAudio: () => {}, onAsk: () => {} })).toThrow("isn't spoken with here");
   });
 });
 

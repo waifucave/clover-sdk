@@ -138,11 +138,12 @@ A model is one of two things, and its row says which (`words`):
   each answer. A cough that cut the voice off isn't a turn: the answer goes on where it stopped.
 - `itself`: the model talks by itself, by its `instructions`, and hands work over. An ask carries what was said since the last one, and the answer is retold in
   the model's own words. `note(text)` is something for it to know and not to say. Nothing says how much was heard; a turn it was cut off in is marked `cut`.
-  GPT Live, GPT Realtime, Grok Voice and Fish Audio Realtime are such models. Its one tool is asking your agent: what the agent may do stays with the agent.
+  GPT Live, GPT Realtime, Grok Voice, Gemini Live and Fish Audio Realtime are such models. Its one tool is asking your agent: what the agent may do stays with the agent.
 
 What a model can be told is in its row (`settings`); anything else is refused, not dropped. Its price is by the hour (`price`) or by tokens (`tokens`), where an
 hour depends on who speaks how much: `spent()` counts what the provider has billed so far. A row with `built: false` is listed and not spoken with: ElevenLabs
-documents only a browser's way in to its two.
+documents only a browser's way in to its two, and Gemini Live Duplex takes no answer to work that lasts longer than about 20 seconds.
+Gemini Live takes no silent text: a `note` goes along with the next thing it is told.
 
 Silence is sent while the microphone gives none, since the providers reckon time by the sound. An answer to a newer ask takes the place of the one before;
 `answer()` without an ask waits until the voice is free. `hush()` stops the voice, `listen(false)` the hearing. It ends once, with `onEnd`: `time` means it lasted

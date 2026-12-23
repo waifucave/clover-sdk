@@ -9,18 +9,22 @@ import { bearer, CONVERSATION_RATE, isText, Unreadable, word, ws, type Driver, t
 import { ProviderRequestError } from "../http.ts";
 
 /** An answer that is there this soon is the tool's result itself. */
-const AT_ONCE_MS = 1_500;
+export const AT_ONCE_MS = 1_500;
 /** No answer this long after the person was quiet: what they said was none. */
 const NO_ANSWER_MS = 2_000;
 const MS = (CONVERSATION_RATE * 2) / 1000;
-const TOOL = {
+export const ASK_AGENT = {
   type: "function", name: "ask_agent",
   description: "Hands a request to the person's own agent, which can look things up, use tools and do work on their computers. Use it for whatever needs that, and never make up what it would find. Its answer comes later as a message: say in a few words that it is being worked on, and go on talking meanwhile.",
   parameters: { type: "object", properties: { request: { type: "string", description: "What is wanted, whole in itself, in the person's own language, with every detail they gave." } }, required: ["request"] },
 };
-const WORKING = "It is being worked on. The answer comes later, as a message.";
+export const WORKING = "It is being worked on. The answer comes later, as a message.";
 /** What isn't said by the person comes to it as a message, and says so. */
-const ASIDE = "(This is not the person speaking.) ";
+export const ASIDE = "(This is not the person speaking.) ";
+
+/** What the agent answered, for the model to tell in its own words. */
+export const retell = (part: string, request: string | undefined): string =>
+  `${ASIDE}${request === undefined ? "The person's agent says of its own accord" : `The agent's answer to "${request}"`}: ${part}\nTell the person now, in your own words.`;
 
 type Event = Record<string, any>;
 
@@ -41,7 +45,7 @@ const KINDS: Record<string, Kind> = {
   openai: {
     aside: "system", truncates: true, goesOn: false,
     session: (m, req) => ({
-      type: "realtime", output_modalities: ["audio"], tools: [TOOL], tool_choice: "auto", ...(req.instructions !== undefined ? { instructions: req.instructions } : {}),
+      type: "realtime", output_modalities: ["audio"], tools: [ASK_AGENT], tool_choice: "auto", ...(req.instructions !== undefined ? { instructions: req.instructions } : {}),
       audio: {
         // `gpt-live-transcribe` would turn the finding of turns off.
         input: { format: PCM, turn_detection: { type: "semantic_vad", ...(req.eagerness !== undefined ? { eagerness: req.eagerness } : {}) }, transcription: { model: "gpt-transcribe", ...(req.language !== undefined ? { languages: [base(req.language)] } : {}) } },
@@ -52,7 +56,7 @@ const KINDS: Record<string, Kind> = {
   xai: {
     aside: "user", truncates: true, goesOn: false,
     session: (m, req) => ({
-      voice: req.voice ?? m.defaultVoice, turn_detection: { type: "server_vad" }, tools: [TOOL], ...(req.instructions !== undefined ? { instructions: req.instructions } : {}),
+      voice: req.voice ?? m.defaultVoice, turn_detection: { type: "server_vad" }, tools: [ASK_AGENT], ...(req.instructions !== undefined ? { instructions: req.instructions } : {}),
       audio: {
         input: { format: PCM, ...(req.language !== undefined || req.terms !== undefined ? { transcription: { ...(req.language !== undefined ? { language_hint: req.language } : {}), ...(req.terms !== undefined ? { keyterms: [...req.terms] } : {}) } } : {}) },
         output: { format: PCM },
@@ -62,7 +66,7 @@ const KINDS: Record<string, Kind> = {
   "fish-audio": {
     aside: "system", truncates: false, goesOn: true,
     session: (_m, req) => ({
-      type: "realtime", output_modalities: ["audio"], tools: [TOOL], tool_choice: "auto", ...(req.instructions !== undefined ? { instructions: req.instructions } : {}),
+      type: "realtime", output_modalities: ["audio"], tools: [ASK_AGENT], tool_choice: "auto", ...(req.instructions !== undefined ? { instructions: req.instructions } : {}),
       audio: {
         input: { format: PCM, turn_detection: { type: "semantic_vad", eagerness: req.eagerness ?? "auto" }, transcription: { ...(req.language !== undefined ? { language: base(req.language) } : {}) } },
         output: { format: PCM, ...(req.voice !== undefined ? { voice: req.voice } : {}) },
@@ -282,7 +286,7 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
         const part = text.slice(0, at).trim();
         text = text.slice(at);
         if (part === "") return;
-        message(kind.aside, `${ASIDE}${call === undefined ? "The person's agent says of its own accord" : `The agent's answer to "${call.request}"`}: ${part}\nTell the person now, in your own words.`);
+        message(kind.aside, retell(part, call?.request));
         want();
       };
       return {
