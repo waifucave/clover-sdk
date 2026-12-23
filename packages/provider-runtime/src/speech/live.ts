@@ -7,11 +7,11 @@
 // The connection: the host's socket door when the call runs inside `runWithProviderSocket` (`keyedSocketDoor`: `apiKey` is then the placeholder it puts the key in
 // place of; it places keys in headers, so Google, which takes its key in the address, doesn't go through it), else the platform's WebSocket with `apiKey` in its headers, which only Bun's can.
 import { speechPriceAt, type SpeechModelDescriptor } from "@waifucave/clover-provider-catalog";
-import { requireBunRuntime } from "../bun-required.ts";
 import { createEndpointPolicy } from "../endpoint-policy.ts";
 import { ProviderRequestError } from "../http.ts";
 import { providerSocketDoor } from "../socket-transport.ts";
-import { join, LIVE_WIRES, type Frame, type LiveNews, type LiveWire } from "./live-wire.ts";
+import { openLine, resampler, type Line } from "./line.ts";
+import { join, LIVE_WIRES, type LiveNews } from "./live-wire.ts";
 import { speechModel, type Transcription } from "./transcribe.ts";
 import { languageHint } from "./wire.ts";
 
@@ -55,49 +55,6 @@ export interface LiveTranscription {
 const WAITING_MAX = 48_000 * 2 * 60;
 const fault = (code: "capability" | "auth" | "network" | "timeout" | "aborted" | "server", message: string): ProviderRequestError =>
   new ProviderRequestError({ code, message, retryable: code === "network" || code === "timeout" });
-
-/** 16-bit samples at another rate, continued across pieces. */
-function resampler(from: number, to: number): (b: Uint8Array) => Uint8Array {
-  if (from === to) return (b) => b;
-  const step = from / to;
-  let last = 0, at = 1; // `at`: where the next sample lies, counted from `last` (0) on
-  return (b) => {
-    const v = new DataView(b.buffer, b.byteOffset, b.byteLength), n = b.byteLength >> 1;
-    const sample = (i: number): number => (i <= 0 ? last : v.getInt16((i - 1) * 2, true));
-    const out: number[] = [];
-    for (; at <= n; at += step) { const i = Math.floor(at), x = sample(i); out.push(i >= n ? x : x + (sample(i + 1) - x) * (at - i)); }
-    at -= n;
-    if (n > 0) last = sample(n);
-    const o = new Uint8Array(out.length * 2), w = new DataView(o.buffer);
-    out.forEach((s, i) => w.setInt16(i * 2, Math.round(s), true));
-    return o;
-  };
-}
-
-interface Socket { send(f: Frame): void; close(): void; on: { open(): void; frame(f: Frame): void; end(status?: number): void } }
-
-function connect(url: string, headers: Record<string, string>, wire: LiveWire, m: SpeechModelDescriptor): Socket {
-  const on = { open: () => {}, frame: (_: Frame) => {}, end: (_?: number) => {} };
-  const door = providerSocketDoor();
-  if (door !== undefined) {
-    if (wire.keyInAddress === true) throw fault("capability", `${m.displayName} takes its key in the address, and this host's connection puts keys in headers only`);
-    const s = door.open(url, headers, wire.bytes ? { bytes: true } : undefined);
-    s.onopen = () => on.open();
-    s.onmessage = (e) => on.frame(e.data);
-    s.onbytes = (b) => on.frame(b);
-    s.onerror = (e) => on.end(e?.status);
-    s.onclose = () => on.end();
-    return { on, send: (f) => { if (typeof f === "string") s.send(f); else s.sendBytes!(f); }, close: () => s.close(1000) };
-  }
-  requireBunRuntime("openTranscription", "WebSocket with headers", "the key goes in the handshake, which another runtime's WebSocket can't set; run it inside runWithProviderSocket with a door of your own");
-  const s = new (WebSocket as unknown as new (url: string, o: { headers: Record<string, string> }) => WebSocket)(url, { headers });
-  s.binaryType = "arraybuffer";
-  s.onopen = () => on.open();
-  s.onmessage = (e) => on.frame(typeof e.data === "string" ? e.data : new Uint8Array(e.data as ArrayBuffer));
-  s.onerror = () => on.end();
-  s.onclose = () => on.end();
-  return { on, send: (f) => s.send(f as string), close: () => s.close(1000) };
-}
 
 export function openTranscription(req: LiveRequest): LiveTranscription {
   const model = speechModel(req.model);
@@ -174,13 +131,14 @@ export function openTranscription(req: LiveRequest): LiveTranscription {
     if (ending && isReady) { if (n.done === true) done(); else if (!over) lastWords(n.settled !== undefined || n.pause === true); }
   };
 
-  let socket: Socket | undefined;
+  let socket: Line | undefined;
   let clock: ReturnType<typeof setTimeout> | undefined = setTimeout(() => fail(fault("timeout", `${model.displayName} wasn't ready in time`)), req.readyMs ?? 15_000);
   if (req.signal?.aborted === true) stop();
   else {
     req.signal?.addEventListener("abort", stop, { once: true });
     try {
-      socket = connect(url, headers, wire, model);
+      if (wire.keyInAddress === true && providerSocketDoor() !== undefined) throw fault("capability", `${model.displayName} takes its key in the address, and this host's connection puts keys in headers only`);
+      socket = openLine("openTranscription", url, headers, wire.bytes);
     } catch (e) {
       close();
       throw e;
@@ -193,7 +151,7 @@ export function openTranscription(req: LiveRequest): LiveTranscription {
       try { message = wire.message(f); } catch { return cut(fault("server", `${model.displayName} sent something that can't be read`)); }
       hear(read(message));
     };
-    socket.on.end = (status) => {
+    socket.on.end = ({ status }) => {
       if (over) return;
       // Closed after we ended it: the words so far are the words.
       if (ending && isReady) return done();

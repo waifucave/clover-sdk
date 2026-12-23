@@ -110,6 +110,42 @@ keeps it exports `speechSpeakerHandlers({ models, auth, name })`: its `speak`, `
 a stream that stays open, `say({ take, text })` adds to it, the last call with `end: true`, and `heard({ take, seconds })` answers as above. ElevenLabs takes its key in `xi-api-key`, so the plugin's
 `auth` entry places it there.
 
+## A spoken conversation
+
+```ts
+import { CONVERSATION_MODELS } from "@waifucave/clover-provider-catalog";
+import { openConversation } from "@waifucave/clover-provider-runtime";
+
+const talk = openConversation({
+  model: "fish-audio/live-3", // an id from CONVERSATION_MODELS
+  apiKey,
+  onAudio: (samples) => player.write(samples), // 16-bit mono at 24 kHz
+  onStopSound: () => player.clear(), // the person talked over it: what waits to be played goes
+  onAsk: async (ask) => {
+    const answer = talk.answer(ask.id);
+    for await (const text of agent.reply(ask.text)) answer.say(text); // as it is written
+    answer.end();
+  },
+  onAnswered: ({ heard, unheard }) => agent.wasHeard(heard, unheard),
+});
+await talk.ready;
+microphone.on("samples", (samples) => talk.send(samples)); // 16-bit mono, `sampleRate`; the voice's echo taken out
+```
+
+A model is one of two things, and its row says which (`words`):
+
+- `agent`: the person talks with your own agent. The model hears each turn to its end and speaks your agent's words as they stand. It tells what was heard of
+  each answer. A cough that cut the voice off isn't a turn: the answer goes on where it stopped.
+- `itself`: the model talks by itself, by its `instructions`, and hands work over. An ask carries what was said since the last one, and the answer is retold in
+  the model's own words. `note(text)` is something for it to know and not to say. Nothing says how much was heard.
+
+Silence is sent while the microphone gives none, since both providers reckon time by the sound. An answer to a newer ask takes the place of the one before;
+`answer()` without an ask waits until the voice is free. `hush()` stops the voice, `listen(false)` the hearing. It ends once, with `onEnd`: `time` means it lasted
+as long as one may, nothing is wrong, and another can be opened; its `costUsd` is the conversation's alone, without the agent's work. What the person said is
+heard, so it may be misheard, and it is no approval of anything.
+
+It needs Bun, or a host's own door that carries bytes for Fish Audio (`runWithProviderSocket` with `keyedSocketDoor`), as live transcription does.
+
 ## Supported public API and versioning (0.0.56)
 
 **What is supported.** Every name exported from the two entry points below, with the types they

@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- A live spoken conversation: `openConversation({ model, onAudio, onAsk, ... })` in `@waifucave/clover-provider-runtime`. With Fish Audio Live 3 the person talks with the host's own agent: a turn that ended is an ask, the agent's text is spoken as it is written, talking over it stops the sound at once, and the host learns what was heard and what wasn't; a cough, or words to somebody else, cost the answer nothing. With GPT Live 1.2 and 1.1 the model talks by itself and hands work over, with what was said since the last time. The sound's clock, the answers' order, the price and one plain end (`time` when it lasted as long as one may) are the same for both.
+- The catalogue of conversation models, `CONVERSATION_MODELS` in `@waifucave/clover-provider-catalog`: whose words are heard, voices, languages, the longest time and the price by the hour, read on December 23, 2026.
+- Nothing here has been run against a real account; the tests answer in the shapes the providers document.
+
 ## 0.0.132
 
 - The repository names its Bun in `.bun-version` (1.4.4, was 1.4.2 written out in each workflow): CI and releases read it, so the compiled runtime carries Bun 1.4.4. That makes the macOS platform package's program 27 MB bigger (75 to 102 MB, about 15 MB of it in the packed download), all of it Bun itself; it starts as fast as before. A host that takes the packages and not the program is no bigger for it. The Linux guest's review bundle stays on 1.3.14, the version of the base it is compiled onto.

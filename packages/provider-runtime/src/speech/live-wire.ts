@@ -1,9 +1,9 @@
 // Each provider's live protocol, as its own reference shows it: how the connection is opened, how sound goes out, and what its messages mean. Nothing here
 // opens anything.
 import type { SpeechModelDescriptor } from "@waifucave/clover-provider-catalog";
+import type { Frame } from "./line.ts";
 import { pack, unpack, type Packed } from "./msgpack.ts";
 
-export type Frame = string | Uint8Array;
 /** What a message means. `ready`: sound may go out. `turn`: the words of the turn being spoken, all of them so far. `settled`: a turn's final words.
  *  `whole`: the final words of everything. `done`: nothing more comes. `pause`: a turn ended, and nothing says whether it was the last. */
 export type LiveNews = { ready?: true; turn?: string; settled?: string; whole?: string; done?: true; pause?: true; language?: string; failed?: string };

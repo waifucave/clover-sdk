@@ -10,3 +10,6 @@ export { openSpeech, speechVoices, voiceModel } from "./speak.ts";
 export type { Heard, Speech, SpeechRequest, SpeechSpent, SpokenWord, Voice } from "./speak.ts";
 export { speechSpeakerHandlers } from "./plugin-speaker.ts";
 export type { SpeechSpeakerOptions } from "./plugin-speaker.ts";
+// A live spoken conversation (2026-12-23): `openConversation`, over a model that speaks the agent's words or one that talks by itself and hands work over.
+export { conversationModel, openConversation } from "./conversation.ts";
+export type { Conversation, ConversationAnswer, ConversationAnswered, ConversationAsk, ConversationEnd, ConversationRequest, ConversationWords } from "./conversation.ts";

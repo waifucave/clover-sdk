@@ -137,3 +137,6 @@ export type { SpeechModelDescriptor, SpeechPrice } from "./speech.ts";
 // 2026-12-23: text to speech, likewise.
 export { VOICE_MODELS, voiceModelEnded, voiceModelsOf, voicePriceAt } from "./voice.ts";
 export type { VoiceModelDescriptor, VoicePrice } from "./voice.ts";
+// Live spoken conversations (2026-12-23).
+export { CONVERSATION_MODELS, conversationModelsOf, conversationPriceAt } from "./conversation.ts";
+export type { ConversationModelDescriptor, ConversationVoice } from "./conversation.ts";

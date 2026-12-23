@@ -1,0 +1,342 @@
+// A live spoken conversation against servers of the test's own, which answer in the shapes the providers' references show. No real account, no sound played.
+import { afterEach, describe, expect, test } from "bun:test";
+import { createKeyedSocket, keyedSocketDoor } from "../adapter-interface/index.ts";
+import { runWithProviderSocket } from "../socket-transport.ts";
+import { openConversation, type ConversationAnswered, type ConversationAsk, type ConversationEnd, type ConversationRequest, type ConversationWords } from "./conversation.ts";
+import { pack, unpack, type Packed } from "./msgpack.ts";
+
+const KEY = "dummy-conversation-key";
+type Message = Record<string, any>;
+let stop: (() => void) | undefined;
+afterEach(() => { stop?.(); stop = undefined; });
+
+/** A provider: `on` hears each message but the sound, which is counted. */
+function provider(packed: boolean, on: (m: Message, say: (m: Message) => void, close: (code?: number) => void) => void) {
+  const seen = { path: "", auth: null as string | null, got: [] as Message[], sound: [] as Uint8Array[], say: (_: Message): void => {}, close: (_?: number): void => {} };
+  const server = Bun.serve({
+    hostname: "127.0.0.1", port: 0,
+    fetch(req, srv) {
+      seen.path = new URL(req.url).pathname + new URL(req.url).search;
+      seen.auth = req.headers.get("authorization");
+      return srv.upgrade(req) ? undefined : new Response("?", { status: 400 });
+    },
+    websocket: {
+      open(ws) { seen.say = (m) => void ws.send(packed ? pack(m as Packed) : JSON.stringify(m)); seen.close = (code = 1000) => ws.close(code); },
+      message(_ws, raw) {
+        const m = (packed ? unpack(new Uint8Array(raw as Buffer)) : JSON.parse(raw as string)) as Message;
+        if (m.type === "audio") return void seen.sound.push(m.data as Uint8Array);
+        if (m.type === "session.input_audio.append") return void seen.sound.push(new Uint8Array(Buffer.from(m.audio as string, "base64")));
+        seen.got.push(m);
+        on(m, seen.say, seen.close);
+      },
+    },
+  });
+  stop = () => server.stop(true);
+  return Object.assign(seen, { url: `http://127.0.0.1:${server.port}` });
+}
+
+/** What the host was told, and a wait for more of it. */
+function host() {
+  const h = { asks: [] as ConversationAsk[], words: [] as ConversationWords[], answered: [] as ConversationAnswered[], stops: 0, ending: [] as number[], trouble: [] as string[], ends: [] as ConversationEnd[], audio: [] as Uint8Array[] };
+  const handlers = {
+    onAudio: (b) => void h.audio.push(b), onAsk: (a) => void h.asks.push(a), onWords: (w) => void h.words.push(w), onAnswered: (a) => void h.answered.push(a), onStopSound: () => void h.stops++,
+    onEnding: (s) => void h.ending.push(s), onTrouble: (e) => void h.trouble.push(e.message), onEnd: (e) => void h.ends.push(e),
+  } satisfies Partial<ConversationRequest>;
+  return { h, handlers };
+}
+const until = async (what: () => boolean, name = "it"): Promise<void> => { for (let i = 0; i < 400; i++) { if (what()) return; await Bun.sleep(5); } throw new Error(`${name} never came: ${what}`); };
+
+describe("a model that speaks the agent's words (Fish Audio Live 3)", () => {
+  const STARTED = { type: "session.started", limits: { max_session_s: 1800, max_text_bytes: 60 }, text_rules: { numbers: "spoken", ack_in_t: false, avoid: ["colon", "spaced_dash"] }, audio: { sample_rate: 24_000, output_sample_rate: 24_000 } };
+  const live = async (more: Partial<ConversationRequest> = {}, on: Parameters<typeof provider>[1] = () => {}) => {
+    const p = provider(true, (m, say, close) => { if (m.type === "session.start") say(STARTED); on(m, say, close); });
+    const { h, handlers } = host();
+    const c = openConversation({ model: "fish-audio/live-3", baseUrl: p.url, apiKey: KEY, ...handlers, ...more });
+    const { rules } = await c.ready;
+    return { p, h, c, rules, replies: () => p.got.filter((m) => m.type === "reply.text") };
+  };
+  const heardAll = (id: string, text: string) => ({ type: "reply.done", reply_id: id, status: "completed", heard_text: text, unheard_text: "", basis: "aligned" });
+
+  test("a turn is an ask; its answer is spoken as it is written, in pieces of the size the provider takes; and what was heard is told", async () => {
+    const { p, h, c, rules, replies } = await live({ voice: "v1", language: "de-AT", terms: ["Yuzu"], playbackDelayMs: 120 });
+    expect([p.path, p.auth]).toEqual(["/v1/duplex/converse", `Bearer ${KEY}`]);
+    expect(p.got[0]).toMatchObject({ type: "session.start", voice: { reference_id: "v1" }, language: "de", audio: { encoding: "pcm_s16le", sample_rate: 24_000, output_sample_rate: 24_000 }, turns: { interim: true }, keyterms: ["Yuzu"], playback: { delay_ms: 120 }, session_ending: true });
+    expect(rules).toBe('Write numbers and codes as spoken words. Don\'t open an answer with "okay" or "sure": the voice does that itself. Use no colons, no dashes between spaces.');
+    p.say({ type: "turn.interim", turn_id: "t1", text: "Run the" });
+    p.say({ type: "turn.committed", turn_id: "t1", kind: "turn", text: "Run the tests.", language: "en" });
+    await until(() => h.asks.length === 1, "the ask");
+    expect(h.asks).toEqual([{ id: "t1", text: "Run the tests.", language: "en" }]);
+    expect(h.words).toEqual([{ who: "person", turn: "t1", text: "Run the", settled: false }, { who: "person", turn: "t1", text: "Run the tests.", settled: true }]);
+    const a = c.answer("t1");
+    a.say("I run them. ");
+    a.flush();
+    a.say("All of the forty tests pass, and äöü is one of them now. Nothing else changed.");
+    a.end();
+    await until(() => replies().some((m) => m.last === true), "the last piece");
+    expect(replies().map((m) => m.text).join("")).toBe("I run them. All of the forty tests pass, and äöü is one of them now. Nothing else changed.");
+    expect(replies().every((m) => m.reply_id === "r1" && Buffer.byteLength(m.text) <= 60)).toBe(true);
+    expect(replies()[1]).toMatchObject({ flush: true });
+    p.say({ type: "audio", data: new Uint8Array([1, 0, 2, 0]) });
+    p.say(heardAll("r1", "I run them. All of it."));
+    await until(() => h.answered.length === 1, "the receipt");
+    expect(h.audio).toEqual([new Uint8Array([1, 0, 2, 0])]);
+    expect(h.answered).toEqual([{ id: a.id, ask: "t1", how: "heard", heard: "I run them. All of it.", unheard: "", exact: true }]);
+    c.stop();
+  });
+
+  test("talked over: the sound stops at once, and the host learns what was heard and what wasn't", async () => {
+    const { p, h, c, replies } = await live();
+    const a = c.answer("t1");
+    a.say("First part. Second part.");
+    await until(() => replies().length > 0);
+    p.say({ type: "reply.interrupted", reply_id: "r1", by: "caller", final: false });
+    await until(() => h.stops === 1, "the stop");
+    a.say(" Third part.");
+    p.say({ type: "reply.interrupted", reply_id: "r1", by: "caller", final: true });
+    p.say({ type: "reply.done", reply_id: "r1", status: "interrupted", by: "caller", heard_text: "First part.", unheard_text: " Second part.", basis: "estimated" });
+    p.say({ type: "turn.committed", turn_id: "t2", kind: "turn", text: "Wait." });
+    await until(() => h.asks.length === 1, "the ask");
+    expect(h.answered).toEqual([{ id: a.id, ask: "t1", how: "interrupted", heard: "First part.", unheard: " Second part. Third part.", exact: false }]);
+    a.say("too late");
+    await Bun.sleep(30);
+    expect([h.stops, replies().length]).toEqual([1, 1]);
+    c.stop();
+  });
+
+  test("a cough, or a word to somebody else, that cut the voice off: it goes on with what wasn't heard, and is no ask", async () => {
+    for (const verdict of [{ type: "turn.dropped", turn_id: "t2", reason: "nonuser" }, { type: "turn.committed", turn_id: "t2", kind: "aside", text: "not you" }]) {
+      const { p, h, c, replies } = await live();
+      const a = c.answer("t1");
+      a.say("First part. Second part.");
+      a.end();
+      await until(() => replies().length > 0);
+      p.say({ type: "turn.interim", turn_id: "t2", text: "not" });
+      p.say({ type: "reply.interrupted", reply_id: "r1", by: "caller", final: false });
+      // Whichever of the two comes first.
+      if (verdict.type === "turn.dropped") p.say(verdict);
+      p.say({ type: "reply.done", reply_id: "r1", status: "interrupted", by: "caller", heard_text: "First part.", unheard_text: " Second part.", basis: "aligned" });
+      if (verdict.type !== "turn.dropped") p.say(verdict);
+      await until(() => replies().some((m) => m.reply_id === "r2"), "the rest");
+      expect(replies().at(-1)).toMatchObject({ reply_id: "r2", text: " Second part.", last: true });
+      p.say(heardAll("r2", " Second part."));
+      await until(() => h.answered.length === 1);
+      expect(h.answered[0]).toMatchObject({ how: "heard", heard: "First part. Second part.", unheard: "" });
+      expect([h.asks.length, h.words.at(-1)]).toEqual([0, { who: "person", turn: "t2", text: "", settled: true }]);
+      c.stop();
+      stop!();
+    }
+  });
+
+  test("an answer to a newer ask takes the place of the one before; what the agent says by itself waits for the voice; hush ends both", async () => {
+    const { p, h, c, replies } = await live();
+    // The closing message of an answer has no words.
+    const spoken = () => replies().filter((m) => m.text !== "");
+    const old = c.answer("t1");
+    old.say("The old one.");
+    const own = c.answer();
+    own.say("A question waits on your screen.");
+    own.end();
+    const newer = c.answer("t2");
+    newer.say("The new one.");
+    newer.end();
+    await until(() => spoken().length === 2);
+    expect(spoken().map((m) => m.text)).toEqual(["The old one.", "The new one."]);
+    old.say(" More of it.");
+    p.say({ type: "reply.done", reply_id: "r1", status: "replaced", by: "replaced", heard_text: "The", unheard_text: " old one.", basis: "aligned" });
+    p.say(heardAll("r2", "The new one."));
+    await until(() => spoken().length === 3, "what waited");
+    expect(spoken()[2]).toMatchObject({ reply_id: "r3", text: "A question waits on your screen." });
+    expect(h.answered.map((x) => [x.id, x.how, x.unheard])).toEqual([[old.id, "replaced", " old one. More of it."], [newer.id, "heard", ""]]);
+    c.hush();
+    await until(() => p.got.some((m) => m.type === "reply.cancel"));
+    p.say({ type: "reply.done", reply_id: "r3", status: "interrupted", by: "client", heard_text: "A", unheard_text: " question waits on your screen.", basis: "aligned" });
+    await until(() => h.answered.length === 3);
+    expect([h.answered[2]!.how, h.stops]).toEqual(["interrupted", 1]);
+    c.stop();
+  });
+
+  test("the sound's clock never stops: pieces of 20 to 100 ms, silence while the microphone gives none or isn't listened to", async () => {
+    const { p, c } = await live({ sampleRate: 48_000 });
+    c.send(new Uint8Array(48_000).fill(1)); // Half a second.
+    await until(() => p.sound.length >= 5);
+    const voice = p.sound.slice(0, 5);
+    expect(voice.map((b) => b.length)).toEqual([4_800, 4_800, 4_800, 4_800, 4_800]);
+    await Bun.sleep(1_000);
+    const all = p.sound.reduce((n, b) => n + b.length, 0) / 48;
+    expect(all).toBeGreaterThan(700);
+    expect(all).toBeLessThan(1_300);
+    expect(p.sound.slice(5).every((b) => b.length >= 960 && b.length <= 4_800 && b.every((x) => x === 0))).toBe(true);
+    c.listen(false);
+    c.send(new Uint8Array(48_000).fill(1));
+    await Bun.sleep(100);
+    expect(p.sound.slice(5).every((b) => b.every((x) => x === 0))).toBe(true);
+    expect(() => c.send(new Uint8Array(3))).toThrow("whole 16-bit samples");
+    c.stop();
+  });
+
+  test("a voice that was only thought to be cut off goes on: the provider says it spoke to its end", async () => {
+    const { p, h, c, replies } = await live();
+    const a = c.answer("t1");
+    a.say("First part.");
+    await until(() => replies().length === 1);
+    p.say({ type: "reply.interrupted", reply_id: "r1", by: "caller", final: false });
+    p.say(heardAll("r1", "First part."));
+    p.say({ type: "session.ending", in_s: 9 });
+    await until(() => h.ending.length === 1);
+    a.say(" Second part.");
+    a.end();
+    await until(() => replies().some((m) => m.reply_id === "r2" && m.last === true));
+    p.say(heardAll("r2", " Second part."));
+    await until(() => h.answered.length === 1);
+    expect(h.answered[0]).toMatchObject({ how: "heard", heard: "First part. Second part." });
+    c.stop();
+  });
+
+  test("its time is up: told before, and it ends plainly; its price is by the second", async () => {
+    const { p, h, c } = await live();
+    const a = c.answer("t1");
+    a.say("Still speaking.");
+    p.say({ type: "session.ending", in_s: 30 });
+    p.say({ type: "error", code: "invalid_message", message: `bad ${KEY}`, recoverable: true });
+    await until(() => h.trouble.length === 1);
+    p.close(4413);
+    await until(() => h.ends.length === 1, "the end");
+    expect(h.ending).toEqual([30]);
+    expect(h.trouble).toEqual(["Fish Audio Live 3: invalid_message"]);
+    expect(h.ends[0]).toEqual({ why: "time", seconds: 1, costUsd: 1 / 3600, exact: false });
+    expect(h.answered).toMatchObject([{ id: a.id, how: "failed", reason: "ended", unheard: "" }]);
+    expect(await c.finish()).toEqual(h.ends[0]!);
+  });
+
+  test("the same through a host's socket: the host's key goes in, never the placeholder", async () => {
+    const p = provider(true, (m, say) => { if (m.type === "session.start") say(STARTED); });
+    const { h, handlers } = host();
+    const keyed = createKeyedSocket({ hosts: [new URL(p.url).host], auth: { mine: { source: { current: async () => ({ value: "the-hosts-own-dummy", generation: 1 }), newer: async () => null } } } });
+    const c = runWithProviderSocket(keyedSocketDoor(keyed, "placeholder-0001", "mine"), () => openConversation({ model: "fish-audio/live-3", baseUrl: p.url, apiKey: "placeholder-0001", ...handlers }));
+    await c.ready;
+    p.say({ type: "turn.committed", turn_id: "t1", kind: "turn", text: "Hi." });
+    await until(() => h.asks.length === 1);
+    expect(p.auth).toBe("Bearer the-hosts-own-dummy");
+    p.close(4002);
+    await until(() => h.ends.length === 1);
+    expect(h.ends[0]).toMatchObject({ why: "cut", error: { message: "Fish Audio Live 3 ended the conversation (the key's spending limit is reached)" } });
+  });
+});
+
+describe("a model that talks by itself (GPT Live)", () => {
+  const live = async (more: Partial<ConversationRequest> = {}) => {
+    const p = provider(false, (m, say) => {
+      if (m.type === "session.start") say({ type: "session.started", session: { id: "s" } });
+      if (m.type === "session.close") say({ type: "session.closed", reason: "close_requested", usage: { seconds: 61 } });
+    });
+    const { h, handlers } = host();
+    const c = openConversation({ model: "openai/gpt-live-1.2", baseUrl: p.url, apiKey: KEY, ...handlers, ...more });
+    await c.ready;
+    const says = (who: "input" | "output", delta: string, start_ms: number, end_ms: number) => p.say({ type: `session.${who}_transcript.delta`, delta, start_ms, end_ms });
+    return { p, h, c, says };
+  };
+
+  test("it is told how to be and what was said before; work it asks for carries what was said since the last", async () => {
+    const { p, h, c, says } = await live({ instructions: "Be brief.", eagerness: "low", history: [{ who: "person", text: "Hello." }, { who: "voice", text: "Hi." }] });
+    expect([p.path, p.auth]).toEqual(["/v1/live/sessions", `Bearer ${KEY}`]);
+    expect(p.got[0]).toMatchObject({ type: "session.start", session: {
+      model: "gpt-live-1.2", instructions: "Be brief.", speech_eagerness: "low", delegation: { type: "client" }, audio: { format: { type: "audio/pcm", rate: 24_000 }, output: { voice: "marin" } },
+      input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "Hello." }] }, { type: "message", role: "assistant", content: [{ type: "output_text", text: "Hi." }] }],
+    } });
+    says("input", "Run", 1_000, 1_200);
+    says("input", " the tests", 1_200, 1_600);
+    p.say({ type: "session.delegation.created", offset_ms: 1_800, delegation: { id: "item_1", target: "client" } });
+    says("output", "I'll look.", 1_700, 2_100);
+    says("input", " again.", 1_600, 1_800);
+    await until(() => h.asks.length === 1, "the ask");
+    expect(h.asks[0]).toEqual({ id: "item_1", text: "Run the tests again.", since: [{ who: "person", text: "Run the tests again." }, { who: "voice", text: "I'll look." }] });
+    // After a pause it is a new turn.
+    says("input", "And", 9_000, 9_200);
+    p.say({ type: "session.delegation.created", offset_ms: 9_900, delegation: { id: "item_2", target: "client" } });
+    await until(() => h.asks.length === 2, "an ask whose last words never came");
+    expect(h.asks[1]).toEqual({ id: "item_2", text: "And", since: [{ who: "person", text: "And" }] });
+    expect(h.words.filter((w) => w.settled)).toEqual([{ who: "person", turn: "person-1", text: "Run the tests again.", settled: true }]);
+    p.say({ type: "session.output_audio.delta", delta: Buffer.from([1, 0]).toString("base64") });
+    await until(() => h.audio.length === 1);
+    c.stop();
+    // What was open is settled before the end is told.
+    expect(h.words.filter((w) => w.settled).map((w) => w.text)).toEqual(["Run the tests again.", "And", "I'll look."]);
+    expect(h.ends.map((e) => e.why)).toEqual(["stopped"]);
+  });
+
+  test("the agent's answer goes to it by paragraphs, no longer than it takes; what it is only to know isn't said", async () => {
+    const { p, h, c } = await live();
+    p.say({ type: "session.delegation.created", offset_ms: 0, delegation: { id: "item_1", target: "client" } });
+    await until(() => h.asks.length === 1);
+    expect(() => c.answer("item_9")).toThrow('no work was asked for as "item_9"');
+    const a = c.answer("item_1");
+    a.say("All tests pass.\n\nOne was ");
+    a.say("slow.");
+    a.end();
+    c.note("The person's window shows the list.", "item_1");
+    const own = c.answer();
+    own.say("猫".repeat(400));
+    own.end();
+    c.hush();
+    await until(() => p.got.some((m) => m.type === "session.instructions.append"));
+    const appended = p.got.filter((m) => String(m.type).endsWith(".append"));
+    expect(appended.slice(0, 3).map((m) => [m.type, m.delegation_id, m.content])).toEqual([["session.commentary.append", "item_1", "All tests pass."], ["session.commentary.append", "item_1", "One was slow."], ["session.thinking.append", "item_1", "The person's window shows the list."]]);
+    const own2 = appended.filter((m) => m.delegation_id === null && m.type === "session.commentary.append");
+    expect([own2.length, own2.map((m) => m.content).join("").length, h.stops]).toEqual([2, 400, 1]);
+    c.stop();
+  });
+
+  test("the provider counts the seconds; it is over when it says so; its longest time is no error", async () => {
+    const { p, h, c } = await live();
+    p.say({ type: "session.usage.updated", usage: { seconds: 12 } });
+    p.say({ type: "session.usage.updated", usage: { seconds: 15 } });
+    await until(() => c.spent().seconds === 15);
+    expect(await c.finish()).toEqual({ why: "finished", seconds: 61, costUsd: (61 / 3600) * 3, exact: true });
+    stop!();
+    const second = await live();
+    second.p.say({ type: "session.closed", reason: "expired", usage: { seconds: 3_600 } });
+    await until(() => second.h.ends.length === 1);
+    expect(second.h.ends[0]).toEqual({ why: "time", seconds: 3_600, costUsd: 3, exact: true });
+    stop!();
+    const third = await live();
+    third.p.say({ type: "session.closed", reason: "content", usage: { seconds: 5 } });
+    await until(() => third.h.ends.length === 1);
+    expect(third.h.ends[0]).toMatchObject({ why: "cut", error: { code: "server", message: "GPT Live 1.2 ended the conversation (content)" } });
+    expect(h.ends.length).toBe(1);
+  });
+});
+
+describe("what goes wrong", () => {
+  const silent = { onAudio: () => {}, onAsk: () => {} };
+  test("what a model has no place for is refused, not left out", () => {
+    const open = (r: Partial<ConversationRequest>) => () => openConversation({ apiKey: KEY, ...silent, model: "fish-audio/live-3", ...r });
+    expect(open({ model: "fish-audio/live-9" })).toThrow("isn't a conversation model");
+    expect(open({ instructions: "Be brief." })).toThrow("it takes no instructions");
+    expect(open({ language: "it" })).toThrow('not "it"');
+    expect(open({ model: "openai/gpt-live-1.2", terms: ["Yuzu"] })).toThrow("it takes no terms");
+    expect(open({ sampleRate: 4_000 })).toThrow("8 to 48 kHz");
+    expect(() => openConversation({ ...silent, model: "fish-audio/live-3" })).toThrow("no key for fish-audio");
+  });
+  test("not ready in time, refused at the start, stopped by its signal: told once, and the key is in no message", async () => {
+    let p = provider(false, () => {});
+    let { h, handlers } = host();
+    let c = openConversation({ model: "openai/gpt-live-1.2", baseUrl: p.url, apiKey: KEY, ...handlers, readyMs: 40 });
+    await expect(c.ready).rejects.toMatchObject({ code: "timeout" });
+    stop!();
+    p = provider(false, (_m, say, close) => { say({ type: "error", error: { type: "invalid_request_error", code: "invalid_model", message: `no ${KEY}` } }); close(); });
+    ({ h, handlers } = host());
+    c = openConversation({ model: "openai/gpt-live-1.2", baseUrl: p.url, apiKey: KEY, ...handlers });
+    await expect(c.ready).rejects.toMatchObject({ code: "server", message: "GPT Live 1.2 ended the conversation (invalid_model)" });
+    expect([h.ends.length, h.trouble]).toEqual([1, []]);
+    stop!();
+    p = provider(true, (_m, say) => say({ type: "session.started" }));
+    ({ h, handlers } = host());
+    const by = new AbortController();
+    c = openConversation({ model: "fish-audio/live-3", baseUrl: p.url, apiKey: KEY, ...handlers, signal: by.signal });
+    await c.ready;
+    expect(() => c.note("a fact")).toThrow("nothing it could be told without saying it");
+    by.abort();
+    expect(await c.finish()).toMatchObject({ why: "stopped" });
+    expect(h.ends.length).toBe(1);
+  });
+});
