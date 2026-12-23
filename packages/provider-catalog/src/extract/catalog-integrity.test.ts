@@ -340,6 +340,15 @@ describe("2026-12-23 refresh", () => {
   test("a model its vendor removed is deprecated, never dropped", () => {
     for (const key of ["meta/muse-spark-1.3-contributor", "meta/muse-spark-1.2-contributor", "longcat/LongCat-2.0", "vertex/gemini-2.5-pro", "vertex/gemini-2.5-flash", "vertex/gemini-2.5-flash-lite"]) expect([key, row(key).status]).toEqual([key, "deprecated"]);
   });
+
+  test("OpenRouter: the new flagships carry its own list's price and levels, and a delisted id is deprecated", () => {
+    expect(row("openrouter/anthropic/claude-opus-5.6").pricing!.value).toEqual({ inputPerMTokUsd: 4, outputPerMTokUsd: 20, cacheReadPerMTokUsd: 0.2, cacheWritePerMTokUsd: 5 });
+    expect(row("openrouter/anthropic/claude-sonnet-5.6").pricing!.value).toEqual({ inputPerMTokUsd: 2, outputPerMTokUsd: 10, cacheReadPerMTokUsd: 0.1, cacheWritePerMTokUsd: 2.5 });
+    for (const line of ["opus", "sonnet"]) expect([line, row(`openrouter/anthropic/claude-${line}-5.6`).promptCaching?.value, row(`openrouter/anthropic/claude-${line}-5.6`).reasoning!.continuation]).toEqual([line, true, "opaque-provider-state"]);
+    expect(row("openrouter/openai/gpt-6.3-astra").pricing!.value.longContextTiers![0]!.minPromptTokens).toBe(272000);
+    expect(row("openrouter/google/gemini-helium").reasoning!.efforts).toEqual(["xhigh", "high", "medium", "low", "minimal"]);
+    for (const id of ["meta/muse-spark-1.3-contributor", "tencent/hy3", "upstage/solar-mini4"]) expect([id, row(`openrouter/${id}`).status]).toEqual([id, "deprecated"]);
+  });
 });
 
 describe("pricing (R6-H, R6-9)", () => {
@@ -923,19 +932,24 @@ describe("pricing (R6-H, R6-9)", () => {
       "openai/o4-mini",
       "opencode/big-pickle",
       "opencode/space-bunny-free",
+      "openrouter/amazon/ergo-1.0",
       "openrouter/anthropic/claude-fable-5.1",
       "openrouter/anthropic/claude-fable-5.2",
       "openrouter/anthropic/claude-haiku-5.5",
       "openrouter/anthropic/claude-opus-5",
       "openrouter/anthropic/claude-opus-5.5",
+      "openrouter/anthropic/claude-opus-5.6",
       "openrouter/anthropic/claude-sonnet-5",
       "openrouter/anthropic/claude-sonnet-5.5",
+      "openrouter/anthropic/claude-sonnet-5.6",
+      "openrouter/baidu/ernie-5.5-flash-preview",
       "openrouter/bytedance-seed/seed-2-1-turbo",
       "openrouter/cohere/command-a-plus",
       "openrouter/deepseek/deepseek-v4-pro",
       "openrouter/deepseek/deepseek-v4-pro-0813",
       "openrouter/deepseek/deepseek-v4.1-flash",
       "openrouter/deepseek/deepseek-v4.1-flash-1017",
+      "openrouter/deepseek/deepseek-v4.1-flash-1214",
       "openrouter/elorian/glimpse",
       "openrouter/fireworks/ember-1",
       "openrouter/google/gemini-3.5-flash",
@@ -947,6 +961,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "openrouter/google/gemini-4-carbon",
       "openrouter/google/gemini-4-hydrogen",
       "openrouter/google/gemini-4-neon",
+      "openrouter/google/gemini-helium",
       "openrouter/google/gemma-4-26b-a4b-it",
       "openrouter/google/gemma-4-31b-it",
       "openrouter/ibm-granite/granite-4.2-8b",
@@ -955,21 +970,30 @@ describe("pricing (R6-H, R6-9)", () => {
       "openrouter/inclusionai/ling-3.0-flash",
       "openrouter/inclusionai/ling-3.0-flash-vl",
       "openrouter/inclusionai/ling-3.1-flash",
+      "openrouter/inclusionai/ling-3.2-air",
+      "openrouter/inclusionai/ling-3.2-flash",
       "openrouter/liquid/lfm-2.5-2.6b",
       "openrouter/liquid/lfm-2.5-24b-a2b",
       "openrouter/meituan/longcat-2.0",
       "openrouter/meta/muse-ember",
+      "openrouter/meta/muse-ember-1.1",
+      "openrouter/meta/muse-glimmer-1.5",
       "openrouter/meta/muse-glimmer-30b",
       "openrouter/meta/muse-spark-1.3",
       "openrouter/meta/muse-spark-1.3-contributor",
       "openrouter/meta/muse-spark-open",
+      "openrouter/meta/muse-wonder",
       "openrouter/minimax/minimax-m3",
       "openrouter/minimax/minimax-m3.1-flash",
+      "openrouter/minimax/minimax-m4",
       "openrouter/mistralai/codestral-2508",
       "openrouter/mistralai/ministral-14b-2512",
       "openrouter/mistralai/ministral-3b-2512",
       "openrouter/mistralai/ministral-8b-2512",
+      "openrouter/mistralai/mistral-5-flash",
+      "openrouter/mistralai/mistral-5-nano",
       "openrouter/mistralai/mistral-large-2512",
+      "openrouter/mistralai/mistral-large-4-0",
       "openrouter/mistralai/mistral-medium-3-5",
       "openrouter/mistralai/mistral-small-2603",
       "openrouter/moondream/moondream3.1-9b-a2b",
@@ -999,8 +1023,10 @@ describe("pricing (R6-H, R6-9)", () => {
       "openrouter/openai/gpt-6.2-astra-pro",
       "openrouter/openai/gpt-6.2-sol",
       "openrouter/openai/gpt-6.2-sol-pro",
+      "openrouter/openai/gpt-6.3-astra",
       "openrouter/particle-ai/particle-1",
       "openrouter/perceptron/perceptron-mk1.5",
+      "openrouter/prime-intellect/intellect-4",
       "openrouter/prism-ml/ternary-bonsai-2-27b",
       "openrouter/prism-ml/ternary-bonsai-2-9b",
       "openrouter/qwen/qwen3.7-flash",
@@ -1011,11 +1037,14 @@ describe("pricing (R6-H, R6-9)", () => {
       "openrouter/qwen/qwen3.8-flash",
       "openrouter/qwen/qwen3.8-max-0902",
       "openrouter/qwen/qwen3.8-omni-flash",
+      "openrouter/qwen/qwen4-35b-a3b",
       "openrouter/qwen/qwen4-max",
       "openrouter/reflection/beam-1.0-501b-a23b",
       "openrouter/sakana/sakana-namazu",
       "openrouter/stealth/space-bunny-alpha",
       "openrouter/stepfun/step-3.7-flash",
+      "openrouter/stepfun/step-5",
+      "openrouter/subquadratic/subq-savant-1.5",
       "openrouter/tencent/hy3",
       "openrouter/tencent/hy4",
       "openrouter/tencent/hy4-flash",
@@ -1023,6 +1052,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "openrouter/thinkingmachines/inkling-2-mini",
       "openrouter/thinkingmachines/inkling-2-small",
       "openrouter/thinkingmachines/inkling-small",
+      "openrouter/upstage/solar-mini-4-5",
       "openrouter/upstage/solar-mini4",
       "openrouter/upstage/solar-pro4",
       "openrouter/x-ai/grok-4.6",
@@ -1035,6 +1065,8 @@ describe("pricing (R6-H, R6-9)", () => {
       "openrouter/z-ai/glm-5.3-flash",
       "openrouter/z-ai/glm-5.3-flashx",
       "openrouter/z-ai/glm-5.3-flashx-legal",
+      "openrouter/z-ai/glm-5.3-prime",
+      "openrouter/z-ai/glm-5.4",
       "ovhcloud/Meta-Llama-3_3-70B-Instruct",
       "ovhcloud/Qwen2.5-VL-72B-Instruct",
       "ovhcloud/Qwen3.5-397B-A17B",
@@ -2418,16 +2450,16 @@ test("OpenRouter's interactive GPT-5 rows keep their provider-specific reasoning
   // per-model `reasoning` object is the authority here: OpenRouter's gateway vocabulary differs
   // from a same-named direct OpenAI model, including the GPT-5.4/5.5 default and the GPT-5.6 `none` tier.
   for (const [key, efforts, pricing] of [
-    ["openrouter/openai/gpt-5.4", ["xhigh", "high", "medium", "low", "none"], { inputPerMTokUsd: 2.5, outputPerMTokUsd: 15, cacheReadPerMTokUsd: 0.25 }],
+    ["openrouter/openai/gpt-5.4", ["xhigh", "high", "medium", "low", "none"], { inputPerMTokUsd: 2.5, outputPerMTokUsd: 15, cacheReadPerMTokUsd: 0.25, longContextTiers: [{ minPromptTokens: 272000, inputPerMTokUsd: 5, outputPerMTokUsd: 22.5, cacheReadPerMTokUsd: 0.5 }] }],
     ["openrouter/openai/gpt-5.4-mini", ["xhigh", "high", "medium", "low", "none"], { inputPerMTokUsd: 0.75, outputPerMTokUsd: 4.5, cacheReadPerMTokUsd: 0.075 }],
     ["openrouter/openai/gpt-5.4-nano", ["xhigh", "high", "medium", "low", "none"], { inputPerMTokUsd: 0.2, outputPerMTokUsd: 1.25, cacheReadPerMTokUsd: 0.02 }],
-    ["openrouter/openai/gpt-5.4-pro", ["xhigh", "high", "medium"], { inputPerMTokUsd: 30, outputPerMTokUsd: 180 }],
-    ["openrouter/openai/gpt-5.5", ["xhigh", "high", "medium", "low", "none"], { inputPerMTokUsd: 5, outputPerMTokUsd: 30, cacheReadPerMTokUsd: 0.5 }],
-    ["openrouter/openai/gpt-5.5-pro", ["xhigh", "high", "medium"], { inputPerMTokUsd: 30, outputPerMTokUsd: 180 }],
-    // 2026-10-29: re-priced to OpenRouter's current entry, which now matches OpenAI's own gpt-5.6-sol list price.
-    ["openrouter/openai/gpt-5.6-sol", ["max", "xhigh", "high", "medium", "low", "none"], { inputPerMTokUsd: 4, outputPerMTokUsd: 20, cacheReadPerMTokUsd: 0.4, cacheWritePerMTokUsd: 5, longContextTiers: [{ minPromptTokens: 272000, inputPerMTokUsd: 8, outputPerMTokUsd: 30, cacheReadPerMTokUsd: 0.8, cacheWritePerMTokUsd: 10 }] }],
-    ["openrouter/openai/gpt-5.6-terra", ["max", "xhigh", "high", "medium", "low", "none"], { inputPerMTokUsd: 2, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.2, cacheWritePerMTokUsd: 2.5 }],
-    ["openrouter/openai/gpt-5.6-luna", ["max", "xhigh", "high", "medium", "low", "none"], { inputPerMTokUsd: 0.2, outputPerMTokUsd: 1.2, cacheReadPerMTokUsd: 0.02, cacheWritePerMTokUsd: 0.25 }],
+    ["openrouter/openai/gpt-5.4-pro", ["xhigh", "high", "medium"], { inputPerMTokUsd: 30, outputPerMTokUsd: 180, longContextTiers: [{ minPromptTokens: 272000, inputPerMTokUsd: 60, outputPerMTokUsd: 270 }] }],
+    ["openrouter/openai/gpt-5.5", ["xhigh", "high", "medium", "low", "none"], { inputPerMTokUsd: 5, outputPerMTokUsd: 30, cacheReadPerMTokUsd: 0.5, longContextTiers: [{ minPromptTokens: 272000, inputPerMTokUsd: 10, outputPerMTokUsd: 45, cacheReadPerMTokUsd: 1 }] }],
+    ["openrouter/openai/gpt-5.5-pro", ["xhigh", "high", "medium"], { inputPerMTokUsd: 30, outputPerMTokUsd: 180, longContextTiers: [{ minPromptTokens: 272000, inputPerMTokUsd: 60, outputPerMTokUsd: 270 }] }],
+    // 2026-12-23: re-priced to OpenRouter's current entries, whose over-272K rates are now recorded for every row that has them.
+    ["openrouter/openai/gpt-5.6-sol", ["max", "xhigh", "high", "medium", "low", "none"], { inputPerMTokUsd: 5, outputPerMTokUsd: 30, cacheReadPerMTokUsd: 0.5, cacheWritePerMTokUsd: 6.25, longContextTiers: [{ minPromptTokens: 272000, inputPerMTokUsd: 10, outputPerMTokUsd: 45, cacheReadPerMTokUsd: 1, cacheWritePerMTokUsd: 12.5 }] }],
+    ["openrouter/openai/gpt-5.6-terra", ["max", "xhigh", "high", "medium", "low", "none"], { inputPerMTokUsd: 2, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.2, cacheWritePerMTokUsd: 2.5, longContextTiers: [{ minPromptTokens: 272000, inputPerMTokUsd: 4, outputPerMTokUsd: 18, cacheReadPerMTokUsd: 0.4, cacheWritePerMTokUsd: 5 }] }],
+    ["openrouter/openai/gpt-5.6-luna", ["max", "xhigh", "high", "medium", "low", "none"], { inputPerMTokUsd: 0.2, outputPerMTokUsd: 1.2, cacheReadPerMTokUsd: 0.02, cacheWritePerMTokUsd: 0.25, longContextTiers: [{ minPromptTokens: 272000, inputPerMTokUsd: 0.4, outputPerMTokUsd: 1.8, cacheReadPerMTokUsd: 0.04, cacheWritePerMTokUsd: 0.5 }] }],
   ] as const) {
     const row = catalog.models.find((model) => model.key === key);
     expect([key, row?.upstreamId, row?.reasoning?.efforts, row?.reasoning?.defaultEffort, row?.pricing?.value]).toEqual([

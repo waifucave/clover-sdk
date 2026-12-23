@@ -53,12 +53,12 @@ describe("a level row (Gemini 4) is sent a named level and never a budget", () =
   test("Gemini Helium takes five levels, `minimal` included, on both providers; Hydrogen refuses `minimal`; Neon and Carbon on Vertex take theirs", () => {
     for (const providerId of ["google", "vertex"] as const) {
       for (const [effort, level] of [["minimal", "MINIMAL"], ["low", "LOW"], ["medium", "MEDIUM"], ["high", "HIGH"], ["xhigh", "XHIGH"]] as const) {
-        const config = generationConfig(providerId, "gemini-helium", { effort });
+        const config = generationConfig(providerId, "gemini-helium", { effort } as Partial<TurnRequest>);
         expect(config["thinkingConfig"]).toEqual({ thinkingLevel: level });
         expect(JSON.stringify(config)).not.toContain("thinkingBudget");
       }
     }
-    expect(() => thinkingOf("google", "gemini-4-hydrogen", { effort: "minimal" })).toThrow(/not in model .*verified vocabulary/);
+    expect(() => thinkingOf("google", "gemini-4-hydrogen", { effort: "minimal" as never })).toThrow(/not in model .*verified vocabulary/);
     expect(thinkingOf("vertex", "gemini-4-neon", { effort: "xhigh" })).toEqual({ thinkingLevel: "XHIGH" });
     expect(() => thinkingOf("vertex", "gemini-4-carbon", { effort: "xhigh" })).toThrow(/not in model .*verified vocabulary/);
   });
