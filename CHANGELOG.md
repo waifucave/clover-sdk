@@ -8,6 +8,11 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 - xAI's API key row is at `https://api.grok.com/v1`, the address its documentation names everywhere now. No end is given for `https://api.x.ai/v1`, and an address a person set stays.
 
+## 0.0.130
+
+- xAI: a request with the person's own API key goes to `https://api.grok.com/v1`, the address xAI's documentation names now. The older `https://api.x.ai/v1` still answered on 2026-12-23. The sign-in with a subscription is unchanged.
+- The `message_delta` stream event carries `usage.output_tokens`, as the Messages stream has it: the tokens the request's model wrote. A host can add them up while a turn runs. Left out where the provider gives no count before the end.
+
 ## 0.0.129
 
 - 0.0.128 was tagged but never published; this release holds everything listed under it.
