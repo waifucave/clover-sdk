@@ -367,7 +367,10 @@ describe("2026-12-23 refresh", () => {
   test("Bedrock and Azure: the current Claude and GPT-6 models under the ids those clouds give them, unpriced", () => {
     for (const id of ["claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]) {
       const r = row(`bedrock/global.anthropic.${id}`);
-      expect([id, r.canonicalModelId, r.contextWindow!.value, r.maxOutputTokens!.value, r.reasoning, r.pricing]).toEqual([id, id.replace(/-(\d)-(\d)$/, "-$1.$2"), 1000000, 128000, undefined, undefined]);
+      expect([id, r.canonicalModelId, r.contextWindow!.value, r.maxOutputTokens!.value, r.pricing]).toEqual([id, id.replace(/-(\d)-(\d)$/, "-$1.$2"), 1000000, 128000, undefined]);
+      // The same levels, default and replay as the model's own row on the Claude API.
+      const own = row(`anthropic/${id}`).reasoning!;
+      expect([id, r.reasoning!.efforts, r.reasoning!.defaultEffort, r.reasoning!.continuation, r.reasoning!.effortRequest!.value.field]).toEqual([id, own.efforts, own.defaultEffort, own.continuation, "output_config.effort"]);
     }
     const all = ["low", "medium", "high", "xhigh", "max"];
     for (const id of ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-astra"]) expect([id, row(`azure-openai/${id}`).reasoning!.efforts, row(`azure-openai/${id}`).pricing]).toEqual([id, all, undefined]);

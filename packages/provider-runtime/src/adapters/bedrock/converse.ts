@@ -480,8 +480,14 @@ export function toBedrockMessages(messages: readonly ProviderMessageLike[], mode
   return out;
 }
 
-function toolChoiceOf(choice: TurnRequest["toolChoice"]): BedrockBlock | undefined {
+/**
+ * `TurnRequest.toolChoice` -> Converse's `toolChoice`. On a row that lists `tool_choice.any` /
+ * `tool_choice.tool` a forced choice goes as `auto`, as on the Anthropic adapter: AWS's cards for the
+ * Claude 5.5 and 5.6 models say "tool_choice types auto and none only".
+ */
+function toolChoiceOf(choice: TurnRequest["toolChoice"], unsupported: readonly string[]): BedrockBlock | undefined {
   if (choice === undefined) return undefined;
+  if (choice.type !== "auto" && unsupported.includes(`tool_choice.${choice.type}`)) return { auto: {} };
   if (choice.type === "auto") return { auto: {} };
   if (choice.type === "any") return { any: {} };
   return { tool: { name: choice.name } };
@@ -496,9 +502,12 @@ function thinkingFields(thinking: TurnRequest["thinking"], descriptor: WinterMod
       `a thinking configuration was requested for "${model}", whose catalog descriptor ${descriptor === undefined ? "is not available to this adapter" : "records no reasoning support"}; Winter rejects an unsupported thinking selection before sending it rather than silently dropping it (WS-13 §8.2)`,
     );
   }
+  // A row that lists `thinking.type.enabled` is adaptive-only (AWS: a budget is a 400 on it), so the
+  // request goes as `adaptive` -- R6-E's re-resolution, on the row's own evidence.
+  if (thinking.type === "enabled" && descriptor?.unsupportedParameters.includes("thinking.type.enabled")) return { type: "adaptive" };
   if (thinking.type === "enabled" && thinking.budgetTokens === undefined) {
     // REFUSED, not re-resolved. R6-E permits re-resolving `enabled` -> `adaptive` only for models
-    // whose EVIDENCE says adaptive-only, and no catalog field carries that evidence — so the
+    // whose EVIDENCE says adaptive-only (the line above), and this row carries none — so the
     // re-resolution this file used to perform was a silent substitution of a config the caller did
     // not ask for. Lane B refuses the identical Anthropic-dialect object for the identical model
     // family, and two adapters answering the same question differently is worse than either answer.
@@ -558,11 +567,15 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
   }
 
   const thinking = thinkingFields(req.thinking, descriptor, req.model);
+  // Where the effort goes is the row's own evidence (`reasoning.effortRequest`): for Claude, AWS puts it
+  // "inside a separate output_config object in additionalModelRequestFields"
+  // (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html).
+  const effortField = descriptor?.reasoning?.effortRequest?.value.field === "output_config.effort" ? { output_config: { effort: mappedEffort } } : { effort: mappedEffort };
   const additional: BedrockBlock = {
     ...(thinking !== undefined ? { thinking } : {}),
-    ...(mappedEffort !== undefined ? { effort: mappedEffort } : {}),
+    ...(mappedEffort !== undefined ? effortField : {}),
   };
-  const toolChoice = toolChoiceOf(req.toolChoice);
+  const toolChoice = toolChoiceOf(req.toolChoice, descriptor?.unsupportedParameters ?? []);
 
   return {
     messages: toBedrockMessages(req.messages, req.model),
