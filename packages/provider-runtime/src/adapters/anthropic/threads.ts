@@ -22,7 +22,7 @@ import type { ContentBlockLike, ProviderEvent } from "../../types.ts";
 /** The beta every request of a thread carries. */
 export const MESSAGE_THREADS_BETA = "message-threads-2026-08-12";
 
-/** The page's `supportedModels`, as wire ids (read 2026-12-10). A model not listed here is sent without a thread. */
+/** The page's `supportedModels`, as wire ids (read 2026-12-23). A model not listed here is sent without a thread. */
 export const MESSAGE_THREAD_MODELS: ReadonlySet<string> = new Set([
   "claude-fable-5-2",
   "claude-mythos-5-2",
@@ -31,8 +31,10 @@ export const MESSAGE_THREAD_MODELS: ReadonlySet<string> = new Set([
   "claude-fable-5",
   "claude-mythos-5",
   "claude-mythos-preview",
+  "claude-opus-5-6",
   "claude-opus-5-5",
   "claude-opus-5",
+  "claude-sonnet-5-6",
   "claude-sonnet-5-5",
   "claude-sonnet-5",
   "claude-haiku-5-5",

@@ -132,7 +132,7 @@
       "aliases": [
         "haiku"
       ],
-      "$comment": "Deliberately carries NO `reasoning` block, mirroring derived-shapes-p6.md capture (J): the pinned runtime's haiku row leaves its capability booleans ABSENT rather than false, and absent means unknown. The catalog records unknown by omission for the same reason. Upstream's own anthropic entry lists this model as `claude-haiku-4.5` (a DOTTED id); Winter keeps the dated `claude-haiku-4-5-20251001` spelling the pinned runtime uses, so the two rows coexist — the upstream one under its own key, this one shadowing nothing. — 2026-09-25 refresh: https://platform.claude.com/docs/en/models/haiku-4-5/overview — actual Claude API wire model ID claude-haiku-4-5-20251001. No output_config.effort support; extended-thinking budget_tokens is the depth control. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — dated pinned Haiku 4.5 snapshot; extended thinking defaults off; thinking.type enabled + budget_tokens enables. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor October 15, 2026; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. cat34 (2026-09-27): the vendor's thinking documentation was re-read, but NO `reasoning` block is recorded here pending a controller ruling: declaring reasoning on this row gives it a per-model continuation domain, and the runtime's fallback fixtures rely on this row sitting in the EMPTY domain (R6-9 admits a same-domain fallback pair only). — 2026-11-18 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations: claude-haiku-4-5-20251001 is Active with a retirement floor of not sooner than 2026-10-15; the floor has passed but no deprecation is announced, so status stays `candidate`.",
+      "$comment": "Deliberately carries NO `reasoning` block, mirroring derived-shapes-p6.md capture (J): the pinned runtime's haiku row leaves its capability booleans ABSENT rather than false, and absent means unknown. The catalog records unknown by omission for the same reason. Upstream's own anthropic entry lists this model as `claude-haiku-4.5` (a DOTTED id); Winter keeps the dated `claude-haiku-4-5-20251001` spelling the pinned runtime uses, so the two rows coexist — the upstream one under its own key, this one shadowing nothing. — 2026-09-25 refresh: https://platform.claude.com/docs/en/models/haiku-4-5/overview — actual Claude API wire model ID claude-haiku-4-5-20251001. No output_config.effort support; extended-thinking budget_tokens is the depth control. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — dated pinned Haiku 4.5 snapshot; extended thinking defaults off; thinking.type enabled + budget_tokens enables. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor October 15, 2026; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. cat34 (2026-09-27): the vendor's thinking documentation was re-read, but NO `reasoning` block is recorded here pending a controller ruling: declaring reasoning on this row gives it a per-model continuation domain, and the runtime's fallback fixtures rely on this row sitting in the EMPTY domain (R6-9 admits a same-domain fallback pair only). — 2026-11-18 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations: claude-haiku-4-5-20251001 is Active with a retirement floor of not sooner than 2026-10-15; the floor has passed but no deprecation is announced, so status stays `candidate`. — 2026-12-23: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-23): active, retirement \"Not sooner than October 15, 2026\" (that floor has passed; no retirement is announced).",
       "endpoints": [
         "chat"
       ],
@@ -822,7 +822,7 @@
       "aliases": [
         "claude-haiku-4-5"
       ],
-      "$comment": "Fix wave (scoped re-review, item 3, 2026-09-17): this row is added to the overlay SOLELY to carry `promptCaching` -- I3 tightened provider-runtime's `promptCachingLayout` (packages/provider-runtime/src/adapters/anthropic/messages.ts) to require an explicit per-row `promptCaching.value === true`, and this key had none: it was pure upstream extraction, which cannot see a capability upstream's own registry never states. Every OTHER field below is that SAME upstream extraction, copied verbatim (identical source/sourceRef/confidence/observedAt to what open-sse/config/providers/registry/anthropic/index.ts#claude-haiku-4.5 already produced) -- nothing here re-verifies context window, modalities or tool calling, and because mergeLayers merges at the ROW level (its own header: \"the overlay wins intentionally; a re-sync MUST NEVER overwrite it\"), a future upstream re-sync will no longer refresh ANY field of this key, not just `promptCaching`. `promptCaching` itself is `official-doc`/`declared`, reusing `anthropic/claude-fable-5-1`'s own already-admitted citation under its own precedent for this class of fact ('...Messages API mechanics... architectural facts of the wire protocol, shared by every current Claude model...'): prompt caching (`cache_control` marking on a Messages API request) is exactly such a wire-level mechanic, not a per-model measurement, so the SAME citation applies without a fresh per-row pricing-page confirmation like the sibling rows (haiku-4-5-20251001/opus-5/sonnet-5/fable-5-1) each cite for themselves. — 2026-09-25 refresh: https://platform.claude.com/docs/en/models/haiku-4-5/overview — actual Claude API wire model ID claude-haiku-4-5-20251001 (catalog dotted family-first key is intentionally mapped by daemon). No output_config.effort support; extended-thinking budget_tokens is the depth control. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — extended thinking only, defaults off; thinking.type enabled + budget_tokens enables; adaptive rejected. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor October 15, 2026; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. cat34 (2026-09-27): the vendor's thinking documentation was re-read, but NO `reasoning` block is recorded here pending a controller ruling: declaring reasoning on this row gives it a per-model continuation domain, and the runtime's fallback fixtures rely on this row sitting in the EMPTY domain (R6-9 admits a same-domain fallback pair only). — 2026-11-18 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations: claude-haiku-4-5-20251001 is Active with a retirement floor of not sooner than 2026-10-15; the floor has passed but no deprecation is announced, so status stays `candidate`.",
+      "$comment": "Fix wave (scoped re-review, item 3, 2026-09-17): this row is added to the overlay SOLELY to carry `promptCaching` -- I3 tightened provider-runtime's `promptCachingLayout` (packages/provider-runtime/src/adapters/anthropic/messages.ts) to require an explicit per-row `promptCaching.value === true`, and this key had none: it was pure upstream extraction, which cannot see a capability upstream's own registry never states. Every OTHER field below is that SAME upstream extraction, copied verbatim (identical source/sourceRef/confidence/observedAt to what open-sse/config/providers/registry/anthropic/index.ts#claude-haiku-4.5 already produced) -- nothing here re-verifies context window, modalities or tool calling, and because mergeLayers merges at the ROW level (its own header: \"the overlay wins intentionally; a re-sync MUST NEVER overwrite it\"), a future upstream re-sync will no longer refresh ANY field of this key, not just `promptCaching`. `promptCaching` itself is `official-doc`/`declared`, reusing `anthropic/claude-fable-5-1`'s own already-admitted citation under its own precedent for this class of fact ('...Messages API mechanics... architectural facts of the wire protocol, shared by every current Claude model...'): prompt caching (`cache_control` marking on a Messages API request) is exactly such a wire-level mechanic, not a per-model measurement, so the SAME citation applies without a fresh per-row pricing-page confirmation like the sibling rows (haiku-4-5-20251001/opus-5/sonnet-5/fable-5-1) each cite for themselves. — 2026-09-25 refresh: https://platform.claude.com/docs/en/models/haiku-4-5/overview — actual Claude API wire model ID claude-haiku-4-5-20251001 (catalog dotted family-first key is intentionally mapped by daemon). No output_config.effort support; extended-thinking budget_tokens is the depth control. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — extended thinking only, defaults off; thinking.type enabled + budget_tokens enables; adaptive rejected. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor October 15, 2026; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. cat34 (2026-09-27): the vendor's thinking documentation was re-read, but NO `reasoning` block is recorded here pending a controller ruling: declaring reasoning on this row gives it a per-model continuation domain, and the runtime's fallback fixtures rely on this row sitting in the EMPTY domain (R6-9 admits a same-domain fallback pair only). — 2026-11-18 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations: claude-haiku-4-5-20251001 is Active with a retirement floor of not sooner than 2026-10-15; the floor has passed but no deprecation is announced, so status stays `candidate`. — 2026-12-23: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-23): active, retirement \"Not sooner than October 15, 2026\" (that floor has passed; no retirement is announced).",
       "endpoints": [
         "chat"
       ],
@@ -1539,7 +1539,7 @@
         "claude-sonnet-4-5",
         "claude-sonnet-4-5-20250929"
       ],
-      "$comment": "Fix wave (scoped re-review, item 3, 2026-09-17): this row is added to the overlay SOLELY to carry `promptCaching` -- I3 tightened provider-runtime's `promptCachingLayout` (packages/provider-runtime/src/adapters/anthropic/messages.ts) to require an explicit per-row `promptCaching.value === true`, and this key had none: it was pure upstream extraction, which cannot see a capability upstream's own registry never states. Every OTHER field below is that SAME upstream extraction, copied verbatim (identical source/sourceRef/confidence/observedAt to what open-sse/config/providers/registry/anthropic/index.ts#claude-sonnet-4.5 already produced) -- nothing here re-verifies context window, modalities or tool calling, and because mergeLayers merges at the ROW level (its own header: \"the overlay wins intentionally; a re-sync MUST NEVER overwrite it\"), a future upstream re-sync will no longer refresh ANY field of this key, not just `promptCaching`. `promptCaching` itself is `official-doc`/`declared`, reusing `anthropic/claude-fable-5-1`'s own already-admitted citation under its own precedent for this class of fact ('...Messages API mechanics... architectural facts of the wire protocol, shared by every current Claude model...'): prompt caching (`cache_control` marking on a Messages API request) is exactly such a wire-level mechanic, not a per-model measurement, so the SAME citation applies without a fresh per-row pricing-page confirmation like the sibling rows (haiku-4-5-20251001/opus-5/sonnet-5/fable-5-1) each cite for themselves. NOTE: `displayName` is copied as-is from the upstream extraction, INCLUDING its own defect -- upstream misnames this row 'Claude Sonnet 4.6' (compare the `console/claude-sonnet-4.5` twin, which already carries the identical mistake); not corrected here, out of this fix's scope. — 2026-09-25 refresh: https://platform.claude.com/docs/en/models/sonnet-4-5/overview — actual Claude API wire model ID claude-sonnet-4-5-20250929 (catalog dotted family-first key is intentionally mapped by daemon). No output_config.effort support; extended-thinking budget_tokens is the depth control. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — extended thinking only, defaults off; thinking.type enabled + budget_tokens enables; adaptive rejected. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor September 29, 2026; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. — 2026-10-29 refresh: retirement announced, date not yet passed, so status stays `candidate`: https://platform.claude.com/docs/en/release-notes/overview (read 2026-10-29): \"We announced the deprecation of the Claude Sonnet 4.5 model (`claude-sonnet-4-5-20250929`), with retirement on the Claude API scheduled for November 30, 2026.\" — 2026-11-18 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-11-18): claude-sonnet-4-5-20250929 is Deprecated (notice 2026-09-30), retirement 2026-11-30, recommended replacement claude-sonnet-5-5. The date has not passed, so status stays `candidate`. `reasoning.efforts` stays: this row has no effortRequest, so the adapter maps each level to a thinking budget_tokens and never sends output_config.effort (the effort page's supportedModels omits Sonnet 4.5 because that parameter is not used).",
+      "$comment": "Fix wave (scoped re-review, item 3, 2026-09-17): this row is added to the overlay SOLELY to carry `promptCaching` -- I3 tightened provider-runtime's `promptCachingLayout` (packages/provider-runtime/src/adapters/anthropic/messages.ts) to require an explicit per-row `promptCaching.value === true`, and this key had none: it was pure upstream extraction, which cannot see a capability upstream's own registry never states. Every OTHER field below is that SAME upstream extraction, copied verbatim (identical source/sourceRef/confidence/observedAt to what open-sse/config/providers/registry/anthropic/index.ts#claude-sonnet-4.5 already produced) -- nothing here re-verifies context window, modalities or tool calling, and because mergeLayers merges at the ROW level (its own header: \"the overlay wins intentionally; a re-sync MUST NEVER overwrite it\"), a future upstream re-sync will no longer refresh ANY field of this key, not just `promptCaching`. `promptCaching` itself is `official-doc`/`declared`, reusing `anthropic/claude-fable-5-1`'s own already-admitted citation under its own precedent for this class of fact ('...Messages API mechanics... architectural facts of the wire protocol, shared by every current Claude model...'): prompt caching (`cache_control` marking on a Messages API request) is exactly such a wire-level mechanic, not a per-model measurement, so the SAME citation applies without a fresh per-row pricing-page confirmation like the sibling rows (haiku-4-5-20251001/opus-5/sonnet-5/fable-5-1) each cite for themselves. NOTE: `displayName` is copied as-is from the upstream extraction, INCLUDING its own defect -- upstream misnames this row 'Claude Sonnet 4.6' (compare the `console/claude-sonnet-4.5` twin, which already carries the identical mistake); not corrected here, out of this fix's scope. — 2026-09-25 refresh: https://platform.claude.com/docs/en/models/sonnet-4-5/overview — actual Claude API wire model ID claude-sonnet-4-5-20250929 (catalog dotted family-first key is intentionally mapped by daemon). No output_config.effort support; extended-thinking budget_tokens is the depth control. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — extended thinking only, defaults off; thinking.type enabled + budget_tokens enables; adaptive rejected. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor September 29, 2026; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. — 2026-10-29 refresh: retirement announced, date not yet passed, so status stays `candidate`: https://platform.claude.com/docs/en/release-notes/overview (read 2026-10-29): \"We announced the deprecation of the Claude Sonnet 4.5 model (`claude-sonnet-4-5-20250929`), with retirement on the Claude API scheduled for November 30, 2026.\" — 2026-11-18 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-11-18): claude-sonnet-4-5-20250929 is Deprecated (notice 2026-09-30), retirement 2026-11-30, recommended replacement claude-sonnet-5-5. The date has not passed, so status stays `candidate`. `reasoning.efforts` stays: this row has no effortRequest, so the adapter maps each level to a thinking budget_tokens and never sends output_config.effort (the effort page's supportedModels omits Sonnet 4.5 because that parameter is not used). — 2026-12-23 refresh: status `deprecated`: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-23): claude-sonnet-4-5-20250929 (and the alias claude-sonnet-4-5) \"Retired\" on November 30, 2026; recommended replacement claude-sonnet-5-6. Still served on Amazon Bedrock (bedrock-runtime).",
       "endpoints": [
         "chat"
       ],
@@ -1642,7 +1642,7 @@
       "unsupportedParameters": [
         "thinking.type.adaptive"
       ],
-      "status": "candidate",
+      "status": "deprecated",
       "deferredToolLoading": {
         "value": true,
         "source": "official-doc",
@@ -4877,7 +4877,7 @@
       "upstreamId": "gpt-4.1",
       "displayName": "GPT-4.1",
       "aliases": [],
-      "$comment": "https://developers.openai.com/api/docs/models/gpt-4.1 — non-reasoning model; no reasoning block. cat34 (2026-09-27): reasoning filled from official evidence (see each field's sourceRef). — 2026-11-18 refresh: shutdown announced for 2027-01-14 (recommended replacement gpt-6-luna) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`.",
+      "$comment": "https://developers.openai.com/api/docs/models/gpt-4.1 — non-reasoning model; no reasoning block. cat34 (2026-09-27): reasoning filled from official evidence (see each field's sourceRef). — 2026-11-18 refresh: shutdown announced for 2027-01-14 (recommended replacement gpt-6-luna) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`. — 2026-12-23: scheduled shutdown Jan 14, 2027 (still `candidate` until that date passes): https://developers.openai.com/api/docs/deprecations (read 2026-12-23), recommended replacement gpt-6-luna.",
       "endpoints": [
         "chat",
         "responses"
@@ -9919,15 +9919,24 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 4,
-          "outputPerMTokUsd": 20,
-          "cacheReadPerMTokUsd": 0.4,
-          "cacheWritePerMTokUsd": 5
+          "inputPerMTokUsd": 5,
+          "outputPerMTokUsd": 30,
+          "cacheReadPerMTokUsd": 0.5,
+          "cacheWritePerMTokUsd": 6.25,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 10,
+              "outputPerMTokUsd": 45,
+              "cacheReadPerMTokUsd": 1,
+              "cacheWritePerMTokUsd": 12.5
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.6-sol — gpt-5.6-sol standard short-context USD/MTok table: input $4, output $20, cached input $0.4; cache writes 1.25x input = $5. - Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request.",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T10:21:48Z"
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.6-sol and https://developers.openai.com/api/docs/pricing (read 2026-12-23), Standard: input $5, output $30, cached input $0.50, cache writes $6.25; above 272K input tokens $10 / $45 / $1 / $12.50 for the whole request. (It was $4 / $20 when read 2026-09-25.)",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -10091,12 +10100,21 @@
           "inputPerMTokUsd": 10,
           "outputPerMTokUsd": 60,
           "cacheReadPerMTokUsd": 1,
-          "cacheWritePerMTokUsd": 10.0
+          "cacheWritePerMTokUsd": 12.5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 20,
+              "outputPerMTokUsd": 90,
+              "cacheReadPerMTokUsd": 2,
+              "cacheWritePerMTokUsd": 25
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/fast-mode (read 2026-12-10): \"To opt in to Fast mode for an individual request, set the `service_tier` parameter to `fast`\" (Responses and Chat Completions; a ramp-limited request may be served at standard and answers `service_tier: \"default\"`); https://developers.openai.com/api/docs/guides/ultrafast-mode: \"Set `model` to `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, or `gpt-6.1-sol`\" with `service_tier: \"ultrafast\"` (Responses API). Prices: https://developers.openai.com/api/docs/pricing?latest-pricing=fast, short-context input / cached / output per 1M; Ultrafast GPT-6.2 at the promotion rate (3x Standard through 2027-02-28, 6x from 2027-03-01). Cache writes and long-context tiers are the base row's rates times the mode's input multiplier (the page lists short context only).",
-        "observedAt": "2026-12-10T00:00:00Z",
-        "confidence": "declared"
+        "sourceRef": "https://developers.openai.com/api/docs/pricing?latest-pricing=fast (read 2026-12-23), Fast table: gpt-5.6-sol $10 / $60, cached $1, cache writes $12.50; long context $20 / $90 / $2 / $25.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -10265,12 +10283,21 @@
           "inputPerMTokUsd": 2,
           "outputPerMTokUsd": 12,
           "cacheReadPerMTokUsd": 0.2,
-          "cacheWritePerMTokUsd": 2.5
+          "cacheWritePerMTokUsd": 2.5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 4,
+              "outputPerMTokUsd": 18,
+              "cacheReadPerMTokUsd": 0.4,
+              "cacheWritePerMTokUsd": 5
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.6-terra — gpt-5.6-terra standard short-context USD/MTok table: input $2, output $12, cached input $0.2; cache writes 1.25x input = $2.5. - Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request.",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T10:21:48Z"
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.6-terra and https://developers.openai.com/api/docs/pricing (read 2026-12-23), Standard: $2 / $12, cached $0.20, cache writes $2.50; above 272K input tokens $4 / $18 / $0.40 / $5 for the whole request.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -10434,12 +10461,21 @@
           "inputPerMTokUsd": 4,
           "outputPerMTokUsd": 24,
           "cacheReadPerMTokUsd": 0.4,
-          "cacheWritePerMTokUsd": 5.0
+          "cacheWritePerMTokUsd": 5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 8,
+              "outputPerMTokUsd": 36,
+              "cacheReadPerMTokUsd": 0.8,
+              "cacheWritePerMTokUsd": 10
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/fast-mode (read 2026-12-10): \"To opt in to Fast mode for an individual request, set the `service_tier` parameter to `fast`\" (Responses and Chat Completions; a ramp-limited request may be served at standard and answers `service_tier: \"default\"`); https://developers.openai.com/api/docs/guides/ultrafast-mode: \"Set `model` to `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, or `gpt-6.1-sol`\" with `service_tier: \"ultrafast\"` (Responses API). Prices: https://developers.openai.com/api/docs/pricing?latest-pricing=fast, short-context input / cached / output per 1M; Ultrafast GPT-6.2 at the promotion rate (3x Standard through 2027-02-28, 6x from 2027-03-01). Cache writes and long-context tiers are the base row's rates times the mode's input multiplier (the page lists short context only).",
-        "observedAt": "2026-12-10T00:00:00Z",
-        "confidence": "declared"
+        "sourceRef": "https://developers.openai.com/api/docs/pricing?latest-pricing=fast (read 2026-12-23), Fast table: gpt-5.6-terra $4 / $24, cached $0.40, cache writes $5; long context $8 / $36 / $0.80 / $10.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -10608,12 +10644,21 @@
           "inputPerMTokUsd": 0.2,
           "outputPerMTokUsd": 1.2,
           "cacheReadPerMTokUsd": 0.02,
-          "cacheWritePerMTokUsd": 0.25
+          "cacheWritePerMTokUsd": 0.25,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 0.4,
+              "outputPerMTokUsd": 1.8,
+              "cacheReadPerMTokUsd": 0.04,
+              "cacheWritePerMTokUsd": 0.5
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.6-luna — gpt-5.6-luna standard short-context USD/MTok table: input $0.2, output $1.2, cached input $0.02; cache writes 1.25x input = $0.25. - Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request.",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T10:21:48Z"
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.6-luna and https://developers.openai.com/api/docs/pricing (read 2026-12-23), Standard: $0.20 / $1.20, cached $0.02, cache writes $0.25; above 272K input tokens $0.40 / $1.80 / $0.04 / $0.50 for the whole request.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -10777,12 +10822,21 @@
           "inputPerMTokUsd": 0.4,
           "outputPerMTokUsd": 2.4,
           "cacheReadPerMTokUsd": 0.04,
-          "cacheWritePerMTokUsd": 0.5
+          "cacheWritePerMTokUsd": 0.5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 0.8,
+              "outputPerMTokUsd": 3.6,
+              "cacheReadPerMTokUsd": 0.08,
+              "cacheWritePerMTokUsd": 1
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/fast-mode (read 2026-12-10): \"To opt in to Fast mode for an individual request, set the `service_tier` parameter to `fast`\" (Responses and Chat Completions; a ramp-limited request may be served at standard and answers `service_tier: \"default\"`); https://developers.openai.com/api/docs/guides/ultrafast-mode: \"Set `model` to `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, or `gpt-6.1-sol`\" with `service_tier: \"ultrafast\"` (Responses API). Prices: https://developers.openai.com/api/docs/pricing?latest-pricing=fast, short-context input / cached / output per 1M; Ultrafast GPT-6.2 at the promotion rate (3x Standard through 2027-02-28, 6x from 2027-03-01). Cache writes and long-context tiers are the base row's rates times the mode's input multiplier (the page lists short context only).",
-        "observedAt": "2026-12-10T00:00:00Z",
-        "confidence": "declared"
+        "sourceRef": "https://developers.openai.com/api/docs/pricing?latest-pricing=fast (read 2026-12-23), Fast table: gpt-5.6-luna $0.40 / $2.40, cached $0.04, cache writes $0.50; long context $0.80 / $3.60 / $0.08 / $1.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -11694,7 +11748,7 @@
       "aliases": [
         "haiku"
       ],
-      "$comment": "WS-20 (2026-09-16): Console-arm twin of anthropic/<id>; copied structurally, identity fields differ (see catalog-integrity 'console twin' test). — 2026-09-25 refresh: https://platform.claude.com/docs/en/models/haiku-4-5/overview — actual Claude API wire model ID claude-haiku-4-5-20251001. No output_config.effort support; extended-thinking budget_tokens is the depth control. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — dated pinned Haiku 4.5 snapshot; extended thinking defaults off; thinking.type enabled + budget_tokens enables. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor October 15, 2026; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. cat34 (2026-09-27): the vendor's thinking documentation was re-read, but NO `reasoning` block is recorded here pending a controller ruling: declaring reasoning on this row gives it a per-model continuation domain, and the runtime's fallback fixtures rely on this row sitting in the EMPTY domain (R6-9 admits a same-domain fallback pair only). — 2026-11-18 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations: claude-haiku-4-5-20251001 is Active with a retirement floor of not sooner than 2026-10-15; the floor has passed but no deprecation is announced, so status stays `candidate`.",
+      "$comment": "WS-20 (2026-09-16): Console-arm twin of anthropic/<id>; copied structurally, identity fields differ (see catalog-integrity 'console twin' test). — 2026-09-25 refresh: https://platform.claude.com/docs/en/models/haiku-4-5/overview — actual Claude API wire model ID claude-haiku-4-5-20251001. No output_config.effort support; extended-thinking budget_tokens is the depth control. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — dated pinned Haiku 4.5 snapshot; extended thinking defaults off; thinking.type enabled + budget_tokens enables. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor October 15, 2026; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. cat34 (2026-09-27): the vendor's thinking documentation was re-read, but NO `reasoning` block is recorded here pending a controller ruling: declaring reasoning on this row gives it a per-model continuation domain, and the runtime's fallback fixtures rely on this row sitting in the EMPTY domain (R6-9 admits a same-domain fallback pair only). — 2026-11-18 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations: claude-haiku-4-5-20251001 is Active with a retirement floor of not sooner than 2026-10-15; the floor has passed but no deprecation is announced, so status stays `candidate`. — 2026-12-23: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-23): active, retirement \"Not sooner than October 15, 2026\" (that floor has passed; no retirement is announced).",
       "endpoints": [
         "chat"
       ],
@@ -11798,7 +11852,7 @@
       "aliases": [
         "claude-haiku-4-5"
       ],
-      "$comment": "WS-20 (2026-09-16): Console-arm twin of anthropic/<id>; copied structurally, identity fields differ (see catalog-integrity 'console twin' test). Fix wave (scoped re-review, item 3, 2026-09-17): `promptCaching` backfilled here too -- see the sibling `anthropic/<id>` overlay row's own comment for the evidence tier and rationale (I3 tightened the adapter gate to require this declaration per row). — 2026-09-25 refresh: https://platform.claude.com/docs/en/models/haiku-4-5/overview — actual Claude API wire model ID claude-haiku-4-5-20251001 (catalog dotted family-first key is intentionally mapped by daemon). No output_config.effort support; extended-thinking budget_tokens is the depth control. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — extended thinking only, defaults off; thinking.type enabled + budget_tokens enables; adaptive rejected. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor October 15, 2026; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. cat34 (2026-09-27): the vendor's thinking documentation was re-read, but NO `reasoning` block is recorded here pending a controller ruling: declaring reasoning on this row gives it a per-model continuation domain, and the runtime's fallback fixtures rely on this row sitting in the EMPTY domain (R6-9 admits a same-domain fallback pair only). — 2026-11-18 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations: claude-haiku-4-5-20251001 is Active with a retirement floor of not sooner than 2026-10-15; the floor has passed but no deprecation is announced, so status stays `candidate`.",
+      "$comment": "WS-20 (2026-09-16): Console-arm twin of anthropic/<id>; copied structurally, identity fields differ (see catalog-integrity 'console twin' test). Fix wave (scoped re-review, item 3, 2026-09-17): `promptCaching` backfilled here too -- see the sibling `anthropic/<id>` overlay row's own comment for the evidence tier and rationale (I3 tightened the adapter gate to require this declaration per row). — 2026-09-25 refresh: https://platform.claude.com/docs/en/models/haiku-4-5/overview — actual Claude API wire model ID claude-haiku-4-5-20251001 (catalog dotted family-first key is intentionally mapped by daemon). No output_config.effort support; extended-thinking budget_tokens is the depth control. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — extended thinking only, defaults off; thinking.type enabled + budget_tokens enables; adaptive rejected. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor October 15, 2026; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. cat34 (2026-09-27): the vendor's thinking documentation was re-read, but NO `reasoning` block is recorded here pending a controller ruling: declaring reasoning on this row gives it a per-model continuation domain, and the runtime's fallback fixtures rely on this row sitting in the EMPTY domain (R6-9 admits a same-domain fallback pair only). — 2026-11-18 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations: claude-haiku-4-5-20251001 is Active with a retirement floor of not sooner than 2026-10-15; the floor has passed but no deprecation is announced, so status stays `candidate`. — 2026-12-23: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-23): active, retirement \"Not sooner than October 15, 2026\" (that floor has passed; no retirement is announced).",
       "endpoints": [
         "chat"
       ],
@@ -12733,7 +12787,7 @@
         "claude-sonnet-4-5",
         "claude-sonnet-4-5-20250929"
       ],
-      "$comment": "WS-20 (2026-09-16): Console-arm twin of anthropic/<id>; copied structurally, identity fields differ (see catalog-integrity 'console twin' test). Fix wave (scoped re-review, item 3, 2026-09-17): `promptCaching` backfilled here too -- see the sibling `anthropic/<id>` overlay row's own comment for the evidence tier and rationale (I3 tightened the adapter gate to require this declaration per row). — 2026-09-25 refresh: https://platform.claude.com/docs/en/models/sonnet-4-5/overview — actual Claude API wire model ID claude-sonnet-4-5-20250929 (catalog dotted family-first key is intentionally mapped by daemon). No output_config.effort support; extended-thinking budget_tokens is the depth control. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — extended thinking only, defaults off; thinking.type enabled + budget_tokens enables; adaptive rejected. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor September 29, 2026; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. — 2026-10-29 refresh: retirement announced, date not yet passed, so status stays `candidate`: https://platform.claude.com/docs/en/release-notes/overview (read 2026-10-29): \"We announced the deprecation of the Claude Sonnet 4.5 model (`claude-sonnet-4-5-20250929`), with retirement on the Claude API scheduled for November 30, 2026.\" — 2026-11-18 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-11-18): claude-sonnet-4-5-20250929 is Deprecated (notice 2026-09-30), retirement 2026-11-30, recommended replacement claude-sonnet-5-5. The date has not passed, so status stays `candidate`. `reasoning.efforts` stays: this row has no effortRequest, so the adapter maps each level to a thinking budget_tokens and never sends output_config.effort (the effort page's supportedModels omits Sonnet 4.5 because that parameter is not used).",
+      "$comment": "WS-20 (2026-09-16): Console-arm twin of anthropic/<id>; copied structurally, identity fields differ (see catalog-integrity 'console twin' test). Fix wave (scoped re-review, item 3, 2026-09-17): `promptCaching` backfilled here too -- see the sibling `anthropic/<id>` overlay row's own comment for the evidence tier and rationale (I3 tightened the adapter gate to require this declaration per row). — 2026-09-25 refresh: https://platform.claude.com/docs/en/models/sonnet-4-5/overview — actual Claude API wire model ID claude-sonnet-4-5-20250929 (catalog dotted family-first key is intentionally mapped by daemon). No output_config.effort support; extended-thinking budget_tokens is the depth control. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — extended thinking only, defaults off; thinking.type enabled + budget_tokens enables; adaptive rejected. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor September 29, 2026; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. — 2026-10-29 refresh: retirement announced, date not yet passed, so status stays `candidate`: https://platform.claude.com/docs/en/release-notes/overview (read 2026-10-29): \"We announced the deprecation of the Claude Sonnet 4.5 model (`claude-sonnet-4-5-20250929`), with retirement on the Claude API scheduled for November 30, 2026.\" — 2026-11-18 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-11-18): claude-sonnet-4-5-20250929 is Deprecated (notice 2026-09-30), retirement 2026-11-30, recommended replacement claude-sonnet-5-5. The date has not passed, so status stays `candidate`. `reasoning.efforts` stays: this row has no effortRequest, so the adapter maps each level to a thinking budget_tokens and never sends output_config.effort (the effort page's supportedModels omits Sonnet 4.5 because that parameter is not used). — 2026-12-23 refresh: status `deprecated`: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-23): claude-sonnet-4-5-20250929 (and the alias claude-sonnet-4-5) \"Retired\" on November 30, 2026; recommended replacement claude-sonnet-5-6. Still served on Amazon Bedrock (bedrock-runtime).",
       "endpoints": [
         "chat"
       ],
@@ -12836,7 +12890,7 @@
       "unsupportedParameters": [
         "thinking.type.adaptive"
       ],
-      "status": "candidate",
+      "status": "deprecated",
       "deferredToolLoading": {
         "value": true,
         "source": "official-doc",
@@ -13267,15 +13321,24 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 4,
-          "outputPerMTokUsd": 20,
-          "cacheReadPerMTokUsd": 0.4,
-          "cacheWritePerMTokUsd": 5
+          "inputPerMTokUsd": 5,
+          "outputPerMTokUsd": 30,
+          "cacheReadPerMTokUsd": 0.5,
+          "cacheWritePerMTokUsd": 6.25,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 10,
+              "outputPerMTokUsd": 45,
+              "cacheReadPerMTokUsd": 1,
+              "cacheWritePerMTokUsd": 12.5
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.6 — gpt-5.6 standard short-context USD/MTok table: input $4, output $20, cached input $0.4; cache writes 1.25x input = $5. - Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request.",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T10:21:48Z"
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.6 and https://developers.openai.com/api/docs/pricing (read 2026-12-23), Standard: input $5, output $30, cached input $0.50, cache writes $6.25; above 272K input tokens $10 / $45 / $1 / $12.50 for the whole request. (It was $4 / $20 when read 2026-09-25.)",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -13314,7 +13377,7 @@
       "upstreamId": "gpt-4.1-mini",
       "displayName": "GPT-4.1 Mini",
       "aliases": [],
-      "$comment": "https://developers.openai.com/api/docs/models/gpt-4.1-mini — non-reasoning model; no reasoning block. cat34 (2026-09-27): reasoning filled from official evidence (see each field's sourceRef). — 2026-11-18 refresh: shutdown announced for 2027-01-14 (recommended replacement gpt-6-luna) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`.",
+      "$comment": "https://developers.openai.com/api/docs/models/gpt-4.1-mini — non-reasoning model; no reasoning block. cat34 (2026-09-27): reasoning filled from official evidence (see each field's sourceRef). — 2026-11-18 refresh: shutdown announced for 2027-01-14 (recommended replacement gpt-6-luna) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`. — 2026-12-23: scheduled shutdown Jan 14, 2027 (still `candidate` until that date passes): https://developers.openai.com/api/docs/deprecations (read 2026-12-23), recommended replacement gpt-6-luna.",
       "endpoints": [
         "chat",
         "responses"
@@ -13625,7 +13688,7 @@
       "upstreamId": "gpt-4o",
       "displayName": "GPT-4o",
       "aliases": [],
-      "$comment": "https://developers.openai.com/api/docs/models/gpt-4o — non-reasoning model; no reasoning block. cat34 (2026-09-27): reasoning filled from official evidence (see each field's sourceRef). — 2026-11-18 refresh: shutdown announced for 2027-01-14 (recommended replacement gpt-6-luna) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`.",
+      "$comment": "https://developers.openai.com/api/docs/models/gpt-4o — non-reasoning model; no reasoning block. cat34 (2026-09-27): reasoning filled from official evidence (see each field's sourceRef). — 2026-11-18 refresh: shutdown announced for 2027-01-14 (recommended replacement gpt-6-luna) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`. — 2026-12-23: scheduled shutdown Jan 14, 2027 (still `candidate` until that date passes): https://developers.openai.com/api/docs/deprecations (read 2026-12-23), recommended replacement gpt-6-luna.",
       "endpoints": [
         "chat",
         "responses"
@@ -13832,7 +13895,7 @@
       "upstreamId": "gpt-4o-2024-11-20",
       "displayName": "GPT-4o (2024-11-20 snapshot)",
       "aliases": [],
-      "$comment": "https://developers.openai.com/api/docs/models/gpt-4o — non-reasoning model; no reasoning block. https://developers.openai.com/api/docs/models/gpt-4o — gpt-4o-2024-11-20 remains listed in the GPT-4o snapshots; no dedicated model page; family fields/pricing inferred from GPT-4o page. cat34 (2026-09-27): reasoning filled from official evidence (see each field's sourceRef). — 2026-11-18 refresh: shutdown announced for 2027-01-14 (recommended replacement gpt-6-luna) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`.",
+      "$comment": "https://developers.openai.com/api/docs/models/gpt-4o — non-reasoning model; no reasoning block. https://developers.openai.com/api/docs/models/gpt-4o — gpt-4o-2024-11-20 remains listed in the GPT-4o snapshots; no dedicated model page; family fields/pricing inferred from GPT-4o page. cat34 (2026-09-27): reasoning filled from official evidence (see each field's sourceRef). — 2026-11-18 refresh: shutdown announced for 2027-01-14 (recommended replacement gpt-6-luna) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`. — 2026-12-23: scheduled shutdown Jan 14, 2027 (still `candidate` until that date passes): https://developers.openai.com/api/docs/deprecations (read 2026-12-23), recommended replacement gpt-6-luna.",
       "endpoints": [
         "chat",
         "responses"
@@ -13929,7 +13992,7 @@
       "upstreamId": "gpt-4o-mini",
       "displayName": "GPT-4o Mini",
       "aliases": [],
-      "$comment": "https://developers.openai.com/api/docs/models/gpt-4o-mini — non-reasoning model; no reasoning block. cat34 (2026-09-27): reasoning filled from official evidence (see each field's sourceRef).",
+      "$comment": "https://developers.openai.com/api/docs/models/gpt-4o-mini — non-reasoning model; no reasoning block. cat34 (2026-09-27): reasoning filled from official evidence (see each field's sourceRef). — 2026-12-23: scheduled shutdown Jan 14, 2027 (still `candidate` until that date passes): https://developers.openai.com/api/docs/deprecations (read 2026-12-23), recommended replacement gpt-6-luna.",
       "endpoints": [
         "chat",
         "responses"
@@ -14266,12 +14329,20 @@
         "value": {
           "inputPerMTokUsd": 2.5,
           "outputPerMTokUsd": 15,
-          "cacheReadPerMTokUsd": 0.25
+          "cacheReadPerMTokUsd": 0.25,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 5,
+              "outputPerMTokUsd": 22.5,
+              "cacheReadPerMTokUsd": 0.5
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.4",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.4 and https://developers.openai.com/api/docs/pricing (read 2026-12-23), Standard: $2.50 / $15, cached $0.25; above 272K input tokens $5 / $22.50 / $0.50.",
         "confidence": "declared",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -14874,7 +14945,7 @@
       "upstreamId": "gpt-5.4-nano",
       "displayName": "GPT-5.4 nano",
       "aliases": [],
-      "$comment": "https://developers.openai.com/api/docs/models/gpt-5.4-nano — gpt-5.4-nano reasoning effort values none, low, medium, high, xhigh; Thinking off: yes, reasoning.effort/Chat reasoning_effort none. Responses reasoning state is opaque; raw chain is not exposed.  — 2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request.). — 2026-11-18 refresh: shutdown announced for 2027-04-01 (recommended replacement gpt-6-luna) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`.",
+      "$comment": "https://developers.openai.com/api/docs/models/gpt-5.4-nano — gpt-5.4-nano reasoning effort values none, low, medium, high, xhigh; Thinking off: yes, reasoning.effort/Chat reasoning_effort none. Responses reasoning state is opaque; raw chain is not exposed.  — 2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request.). — 2026-11-18 refresh: shutdown announced for 2027-04-01 (recommended replacement gpt-6-luna) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`. — 2026-12-23: scheduled shutdown Apr 1, 2027 (still `candidate` until that date passes): https://developers.openai.com/api/docs/deprecations (read 2026-12-23), recommended replacement gpt-6-luna.",
       "endpoints": [
         "chat",
         "responses"
@@ -15167,12 +15238,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 30,
-          "outputPerMTokUsd": 180
+          "outputPerMTokUsd": 180,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 60,
+              "outputPerMTokUsd": 270
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.4-pro",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.4-pro and https://developers.openai.com/api/docs/pricing (read 2026-12-23), Standard: $30 / $180, no cached rate; above 272K input tokens $60 / $270.",
         "confidence": "declared",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -15341,12 +15419,20 @@
         "value": {
           "inputPerMTokUsd": 5,
           "outputPerMTokUsd": 30,
-          "cacheReadPerMTokUsd": 0.5
+          "cacheReadPerMTokUsd": 0.5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 10,
+              "outputPerMTokUsd": 45,
+              "cacheReadPerMTokUsd": 1
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.5",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.5 and https://developers.openai.com/api/docs/pricing (read 2026-12-23), Standard: $5 / $30, cached $0.50; above 272K input tokens $10 / $45 / $1.",
         "confidence": "declared",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -15692,12 +15778,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 30,
-          "outputPerMTokUsd": 180
+          "outputPerMTokUsd": 180,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 60,
+              "outputPerMTokUsd": 270
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.5-pro",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-5.5-pro and https://developers.openai.com/api/docs/pricing (read 2026-12-23), Standard: $30 / $180, no cached rate; above 272K input tokens $60 / $270.",
         "confidence": "declared",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -15736,7 +15829,7 @@
       "upstreamId": "o3",
       "displayName": "o3",
       "aliases": [],
-      "$comment": "https://developers.openai.com/api/docs/guides/latest-model — o3 reasoning effort values low, medium, high; older o-series low/medium/high range is given in OpenAI model guidance; default not asserted. Thinking off: no documented none effort. Responses reasoning state is opaque; raw chain is not exposed. https://developers.openai.com/api/docs/deprecations — o3-2025-04-16 fixed snapshot retires 2026-12-11 in favor of gpt-5.6-sol; the page does not explicitly list the floating o3 alias in that retirement notice.  — 2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request.). — 2026-11-18 refresh: shutdown announced for 2026-12-11 (recommended replacement gpt-6.1-sol) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`.",
+      "$comment": "https://developers.openai.com/api/docs/guides/latest-model — o3 reasoning effort values low, medium, high; older o-series low/medium/high range is given in OpenAI model guidance; default not asserted. Thinking off: no documented none effort. Responses reasoning state is opaque; raw chain is not exposed. https://developers.openai.com/api/docs/deprecations — o3-2025-04-16 fixed snapshot retires 2026-12-11 in favor of gpt-5.6-sol; the page does not explicitly list the floating o3 alias in that retirement notice.  — 2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request.). — 2026-11-18 refresh: shutdown announced for 2026-12-11 (recommended replacement gpt-6.1-sol) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`. — 2026-12-23 refresh: status `deprecated`: https://developers.openai.com/api/docs/deprecations (read 2026-12-23), Past deprecations: `o3` shut down Dec 11, 2026; recommended replacement gpt-6.2-sol.",
       "endpoints": [
         "chat",
         "responses"
@@ -15871,7 +15964,7 @@
         "observedAt": "2026-09-19T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "promptCacheKey": {
         "value": true,
         "source": "official-doc",
@@ -16021,7 +16114,7 @@
         "confidence": "declared"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "promptCacheKey": {
         "value": true,
         "source": "official-doc",
@@ -16042,7 +16135,8 @@
         "confidence": "declared"
       },
       "canonicalModelId": "o3",
-      "modelFamily": "o-series"
+      "modelFamily": "o-series",
+      "$comment": "2026-12-23 refresh: status `deprecated`: https://developers.openai.com/api/docs/deprecations (read 2026-12-23), Past deprecations: `o3` shut down Dec 11, 2026; recommended replacement gpt-6.2-sol."
     },
     {
       "key": "openai/o3-mini",
@@ -61265,6 +61359,279 @@
       }
     },
     {
+      "key": "codex-oauth/gpt-6.3-astra",
+      "providerId": "codex-oauth",
+      "upstreamId": "gpt-6.3-astra",
+      "displayName": "GPT-6.3-Astra (Codex)",
+      "aliases": [],
+      "$comment": "Authored 2026-12-23: GPT-6.3-Astra on the ChatGPT subscription backend, modelled on codex-oauth/gpt-6.2-astra. https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23) lists gpt-6.3-astra first (priority 1, visibility list, \"Our most capable and intuitive model.\", minimal_client_version 0.177.0) for the paid plans (not free); which models an ACCOUNT may use is the backend's own list. Its effort list also names `ultra` (the client's own multi-agent mode) and `persistent` (a client mode): neither is an effort of this backend's Responses request, so neither is listed. input_modalities also names audio, which is not carried. Subscription-billed: no price. use_responses_lite and code mode are Codex's own harness choices, as on the 6.2 row.",
+      "endpoints": [
+        "responses"
+      ],
+      "contextWindow": {
+        "value": 872000,
+        "source": "official-doc",
+        "sourceRef": "Codex's own bundled model list, https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): max_context_window 872,000 (context_window 272,000 is Codex's default, the point its own client compacts at); https://learn.chatgpt.com/docs/models — \"The setting supports up to 872,000 tokens for either model\". Same derivation as codex-oauth/gpt-6.2-astra.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "Codex's own bundled model list, https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): input_modalities text, image, audio; audio is not carried (see the row note).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "Codex's own bundled model list, https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): tool_mode code_mode_only, supports_parallel_tool_calls true; Codex tool calls are native but code-mode scoped.",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "Codex's own bundled model list, https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): tool_mode code_mode_only; native tool use inferred from the Codex execution surface.",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "Codex's own bundled model list, https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): supported_reasoning_levels low, medium, high, xhigh, max (+ ultra and persistent, client-side modes, excluded); default_reasoning_level low.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "low",
+        "continuation": "opaque-provider-state",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1 — the Responses surface returns a readable summary, never the raw chain",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "reasoning.summary",
+            "values": [
+              "auto",
+              "concise",
+              "detailed"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1 — the Responses surface's summary control and its current values `auto`/`concise`/`detailed`; the deprecated `generate_summary` alias is deliberately not listed.",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "response.completed",
+          "source": "upstream-static",
+          "sourceRef": "Norma packages/core/src/providers/responses-sse.ts — encrypted_content is preserved VERBATIM off the completion event",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "codex-oauth/gpt-6.3-astra"
+          ],
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        }
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2026-10-07T09:00:00Z",
+        "sourceRef": "https://github.com/openai/codex/blob/main/codex-rs/core/src/client.rs — Codex (the vendor's own client for this backend) sets prompt_cache_key on every Responses request, to the session id (or source:parent_thread_id for internal sessions); https://developers.openai.com/api/docs/guides/prompt-caching documents the field."
+      },
+      "clientToolSearch": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "Codex's own bundled model list, https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): supports_search_tool true.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "MAKER page for the model this row serves (the serving provider's own pages state nothing for it): https://developers.openai.com/api/docs/models/gpt-6.3-astra (read 2026-12-23): 128,000 max output tokens.",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      }
+    },
+    {
+      "key": "codex-oauth/gpt-6.3-astra-fast",
+      "providerId": "codex-oauth",
+      "upstreamId": "gpt-6.3-astra-fast",
+      "displayName": "GPT-6.3-Astra (Codex) (fast)",
+      "aliases": [],
+      "endpoints": [
+        "responses"
+      ],
+      "contextWindow": {
+        "value": 872000,
+        "source": "official-doc",
+        "sourceRef": "Codex's own bundled model list, https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): max_context_window 872,000 (context_window 272,000 is Codex's default, the point its own client compacts at); https://learn.chatgpt.com/docs/models — \"The setting supports up to 872,000 tokens for either model\". Same derivation as codex-oauth/gpt-6.2-astra.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "Codex's own bundled model list, https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): input_modalities text, image, audio; audio is not carried (see the row note).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "Codex's own bundled model list, https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): tool_mode code_mode_only, supports_parallel_tool_calls true; Codex tool calls are native but code-mode scoped.",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "Codex's own bundled model list, https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): tool_mode code_mode_only; native tool use inferred from the Codex execution surface.",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "Codex's own bundled model list, https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): supported_reasoning_levels low, medium, high, xhigh, max (+ ultra and persistent, client-side modes, excluded); default_reasoning_level low.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "low",
+        "continuation": "opaque-provider-state",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1 — the Responses surface returns a readable summary, never the raw chain",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "reasoning.summary",
+            "values": [
+              "auto",
+              "concise",
+              "detailed"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1 — the Responses surface's summary control and its current values `auto`/`concise`/`detailed`; the deprecated `generate_summary` alias is deliberately not listed.",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "response.completed",
+          "source": "upstream-static",
+          "sourceRef": "Norma packages/core/src/providers/responses-sse.ts — encrypted_content is preserved VERBATIM off the completion event",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "codex-oauth/gpt-6.3-astra",
+            "codex-oauth/gpt-6.3-astra-fast"
+          ],
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row. A faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        }
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2026-10-07T09:00:00Z",
+        "sourceRef": "https://github.com/openai/codex/blob/main/codex-rs/core/src/client.rs — Codex (the vendor's own client for this backend) sets prompt_cache_key on every Responses request, to the session id (or source:parent_thread_id for internal sessions); https://developers.openai.com/api/docs/guides/prompt-caching documents the field."
+      },
+      "clientToolSearch": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "Codex's own bundled model list, https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): supports_search_tool true.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "MAKER page for the model this row serves (the serving provider's own pages state nothing for it): https://developers.openai.com/api/docs/models/gpt-6.3-astra (read 2026-12-23): 128,000 max output tokens.",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "variant": {
+        "value": {
+          "of": "gpt-6.3-astra",
+          "label": "fast",
+          "field": "service_tier",
+          "value": "priority",
+          "accountListed": true
+        },
+        "source": "official-doc",
+        "sourceRef": "https://learn.chatgpt.com/docs/agent-configuration/speed.md — \"Fast mode is available with GPT-6.3 Astra, GPT-6.2 Sol in Codex, and GPT-6.2 Sol Work in ChatGPT\"; https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (read 2026-12-23): service_tiers [{\"id\":\"priority\",\"name\":\"Fast\"}] (no ultrafast). Which tiers an ACCOUNT may use is the backend's own `/models` list.",
+        "observedAt": "2026-12-23T00:00:00Z",
+        "confidence": "declared"
+      },
+      "canonicalModelId": "gpt-6.3-astra",
+      "modelFamily": "gpt"
+    },
+    {
       "key": "codex-oauth/gpt-6.2-astra-fast",
       "providerId": "codex-oauth",
       "upstreamId": "gpt-6.2-astra-fast",
@@ -63717,6 +64084,428 @@
       }
     },
     {
+      "key": "openai/gpt-6.3-astra",
+      "providerId": "openai",
+      "upstreamId": "gpt-6.3-astra",
+      "displayName": "GPT-6.3 Astra",
+      "aliases": [],
+      "$comment": "Authored 2026-12-23: GPT-6.3 Astra, OpenAI's flagship (https://developers.openai.com/api/docs/models: \"use GPT-6.3 Astra, our flagship model for complex reasoning and coding\"). Every field cites the model page (https://developers.openai.com/api/docs/models/gpt-6.3-astra.md, read 2026-12-23) or the guide it names. The page also lists AUDIO input: no adapter here sends audio, so the row advertises text and image only. Not supported by the model: Ultrafast and Pro mode (https://developers.openai.com/api/docs/guides/latest-model/gpt-6.3-astra), so there is a fast row and no ultrafast row. Persistent reasoning (beta, `reasoning.experimental.persistent`) is not an effort level and is not modelled. Chat Completions may reject effort `max` (use `xhigh`); this provider runs on Responses, which accepts it. The 12-hour cache write ($20) has no field. Batch (half price), background windows and data residency (+10%) are separate rate cards.",
+      "endpoints": [
+        "chat",
+        "responses"
+      ],
+      "contextWindow": {
+        "value": 1050000,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"1,050,000 context window\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 922000,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"Maximum input tokens: 922,000\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"128,000 max output tokens\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"Input modalities: text, image, audio\" (read 2026-12-23); audio is not carried (see the row note).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"Output modalities: text\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — function_calling under supported features; https://developers.openai.com/api/docs/guides/reasoning — \"Use the Responses API for function calling\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — Responses tools: web_search, video_read, file_search, image_generation, code_interpreter, hosted_shell, apply_patch, skills, computer_use, mcp, tool_search (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — structured_outputs under supported features (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — prompt_caching under supported features (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"For a fixed reasoning effort, choose `low`, `medium`, `high`, `xhigh`, or `max`\" (read 2026-12-23); https://developers.openai.com/api/docs/guides/reasoning — \"When you omit effort in either API, the model defaults to `medium`\". `none` and `minimal` are not in the list.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1 — the Responses surface returns a readable summary, never the raw chain",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "reasoning.summary",
+            "values": [
+              "auto",
+              "concise",
+              "detailed"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1 — the Responses surface's summary control and its current values `auto`/`concise`/`detailed`; the deprecated `generate_summary` alias is deliberately not listed.",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "response.completed",
+          "source": "upstream-static",
+          "sourceRef": "Norma packages/core/src/providers/responses-sse.ts — encrypted_content is preserved VERBATIM off the completion event",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "openai/gpt-6.3-astra"
+          ],
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. This key shares NO domain with any other model (not even openai/gpt-6.2-astra).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://developers.openai.com/api/docs/guides/reasoning — \"On supported GPT-6 and later models, you can update reasoning effort and response format in standard, single-agent mode\" (read 2026-12-23). NOT set on the codex-oauth row (probe-gated there, as on every codex row).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 8,
+          "outputPerMTokUsd": 40,
+          "cacheReadPerMTokUsd": 0.4,
+          "cacheWritePerMTokUsd": 10,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 16,
+              "outputPerMTokUsd": 60,
+              "cacheReadPerMTokUsd": 0.8,
+              "cacheWritePerMTokUsd": 20
+            }
+          ]
+        },
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — Standard short-context USD/MTok: input $8, cached input $0.4, cache writes $10 (30 minutes; 12 hours is $20), output $40. \"Above 272,000 input tokens, long-context rates apply to the entire request\": input $16, cached $0.80, cache writes $20, output $60. Same figures on https://developers.openai.com/api/docs/pricing (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "prediction"
+      ],
+      "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching — the Responses API takes prompt_cache_key: \"A supplied prompt_cache_key, which separates cache reuse between groups of requests and helps optimize cache routing on models before GPT-5.6\" — on GPT-5.6+ (this model) routing is automatic and the key is kept for separate cache accounting (read 2026-10-07).",
+        "confidence": "declared",
+        "observedAt": "2026-10-07T09:00:00Z"
+      },
+      "clientToolSearch": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/tools-tool-search — tool_search, gpt-5.4 and later; its examples run gpt-6.3-astra; https://developers.openai.com/api/docs/models/gpt-6.3-astra lists tool_search (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "additionalToolsItem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/tools-tool-search — \"you can use an additional_tools input item to make tools available at a specific point in the conversation\" (read 2026-10-07). The page names no model list, so it is set on the rows the same page documents tool_search for (GPT-5.4 and later), as on openai/gpt-6-sol.",
+        "confidence": "declared",
+        "observedAt": "2026-10-07T09:00:00Z"
+      },
+      "allowedToolsChoice": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/function-calling — tool_choice {\"type\":\"allowed_tools\",\"mode\":\"auto\"|\"required\",\"tools\":[…]}: \"make only a subset of tools available across model requests, but not modify the list of tools you pass in, so you can maximize savings from prompt caching\" (read 2026-10-07). No model list on the page; set on the same GPT-5.4+ rows.",
+        "confidence": "declared",
+        "observedAt": "2026-10-07T09:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/function-calling — \"On supported models beginning with GPT-5, functions can be called in parallel when built-in tools are also available … You can prevent this by setting parallel_tool_calls to false\" (read 2026-10-07); the Responses adapter already sends parallel_tool_calls: true unless this is false.",
+        "confidence": "declared",
+        "observedAt": "2026-10-07T09:00:00Z"
+      }
+    },
+    {
+      "key": "openai/gpt-6.3-astra-fast",
+      "providerId": "openai",
+      "upstreamId": "gpt-6.3-astra-fast",
+      "displayName": "GPT-6.3 Astra (fast)",
+      "aliases": [],
+      "endpoints": [
+        "chat",
+        "responses"
+      ],
+      "contextWindow": {
+        "value": 1050000,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"1,050,000 context window\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 922000,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"Maximum input tokens: 922,000\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"128,000 max output tokens\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"Input modalities: text, image, audio\" (read 2026-12-23); audio is not carried (see the row note).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"Output modalities: text\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — function_calling under supported features; https://developers.openai.com/api/docs/guides/reasoning — \"Use the Responses API for function calling\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — Responses tools: web_search, video_read, file_search, image_generation, code_interpreter, hosted_shell, apply_patch, skills, computer_use, mcp, tool_search (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — structured_outputs under supported features (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — prompt_caching under supported features (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"For a fixed reasoning effort, choose `low`, `medium`, `high`, `xhigh`, or `max`\" (read 2026-12-23); https://developers.openai.com/api/docs/guides/reasoning — \"When you omit effort in either API, the model defaults to `medium`\". `none` and `minimal` are not in the list.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1 — the Responses surface returns a readable summary, never the raw chain",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "reasoning.summary",
+            "values": [
+              "auto",
+              "concise",
+              "detailed"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1 — the Responses surface's summary control and its current values `auto`/`concise`/`detailed`; the deprecated `generate_summary` alias is deliberately not listed.",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "response.completed",
+          "source": "upstream-static",
+          "sourceRef": "Norma packages/core/src/providers/responses-sse.ts — encrypted_content is preserved VERBATIM off the completion event",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "openai/gpt-6.3-astra",
+            "openai/gpt-6.3-astra-fast"
+          ],
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. This key shares NO domain with any other model (not even openai/gpt-6.2-astra). A faster mode of the base row runs the SAME model id on the wire, so the two rows share this domain.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://developers.openai.com/api/docs/guides/reasoning — \"On supported GPT-6 and later models, you can update reasoning effort and response format in standard, single-agent mode\" (read 2026-12-23). NOT set on the codex-oauth row (probe-gated there, as on every codex row).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 16,
+          "outputPerMTokUsd": 80,
+          "cacheReadPerMTokUsd": 0.8,
+          "cacheWritePerMTokUsd": 20,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 272001,
+              "inputPerMTokUsd": 32,
+              "outputPerMTokUsd": 120,
+              "cacheReadPerMTokUsd": 1.6,
+              "cacheWritePerMTokUsd": 40
+            }
+          ]
+        },
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"GPT-6.3 Astra supports Fast mode but doesn't support Ultrafast mode\"; \"Fast mode costs twice the Standard rate for the same context length\"; https://developers.openai.com/api/docs/guides/fast-mode — set `service_tier` to `fast` (read 2026-12-23). https://developers.openai.com/api/docs/pricing, Fast table: $16 / $80, cached $0.80, cache writes $20; long context $32 / $120, $1.60, $40.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "prediction"
+      ],
+      "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching — the Responses API takes prompt_cache_key: \"A supplied prompt_cache_key, which separates cache reuse between groups of requests and helps optimize cache routing on models before GPT-5.6\" — on GPT-5.6+ (this model) routing is automatic and the key is kept for separate cache accounting (read 2026-10-07).",
+        "confidence": "declared",
+        "observedAt": "2026-10-07T09:00:00Z"
+      },
+      "clientToolSearch": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/tools-tool-search — tool_search, gpt-5.4 and later; its examples run gpt-6.3-astra; https://developers.openai.com/api/docs/models/gpt-6.3-astra lists tool_search (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "additionalToolsItem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/tools-tool-search — \"you can use an additional_tools input item to make tools available at a specific point in the conversation\" (read 2026-10-07). The page names no model list, so it is set on the rows the same page documents tool_search for (GPT-5.4 and later), as on openai/gpt-6-sol.",
+        "confidence": "declared",
+        "observedAt": "2026-10-07T09:00:00Z"
+      },
+      "allowedToolsChoice": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/function-calling — tool_choice {\"type\":\"allowed_tools\",\"mode\":\"auto\"|\"required\",\"tools\":[…]}: \"make only a subset of tools available across model requests, but not modify the list of tools you pass in, so you can maximize savings from prompt caching\" (read 2026-10-07). No model list on the page; set on the same GPT-5.4+ rows.",
+        "confidence": "declared",
+        "observedAt": "2026-10-07T09:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/function-calling — \"On supported models beginning with GPT-5, functions can be called in parallel when built-in tools are also available … You can prevent this by setting parallel_tool_calls to false\" (read 2026-10-07); the Responses adapter already sends parallel_tool_calls: true unless this is false.",
+        "confidence": "declared",
+        "observedAt": "2026-10-07T09:00:00Z"
+      },
+      "variant": {
+        "value": {
+          "of": "gpt-6.3-astra",
+          "label": "fast",
+          "field": "service_tier",
+          "value": "fast"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/models/gpt-6.3-astra — \"GPT-6.3 Astra supports Fast mode but doesn't support Ultrafast mode\"; \"Fast mode costs twice the Standard rate for the same context length\"; https://developers.openai.com/api/docs/guides/fast-mode — set `service_tier` to `fast` (read 2026-12-23).",
+        "observedAt": "2026-12-23T00:00:00Z",
+        "confidence": "declared"
+      },
+      "canonicalModelId": "gpt-6.3-astra",
+      "modelFamily": "gpt"
+    },
+    {
       "key": "openai/gpt-6.2-astra-fast",
       "providerId": "openai",
       "upstreamId": "gpt-6.2-astra-fast",
@@ -64564,9 +65353,7 @@
       "providerId": "anthropic",
       "upstreamId": "claude-opus-5-5",
       "displayName": "Claude Opus 5.5",
-      "aliases": [
-        "opus"
-      ],
+      "aliases": [],
       "$comment": "https://platform.claude.com/docs/en/models/opus-5-5/overview — actual Claude API wire model ID claude-opus-5-5. https://platform.claude.com/docs/en/build-with-claude/effort — output_config.effort values low, medium, high, xhigh, max, default medium. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — always on; thinking.type enabled/disabled rejected. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor September 22, 2027; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. Forced tool_choice any/tool is rejected (not all tool_choice values); do not mark entire parameter unsupported. ",
       "endpoints": [
         "chat"
@@ -64792,6 +65579,237 @@
         "sourceRef": "scripts/probe-fork-undeclared-tool.ts (WS-24), run live 2026-09-26: A -- a call to a tool absent from `tools` and its result in the history -> 200; B -- a ToolSearch result carrying the definition as text -> the model called the undeclared tool; C -- that call and its result fed back -> 200",
         "confidence": "verified",
         "observedAt": "2026-09-26T00:00:00Z"
+      }
+    },
+    {
+      "key": "anthropic/claude-opus-5-6",
+      "providerId": "anthropic",
+      "upstreamId": "claude-opus-5-6",
+      "displayName": "Claude Opus 5.6",
+      "aliases": [
+        "opus"
+      ],
+      "$comment": "Authored 2026-12-23: Claude Opus 5.6, released 2026-12-21 (https://platform.claude.com/docs/en/models/opus-5-6/overview: \"Released December 21, 2026\"; retirement not sooner than December 21, 2027). The dateless id is the pinned snapshot. Accepts the same thinking, effort and tool_choice settings as Claude Opus 5.5. It requires 30-day data retention: an organization with zero data retention gets a 400 unless Anthropic has made it eligible (https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6#data-retention); Claude Opus 5.5 has no such requirement and keeps its own row. Fast mode is not offered for this model on the Claude API (https://platform.claude.com/docs/en/build-with-claude/fast-mode#feature-availability), so no `-fast` row. `display: \"titles\"` (beta) is accepted by this model but the adapter does not request it, so it is not listed. With `display: \"summarized\"` each summary arrives only after its reasoning block ends. Structured outputs and strict tools can end with stop_reason `schema_enforcement_failed`; the adapter sends neither `strict` nor `output_config.format`. This model reads thinking blocks of some other Claude models (https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#which-model-switches-keep-reasoning), but no other catalogued model than those listed there reads its own; the continuation domain stays this one row, as on every Claude row. Modelled on anthropic/claude-opus-5-5; every field was re-checked on a page that names this model.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/overview — Context window: 1M tokens (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/overview — Max output: 128K tokens (synchronous Messages API; the 300K batch header has no effect on this model) (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/overview — Input → output: Text and images → text (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/overview — Input → output: Text and images → text (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/models/overview — \"All current models support text and image input, text output, multilingual capabilities, and tool use\" (read 2026-12-23); tool_choice any/tool returns 400, auto and none work (https://platform.claude.com/docs/en/models/opus-5-6/migration-guide).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool — supportedModels lists claude-opus-5-6: tool search and tool use (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use — tool_choice supports disable_parallel_tool_use; parallel use is otherwise available for tool-capable models. https://platform.claude.com/docs/en/models/opus-5-6/migration-guide states no change for this model (read 2026-12-23).",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs — supportedModels lists claude-opus-5-6: output_config.format JSON schema outputs (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching — supportedModels lists claude-opus-5-6: 5-minute and 1-hour cache writes and cache reads are priced for it (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/overview — Thinking: Adaptive (always on). https://platform.claude.com/docs/en/models/opus-5-6/migration-guide — thinking.type disabled, between_tools and enabled (budget_tokens) each return a 400; omit `thinking` or send adaptive (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking — thinking blocks carry a summary with display \"summarized\", never the raw chain; supportedModels lists claude-opus-5-6 (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking — display accepts \"summarized\" and \"omitted\" (the default on this model); https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — supportedModels lists claude-opus-5-6: \"updates\" (beta thinking-display-updates-2026-08-18) (read 2026-12-23). \"summarized\" is requested wherever this list carries it.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "R6-D's pinned stream vocabulary, applied per anthropic/claude-opus-5's own evidence — a thinking block's signature arrives across signature_delta events, so the complete replayable block exists only at content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "anthropic/claude-opus-5-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6 — BOTH halves. Own-state acceptance: thinking blocks are read back by the model that wrote them and dropped by most others; https://platform.claude.com/docs/en/build-with-claude/preserved-thinking — they also stay with the account that produced them. The domain is this one row, never the provider (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/migration-guide — \"Send every thinking block back in its original position. Include empty blocks and progress updates\" (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort — supportedModels lists claude-opus-5-6; all five levels, default `medium` (start at `medium`; a level is not the same amount of thinking as on Opus 5.5) (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6 — \"Editing earlier turns returns an error by default\": a request whose system prompt, tools or earlier messages changed under a replayed thinking block gets a 400, on every account; https://platform.claude.com/docs/en/models/opus-5-6/migration-guide — send the thinking-binding-controls-2026-08-01 beta header and thinking.block_binding.prefix_mismatch_behavior \"drop_block\" to have the block dropped instead (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message — supportedModels lists claude-opus-5-6: a role:\"system\" message with empty content and output_config.effort, beta header mid-conversation-output-config-2026-07-01 (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 4,
+          "outputPerMTokUsd": 20,
+          "cacheReadPerMTokUsd": 0.2,
+          "cacheWritePerMTokUsd": 5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing — Model pricing table row \"Claude Opus 5.6\": base input $4 / MTok, 5m cache writes $5, 1h cache writes $8, cache hits and refreshes $0.20 (0.05x the base input price), output $20 (read 2026-12-23). cacheWritePerMTokUsd records the 5-MINUTE write, as on every Anthropic row.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool — supportedModels lists claude-opus-5-6: defer_loading and tool_reference blocks (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages — supportedModels lists claude-opus-5-6: role:\"system\" messages after the first turn, no beta header (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages — \"Tool changes are in beta on the same models as mid-conversation system messages\" (supportedModels lists claude-opus-5-6); by reference under mid-conversation-tool-changes-2026-07-01 (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages — inline-tools-2026-09-15 on the Claude API: a tool_addition block can carry a full definition; same models as mid-conversation system messages (supportedModels lists claude-opus-5-6) (read 2026-12-23). Set on the anthropic and console providers only (both api.anthropic.com).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/migration-guide — \"A request that ends with a prefilled assistant turn returns a 400 error\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
       }
     },
     {
@@ -65046,9 +66064,7 @@
       "providerId": "console",
       "upstreamId": "claude-opus-5-5",
       "displayName": "Claude Opus 5.5",
-      "aliases": [
-        "opus"
-      ],
+      "aliases": [],
       "$comment": "https://platform.claude.com/docs/en/models/opus-5-5/overview — actual Claude API wire model ID claude-opus-5-5. https://platform.claude.com/docs/en/build-with-claude/effort — output_config.effort values low, medium, high, xhigh, max, default medium. https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting — always on; thinking.type enabled/disabled rejected. https://platform.claude.com/docs/en/about-claude/model-deprecations — retirement floor September 22, 2027; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; Fable 5.1 and Opus 5.5 additionally bind them to the preceding system/tools/messages prefix. Forced tool_choice any/tool is rejected (not all tool_choice values); do not mark entire parameter unsupported. ",
       "endpoints": [
         "chat"
@@ -65267,6 +66283,237 @@
         "confidence": "declared",
         "observedAt": "2026-09-26T00:00:00Z",
         "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide — \"Don't end messages with a prefilled assistant turn: it is rejected\"; \"Prefilling assistant messages returns a 400 error on Claude Opus 4.6 and later Opus models, including Claude Opus 5.5\"; Sonnet 5 and Opus 5: \"Manual extended thinking, non-default sampling parameters, and assistant prefill return a 400 error on both models\"; the Fable 5.1 guide: prefill \"returns a 400 error, unchanged from Claude Fable 5\". Live gate 2026-09-26 on claude-opus-5-5: \"This model does not support assistant message prefill. The conversation must end with a user message.\""
+      }
+    },
+    {
+      "key": "console/claude-opus-5-6",
+      "providerId": "console",
+      "upstreamId": "claude-opus-5-6",
+      "displayName": "Claude Opus 5.6",
+      "aliases": [
+        "opus"
+      ],
+      "$comment": "Authored 2026-12-23: Claude Opus 5.6, released 2026-12-21 (https://platform.claude.com/docs/en/models/opus-5-6/overview: \"Released December 21, 2026\"; retirement not sooner than December 21, 2027). The dateless id is the pinned snapshot. Accepts the same thinking, effort and tool_choice settings as Claude Opus 5.5. It requires 30-day data retention: an organization with zero data retention gets a 400 unless Anthropic has made it eligible (https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6#data-retention); Claude Opus 5.5 has no such requirement and keeps its own row. Fast mode is not offered for this model on the Claude API (https://platform.claude.com/docs/en/build-with-claude/fast-mode#feature-availability), so no `-fast` row. `display: \"titles\"` (beta) is accepted by this model but the adapter does not request it, so it is not listed. With `display: \"summarized\"` each summary arrives only after its reasoning block ends. Structured outputs and strict tools can end with stop_reason `schema_enforcement_failed`; the adapter sends neither `strict` nor `output_config.format`. This model reads thinking blocks of some other Claude models (https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#which-model-switches-keep-reasoning), but no other catalogued model than those listed there reads its own; the continuation domain stays this one row, as on every Claude row. Modelled on console/claude-opus-5-5; every field was re-checked on a page that names this model.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/overview — Context window: 1M tokens (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/overview — Max output: 128K tokens (synchronous Messages API; the 300K batch header has no effect on this model) (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/overview — Input → output: Text and images → text (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/overview — Input → output: Text and images → text (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/models/overview — \"All current models support text and image input, text output, multilingual capabilities, and tool use\" (read 2026-12-23); tool_choice any/tool returns 400, auto and none work (https://platform.claude.com/docs/en/models/opus-5-6/migration-guide).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool — supportedModels lists claude-opus-5-6: tool search and tool use (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use — tool_choice supports disable_parallel_tool_use; parallel use is otherwise available for tool-capable models. https://platform.claude.com/docs/en/models/opus-5-6/migration-guide states no change for this model (read 2026-12-23).",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs — supportedModels lists claude-opus-5-6: output_config.format JSON schema outputs (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching — supportedModels lists claude-opus-5-6: 5-minute and 1-hour cache writes and cache reads are priced for it (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/overview — Thinking: Adaptive (always on). https://platform.claude.com/docs/en/models/opus-5-6/migration-guide — thinking.type disabled, between_tools and enabled (budget_tokens) each return a 400; omit `thinking` or send adaptive (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking — thinking blocks carry a summary with display \"summarized\", never the raw chain; supportedModels lists claude-opus-5-6 (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking — display accepts \"summarized\" and \"omitted\" (the default on this model); https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — supportedModels lists claude-opus-5-6: \"updates\" (beta thinking-display-updates-2026-08-18) (read 2026-12-23). \"summarized\" is requested wherever this list carries it.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "R6-D's pinned stream vocabulary, applied per anthropic/claude-opus-5's own evidence — a thinking block's signature arrives across signature_delta events, so the complete replayable block exists only at content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "console/claude-opus-5-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6 — BOTH halves. Own-state acceptance: thinking blocks are read back by the model that wrote them and dropped by most others; https://platform.claude.com/docs/en/build-with-claude/preserved-thinking — they also stay with the account that produced them. The domain is this one row, never the provider (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/migration-guide — \"Send every thinking block back in its original position. Include empty blocks and progress updates\" (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort — supportedModels lists claude-opus-5-6; all five levels, default `medium` (start at `medium`; a level is not the same amount of thinking as on Opus 5.5) (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6 — \"Editing earlier turns returns an error by default\": a request whose system prompt, tools or earlier messages changed under a replayed thinking block gets a 400, on every account; https://platform.claude.com/docs/en/models/opus-5-6/migration-guide — send the thinking-binding-controls-2026-08-01 beta header and thinking.block_binding.prefix_mismatch_behavior \"drop_block\" to have the block dropped instead (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message — supportedModels lists claude-opus-5-6: a role:\"system\" message with empty content and output_config.effort, beta header mid-conversation-output-config-2026-07-01 (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 4,
+          "outputPerMTokUsd": 20,
+          "cacheReadPerMTokUsd": 0.2,
+          "cacheWritePerMTokUsd": 5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing — Model pricing table row \"Claude Opus 5.6\": base input $4 / MTok, 5m cache writes $5, 1h cache writes $8, cache hits and refreshes $0.20 (0.05x the base input price), output $20 (read 2026-12-23). cacheWritePerMTokUsd records the 5-MINUTE write, as on every Anthropic row.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool — supportedModels lists claude-opus-5-6: defer_loading and tool_reference blocks (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages — supportedModels lists claude-opus-5-6: role:\"system\" messages after the first turn, no beta header (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages — \"Tool changes are in beta on the same models as mid-conversation system messages\" (supportedModels lists claude-opus-5-6); by reference under mid-conversation-tool-changes-2026-07-01 (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages — inline-tools-2026-09-15 on the Claude API: a tool_addition block can carry a full definition; same models as mid-conversation system messages (supportedModels lists claude-opus-5-6) (read 2026-12-23). Set on the anthropic and console providers only (both api.anthropic.com).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/migration-guide — \"A request that ends with a prefilled assistant turn returns a 400 error\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
       }
     },
     {
@@ -65514,9 +66761,7 @@
       "providerId": "anthropic",
       "upstreamId": "claude-sonnet-5-5",
       "displayName": "Claude Sonnet 5.5",
-      "aliases": [
-        "sonnet"
-      ],
+      "aliases": [],
       "$comment": "https://platform.claude.com/docs/en/models/sonnet-5-5/overview — actual Claude API wire model ID claude-sonnet-5-5 (no date suffix; released September 28, 2026; successor to Claude Sonnet 5, which keeps its own row). https://platform.claude.com/docs/en/build-with-claude/effort — output_config.effort values low, medium, high, xhigh, max, default high (Opus 5.5 is the one model defaulting to medium). https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5 — adaptive thinking on by default; thinking.type disabled returns 400 (the off switch is thinking.type between_tools, accepted only at effort <= high and never with display/budget_tokens/block_binding; Winter does not send it, so this row is treated like an always-on row and a requested `disabled` becomes adaptive); manual budget_tokens returns 400. https://platform.claude.com/docs/en/models/sonnet-5-5/overview — non-default temperature/top_p/top_k return 400; minimum cacheable prompt 512 tokens. https://platform.claude.com/docs/en/about-claude/pricing — fast mode is offered only on Claude Opus 5.5, Opus 5 and Opus 4.8, never on this model; this row requests no service tier. https://platform.claude.com/docs/en/about-claude/models/overview — retirement floor September 28, 2027; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; like Fable 5.1 and Opus 5.5 they are bound to the model AND the preceding system/tools/messages prefix. Forced tool_choice any/tool is rejected (not all tool_choice values); do not mark entire parameter unsupported. — 2026-11-18 refresh: cacheReadPerMTokUsd corrected 0.20 -> 0.10 (0.05x of $2; the earlier source note wrongly copied Sonnet 5's rate).",
       "endpoints": [
         "chat"
@@ -65741,13 +66986,242 @@
       }
     },
     {
+      "key": "anthropic/claude-sonnet-5-6",
+      "providerId": "anthropic",
+      "upstreamId": "claude-sonnet-5-6",
+      "displayName": "Claude Sonnet 5.6",
+      "aliases": [
+        "sonnet"
+      ],
+      "$comment": "Authored 2026-12-23: Claude Sonnet 5.6, released 2026-12-21 (https://platform.claude.com/docs/en/models/sonnet-5-6/overview: \"Released December 21, 2026\"; retirement not sooner than December 21, 2027). The dateless id is the pinned snapshot. Differs from Claude Sonnet 5.5: the default effort is `medium` (5.5: `high`) and thinking has no off switch at all (between_tools, 5.5's, returns a 400; https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6). Fast mode is not offered for this model on the Claude API (https://platform.claude.com/docs/en/build-with-claude/fast-mode#feature-availability), so no `-fast` row. `display: \"titles\"` (beta) is accepted by this model but the adapter does not request it, so it is not listed. With `display: \"summarized\"` each summary arrives only after its reasoning block ends. Structured outputs and strict tools can end with stop_reason `schema_enforcement_failed`; the adapter sends neither `strict` nor `output_config.format`. This model reads thinking blocks of some other Claude models (https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#which-model-switches-keep-reasoning), but no other catalogued model than those listed there reads its own; the continuation domain stays this one row, as on every Claude row. Modelled on anthropic/claude-sonnet-5-5; every field was re-checked on a page that names this model.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview — Context window: 1M tokens (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview — Max output: 128K tokens (synchronous Messages API; the 300K batch header has no effect on this model) (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview — Input → output: Text and images → text (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview — Input → output: Text and images → text (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/models/overview — \"All current models support text and image input, text output, multilingual capabilities, and tool use\" (read 2026-12-23); tool_choice any/tool returns 400, auto and none work (https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool — supportedModels lists claude-sonnet-5-6: tool search and tool use (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use — tool_choice supports disable_parallel_tool_use; parallel use is otherwise available for tool-capable models. https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide states no change for this model (read 2026-12-23).",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs — supportedModels lists claude-sonnet-5-6: output_config.format JSON schema outputs (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching — supportedModels lists claude-sonnet-5-6: 5-minute and 1-hour cache writes and cache reads are priced for it (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview — Thinking: Adaptive (always on). https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide — thinking.type disabled, between_tools and enabled (budget_tokens) each return a 400; omit `thinking` or send adaptive (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking — thinking blocks carry a summary with display \"summarized\", never the raw chain; supportedModels lists claude-sonnet-5-6 (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking — display accepts \"summarized\" and \"omitted\" (the default on this model); https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — supportedModels lists claude-sonnet-5-6: \"updates\" (beta thinking-display-updates-2026-08-18) (read 2026-12-23). \"summarized\" is requested wherever this list carries it.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "R6-D's pinned stream vocabulary, applied per anthropic/claude-opus-5's own evidence — a thinking block's signature arrives across signature_delta events, so the complete replayable block exists only at content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "anthropic/claude-sonnet-5-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6 — BOTH halves. Own-state acceptance: thinking blocks are read back by the model that wrote them and dropped by most others; https://platform.claude.com/docs/en/build-with-claude/preserved-thinking — they also stay with the account that produced them. The domain is this one row, never the provider (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide — \"Send every thinking block back in its original position. Include empty blocks and progress updates\" (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort — supportedModels lists claude-sonnet-5-6; all five levels, default `medium` (Claude Sonnet 5.5 defaults to `high`) (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6 — \"Editing earlier turns returns an error by default\": a request whose system prompt, tools or earlier messages changed under a replayed thinking block gets a 400, on every account; https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide — send the thinking-binding-controls-2026-08-01 beta header and thinking.block_binding.prefix_mismatch_behavior \"drop_block\" to have the block dropped instead (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message — supportedModels lists claude-sonnet-5-6: a role:\"system\" message with empty content and output_config.effort, beta header mid-conversation-output-config-2026-07-01 (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 2,
+          "outputPerMTokUsd": 10,
+          "cacheReadPerMTokUsd": 0.1,
+          "cacheWritePerMTokUsd": 2.5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing — Model pricing table row \"Claude Sonnet 5.6\": base input $2 / MTok, 5m cache writes $2.5, 1h cache writes $4, cache hits and refreshes $0.10 (0.05x the base input price), output $10 (read 2026-12-23). cacheWritePerMTokUsd records the 5-MINUTE write, as on every Anthropic row.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool — supportedModels lists claude-sonnet-5-6: defer_loading and tool_reference blocks (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages — supportedModels lists claude-sonnet-5-6: role:\"system\" messages after the first turn, no beta header (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages — \"Tool changes are in beta on the same models as mid-conversation system messages\" (supportedModels lists claude-sonnet-5-6); by reference under mid-conversation-tool-changes-2026-07-01 (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages — inline-tools-2026-09-15 on the Claude API: a tool_addition block can carry a full definition; same models as mid-conversation system messages (supportedModels lists claude-sonnet-5-6) (read 2026-12-23). Set on the anthropic and console providers only (both api.anthropic.com).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide — \"A request that ends with a prefilled assistant turn returns a 400 error\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      }
+    },
+    {
       "key": "console/claude-sonnet-5-5",
       "providerId": "console",
       "upstreamId": "claude-sonnet-5-5",
       "displayName": "Claude Sonnet 5.5",
-      "aliases": [
-        "sonnet"
-      ],
+      "aliases": [],
       "$comment": "https://platform.claude.com/docs/en/models/sonnet-5-5/overview — actual Claude API wire model ID claude-sonnet-5-5 (no date suffix; released September 28, 2026; successor to Claude Sonnet 5, which keeps its own row). https://platform.claude.com/docs/en/build-with-claude/effort — output_config.effort values low, medium, high, xhigh, max, default high (Opus 5.5 is the one model defaulting to medium). https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5 — adaptive thinking on by default; thinking.type disabled returns 400 (the off switch is thinking.type between_tools, accepted only at effort <= high and never with display/budget_tokens/block_binding; Winter does not send it, so this row is treated like an always-on row and a requested `disabled` becomes adaptive); manual budget_tokens returns 400. https://platform.claude.com/docs/en/models/sonnet-5-5/overview — non-default temperature/top_p/top_k return 400; minimum cacheable prompt 512 tokens. https://platform.claude.com/docs/en/about-claude/pricing — fast mode is offered only on Claude Opus 5.5, Opus 5 and Opus 4.8, never on this model; this row requests no service tier. https://platform.claude.com/docs/en/about-claude/models/overview — retirement floor September 28, 2027; a floor is not a scheduled deprecation. Thinking blocks carry opaque signatures and must be replayed unchanged; like Fable 5.1 and Opus 5.5 they are bound to the model AND the preceding system/tools/messages prefix. Forced tool_choice any/tool is rejected (not all tool_choice values); do not mark entire parameter unsupported. — 2026-11-18 refresh: cacheReadPerMTokUsd corrected 0.20 -> 0.10 (0.05x of $2; the earlier source note wrongly copied Sonnet 5's rate).",
       "endpoints": [
         "chat"
@@ -65969,6 +67443,237 @@
         "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide — \"Prefill returns an error. Claude Sonnet 5.5 rejects a prefilled last assistant turn with a 400 error, as Claude Sonnet 4.6 and Claude Sonnet 5 do\": \"This model does not support assistant message prefill. The conversation must end with a user message.\"",
         "confidence": "declared",
         "observedAt": "2026-09-29T00:00:00Z"
+      }
+    },
+    {
+      "key": "console/claude-sonnet-5-6",
+      "providerId": "console",
+      "upstreamId": "claude-sonnet-5-6",
+      "displayName": "Claude Sonnet 5.6",
+      "aliases": [
+        "sonnet"
+      ],
+      "$comment": "Authored 2026-12-23: Claude Sonnet 5.6, released 2026-12-21 (https://platform.claude.com/docs/en/models/sonnet-5-6/overview: \"Released December 21, 2026\"; retirement not sooner than December 21, 2027). The dateless id is the pinned snapshot. Differs from Claude Sonnet 5.5: the default effort is `medium` (5.5: `high`) and thinking has no off switch at all (between_tools, 5.5's, returns a 400; https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6). Fast mode is not offered for this model on the Claude API (https://platform.claude.com/docs/en/build-with-claude/fast-mode#feature-availability), so no `-fast` row. `display: \"titles\"` (beta) is accepted by this model but the adapter does not request it, so it is not listed. With `display: \"summarized\"` each summary arrives only after its reasoning block ends. Structured outputs and strict tools can end with stop_reason `schema_enforcement_failed`; the adapter sends neither `strict` nor `output_config.format`. This model reads thinking blocks of some other Claude models (https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#which-model-switches-keep-reasoning), but no other catalogued model than those listed there reads its own; the continuation domain stays this one row, as on every Claude row. Modelled on console/claude-sonnet-5-5; every field was re-checked on a page that names this model.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview — Context window: 1M tokens (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview — Max output: 128K tokens (synchronous Messages API; the 300K batch header has no effect on this model) (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview — Input → output: Text and images → text (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview — Input → output: Text and images → text (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/models/overview — \"All current models support text and image input, text output, multilingual capabilities, and tool use\" (read 2026-12-23); tool_choice any/tool returns 400, auto and none work (https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool — supportedModels lists claude-sonnet-5-6: tool search and tool use (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use — tool_choice supports disable_parallel_tool_use; parallel use is otherwise available for tool-capable models. https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide states no change for this model (read 2026-12-23).",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs — supportedModels lists claude-sonnet-5-6: output_config.format JSON schema outputs (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching — supportedModels lists claude-sonnet-5-6: 5-minute and 1-hour cache writes and cache reads are priced for it (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview — Thinking: Adaptive (always on). https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide — thinking.type disabled, between_tools and enabled (budget_tokens) each return a 400; omit `thinking` or send adaptive (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking — thinking blocks carry a summary with display \"summarized\", never the raw chain; supportedModels lists claude-sonnet-5-6 (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking — display accepts \"summarized\" and \"omitted\" (the default on this model); https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — supportedModels lists claude-sonnet-5-6: \"updates\" (beta thinking-display-updates-2026-08-18) (read 2026-12-23). \"summarized\" is requested wherever this list carries it.",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "R6-D's pinned stream vocabulary, applied per anthropic/claude-opus-5's own evidence — a thinking block's signature arrives across signature_delta events, so the complete replayable block exists only at content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "console/claude-sonnet-5-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6 — BOTH halves. Own-state acceptance: thinking blocks are read back by the model that wrote them and dropped by most others; https://platform.claude.com/docs/en/build-with-claude/preserved-thinking — they also stay with the account that produced them. The domain is this one row, never the provider (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide — \"Send every thinking block back in its original position. Include empty blocks and progress updates\" (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort — supportedModels lists claude-sonnet-5-6; all five levels, default `medium` (Claude Sonnet 5.5 defaults to `high`) (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6 — \"Editing earlier turns returns an error by default\": a request whose system prompt, tools or earlier messages changed under a replayed thinking block gets a 400, on every account; https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide — send the thinking-binding-controls-2026-08-01 beta header and thinking.block_binding.prefix_mismatch_behavior \"drop_block\" to have the block dropped instead (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message — supportedModels lists claude-sonnet-5-6: a role:\"system\" message with empty content and output_config.effort, beta header mid-conversation-output-config-2026-07-01 (read 2026-12-23).",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 2,
+          "outputPerMTokUsd": 10,
+          "cacheReadPerMTokUsd": 0.1,
+          "cacheWritePerMTokUsd": 2.5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing — Model pricing table row \"Claude Sonnet 5.6\": base input $2 / MTok, 5m cache writes $2.5, 1h cache writes $4, cache hits and refreshes $0.10 (0.05x the base input price), output $10 (read 2026-12-23). cacheWritePerMTokUsd records the 5-MINUTE write, as on every Anthropic row.",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool — supportedModels lists claude-sonnet-5-6: defer_loading and tool_reference blocks (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages — supportedModels lists claude-sonnet-5-6: role:\"system\" messages after the first turn, no beta header (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages — \"Tool changes are in beta on the same models as mid-conversation system messages\" (supportedModels lists claude-sonnet-5-6); by reference under mid-conversation-tool-changes-2026-07-01 (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages — inline-tools-2026-09-15 on the Claude API: a tool_addition block can carry a full definition; same models as mid-conversation system messages (supportedModels lists claude-sonnet-5-6) (read 2026-12-23). Set on the anthropic and console providers only (both api.anthropic.com).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide — \"A request that ends with a prefilled assistant turn returns a 400 error\" (read 2026-12-23).",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
       }
     },
     {
@@ -106050,7 +107755,7 @@
       "upstreamId": "gpt-5",
       "displayName": "GPT-5",
       "aliases": [],
-      "$comment": "cat34 (2026-09-27): a model the provider's own documentation lists as served today (https://developers.openai.com/api/docs/models/all); each field's sourceRef names its page. only 2025-dated snapshots of gpt-5 are shutting down; the base gpt-5 id stays active — 2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request.). — 2026-11-18 refresh: shutdown announced for 2026-12-11 (recommended replacement gpt-6.1-sol) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`.",
+      "$comment": "cat34 (2026-09-27): a model the provider's own documentation lists as served today (https://developers.openai.com/api/docs/models/all); each field's sourceRef names its page. only 2025-dated snapshots of gpt-5 are shutting down; the base gpt-5 id stays active — 2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request.). — 2026-11-18 refresh: shutdown announced for 2026-12-11 (recommended replacement gpt-6.1-sol) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`. — 2026-12-23 refresh: status `deprecated`: https://developers.openai.com/api/docs/deprecations (read 2026-12-23), Past deprecations: `gpt-5` shut down Dec 11, 2026; recommended replacement gpt-6.2-sol.",
       "endpoints": [
         "chat",
         "responses"
@@ -106103,7 +107808,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "reasoning": {
         "supported": {
           "value": true,
@@ -106232,7 +107937,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "reasoning": {
         "supported": {
           "value": true,
@@ -106316,7 +108021,8 @@
         "confidence": "declared"
       },
       "canonicalModelId": "gpt-5",
-      "modelFamily": "gpt"
+      "modelFamily": "gpt",
+      "$comment": "2026-12-23 refresh: status `deprecated`: https://developers.openai.com/api/docs/deprecations (read 2026-12-23), Past deprecations: `gpt-5` shut down Dec 11, 2026; recommended replacement gpt-6.2-sol."
     },
     {
       "key": "openai/gpt-5-pro",
@@ -106324,7 +108030,7 @@
       "upstreamId": "gpt-5-pro",
       "displayName": "GPT-5 Pro",
       "aliases": [],
-      "$comment": "cat34 (2026-09-27): a model the provider's own documentation lists as served today (https://developers.openai.com/api/docs/models/all); each field's sourceRef names its page. note the max-output figure here (272,000) differs from an earlier misread of 128,000 - re-verified directly against the raw page markup — 2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request.). — 2026-11-18 refresh: shutdown announced for 2026-12-11 (recommended replacement gpt-6.1-sol with reasoning.mode pro) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`.",
+      "$comment": "cat34 (2026-09-27): a model the provider's own documentation lists as served today (https://developers.openai.com/api/docs/models/all); each field's sourceRef names its page. note the max-output figure here (272,000) differs from an earlier misread of 128,000 - re-verified directly against the raw page markup — 2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request.). — 2026-11-18 refresh: shutdown announced for 2026-12-11 (recommended replacement gpt-6.1-sol with reasoning.mode pro) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`. — 2026-12-23 refresh: status `deprecated`: https://developers.openai.com/api/docs/deprecations (read 2026-12-23), Past deprecations: `gpt-5-pro` shut down Dec 11, 2026; recommended replacement gpt-6.2-sol.",
       "endpoints": [
         "responses"
       ],
@@ -106376,7 +108082,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "reasoning": {
         "supported": {
           "value": true,
@@ -106450,7 +108156,7 @@
       "upstreamId": "gpt-5.1",
       "displayName": "GPT-5.1",
       "aliases": [],
-      "$comment": "cat34 (2026-09-27): a model the provider's own documentation lists as served today (https://developers.openai.com/api/docs/models/all); each field's sourceRef names its page. — 2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request.). — 2026-11-18 refresh: shutdown announced for 2027-04-01 (recommended replacement gpt-6-sol) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`.",
+      "$comment": "cat34 (2026-09-27): a model the provider's own documentation lists as served today (https://developers.openai.com/api/docs/models/all); each field's sourceRef names its page. — 2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request.). — 2026-11-18 refresh: shutdown announced for 2027-04-01 (recommended replacement gpt-6-sol) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`. — 2026-12-23: scheduled shutdown Apr 1, 2027 (still `candidate` until that date passes): https://developers.openai.com/api/docs/deprecations (read 2026-12-23), recommended replacement gpt-6.2-sol.",
       "endpoints": [
         "chat",
         "responses"
@@ -107131,7 +108837,7 @@
       "upstreamId": "gpt-5.3-codex",
       "displayName": "GPT-5.3-Codex",
       "aliases": [],
-      "$comment": "cat34 (2026-09-27): a model the provider's own documentation lists as served today (https://developers.openai.com/api/docs/models/all); each field's sourceRef names its page. already active on OpenAI's own /models/all listing cat34 review (2026-09-28): endpoints are `responses` only — https://developers.openai.com/api/docs/models/gpt-5.3-codex (read 2026-09-28) lists \"Chat Completions | v1/chat/completions | Not supported\" and \"Responses | v1/responses | Supported\". — 2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request.). — 2026-11-18 refresh: shutdown announced for 2027-04-01 (recommended replacement gpt-6-sol) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`.",
+      "$comment": "cat34 (2026-09-27): a model the provider's own documentation lists as served today (https://developers.openai.com/api/docs/models/all); each field's sourceRef names its page. already active on OpenAI's own /models/all listing cat34 review (2026-09-28): endpoints are `responses` only — https://developers.openai.com/api/docs/models/gpt-5.3-codex (read 2026-09-28) lists \"Chat Completions | v1/chat/completions | Not supported\" and \"Responses | v1/responses | Supported\". — 2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://developers.openai.com/api/docs/guides/reasoning (read 2026-10-29), \"Preserve reasoning without stored responses\": \"When you create a response in stateless mode, reasoning items in the response's `output` array include an `encrypted_content` property by default. Stateless mode applies when `store` is `false`\"; \"Keeping reasoning items in context\": \"we highly recommend you pass back any reasoning items returned with the last function call\". The Responses adapter always sends `store: false`, asks for `reasoning.encrypted_content` on an opaque-state row, and replays the encrypted reasoning items on the model's own next request.). — 2026-11-18 refresh: shutdown announced for 2027-04-01 (recommended replacement gpt-6-sol) at https://developers.openai.com/api/docs/deprecations; the date has not passed, so status stays `candidate`. — 2026-12-23: scheduled shutdown Apr 1, 2027 (still `candidate` until that date passes): https://developers.openai.com/api/docs/deprecations (read 2026-12-23), recommended replacement gpt-6.2-sol.",
       "endpoints": [
         "responses"
       ],

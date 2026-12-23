@@ -28,20 +28,20 @@
         },
         {
           "name": "opus",
-          "canonicalModelId": "claude-opus-5.5",
+          "canonicalModelId": "claude-opus-5.6",
           "description": "very capable on complex, multi-step engineering; the demanding-work default.",
           "reason": "Second: near the top on capability at a lower price.",
           "basis": "winter-curated",
-          "citation": "spec:WS-13c §9",
+          "citation": "spec:WS-13c §9; 2026-12-23: repointed from `claude-opus-5.5` to Claude Opus 5.6, the current Opus (https://platform.claude.com/docs/en/about-claude/models/overview: \"start with Claude Opus 5.6 for most workloads\"; released December 21, 2026; same $-rates as 5.5). It needs 30-day data retention; Claude Opus 5.5 keeps its row for an organization without it",
           "status": "candidate"
         },
         {
           "name": "sonnet",
-          "canonicalModelId": "claude-sonnet-5.5",
+          "canonicalModelId": "claude-sonnet-5.6",
           "description": "fast, capable everyday coding; the default worker.",
           "reason": "Third: the balance of speed, capability and price.",
           "basis": "winter-curated",
-          "citation": "spec:WS-13c §9; 2026-09-29: repointed from `claude-sonnet-5` to Claude Sonnet 5.5, the current Sonnet (https://platform.claude.com/docs/en/about-claude/models/overview lists Claude Sonnet 5.5 in the current lineup and Claude Sonnet 5 under legacy models)",
+          "citation": "spec:WS-13c §9; 2026-09-29: repointed from `claude-sonnet-5` to Claude Sonnet 5.5, the current Sonnet (https://platform.claude.com/docs/en/about-claude/models/overview lists Claude Sonnet 5.5 in the current lineup and Claude Sonnet 5 under legacy models); 2026-12-23: repointed from `claude-sonnet-5.5` to Claude Sonnet 5.6, the current Sonnet on the same page (released December 21, 2026; same rates as 5.5)",
           "status": "candidate"
         },
         {
@@ -274,11 +274,11 @@
       "slots": [
         {
           "name": "astra",
-          "canonicalModelId": "gpt-6.2-astra",
+          "canonicalModelId": "gpt-6.3-astra",
           "description": "for seemingly impossible, novelty-like tasks that involve lots of abstract reasoning; substantially above Sol.",
           "reason": "First: nothing else reaches it.",
           "basis": "user-ruling",
-          "citation": "spec:WS-13c §0 (user rulings D25–D28, 2026-09-06) via §9; 2026-11-18: repointed from `gpt-6-astra` to GPT-6.2 Astra, first on OpenAI's flagship list (https://developers.openai.com/api/docs/models) and \"our most capable model\" in the Codex list; $8/$40 against 6-astra's $10/$50",
+          "citation": "spec:WS-13c §0 (user rulings D25–D28, 2026-09-06) via §9; 2026-11-18: repointed from `gpt-6-astra` to GPT-6.2 Astra, first on OpenAI's flagship list (https://developers.openai.com/api/docs/models) and \"our most capable model\" in the Codex list; $8/$40 against 6-astra's $10/$50; 2026-12-23: repointed from `gpt-6.2-astra` to GPT-6.3 Astra, \"our flagship model for complex reasoning and coding\" (https://developers.openai.com/api/docs/models) and \"Our most capable and intuitive model\" in the Codex list; same $-rates as 6.2 Astra",
           "status": "candidate"
         },
         {

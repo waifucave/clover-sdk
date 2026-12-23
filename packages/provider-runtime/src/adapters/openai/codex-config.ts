@@ -105,8 +105,12 @@ export const DEFAULT_CODEX_MODEL = "gpt-5.6-sol";
  * 0.0.108: the `client_version` the backend's model list (`GET {backendUrl}/models?client_version=…`, codex-rs's
  * `ModelsResponse`) is asked with -- the Codex client version the catalog's own `codex-oauth/*` rows were read
  * against (their `reasoning.supported` evidence names it). The list is read only for a faster mode's tiers.
+ *
+ * 2026-12-23: 0.177.0, the highest `minimal_client_version` of a catalogued row (GPT-6.3 Astra's, codex-rs
+ * `models-manager/models.json`). The backend leaves a model out of the list for a client older than its minimum, so a
+ * newer row's fast tier would never be seen. Raise it with every new `codex-oauth/*` row that needs a newer client.
  */
-export const CODEX_MODELS_CLIENT_VERSION = "0.169.0";
+export const CODEX_MODELS_CLIENT_VERSION = "0.177.0";
 
 /** The Keychain account a codex credential occupies: `codex-oauth:<accountId>` (R6-10's one-record-per-provider/account rule). */
 export function codexCredentialAccount(accountId: string): string {

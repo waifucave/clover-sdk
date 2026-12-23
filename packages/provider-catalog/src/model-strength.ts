@@ -36,10 +36,12 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "claude-opus-5": "strong",
   "claude-opus-5-thinking": "strong",
   "claude-opus-5.5": "strong",
+  "claude-opus-5.6": "strong",
   "claude-sonnet-4.5": "medium",
   "claude-sonnet-4.6": "medium",
   "claude-sonnet-5": "medium",
   "claude-sonnet-5.5": "medium",
+  "claude-sonnet-5.6": "medium",
   // ---- command
   "command-a-03-2025": "medium", // unsure
   "command-a-plus-05-2026": "medium", // unsure
@@ -199,6 +201,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "gpt-6.2-astra-pro": "strong",
   "gpt-6.2-sol": "strong",
   "gpt-6.2-sol-pro": "strong",
+  "gpt-6.3-astra": "strong",
   "gpt-chat-latest": "medium", // unsure
   // ---- gpt-oss
   "gpt-oss-120b": "medium",

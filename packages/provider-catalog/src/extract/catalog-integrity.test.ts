@@ -86,20 +86,20 @@ describe("the seed is fully replaced", () => {
     const byAlias = catalog.models.filter((m) => m.providerId === "anthropic" && m.aliases.includes("opus"));
     expect(byAlias).toHaveLength(1);
     // 2026-09-25 refresh: the alias follows the `opus` slot to Opus 5.5 (user ruling), so a typed `opus`
-    // and a picked `opus` name the same model.
-    expect(byAlias[0]!.key).toBe("anthropic/claude-opus-5-5");
+    // and a picked `opus` name the same model. 2026-12-23: both moved on to Opus 5.6.
+    expect(byAlias[0]!.key).toBe("anthropic/claude-opus-5-6");
   });
 
-  test("the pinned alias `sonnet` resolves to the current Sonnet, Claude Sonnet 5.5, on both first-party providers", () => {
+  test("the pinned alias `sonnet` resolves to the current Sonnet, Claude Sonnet 5.6, on both first-party providers", () => {
     // 2026-09-29: the alias follows the `sonnet` slot from Sonnet 5 to Sonnet 5.5, the way `opus` sits on
-    // Opus 5.5 rather than Opus 5 -- a typed `sonnet` and a picked `sonnet` name the same model.
+    // Opus 5.5 rather than Opus 5 -- a typed `sonnet` and a picked `sonnet` name the same model. 2026-12-23: Sonnet 5.6.
     for (const providerId of ["anthropic", "console"]) {
       const byAlias = catalog.models.filter((m) => m.providerId === providerId && m.aliases.includes("sonnet"));
-      expect(byAlias.map((m) => m.key)).toEqual([`${providerId}/claude-sonnet-5-5`]);
+      expect(byAlias.map((m) => m.key)).toEqual([`${providerId}/claude-sonnet-5-6`]);
     }
     const slot = catalog.families.find((f) => f.id === "claude")!.slots.find((s) => s.name === "sonnet")!;
-    expect(slot.canonicalModelId).toBe("claude-sonnet-5.5");
-    expect(catalog.models.find((m) => m.key === "anthropic/claude-sonnet-5-5")!.canonicalModelId).toBe(slot.canonicalModelId);
+    expect(slot.canonicalModelId).toBe("claude-sonnet-5.6");
+    expect(catalog.models.find((m) => m.key === "anthropic/claude-sonnet-5-6")!.canonicalModelId).toBe(slot.canonicalModelId);
   });
 
   test("GPT-6.1 Sol: keeps its own effort facts (the `sol` slot moved on to GPT-6.2 Sol on 2026-11-18)", () => {
@@ -229,9 +229,10 @@ describe("2026-11-18 refresh", () => {
       const r = row(k);
       expect([r.pricing, r.contextWindow!.value, r.endpoints, r.reasoning!.defaultEffort]).toEqual([undefined, 872000, ["responses"], "low"]);
     }
-    expect([slot("gpt", "astra"), slot("gpt", "sol"), slot("gpt", "terra"), slot("gpt", "luna")]).toEqual(["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]);
-    for (const id of ["o3-mini", "o4-mini", "gpt-4.1-nano"]) expect(row(`openai/${id}`).status).toBe("deprecated");
-    for (const id of ["gpt-5", "o3", "gpt-4.1", "gpt-5.1"]) expect(row(`openai/${id}`).status).toBe("candidate");
+    expect([slot("gpt", "astra"), slot("gpt", "sol"), slot("gpt", "terra"), slot("gpt", "luna")]).toEqual(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]);
+    // 2026-12-23: gpt-5, gpt-5-pro and o3 shut down on 2026-12-11.
+    for (const id of ["o3-mini", "o4-mini", "gpt-4.1-nano", "gpt-5", "gpt-5-fast", "gpt-5-pro", "o3", "o3-fast"]) expect(row(`openai/${id}`).status).toBe("deprecated");
+    for (const id of ["gpt-4.1", "gpt-5.1"]) expect(row(`openai/${id}`).status).toBe("candidate");
     for (const id of ["gpt-6-luna", "gpt-6-sol", "gpt-6.1-sol", "gpt-6-astra"]) expect(row(`openai/${id}`).pricing!.value.longContextTiers![0]!.minPromptTokens).toBe(272001);
   });
 
@@ -259,6 +260,54 @@ describe("2026-11-18 refresh", () => {
   });
 });
 
+describe("2026-12-23 refresh", () => {
+  const row = (key: string) => catalog.models.find((m) => m.key === key)!;
+
+  test("Claude Opus 5.6 and Sonnet 5.6: always-on thinking, default medium, forced tool_choice and sampling refused, prices of 5.5; no fast row on the Claude API", () => {
+    for (const p of ["anthropic", "console"]) {
+      for (const [line, price] of [["opus", [4, 20, 0.2, 5]], ["sonnet", [2, 10, 0.1, 2.5]]] as const) {
+        const r = row(`${p}/claude-${line}-5-6`);
+        expect([r.reasoning!.efforts, r.reasoning!.defaultEffort]).toEqual([["low", "medium", "high", "xhigh", "max"], "medium"]);
+        expect(r.unsupportedParameters).toEqual(["temperature", "top_p", "top_k", "thinking.type.enabled", "thinking.type.disabled", "tool_choice.any", "tool_choice.tool"]);
+        const v = r.pricing!.value;
+        expect([v.inputPerMTokUsd, v.outputPerMTokUsd, v.cacheReadPerMTokUsd, v.cacheWritePerMTokUsd]).toEqual([...price]);
+        expect([r.contextWindow!.value, r.maxOutputTokens!.value, r.aliases]).toEqual([1000000, 128000, [line]]);
+        expect(row(`${p}/claude-${line}-5-5`).aliases).toEqual([]);
+        expect(row(`${p}/claude-${line}-5-6-fast`)).toBeUndefined();
+      }
+      expect(row(`${p}/claude-sonnet-4.5`).status).toBe("deprecated");
+    }
+    const claude = catalog.families.find((f) => f.id === "claude")!;
+    expect(claude.slots.map((s) => s.canonicalModelId)).toEqual(["claude-fable-5.2", "claude-opus-5.6", "claude-sonnet-5.6", "claude-haiku-5.5"]);
+  });
+
+  test("GPT-6.3 Astra: low..max, default medium (low in Codex), a fast row and no ultrafast row", () => {
+    const api = row("openai/gpt-6.3-astra");
+    const codex = row("codex-oauth/gpt-6.3-astra");
+    for (const r of [api, codex]) expect(r.reasoning!.efforts).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect([api.reasoning!.defaultEffort, codex.reasoning!.defaultEffort]).toEqual(["medium", "low"]);
+    expect(api.pricing!.value).toEqual(row("openai/gpt-6.2-astra").pricing!.value);
+    expect(row("openai/gpt-6.3-astra-fast").pricing!.value.outputPerMTokUsd).toBe(80);
+    expect([codex.pricing, codex.contextWindow!.value]).toEqual([undefined, 872000]);
+    for (const p of ["openai", "codex-oauth"]) {
+      expect(row(`${p}/gpt-6.3-astra-fast`).variant!.value.of).toBe("gpt-6.3-astra");
+      expect(row(`${p}/gpt-6.3-astra-ultrafast`)).toBeUndefined();
+    }
+  });
+
+  test("OpenAI's current rates: GPT-5.6 Sol is $5/$30, and GPT-5.4 and later carry the over-272K tier", () => {
+    expect(row("openai/gpt-5.6-sol").pricing!.value).toEqual({
+      inputPerMTokUsd: 5, outputPerMTokUsd: 30, cacheReadPerMTokUsd: 0.5, cacheWritePerMTokUsd: 6.25,
+      longContextTiers: [{ minPromptTokens: 272001, inputPerMTokUsd: 10, outputPerMTokUsd: 45, cacheReadPerMTokUsd: 1, cacheWritePerMTokUsd: 12.5 }],
+    });
+    for (const id of ["gpt-5.4", "gpt-5.4-pro", "gpt-5.5", "gpt-5.5-pro", "gpt-5.6-terra", "gpt-5.6-luna"]) {
+      const v = row(`openai/${id}`).pricing!.value;
+      expect(v.longContextTiers![0]!.inputPerMTokUsd).toBeCloseTo(v.inputPerMTokUsd * 2, 9);
+      expect(v.longContextTiers![0]!.outputPerMTokUsd).toBeCloseTo(v.outputPerMTokUsd * 1.5, 9);
+    }
+  });
+});
+
 describe("pricing (R6-H, R6-9)", () => {
   const priced = catalog.models.filter((m) => m.pricing !== undefined);
 
@@ -269,6 +318,7 @@ describe("pricing (R6-H, R6-9)", () => {
       // cat34 (2026-09-27, SDK 0.0.34): regenerated again after the catalog refresh -- filled prices on existing rows, new rows (DeepInfra, gateway/host gaps, new providers); every new price is the SERVING provider's own page or public list, CNY/EUR converted at the rate its sourceRef states.
       // 2026-11-18 refresh: regenerated after adding Claude Fable 5.2 (anthropic, console) and GPT-6.2 Sol and Astra (openai); every new price is the vendor's own page.
       // 2026-10-29 refresh: regenerated after adding GPT-6.1 Terra, Kimi K3.1 Pro, MiniMax M3.1 Flash, Gemini 4 Argon and the OpenRouter-discovered current models; every new price is the serving provider's own page or public list (CNY at 0.149).
+      // 2026-12-23 refresh: regenerated after adding the current models of every vendor; every new price is the serving provider's own page or public list.
       "agnes/agnes-2.5-flash",
       "aimlapi/gpt-4o",
       "alibaba-anthropic/qwen3-coder-next",
@@ -358,10 +408,12 @@ describe("pricing (R6-H, R6-9)", () => {
       "anthropic/claude-opus-4.8",
       "anthropic/claude-opus-5",
       "anthropic/claude-opus-5-5",
+      "anthropic/claude-opus-5-6",
       "anthropic/claude-sonnet-4.5",
       "anthropic/claude-sonnet-4.6",
       "anthropic/claude-sonnet-5",
       "anthropic/claude-sonnet-5-5",
+      "anthropic/claude-sonnet-5-6",
       "arcee-ai/trinity-large-thinking",
       "baidu/ernie-4.5-turbo-128k",
       "baidu/ernie-4.5-turbo-32k",
@@ -459,10 +511,12 @@ describe("pricing (R6-H, R6-9)", () => {
       "console/claude-opus-4.8",
       "console/claude-opus-5",
       "console/claude-opus-5-5",
+      "console/claude-opus-5-6",
       "console/claude-sonnet-4.5",
       "console/claude-sonnet-4.6",
       "console/claude-sonnet-5",
       "console/claude-sonnet-5-5",
+      "console/claude-sonnet-5-6",
       "crusoe/deepseek-ai/DeepSeek-V4-Flash",
       "crusoe/deepseek-ai/DeepSeek-V4-Pro",
       "crusoe/google/gemma-4-31b-it",
@@ -795,6 +849,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "openai/gpt-6.1-terra",
       "openai/gpt-6.2-astra",
       "openai/gpt-6.2-sol",
+      "openai/gpt-6.3-astra",
       "openai/o3",
       "openai/o3-mini",
       "openai/o4-mini",
@@ -1108,6 +1163,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "openai/gpt-6.2-astra-ultrafast",
       "openai/gpt-6.2-sol-fast",
       "openai/gpt-6.2-sol-ultrafast",
+      "openai/gpt-6.3-astra-fast",
       "openai/o3-fast",
     ]);
     for (const model of priced) {
@@ -2083,7 +2139,7 @@ describe("WS-13c: model families and slots", () => {
     // ...and the slot that names it reaches BOTH rows.
     expect(rowsForCanonicalId(catalog, "kimi-k3").map((m) => m.key)).toContain("kimi-coding/k3");
     expect(familyOf("openai/gpt-6-astra")).toBe("gpt");
-    expect(catalog.families.find((f) => f.id === "gpt")!.slots.find((s) => s.name === "astra")!.canonicalModelId).toBe("gpt-6.2-astra");
+    expect(catalog.families.find((f) => f.id === "gpt")!.slots.find((s) => s.name === "astra")!.canonicalModelId).toBe("gpt-6.3-astra");
   });
 
   test("ORDER INDEPENDENCE: no row matches two families, so the pipeline's sort-by-id cannot change a stamp", () => {
@@ -2139,12 +2195,13 @@ describe("SDK 0.0.4: codex-oauth serves the whole GPT-5.6 slot row", () => {
       .map((m) => m.key)
       .sort();
 
-  test("the provider lists the three GPT-5.6 models, the three GPT-6 models, GPT-6.1 Sol, GPT-6.1 Terra, GPT-6.2 Sol and GPT-6.2 Astra, and nothing else", () => {
+  test("the provider lists the three GPT-5.6 models, the three GPT-6 models, GPT-6.1 Sol, GPT-6.1 Terra, GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.3 Astra, and nothing else", () => {
     // 2026-09-25 refresh: GPT-6 Sol and Luna joined Astra in Codex on 2026-09-22 (the server-delivered
     // ~/.codex/models_cache.json lists all six), and the `gpt` family's sol/luna slots moved to them (user ruling).
     // 2026-10-07: GPT-6.1 Sol (released 2026-09-29) heads that list, and the `sol` slot follows it.
     // 2026-10-29: GPT-6.1 Terra (released 2026-10-26; codex-rs models.json 126a0ee bundles it) joins; no slot moves.
     // 2026-11-18: GPT-6.2 Sol and GPT-6.2 Astra (the Codex list shows both visible) join, and the `sol`, `astra` and `terra` slots move.
+    // 2026-12-23: GPT-6.3 Astra (first in codex-rs models.json) joins, and the `astra` slot moves to it.
     expect(codexKeys()).toEqual([
       "codex-oauth/gpt-5.6-luna",
       "codex-oauth/gpt-5.6-sol",
@@ -2156,6 +2213,7 @@ describe("SDK 0.0.4: codex-oauth serves the whole GPT-5.6 slot row", () => {
       "codex-oauth/gpt-6.1-terra",
       "codex-oauth/gpt-6.2-astra",
       "codex-oauth/gpt-6.2-sol",
+      "codex-oauth/gpt-6.3-astra",
     ]);
   });
 
