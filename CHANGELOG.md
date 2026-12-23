@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.132
 
 - The repository names its Bun in `.bun-version` (1.4.4, was 1.4.2 written out in each workflow): CI and releases read it, so the compiled runtime carries Bun 1.4.4. That makes the macOS platform package's program 27 MB bigger (75 to 102 MB, about 15 MB of it in the packed download), all of it Bun itself; it starts as fast as before. A host that takes the packages and not the program is no bigger for it. The Linux guest's review bundle stays on 1.3.14, the version of the base it is compiled onto.
 - The keyed socket carries bytes where they are asked for: `KeyedSocketOptions.bytes`, `sendBytes` and `onbytes`, through `keyedSocketDoor` too, so xAI's and Fish Audio's live sound go through a host's socket. Without `bytes` a binary message closes it, as before. `waiting` says how much hasn't left yet, a host can hold the server back (`pause`, `resume`), and a socket closed because it was open for 65 minutes says `time`, which is no error. All of it is additive: the adapter interface stays at version 1.
