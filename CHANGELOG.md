@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.133
 
 - A live spoken conversation: `openConversation({ model, onAudio, onAsk, ... })` in `@waifucave/clover-provider-runtime`. With Fish Audio Live 3 the person talks with the host's own agent: a turn that ended is an ask, the agent's text is spoken as it is written, talking over it stops the sound at once, and the host learns what was heard and what wasn't; a cough, or words to somebody else, cost the answer nothing. With GPT Live 1.2 and 1.1 the model talks by itself and hands work over, with what was said since the last time. The sound's clock, the answers' order, the price and one plain end (`time` when it lasted as long as one may) are the same for both. A host's socket says `time` through `keyedSocketDoor` too, which ends a conversation as its time and not as a fault.
 - The catalogue of conversation models, `CONVERSATION_MODELS` in `@waifucave/clover-provider-catalog`: whose words are heard, voices, languages, the longest time and the price by the hour, read on December 23, 2026.
