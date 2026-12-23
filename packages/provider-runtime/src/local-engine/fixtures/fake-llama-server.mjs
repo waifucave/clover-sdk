@@ -64,4 +64,4 @@ const server = createServer(async (req, res) => {
   res.end();
 });
 server.listen(Number(at("--port")), "127.0.0.1");
-process.on("SIGTERM", () => { say("stop"); process.exit(0); });
+process.on("SIGTERM", () => { setTimeout(() => { say("stop"); process.exit(0); }, Number(process.env.FAKE_STOP_MS ?? 0)); });

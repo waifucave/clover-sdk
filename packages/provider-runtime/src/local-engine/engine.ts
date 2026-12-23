@@ -80,7 +80,8 @@ export interface LocalEngineLease {
   release(tokens?: number): void;
 }
 
-export type LocalEngineState = "off" | "starting" | "ready";
+/** `stopping`: told to stop, its process not over yet, its memory not given back. `off`: no process. */
+export type LocalEngineState = "off" | "starting" | "ready" | "stopping";
 
 export interface LocalEngine {
   readonly model: LocalModelPin;
@@ -214,8 +215,14 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
   const record = o.stateDir === undefined ? undefined : join(o.stateDir, RECORD);
   let running: Running | undefined;
   let starting: Promise<Running> | undefined;
-  /** The end of the process last told to stop. */
+  /** The end of the process last told to stop, until it is over. */
   let ending: Promise<void> | undefined;
+  const end = (run: Running, signal: "SIGTERM" | "SIGKILL"): void => {
+    run.ending = true;
+    const over = run.exited.then(() => { if (ending === over) ending = undefined; });
+    ending = over;
+    run.child.kill(signal);
+  };
   let held = 0;
   let idle: ReturnType<typeof setTimeout> | undefined;
   /** Raised by `stop()`: a start under way when it was called doesn't survive it. */
@@ -268,7 +275,8 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
   const killAtExit = (): void => { running?.child.kill("SIGKILL"); };
 
   const refusal = (): { lasting: boolean; reason: string } | undefined => {
-    if (running !== undefined && !running.gone) return undefined;
+    // One that is ending still has the memory the next one will use.
+    if ((running !== undefined && !running.gone) || ending !== undefined) return undefined;
     return memoryRefusal(o.files.model, (o.memory ?? computerMemory)());
   };
 
@@ -326,8 +334,7 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
     const deadline = began + (o.startMs ?? LOCAL_ENGINE_START_MS);
     for (;;) {
       if (at !== epoch) {
-        run.ending = true;
-        child.kill("SIGKILL");
+        end(run, "SIGKILL");
         throw new LocalEngineError("stopped", "The local model was stopped while it was starting.");
       }
       if (run.gone && withChip) {
@@ -341,8 +348,7 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
       const ok = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2_000) }).then(async (r) => { await r.body?.cancel(); return r.ok; }, () => false);
       if (ok) break;
       if (Date.now() > deadline) {
-        run.ending = true;
-        child.kill("SIGKILL");
+        end(run, "SIGKILL");
         throw new LocalEngineError("start-failed", "The local model took too long to start on this computer.");
       }
       await wait(HEALTH_POLL_MS);
@@ -373,7 +379,7 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
 
   const engine: LocalEngine = {
     model: o.files.model,
-    state: () => (running !== undefined ? "ready" : starting !== undefined ? "starting" : "off"),
+    state: () => (running !== undefined ? "ready" : starting !== undefined ? "starting" : ending !== undefined ? "stopping" : "off"),
     refusal,
     async acquire(signal, chat) {
       if (signal?.aborted === true) throw signal.reason ?? new DOMException("aborted", "AbortError");
@@ -383,6 +389,8 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
       let mine = false;
       try {
         if (reading !== undefined) { await take(signal); mine = true; }
+        // One copy: the next one starts when the last one's process is over.
+        while (ending !== undefined) await orAborted(ending, signal);
         if (running === undefined || running.gone) {
           if (starting === undefined) {
             const no = refusal();
@@ -435,9 +443,7 @@ export function createLocalEngine(o: LocalEngineOptions): LocalEngine {
       running = undefined;
       process.removeListener("exit", killAtExit);
       if (run !== undefined && !run.gone) {
-        run.ending = true;
-        ending = run.exited;
-        run.child.kill("SIGTERM");
+        end(run, "SIGTERM");
         const over = await Promise.race([run.exited.then(() => true), wait(STOP_GRACE_MS).then(() => false)]);
         if (!over) run.child.kill("SIGKILL");
         await run.exited;

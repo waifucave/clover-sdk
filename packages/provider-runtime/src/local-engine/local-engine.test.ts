@@ -114,6 +114,18 @@ describe("the engine", () => {
     expect(() => process.kill(pid, 0)).toThrow();
     await first;
   });
+  test("it is off once its process has ended; a turn that comes before that waits for it, so there is one copy", async () => {
+    const { engine, log } = engineFor({ env: { FAKE_STOP_MS: "300" } });
+    (await engine.acquire()).release();
+    const stopped = engine.stop();
+    await Bun.sleep(50);
+    expect([engine.state(), engine.refusal()]).toEqual(["stopping", undefined]);
+    (await engine.acquire()).release();
+    expect(log().map((l) => l.split(" ")[0])).toEqual(["start", "stop", "start"]);
+    await stopped;
+    await engine.stop();
+    expect(engine.state()).toBe("off");
+  });
   test("on a computer with too little memory it says so and starts nothing", async () => {
     const { engine, log } = engineFor({ memory: () => ({ totalBytes: 4 * GIB }) });
     const err = await engine.acquire().then(() => undefined, (e: unknown) => e);
