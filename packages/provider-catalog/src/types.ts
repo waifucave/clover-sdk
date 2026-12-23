@@ -432,6 +432,12 @@ export interface WinterModelDescriptor {
   classifierEligible?: CapabilityEvidence<boolean>;
   /** Request parameters this model rejects. Adapters must not send them (WS-13 §8.2: reject the selection BEFORE sending). */
   unsupportedParameters: string[];
+  /**
+   * 0.0.128: on a `deprecated` row only -- the `upstreamId` of the row of the SAME provider that takes this model's place, so
+   * a host can move a session still set to it there and say so. `declared` where the vendor names it for this model,
+   * `inferred` where its pages only name what to use instead of it. Absent: no place to go is known, and none is guessed.
+   */
+  successor?: CapabilityEvidence<string>;
   status: ModelStatus;
 }
 

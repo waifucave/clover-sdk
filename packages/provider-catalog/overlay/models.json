@@ -1642,6 +1642,13 @@
       "unsupportedParameters": [
         "thinking.type.adaptive"
       ],
+      "successor": {
+        "value": "claude-sonnet-5-6",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/model-deprecations — retired November 30, 2026; recommended replacement `claude-sonnet-5-6`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated",
       "deferredToolLoading": {
         "value": true,
@@ -3253,6 +3260,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gemini-3.8-flash",
+        "source": "official-doc",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/deprecations — shut down December 1, 2026; recommended replacement `gemini-3.8-flash`, which Google routes the old id to",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated"
     },
     {
@@ -5236,6 +5250,13 @@
         "observedAt": "2026-09-05T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-5.6-terra",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shut down October 23, 2026; recommended replacement `gpt-5.6-terra`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated",
       "promptCacheKey": {
         "value": true,
@@ -6208,6 +6229,13 @@
         }
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gemini-3.8-flash",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions — retired October 20, 2026; replacement `gemini-3.8-flash or gemini-3.5-flash`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated"
     },
     {
@@ -6742,6 +6770,13 @@
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "grok-4.7",
+        "source": "official-doc",
+        "sourceRef": "https://docs.x.ai/docs/release-notes.md — \"`grok-build-0.1` reached end of life on November 19, 2026 and is no longer served on the API\", with no successor named; https://docs.x.ai/docs/models.md — \"For everything else, including code, use Grok 4.7\"",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated"
     },
     {
@@ -13023,6 +13058,13 @@
       "unsupportedParameters": [
         "thinking.type.adaptive"
       ],
+      "successor": {
+        "value": "claude-sonnet-5-6",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/model-deprecations — retired November 30, 2026; recommended replacement `claude-sonnet-5-6`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated",
       "deferredToolLoading": {
         "value": true,
@@ -13795,6 +13837,13 @@
         "observedAt": "2026-09-19T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-5.6-luna",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shut down October 23, 2026; recommended replacement `gpt-5.6-luna`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated",
       "promptCacheKey": {
         "value": true,
@@ -16097,6 +16146,13 @@
         "observedAt": "2026-09-19T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6.2-sol",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shut down December 11, 2026; recommended replacement `gpt-6.2-sol`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated",
       "promptCacheKey": {
         "value": true,
@@ -16247,6 +16303,13 @@
         "confidence": "declared"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6.2-sol-fast",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shut down December 11, 2026; recommended replacement `gpt-6.2-sol` (this row's faster mode: the replacement's own)",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated",
       "promptCacheKey": {
         "value": true,
@@ -16385,6 +16448,13 @@
         "observedAt": "2026-09-19T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-5.6-sol",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shut down October 23, 2026; recommended replacement `gpt-5.6-sol`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated",
       "promptCacheKey": {
         "value": true,
@@ -17525,6 +17595,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gemini-3.5-flash-lite",
+        "source": "official-doc",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/deprecations — shut down December 1, 2026; recommended replacement `gemini-3.5-flash-lite`, which Google routes the old id to",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated"
     },
     {
@@ -29203,6 +29280,13 @@
         }
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gemini-3.8-flash",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions — retired October 20, 2026; replacement `gemini-3.8-flash or gemini-3.5-flash-lite`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated",
       "$comment": "2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://docs.cloud.google.com/vertex-ai/generative-ai/docs/thought-signatures (read 2026-10-29): Vertex returns `thoughtSignature` on response parts and documents passing it back on the exact part; \"Gemini 3 models enforce stricter validation ... If a required thought signature is not returned when using Gemini 3 models, the model will return a 400 error.\" https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures (read 2026-10-29): Gemini 2.5 signatures are optional to return, Gemini 3 and 4 mandatory on function calls. The GenerateContent adapter (shared by the Gemini API and Vertex) captures each signature and replays it on its part; same-model only -- a Vertex signature is never sent to the Gemini API or the reverse.). — 2026-12-23 refresh: status `deprecated`: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions (read 2026-12-23): retirement date October 20, 2026; replacement gemini-3.8-flash."
     },
@@ -29309,6 +29393,13 @@
         }
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gemini-3.5-flash-lite",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions — retired October 20, 2026; replacement `gemini-3.8-flash or gemini-3.5-flash-lite or Gemma 4`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated",
       "$comment": "2026-10-29 continuation audit: continuation `opaque-provider-state`, scoped to this route (https://docs.cloud.google.com/vertex-ai/generative-ai/docs/thought-signatures (read 2026-10-29): Vertex returns `thoughtSignature` on response parts and documents passing it back on the exact part; \"Gemini 3 models enforce stricter validation ... If a required thought signature is not returned when using Gemini 3 models, the model will return a 400 error.\" https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures (read 2026-10-29): Gemini 2.5 signatures are optional to return, Gemini 3 and 4 mandatory on function calls. The GenerateContent adapter (shared by the Gemini API and Vertex) captures each signature and replays it on its part; same-model only -- a Vertex signature is never sent to the Gemini API or the reverse.). — 2026-12-23 refresh: status `deprecated`: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions (read 2026-12-23): retirement date October 20, 2026; replacement gemini-3.8-flash."
     },
@@ -30920,6 +31011,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gemini-3.8-flash",
+        "source": "official-doc",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/deprecations — shut down December 1, 2026; recommended replacement `gemini-3.8-flash`, which Google routes the old id to",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated"
     },
     {
@@ -31031,6 +31129,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gemini-3.5-flash-lite",
+        "source": "official-doc",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/deprecations — shut down December 1, 2026; recommended replacement `gemini-3.5-flash-lite`, which Google routes the old id to",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated"
     },
     {
@@ -120462,6 +120567,13 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6.2-sol",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shut down December 11, 2026; recommended replacement `gpt-6.2-sol`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated",
       "reasoning": {
         "supported": {
@@ -120591,6 +120703,13 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6.2-sol-fast",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shut down December 11, 2026; recommended replacement `gpt-6.2-sol` (this row's faster mode: the replacement's own)",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated",
       "reasoning": {
         "supported": {
@@ -120736,6 +120855,13 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gpt-6.2-sol",
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/deprecations — shut down December 11, 2026; recommended replacement `gpt-6.2-sol`",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated",
       "reasoning": {
         "supported": {
@@ -141883,6 +142009,13 @@
       "unsupportedParameters": [
         "candidate_count"
       ],
+      "successor": {
+        "value": "gemini-4-carbon",
+        "source": "official-doc",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/deprecations — shut down December 15, 2026; recommended replacement `gemini-4-carbon`, which Google routes the old id to",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated"
     },
     {
@@ -142602,6 +142735,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "gemini-4-carbon",
+        "source": "official-doc",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/deprecations — shut down December 15, 2026; recommended replacement `gemini-4-carbon`, which Google routes the old id to",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated"
     },
     {
@@ -146935,6 +147075,13 @@
         "observedAt": "2026-10-29T15:22:00Z"
       },
       "unsupportedParameters": [],
+      "successor": {
+        "value": "x-ai/grok-4.7",
+        "source": "official-doc",
+        "sourceRef": "https://docs.x.ai/docs/release-notes.md — \"`grok-build-0.1` reached end of life on November 19, 2026 and is no longer served on the API\", with no successor named; https://docs.x.ai/docs/models.md — \"For everything else, including code, use Grok 4.7\"; https://openrouter.ai/api/v1/models no longer lists x-ai/grok-build-0.1 and lists x-ai/grok-4.7",
+        "confidence": "inferred",
+        "observedAt": "2026-12-23T12:00:00Z"
+      },
       "status": "deprecated"
     },
     {

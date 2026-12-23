@@ -237,6 +237,9 @@
             "minLength": 1
           }
         },
+        "successor": {
+          "$ref": "#/$defs/evidenceString"
+        },
         "status": {
           "enum": [
             "candidate",

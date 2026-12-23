@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLAUDE_FAMILY_ID, CLAUDE_RESERVED_SLOT_NAMES, familyIdOf, loadCatalog, rowsForCanonicalId, scanForSecrets, stampFamilyFields, validateCatalog } from "../index.ts";
+import { CLAUDE_FAMILY_ID, CLAUDE_RESERVED_SLOT_NAMES, familyIdOf, loadCatalog, rowsForCanonicalId, scanForSecrets, stampFamilyFields, successorOf, validateCatalog } from "../index.ts";
 import { UNKNOWN_CITATION_RE } from "../validate.ts";
 import type { ModelPricing, WinterModelDescriptor, WinterProviderDescriptor } from "../types.ts";
 import upstreamLayer from "../../generated/upstream-layer.json" with { type: "json" };
@@ -335,6 +335,19 @@ describe("2026-12-23 refresh", () => {
       expect([key, r.status, r.contextWindow!.value, r.reasoning!.efforts, r.reasoning!.defaultEffort]).toEqual([key, key.startsWith("vertex/") ? "experimental" : "candidate", context, efforts, fallback]);
       expect([key, v && [v.inputPerMTokUsd, v.outputPerMTokUsd, v.cacheReadPerMTokUsd]]).toEqual([key, price]);
     }
+  });
+
+  test("an ended model of the big providers names the row that takes its place, as its vendor's page does (read 2026-12-23)", () => {
+    const to = (key: string) => [key, successorOf(catalog, key)?.key, row(key).successor?.confidence];
+    // xAI ended it on 2026-11-19 and names no successor for it; its models page names Grok 4.7 for code.
+    expect(to("xai/grok-build-0.1")).toEqual(["xai/grok-build-0.1", "xai/grok-4.7", "inferred"]);
+    expect(to("openrouter/x-ai/grok-build-0.1")).toEqual(["openrouter/x-ai/grok-build-0.1", "openrouter/x-ai/grok-4.7", "inferred"]);
+    expect(to("anthropic/claude-sonnet-4.5")).toEqual(["anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-5-6", "declared"]);
+    expect(to("google/gemini-4-argon")).toEqual(["google/gemini-4-argon", "google/gemini-4-carbon", "declared"]);
+    expect(to("openai/o3-fast")).toEqual(["openai/o3-fast", "openai/gpt-6.2-sol-fast", "declared"]);
+    // Every ended row of the four has one; a model still served, and an unknown key, have none.
+    for (const m of catalog.models) if (["anthropic", "console", "openai", "google", "google-openai", "vertex", "xai"].includes(m.providerId) && m.status === "deprecated") expect([m.key, successorOf(catalog, m.key) !== undefined]).toEqual([m.key, true]);
+    expect([successorOf(catalog, "xai/grok-4.7"), successorOf(catalog, "xai/none")]).toEqual([undefined, undefined]);
   });
 
   test("a model its vendor removed is deprecated, never dropped", () => {

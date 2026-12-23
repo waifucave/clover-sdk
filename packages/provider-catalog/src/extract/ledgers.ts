@@ -246,4 +246,5 @@ export const FIELD_PROVENANCE: readonly FieldProvenance[] = [
   { field: "model.undeclaredToolCalls", provenance: "live-probe-proven", note: "NEVER SET by extraction or a page. WS-24: set per row only after `scripts/probe-fork-undeclared-tool.ts` passes live (a call to a tool absent from `tools`, and its history, are accepted); absence keeps a fork's self-loaded undeclared tool refused" },
   { field: "model.allowedToolsChoice", provenance: "official-doc-derived", note: "OVERLAY ONLY, from OpenAI's function-calling guide (`tool_choice: allowed_tools`); no model list, same rows as `additionalToolsItem`" },
   { field: "model.assistantPrefill", provenance: "official-doc-derived", note: "OVERLAY ONLY, from the Opus 5.5 migration guide (a prefilled assistant turn is a 400 on Opus 4.6+, Opus 5.5, Sonnet 5) and the Fable 5.1 guide; only `false` is recorded" },
+  { field: "model.successor", provenance: "official-doc-derived", note: "OVERLAY ONLY, deprecated rows only, from the vendor's own deprecation page: the replacement it names (`declared`), or the model its pages name for the same use where it names none (`inferred`)" },
 ];

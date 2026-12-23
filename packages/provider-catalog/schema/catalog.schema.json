@@ -326,6 +326,7 @@
           }
         },
         "unsupportedParameters": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "successor": { "$ref": "#/$defs/evidenceString" },
         "status": { "enum": ["candidate", "experimental", "supported", "deprecated", "blocked"] }
       }
     },
