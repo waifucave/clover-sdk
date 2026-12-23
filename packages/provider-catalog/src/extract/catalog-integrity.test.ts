@@ -306,6 +306,40 @@ describe("2026-12-23 refresh", () => {
       expect(v.longContextTiers![0]!.outputPerMTokUsd).toBeCloseTo(v.outputPerMTokUsd * 1.5, 9);
     }
   });
+
+  test("the new models of each vendor: id, context, effort levels and default, price", () => {
+    const L5 = ["low", "medium", "high", "xhigh", "max"];
+    const facts: Record<string, [context: number, efforts: string[], fallback: string | undefined, price: number[] | undefined]> = {
+      "google/gemini-helium": [1048576, ["minimal", "low", "medium", "high", "xhigh"], "high", [1.5, 7.5, 0.075]],
+      "google-openai/gemini-helium": [1048576, ["minimal", "low", "medium", "high", "xhigh"], "high", [1.5, 7.5, 0.075]],
+      "vertex/gemini-helium": [1048576, ["minimal", "low", "medium", "high", "xhigh"], "high", undefined],
+      "vertex/gemini-4-neon": [1048576, ["low", "medium", "high", "xhigh"], "high", undefined],
+      "vertex/gemini-4-carbon": [1048576, ["low", "medium", "high"], "medium", undefined],
+      "zai/glm-5.4": [1000000, ["low", "high", "max"], "max", [1.4, 4.4, 0.26]],
+      "zai-coding/glm-5.4": [1000000, ["low", "high", "max"], "max", undefined],
+      "minimax/MiniMax-M4": [1000000, L5, "max", [0.8, 3.1, 0.05]],
+      "minimax/MiniMax-M4-Highspeed": [1000000, L5, "max", [1.6, 6.2, 0.1]],
+      "minimax-token-plan/MiniMax-M4": [1000000, L5, "max", undefined],
+      "kimi-coding-openai/k3.2-flash": [1048576, ["low", "high", "max"], "high", undefined],
+      "mistral/mistral-5-flash": [1000000, ["low", "high", "max"], "high", [0.21, 0.6, 0.025]],
+      "mistral/mistral-5-nano": [1000000, ["low", "high", "max"], "high", [0.105, 0.3, 0.0125]],
+      "mistral/mistral-large-4": [1000000, ["low", "medium", "high"], "high", [0.7, 2.1, 0.07]],
+      "meta/muse-ember-1.1": [1048576, ["minimal", ...L5], "max", [0.07, 0.35, 0.002]],
+      "stepfun/step-5": [1000000, L5, undefined, [1.043, 2.98, 0.1043]],
+      "alibaba/qwen4-35b-a3b": [1000000, ["none", "low", "high", "xhigh"], "high", [0.06, 0.36, 0.003]],
+      "alibaba/kimi-k3.1-pro": [1048576, ["low", "medium", "high", "max"], "max", [2, 10, 0.2]],
+    };
+    for (const [key, [context, efforts, fallback, price]] of Object.entries(facts)) {
+      const r = row(key);
+      const v = r.pricing?.value;
+      expect([key, r.status, r.contextWindow!.value, r.reasoning!.efforts, r.reasoning!.defaultEffort]).toEqual([key, key.startsWith("vertex/") ? "experimental" : "candidate", context, efforts, fallback]);
+      expect([key, v && [v.inputPerMTokUsd, v.outputPerMTokUsd, v.cacheReadPerMTokUsd]]).toEqual([key, price]);
+    }
+  });
+
+  test("a model its vendor removed is deprecated, never dropped", () => {
+    for (const key of ["meta/muse-spark-1.3-contributor", "meta/muse-spark-1.2-contributor", "longcat/LongCat-2.0", "vertex/gemini-2.5-pro", "vertex/gemini-2.5-flash", "vertex/gemini-2.5-flash-lite"]) expect([key, row(key).status]).toEqual([key, "deprecated"]);
+  });
 });
 
 describe("pricing (R6-H, R6-9)", () => {
@@ -333,6 +367,8 @@ describe("pricing (R6-H, R6-9)", () => {
       "alibaba-anthropic/qwen3.7-plus",
       "alibaba-anthropic/qwen3.8-flash",
       "alibaba-anthropic/qwen3.8-max",
+      "alibaba-anthropic/qwen4-35b-a3b",
+      "alibaba-anthropic/qwen4-max",
       "alibaba-cn-anthropic/qwen3-coder-next",
       "alibaba-cn-anthropic/qwen3-coder-plus",
       "alibaba-cn-anthropic/qwen3.5-122b-a10b",
@@ -345,11 +381,19 @@ describe("pricing (R6-H, R6-9)", () => {
       "alibaba-cn-anthropic/qwen3.7-plus",
       "alibaba-cn-anthropic/qwen3.8-flash",
       "alibaba-cn-anthropic/qwen3.8-max",
+      "alibaba-cn-anthropic/qwen4-35b-a3b",
+      "alibaba-cn-anthropic/qwen4-max",
       "alibaba-cn/MiniMax-M2.5",
       "alibaba-cn/deepseek-v4-flash",
       "alibaba-cn/deepseek-v4-pro",
+      "alibaba-cn/deepseek-v4.1-flash",
       "alibaba-cn/glm-5.2-fast-preview",
+      "alibaba-cn/glm-5.3",
+      "alibaba-cn/glm-5.3-prime",
+      "alibaba-cn/glm-5.4",
       "alibaba-cn/kimi-k2.7-code",
+      "alibaba-cn/kimi-k3.1-pro",
+      "alibaba-cn/kimi-k3.1-pro-prime",
       "alibaba-cn/qwen3-coder-next",
       "alibaba-cn/qwen3-coder-plus",
       "alibaba-cn/qwen3.5-122b-a10b",
@@ -365,14 +409,19 @@ describe("pricing (R6-H, R6-9)", () => {
       "alibaba-cn/qwen3.8-2.4t-a95b",
       "alibaba-cn/qwen3.8-flash",
       "alibaba-cn/qwen3.8-max",
+      "alibaba-cn/qwen4-35b-a3b",
       "alibaba-cn/qwen4-max",
       "alibaba/deepseek-v4-flash",
       "alibaba/deepseek-v4-pro",
       "alibaba/deepseek-v4.1-flash",
       "alibaba/glm-5.2-fast-preview",
       "alibaba/glm-5.3",
+      "alibaba/glm-5.3-prime",
+      "alibaba/glm-5.4",
       "alibaba/kimi-k2.7-code",
       "alibaba/kimi-k3",
+      "alibaba/kimi-k3.1-pro",
+      "alibaba/kimi-k3.1-pro-prime",
       "alibaba/qwen3-coder-next",
       "alibaba/qwen3-coder-plus",
       "alibaba/qwen3.5-122b-a10b",
@@ -389,6 +438,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "alibaba/qwen3.8-flash",
       "alibaba/qwen3.8-max",
       "alibaba/qwen3.8-omni-flash",
+      "alibaba/qwen4-35b-a3b",
       "alibaba/qwen4-max",
       "ant-ling/Ling-2.6-1T",
       "ant-ling/Ling-2.6-flash",
@@ -672,6 +722,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "google-openai/gemini-4-carbon",
       "google-openai/gemini-4-hydrogen",
       "google-openai/gemini-4-neon",
+      "google-openai/gemini-helium",
       "google/gemini-2.5-flash",
       "google/gemini-2.5-flash-lite",
       "google/gemini-2.5-pro",
@@ -687,6 +738,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "google/gemini-4-carbon",
       "google/gemini-4-hydrogen",
       "google/gemini-4-neon",
+      "google/gemini-helium",
       "groq/openai/gpt-oss-120b",
       "groq/openai/gpt-oss-20b",
       "groq/openai/gpt-oss-safeguard-20b",
@@ -698,11 +750,14 @@ describe("pricing (R6-H, R6-9)", () => {
       "kilocode/google/gemini-3.1-pro-preview",
       "kilocode/openai/gpt-5.6-sol",
       "longcat/LongCat-2.0",
+      "longcat/LongCat-2.5",
       "meta-anthropic/muse-ember-1.0",
+      "meta-anthropic/muse-ember-1.1",
       "meta-anthropic/muse-spark-1.1",
       "meta-anthropic/muse-spark-1.2",
       "meta-anthropic/muse-spark-1.3",
       "meta/muse-ember-1.0",
+      "meta/muse-ember-1.1",
       "meta/muse-spark-1.1",
       "meta/muse-spark-1.2",
       "meta/muse-spark-1.2-contributor",
@@ -718,6 +773,8 @@ describe("pricing (R6-H, R6-9)", () => {
       "minimax-anthropic/MiniMax-M2.7-highspeed",
       "minimax-anthropic/MiniMax-M3",
       "minimax-anthropic/MiniMax-M3.1-Flash",
+      "minimax-anthropic/MiniMax-M4",
+      "minimax-anthropic/MiniMax-M4-Highspeed",
       "minimax-cn-anthropic/MiniMax-M2",
       "minimax-cn-anthropic/MiniMax-M2.1",
       "minimax-cn-anthropic/MiniMax-M2.1-highspeed",
@@ -727,6 +784,8 @@ describe("pricing (R6-H, R6-9)", () => {
       "minimax-cn-anthropic/MiniMax-M2.7-highspeed",
       "minimax-cn-anthropic/MiniMax-M3",
       "minimax-cn-anthropic/MiniMax-M3.1-Flash",
+      "minimax-cn-anthropic/MiniMax-M4",
+      "minimax-cn-anthropic/MiniMax-M4-Highspeed",
       "minimax-cn/MiniMax-M2",
       "minimax-cn/MiniMax-M2.1",
       "minimax-cn/MiniMax-M2.1-highspeed",
@@ -736,6 +795,8 @@ describe("pricing (R6-H, R6-9)", () => {
       "minimax-cn/MiniMax-M2.7-highspeed",
       "minimax-cn/MiniMax-M3",
       "minimax-cn/MiniMax-M3.1-Flash",
+      "minimax-cn/MiniMax-M4",
+      "minimax-cn/MiniMax-M4-Highspeed",
       "minimax/MiniMax-M2",
       "minimax/MiniMax-M2.1",
       "minimax/MiniMax-M2.1-highspeed",
@@ -745,11 +806,15 @@ describe("pricing (R6-H, R6-9)", () => {
       "minimax/MiniMax-M2.7-highspeed",
       "minimax/MiniMax-M3",
       "minimax/MiniMax-M3.1-Flash",
+      "minimax/MiniMax-M4",
+      "minimax/MiniMax-M4-Highspeed",
       "mistral/codestral-2508",
       "mistral/codestral-latest",
       "mistral/ministral-14b-2512",
       "mistral/ministral-3b-2512",
       "mistral/ministral-8b-2512",
+      "mistral/mistral-5-flash",
+      "mistral/mistral-5-nano",
       "mistral/mistral-large-2512",
       "mistral/mistral-large-4",
       "mistral/mistral-large-latest",
@@ -757,6 +822,9 @@ describe("pricing (R6-H, R6-9)", () => {
       "mistral/mistral-medium-latest",
       "mistral/mistral-small-2603",
       "mistral/mistral-small-latest",
+      "mistral/zai-glm-5-3",
+      "mistral/zai-glm-5-3-flash",
+      "mistral/zai-glm-5-4",
       "moonshot-anthropic/kimi-k3",
       "moonshot-anthropic/kimi-k3.1-pro",
       "moonshot-anthropic/kimi-k3.1-pro-highspeed",
@@ -1001,6 +1069,10 @@ describe("pricing (R6-H, R6-9)", () => {
       "qianfan/ernie-5.0-thinking-preview",
       "qianfan/ernie-5.1",
       "qianfan/ernie-x1.1",
+      "qwen-cloud/glm-5.3",
+      "qwen-cloud/glm-5.3-prime",
+      "qwen-cloud/glm-5.4",
+      "qwen-cloud/kimi-k3.1-pro",
       "qwen-cloud/qwen3.5-122b-a10b",
       "qwen-cloud/qwen3.5-397b-a17b",
       "qwen-cloud/qwen3.5-plus-2026-04-20",
@@ -1013,6 +1085,8 @@ describe("pricing (R6-H, R6-9)", () => {
       "qwen-cloud/qwen3.8-2.4t-a95b",
       "qwen-cloud/qwen3.8-flash",
       "qwen-cloud/qwen3.8-max",
+      "qwen-cloud/qwen4-35b-a3b",
+      "qwen-cloud/qwen4-max",
       "reka/reka-edge-2603",
       "reka/reka-flash",
       "scaleway/gpt-oss-120b",
@@ -1024,6 +1098,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "stepfun/step-3.5-flash",
       "stepfun/step-3.5-flash-2603",
       "stepfun/step-3.7-flash",
+      "stepfun/step-5",
       "stepfun/step-5-preview",
       "synthetic/hf:Qwen/Qwen3.8-27B",
       "synthetic/hf:deepseek-ai/DeepSeek-V4.1-Flash",
@@ -1096,6 +1171,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "zai-anthropic/glm-5.2",
       "zai-anthropic/glm-5.3",
       "zai-anthropic/glm-5.3-flash",
+      "zai-anthropic/glm-5.4",
       "zai/glm-4-32b-0414-128k",
       "zai/glm-4.5",
       "zai/glm-4.5-air",
@@ -1111,6 +1187,8 @@ describe("pricing (R6-H, R6-9)", () => {
       "zai/glm-5.3",
       "zai/glm-5.3-flash",
       "zai/glm-5.3-flashx",
+      "zai/glm-5.3-flashx-legal",
+      "zai/glm-5.4",
       "zenmux/anthropic/claude-opus-4.5",
       "zenmux/anthropic/claude-sonnet-4.5",
       "zenmux/google/gemini-3-flash-preview",
@@ -1120,6 +1198,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "zenmux/z-ai/glm-4.6v-flash",
       "zhipu-anthropic/glm-5.3",
       "zhipu-anthropic/glm-5.3-flash",
+      "zhipu-anthropic/glm-5.4",
       "zhipu/glm-4.5-air",
       "zhipu/glm-4.7",
       "zhipu/glm-4.7-flash",
@@ -1131,6 +1210,8 @@ describe("pricing (R6-H, R6-9)", () => {
       "zhipu/glm-5.3",
       "zhipu/glm-5.3-flash",
       "zhipu/glm-5.3-flashx",
+      "zhipu/glm-5.3-flashx-legal",
+      "zhipu/glm-5.4",
     ]);
     // 0.0.108: the faster modes' own rows, each at the mode's own price (Codex's are subscription-priced: none).
     expect(priced.filter((m) => m.variant !== undefined).map((m) => m.key).sort()).toEqual([
@@ -1241,11 +1322,16 @@ describe("pricing (R6-H, R6-9)", () => {
     expect(fable.pricing?.sourceRef).toContain("1-hour write ($20)");
   });
 
-  test("Gemini's TIERED price is disclosed in the row itself, not only in a document", () => {
-    const gemini = catalog.models.find((m) => m.key === "google/gemini-2.5-pro")!;
-    expect(gemini.pricing!.value.inputPerMTokUsd).toBe(1.25);
-    expect(gemini.pricing!.sourceRef).toContain("TIERED UPSTREAM");
-    expect(gemini.pricing!.sourceRef).toContain("UNDER-reported");
+  test("a Gemini id Google now routes to a newer model is deprecated and priced as the model that serves it", () => {
+    // 2026-12-23: gemini-2.5-pro's own tiered price ended with its shutdown on 2026-12-01.
+    for (const p of ["google", "google-openai"]) {
+      for (const [old, now] of [["gemini-2.5-pro", "gemini-3.8-flash"], ["gemini-2.5-flash", "gemini-3.5-flash-lite"], ["gemini-4-argon", "gemini-4-carbon"]] as const) {
+        const row = catalog.models.find((m) => m.key === `${p}/${old}`)!;
+        expect([row.key, row.status]).toEqual([row.key, "deprecated"]);
+        expect(row.pricing!.value).toEqual(catalog.models.find((m) => m.key === `google/${now}`)!.pricing!.value);
+        expect(row.pricing!.sourceRef).toContain(`served by \`${now}\` at its rates`);
+      }
+    }
   });
 });
 
@@ -1514,7 +1600,8 @@ describe("review round 1 — the three Importants, pinned where they broke", () 
       const row = catalog.models.find((m) => m.key === `vertex/${id}`)!;
       expect([id, row.status]).toEqual([id, "candidate"]);
     }
-    expect(catalog.models.find((m) => m.key === "vertex/gemini-2.5-pro")!.status).toBe("experimental");
+    expect(catalog.models.find((m) => m.key === "vertex/gemini-3.8-flash")!.status).toBe("experimental");
+    expect(catalog.models.find((m) => m.key === "vertex/gemini-2.5-pro")!.status).toBe("deprecated"); // retired on Vertex 2026-10-20
   });
 
   test("every row claiming `readableState: \"summary\"` says HOW to request one", () => {
@@ -2528,8 +2615,9 @@ describe("2026-10-29 continuation audit: each provider family's documented repla
   test("Z.ai / BigModel: reasoning_content on every Chat endpoint -- the current tool loop on the standard API, every turn on the Coding Plan; the Messages endpoints document nothing and stay none", () => {
     for (const p of ["zai", "zhipu"]) {
       const covered = reasoning(p, (m) => !(p === "zai" && m.upstreamId.startsWith("glm-4.5")));
-      expectAll(covered, "plaintext", 11);
-      for (const m of covered) expect([m.key, m.reasoning!.replayScope?.value]).toEqual([m.key, "current-tool-loop"]);
+      expectAll(covered, "plaintext", 12);
+      // GLM-5.4 keeps every turn's reasoning on all endpoints (`clear_thinking` defaults to false from it on).
+      for (const m of covered) expect([m.key, m.reasoning!.replayScope?.value]).toEqual([m.key, m.upstreamId === "glm-5.4" ? "all-turns" : "current-tool-loop"]);
     }
     // Z.ai's `thinking` is "Only supported by GLM-4.6 series and higher models", and its thinking pages start at 4.6.
     expectAll(reasoning("zai", (m) => m.upstreamId.startsWith("glm-4.5")), "none", 4);
@@ -2573,7 +2661,7 @@ describe("2026-10-29 continuation audit: each provider family's documented repla
   });
 
   test("Alibaba Model Studio / Qwen Cloud: preserve_thinking models and GLM-5.x are plaintext on the documented pay-as-you-go hosts, the same model alike on each; the rest, the Token Plan and the Coding Plan are none", () => {
-    const preserve = /^(qwen4-max|qwen3\.6-(plus|flash)|qwen3\.7-(max|plus|flash)|qwen3\.8-(max|flash|omni-flash)|kimi-k2\.6|kimi-k2\.7-code)(-[0-9-]+)?$/;
+    const preserve = /^(qwen4-max|qwen3\.6-(plus|flash)|qwen3\.7-(max|plus|flash)|qwen3\.8-(max|flash|omni-flash)|kimi-k2\.6|kimi-k2\.7-code|kimi-k3\.1-pro|kimi-k3)(-[0-9-]+)?$/;
     const glm = /^glm-5(\.[123])?$/;
     // The parameter references document the standard compatible-mode base only; nothing is claimed on the plans' hosts.
     expectAll(reasoning("qwen-cloud-token-plan"), "none", 11);

@@ -254,10 +254,16 @@ function geminiImagePart(image: Extract<ContentBlockLike, { type: "image" }>, ac
 /**
  * Code-mode images: whether this model nests a tool result's images inside its `functionResponse` --
  * Gemini 3 and later ("available for Gemini 3 series models"). Read off the provider-local model id; an
- * id this cannot classify takes the older follow-up shape.
+ * id this cannot classify takes the older follow-up shape. `gemini-helium` carries no generation number:
+ * it succeeds Gemini 4 Hydrogen, and Google's page says "For Gemini 3 and later models"
+ * (https://aistudio.google.com/docs/function-calling#multimodal, read 2026-12-23).
  */
+const UNNUMBERED_GEMINI_3_OR_LATER = /(?:^|\/)gemini-helium(?:-|$)/;
+
 export function geminiTakesFunctionResponseParts(model: string): boolean {
-  const major = /(?:^|\/)gemini-(\d+)/.exec(model.toLowerCase())?.[1];
+  const id = model.toLowerCase();
+  if (UNNUMBERED_GEMINI_3_OR_LATER.test(id)) return true;
+  const major = /(?:^|\/)gemini-(\d+)/.exec(id)?.[1];
   return major !== undefined && Number(major) >= 3;
 }
 
