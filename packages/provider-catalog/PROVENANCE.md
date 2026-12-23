@@ -93,6 +93,8 @@ twin and a test asserts the two agree, so this document cannot drift away from t
 | `model.undeclaredToolCalls` | live-probe proven | **never set from a page**; WS-24's `scripts/probe-fork-undeclared-tool.ts` (a call to a tool absent from `tools` and its history accepted); set on no row until that probe passes for it |
 | `model.allowedToolsChoice` | official-doc derived | **overlay only**; OpenAI's function-calling guide (`tool_choice: allowed_tools`; no model list, same rows as `additionalToolsItem`) |
 | `model.assistantPrefill` | official-doc derived | **overlay only**; the Opus 5.5 migration guide (prefill is a 400 on Opus 4.6 and later, Opus 5.5, Sonnet 5) and the Fable 5.1 guide; only `false` is recorded |
+| `model.endsOn` | official-doc derived | **overlay only**; the vendor's own deprecation page: the announced day (`declared`), or the earliest possible one (`inferred`) |
+| `model.successor` | official-doc derived | **overlay only**, on a deprecated row or one with an announced end; from the vendor's own deprecation page: the replacement it names (`declared`), or the model its pages name for the same use where it names none (`inferred`) |
 
 ### Two tiers of admission citation
 

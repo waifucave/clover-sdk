@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLAUDE_FAMILY_ID, CLAUDE_RESERVED_SLOT_NAMES, familyIdOf, loadCatalog, rowsForCanonicalId, scanForSecrets, stampFamilyFields, validateCatalog } from "../index.ts";
+import { CLAUDE_FAMILY_ID, CLAUDE_RESERVED_SLOT_NAMES, familyIdOf, loadCatalog, rowsForCanonicalId, scanForSecrets, stampFamilyFields, modelEnded, successorOf, validateCatalog } from "../index.ts";
 import { UNKNOWN_CITATION_RE } from "../validate.ts";
 import type { ModelPricing, WinterModelDescriptor, WinterProviderDescriptor } from "../types.ts";
 import upstreamLayer from "../../generated/upstream-layer.json" with { type: "json" };
@@ -335,6 +335,36 @@ describe("2026-12-23 refresh", () => {
       expect([key, r.status, r.contextWindow!.value, r.reasoning!.efforts, r.reasoning!.defaultEffort]).toEqual([key, key.startsWith("vertex/") ? "experimental" : "candidate", context, efforts, fallback]);
       expect([key, v && [v.inputPerMTokUsd, v.outputPerMTokUsd, v.cacheReadPerMTokUsd]]).toEqual([key, price]);
     }
+  });
+
+  test("an ended model of the big providers names the row that takes its place, as its vendor's page does (read 2026-12-23)", () => {
+    const to = (key: string) => [key, successorOf(catalog, key)?.key, row(key).successor?.confidence];
+    // xAI ended it on 2026-11-19 and names no successor for it; its models page names Grok 4.7 for code.
+    expect(to("xai/grok-build-0.1")).toEqual(["xai/grok-build-0.1", "xai/grok-4.7", "inferred"]);
+    expect(to("openrouter/x-ai/grok-build-0.1")).toEqual(["openrouter/x-ai/grok-build-0.1", "openrouter/x-ai/grok-4.7", "inferred"]);
+    expect(to("anthropic/claude-sonnet-4.5")).toEqual(["anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-5-6", "declared"]);
+    expect(to("google/gemini-4-argon")).toEqual(["google/gemini-4-argon", "google/gemini-4-carbon", "declared"]);
+    expect(to("openai/o3-fast")).toEqual(["openai/o3-fast", "openai/gpt-6.2-sol-fast", "declared"]);
+    // Every ended row of the four has one; a model still served, and an unknown key, have none.
+    for (const m of catalog.models) if (["anthropic", "console", "openai", "google", "google-openai", "vertex", "xai"].includes(m.providerId) && m.status === "deprecated") expect([m.key, successorOf(catalog, m.key) !== undefined]).toEqual([m.key, true]);
+    expect([successorOf(catalog, "xai/grok-4.7"), successorOf(catalog, "xai/none")]).toEqual([undefined, undefined]);
+  });
+
+  test("a model with an announced end is served until that day, and has its successor from then on, whatever the catalog's age", () => {
+    const on = (key: string, day: string) => [modelEnded(row(key), new Date(`${day}T12:00:00Z`)), successorOf(catalog, key, new Date(`${day}T12:00:00Z`))?.key];
+    expect(row("openai/gpt-4o").status).toBe("candidate");
+    expect(on("openai/gpt-4o", "2027-01-13")).toEqual([false, undefined]);
+    expect(on("openai/gpt-4o", "2027-01-14")).toEqual([true, "openai/gpt-6-luna"]);
+    expect(on("anthropic/claude-opus-4.5", "2027-01-22")).toEqual([true, "anthropic/claude-opus-5-6"]);
+    expect(on("vertex/gemini-3.7-flash", "2027-01-28")).toEqual([true, "vertex/gemini-4-hydrogen"]);
+    // Google gives only the earliest possible day: nothing ends by it.
+    expect(on("google/gemini-3.1-flash-lite", "2027-05-08")).toEqual([false, undefined]);
+    const dated = catalog.models.filter((m) => m.endsOn !== undefined).map((m) => `${m.key} ${m.endsOn!.value}`).sort();
+    expect(dated).toEqual([
+      "anthropic/claude-opus-4.5 2027-01-22", "console/claude-opus-4.5 2027-01-22", "google-openai/gemini-3.1-flash-lite 2027-05-07", "google/gemini-3.1-flash-lite 2027-05-07",
+      "openai/gpt-4.1 2027-01-14", "openai/gpt-4.1-mini 2027-01-14", "openai/gpt-4o 2027-01-14", "openai/gpt-4o-2024-11-20 2027-01-14", "openai/gpt-4o-mini 2027-01-14",
+      "openai/gpt-5.1 2027-04-01", "openai/gpt-5.3-codex 2027-04-01", "openai/gpt-5.4-nano 2027-04-01", "vertex/gemini-3.6-flash 2027-01-28", "vertex/gemini-3.7-flash 2027-01-28",
+    ]);
   });
 
   test("a model its vendor removed is deprecated, never dropped", () => {

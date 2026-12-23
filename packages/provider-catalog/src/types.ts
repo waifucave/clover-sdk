@@ -432,6 +432,18 @@ export interface WinterModelDescriptor {
   classifierEligible?: CapabilityEvidence<boolean>;
   /** Request parameters this model rejects. Adapters must not send them (WS-13 §8.2: reject the selection BEFORE sending). */
   unsupportedParameters: string[];
+  /**
+   * 0.0.128: the `upstreamId` of the row of the SAME provider that takes this model's place once it has ended, so a host can
+   * move a session still set to it there and say so. Only on a `deprecated` row or one with `endsOn`. `declared` where the
+   * vendor names it for this model, `inferred` where its pages only name what to use instead of it. Absent: no place to go is
+   * known, and none is guessed.
+   */
+  successor?: CapabilityEvidence<string>;
+  /**
+   * 0.0.128: the day (`YYYY-MM-DD`) the vendor has announced the model ends, on a row it still serves. `declared`: that day it
+   * has ended (`modelEnded`), whatever the catalog's age. `inferred`: the vendor gives only the earliest possible day.
+   */
+  endsOn?: CapabilityEvidence<string>;
   status: ModelStatus;
 }
 

@@ -327,6 +327,8 @@ export type {
   PreToolUseHookInput,
   PostToolUseHookInput,
   PostToolUseFailureHookInput,
+  SandboxStoppedWrite,
+  SandboxStoppedWritesHookField,
   UserPromptSubmitHookInput,
   StopHookInput,
   SessionStartHookInput,

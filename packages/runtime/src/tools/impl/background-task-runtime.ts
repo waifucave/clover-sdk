@@ -39,6 +39,7 @@ import type {
 import { wireTaskType } from "../background-tasks.ts";
 import { enqueueTaskNotification, renderShellNotification } from "../../subagents/notification-queue.ts";
 import type { RunCommandResult } from "../../sandbox/spawn.ts";
+import type { StoppedWrite } from "../../sandbox/violations.ts";
 
 export type BackgroundTaskStatus = "running" | "completed" | "failed" | "stopped";
 
@@ -372,6 +373,10 @@ export interface TaskNotificationInput {
   toolUseId?: string;
   skipTranscript?: boolean;
   ambient?: boolean;
+  /** What the sandbox stopped (`sandboxViolationsNote`): told to the model below the summary. */
+  sandboxNote?: string;
+  /** The refused writes among it, as data for the host: the frame's `sandbox_stopped_writes`. */
+  stoppedWrites?: readonly StoppedWrite[];
   /** Lane N: see `TaskNotificationEmission.modelNotification`. */
   modelNotification?: string | null;
 }
@@ -400,6 +405,9 @@ export interface TaskNotificationEmission {
   toolUseId?: string;
   skipTranscript?: boolean;
   ambient?: boolean;
+  /** See `TaskNotificationInput`. */
+  sandboxNote?: string;
+  stoppedWrites?: readonly StoppedWrite[];
   /**
    * SDK 0.0.16 Lane N: the MODEL-facing `<task-notification>` document for this same terminal event
    * (`subagents/notification-queue.ts`). Three cases, and the default is the interesting one:
@@ -442,6 +450,7 @@ export function emitTaskNotification(task: Pick<BackgroundTaskHandle, "taskId" |
     ...(notification.usage !== undefined ? { usage: notification.usage } : {}),
     ...(notification.skipTranscript !== undefined ? { skip_transcript: notification.skipTranscript } : {}),
     ...(notification.ambient !== undefined ? { ambient: notification.ambient } : {}),
+    ...(notification.stoppedWrites !== undefined && notification.stoppedWrites.length > 0 ? { sandbox_stopped_writes: notification.stoppedWrites.map((w) => ({ ...w })) } : {}),
     uuid: randomUUID(),
     session_id: task.emitter.sessionId,
   };
@@ -465,7 +474,7 @@ export function emitTaskNotification(task: Pick<BackgroundTaskHandle, "taskId" |
         ? notification.modelNotification
         : task.isBackgrounded === false
           ? null
-          : renderShellNotification({ taskId: task.taskId, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(notification.outputFile.length > 0 ? { outputFile: notification.outputFile } : {}), status: notification.status, summary: notification.summary });
+          : renderShellNotification({ taskId: task.taskId, ...(toolUseId !== undefined ? { toolUseId } : {}), ...(notification.outputFile.length > 0 ? { outputFile: notification.outputFile } : {}), status: notification.status, summary: notification.summary, ...(notification.sandboxNote !== undefined ? { sandboxNote: notification.sandboxNote } : {}) });
   if (value !== null) {
     enqueueTaskNotification({
       sessionId: task.emitter.sessionId,
@@ -497,6 +506,8 @@ function notifyTerminal(task: BackgroundTaskHandle, notification: TaskNotificati
     ...(notification.toolUseId !== undefined ? { toolUseId: notification.toolUseId } : {}),
     ...(notification.skipTranscript !== undefined ? { skipTranscript: notification.skipTranscript } : {}),
     ...(notification.ambient !== undefined ? { ambient: notification.ambient } : {}),
+    ...(notification.sandboxNote !== undefined ? { sandboxNote: notification.sandboxNote } : {}),
+    ...(notification.stoppedWrites !== undefined ? { stoppedWrites: notification.stoppedWrites } : {}),
   });
 }
 

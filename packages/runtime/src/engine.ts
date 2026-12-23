@@ -354,6 +354,7 @@ import {
   type RegistryToolExecutorDeps,
   type ToolResultBlock,
   type ToolResultSiteIcon,
+  type StoppedWrite,
   type McpToolDefinition,
   type DeferralActivation,
   type LoadedToolSet,
@@ -1476,7 +1477,7 @@ export interface ToolExecutor {
   // `blocks` (code-mode images): when present, the model-facing content of the call's `tool_result` --
   // text and image blocks, claude's own shape -- in place of `output`, which stays the text rendering.
   // `cwd`/`emitFrame`: a host-started call's own (`run_command`, `ToolCallExecuteOptions`); a call without them runs in the session's.
-  execute(call: { id: string; name: string; input: unknown }, opts?: { signal?: AbortSignal; explicitApproval?: "prompt" | "rule"; cwd?: string; emitFrame?: (frame: BackgroundTaskMessage) => void }): Promise<{ output: string; blocks?: ToolResultBlock[]; isError?: boolean; siteIcons?: ToolResultSiteIcon[] }>;
+  execute(call: { id: string; name: string; input: unknown }, opts?: { signal?: AbortSignal; explicitApproval?: "prompt" | "rule"; cwd?: string; emitFrame?: (frame: BackgroundTaskMessage) => void }): Promise<{ output: string; blocks?: ToolResultBlock[]; isError?: boolean; siteIcons?: ToolResultSiteIcon[]; stoppedWrites?: StoppedWrite[] }>;
 }
 
 // Ruling P1-B: the minimal, data-shaped interface the engine needs to record a session (blocks/text
@@ -2580,7 +2581,7 @@ export const STOP_HOOK_BLOCK_CAP = 8;
  * 0.0.87: a host hook's answer to a call (`PreToolUseHookSpecificOutput.toolResult`) as the tool's own
  * result: bounded exactly as a PostToolUse replacement (`toolOutputReplacement`), its `isError` kept.
  */
-export function answeredToolResult(answer: { content: unknown; isError: boolean }): { output: string; blocks?: ToolResultBlock[]; isError?: boolean; siteIcons?: ToolResultSiteIcon[] } {
+export function answeredToolResult(answer: { content: unknown; isError: boolean }): { output: string; blocks?: ToolResultBlock[]; isError?: boolean; siteIcons?: ToolResultSiteIcon[]; stoppedWrites?: StoppedWrite[] } {
   const flag = answer.isError ? { isError: true } : {};
   // An empty block list (an empty listing) is an empty result.
   const raw = answer.content;
@@ -9158,7 +9159,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (exactRequestLayout === undefined) {
       const deferredNow = deferredToolNamesToAnnounce();
       const offeredNow = [...advertisedPartition.eager, ...advertisedPartition.deferred].map((d) => d.advertisedName);
-      const deferredDelta = computeDeferredToolsDelta(deferredNow, offeredNow, messages);
+      const deferredDelta = computeDeferredToolsDelta(deferredNow, offeredNow, messages, config.hostToolSearch);
       if (deferredDelta !== undefined) produced.push(deferredDelta);
     }
     // SDK 0.0.16 Lane N: the MID-TURN delivery. After a tool round the engine drains the
@@ -11531,6 +11532,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           // `PostToolUseFailureHookInput.error: string` field (packages/sdk/src/permissions/types.ts)
           // -- `raced.value.output` is a real message string on this path (the failed tool's own
           // text), never a fabricated one.
+          const stoppedWrites = raced.value.stoppedWrites !== undefined && raced.value.stoppedWrites.length > 0 ? { sandbox_stopped_writes: raced.value.stoppedWrites } : {};
           const postToolUseHookOutcome =
             raced.value.isError === true
               ? await fireObservationalHook("PostToolUseFailure", {
@@ -11538,14 +11540,14 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
                   toolName: postToolHookSubject("PostToolUseFailure", call.name),
                   ...(callMcpServer !== undefined ? { mcpServer: callMcpServer } : {}),
                   input: executedCall.input as Record<string, unknown>,
-                  payload: { error: raced.value.output },
+                  payload: { error: raced.value.output, ...stoppedWrites },
                 })
               : await fireObservationalHook("PostToolUse", {
                   toolUseID: call.id,
                   toolName: postToolHookSubject("PostToolUse", call.name),
                   ...(callMcpServer !== undefined ? { mcpServer: callMcpServer } : {}),
                   input: executedCall.input as Record<string, unknown>,
-                  payload: { tool_response: raced.value.output },
+                  payload: { tool_response: raced.value.output, ...stoppedWrites },
                 });
           // Task 12: T9's own accumulation contract (reducer.ts's Rule 4) is "unconditional, never
           // override-discard" — mirrored here at the one place this composite is actually consumed.

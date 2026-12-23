@@ -4,6 +4,14 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- A session whose host brings its own search tool (`hostToolSearch`) is told of its deferred tools under that tool's name, never `ToolSearch`.
+- A command started in the background no longer points to the deprecated TaskOutput.
+- macOS: what the sandbox stopped is reported for a background command (with its end) and for a command that ends well (its refused writes), not only for a foreground command that failed. The host gets the refused writes as data, never out of a command's own output: `sandbox_stopped_writes` (`{ operation, path }[]`, at most 50) on the PostToolUse and PostToolUseFailure hook inputs and on a background command's `task_notification`. Cost: about 2 ms at the end of a command that ends well, and one `log stream` process for as long as a background command runs.
+- An ended model names the model that takes its place: `successor` on a `deprecated` catalog row, read from the vendor's own page, and `successorOf(catalog, key)`. Filled in for every ended row of Anthropic, OpenAI, Google (Gemini API and Vertex) and xAI, and for OpenRouter's Grok Build 0.1. xAI names none for Grok Build 0.1; its models page names Grok 4.7 for code, so that row says `inferred`.
+- A model with an announced end carries the day, `endsOn` (OpenAI, Anthropic, Google), and its successor; `modelEnded(row, now)` and `successorOf(catalog, key, now)` count it as ended from that day on, without a new catalogue.
+
 ## 0.0.127
 
 - A resumed session has its task list again: it is rebuilt from the TaskCreate and TaskUpdate calls in its transcript, with the same ids, across compactions and with its subagents' tasks.

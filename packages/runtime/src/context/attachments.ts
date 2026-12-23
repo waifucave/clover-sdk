@@ -102,6 +102,8 @@ export interface DeferredToolsDeltaAttachment extends AttachmentPayload {
   addedNames: string[];
   addedLines: string[];
   removedNames: string[];
+  /** The host's own search tool (`hostToolSearch`), named in place of `ToolSearch`, which such a session doesn't have. */
+  searchTool?: string;
 }
 
 /** The two `deferred_tools_delta` headers (claude's interface text, unchanged). */
@@ -199,9 +201,11 @@ registerAttachmentRenderer("agent_listing_delta", (a) => {
 registerAttachmentRenderer("deferred_tools_delta", (a) => {
   const addedLines = stringArray(a["addedLines"]);
   const removedNames = stringArray(a["removedNames"]);
+  const search = a["searchTool"];
+  const named = (header: string): string => (typeof search === "string" && search !== "" ? header.replace("ToolSearch", () => search) : header);
   const parts: string[] = [];
-  if (addedLines.length > 0) parts.push(`${DEFERRED_TOOLS_ADDED_HEADER}\n${addedLines.join("\n")}`);
-  if (removedNames.length > 0) parts.push(`${DEFERRED_TOOLS_REMOVED_HEADER}\n${removedNames.join("\n")}`);
+  if (addedLines.length > 0) parts.push(`${named(DEFERRED_TOOLS_ADDED_HEADER)}\n${addedLines.join("\n")}`);
+  if (removedNames.length > 0) parts.push(`${named(DEFERRED_TOOLS_REMOVED_HEADER)}\n${removedNames.join("\n")}`);
   // Tool names may come from a connected MCP server: a literal `<system-reminder>` in one is neutralised.
   return parts.length === 0 ? undefined : neutralizeReminderTags(parts.join("\n\n"));
 });
@@ -228,13 +232,13 @@ export function announcedDeferredTools(messages: readonly ProviderMessage[]): Se
  * there, and telling the model "do not search for it" would be false. It stays announced, so it is not
  * re-announced if it defers again.
  */
-export function computeDeferredToolsDelta(deferred: readonly string[], offered: readonly string[], history: readonly ProviderMessage[]): DeferredToolsDeltaAttachment | undefined {
+export function computeDeferredToolsDelta(deferred: readonly string[], offered: readonly string[], history: readonly ProviderMessage[], searchTool?: string): DeferredToolsDeltaAttachment | undefined {
   const announced = announcedDeferredTools(history);
   const offeredNow = new Set([...offered, ...deferred]);
   const added = [...new Set(deferred)].filter((name) => !announced.has(name)).sort();
   const removed = [...announced].filter((name) => !offeredNow.has(name)).sort();
   if (added.length === 0 && removed.length === 0) return undefined;
-  return { type: "deferred_tools_delta", addedNames: added, addedLines: added, removedNames: removed };
+  return { type: "deferred_tools_delta", addedNames: added, addedLines: added, removedNames: removed, ...(searchTool === undefined || searchTool === "" ? {} : { searchTool }) };
 }
 
 registerAttachmentRenderer("skill_listing", (a) => {

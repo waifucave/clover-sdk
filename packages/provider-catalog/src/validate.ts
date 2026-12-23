@@ -942,6 +942,16 @@ function checkModel(errs: Errors, v: unknown, path: string): void {
   checkEvidence(errs, v["classifierEligible"], `${path}.classifierEligible`, evidenceBoolean, false);
   checkEvidence(errs, v["pricing"], `${path}.pricing`, (val, p) => checkPricing(errs, val, p), false);
   checkEvidence(errs, v["variant"], `${path}.variant`, (val, p) => checkVariant(errs, val, p, upstreamId), false);
+  // 0.0.128: the row that takes an ended model's place (which row it is, is checked over the whole catalog below).
+  checkEvidence(errs, v["successor"], `${path}.successor`, (val, p) => {
+    if (typeof val !== "string" || val.length === 0) errs.add(p, `expected a model id of the same provider, got ${describe(val)}`);
+    else if (v["status"] !== "deprecated" && v["endsOn"] === undefined) errs.add(p, "only a deprecated row, or one with an announced end, names a successor");
+  }, false);
+  checkEvidence(errs, v["endsOn"], `${path}.endsOn`, (val, p) => {
+    const day = typeof val === "string" && /^\d{4}-\d{2}-\d{2}$/.test(val) ? new Date(`${val}T00:00:00Z`) : undefined;
+    if (day === undefined || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== val) errs.add(p, `expected a day as YYYY-MM-DD, got ${describe(val)}`);
+    else if (v["status"] === "deprecated") errs.add(p, "a deprecated row has ended already: it carries no announced end");
+  }, false);
   if (v["reasoning"] !== undefined) checkReasoning(errs, v["reasoning"], `${path}.reasoning`);
 }
 
@@ -1087,6 +1097,18 @@ export function validateCatalog(json: unknown): CatalogValidationResult {
         if (names.has(name)) errs.add(where, `${JSON.stringify(name)} already resolves inside provider ${JSON.stringify(providerId)} — model ids and aliases share one namespace per provider`);
         names.add(name);
       }
+    }
+  }
+
+  // 0.0.128: a successor is a place to go -- a row of the same provider that has not ended itself.
+  if (Array.isArray(models)) {
+    const live = new Set<string>();
+    for (const row of models) if (isRecord(row) && row["status"] !== "deprecated" && row["status"] !== "blocked") live.add(String(row["key"]));
+    for (let i = 0; i < models.length; i++) {
+      const row = models[i];
+      if (!isRecord(row) || !isRecord(row["successor"])) continue;
+      const to = `${String(row["providerId"])}/${String(row["successor"]["value"])}`;
+      if (!live.has(to)) errs.add(`models[${i}].successor.value`, `${JSON.stringify(to)} is no row of this catalog that can still be used`);
     }
   }
 

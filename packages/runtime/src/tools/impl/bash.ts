@@ -49,7 +49,7 @@ import {
 import { adoptLeftBehind, leftBehindNote } from "./left-behind.ts";
 import { SandboxConfigError, canonicalizePath, resolveNetworkPosture, type SandboxBrand } from "../../sandbox/profile.ts";
 import { WriteRootChangedError } from "../../sandbox/linux-bwrap.ts";
-import { formatSandboxViolations } from "../../sandbox/violations.ts";
+import { sandboxViolationsNote } from "../../sandbox/violations.ts";
 import { startTracking, updateTask, removeTask, emitTaskNotification, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -423,7 +423,7 @@ function formatForegroundResult(parts: {
   sandboxOverrideRequested: boolean;
   streamKilled: boolean;
   /**
-   * The failed run's own `<sandbox_violations>` block (`sandbox/violations.ts`), or absent/empty for
+   * The run's own `<sandbox_violations>` block (`sandbox/violations.ts`), or absent/empty for
    * none. Placed after the (already capped) output so no excerpt can cut it, and before the
    * `[exit N]` / `[sandbox: ...]` tail, which stays the last two lines.
    */
@@ -524,7 +524,7 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
       matchCommand: input.command,
       pwdCapturePath: pwdFile,
       timeoutMs,
-      // macOS Seatbelt only: watch this run's denials so a FAILED run can show them (see below).
+      // macOS Seatbelt only: watch this run's denials so its result can show them (see below).
       reportViolations: true,
       onSpawned: ({ pid, stopOwnedProcess }) => {
         foregroundPid = pid;
@@ -603,8 +603,10 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
   // Seatbelt denials it hit, so a failure the sandbox caused (a LaunchServices error from `open`, a
   // refused connection, an EPERM) is visible to the model as the sandbox's doing. `runCommand`
   // collected them from the run's own `log stream` (`sandbox/spawn.ts`, `sandbox/violations.ts`);
-  // only a macOS Seatbelt run that failed with non-baseline denials carries any.
-  const sandboxViolations = !success && !result.aborted && result.sandboxViolations !== undefined ? formatSandboxViolations(result.sandboxViolations) : "";
+  // only a macOS Seatbelt run with non-baseline denials carries any. A run that ended well carries its
+  // refused writes alone, after a line that says it ended well.
+  const violations = result.aborted ? undefined : result.sandboxViolations;
+  const sandboxViolations = sandboxViolationsNote(violations, success);
 
   const protectedNote = result.aborted ? "" : protectedPathsNote(result.unheldProtectedPaths, result.quarantined, result);
   const formatted = formatForegroundResult({
@@ -628,12 +630,15 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
   // a stream kill). A non-zero exit is an ordinary result there, as in Codex.
   const scriptOutput = [stdoutCapped.text, ...(stderrCapped.text.length > 0 ? [stderrCapped.text] : [])].join("\n");
   const structured = { output: scriptOutput, exit_code: result.timedOut || result.aborted || result.streamKilled ? null : result.exitCode };
-  return { output: adopted !== undefined ? `${formatted}\n${leftBehindNote(adopted)}` : formatted, ...(failedRun ? { isError: true } : {}), structured };
+  return { output: adopted !== undefined ? `${formatted}\n${leftBehindNote(adopted)}` : formatted, ...(failedRun ? { isError: true } : {}), ...(violations?.writes !== undefined ? { stoppedWrites: violations.writes } : {}), structured };
 }
 
 // ---------------------------------------------------------------------------------------------
 // Background execution (WS-06 §6.2/§7.1, WS-12 §5.2's process-group kill reused for TaskStop)
 // ---------------------------------------------------------------------------------------------
+/** The longest a background command's start is waited for: past the reader's own time to be ready, whatever holds it is not that. */
+const BACKGROUND_START_WAIT_MS = 2_000;
+
 function summarizeCommand(command: string, max = 80): string {
   const oneLine = command.replace(/\s+/g, " ").trim();
   return oneLine.length > max ? `${oneLine.slice(0, max - 1)}…` : oneLine;
@@ -709,14 +714,19 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
 
   // What the sandbox decided at the start (`onSpawned`, which fires before `runCommand` returns): said in the start note.
   let startReport: RunCommandStartReport | undefined;
+  let spawned!: () => void;
+  const hasSpawned = new Promise<void>((r) => { spawned = r; });
   const completion = (ctx.shellRunner ?? runCommand)({
     ...runOptions,
     command: input.command,
     timeoutMs,
+    // macOS Seatbelt only: what it was refused is told with its end.
+    reportViolations: true,
     // A background command a nested caller asked to be interactive has a pipe for its input, which `write_stdin` writes to.
     ...(input.interactive === true ? { stdin: true } : {}),
     onSpawned: ({ pid, stopOwnedProcess, writeStdin, closeStdin, startReport: spawnedReport }) => {
       startReport = spawnedReport;
+      spawned();
       const row = startTracking({ taskId, kind: "bash", outputPath, description, command: input.command, pid, ...(stopOwnedProcess ? { stopOwnedProcess } : {}), ...(writeStdin ? { writeStdin } : {}), ...(closeStdin ? { closeStdin } : {}), isBackgrounded: true, ...ownership, emitter });
       // Review r2 finding 10 ("the option that keeps callers correct"): a TaskStop can land in the
       // window between the pre-spawn registration above and this callback -- the row is terminal by
@@ -770,7 +780,10 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
       updateTask(taskId, {
         status: outcome.status,
         endTime: Date.now(),
-        notification: { summary: outcome.status === "stopped" ? killedTaskSummary("bash", description) : bashBackgroundSummary(description, outcome.status, outcome.exitCode) },
+        notification: {
+          summary: outcome.status === "stopped" ? killedTaskSummary("bash", description) : bashBackgroundSummary(description, outcome.status, outcome.exitCode),
+          ...(outcome.status !== "stopped" && result.sandboxViolations !== undefined ? { sandboxNote: sandboxViolationsNote(result.sandboxViolations, outcome.status === "completed"), ...(result.sandboxViolations.writes !== undefined ? { stoppedWrites: result.sandboxViolations.writes } : {}) } : {}),
+        },
       });
       // Review r1 finding 7: a torn-down session's emitFrame may throw -- never an unhandled
       // rejection inside this completion callback. The registry's status is already correct.
@@ -802,12 +815,18 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
     },
   );
 
+  // macOS: the command starts once its denials are being read (`startViolationMonitor`), a moment after `runCommand` returned.
+  // The start note and a write to its input both need it started, so the answer waits for that moment (or for its refusal).
+  if (process.platform === "darwin" && decision.posture === "sandboxed") {
+    await Promise.race([hasSpawned, completion.then(() => {}, () => {}), new Promise<void>((r) => { (setTimeout(r, BACKGROUND_START_WAIT_MS) as { unref?: () => void }).unref?.(); })]);
+  }
+
   // Linux (B1): the protected paths its sandbox can't hold; what it makes there is moved aside at ITS end.
   // And the write roots it could not hold and the folders it hid from reads this run (a read deny's walk unfinished), said at the start: the end has no note of its own.
   const backgroundUnheld = decision.posture === "sandboxed" ? protectedPathsNote(linuxUnheldProtectedPaths(sandboxRunInputs(ctx)), undefined, startReport ?? {}) : "";
   return {
     structured: { task_id: taskId, output_file: outputPath },
-    output: `background task ${taskId} started\noutput_file: ${outputPath}\n${backgroundUnheld !== "" ? `${backgroundUnheld}\n` : ""}${formatSandboxAnnotation(decision.posture, decision.sandboxOverrideRequested)}\nRead or grep that file for output as it accumulates; use task_output to peek, task_stop to stop it.`,
+    output: `background task ${taskId} started\noutput_file: ${outputPath}\n${backgroundUnheld !== "" ? `${backgroundUnheld}\n` : ""}${formatSandboxAnnotation(decision.posture, decision.sandboxOverrideRequested)}\nRead or grep that file for output as it accumulates; TaskStop stops it.`,
   };
 }
 

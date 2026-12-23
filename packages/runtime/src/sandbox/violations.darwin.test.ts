@@ -15,12 +15,13 @@ import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { BackgroundTaskMessage } from "@waifucave/clover-agent-sdk";
+import type { BackgroundTaskMessage, SDKTaskNotificationMessage } from "@waifucave/clover-agent-sdk";
 import "../tools/impl/bash.ts";
 import { getRegisteredTool, type ToolExecutionContext } from "../tools/registry.ts";
 import { createSessionReadState } from "../tools/read-state.ts";
+import { notificationQueueFor } from "../subagents/notification-queue.ts";
 import { isSandboxAvailable, runCommand } from "./spawn.ts";
-import { setViolationMonitorSpawnersForTest, VIOLATION_STREAM_MARGIN_SECONDS } from "./violations.ts";
+import { setViolationMonitorSpawnersForTest, STOPPED_WRITES_LEAD, VIOLATION_STREAM_MARGIN_SECONDS } from "./violations.ts";
 
 const logStreamWorks =
   isSandboxAvailable() &&
@@ -203,6 +204,60 @@ describe("the Bash tool shows a failed sandboxed command's own Seatbelt denials 
   );
 
   t(
+    "a command that ends well but was stopped from writing: told after a line that it ended well, and handed on as data",
+    async () => {
+      const outside = dir("winter-violations-outside-");
+      const result = await getRegisteredTool("Bash")!.executor!.execute({ command: `echo hi 2>/dev/null > "${outside}/two  spaces.txt" || true` }, ctxFor(dir("winter-violations-cwd-")));
+      expect(result.isError).toBeUndefined();
+      expect(result.output).toContain(`${STOPPED_WRITES_LEAD}\n<sandbox_violations>\nbash deny(1) file-write-create ${outside}/two spaces.txt\n</sandbox_violations>\n[exit 0]`);
+      expect(result.stoppedWrites).toEqual([{ operation: "file-write-create", path: `${outside}/two  spaces.txt` }]);
+    },
+    SLOW,
+  );
+
+  t(
+    "ordinary commands that end well say nothing about the sandbox (git status, ls, a script, a write in the folder)",
+    async () => {
+      const cwd = dir("winter-violations-cwd-");
+      const ctx = ctxFor(cwd);
+      writeFileSync(join(cwd, "tracked.txt"), "1\n");
+      for (const args of [["init", "-q", "."], ["add", "tracked.txt"]]) expect(spawnSync("/usr/bin/git", args, { cwd }).status).toBe(0);
+      writeFileSync(join(cwd, "tracked.txt"), "2\n");
+      for (const command of ["git status --short", "git diff --stat", "ls -la / > list.txt && wc -l list.txt", "/usr/bin/perl -e 'print 1'", "mkdir -p a/b && echo x > a/b/c && rm -r a"]) {
+        const output = await bash({ command }, ctx);
+        expect(output).toContain("[exit 0]");
+        expect(output).not.toContain("sandbox_violations");
+      }
+    },
+    SLOW,
+  );
+
+  t(
+    "a background command: its end tells the model what was stopped, and the frame carries it as data, whether it failed or ended well",
+    async () => {
+      const outside = dir("winter-violations-outside-");
+      const cwd = dir("winter-violations-cwd-");
+      for (const [name, tail, status] of [["failed", "", "failed"], ["fine", " || true", "completed"]] as const) {
+        const frames: BackgroundTaskMessage[] = [];
+        const sessionId = `violations-bg-${name}`;
+        const tasksDir = dir("winter-violations-tasks-");
+        const started = await getRegisteredTool("Bash")!.executor!.execute({ command: `echo hi > ${outside}/${name}${tail}`, run_in_background: true }, ctxFor(cwd, { sessionId, taskOutputRoot: { root: tasksDir, scratchpad: join(tasksDir, "scratchpad"), tasks: join(tasksDir, "tasks") }, emitFrame: (f) => { frames.push(f); } }));
+        expect(started.isError).toBeUndefined();
+        const end = () => frames.find((f): f is SDKTaskNotificationMessage => f.subtype === "task_notification");
+        expect(await until(() => end() !== undefined, 10_000)).toBe(true);
+        expect(end()!.status).toBe(status);
+        expect(end()!.summary).not.toContain("sandbox");
+        expect(end()!.sandbox_stopped_writes).toEqual([{ operation: "file-write-create", path: `${outside}/${name}` }]);
+        const told = notificationQueueFor(sessionId).drainFor().map((n) => n.value).join("\n");
+        expect(told).toContain(`<sandbox_violations>\nbash deny(1) file-write-create ${outside}/${name}\n</sandbox_violations>`);
+        expect(told.includes(STOPPED_WRITES_LEAD)).toBe(status === "completed");
+      }
+      expect(await until(() => violationStreamsOf(process.pid).length === 0, 2_000)).toBe(true);
+    },
+    SLOW,
+  );
+
+  t(
     "an unsandboxed run (`dangerouslyDisableSandbox`) is unchanged: no stream, no block",
     async () => {
       let streams = 0;
@@ -225,7 +280,7 @@ describe("the Bash tool shows a failed sandboxed command's own Seatbelt denials 
   );
 
   t(
-    "runCommand: denials only when asked for and only on failure; the reported profile is never the tagged one",
+    "runCommand: denials only when asked for, a failure's all and a success's refused writes; the reported profile is never the tagged one",
     async () => {
       const cwd = dir("winter-violations-cwd-");
       const outside = dir("winter-violations-outside-");
@@ -238,6 +293,9 @@ describe("the Bash tool shows a failed sandboxed command's own Seatbelt denials 
       expect(reported.profile).not.toContain("with message");
       const ok = await runCommand({ ...base, command: "true", reportViolations: true });
       expect(ok.sandboxViolations).toBeUndefined();
+      const lived = await runCommand({ ...base, command: `/usr/bin/open -b com.example.nonexistent.bundleid; echo hi > ${outside}/c; true`, reportViolations: true });
+      expect(lived.exitCode).toBe(0);
+      expect(lived.sandboxViolations).toEqual({ lines: [`bash deny(1) file-write-create ${outside}/c`], writes: [{ operation: "file-write-create", path: `${outside}/c` }], truncated: false });
     },
     SLOW,
   );
@@ -259,6 +317,24 @@ describe("each command's own stream, many commands in a row (real sandbox-exec +
       }
       expect(missed).toEqual([]);
       expect(await until(() => violationStreamsOf(process.pid).length === 0, 2_000)).toBe(true);
+    },
+    SLOW,
+  );
+});
+
+describe("a success's last act (real sandbox-exec + log stream)", () => {
+  t(
+    "a refused write as the very last act of a command that ends well is reported, every time (25 commands)",
+    async () => {
+      const cwd = dir("winter-violations-cwd-");
+      const outside = dir("winter-violations-outside-");
+      const missed: number[] = [];
+      for (let i = 0; i < 25; i++) {
+        const result = await runCommand({ command: `: > ${outside}/f${i} || exit 0`, cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 8_000, settings: {}, reportViolations: true });
+        expect(result.exitCode).toBe(0);
+        if (result.sandboxViolations?.writes?.some((w) => w.path === `${outside}/f${i}`) !== true) missed.push(i);
+      }
+      expect(missed).toEqual([]);
     },
     SLOW,
   );
