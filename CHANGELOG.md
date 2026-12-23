@@ -4,6 +4,11 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.127
+
+- A resumed session has its task list again: it is rebuilt from the TaskCreate and TaskUpdate calls in its transcript, with the same ids, across compactions and with its subagents' tasks.
+- Linux: a command starts even while settings are being saved. A sandbox that stopped before the command ran is set up again, at most five times in all; a command that started is never run twice.
+
 ## 0.0.126
 
 - New models: Claude Opus 5.6 and Sonnet 5.6, GPT-6.3 Astra and its fast mode, Gemini Helium, GLM-5.4, MiniMax M4, Kimi K3.2 Flash, Mistral 5 Flash and Nano, Muse Ember 1.1, Step 5, LongCat 2.5, Doubao Seed 2.2 Turbo and others, on the providers that sell them. 148 rows are marked deprecated and 83 prices corrected; no row is removed.
