@@ -840,11 +840,11 @@
       "slots": [
         {
           "name": "hy4",
-          "canonicalModelId": "hy4-preview",
-          "description": "Tencent's newest Hunyuan (preview).",
+          "canonicalModelId": "hy4",
+          "description": "Tencent's newest Hunyuan.",
           "reason": "First: strength.",
           "basis": "winter-curated",
-          "citation": "spec:WS-13c §9",
+          "citation": "spec:WS-13c §9; 2026-12-23: repointed from `hy4-preview` to Hy4, the general release (\"Tencent Hy's flagship open-weight model\", https://ollama.com/library/hy4, read 2026-12-23), served by several hosts in the catalog; hy4-preview left OpenCode Go",
           "status": "candidate"
         },
         {

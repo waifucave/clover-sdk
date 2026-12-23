@@ -75,6 +75,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "deepseek-v4.1-flash": "medium",
   "deepseek-v4.1-flash-1017": "medium",
   "deepseek-v4.1-flash-1214": "medium", // unsure
+  "deepseek-v4.1-flash-fast": "medium",
   // ---- ernie
   "ernie-3.5-8k": "weak",
   "ernie-4.0-8k": "weak",
@@ -156,6 +157,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "glm-5.2-fast-preview": "strong",
   "glm-5.2-tee": "strong",
   "glm-5.3": "strong",
+  "glm-5.3-fast": "strong",
   "glm-5.3-flash": "medium",
   "glm-5.3-flashx": "medium",
   "glm-5.3-flashx-legal": "medium", // unsure
@@ -258,6 +260,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "kimi-k3-eco": "medium", // unsure
   "kimi-k3-tee": "strong",
   "kimi-k3.1-pro": "strong",
+  "kimi-k3.1-pro-fast": "strong",
   "kimi-k3.1-pro-highspeed": "strong",
   "kimi-k3.1-pro-prime": "strong",
   "kimi-k3.2-flash": "medium", // unsure
@@ -485,6 +488,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "baichuan4-air": "weak", // unsure
   "baichuan4-turbo": "weak", // unsure
   "baidu/ernie-5.5-flash-preview": "weak", // unsure
+  "beam-contributor": "medium", // unsure
   "big-pickle": "weak", // unsure
   "bytedance-seed/seed-2.1-turbo": "weak", // unsure
   "bytedance/seed-1.8": "weak", // unsure
@@ -633,6 +637,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "stepfun/step-3.7-flash": "weak", // unsure
   "stepfun/step-5": "medium", // unsure
   "stockmark/stockmark-2-100b-instruct": "weak", // unsure
+  "subq-savant-1.4-free": "medium", // unsure
   "subquadratic/subq-savant-1.5": "medium", // unsure
   "tc-code-latest": "weak", // unsure
   "tencent/hy3": "medium", // unsure
