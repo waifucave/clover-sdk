@@ -69,6 +69,7 @@ import {
   type TaskUpdateError,
   type TaskUpdateInput,
 } from "../task-graph-store.ts";
+import { tasksRestored } from "../task-graph-restore.ts";
 
 // --- Shared micro-validators (deliberately duplicated per impl/*.ts file across this lane's six
 // files rather than factored into a new shared module -- the task-6 brief's file list is exactly
@@ -115,6 +116,7 @@ function parseCreateInput(raw: unknown): TaskCreateInput {
 }
 
 async function executeCreate(rawInput: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
+  await tasksRestored(ctx.sessionId);
   let input: TaskCreateInput;
   try {
     input = parseCreateInput(rawInput);
@@ -138,6 +140,7 @@ function parseTaskIdInput(raw: unknown): { taskId: string } {
 }
 
 async function executeGet(rawInput: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
+  await tasksRestored(ctx.sessionId);
   let input: { taskId: string };
   try {
     input = parseTaskIdInput(rawInput);
@@ -178,6 +181,7 @@ async function executeGet(rawInput: unknown, ctx: ToolExecutionContext): Promise
 // --- TaskList ------------------------------------------------------------------------------------
 
 async function executeList(_rawInput: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
+  await tasksRestored(ctx.sessionId);
   // No input fields to validate (`{}`) -- WS-06 §3.4 TaskList takes no arguments.
   const rows = listTasks(ctx.sessionId);
   // T8 note 3 above: pinned shape is `{ tasks: [...] }`, not a bare array.
@@ -255,6 +259,7 @@ function computeUpdatedFields(input: TaskUpdateInput): string[] {
 }
 
 async function executeUpdate(rawInput: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
+  await tasksRestored(ctx.sessionId);
   let input: TaskUpdateInput;
   try {
     input = parseUpdateInput(rawInput);

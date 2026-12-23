@@ -25,6 +25,7 @@ import { durableOperationGuard, guardedDurableMethods, type DurableOperationGuar
 import { heldInputJournalPath, openHeldInputJournal, type HeldInputJournal } from "../guest/held-input-journal.ts";
 import type { CompactBoundaryRecord, CompactBoundaryWriteResult } from "../compaction/seam.ts";
 import { resolveProjectDirName } from "../paths/project-dir-name.ts";
+import { restoreTasksLater } from "../tools/task-graph-restore.ts";
 import { findContinueTarget, findResumeTarget, truncateAt, toDialectEntries, rebuildProviderMessages, ResumeTargetError } from "./resume.ts";
 // Task 8 (WS-07 §3.3 / phase ruling 2): the permission journal — ruleset.ts's own header names this
 // task ("T8's canUseTool wiring") as its first real caller with something to journal.
@@ -1512,6 +1513,9 @@ export async function resolveEngineSession(opts: {
   }
 
   const rawEntries = await TranscriptWriter.readBack(store, { projectKey: targetProjectKey, sessionId: targetSessionId });
+  restoreTasksLater(targetSessionId, rawEntries, config.resumeSessionAt, async () =>
+    Promise.all((await listChildAgentIds(store, { projectKey: targetProjectKey, sessionId: targetSessionId })).map(async (id) =>
+      (await store.load({ projectKey: targetProjectKey, sessionId: targetSessionId, subpath: childTranscriptSubpath(id) })) ?? [])));
   let chainEntries = toDialectEntries(rawEntries);
   if (config.resumeSessionAt !== undefined) {
     // Ruling P1-R: truncateAt now returns atUuid's own ANCESTRY (root..atUuid), not a positional
