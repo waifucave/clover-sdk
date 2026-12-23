@@ -505,12 +505,12 @@
           "status": "candidate"
         },
         {
-          "name": "m2.7",
-          "canonicalModelId": "minimax-m2.7",
-          "description": "an older, cheaper implementer.",
+          "name": "flash",
+          "canonicalModelId": "minimax-m3.1-flash",
+          "description": "the cheaper, faster implementer.",
           "reason": "Third: cost.",
           "basis": "winter-curated",
-          "citation": "spec:WS-13c §9",
+          "citation": "spec:WS-13c §9; 2026-12-23: the `m2.7` slot became `flash`, MiniMax M3.1 Flash: https://platform.minimax.io/docs/faq/models retired M2.7 on 2026-11-18 and sends its plan requests to M3.1 Flash",
           "status": "candidate"
         },
         {

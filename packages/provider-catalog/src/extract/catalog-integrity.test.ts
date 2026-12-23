@@ -381,6 +381,13 @@ describe("2026-12-23 refresh", () => {
     const served = new Set(catalog.models.filter((m) => m.status !== "deprecated").map((m) => m.canonicalModelId));
     for (const family of catalog.families) for (const slot of family.slots) expect([family.id, slot.name, served.has(slot.canonicalModelId)]).toEqual([family.id, slot.name, true]);
   });
+
+  test("MiniMax M2.x is deprecated on MiniMax's own rows since its retirement, and `flash` names M3.1 Flash", () => {
+    const own = catalog.models.filter((m) => m.providerId.startsWith("minimax"));
+    for (const m of own) expect([m.key, m.status === "deprecated"]).toEqual([m.key, m.upstreamId.startsWith("MiniMax-M2")]);
+    const slots = catalog.families.find((f) => f.id === "minimax")!.slots.map((x) => [x.name, x.canonicalModelId]);
+    expect(slots).toEqual([["m4", "minimax-m4"], ["m3", "minimax-m3"], ["flash", "minimax-m3.1-flash"], ["fast", "minimax-m4-highspeed"]]);
+  });
 });
 
 describe("pricing (R6-H, R6-9)", () => {
