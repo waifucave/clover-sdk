@@ -26,7 +26,7 @@ jobs:
         run: env WINTER_REQUIRE_OWNER_HOLDER_COMPILE=1 python3 -I -S -B scripts/guest-supervisor/test_guided_owner_holder.py
       - run: sudo -n python3 scripts/guest-files/verify.py
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: "1.4.2" }
+        with: { bun-version-file: .bun-version }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - run: pnpm install
@@ -113,7 +113,7 @@ jobs:
             exit 1
           fi
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: "1.4.2" }
+        with: { bun-version-file: .bun-version }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - run: pnpm install
@@ -145,7 +145,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: "1.4.2" }
+        with: { bun-version-file: .bun-version }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - run: pnpm install
@@ -220,7 +220,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: "1.4.2" }
+        with: { bun-version-file: .bun-version }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - run: pnpm install
@@ -252,7 +252,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: "1.4.2" }
+        with: { bun-version-file: .bun-version }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - run: pnpm install
@@ -303,7 +303,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: "1.4.2" }
+        with: { bun-version-file: .bun-version }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - run: pnpm install
@@ -355,7 +355,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: "1.4.2" }
+        with: { bun-version-file: .bun-version }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - run: pnpm install
@@ -385,7 +385,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: "1.4.2" }
+        with: { bun-version-file: .bun-version }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - uses: actions/setup-node@v4
@@ -410,7 +410,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: "1.4.2" }
+        with: { bun-version-file: .bun-version }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - uses: actions/setup-node@v4
@@ -435,7 +435,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: "1.4.2" }
+        with: { bun-version-file: .bun-version }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - run: pnpm install
@@ -460,7 +460,7 @@ jobs:
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: "1.4.2" }
+        with: { bun-version-file: .bun-version }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - run: pnpm install

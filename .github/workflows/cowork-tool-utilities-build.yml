@@ -26,6 +26,8 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: oven-sh/setup-bun@v2
         with:
+          # Not .bun-version: the bundle is compiled onto the reviewed Linux base in scripts/linux-runtime-base.json,
+          # which is Bun 1.3.14, and the compiler has to be the same version as its base. The two move together.
           bun-version: '1.3.14'
       - uses: pnpm/action-setup@v4
         with:
