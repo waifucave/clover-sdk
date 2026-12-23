@@ -17,7 +17,7 @@ import { providerSocketDoor } from "../socket-transport.ts";
 import { CONVERSATION_RATE, Unreadable, type Driver, type DriverMaker } from "./conversation-driver.ts";
 import { fish } from "./conversation-fish.ts";
 import { openai } from "./conversation-openai.ts";
-import { openLine, resampler, type Line, type LineEnd } from "./line.ts";
+import { openLine, resampler, type Frame, type Line, type LineEnd } from "./line.ts";
 
 export interface ConversationWords {
   who: "person" | "voice";
@@ -119,7 +119,8 @@ export interface Conversation {
   readonly ready: Promise<{ rules?: string }>;
   /** Samples as they come, of any even length. Those that come before it is ready aren't heard. While none come, silence is sent. */
   send(samples: Uint8Array): void;
-  /** An answer to an ask; without one, something the agent says of its own accord, once the voice is free. An answer to a newer ask replaces the one before. */
+  /** An answer to an ask; without one, something the agent says of its own accord, once the voice is free. An answer to a newer ask replaces the one before.
+   *  One given before it is ready (a greeting) is spoken then. */
   answer(ask?: string): ConversationAnswer;
   /** For a model that talks by itself: something for it to know and not to say. */
   note(text: string, ask?: string): void;
@@ -169,6 +170,8 @@ export function openConversation(req: ConversationRequest): Conversation {
   /** When it was ready; the sound's clock, moved on when time was lost (the computer slept); and how much sound went out on it. */
   let started = 0, clock = 0, sentMs = 0, counted: number | undefined, last: string | undefined;
   let held = new Uint8Array(0);
+  /** What the agent said before the voice was there: its greeting. */
+  let early: Frame[] = [];
   let toReady!: { ok(v: { rules?: string }): void; no(e: Error): void }, toEnd!: (e: ConversationEnd) => void;
   const ready = new Promise<{ rules?: string }>((ok, no) => { toReady = { ok, no }; });
   const ended = new Promise<ConversationEnd>((ok) => { toEnd = ok; });
@@ -220,13 +223,19 @@ export function openConversation(req: ConversationRequest): Conversation {
   let beat: ReturnType<typeof setInterval> | undefined;
   let limit: ReturnType<typeof setTimeout> | undefined;
   const driver: Driver = make(model, base, req, {
-    send: (f) => { if (!over) line!.send(f); },
+    send(f) {
+      if (over) return;
+      if (isReady) line!.send(f);
+      else early.push(f);
+    },
     ready(info = {}) {
       if (isReady || over) return;
       isReady = true;
       clearTimeout(limit);
       started = clock = Date.now();
       beat = setInterval(keepTime, 50);
+      for (const f of early) line!.send(f);
+      early = [];
       toReady.ok(info);
     },
     sound: (b) => { if (!over && b.length > 0) req.onAudio(b); },
@@ -248,7 +257,7 @@ export function openConversation(req: ConversationRequest): Conversation {
     if (over) return;
     if (finishing && isReady) return end("finished");
     const known = driver.closed(e);
-    if (known?.why === "time") return end("time");
+    if (e.time === true || known?.why === "time") return end("time");
     if (e.status === 401 || e.status === 403) return end("cut", fault("auth", `${model.displayName} refused the key`));
     if (e.status === 402) return end("cut", fault("billing", `the account of ${model.displayName} has no credit left, or its limit is reached`));
     if (e.status === 429) return end("cut", fault("rate_limit", `${model.displayName} has too many conversations open, or is busy`));

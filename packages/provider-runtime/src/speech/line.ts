@@ -11,6 +11,8 @@ export interface LineEnd {
   status?: number;
   /** The close code of a connection that was open. */
   code?: number;
+  /** The host closed it because it was open as long as its sockets may be. */
+  time?: true;
 }
 
 export interface Line {
@@ -28,7 +30,7 @@ export function openLine(call: string, url: string, headers: Record<string, stri
     s.onmessage = (e) => on.frame(e.data);
     s.onbytes = (b) => on.frame(b);
     s.onerror = (e) => on.end(e?.status !== undefined ? { status: e.status } : {});
-    s.onclose = (e) => on.end(e?.code !== undefined ? { code: e.code } : {});
+    s.onclose = (e) => on.end(e?.code !== undefined ? { code: e.code, ...(e.time === true ? { time: true as const } : {}) } : {});
     return { on, send: (f) => { if (typeof f === "string") s.send(f); else s.sendBytes!(f); }, close: () => s.close(1000) };
   }
   requireBunRuntime(call, "WebSocket with headers", "the key goes in the handshake, which another runtime's WebSocket can't set; run it inside runWithProviderSocket with a door of your own");

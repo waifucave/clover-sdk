@@ -18,7 +18,8 @@ export interface ProviderWebSocketLike {
   onopen: ((event?: unknown) => void) | null;
   /** `status`: the HTTP status a refused handshake was answered with, when the door knows it (the platform's socket never says). */
   onerror: ((event?: { type?: string; status?: number }) => void) | null;
-  onclose: ((event?: { code: number; reason: string }) => void) | null;
+  /** `time`: the host closed it because it was open as long as a socket may be; nothing is wrong, and another can be opened. */
+  onclose: ((event?: { code: number; reason: string; time?: true }) => void) | null;
   onmessage: ((event: { data: string }) => void) | null;
   /** A binary message, on a socket opened with `bytes`. */
   onbytes?: ((bytes: Uint8Array) => void) | null;

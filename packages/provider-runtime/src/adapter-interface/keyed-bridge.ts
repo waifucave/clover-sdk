@@ -181,7 +181,7 @@ class KeyedWebSocket implements ProviderWebSocketLike {
   binaryType = "arraybuffer";
   onopen: ((event?: unknown) => void) | null = null;
   onerror: ((event?: { type?: string; status?: number }) => void) | null = null;
-  onclose: ((event?: { code: number; reason: string }) => void) | null = null;
+  onclose: ((event?: { code: number; reason: string; time?: true }) => void) | null = null;
   private handler: ((event: { data: string }) => void) | null = null;
   private bytesHandler: ((bytes: Uint8Array) => void) | null = null;
   /** Messages that arrived before the consumer set the handler for them, delivered when it does; at most 16 MiB in all. */
@@ -226,7 +226,7 @@ class KeyedWebSocket implements ProviderWebSocketLike {
       socket.onbytes = take;
       socket.onclose = (info) => {
         this.closed = true;
-        this.onclose?.({ code: info.code, reason: info.reason });
+        this.onclose?.({ code: info.code, reason: info.reason, ...(info.time === true ? { time: true } : {}) });
       };
       this.onopen?.({ type: "open" });
     })();

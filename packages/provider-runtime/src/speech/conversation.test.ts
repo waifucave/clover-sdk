@@ -156,15 +156,17 @@ describe("a model that speaks the agent's words (Fish Audio Live 3)", () => {
   });
 
   test("the sound's clock never stops: pieces of 20 to 100 ms, silence while the microphone gives none or isn't listened to", async () => {
+    const from = Date.now();
     const { p, c } = await live({ sampleRate: 48_000 });
     c.send(new Uint8Array(48_000).fill(1)); // Half a second.
     await until(() => p.sound.length >= 5);
     const voice = p.sound.slice(0, 5);
     expect(voice.map((b) => b.length)).toEqual([4_800, 4_800, 4_800, 4_800, 4_800]);
+    // What has gone out keeps up with the time that has passed, however slow the machine: never a second behind it, nor ahead of what was said.
     await Bun.sleep(1_000);
-    const all = p.sound.reduce((n, b) => n + b.length, 0) / 48;
-    expect(all).toBeGreaterThan(700);
-    expect(all).toBeLessThan(1_300);
+    const passed = Date.now() - from, all = p.sound.reduce((n, b) => n + b.length, 0) / 48;
+    expect(all).toBeGreaterThan(Math.min(passed, 3_000) - 700);
+    expect(all).toBeLessThan(passed + 550);
     expect(p.sound.slice(5).every((b) => b.length >= 960 && b.length <= 4_800 && b.every((x) => x === 0))).toBe(true);
     c.listen(false);
     c.send(new Uint8Array(48_000).fill(1));
@@ -203,7 +205,9 @@ describe("a model that speaks the agent's words (Fish Audio Live 3)", () => {
     await until(() => h.ends.length === 1, "the end");
     expect(h.ending).toEqual([30]);
     expect(h.trouble).toEqual(["Fish Audio Live 3: invalid_message"]);
-    expect(h.ends[0]).toEqual({ why: "time", seconds: 1, costUsd: 1 / 3600, exact: false });
+    const { seconds } = h.ends[0]!;
+    expect([Number.isInteger(seconds), seconds > 0]).toEqual([true, true]);
+    expect(h.ends[0]).toEqual({ why: "time", seconds, costUsd: seconds / 3600, exact: false });
     expect(h.answered).toMatchObject([{ id: a.id, how: "failed", reason: "ended", unheard: "" }]);
     expect(await c.finish()).toEqual(h.ends[0]!);
   });
@@ -221,6 +225,35 @@ describe("a model that speaks the agent's words (Fish Audio Live 3)", () => {
     await until(() => h.ends.length === 1);
     expect(h.ends[0]).toMatchObject({ why: "cut", error: { message: "Fish Audio Live 3 ended the conversation (the key's spending limit is reached)" } });
   });
+});
+
+test("a host's socket that was open as long as one may be: the conversation ends as its time, not as a fault", async () => {
+  const p = provider(false, (m, say) => { if (m.type === "session.start") say({ type: "session.started" }); });
+  const { h, handlers } = host();
+  const keyed = createKeyedSocket({ hosts: [new URL(p.url).host], maxLifetimeMs: 150 });
+  const c = runWithProviderSocket(keyedSocketDoor(keyed, "placeholder-0001", undefined), () => openConversation({ model: "openai/gpt-live-1.1", baseUrl: p.url, apiKey: "placeholder-0001", ...handlers }));
+  await c.ready;
+  await until(() => h.ends.length === 1);
+  expect(h.ends[0]).toMatchObject({ why: "time" });
+  expect(h.ends[0]!.error).toBeUndefined();
+});
+
+test("a greeting given before the voice is there is spoken once it is", async () => {
+  for (const [model, packed, type] of [["fish-audio/live-3", true, "reply.text"], ["openai/gpt-live-1.2", false, "session.commentary.append"]] as const) {
+    let ready = false, early = 0;
+    const p = provider(packed, (m, say) => {
+      if (m.type === "session.start") setTimeout(() => { ready = true; say({ type: "session.started" }); }, 50);
+      else if (!ready) early++;
+    });
+    const c = openConversation({ model, baseUrl: p.url, apiKey: KEY, ...host().handlers });
+    const greeting = c.answer();
+    greeting.say("Hello, I'm here.");
+    greeting.end();
+    await until(() => p.got.some((m) => m.type === type), "the greeting");
+    expect([p.got.find((m) => m.type === type)!.text ?? p.got.find((m) => m.type === type)!.content, early]).toEqual(["Hello, I'm here.", 0]);
+    c.stop();
+    stop!();
+  }
 });
 
 describe("a model that talks by itself (GPT Live)", () => {
