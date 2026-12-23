@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.135
+
+- `Query.contextUsage()`: what a session's context holds now, for a host that shows it: the model, its window and the share it is made short at, the tokens the next request would hold (`counted` of them by the provider itself; what came after its last count, such as a large tool result, is estimated, and all of it after a compaction) and the parts they are made of: messages, system prompt, system tools, MCP tools, memory files, skills, agents. The parts add up. Tools that are loaded only when needed are listed beside it, each with its server. It only reads: no request goes out, and it answers at rest, during a turn and right after `compact()`; a resumed session that has sent nothing yet is estimated, and a new one gives `null`. Names, paths and counts, never content.
+- `compactionRoom(tokens)`: the room to leave above the point where a conversation is made short, 33,000 tokens or a sixth of a smaller window. `compactionThreshold` still takes up to 1.
+- `Query.compact()` rejects with the code `nothing_to_compact` when the conversation is short already; it was `compaction_failed`, as for a real failure.
+
 ## 0.0.134
 
 - `openConversation` speaks the Realtime protocol: GPT Realtime 2.1 and 2.1 mini, Grok Voice 3.0 and Fish Audio Realtime 1 mini, by one adapter. Work handed to the host's agent is promised at once and told when it is done, once nobody speaks. Talked over, the player empties, and OpenAI and xAI learn how much of the sound was played.
