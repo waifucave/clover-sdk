@@ -20,10 +20,15 @@ interface Answer {
   ended: boolean;
   /** The provider's id of what is being spoken of it: one is used once, so an answer that goes on after a cough gets another. */
   reply: string | undefined;
+  /** What went out under that id, and how many characters of it were spoken when the provider last said. */
+  sent: string;
+  spoken: number;
   heard: string;
   exact: boolean;
   /** Its sound was cut off, and what cut it isn't known yet (`rest`: what wasn't heard). */
   cut: { rest?: string; verdict?: "turn" | "none"; timer?: ReturnType<typeof setTimeout> } | undefined;
+  /** The host doesn't want it any more, and the provider hasn't told yet how much of it was heard. */
+  dropped: boolean;
   /** A newer one has the voice now. */
   lost: boolean;
   over: boolean;
@@ -89,10 +94,15 @@ export const fish: DriverMaker = (m, base, req, told) => {
       if (a.ended) settle(a, "heard", "");
       return;
     }
-    if (a.reply === undefined) byReply.set((a.reply = `r${++replies}`), a);
+    if (a.reply === undefined) {
+      byReply.set((a.reply = `r${++replies}`), a);
+      a.sent = "";
+      a.spoken = 0;
+    }
     do {
       const [part, rest] = cutWhere(a.text, (t) => Buffer.byteLength(t) <= most);
       a.text = rest;
+      a.sent += part;
       send({ type: "reply.text", reply_id: a.reply, text: part, ...(rest === "" && a.flush ? { flush: true } : {}), ...(rest === "" && a.ended ? { last: true } : {}) });
     } while (a.text !== "");
     a.flush = false;
@@ -117,7 +127,7 @@ export const fish: DriverMaker = (m, base, req, told) => {
     if (a.over) return;
     const unheard = (a.cut?.rest ?? "") + a.text;
     if (a.reply === undefined || a.cut !== undefined) return settle(a, "interrupted", unheard);
-    a.ended = true;
+    a.ended = a.dropped = true;
     // The provider tells how much was heard; no more is sent.
     send({ type: "reply.cancel", reply_id: a.reply });
   };
@@ -130,7 +140,11 @@ export const fish: DriverMaker = (m, base, req, told) => {
     a.heard += isText(e.heard_text) ? e.heard_text : "";
     if (e.basis !== "aligned") a.exact = false;
     const rest = isText(e.unheard_text) ? e.unheard_text : "";
-    if (e.status === "completed") {
+    if (a.dropped) {
+      // Its pages don't say which word follows a cancel ("interrupted" by "client", or one with a reason such as "never_spoke"): the host's own wish is no failure.
+      const unheard = rest + a.text;
+      settle(a, e.status === "completed" && unheard === "" ? "heard" : "interrupted", unheard);
+    } else if (e.status === "completed") {
       // It ended what it had, so nothing cut it off after all; more may have come since.
       clearTimeout(a.cut?.timer);
       a.cut = undefined;
@@ -179,6 +193,11 @@ export const fish: DriverMaker = (m, base, req, told) => {
         if (e.by !== "replaced") told.stopSound();
         return;
       }
+      case "reply.progress": {
+        const a = isText(e.reply_id) ? byReply.get(e.reply_id) : undefined;
+        if (a !== undefined && typeof e.spoken_chars === "number") a.spoken = e.spoken_chars;
+        return;
+      }
       case "reply.done": return done(e);
       case "session.ending": return typeof e.in_s === "number" ? told.ending(e.in_s) : undefined;
       case "error": return told.trouble(word(e.code), e.recoverable !== true);
@@ -201,7 +220,7 @@ export const fish: DriverMaker = (m, base, req, told) => {
       if (typeof e === "object" && e !== null && !Array.isArray(e) && !(e instanceof Uint8Array)) read(e as Record<string, unknown>);
     },
     answer(ask): ConversationAnswer {
-      const a: Answer = { id: `a${++answers}`, nth: answers, ask, text: "", flush: false, ended: false, reply: undefined, heard: "", exact: true, cut: undefined, lost: false, over: false };
+      const a: Answer = { id: `a${++answers}`, nth: answers, ask, text: "", flush: false, ended: false, reply: undefined, sent: "", spoken: 0, heard: "", exact: true, cut: undefined, dropped: false, lost: false, over: false };
       return {
         id: a.id,
         say(text) {
@@ -229,7 +248,18 @@ export const fish: DriverMaker = (m, base, req, told) => {
     },
     closed: ({ code }) => (code === 4413 ? { why: "time" } : code === 4002 ? { why: "cut", code: "the key's spending limit is reached" } : undefined),
     end() {
-      for (const a of new Set([...(now !== undefined ? [now] : []), ...byReply.values(), ...waiting])) settle(a, "failed", (a.cut?.rest ?? "") + a.text, "ended");
+      // Those that wait first: the one that speaks would hand the voice on to the next of them.
+      for (const a of new Set([...waiting, ...byReply.values(), ...(now !== undefined ? [now] : [])])) {
+        let unheard = (a.cut?.rest ?? "") + a.text;
+        if (a.reply !== undefined) {
+          // No receipt comes any more: reckoned by how far the provider said it was.
+          const chars = [...a.sent];
+          a.heard += chars.slice(0, a.spoken).join("");
+          a.exact = false;
+          unheard = chars.slice(a.spoken).join("") + a.text;
+        }
+        settle(a, "failed", unheard, "ended");
+      }
     },
   };
 };

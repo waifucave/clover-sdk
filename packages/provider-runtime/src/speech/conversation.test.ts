@@ -194,6 +194,41 @@ describe("a model that speaks the agent's words (Fish Audio Live 3)", () => {
     c.stop();
   });
 
+  test("the conversation ends while one answer is spoken and others wait: each is told with all of its text", async () => {
+    const { p, h, c, replies } = await live();
+    const first = c.answer("t1");
+    first.say("Being spoken.");
+    const waits = ["The first to wait.", "The second to wait."].map((text) => {
+      const a = c.answer();
+      a.say(text);
+      a.end();
+      return a;
+    });
+    await until(() => replies().length === 1);
+    p.say({ type: "reply.progress", reply_id: "r1", spoken_chars: 6, basis: "aligned" });
+    p.close(1012);
+    await until(() => h.ends.length === 1);
+    expect(h.answered.map((a) => [a.id, a.how, a.heard, a.unheard, a.exact]).sort()).toEqual([[first.id, "failed", "Being ", "spoken.", false], [waits[0]!.id, "failed", "", "The first to wait.", true], [waits[1]!.id, "failed", "", "The second to wait.", true]]);
+  });
+
+  test("an answer the host drops is no failure, whatever word the provider has for it; one already spoken to its end was heard", async () => {
+    const { p, h, c, replies } = await live();
+    const words = [{ status: "interrupted", by: "client" }, { status: "failed", reason: "never_spoke" }, { status: "partial", reason: "stopped_early", by: "client" }, { status: "completed" }];
+    for (const [i, word] of words.entries()) {
+      const a = c.answer(`t${i}`);
+      a.say("One. Two.");
+      await until(() => replies().length === i + 1);
+      a.drop();
+      await until(() => p.got.filter((m) => m.type === "reply.cancel").length === i + 1);
+      a.say(" Three.");
+      p.say({ type: "reply.done", reply_id: `r${i + 1}`, heard_text: word.status === "completed" ? "One. Two." : "One.", unheard_text: word.status === "completed" ? "" : " Two.", basis: "aligned", ...word });
+      await until(() => h.answered.length === i + 1);
+    }
+    expect(h.answered.map((a) => [a.how, a.heard, a.unheard, a.reason])).toEqual([...Array(3).fill(["interrupted", "One.", " Two.", undefined]), ["heard", "One. Two.", "", undefined]]);
+    expect(replies().length).toBe(4);
+    c.stop();
+  });
+
   test("its time is up: told before, and it ends plainly; its price is by the second", async () => {
     const { p, h, c } = await live();
     const a = c.answer("t1");
@@ -208,7 +243,7 @@ describe("a model that speaks the agent's words (Fish Audio Live 3)", () => {
     const { seconds } = h.ends[0]!;
     expect([Number.isInteger(seconds), seconds > 0]).toEqual([true, true]);
     expect(h.ends[0]).toEqual({ why: "time", seconds, costUsd: seconds / 3600, exact: false });
-    expect(h.answered).toMatchObject([{ id: a.id, how: "failed", reason: "ended", unheard: "" }]);
+    expect(h.answered).toMatchObject([{ id: a.id, how: "failed", reason: "ended", heard: "", unheard: "Still speaking.", exact: false }]);
     expect(await c.finish()).toEqual(h.ends[0]!);
   });
 
