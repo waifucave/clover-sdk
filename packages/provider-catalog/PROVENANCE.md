@@ -8,7 +8,7 @@ The committed catalog is the merge of two layers, performed by `scripts/provider
 | Layer | Source | Owner | Present |
 | --- | --- | --- | --- |
 | upstream | `generated/upstream-layer.json`, extracted from the pinned OmniRoute tree by `scripts/provider-source-sync.ts` | the extractor | **yes** — 106 providers, 539 models |
-| overlay | `overlay/providers.json` + `overlay/models.json`, hand-authored and reviewed | Winter | yes — 134 providers, 1178 models |
+| overlay | `overlay/providers.json` + `overlay/models.json`, hand-authored and reviewed | Winter | yes — 137 providers, 1615 models |
 
 **The overlay always wins.** WS-13 §7: live discovery and upstream extraction never silently
 overwrite `official-doc`/`live-probe` overlay entries, so a conflicting upstream row is dropped in
@@ -450,8 +450,11 @@ official pricing or model page as `sourceRef` and the observation instant. The s
 | `anthropic/claude-fable-5-1` | 10 | 50 | 0.25 | 12.50 | docs.anthropic.com/en/docs/about-claude/pricing |
 | `anthropic/claude-haiku-4-5-20251001` | 1.00 | 5.00 | 0.10 | 1.25 | claude.com/pricing |
 | `anthropic/claude-opus-5` | 5.00 | 25.00 | 0.50 | 6.25 | claude.com/pricing |
+| `anthropic/claude-opus-5-6` | 4.00 | 20.00 | 0.20 | 5.00 | platform.claude.com/docs/en/about-claude/pricing |
 | `anthropic/claude-sonnet-5` | 2.00 | 10.00 | 0.20 | 2.50 | claude.com/pricing |
-| `google/gemini-2.5-pro` | 1.25 | 10.00 | 0.125 | — | ai.google.dev/gemini-api/docs/pricing |
+| `anthropic/claude-sonnet-5-6` | 2.00 | 10.00 | 0.10 | 2.50 | platform.claude.com/docs/en/about-claude/pricing |
+| `google/gemini-2.5-pro` (deprecated) | 0.75 | 3.75 | 0.075 | — | aistudio.google.com/docs/deprecations: served by Gemini 3.8 Flash at its rates |
+| `google/gemini-helium` | 1.50 | 7.50 | 0.075 | — | aistudio.google.com/docs/pricing |
 | `google/gemini-3.5-flash-lite` | 0.30 | 2.50 | 0.03 | — | ai.google.dev/gemini-api/docs/pricing |
 | `google/gemini-3.8-flash` | 0.75 | 3.75 | 0.075 | — | ai.google.dev/gemini-api/docs/pricing |
 | `openai/gpt-4.1` | 2.00 | 8.00 | 0.50 | — | developers.openai.com/api/docs/pricing |
@@ -466,11 +469,12 @@ official pricing or model page as `sourceRef` and the observation instant. The s
 | `openai/gpt-5.4-pro` | 30.00 | 180.00 | — | — | developers.openai.com/api/docs/models/gpt-5.4-pro |
 | `openai/gpt-5.5` | 5.00 | 30.00 | 0.50 | — | developers.openai.com/api/docs/models/gpt-5.5 |
 | `openai/gpt-5.5-pro` | 30.00 | 180.00 | — | — | developers.openai.com/api/docs/models/gpt-5.5-pro |
-| `openai/gpt-5.6` | 4.00 | 20.00 | 0.40 | — | developers.openai.com/api/docs/models/gpt-5.6-sol |
+| `openai/gpt-5.6` | 5.00 | 30.00 | 0.50 | 6.25 | developers.openai.com/api/docs/models/gpt-5.6-sol |
 | `openai/gpt-5.6-luna` | 0.20 | 1.20 | 0.02 | — | developers.openai.com/api/docs/pricing |
-| `openai/gpt-5.6-sol` | 4.00 | 20.00 | 0.40 | — | developers.openai.com/api/docs/pricing |
+| `openai/gpt-5.6-sol` | 5.00 | 30.00 | 0.50 | 6.25 | developers.openai.com/api/docs/pricing |
 | `openai/gpt-5.6-terra` | 2.00 | 12.00 | 0.20 | — | developers.openai.com/api/docs/pricing |
 | `openai/gpt-6-astra` | 10.00 | 50.00 | 1.00 | 12.50 | developers.openai.com/api/docs/pricing |
+| `openai/gpt-6.3-astra` | 8.00 | 40.00 | 0.40 | 10.00 | developers.openai.com/api/docs/pricing |
 | `openai/o3` | 2.00 | 8.00 | 0.50 | — | developers.openai.com/api/docs/models/o3 |
 | `openai/o3-mini` | 1.10 | 4.40 | 0.55 | — | developers.openai.com/api/docs/models/o3-mini |
 | `openai/o4-mini` | 1.10 | 4.40 | 0.275 | — | developers.openai.com/api/docs/pricing |
@@ -481,8 +485,10 @@ USD per million tokens. This closes the seed's disclosed gap: `estimateCostUsd` 
 
 **`ModelPricing` holds one rate per direction, and four disclosed limits follow from that.**
 
-1. **Gemini 2.5 Pro is tiered by PROMPT SIZE** — prompts over 200k tokens bill at $2.50/$15.00/$0.25
-   — so the standard tier is recorded and cost is **under-reported for prompts above 200k**.
+1. **A price that depends on PROMPT SIZE is recorded as `longContextTiers`** where the vendor states
+   it (OpenAI and OpenRouter above 272K tokens, xAI above 200K). Gemini 2.5 Pro was the first such
+   row; since its shutdown on 2026-12-01 Google serves the id from Gemini 3.8 Flash at that model's
+   flat rate, and the row says so.
 2. **Gemini 3.8 Flash is tiered in TIME** (P7a). Its page states $0.75/$3.75/$0.075 "through
    December 31, 2026" and exactly double from January 1, 2027. The current rate is recorded, so from
    that date the row under-reports by 2x until it is re-fetched. Its `-lite` sibling carries no such
