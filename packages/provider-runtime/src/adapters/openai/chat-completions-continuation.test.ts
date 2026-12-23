@@ -242,7 +242,11 @@ describe("reasoning_content replay on the surfaces that document it", () => {
     ["qwen-cloud", "qwen3.8-flash", { preserve_thinking: true }],
     ["qwen-cloud", "qwen3.7-plus", { preserve_thinking: true }],
     ["alibaba", "kimi-k2.7-code", { preserve_thinking: true }],
+    ["alibaba", "kimi-k3.1-pro", { preserve_thinking: true }],
     ["alibaba", "glm-5.2", {}],
+    ["zai", "glm-5.4", {}],
+    ["minimax", "MiniMax-M4", {}],
+    ["kimi-coding-openai", "k3.2-flash", {}],
   ];
   for (const [providerId, upstream, extra] of CASES) {
     test(`${providerId}/${upstream}: turn 2 carries turn 1's reasoning_content byte for byte${Object.keys(extra).length > 0 ? `, with ${JSON.stringify(extra)}` : ""}`, async () => {
@@ -295,6 +299,8 @@ describe("reasoning_content replay on the surfaces that document it", () => {
     expect(chatPreserveThinkingFor("qwen-cloud", row("qwen-cloud/qwen3.7-max-2026-06-08"))).toBe(true);
     expect(chatPreserveThinkingFor("alibaba", row("alibaba/qwen4-max"))).toBe(true); // 2026-11-24: listed under preserve_thinking
     expect(chatPreserveThinkingFor("alibaba-cn", row("alibaba-cn/qwen4-max"))).toBe(true);
+    expect(chatPreserveThinkingFor("alibaba", row("alibaba/kimi-k3"))).toBe(true); // 2026-12-23: listed
+    expect(chatPreserveThinkingFor("alibaba", row("alibaba/qwen4-35b-a3b"))).toBe(false); // not on the list
     // The plans' hosts are undocumented for the parameter: never sent there, whatever the row says.
     expect(chatPreserveThinkingFor("qwen-cloud-token-plan", { ...row("qwen-cloud-token-plan/qwen3.6-flash"), reasoning: { ...row("qwen-cloud-token-plan/qwen3.6-flash").reasoning!, continuation: "plaintext" } })).toBe(false);
     expect(row("qwen-cloud-token-plan/qwen3.6-flash").reasoning!.continuation).toBe("none");

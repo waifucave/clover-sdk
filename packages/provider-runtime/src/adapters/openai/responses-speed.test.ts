@@ -86,6 +86,17 @@ describe("OpenAI's fast and ultrafast rows (0.0.108)", () => {
     expect(s.bodies.map((b) => [b["model"], b["service_tier"]])).toEqual([["gpt-6.2-sol", "fast"], ["gpt-6.2-sol", undefined]]);
   });
 
+  test("GPT-6.3 Astra: the fast row sends the base id with the tier; both advertise low..max and carry the over-272K rates", async () => {
+    const s = start(() => okStream("priority"));
+    const usage = usageOf(await openaiTurn(s.url, "gpt-6.3-astra-fast"));
+    await openaiTurn(s.url, "gpt-6.3-astra");
+    expect(s.bodies.map((b) => [b["model"], b["service_tier"]])).toEqual([["gpt-6.3-astra", "fast"], ["gpt-6.3-astra", undefined]]);
+    expect(usage?.speed).toBe("fast");
+    // Same request as its predecessor's, bar the model id.
+    await openaiTurn(s.url, "gpt-6.2-astra");
+    expect({ ...s.bodies[1]!, model: "" }).toEqual({ ...s.bodies[2]!, model: "" });
+  });
+
   test("the ultrafast row sends service_tier \"ultrafast\" and its usage says ultrafast", async () => {
     const s = start(() => okStream("ultrafast"));
     const usage = usageOf(await openaiTurn(s.url, "gpt-6.2-sol-ultrafast"));

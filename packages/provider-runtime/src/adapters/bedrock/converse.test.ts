@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
-import { stampFamilyFields } from "@waifucave/clover-provider-catalog";
+import { loadCatalog, stampFamilyFields } from "@waifucave/clover-provider-catalog";
 import type { ProviderMessageLike, TurnRequest } from "../../types.ts";
-import { bedrockErrorCode, buildConverseBody, mapBedrockEffort, normalizeBedrockError, toBedrockMessages } from "./converse.ts";
+import { bedrockErrorCode, buildConverseBody, createBedrockConverseAdapter, mapBedrockEffort, normalizeBedrockError, toBedrockMessages } from "./converse.ts";
 
 // PURE-MAPPING FIXTURES. Everything here is request construction and error normalization with no
 // server involved; the LIVE-REQUEST assertions (the ground truth for what a provider was asked) live
@@ -372,5 +372,57 @@ describe("bedrockErrorCode / normalizeBedrockError", () => {
   test("Retry-After survives normalization", () => {
     const error = normalizeBedrockError(429, new Headers({ "x-amzn-errortype": "ThrottlingException", "retry-after": "3" }), "{}");
     expect(error.retryAfterMs).toBe(3000);
+  });
+});
+
+describe("the current Claude models' shipped rows (2026-12-23)", () => {
+  const IDS = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
+  const shipped = (id: string): WinterModelDescriptor => loadCatalog().models.find((m) => m.key === `bedrock/global.anthropic.${id}`)!;
+  const bodyFor = (id: string, request: Partial<TurnRequest>): ReturnType<typeof buildConverseBody> => {
+    const row = shipped(id);
+    const mapped = mapBedrockEffort(request.effort, row);
+    if (!mapped.ok) throw new Error(mapped.reason);
+    return buildConverseBody(turn({ model: row.upstreamId, ...request }), row, mapped.value as string | undefined);
+  };
+
+  test("an effort goes in output_config beside adaptive thinking, where AWS puts it for Converse", () => {
+    for (const id of IDS) {
+      for (const effort of ["low", "medium", "high", "xhigh", "max"] as const) {
+        expect([id, bodyFor(id, { effort, thinking: { type: "adaptive" } }).additionalModelRequestFields]).toEqual([id, { thinking: { type: "adaptive" }, output_config: { effort } }]);
+      }
+      expect([id, bodyFor(id, { effort: "medium" }).additionalModelRequestFields]).toEqual([id, { output_config: { effort: "medium" } }]);
+      expect([id, bodyFor(id, {}).additionalModelRequestFields]).toEqual([id, undefined]);
+    }
+  });
+
+  test("a thinking budget goes as adaptive: these models take no budget", () => {
+    for (const id of IDS) expect([id, bodyFor(id, { thinking: { type: "enabled", budgetTokens: 2048 } }).additionalModelRequestFields]).toEqual([id, { thinking: { type: "adaptive" } }]);
+  });
+
+  test("a forced tool choice goes as auto where the card says auto and none only; Haiku 5.5 keeps it", () => {
+    const tools = [{ name: "Read", description: "d", inputSchema: {} }];
+    for (const id of IDS) {
+      const forced = id !== "claude-haiku-5-5" ? { auto: {} } : { tool: { name: "Read" } };
+      expect([id, bodyFor(id, { tools, toolChoice: { type: "tool", name: "Read" } }).toolConfig!["toolChoice"]]).toEqual([id, forced]);
+    }
+  });
+
+  test("a tool loop sends the model's own thinking back first and unchanged, an empty text with its signature included", () => {
+    const adapter = createBedrockConverseAdapter({ descriptors: () => undefined });
+    for (const id of IDS) {
+      const row = shipped(id);
+      const domain = adapter.capabilities(row).continuationDomain;
+      expect([id, domain]).toEqual([id, row.key]);
+      const items = [{ reasoningContent: { reasoningText: { text: "", signature: "SIG-1" } } }];
+      const body = bodyFor(id, {
+        effort: "medium",
+        messages: [
+          { role: "user", content: "read it" },
+          { role: "assistant", content: [{ type: "tool_use", id: "tu_1", name: "Read", input: { path: "a" } }], nativeState: { family: "bedrock", continuationDomain: domain!, items } },
+          { role: "tool", content: [{ type: "tool_result", tool_use_id: "tu_1", content: "42" }] },
+        ],
+      });
+      expect(body.messages[1]).toEqual({ role: "assistant", content: [...items, { toolUse: { toolUseId: "tu_1", name: "Read", input: { path: "a" } } }] });
+    }
   });
 });

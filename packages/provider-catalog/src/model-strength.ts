@@ -36,10 +36,12 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "claude-opus-5": "strong",
   "claude-opus-5-thinking": "strong",
   "claude-opus-5.5": "strong",
+  "claude-opus-5.6": "strong",
   "claude-sonnet-4.5": "medium",
   "claude-sonnet-4.6": "medium",
   "claude-sonnet-5": "medium",
   "claude-sonnet-5.5": "medium",
+  "claude-sonnet-5.6": "medium",
   // ---- command
   "command-a-03-2025": "medium", // unsure
   "command-a-plus-05-2026": "medium", // unsure
@@ -72,6 +74,8 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "deepseek-v4-pro-260425": "strong",
   "deepseek-v4.1-flash": "medium",
   "deepseek-v4.1-flash-1017": "medium",
+  "deepseek-v4.1-flash-1214": "medium", // unsure
+  "deepseek-v4.1-flash-fast": "medium",
   // ---- ernie
   "ernie-3.5-8k": "weak",
   "ernie-4.0-8k": "weak",
@@ -116,6 +120,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "gemini-4-carbon": "strong", // unsure
   "gemini-4-hydrogen": "strong", // unsure
   "gemini-4-neon": "strong", // unsure
+  "gemini-helium": "strong", // unsure
   // ---- gemma
   "gemma-2-2b-it": "weak",
   "gemma-2-9b-it": "weak",
@@ -152,9 +157,12 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "glm-5.2-fast-preview": "strong",
   "glm-5.2-tee": "strong",
   "glm-5.3": "strong",
+  "glm-5.3-fast": "strong",
   "glm-5.3-flash": "medium",
   "glm-5.3-flashx": "medium",
   "glm-5.3-flashx-legal": "medium", // unsure
+  "glm-5.3-prime": "strong",
+  "glm-5.4": "strong",
   "glm-5p1": "strong",
   "glm-5p3": "strong",
   // ---- gpt
@@ -199,6 +207,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "gpt-6.2-astra-pro": "strong",
   "gpt-6.2-sol": "strong",
   "gpt-6.2-sol-pro": "strong",
+  "gpt-6.3-astra": "strong",
   "gpt-chat-latest": "medium", // unsure
   // ---- gpt-oss
   "gpt-oss-120b": "medium",
@@ -251,7 +260,10 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "kimi-k3-eco": "medium", // unsure
   "kimi-k3-tee": "strong",
   "kimi-k3.1-pro": "strong",
+  "kimi-k3.1-pro-fast": "strong",
   "kimi-k3.1-pro-highspeed": "strong",
+  "kimi-k3.1-pro-prime": "strong",
+  "kimi-k3.2-flash": "medium", // unsure
   // ---- llama
   "llama-3-8b-instruct": "weak",
   "llama-3.1-405b": "medium", // unsure
@@ -274,6 +286,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "llama-guard-4-12b": "weak",
   // ---- mimo
   "longcat-2.5-free": "medium", // unsure
+  "longcat-2.6-flash-preview": "medium", // unsure
   "mimo-v2.5": "medium", // unsure
   "mimo-v2.5-pro": "medium", // unsure
   "mimo-v2.6-flash": "weak", // unsure
@@ -291,6 +304,8 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "minimax-m2p7": "medium",
   "minimax-m3": "medium", // unsure
   "minimax-m3.1-flash": "weak", // unsure
+  "minimax-m4": "strong", // unsure
+  "minimax-m4-highspeed": "strong", // unsure
   // ---- mistral
   "codestral-2508": "medium", // unsure
   "codestral-latest": "medium", // unsure
@@ -300,6 +315,8 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "ministral-14b-instruct-2512": "weak",
   "ministral-3b-2512": "weak",
   "ministral-8b-2512": "weak",
+  "mistral-5-flash": "medium", // unsure
+  "mistral-5-nano": "weak", // unsure
   "mistral-7b": "weak",
   "mistral-7b-instruct": "weak",
   "mistral-large": "medium",
@@ -320,6 +337,8 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "mistral-small-latest": "weak",
   // ---- muse
   "muse-ember-1.0": "weak", // unsure
+  "muse-ember-1.1": "weak", // unsure
+  "muse-glimmer-1.5": "weak", // unsure
   "muse-wonder-1.0": "strong", // unsure
   "muse-glimmer-30b": "weak", // unsure
   "muse-spark-1.1": "medium", // unsure
@@ -361,6 +380,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "amazon.nova-micro": "weak",
   "amazon.nova-premier": "medium",
   "amazon.nova-pro": "medium", // unsure
+  "amazon/ergo-1.0": "medium", // unsure
   // ---- o-series
   "o1": "strong",
   "o1-mini": "weak", // unsure
@@ -425,6 +445,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "qwen3.8-omni-flash": "weak",
   "qwen3p6-plus": "medium",
   "qwen3p8-max": "strong",
+  "qwen4-35b-a3b": "weak", // unsure
   // ---- other
   "4.0ultra": "weak", // unsure
   "@cf/aisingapore/gemma-sea-lion-v4-27b-it": "weak",
@@ -466,6 +487,8 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "baichuan4": "weak", // unsure
   "baichuan4-air": "weak", // unsure
   "baichuan4-turbo": "weak", // unsure
+  "baidu/ernie-5.5-flash-preview": "weak", // unsure
+  "beam-contributor": "medium", // unsure
   "big-pickle": "weak", // unsure
   "bytedance-seed/seed-2.1-turbo": "weak", // unsure
   "bytedance/seed-1.8": "weak", // unsure
@@ -491,6 +514,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "doubao-seed-2.1-pro-260915": "medium", // unsure
   "doubao-seed-2.1-turbo": "weak", // unsure
   "doubao-seed-2.1-turbo-260628": "weak", // unsure
+  "doubao-seed-2.2-turbo-261215": "medium", // unsure
   "doubao-seed-evolving": "weak", // unsure
   "elorian/glimpse": "weak", // unsure
   "finetuned-llama-3-70b": "weak",
@@ -515,6 +539,8 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "inclusionai/ling-3.0-flash-fin": "weak", // unsure
   "inclusionai/ling-3.0-flash-vl": "weak", // unsure
   "inclusionai/ling-3.1-flash": "weak", // unsure
+  "inclusionai/ling-3.2-air": "weak", // unsure
+  "inclusionai/ling-3.2-flash": "weak", // unsure
   "intern-latest": "weak", // unsure
   "intern-s1": "weak", // unsure
   "intern-s1-mini": "weak", // unsure
@@ -537,6 +563,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "llama3.1-8b": "weak",
   "llama4-maverick": "medium", // unsure
   "longcat-2.0": "medium", // unsure
+  "longcat-2.5": "medium", // unsure
   "max-32k": "weak", // unsure
   "meituan/longcat-2.0": "medium", // unsure
   "mercury-2": "weak", // unsure
@@ -571,6 +598,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "plamo-3.0-prime": "weak", // unsure
   "poolside/laguna-s-2.1": "weak", // unsure
   "poolside/laguna-xs-2.1": "weak", // unsure
+  "prime-intellect/intellect-4": "medium", // unsure
   "prism-ml/ternary-bonsai-2-27b": "weak", // unsure
   "prism-ml/ternary-bonsai-2-9b": "weak", // unsure
   "pro-128k": "weak", // unsure
@@ -603,11 +631,15 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "step-3.5-flash": "weak", // unsure
   "step-3.5-flash-2603": "weak", // unsure
   "step-3.7-flash": "weak", // unsure
+  "step-5": "medium", // unsure
   "step-5-preview": "medium", // unsure
   "stepfun-ai/step-3.5-flash": "weak", // unsure
   "stepfun-ai/step-3.7-flash": "weak", // unsure
   "stepfun/step-3.7-flash": "weak", // unsure
+  "stepfun/step-5": "medium", // unsure
   "stockmark/stockmark-2-100b-instruct": "weak", // unsure
+  "subq-savant-1.4-free": "medium", // unsure
+  "subquadratic/subq-savant-1.5": "medium", // unsure
   "tc-code-latest": "weak", // unsure
   "tencent/hy3": "medium", // unsure
   "tencent/hy4-preview": "medium", // unsure
@@ -621,6 +653,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "typhoon-v2.5-30b-a3b-instruct": "weak", // unsure
   "unsloth/mistral-nemo-instruct-2407-tee": "weak",
   "upstage/solar-10.7b-instruct": "weak", // unsure
+  "upstage/solar-mini-4.5": "weak", // unsure
   "upstage/solar-mini4": "weak", // unsure
   "upstage/solar-pro4": "weak", // unsure
   "xiaomi/mimo-v2.6-flash": "weak", // unsure

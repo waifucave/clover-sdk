@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import { loadCatalog, type WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { ProviderContext, TurnRequest } from "../../types.ts";
-import { buildRequestBody, findDescriptor } from "./generate-content.ts";
+import { buildRequestBody, findDescriptor, geminiTakesFunctionResponseParts } from "./generate-content.ts";
 
 const catalog = loadCatalog();
 const row = (providerId: string, model: string): WinterModelDescriptor => {
@@ -48,6 +48,24 @@ describe("a level row (Gemini 4) is sent a named level and never a budget", () =
   test("google/gemini-4-hydrogen: xhigh, and Argon refuses xhigh (not one of its levels)", () => {
     expect(thinkingOf("google", "gemini-4-hydrogen", { effort: "xhigh" })).toEqual({ thinkingLevel: "XHIGH" });
     expect(() => thinkingOf("google", "gemini-4-argon", { effort: "xhigh" })).toThrow(/not in model .*verified vocabulary/);
+  });
+
+  test("Gemini Helium takes five levels, `minimal` included, on both providers; Hydrogen refuses `minimal`; Neon and Carbon on Vertex take theirs", () => {
+    for (const providerId of ["google", "vertex"] as const) {
+      for (const [effort, level] of [["minimal", "MINIMAL"], ["low", "LOW"], ["medium", "MEDIUM"], ["high", "HIGH"], ["xhigh", "XHIGH"]] as const) {
+        const config = generationConfig(providerId, "gemini-helium", { effort } as Partial<TurnRequest>);
+        expect(config["thinkingConfig"]).toEqual({ thinkingLevel: level });
+        expect(JSON.stringify(config)).not.toContain("thinkingBudget");
+      }
+    }
+    expect(() => thinkingOf("google", "gemini-4-hydrogen", { effort: "minimal" as never })).toThrow(/not in model .*verified vocabulary/);
+    expect(thinkingOf("vertex", "gemini-4-neon", { effort: "xhigh" })).toEqual({ thinkingLevel: "XHIGH" });
+    expect(() => thinkingOf("vertex", "gemini-4-carbon", { effort: "xhigh" })).toThrow(/not in model .*verified vocabulary/);
+  });
+
+  test("a tool result's images nest inside its functionResponse on Gemini 3 and later, Gemini Helium (no number in its id) included", () => {
+    for (const id of ["gemini-helium", "models/gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash"]) expect([id, geminiTakesFunctionResponseParts(id)]).toEqual([id, true]);
+    for (const id of ["gemini-2.5-pro", "gemma-4-31b-it"]) expect([id, geminiTakesFunctionResponseParts(id)]).toEqual([id, false]);
   });
 
   test("the exact generationConfig for medium on Hydrogen: the level alone, no budget key anywhere", () => {

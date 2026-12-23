@@ -1683,8 +1683,8 @@ describe("WS-13c: the wiring's model-family surface", () => {
       const resolveSlot = wiring.engineOptions.resolveSlot!;
       const opus = resolveSlot("opus", undefined);
       expect(opus.ok).toBe(true);
-      // 2026-09-25 catalog refresh: the `opus` slot moved to Opus 5.5 (user ruling).
-      expect(opus.ok && opus.canonicalModelId).toBe("claude-opus-5.5");
+      // 2026-12-23 catalog refresh: the `opus` slot moved to Opus 5.6, the newest of its line.
+      expect(opus.ok && opus.canonicalModelId).toBe("claude-opus-5.6");
       // §4 step 3-i: the family's own vendor provider leads.
       expect(opus.ok && opus.providerId).toBe("anthropic");
       // M-1: an UNADVERTISED foreign name records the source of the slot that resolved -- the claude
@@ -1713,6 +1713,7 @@ describe("WS-13c: the wiring's model-family surface", () => {
     // which only the two vendor rows served, so it had no non-vendor tail to reorder.
     // 2026-09-29: back on `opus` -- the `sonnet` slot now names Sonnet 5.5, whose only non-vendor row is
     // OpenRouter's (nothing to reorder), while Opus 5.5 is now served by DeepInfra and OpenRouter.
+    // 2026-12-23: the `opus` slot names Opus 5.6, whose non-vendor rows are Bedrock's and OpenRouter's.
     // Asserted RELATIVELY rather than against a hardcoded provider id: which aggregator the
     // admission-tier tie-break picks is catalog data another task may repoint, but "a preferred
     // provider outranks whatever the tier order would have chosen" is the rule.
@@ -1731,7 +1732,7 @@ describe("WS-13c: the wiring's model-family surface", () => {
       unpreferred.dispose();
     }
     // Any OTHER provider that serves the same canonical model, promoted by preference alone.
-    const other = ["deepinfra", "openrouter"].find((p) => p !== byTier)!;
+    const other = ["bedrock", "openrouter"].find((p) => p !== byTier)!;
     expect(other).not.toBe(byTier);
     writeSettings(join(home), { providers: { anthropic: { enabled: false }, console: { enabled: false } }, preferredProviders: [other] });
     const preferred = await buildProductionWiring({ config: localSession("s-slots-preferred"), env: {}, winterHome: home, provider: hermetic });
@@ -1778,7 +1779,7 @@ describe("WS-13c: the wiring's model-family surface", () => {
       expect(resolveSlot("opus", undefined)).toMatchObject({ ok: true, providerId: "anthropic" });
       // Each `resolveChildProvider` call makes a REAL, awaited probe and records its answer, which is
       // exactly how the synchronous view becomes accurate without a startup Keychain sweep.
-      const rows = rowsForCanonicalId(loadCatalog(), "claude-opus-5.5");
+      const rows = rowsForCanonicalId(loadCatalog(), "claude-opus-5.6");
       expect(rows.length).toBeGreaterThan(1);
       for (const row of rows) await wiring.childFactoryOptions.resolveChildProvider!(row.key);
       // WARM: the empty store holds no record for any of them, so the slot is unservable and every
@@ -1787,7 +1788,7 @@ describe("WS-13c: the wiring's model-family surface", () => {
       expect(warm).toMatchObject({ ok: false, code: "slot-unservable" });
       expect(!warm.ok && warm.wouldServe.map((w) => w.providerId).sort()).toEqual(rows.map((r) => r.providerId).sort());
       expect(!warm.ok && warm.wouldServe.every((w) => w.why === "no credential configured")).toBe(true);
-      expect(!warm.ok && warm.message).toContain("claude-opus-5.5");
+      expect(!warm.ok && warm.message).toContain("claude-opus-5.6");
     } finally {
       wiring.dispose();
     }
@@ -1967,7 +1968,7 @@ describe("WS-13c: the wiring's model-family surface", () => {
     const wiring = await buildProductionWiring({ config: gptSession("s-slots-tri"), env: {}, winterHome: home, provider: hermetic });
     try {
       expect(wiring.engineOptions.activeSlotSet!(undefined)).toMatchObject({ family: "gpt", source: "family-default" });
-      expect(wiring.engineOptions.resolveSlot!("astra", undefined)).toMatchObject({ ok: true, providerId: "openai", modelKey: "openai/gpt-6.2-astra" });
+      expect(wiring.engineOptions.resolveSlot!("astra", undefined)).toMatchObject({ ok: true, providerId: "openai", modelKey: "openai/gpt-6.3-astra" });
     } finally {
       wiring.dispose();
     }
@@ -1981,17 +1982,19 @@ describe("WS-13c: the wiring's model-family surface", () => {
   test("Minor-4: the gpt family's `sol`/`terra`/`luna` rows are PRICED on the shipped catalog, so a turn on them reports a cost", async () => {
     const wiring = await buildProductionWiring({ config: gptSession("s-slots-priced"), env: {}, winterHome: home, provider: hermetic });
     try {
-      const oneMillionEach = { inputTokens: 1_000_000, outputTokens: 1_000_000 };
-      // Published standard short-context rates per 1M tokens, retrieved 2026-09-06: input + output.
-      for (const [key, expected] of [
-        ["openai/gpt-5.6-luna", 0.2 + 1.2],
-        ["openai/gpt-5.6-terra", 2 + 12],
-        ["openai/gpt-5.6-sol", 4 + 20],
+      // Published per-1M-token rates, retrieved 2026-12-23, input + output: the standard rate, and the
+      // rate OpenAI bills a request at once its prompt passes 272K tokens.
+      for (const [key, standard, long] of [
+        ["openai/gpt-5.6-luna", 0.2 + 1.2, 0.4 + 1.8],
+        ["openai/gpt-5.6-terra", 2 + 12, 4 + 18],
+        ["openai/gpt-5.6-sol", 5 + 30, 10 + 45],
       ] as const) {
-        const priced = wiring.providerWiring.priceUsage(key, oneMillionEach);
-        expect(priced).toBeDefined();
-        expect(priced).toMatchObject({ costBasis: "list", canonicalModel: key });
-        expect(priced!.costUsd).toBeCloseTo(expected, 6);
+        for (const [tokens, perMillion] of [[100_000, standard], [1_000_000, long]] as const) {
+          const priced = wiring.providerWiring.priceUsage(key, { inputTokens: tokens, outputTokens: tokens });
+          expect(priced).toBeDefined();
+          expect(priced).toMatchObject({ costBasis: "list", canonicalModel: key });
+          expect(priced!.costUsd).toBeCloseTo((perMillion * tokens) / 1_000_000, 6);
+        }
       }
     } finally {
       wiring.dispose();
