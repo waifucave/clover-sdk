@@ -53,6 +53,8 @@ import type { SessionReadState } from "./read-state.ts";
 // lane shipped against (Lane C's own report, "documented scope gaps": "no `sandbox` field exists
 // anywhere in packages/sdk/src").
 import type { SandboxSettings } from "../sandbox/profile.ts";
+import type { StoppedWrite } from "../sandbox/violations.ts";
+export type { StoppedWrite };
 // Phase 4 Task 3: type-only -- no runtime cycle (subagents/child-handle.ts never imports this file).
 import type { SpawnChildRequest, ChildHandle } from "../subagents/child-handle.ts";
 
@@ -256,6 +258,12 @@ export interface ToolResultPayload {
    * provider request. Built through `tools/impl/_site-icons.ts`'s `collectSiteIcons` (bounded, https).
    */
   siteIcons?: ToolResultSiteIcon[];
+  /**
+   * HOST-ONLY: the writes the sandbox refused this command (Bash, macOS), as the kernel reported them -- never read out
+   * of the command's own output, which could say anything. The engine hands them to the PostToolUse and
+   * PostToolUseFailure hooks as `sandbox_stopped_writes`; the model reads the same in `output`.
+   */
+  stoppedWrites?: StoppedWrite[];
 }
 
 /** One `ToolResultPayload.siteIcons` entry: a page url the result names and its icon url. */
@@ -1814,6 +1822,8 @@ export interface EngineToolResult {
   structured?: unknown;
   /** See `ToolResultPayload.siteIcons`: host-only, written onto the host-facing frame and nowhere else. */
   siteIcons?: ToolResultSiteIcon[];
+  /** See `ToolResultPayload.stoppedWrites`: host-only, for the post-tool hooks. */
+  stoppedWrites?: StoppedWrite[];
 }
 
 export interface EngineFacingToolExecutor {
@@ -1848,6 +1858,7 @@ function foldResult(result: ToolResultPayload): EngineToolResult {
     ...(result.isError === true ? { isError: true } : {}),
     ...(result.structured !== undefined ? { structured: result.structured } : {}),
     ...(result.siteIcons !== undefined && result.siteIcons.length > 0 ? { siteIcons: result.siteIcons } : {}),
+    ...(result.stoppedWrites !== undefined && result.stoppedWrites.length > 0 ? { stoppedWrites: result.stoppedWrites } : {}),
   };
 }
 

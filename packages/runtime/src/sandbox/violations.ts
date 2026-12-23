@@ -5,6 +5,10 @@
 // gap by appending the command's own Seatbelt denials to its output in a `<sandbox_violations>`
 // block, read from the macOS unified log; this module is Winter's version of that mechanism.
 //
+// A command that ends well can have been stopped somewhere too (`cp a /elsewhere || true`): it is told of
+// its stopped WRITES alone, since a refused lookup it lived with is noise. A background command is watched
+// as a foreground one is, and told with its end.
+//
 // ATTRIBUTION -- a per-command tag in the profile. `tagSeatbeltDenials` gives every top-level `deny`
 // rule of the command's profile a `(with message "<tag>")` modifier. The kernel appends that message
 // to each denial it reports, so the unified log line reads
@@ -23,8 +27,10 @@
 // stream was not yet subscribed); with the canary, 0 of 32. Measured under this Mac's normal load
 // (load average 5-14), through `runCommand`:
 //   - a successful `true` pays ~10 ms median over an unreported one (p90 ~12 ms; ~10 ms after a 60 s
-//     idle pause too) -- the stream's start-up and the canary round trip, after which the stream is
-//     SIGKILLed without waiting;
+//     idle pause too) -- the stream's start-up and the canary round trip -- and ~2 ms at its end, for a
+//     second canary (`<tag>-done`) that says every denial before it has been read. Measured on macOS 27,
+//     a refused write as the command's last act, 40 runs: the denial arrived at most 0.5 ms after the
+//     exit, the end canary 1.7-2.8 ms after it, never before the denial;
 //   - a failed command's denials have arrived by the time it exits; `drain` waits until no tagged line
 //     for `VIOLATION_DRAIN_QUIET_MS`, hard-capped at `VIOLATION_DRAIN_CAP_MS` (measured ~101 ms median
 //     and max across writes, `open -b` and `nc`).
@@ -36,8 +42,8 @@
 // `log stream --timeout` ends it by itself at the command's timeout plus a margin even if every
 // parent is SIGKILLed (a stream filtered on a unique tag never writes, so it would never see SIGPIPE).
 // Nothing runs while idle: a stream lives exactly as long as its command.
-// Disclosed limits: one extra `log` process (and one `logger` line in the unified log) per sandboxed
-// foreground command; the host Code broker path (`runBrokeredCommand`) builds its profile in the host
+// Disclosed limits: one extra `log` process (and two `logger` lines in the unified log) per sandboxed
+// command, for as long as it runs (a background command: up to its own timeout, ten minutes at most); the host Code broker path (`runBrokeredCommand`) builds its profile in the host
 // and reports no violations.
 //
 // NOISE -- every sandboxed process hits the same harmless denials at start-up (`true`, `whoami`,
@@ -60,6 +66,8 @@ export const VIOLATION_CANARY_INTERVAL_MS = 50;
 export const VIOLATION_DRAIN_QUIET_MS = 100;
 /** ... and never wait longer than this. */
 export const VIOLATION_DRAIN_CAP_MS = 300;
+/** After a success: how long the end canary is waited for before the report goes out with what was read. */
+export const VIOLATION_END_CANARY_CAP_MS = 100;
 /** The stream's own `--timeout`: the command's timeout plus this margin, in seconds. */
 export const VIOLATION_STREAM_MARGIN_SECONDS = 5;
 /** The most stream output read per command; past it the stream is stopped and the report says so. Measured: `open -b` and `swiftc` write ~0.35 MB once diagnosticd is filtered out. */
@@ -173,9 +181,24 @@ export function parseSandboxViolation(message: string, tag: string): string | "b
   return `${processName} ${deny} ${operation}`;
 }
 
+/** One write the sandbox refused: the kernel's word for it (`file-write-create`, `file-write-unlink`, ...) and the full path. */
+export interface StoppedWrite {
+  operation: string;
+  path: string;
+}
+
+// The same report, its path as the kernel wrote it (the display line folds runs of spaces).
+const WRITE_DENIAL = /^(?:\d+ duplicate reports? for )?Sandbox: .+?\(\d+\) deny\(\d+\) (file-write[a-z-]*) (\/.*)$/s;
+
+/** The most refused writes handed on as data, and the most bytes of their paths: they ride a hook's input and a task frame. */
+export const STOPPED_WRITES_MAX = 50;
+export const STOPPED_WRITES_MAX_BYTES = 16_384;
+
 /** What a command's stream saw: its distinct non-baseline denials in order, and whether reading stopped early. */
 export interface SandboxViolationReport {
   lines: string[];
+  /** The refused writes among them, with their exact paths (bounded); absent when there are none. */
+  writes?: StoppedWrite[];
   /** The stream output passed `VIOLATION_READ_MAX_BYTES`, or the distinct denials passed `VIOLATION_TRACKED_MAX_LINES`. */
   truncated: boolean;
 }
@@ -184,6 +207,8 @@ export interface SandboxViolationReport {
 export class SandboxViolationCollector {
   private readonly seen = new Set<string>();
   private readonly lines: string[] = [];
+  private readonly writes: StoppedWrite[] = [];
+  private writeBytes = 0;
   private truncated = false;
   constructor(private readonly tag: string) {}
 
@@ -198,6 +223,14 @@ export class SandboxViolationCollector {
     }
     this.seen.add(parsed);
     this.lines.push(parsed);
+    const write = WRITE_DENIAL.exec(message.slice(0, -(this.tag.length + 1)));
+    if (write !== null) {
+      const size = Buffer.byteLength(write[2]!, "utf8");
+      if (this.writes.length < STOPPED_WRITES_MAX && this.writeBytes + size <= STOPPED_WRITES_MAX_BYTES) {
+        this.writes.push({ operation: write[1]!, path: write[2]! });
+        this.writeBytes += size;
+      }
+    }
     return true;
   }
 
@@ -206,8 +239,15 @@ export class SandboxViolationCollector {
   }
 
   report(): SandboxViolationReport {
-    return { lines: [...this.lines], truncated: this.truncated };
+    return { lines: [...this.lines], ...(this.writes.length > 0 ? { writes: [...this.writes] } : {}), truncated: this.truncated };
   }
+}
+
+const WRITE_LINE = / deny\(\d+\) file-write[a-z-]* \//;
+
+/** What a command that ended WELL is told of: its refused writes alone (see the header). */
+export function stoppedWritesOnly(report: SandboxViolationReport): SandboxViolationReport {
+  return { ...report, lines: report.lines.filter((line) => WRITE_LINE.test(line)) };
 }
 
 /** Every distinct denial in `messages` that belongs to `tag`, baseline removed (a convenience over the collector). */
@@ -243,6 +283,15 @@ export function formatSandboxViolations(report: SandboxViolationReport): string 
       ? [`… ${more} more denials`]
       : [];
   return ["<sandbox_violations>", ...kept, ...tail, "</sandbox_violations>"].join("\n");
+}
+
+/** Said before the block of a command that ended well: the block alone reads as the reason a command failed. */
+export const STOPPED_WRITES_LEAD = "The command ended well, but the sandbox stopped it from writing here:";
+
+/** What a run's result says of its denials: the block, with `STOPPED_WRITES_LEAD` before it after a success; `""` for none. */
+export function sandboxViolationsNote(report: SandboxViolationReport | undefined, success: boolean): string {
+  const block = report === undefined ? "" : formatSandboxViolations(report);
+  return block !== "" && success ? `${STOPPED_WRITES_LEAD}\n${block}` : block;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -305,17 +354,19 @@ export function logStreamArgsFor(tag: string, lifetimeSeconds: number): string[]
     "--predicate",
     // diagnosticd is baseline noise that comes in storms (830 of `open -b`'s 1,257 reports): logd drops
     // it before it is ever written to the pipe.
-    `(sender == "Sandbox" AND eventMessage ENDSWITH "${tag}" AND NOT (eventMessage CONTAINS "mach-lookup com.apple.diagnosticd")) OR eventMessage == "${tag}-ready"`,
+    `(sender == "Sandbox" AND eventMessage ENDSWITH "${tag}" AND NOT (eventMessage CONTAINS "mach-lookup com.apple.diagnosticd")) OR eventMessage == "${tag}-ready" OR eventMessage == "${tag}-done"`,
   ];
 }
 
-/** A command's live stream: `stop` when the command succeeded (or was interrupted), `drain` when it failed. */
+/** A command's live stream: `settle` when the command succeeded, `drain` when it failed, `stop` when nobody reads its result. */
 export interface ViolationMonitor {
   readonly tag: string;
   /** Kill the stream now; report nothing. Idempotent. */
   stop(): void;
   /** Collect the trailing denials (quiet window, hard cap), kill the stream, and report. */
   drain(): Promise<SandboxViolationReport>;
+  /** After a success: send the end canary, wait for its echo (`VIOLATION_END_CANARY_CAP_MS` at most), kill the stream, and report. */
+  settle(): Promise<SandboxViolationReport>;
 }
 
 /**
@@ -329,6 +380,7 @@ export async function startViolationMonitor(
 ): Promise<ViolationMonitor | undefined> {
   if (!TAG_SHAPE.test(tag) || opts.signal?.aborted) return undefined;
   const canaryMessage = `${tag}-ready`;
+  const doneMessage = `${tag}-done`;
   let proc: ViolationStreamProcess;
   try {
     proc = spawners.stream(logStreamArgsFor(tag, opts.lifetimeSeconds));
@@ -347,6 +399,7 @@ export async function startViolationMonitor(
   let onReady: (() => void) | undefined;
   let onActivity: (() => void) | undefined;
   let onClosed: (() => void) | undefined;
+  let onDone: (() => void) | undefined;
 
   const kill = () => {
     if (canaryTimer !== undefined) clearInterval(canaryTimer);
@@ -396,6 +449,7 @@ export async function startViolationMonitor(
       }
       return;
     }
+    if (message === doneMessage) return onDone?.();
     if (collector.add(message)) onActivity?.();
   };
 
@@ -477,6 +531,30 @@ export async function startViolationMonitor(
         onActivity = () => (killed ? done() : arm());
         onClosed = done;
         arm();
+      });
+      return draining;
+    },
+    settle() {
+      draining ??= new Promise<SandboxViolationReport>((resolve) => {
+        const done = () => {
+          clearTimeout(cap);
+          onDone = undefined;
+          onClosed = undefined;
+          onActivity = undefined;
+          kill();
+          resolve(collector.report());
+        };
+        const cap = setTimeout(done, VIOLATION_END_CANARY_CAP_MS);
+        if (closed || killed) return done();
+        onDone = done;
+        onClosed = done;
+        // Reading stopped at its own cap: nothing more comes, the canary's echo included.
+        onActivity = () => { if (killed) done(); };
+        try {
+          spawners.canary(doneMessage);
+        } catch {
+          done();
+        }
       });
       return draining;
     },

@@ -14,13 +14,18 @@ import {
   newSandboxViolationTag,
   parseSandboxViolations,
   SandboxViolationCollector,
+  sandboxViolationsNote,
   setViolationMonitorSpawnersForTest,
   startViolationMonitor,
+  STOPPED_WRITES_LEAD,
+  STOPPED_WRITES_MAX,
+  stoppedWritesOnly,
   tagSeatbeltDenials,
   VIOLATION_BLOCK_MAX_BYTES,
   VIOLATION_BLOCK_MAX_LINES,
   VIOLATION_DRAIN_CAP_MS,
   VIOLATION_DRAIN_QUIET_MS,
+  VIOLATION_END_CANARY_CAP_MS,
   VIOLATION_READ_MAX_BYTES,
   VIOLATION_TRACKED_MAX_LINES,
   type ViolationStreamProcess,
@@ -214,6 +219,35 @@ describe("SandboxViolationCollector", () => {
   });
 });
 
+describe("refused writes as data", () => {
+  test("a refused write carries its operation and its exact path, spaces and line breaks kept; other denials carry none", () => {
+    const collector = new SandboxViolationCollector(TAG);
+    collector.add(m("Sandbox: bash(1) deny(1) file-write-create /x/two  spaces/a.txt"));
+    collector.add(m("2 duplicate reports for Sandbox: rm (old)(2) deny(1) file-write-unlink /x/line\nbreak"));
+    collector.add(m("Sandbox: open(3) deny(1) mach-lookup com.apple.lsd.mapdb"));
+    collector.add(m("Sandbox: cat(4) deny(1) file-read-data /x/secret"));
+    expect(collector.report().writes).toEqual([
+      { operation: "file-write-create", path: "/x/two  spaces/a.txt" },
+      { operation: "file-write-unlink", path: "/x/line\nbreak" },
+    ]);
+    expect(stoppedWritesOnly(collector.report()).lines).toEqual(["bash deny(1) file-write-create /x/two spaces/a.txt", "rm (old) deny(1) file-write-unlink /x/line break"]);
+  });
+
+  test(`at most ${STOPPED_WRITES_MAX} of them`, () => {
+    const collector = new SandboxViolationCollector(TAG);
+    for (let i = 0; i < STOPPED_WRITES_MAX + 5; i++) collector.add(m(`Sandbox: bash(1) deny(1) file-write-create /x/${i}`));
+    expect(collector.report().writes).toHaveLength(STOPPED_WRITES_MAX);
+  });
+
+  test("the note: a line that the command ended well before a success's block, the block alone for a failure, nothing for nothing", () => {
+    const report = { lines: ["bash deny(1) file-write-create /x"], truncated: false };
+    expect(sandboxViolationsNote(report, true)).toBe(`${STOPPED_WRITES_LEAD}\n<sandbox_violations>\nbash deny(1) file-write-create /x\n</sandbox_violations>`);
+    expect(sandboxViolationsNote(report, false)).toBe("<sandbox_violations>\nbash deny(1) file-write-create /x\n</sandbox_violations>");
+    expect(sandboxViolationsNote({ lines: [], truncated: false }, true)).toBe("");
+    expect(sandboxViolationsNote(undefined, false)).toBe("");
+  });
+});
+
 describe("formatSandboxViolations", () => {
   const all = (lines: string[]) => ({ lines, truncated: false });
 
@@ -389,7 +423,7 @@ describe("startViolationMonitor", () => {
       const started = performance.now();
       const report = await monitor!.drain();
       const took = performance.now() - started;
-      expect(report).toEqual({ lines: ["bash deny(1) file-write-create /a", "bash deny(1) file-write-create /late"], truncated: false });
+      expect(report).toEqual({ lines: ["bash deny(1) file-write-create /a", "bash deny(1) file-write-create /late"], writes: [{ operation: "file-write-create", path: "/a" }, { operation: "file-write-create", path: "/late" }], truncated: false });
       expect(took).toBeGreaterThanOrEqual(150);
       expect(took).toBeLessThan(VIOLATION_DRAIN_CAP_MS + 100);
       expect(stream.killedWith).toBe("SIGKILL");
@@ -415,6 +449,38 @@ describe("startViolationMonitor", () => {
     }
   });
 
+  test(`settle (a success): what was read before the end canary's echo, and no waiting past it; ${VIOLATION_END_CANARY_CAP_MS} ms at most without one`, async () => {
+    let echo = true;
+    const streams: FakeStream[] = [];
+    const restore = setViolationMonitorSpawnersForTest({
+      stream(args) {
+        const stream = new FakeStream(args);
+        streams.push(stream);
+        setImmediate(() => stream.stdout.write('Filtering the log data using "..."\n'));
+        return stream;
+      },
+      canary(message) {
+        if (message === `${TAG}-done`) streams.at(-1)!.line(m("Sandbox: bash(1) deny(1) file-write-create /last"));
+        if (echo || message.endsWith("-ready")) streams.at(-1)!.line(message);
+      },
+    });
+    try {
+      const quick = await startViolationMonitor(TAG, { lifetimeSeconds: 7 });
+      let started = performance.now();
+      expect((await quick!.settle()).writes).toEqual([{ operation: "file-write-create", path: "/last" }]);
+      expect(performance.now() - started).toBeLessThan(VIOLATION_END_CANARY_CAP_MS);
+      expect(streams[0]!.killedWith).toBe("SIGKILL");
+      echo = false;
+      const slow = await startViolationMonitor(TAG, { lifetimeSeconds: 7 });
+      started = performance.now();
+      expect((await slow!.settle()).lines).toEqual(["bash deny(1) file-write-create /last"]);
+      expect(performance.now() - started).toBeLessThan(VIOLATION_END_CANARY_CAP_MS + 200);
+      expect(streams[1]!.killedWith).toBe("SIGKILL");
+    } finally {
+      restore();
+    }
+  });
+
   test(`reading stops at ${VIOLATION_READ_MAX_BYTES} bytes: the stream is killed and the report says it is incomplete`, async () => {
     const log = fakeLog({ echoOn: 1 });
     try {
@@ -437,7 +503,7 @@ describe("startViolationMonitor", () => {
     const args = logStreamArgsFor(TAG, 12.2);
     expect(args.slice(0, 6)).toEqual(["stream", "--style", "ndjson", "--no-backtrace", "--timeout", "13"]);
     expect(args.at(-1)).toBe(
-      `(sender == "Sandbox" AND eventMessage ENDSWITH "${TAG}" AND NOT (eventMessage CONTAINS "mach-lookup com.apple.diagnosticd")) OR eventMessage == "${TAG}-ready"`,
+      `(sender == "Sandbox" AND eventMessage ENDSWITH "${TAG}" AND NOT (eventMessage CONTAINS "mach-lookup com.apple.diagnosticd")) OR eventMessage == "${TAG}-ready" OR eventMessage == "${TAG}-done"`,
     );
   });
 });

@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 - A session whose host brings its own search tool (`hostToolSearch`) is told of its deferred tools under that tool's name, never `ToolSearch`.
 - A command started in the background no longer points to the deprecated TaskOutput.
+- macOS: what the sandbox stopped is reported for a background command (with its end) and for a command that ends well (its refused writes), not only for a foreground command that failed. The host gets the refused writes as data, never out of a command's own output: `sandbox_stopped_writes` (`{ operation, path }[]`, at most 50) on the PostToolUse and PostToolUseFailure hook inputs and on a background command's `task_notification`. Cost: about 2 ms at the end of a command that ends well, and one `log stream` process for as long as a background command runs.
 
 ## 0.0.127
 

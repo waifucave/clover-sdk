@@ -67,7 +67,7 @@ interface RunOptions {
   /** Hook entries a settings file or plugin would declare (a shell command), beside the host's callbacks. */
   extraHookEntries?: unknown[];
   /** Settles the run when the model's next request is the second (default), or never (an interrupted run). */
-  execute?: (call: Executed, opts?: { signal?: AbortSignal }) => Promise<{ output: string }>;
+  execute?: (call: Executed, opts?: { signal?: AbortSignal }) => Promise<{ output: string; isError?: boolean; stoppedWrites?: { operation: string; path: string }[] }>;
 }
 
 /** One engine run: the model makes `calls` in ONE round, then answers "done". */
@@ -587,5 +587,28 @@ describe("what must not change", () => {
     expect(executed).toEqual([]);
     expect(cancelled.sort()).toEqual(issued.map((r) => r.requestId).sort());
     expect(roundEntry?.map((b) => [b.tool_use_id, b.interrupted === true])).toEqual([["a", true], ["b", true], ["c", true]]);
+  });
+});
+
+describe("what the sandbox stopped reaches the post-tool hooks as data", () => {
+  test("a command that ended well and one that failed: `sandbox_stopped_writes` beside the result; a call without any has no such field; the model's result never carries it", async () => {
+    const stopped = [{ operation: "file-write-create", path: "/elsewhere/a  b.txt" }];
+    const seen: Array<{ event: string; id: string | undefined; payload: unknown }> = [];
+    const { roundEntry } = await run([write("well"), write("failed"), write("plain")], {
+      hooks: { PostToolUse: [{ hookCount: 1, source: "sdk" }], PostToolUseFailure: [{ hookCount: 1, source: "sdk" }] },
+      execute: async (c) => ({ output: `${c.id} result`, ...(c.id === "failed" ? { isError: true } : {}), ...(c.id === "plain" ? {} : { stoppedWrites: stopped }) }),
+      onFrame: (f, host) => {
+        const req = toReq(f);
+        if (req === undefined) return;
+        seen.push({ event: req.event, id: req.toolUseID, payload: ((f as ControlRequestFrame).payload as { payload?: unknown }).payload });
+        host.answer(req.requestId, {});
+      },
+    });
+    expect(seen).toEqual([
+      { event: "PostToolUse", id: "well", payload: { tool_response: "well result", sandbox_stopped_writes: stopped } },
+      { event: "PostToolUseFailure", id: "failed", payload: { error: "failed result", sandbox_stopped_writes: stopped } },
+      { event: "PostToolUse", id: "plain", payload: { tool_response: "plain result" } },
+    ]);
+    expect(JSON.stringify(roundEntry)).not.toContain("/elsewhere");
   });
 });

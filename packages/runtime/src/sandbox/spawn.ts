@@ -46,7 +46,7 @@ import { currentHostCodeProcessClient, hostCodeProcessBrokerRequired, requireBou
 import { currentHostChildFloorProfile, prepareHostChildLaunch } from "./host-child-floor.ts";
 import { basename, dirname } from "node:path";
 import { findCaseVariantsOf, isOnCaseSensitiveVolume } from "./case-variants.ts";
-import { newSandboxViolationTag, startViolationMonitor, tagSeatbeltDenials, VIOLATION_STREAM_MARGIN_SECONDS, type SandboxViolationReport, type ViolationMonitor } from "./violations.ts";
+import { newSandboxViolationTag, startViolationMonitor, stoppedWritesOnly, tagSeatbeltDenials, VIOLATION_STREAM_MARGIN_SECONDS, type SandboxViolationReport, type ViolationMonitor } from "./violations.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §3: sandbox availability (darwin + /usr/bin/sandbox-exec present)
@@ -534,13 +534,13 @@ export interface RunCommandOptions {
   /** Fix round 15: see `SeatbeltProfileInput.allowGitConfigWrites`'s own header. Omitted = `false`. */
   allowGitConfigWrites?: boolean;
   /**
-   * Report this run's Seatbelt denials if it FAILS (`sandbox/violations.ts`): only a `"sandboxed"`
+   * Report this run's Seatbelt denials (`sandbox/violations.ts`), all of them if it FAILS and its refused writes if it ends well: only a `"sandboxed"`
    * posture on the local path, only the SDK's own profile (never a host floor composed onto it --
    * `dangerouslyDisableSandbox` cannot lift a floor, so its denials are no reason to retry). The
    * profile is tagged and the command spawned only once a `log stream` for the tag is confirmed live;
-   * a success kills the stream without waiting, a failure (not an interrupt) drains it briefly and the
+   * a success waits for the stream's end canary (~2 ms), a failure (not an interrupt) drains it briefly, and the
    * result carries `sandboxViolations`. Omitted = untagged, no stream, byte-identical to before; the
-   * foreground Bash path is the one caller that asks.
+   * Bash tool asks, for foreground and background commands alike.
    */
   reportViolations?: boolean;
   /**
@@ -656,7 +656,7 @@ export interface RunCommandResult {
   profile?: string;
   /** Set when the child never actually launched (Node's "error" event) -- distinct from a signal-killed exit (exitCode null, this unset). */
   spawnError?: string;
-  /** Present when `reportViolations` was honoured and the run failed with denials of its own (`formatSandboxViolations` renders it). */
+  /** Present when `reportViolations` was honoured and the run has denials of its own: a failed run's all, a successful one's refused writes (`sandboxViolationsNote` renders it). */
   sandboxViolations?: SandboxViolationReport;
   /** Which settings applied to this run: the session's or the host's per-command ones, the launcher stages that ran, and who decided Unix sockets. */
   applied?: SandboxApplied;
@@ -2005,12 +2005,20 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       const monitor = violationMonitor;
       violationMonitor = undefined;
       if (monitor === undefined) return resolve(result);
-      // A success, an interrupt (nobody reads its result) or a launch failure: the stream goes now,
-      // without waiting. A real failure waits a bounded moment for its trailing denials.
-      if ((exitCode === 0 && !timedOut) || aborted || spawnError !== undefined) {
+      // An interrupt (nobody reads its result) or a launch failure: the stream goes now, without waiting.
+      if (aborted || spawnError !== undefined) {
         monitor.stop();
         return resolve(result);
       }
+      // A success is told of the writes it was refused; its stderr stays its own (`refusedNote` is a failure's).
+      if (exitCode === 0 && !timedOut) {
+        void monitor.settle().then((report) => {
+          const writes = stoppedWritesOnly(report);
+          resolve(writes.lines.length > 0 ? { ...result, sandboxViolations: writes } : result);
+        });
+        return;
+      }
+      // A real failure waits a bounded moment for its trailing denials.
       void monitor.drain().then((report) => {
         const note = refusedNote?.(report.lines) ?? "";
         if (note !== "" && !streamKilled) opts.onStderr?.(Buffer.from(note));

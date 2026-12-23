@@ -243,15 +243,18 @@ export interface ShellNotificationInput {
   status: "completed" | "failed" | "stopped";
   /** The wording the `task_notification` FRAME already carries -- the same text on both surfaces, never a second phrasing. */
   summary: string;
+  /** What the sandbox stopped (macOS), below the summary: its tags are this runtime's, its lines are escaped. */
+  sandboxNote?: string;
 }
 
-/** A background shell (Bash `run_in_background`, Monitor's command half). Tag list only, no body. */
+/** A background shell (Bash `run_in_background`, Monitor's command half). Tag list only; a body only for what the sandbox stopped. */
 export function renderShellNotification(input: ShellNotificationInput): string {
   return renderTaskNotification({
     taskId: xmlEscape(input.taskId),
     ...optionalEscaped(input.toolUseId, input.outputFile),
     status: statusWord(input.status),
     summary: xmlEscape(input.summary),
+    ...(nonEmpty(input.sandboxNote) ? { body: `\n${input.sandboxNote.split("\n").map((l) => (l === "<sandbox_violations>" || l === "</sandbox_violations>" ? l : xmlEscape(l))).join("\n")}` } : {}),
   });
 }
 

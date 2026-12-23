@@ -341,7 +341,21 @@ export interface PreToolUseHookInput extends BaseHookInput, McpToolProvenance, W
   /** Winter-only, Bash and PowerShell calls only: the absolute folder the call will run in (the folder an earlier `cd` carried to, else the session's). `cwd` above stays the session's folder. */
   tool_cwd?: string;
 }
-export interface PostToolUseHookInput extends BaseHookInput, McpToolProvenance, WinterMcpServerHookField, HostStartedHookField {
+/** One write the macOS sandbox refused a command: the kernel's word for it (`file-write-create`, `file-write-unlink`, ...) and the full path. */
+export interface SandboxStoppedWrite {
+  operation: string;
+  path: string;
+}
+
+// WINTER-ONLY, a Bash call on macOS: the writes its sandbox refused, as the kernel reported them (never read out of the
+// command's output), at most 50. Present after a failure and after a command that ended well alike; absent when there
+// are none, on another OS, and for a command that ran outside the sandbox. A background command's come with its end
+// (`SDKTaskNotificationMessage.sandbox_stopped_writes`).
+export interface SandboxStoppedWritesHookField {
+  sandbox_stopped_writes?: SandboxStoppedWrite[];
+}
+
+export interface PostToolUseHookInput extends BaseHookInput, McpToolProvenance, WinterMcpServerHookField, HostStartedHookField, SandboxStoppedWritesHookField {
   hook_event_name: "PostToolUse";
   tool_name: string;
   tool_input: unknown;
@@ -349,7 +363,7 @@ export interface PostToolUseHookInput extends BaseHookInput, McpToolProvenance, 
   tool_use_id: string;
   duration_ms?: number;
 }
-export interface PostToolUseFailureHookInput extends BaseHookInput, McpToolProvenance, WinterMcpServerHookField, HostStartedHookField {
+export interface PostToolUseFailureHookInput extends BaseHookInput, McpToolProvenance, WinterMcpServerHookField, HostStartedHookField, SandboxStoppedWritesHookField {
   hook_event_name: "PostToolUseFailure";
   tool_name: string;
   tool_input: unknown;

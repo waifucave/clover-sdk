@@ -230,6 +230,8 @@ export interface SDKTaskStartedMessage {
 export interface SDKTaskNotificationMessage {
   type: "system";
   subtype: "task_notification";
+  /** Winter-only, a background shell command on macOS: the writes its sandbox refused (`SandboxStoppedWritesHookField`). */
+  sandbox_stopped_writes?: { operation: string; path: string }[];
   task_id: string;
   tool_use_id?: string;
   status: "completed" | "failed" | "stopped";
