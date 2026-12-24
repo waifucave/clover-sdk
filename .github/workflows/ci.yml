@@ -94,6 +94,16 @@ jobs:
   # (four macOS jobs a run), so a job here can queue for an hour with no runner. So it runs ONCE per commit: on the
   # branch push, not again for a pull request from this repository (same commit, same build) and not for a `v*` tag
   # (release.yml's own build-platform builds that one). A newer push to the same branch takes a queued one's place.
+  lease-identity-windows:
+    # The only job on Windows: a process's start time through kernel32 and, for one this user can't open, the system's process list.
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: .bun-version }
+      - run: bun test packages/sdk/src/store/process-identity.test.ts packages/sdk/src/store/leases.test.ts
+
   build-platform:
     if: (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
     concurrency:

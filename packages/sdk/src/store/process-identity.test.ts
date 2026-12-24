@@ -127,7 +127,7 @@ test("lease read errors never become missing or corrupt recovery",()=>{
 
 // The default probe on this OS (Linux /proc, macOS libproc + kern.boottime, Windows GetProcessTimes), no injected seam.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { defaultLeaseIdentityProbe, darwinProcessIdentity, windowsProcessIdentity, leaseIdentityOs } from "./process-identity.ts";
+import { creationInProcessList, defaultLeaseIdentityProbe, darwinProcessIdentity, parseKinfoProc, windowsProcessIdentity, leaseIdentityOs } from "./process-identity.ts";
 
 const children: ChildProcess[] = [];
 afterEach(() => { for (const c of children.splice(0)) c.kill(); });
@@ -141,6 +141,35 @@ function deadPid(): number {
   return r.pid;
 }
 const real = defaultLeaseIdentityProbe();
+
+// A pid the system gave, after a restart, to a program of another user: this user can't open that process, and the system's process list still
+// tells when it started. The process that is always there and never this user's: launchd, init, or Windows' own.
+const systemPid = process.platform === "win32" ? 4 : 1;
+test("the start time of a process this user can't open is read all the same, and a lease of a stopped writer with its pid is taken over", () => {
+  const theirs = real!(systemPid);
+  expect(theirs).not.toBeNull();
+  expect(real!(systemPid)).toEqual(theirs);
+  const own = real!(process.pid)!, lock = path();
+  writeFileSync(lock, JSON.stringify({ pid: systemPid, startTimeMs: 1, processIdentity: { bootId: own.bootId, startTicks: own.startTicks } }));
+  expect(isLeaseHolderAlive(JSON.parse(readFileSync(lock, "utf8")))).toBe(false);
+  expect(acquireLease(lock).pid).toBe(process.pid);
+  // The same process as the lease says: still held.
+  writeFileSync(lock, JSON.stringify({ pid: systemPid, startTimeMs: 1, processIdentity: theirs }));
+  expect(() => acquireLease(lock)).toThrow("live process");
+});
+test("the process lists of macOS and Windows are read by their own layout", () => {
+  const kinfo = Buffer.alloc(648);
+  kinfo.writeBigInt64LE(1700000100n, 0); kinfo.writeInt32LE(42, 8); kinfo.writeInt32LE(77, 40);
+  expect(parseKinfoProc(kinfo, 77)).toEqual({ startSec: 1700000100, startUsec: 42 });
+  expect(parseKinfoProc(kinfo, 78)).toBeNull();
+  expect(parseKinfoProc(Buffer.alloc(0), 77)).toBeNull();
+  const list = Buffer.alloc(400); // two records, the second the last one
+  list.writeUInt32LE(200, 0); list.writeBigUInt64LE(133500000000000001n, 32); list.writeBigUInt64LE(4n, 80);
+  list.writeBigUInt64LE(133500000000000002n, 232); list.writeBigUInt64LE(88n, 280);
+  expect(creationInProcessList(list, 4)).toBe(133500000000000001n);
+  expect(creationInProcessList(list, 88)).toBe(133500000000000002n);
+  expect(creationInProcessList(list, 5)).toBeNull();
+});
 
 test("macOS and Windows identities are built from start time and boot time, tagged with their OS", () => {
   expect(darwinProcessIdentity(1700000000, 1700000100, 42)).toEqual({ bootId: "darwin:1700000000", startTicks: "1700000100000042" });
