@@ -361,6 +361,22 @@ describe("the bounds around the masks and the walk", () => {
 });
 
 describe.skipIf(skipBwrap)("on real bubblewrap: the bounds", () => {
+  test("a project in a full folder that is a write root too, with a pattern beside it: the command starts in the project and writes there; what the walk did not reach stays hidden", async () => {
+    const t = temp("full");
+    for (let i = 0; i < 400; i++) mk(t, "aa", `a${pad(i)}`);
+    const work = mk(t, "run", "work"), home = mk(t, "run", "home", "bots", "one", "memory");
+    writeFileSync(join(work, "here.txt"), "HERE");
+    writeFileSync(join(home, "note.txt"), "NOTE");
+    const d = computeDenyPaths({ sandboxSettings: { filesystem: { denyRead: [`${t}/run/home/bots/*/memory`] } } } as never);
+    const r = await look(t, { here: "run/work/here.txt", note: "run/home/bots/one/memory/note.txt" }, d, [work, t], { maxVisited: 100, maxMs: 60_000 }, work);
+    console.log(`unfinished-read-walk [a pattern beside]: read=${JSON.stringify(r.read)} wrote=${r.wrote} notWritable=${JSON.stringify(r.notWritable)} masked=${JSON.stringify(r.walks)} end=${r.end} err=${r.err.slice(0, 200)}`);
+    expect(r.end).toBe(true);
+    expect(r.read).toEqual(["here"]);
+    expect(r.wrote).toBe(true);
+    expect(r.notWritable).toEqual(["<root>"]);
+    expect(existsSync(join(t, "w.txt"))).toBe(false);
+  }, 60_000);
+
   test("a folder inside a person's plain read deny that the walk did not reach shows no mount point of its own; a write root bound back inside a masked folder is written", async () => {
     const h = temp("bw");
     // Sorted first, the person's denied folder is where the home's walk runs out: the folders in it it did not reach are hidden by that deny already.

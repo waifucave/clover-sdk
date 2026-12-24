@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- Linux: a command starts in its own folder, and writes there, when that folder lies in a larger one that is too full to look through whole, such as a project under a full `/tmp`. The larger folder is still read-only in that command, and what wasn't looked through in it still hidden. Until now the project went with it, and the command ended with "Can't chdir".
+
 ## 0.0.139
 
 - A session whose last writer was stopped opens again whoever has that writer's process number now. macOS and Windows can give the number to a program of another user, whose start time the runtime couldn't read, and the session then looked open for as long as that program ran. The start time comes from the system's own process list now. A session another live process writes to is refused as before.

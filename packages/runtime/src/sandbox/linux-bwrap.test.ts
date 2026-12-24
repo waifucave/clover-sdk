@@ -395,6 +395,38 @@ describe("linuxSandboxListsFor: a walk that can't finish (fails closed)", () => 
     expect(lists.writableRoots).toEqual([]);
     expect(lists.notHeld?.map((n) => n.root).sort()).toEqual(["/w", "/w/sub"]);
   });
+
+  describe("a root inside an unfinished walk, with a pattern beside it (one the outer walk was asked and that can't match in it)", () => {
+    // `/t` (a full temp folder: its walk stops, `/t/run` not entered) holds the project `/t/run/work`; the pattern is of `/t/run/home`, beside it.
+    const beside = { denyReadRegexes: ["^/t/run/home/bots/[^/]*/memory(/.*)?$"] };
+    const listsFor = (o: { cwd: string; writableRoots: string[] }, unfinished: string[]) => linuxSandboxListsFor({ ...o, ...beside } as Parameters<typeof linuxSandboxListsFor>[0],
+      (prefix, regexes) => ({ found: regexes.map(() => []), complete: !unfinished.includes(prefix), ...(prefix === "/t" ? { unwalked: ["/t/run"] } : {}) }));
+
+    test("its own walk finished: it stays writable, the outer one drops, and what the outer walk did not enter stays masked", () => {
+      const lists = listsFor({ cwd: "/t/run/work", writableRoots: ["/t/run/work", "/t"] }, ["/t"]);
+      expect(lists.writableRoots).toEqual(["/t/run/work"]);
+      expect(lists.notHeld).toEqual([{ root: "/t", prefix: "/t" }]);
+      expect(lists.denyRead).toContain("/t/run");
+      // Bound back inside the masked folder, so the command starts in it.
+      const dirs = new Set(["/t", "/t/run", "/t/run/work"]);
+      const plan = buildBwrapPlan({ ...lists, cwd: "/t/run/work", allowNetwork: false, disableUserns: false, seccomp: false, fs: { kind: (p: string) => (dirs.has(p) ? "dir" : null), list: () => [], mountStops: () => new Set<string>() } });
+      const masked = plan.args.findIndex((x, i) => x === "/t/run" && plan.args[i - 1] === "--tmpfs");
+      expect(masked).toBeGreaterThan(-1);
+      expect(plan.args.lastIndexOf("/t/run/work", plan.args.indexOf("--chdir") - 1)).toBeGreaterThan(masked);
+    });
+
+    test("its own walk didn't finish: it drops with the outer one", () => {
+      const lists = listsFor({ cwd: "/t/run/work", writableRoots: ["/t/run/work", "/t"] }, ["/t", "/t/run/work"]);
+      expect(lists.writableRoots).toEqual([]);
+      expect(lists.notHeld?.map((n) => n.root).sort()).toEqual(["/t", "/t/run/work"]);
+    });
+
+    test("it wasn't asked a pattern of the outer walk that can match in it (the working folder's protections, the outer one's here): it drops", () => {
+      const lists = listsFor({ cwd: "/t", writableRoots: ["/t", "/t/run/work"] }, ["/t"]);
+      expect(lists.writableRoots).toEqual([]);
+      expect(lists.notHeld?.map((n) => n.root).sort()).toEqual(["/t", "/t/run/work"]);
+    });
+  });
 });
 
 describe("linuxSandboxListsFor (the Seatbelt profile's policy as paths)", () => {

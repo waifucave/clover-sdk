@@ -2098,7 +2098,7 @@ export function linuxSandboxListsFor(
   const walkedWhole =(root: string, outer: string): boolean => {
     if (unfinished.includes(root)) return false;
     const mine = new Set((wanted.get(root) ?? []).map((w) => w.re));
-    return (wanted.get(outer) ?? []).every((w) => !mayMatchUnder(regexAnchorDir(w.re.source), root) || mine.has(w.re));
+    return (wanted.get(outer) ?? []).every((w) => !mayMatchUnder(regexAnchorDir(w.source), root) || mine.has(w.re));
   };
   // A READ pattern's walk that couldn't finish, anywhere (outside the roots or in one): what it did not reach is unknown, so EACH FOLDER IT DID NOT ENTER is masked for reads
   // in this command (fails closed for those folders only: what it walked stays readable, the matches it found are masked as any match) and the run says so
