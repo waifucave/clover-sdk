@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.140
 
 - Linux: a command starts in its own folder, and writes there, when that folder lies in a larger one that is too full to look through whole, such as a project under a full `/tmp`. The larger folder is still read-only in that command, and what wasn't looked through in it still hidden. Until now the project went with it, and the command ended with "Can't chdir".
 
