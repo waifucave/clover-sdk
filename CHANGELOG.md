@@ -4,9 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.143
 
 - Signing in to an MCP server: `oauth.callbackHost: "localhost"` makes the way back `http://localhost:<port>/callback`, for a service that lets an app registered with it name no other (Slack). It needs `clientId` and `callbackPort`. The listener then answers on both of that name's addresses, and a port that is taken on either is said. Without it the way back is `127.0.0.1`, as before.
+- An app that registers itself with a service at sign-in is named MOSS there; it was Clover, the name before.
 
 ## 0.0.142
 

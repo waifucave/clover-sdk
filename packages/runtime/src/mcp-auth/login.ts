@@ -100,7 +100,7 @@ export interface McpOAuthLogin {
 const activeFlows = new Map<string, (reason: "login_superseded") => void>();
 
 /** The name a dynamically registered client gives (an authorization server shows it at its consent page). */
-const CLIENT_NAME = "Clover";
+const CLIENT_NAME = "MOSS";
 
 function portOf(redirectUri: string): number | undefined {
   try {
