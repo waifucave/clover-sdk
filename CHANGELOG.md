@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.142
+
+- `gitProgram` (an option of a session): the host names the `git` the runtime runs for its own questions, by an absolute path: where a project's instruction files end, the git state in the prompt, whether a folder is in a repository, and worktrees. On a Mac `/usr/bin/git` can start `xcodebuild` first, which takes seconds. Without the option it is the `git` of the PATH, as before, and an agent's own `git` in a command always is.
+
 ## 0.0.141
 
 - Linux: a command writes in its own folder again when a protected file is missing in a folder between it and a larger writable one, such as a project in `~/Projects` while `~/Projects/node_modules` doesn't exist. That folder between is held read-only so that the missing file can't be made; until now the project inside it was read-only with it. The protected file is protected as before.
