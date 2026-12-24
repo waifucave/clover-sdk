@@ -10,10 +10,11 @@
 // start path: the session temp chain (`paths/temp.ts`), the transcript store (the sdk's `session-store.ts`), the
 // permission journal and the approval and auto-counter stores (each `ensureSecureDir`).
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { WINTER_BRAND, query, type SdkMessage } from "@waifucave/clover-agent-sdk";
+import { RpcPeer, serveAcpAgent, type AcpQueryFn } from "@waifucave/clover-agent-sdk/acp";
 import { spawnEmbeddedWorker } from "./embedded-host.ts";
 
 // START_PROOF_DIST=1 (the `windows` CI job's second leg) runs the BUILT Worker entry, the shape a published package has,
@@ -112,5 +113,50 @@ describe("the runtime starts and answers one plain turn", () => {
     expect(roots.length).toBeGreaterThan(0);
     // The transcript was written under the home (the sdk's session store walked and validated its levels).
     expect(jsonlFiles(join(home, "projects")).length).toBeGreaterThan(0);
+  }, 90_000);
+});
+
+describe("an ACP session opened again", () => {
+  test("held by another live process it is refused and says why; once that process has ended it opens, and the conversation goes on", async () => {
+    const home = tempDir("home"), tmpBase = tempDir("tmp"), cwd = tempDir("cwd");
+    let client!: RpcPeer;
+    const answers: string[] = [];
+    // A new agent each time, as a host that was started again has.
+    const agent = () => {
+      const server = serveAcpAgent({
+        query: query as unknown as AcpQueryFn, agentInfo: { name: "x", version: "0" }, write: (l) => client.feed(new TextEncoder().encode(l)),
+        options: { model: "winter-test/echo", env: sessionEnv(home, tmpBase), sandbox: { enabled: false }, spawnClaudeCodeProcess: (o: Parameters<typeof spawnEmbeddedWorker>[0]["spawn"]) => spawnEmbeddedWorker({ workerEntry: WORKER_ENTRY, spawn: o }) },
+      });
+      client = new RpcPeer({
+        write: (l) => server.feed(l), onRequest: async () => ({}),
+        onNotification: (_m, p) => { const u = (p as { update?: { sessionUpdate?: string; content?: { text?: string } } }).update; if (u?.sessionUpdate === "agent_message_chunk") answers.push(u.content?.text ?? ""); },
+      });
+      return server;
+    };
+    const prompt = (sessionId: string, text: string) => client.request("session/prompt", { sessionId, prompt: [{ type: "text", text }] }, 60_000);
+    let server = agent();
+    const { sessionId } = await client.request("session/new", { cwd, mcpServers: [] }, 60_000) as { sessionId: string };
+    await prompt(sessionId, "the first message");
+    await server.close();
+    const transcript = jsonlFiles(join(home, "projects")).find((f) => f.endsWith(`${sessionId}.jsonl`))!;
+    const holder = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 2147483647);"], { stdout: "ignore", stderr: "ignore" });
+    try {
+      writeFileSync(transcript.replace(/\.jsonl$/, ".lock"), JSON.stringify({ pid: holder.pid, startTimeMs: Date.now() }));
+      server = agent();
+      const refused = await client.request("session/resume", { sessionId, cwd, mcpServers: [] }, 60_000).catch((e: unknown) => e);
+      expect(String(refused)).toContain("couldn't be opened again");
+      expect(String(refused)).toContain("in use by another live process");
+    } finally {
+      holder.kill();
+      await holder.exited;
+    }
+    await client.request("session/resume", { sessionId, cwd, mcpServers: [] }, 60_000);
+    answers.length = 0;
+    await prompt(sessionId, "the second message");
+    expect(answers.join("")).toContain("the second message");
+    await server.close();
+    expect(jsonlFiles(join(home, "projects")).filter((f) => !f.includes("subagents"))).toEqual([transcript]);
+    const kept = await Bun.file(transcript).text();
+    expect([kept.includes("the first message"), kept.includes("the second message")]).toEqual([true, true]);
   }, 90_000);
 });

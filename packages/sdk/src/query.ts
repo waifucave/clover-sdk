@@ -422,8 +422,8 @@ const KILL_GRACE_MS = 50;
 const START_SAID_MAX = 8_192;
 /** Why a runtime ended before it was up: the first line of its last fatal message, without the program's prefix or the stack under it. */
 export function startFailure(stderr: string): string | undefined {
-  const line = stderr.split("\n").findLast((l) => /^winter: (fatal|embedded runtime)\b/.test(l));
-  const said = line?.replace(/^winter: (?:fatal: )?/, "").trim().slice(0, 400);
+  const lines = stderr.split("\n").filter((l) => /^winter: (fatal|embedded runtime)\b/.test(l));
+  const said = lines[lines.length - 1]?.replace(/^winter: (?:fatal: )?/, "").trim().slice(0, 400);
   return said === undefined || said === "" ? undefined : said;
 }
 function hookIdFor(event: string, source: "sdk", groupIndex: number, hookIndex: number): string {
