@@ -33,6 +33,7 @@
 // omitted means all three tiers, which is the pinned CLI default; `[]` is the hermetic-host mode
 // and reads nothing from the filesystem.
 import { execFileSync } from "node:child_process";
+import { gitProgram } from "../git-program.ts";
 import { prepareHostChildLaunch } from "../sandbox/host-child-floor.ts";
 import { realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -121,7 +122,7 @@ export function projectInstructionRoot(cwd: string): string | null {
   if (cached !== undefined) return cached;
   let root: string | null = null;
   try {
-    const launch = prepareHostChildLaunch("git", ["-C", key, "rev-parse", "--show-toplevel"], { cwd: key });
+    const launch = prepareHostChildLaunch(gitProgram(), ["-C", key, "rev-parse", "--show-toplevel"], { cwd: key });
     const out = execFileSync(launch.command, launch.args, {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],

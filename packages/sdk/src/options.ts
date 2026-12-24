@@ -564,6 +564,8 @@ export interface Options {
   execTool?: boolean;
   /** CLOVER option (E1): this computer's name for the script lock. See `RuntimeConfig.localComputerName`. */
   localComputerName?: string;
+  /** CLOVER option: the `git` the runtime runs for its own questions, as an absolute path. See `RuntimeConfig.gitProgram`. */
+  gitProgram?: string;
   /** CLOVER option (E1): a note appended to the `exec` manual, inside its budget. See `RuntimeConfig.execManualNote`. */
   execManualNote?: string;
   /** CLOVER option (E1c): the host's own top-level tools and their `group__name` wire names. See `RuntimeConfig.topLevelNames`. */

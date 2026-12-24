@@ -1272,6 +1272,7 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     ...(typeof options.hostToolSearch === "string" && options.hostToolSearch !== "" ? { hostToolSearch: options.hostToolSearch } : {}),
     ...(options.execTool === true ? { execTool: true } : {}),
     ...(typeof options.localComputerName === "string" && options.localComputerName !== "" ? { localComputerName: options.localComputerName } : {}),
+    ...(typeof options.gitProgram === "string" && options.gitProgram !== "" ? { gitProgram: options.gitProgram } : {}),
     ...(typeof options.execManualNote === "string" && options.execManualNote.trim() !== "" ? { execManualNote: options.execManualNote } : {}),
     ...(options.topLevelNames !== undefined ? { topLevelNames: { ...options.topLevelNames } } : {}),
     ...(typeof options.notificationPreamble === "string" && options.notificationPreamble.trim() !== "" ? { notificationPreamble: options.notificationPreamble } : {}),

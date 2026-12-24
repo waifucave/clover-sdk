@@ -818,6 +818,12 @@ export interface RuntimeConfig {
    */
   localComputerName?: string;
   /**
+   * Clover extension: the `git` the runtime runs for its own questions (where a project's instruction files end, the `gitStatus` of the
+   * system prompt, whether a folder is in a repository, worktrees), as an absolute path; any other text ends the session before it is up.
+   * Absent: `git` of the PATH. Never the agent's own: a `git` in a command is the PATH's.
+   */
+  gitProgram?: string;
+  /**
    * Clover extension (E1): a note the host appends to the `exec` manual (for example, which computer a session's paths
    * mean). Counted in the manual's token budget.
    */

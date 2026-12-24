@@ -47,6 +47,7 @@ import { restoreChildRoster } from "./subagents/restore.ts";
 // Review r2 finding 9's process-group sweep -- the embedded ABORT's first act, as it is SIGTERM's.
 import { killAllTaskProcessGroups } from "./tools/impl/background-task-runtime.ts";
 import { sweepLinuxRuns } from "./sandbox/linux-runs.ts";
+import { setGitProgram } from "./git-program.ts";
 import { setHostWorkflowWorkerCommand, type WorkerCommand } from "./workflows/sandbox.ts";
 import { EMBEDDED_ABORT_END_INPUT_REQUEST_ID, EMBEDDED_ABORT_INTERRUPT_REQUEST_ID } from "./embedded-protocol.ts";
 import { acquireProtectedStoreBootstrap, createProtectedRuntimeStore, protectedStoreOwnerSignal, protectedStoreStartupOutcome, releaseProtectedStoreBootstrap, retainProtectedStoreBootstrap, type ProtectedStoreBootstrap, type OpenedProtectedStoreBootstrap, type ProtectedStoreOwnershipOutcome } from "./guest/store-bootstrap.ts";
@@ -216,6 +217,7 @@ function isSyntheticAbortAck(frame: WinterFrame): boolean {
 export async function runEmbeddedSession(opts: EmbeddedSessionOptions): Promise<number> {
   let releaseBrokerRequirement: (() => void) | undefined;
   let releaseHostChildFloor: (() => void) | undefined;
+  let releaseGitProgram: (() => void) | undefined;
   let hostCodeProtection: HostCodeProtectionLease | undefined;
   const { env, write, writeErr } = opts;
   let signal = opts.signal;
@@ -272,6 +274,7 @@ export async function runEmbeddedSession(opts: EmbeddedSessionOptions): Promise<
       opts.onHostCodeProtectionBound?.(hostCodeProtection);
     }
     const config = parseConfigFromArgv(opts.argv);
+    releaseGitProgram = setGitProgram(config.gitProgram);
     assertRuntimeExecutionPosture(config, opts.linuxSessionAdmission);
     if (opts.linuxSessionAdmission !== undefined) {
       if (Object.keys(env).length !== 0) throw new Error("fresh Linux execution requires its fixed clean environment");
@@ -461,6 +464,7 @@ export async function runEmbeddedSession(opts: EmbeddedSessionOptions): Promise<
     } finally {
       if (opts.linuxSessionAdmission !== undefined) closeLinuxSession(opts.linuxSessionAdmission);
       hostCodeProtection?.close();
+      releaseGitProgram?.();
       try { releaseHostChildFloor?.(); }
       finally { releaseBrokerRequirement?.(); }
     }
