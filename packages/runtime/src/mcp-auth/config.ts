@@ -9,7 +9,7 @@
 // and handed to hooks, none of which may ever carry one.
 import { evaluateMcpAuthUrl, isLoopbackMcpServer } from "./fetch-policy.ts";
 
-const OAUTH_KEYS: ReadonlySet<string> = new Set(["clientId", "clientSecretRef", "callbackPort", "authServerMetadataUrl", "scopes"]);
+const OAUTH_KEYS: ReadonlySet<string> = new Set(["clientId", "clientSecretRef", "callbackPort", "callbackHost", "authServerMetadataUrl", "scopes"]);
 const SECRET_REF_KEYS: ReadonlySet<string> = new Set(["kind"]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -25,9 +25,9 @@ export function validateMcpOAuthConfig(oauth: unknown, serverUrl?: string): stri
   if (!isPlainObject(oauth)) return "MCP server config 'oauth' must be an object";
   for (const key of Object.keys(oauth)) {
     if (key === "clientSecret") return "MCP server config 'oauth.clientSecret' is refused: a client secret never lives in a config -- store it in the Keychain (the host's sign-in door) and mark it with 'oauth.clientSecretRef': { kind: \"keychain\" }";
-    if (!OAUTH_KEYS.has(key)) return `MCP server config 'oauth' has an unknown key ${JSON.stringify(key)} (expected clientId, clientSecretRef, callbackPort, authServerMetadataUrl, scopes)`;
+    if (!OAUTH_KEYS.has(key)) return `MCP server config 'oauth' has an unknown key ${JSON.stringify(key)} (expected clientId, clientSecretRef, callbackPort, callbackHost, authServerMetadataUrl, scopes)`;
   }
-  const { clientId, clientSecretRef, callbackPort, authServerMetadataUrl, scopes } = oauth;
+  const { clientId, clientSecretRef, callbackPort, callbackHost, authServerMetadataUrl, scopes } = oauth;
   if (clientId !== undefined && (typeof clientId !== "string" || clientId.trim() === "")) return "MCP server config 'oauth.clientId' must be a non-empty string";
   if (clientSecretRef !== undefined) {
     if (clientId === undefined) return "MCP server config 'oauth.clientSecretRef' needs 'oauth.clientId': a secret belongs to a pre-registered client";
@@ -42,6 +42,10 @@ export function validateMcpOAuthConfig(oauth: unknown, serverUrl?: string): stri
   }
   if (callbackPort !== undefined && (typeof callbackPort !== "number" || !Number.isInteger(callbackPort) || callbackPort < 1 || callbackPort > 65535)) {
     return "MCP server config 'oauth.callbackPort' must be an integer port (1-65535)";
+  }
+  if (callbackHost !== undefined) {
+    if (callbackHost !== "127.0.0.1" && callbackHost !== "localhost") return "MCP server config 'oauth.callbackHost' must be \"127.0.0.1\" or \"localhost\"";
+    if (callbackHost === "localhost" && (clientId === undefined || callbackPort === undefined)) return "MCP server config 'oauth.callbackHost' \"localhost\" needs 'oauth.clientId' and 'oauth.callbackPort': it is for a pre-registered client whose way back names them";
   }
   if (authServerMetadataUrl !== undefined) {
     if (typeof authServerMetadataUrl !== "string") return "MCP server config 'oauth.authServerMetadataUrl' must be a URL string";

@@ -263,6 +263,8 @@ export interface McpOAuthSecretRef {
  *   account (see `McpOAuthSecretRef`).
  * - `callbackPort` -- the loopback port the sign-in listener binds (`http://127.0.0.1:<port>/callback`);
  *   a pre-registered client usually needs it fixed. Absent: an ephemeral port (DCR persists it).
+ * - `callbackHost` -- `"localhost"`: the way back is `http://localhost:<port>/callback`, for a service that lets a
+ *   pre-registered client name no other (Slack). With `clientId` and `callbackPort` only. Absent: `127.0.0.1`.
  * - `authServerMetadataUrl` -- the authorization server's RFC 8414 metadata document, for a server that
  *   publishes no RFC 9728 protected-resource metadata.
  * - `scopes` -- the scopes to request (absent: the server's own `scopes_supported`).
@@ -271,6 +273,7 @@ export interface McpOAuthConfig {
   clientId?: string;
   clientSecretRef?: McpOAuthSecretRef;
   callbackPort?: number;
+  callbackHost?: "127.0.0.1" | "localhost";
   authServerMetadataUrl?: string;
   scopes?: string[];
 }

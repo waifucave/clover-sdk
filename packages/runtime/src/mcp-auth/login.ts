@@ -18,7 +18,8 @@
 //
 // WHAT WINTER ADDS, because the client package leaves it to the host:
 //   - the LOOPBACK LISTENER, bound on `127.0.0.1` and registered as the SAME literal
-//     `http://127.0.0.1:<port>/callback` (Claude Code binds one host and registers another);
+//     `http://127.0.0.1:<port>/callback` (Claude Code binds one host and registers another), or, where a
+//     pre-registered client's service takes only that (`oauth.callbackHost`), as `localhost`, bound on both of its addresses;
 //   - `state`: 32 random bytes, compared in constant time BEFORE the code is redeemed. A callback with a
 //     wrong or missing `state` is answered 400 and the flow keeps waiting -- a stray or forged request
 //     must not end the user's real sign-in;
@@ -157,8 +158,19 @@ function originOf(url: string): string {
 }
 
 /** Binds the loopback listener; `port` 0 is ephemeral. Throws when a FIXED port is taken. */
-function bindListener(port: number, handler: (req: Request) => Promise<Response> | Response): ReturnType<typeof Bun.serve> {
-  return Bun.serve({ hostname: "127.0.0.1", port, fetch: handler });
+function bindListener(port: number, handler: (req: Request) => Promise<Response> | Response, hostname = "127.0.0.1"): ReturnType<typeof Bun.serve> {
+  return Bun.serve({ hostname, port, fetch: handler });
+}
+
+/** The same on `::1`, for a way back that names `localhost`: a browser may take either address for that name, and the code must reach nobody
+ *  else's listener. Throws when the port is taken there; undefined on a machine without IPv6. */
+function bindV6(port: number, handler: (req: Request) => Promise<Response> | Response): ReturnType<typeof Bun.serve> | undefined {
+  try {
+    return bindListener(port, handler, "::1");
+  } catch (err) {
+    if ((err as { code?: unknown }).code === "EADDRINUSE") throw err;
+    return undefined;
+  }
 }
 
 export async function startMcpOAuthLogin(opts: StartMcpOAuthLoginOptions): Promise<McpOAuthLogin> {
@@ -193,6 +205,9 @@ export async function startMcpOAuthLogin(opts: StartMcpOAuthLoginOptions): Promi
   };
 
   let server: ReturnType<typeof Bun.serve> | undefined;
+  let serverV6: ReturnType<typeof Bun.serve> | undefined;
+  // Only a pre-registered client whose service takes no other way back names it `localhost`.
+  const callbackHost = oauth.callbackHost === "localhost" && oauth.clientId !== undefined && oauth.callbackPort !== undefined ? "localhost" : "127.0.0.1";
   let onCallback: (req: Request) => Promise<Response> = async () => page("Not ready", 503);
   // Flow state, in memory for the flow's lifetime (see the header).
   let codeVerifier: string | undefined;
@@ -229,6 +244,7 @@ export async function startMcpOAuthLogin(opts: StartMcpOAuthLoginOptions): Promi
     if (oauth.callbackPort !== undefined) {
       try {
         server = bindListener(oauth.callbackPort, handler);
+        if (callbackHost === "localhost") serverV6 = bindV6(oauth.callbackPort, handler);
       } catch {
         throw new McpOAuthError("callback_port_unavailable", `the sign-in callback port ${oauth.callbackPort} (oauth.callbackPort) is in use`);
       }
@@ -246,7 +262,7 @@ export async function startMcpOAuthLogin(opts: StartMcpOAuthLoginOptions): Promi
       }
       server ??= bindListener(0, handler);
     }
-    redirectUri = `http://127.0.0.1:${server.port}${MCP_OAUTH_CALLBACK_PATH}`;
+    redirectUri = `http://${callbackHost}:${server.port}${MCP_OAUTH_CALLBACK_PATH}`;
 
     // `oauth.authServerMetadataUrl`: the out-of-band discovery seed `discoveryState` exists for. The MCP
     // client then skips RFC 8414 discovery and uses this document.
@@ -395,6 +411,7 @@ export async function startMcpOAuthLogin(opts: StartMcpOAuthLoginOptions): Promi
     if (!verdict.ok) throw new McpOAuthError("policy_refused", `the authorization URL is refused: ${verdict.reason}`);
   } catch (err) {
     server?.stop(true);
+    serverV6?.stop(true);
     release();
     throw err;
   }
@@ -428,6 +445,7 @@ export async function startMcpOAuthLogin(opts: StartMcpOAuthLoginOptions): Promi
     // superseding sign-in can bind the same port at once), while the response that ended the flow --
     // this may be running inside the callback's own handler -- is still delivered to the browser.
     void liveServer.stop();
+    void serverV6?.stop();
     settle(outcome);
   };
   const timer = setTimeout(() => finish({ ok: false, reason: "login_timeout" }), timeoutMs);

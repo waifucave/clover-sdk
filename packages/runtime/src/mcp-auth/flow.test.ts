@@ -167,6 +167,31 @@ describe("sign-in: CIMD and pre-registered clients", () => {
     expect(await refreshMcpOAuthToken({ account: mcpOAuthTokenAccount(fx.mcpUrl), store })).toEqual({ ok: true, generation: 2 });
   });
 
+  test("a PRE-REGISTERED client whose service takes only `localhost` comes back there, and the listener is gone after on both of its addresses", async () => {
+    const port = freeCallbackPort();
+    const fx = fixture({ dcr: false, preregistered: [{ clientId: "team-app", clientSecret: "pre-secret-value", redirectUris: [`http://localhost:${port}/callback`] }] });
+    const store = createMemoryMcpOAuthStore({ [mcpOAuthClientSecretAccount(fx.mcpUrl)]: "pre-secret-value" });
+    const { outcome, callbackStatus } = await signIn(fx, store, { oauth: { clientId: "team-app", clientSecretRef: { kind: "keychain" }, callbackPort: port, callbackHost: "localhost" } });
+    expect({ outcome, callbackStatus }).toEqual({ outcome: { ok: true }, callbackStatus: 200 });
+    expect(fx.authorizeRedirects).toEqual([`http://localhost:${port}/callback`]);
+    expect(await readClientRecord(store, mcpOAuthClientAccount(fx.mcpUrl))).toMatchObject({ registeredVia: "preregistered", redirectUri: `http://localhost:${port}/callback` });
+    expect([await listenerIsClosed(`http://127.0.0.1:${port}/callback`), await listenerIsClosed(`http://[::1]:${port}/callback`)]).toEqual([true, true]);
+    expect(await refreshMcpOAuthToken({ account: mcpOAuthTokenAccount(fx.mcpUrl), store })).toEqual({ ok: true, generation: 2 });
+  });
+
+  test("a way back on `localhost` whose port is taken on `::1` says so, and nothing is asked of the service", async () => {
+    const port = freeCallbackPort();
+    let taken: ReturnType<typeof Bun.serve>;
+    try { taken = Bun.serve({ hostname: "::1", port, fetch: () => new Response("busy") }); } catch { return; /* no IPv6 here */ }
+    try {
+      const fx = fixture({ dcr: false, preregistered: [{ clientId: "team-app", redirectUris: [`http://localhost:${port}/callback`] }] });
+      await expect(startMcpOAuthLogin({ serverUrl: fx.mcpUrl, store: createMemoryMcpOAuthStore(), oauth: { clientId: "team-app", callbackPort: port, callbackHost: "localhost" } })).rejects.toMatchObject({ code: "callback_port_unavailable" });
+      expect([fx.authorizeRedirects, activeMcpOAuthLoginCount(), await listenerIsClosed(`http://127.0.0.1:${port}/callback`)]).toEqual([[], 0, true]);
+    } finally {
+      taken.stop(true);
+    }
+  });
+
   test("I-A: the normal pre-registered flow binds the secret to its issuer on first success (TOFU)", async () => {
     const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
     const port = probe.port as number;
