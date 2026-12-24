@@ -134,9 +134,9 @@ describe("an ACP session opened again", () => {
       });
       return server;
     };
-    const prompt = (sessionId: string, text: string) => client.request("session/prompt", { sessionId, prompt: [{ type: "text", text }] }, 60_000);
+    const prompt = (sessionId: string, text: string) => client.request("session/prompt", { sessionId, prompt: [{ type: "text", text }] }, { timeoutMs: 60_000 });
     let server = agent();
-    const { sessionId } = await client.request("session/new", { cwd, mcpServers: [] }, 60_000) as { sessionId: string };
+    const { sessionId } = await client.request("session/new", { cwd, mcpServers: [] }, { timeoutMs: 60_000 }) as { sessionId: string };
     await prompt(sessionId, "the first message");
     await server.close();
     const transcript = jsonlFiles(join(home, "projects")).find((f) => f.endsWith(`${sessionId}.jsonl`))!;
@@ -144,14 +144,14 @@ describe("an ACP session opened again", () => {
     try {
       writeFileSync(transcript.replace(/\.jsonl$/, ".lock"), JSON.stringify({ pid: holder.pid, startTimeMs: Date.now(), processIdentity: defaultLeaseIdentityProbe()!(holder.pid) }));
       server = agent();
-      const refused = await client.request("session/resume", { sessionId, cwd, mcpServers: [] }, 60_000).catch((e: unknown) => e);
+      const refused = await client.request("session/resume", { sessionId, cwd, mcpServers: [] }, { timeoutMs: 60_000 }).catch((e: unknown) => e);
       expect(String(refused)).toContain("couldn't be opened again");
       expect(String(refused)).toContain("in use by another live process");
     } finally {
       holder.kill();
       await holder.exited;
     }
-    await client.request("session/resume", { sessionId, cwd, mcpServers: [] }, 60_000);
+    await client.request("session/resume", { sessionId, cwd, mcpServers: [] }, { timeoutMs: 60_000 });
     answers.length = 0;
     await prompt(sessionId, "the second message");
     expect(answers.join("")).toContain("the second message");
