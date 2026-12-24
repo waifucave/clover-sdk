@@ -1889,9 +1889,12 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
     const stdinPipe = opts.stdin === true ? child.stdin : null;
     stdinPipe?.on("error", () => { /* the command closed its input: the next write says so */ });
     if (child.pid !== undefined) opts.onSpawned?.({ pid: child.pid, ...(stdinPipe ? { writeStdin: (data: string) => new Promise<void>((done, fail) => { if (stdinPipe.destroyed || stdinPipe.writableEnded) fail(new Error("the command's input is closed")); else stdinPipe.write(data, (e) => (e ? fail(e) : done())); }), closeStdin: () => { if (!stdinPipe.destroyed && !stdinPipe.writableEnded) stdinPipe.end(); } } : {}), startReport: { ...((runReport.notWritable ?? []).length > 0 ? { notWritable: [...runReport.notWritable!] } : {}), ...((runReport.unfinishedReadWalks ?? []).length > 0 ? { unfinishedReadWalks: [...runReport.unfinishedReadWalks!] } : {}), ...((runReport.writeRootsLeftOut ?? []).length > 0 ? { writeRootsLeftOut: runReport.writeRootsLeftOut!.map((l) => ({ ...l })) } : {}), ...((runReport.writeRootsReadOnly ?? []).length > 0 ? { writeRootsReadOnly: runReport.writeRootsReadOnly!.map((l) => ({ ...l })) } : {}) }, stopOwnedProcess: () => stopAll(), pauseOutput() { if(hostOutput)hostOutput.pause();else{child.stdout!.pause(); child.stderr!.pause();} }, resumeOutput() { if(hostOutput)hostOutput.resume();else{child.stdout!.resume(); child.stderr!.resume();} } });
+    // A write into a folder held read-only was refused, in the system's own words: a command can say so and still end with 0.
+    let saidReadOnly = false;
     const onChunk = (chunk: Buffer, forward: ((c: Buffer) => void) | undefined) => {
       if (leftBehind !== undefined) return leftBehind.feed(chunk);
       if (streamKilled) return;
+      if (heldNote !== "" && !saidReadOnly && chunk.includes("Read-only file system")) saidReadOnly = true;
       forward?.(chunk);
       streamedBytes += chunk.length;
       if (streamedBytes > maxStreamedBytes) {
@@ -1966,9 +1969,9 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
       opts.signal?.removeEventListener("abort", onAbort);
       if (heldStderr !== undefined && bwrapReportRead && !timedOut && !aborted && !streamKilled && linuxStartLost({ exitCode, status: bwrapStatus, stdout: sawStdout, stderr: heldStderr.toString("utf8") })) { start.lost = heldStderr; heldStderr = undefined; }
       else letGoStderr();
-      // Linux: a failed command whose sandbox held folders for missing protected paths says which, as lane C's fence
+      // Linux: a command that failed, or was refused a write as read-only, whose sandbox held folders for missing protected paths says which, as lane C's fence
       // does (a write there fails as a read-only file system, which alone doesn't say why).
-      if (heldNote !== "" && start.lost === undefined && exitCode !== 0 && !aborted && !streamKilled) opts.onStderr?.(Buffer.from(heldNote));
+      if (heldNote !== "" && start.lost === undefined && (exitCode !== 0 || saidReadOnly) && !aborted && !streamKilled) opts.onStderr?.(Buffer.from(heldNote));
       // B1: what the command made at a protected path the sandbox couldn't hold is moved aside now, at ITS end (a
       // background command's too), and said.
       // What was moved aside, what couldn't be and what couldn't be swept: data on the result, never on the command's own

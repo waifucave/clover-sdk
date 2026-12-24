@@ -697,7 +697,7 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
     if (!heldIds.has(p)) heldIds.set(p, h);
     return h.kind === "link" ? "other" : h.kind;
   };
-  const writeSide = (keep: (p: string) => boolean): void => {
+  const holdSide = (keep: (p: string) => boolean): void => {
     for (const h of [...holders].filter(keep).sort(byDepth)) if (fs.kind(h) === "dir") a.push("--bind", h, h);
     for (const n of [...naming].filter(keep).sort(byDepth)) {
       if (holdLook(n) !== "dir") continue;
@@ -708,6 +708,16 @@ function buildBwrapPlanWith(input: BwrapPlanInput, opened: Set<number>): BwrapPl
         const k = fs.kind(c);
         if (k === "dir" || k === "file") a.push("--bind", c, c);
       }
+    }
+  };
+  const writeSide = (keep: (p: string) => boolean): void => {
+    holdSide(keep);
+    // A write root inside a held folder (a project in a larger root, a denied name missing in a folder between the two) was covered by that folder's read-only
+    // bind: it is bound writable again, shallowest first, and what is held inside it mounted again after it. The held folder itself stays read-only for new names.
+    for (const r of [...roots].sort(rootDepth)) {
+      if (!placesHolding(dirname(r)).some((n) => naming.has(n) && keep(n)) || insideOneOf(fenced, r)) continue;
+      bindRoot(r);
+      holdSide((p) => keep(p) && p !== r && inside(p, r));
     }
     for (const d of [...denyWrite].filter(keep).sort(byDepth)) {
       const k = holdLook(d);

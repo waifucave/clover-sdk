@@ -90,6 +90,26 @@ describe("buildBwrapPlan", () => {
     expect(pairs(args, "--ro-bind")).not.toContain("/w/.git");
   });
 
+  test("a write root inside a held folder is bound writable again after it, with what is held inside it; the held folder stays read-only", () => {
+    const fs = fakeFs(["/t", "/t/u", "/t/u/w", "/t/u/w/cfg", "/t/u/w/cfg/own"], ["/t/u/w/kept"]);
+    const { args, held } = buildBwrapPlan({
+      ...base, writableRoots: ["/t", "/t/u/w", "/t/u/w/cfg/own"], cwd: "/t/u/w", fs, denyRead: [],
+      denyWrite: ["/t/u/.missing", "/t/u/w/kept", "/t/u/w/cfg/.missing"],
+    });
+    expect(held.map((h) => h.folder)).toEqual(["/t/u", "/t/u/w/cfg"]);
+    const mounts = args.flatMap((a, i) => (a === "--bind" || a === "--ro-bind" ? [`${a === "--bind" ? "rw" : "ro"} ${args[i + 1]}`] : []));
+    // What a path gets is the last mount at or above it.
+    const at = (p: string) => mounts.filter((m) => p === m.slice(3) || p.startsWith(`${m.slice(3)}/`)).at(-1);
+    expect(["/t/u/new", "/t/u/w/new", "/t/u/w/kept", "/t/u/w/cfg/new", "/t/u/w/cfg/own/new"].map(at)).toEqual(["ro /t/u", "rw /t/u/w", "ro /t/u/w/kept", "ro /t/u/w/cfg", "rw /t/u/w/cfg/own"]);
+  });
+
+  test("a write root inside a held folder that a write deny covers stays read-only, and is named", () => {
+    const fs = fakeFs(["/t", "/t/u", "/t/u/shut", "/t/u/shut/w"]);
+    const { args, readOnlyRoots } = buildBwrapPlan({ ...base, writableRoots: ["/t", "/t/u/shut/w"], cwd: "/t", fs, denyRead: [], denyWrite: ["/t/u/.missing", "/t/u/shut"] });
+    expect(args.lastIndexOf("/t/u/shut")).toBeGreaterThan(args.lastIndexOf("/t/u/shut/w"));
+    expect(readOnlyRoots).toEqual([{ path: "/t/u/shut/w", deny: "/t/u/shut" }]);
+  });
+
   test("a protected folder made for the run that is not there when the plan looks is checked at the end itself, first; one that is there, a write deny or a root is not", () => {
     const fs = fakeFs(["/w", "/w/r", "/w/.vscode"], []);
     const { unheld } = buildBwrapPlan({

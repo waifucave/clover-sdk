@@ -83,6 +83,18 @@ describe("the Linux sandbox (bubblewrap)", () => {
     expect(readFileSync(join(cwd, "cfg", "other.json"), "utf8")).toBe("z\n");
   });
 
+  linuxTest("a working folder in a larger write root: a file is written there, also beside a protected file that is missing in a folder between the two; that file can't be made, and the note says why", async () => {
+    const outer = temp("clover-a3-lx-outer-"), cwd = join(outer, "between", "work");
+    mkdirSync(cwd, { recursive: true });
+    const r = await run("echo a > in.txt; echo b > ../secret.txt; echo c > ../other.txt; echo done", cwd, { writableRoots: [outer], denyWritePaths: [join(outer, "between", "secret.txt")] });
+    expect([r.exitCode, r.out]).toEqual([0, "done\n"]);
+    expect(readFileSync(join(cwd, "in.txt"), "utf8")).toBe("a\n");
+    expect(readdirSync(join(outer, "between"))).toEqual(["work"]);
+    expect(r.err).toContain(`read-only here, so nothing new can be made in it (a protected path in it doesn't exist yet): ${join(outer, "between")}`);
+    // Nothing refused: nothing said.
+    expect((await run("echo a > again.txt", cwd, { writableRoots: [outer], denyWritePaths: [join(outer, "between", "secret.txt")] })).err).toBe("");
+  });
+
   linuxTest("a read-denied file reads as nothing, a read-denied folder as empty, and the run folder is hidden", async () => {
     const cwd = temp("clover-a3-lx-cwd-"), home = temp("clover-a3-lx-home-");
     writeFileSync(join(cwd, ".env"), "TOKEN=hunter2");
