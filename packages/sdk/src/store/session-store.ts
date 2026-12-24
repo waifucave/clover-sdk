@@ -111,6 +111,8 @@ export const DIALECT_RECORD_ENTRY_TYPE = "winter_dialect_record";
  * path level, because that is where the deletion transaction lives.
  */
 export const PROVIDER_STATE_FILE_SUFFIX = ".provider-state.jsonl";
+/** What the runtime itself keeps beside a session (its permission journal, its durable approvals, its auto-mode counters): it goes with the session. */
+export const RUNTIME_SIDECAR_SUFFIXES = [".permission-journal.jsonl", ".approvals.jsonl", ".auto-state.json"] as const;
 
 // WS-03 §10 pins this as EXACTLY these six members — Task 9 fix-round 1 (MAJOR finding) reverted an
 // earlier `listProjectKeys?()` addition here after review: exports.json's lack of field-level detail
@@ -931,6 +933,7 @@ export class WinterCompatibilitySessionStore implements SessionStore {
       rmIfExists(`${stem}.summary.json`);
       rmIfExists(`${stem}.meta.json`);
       rmIfExists(`${stem}${PROVIDER_STATE_FILE_SUFFIX}`);
+      for (const suffix of RUNTIME_SIDECAR_SUFFIXES) rmIfExists(`${stem}${suffix}`);
       // The <sessionId>/ subagent directory, if present — which carries each child's OWN sidecar
       // (`subagents/agent-<id>.provider-state.jsonl`), so the recursive removal covers those.
       rmSync(stem, { recursive: true, force: true });

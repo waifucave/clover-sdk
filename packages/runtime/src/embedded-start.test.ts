@@ -15,6 +15,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { WINTER_BRAND, query, type SdkMessage } from "@waifucave/clover-agent-sdk";
 import { RpcPeer, serveAcpAgent, type AcpQueryFn } from "@waifucave/clover-agent-sdk/acp";
+import { defaultLeaseIdentityProbe } from "../../sdk/src/store/process-identity.ts";
 import { spawnEmbeddedWorker } from "./embedded-host.ts";
 
 // START_PROOF_DIST=1 (the `windows` CI job's second leg) runs the BUILT Worker entry, the shape a published package has,
@@ -141,7 +142,7 @@ describe("an ACP session opened again", () => {
     const transcript = jsonlFiles(join(home, "projects")).find((f) => f.endsWith(`${sessionId}.jsonl`))!;
     const holder = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 2147483647);"], { stdout: "ignore", stderr: "ignore" });
     try {
-      writeFileSync(transcript.replace(/\.jsonl$/, ".lock"), JSON.stringify({ pid: holder.pid, startTimeMs: Date.now() }));
+      writeFileSync(transcript.replace(/\.jsonl$/, ".lock"), JSON.stringify({ pid: holder.pid, startTimeMs: Date.now(), processIdentity: defaultLeaseIdentityProbe()!(holder.pid) }));
       server = agent();
       const refused = await client.request("session/resume", { sessionId, cwd, mcpServers: [] }, 60_000).catch((e: unknown) => e);
       expect(String(refused)).toContain("couldn't be opened again");

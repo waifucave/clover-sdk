@@ -127,7 +127,7 @@ test("lease read errors never become missing or corrupt recovery",()=>{
 
 // The default probe on this OS (Linux /proc, macOS libproc + kern.boottime, Windows GetProcessTimes), no injected seam.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { creationInProcessList, defaultLeaseIdentityProbe, darwinProcessIdentity, parseKinfoProc, windowsProcessIdentity, leaseIdentityOs } from "./process-identity.ts";
+import { creationInProcessList, defaultLeaseIdentityProbe, darwinProcessIdentity, listedLeaseIdentity, parseKinfoProc, windowsProcessIdentity, leaseIdentityOs } from "./process-identity.ts";
 
 const children: ChildProcess[] = [];
 afterEach(() => { for (const c of children.splice(0)) c.kill(); });
@@ -156,6 +156,13 @@ test("the start time of a process this user can't open is read all the same, and
   // The same process as the lease says: still held.
   writeFileSync(lock, JSON.stringify({ pid: systemPid, startTimeMs: 1, processIdentity: theirs }));
   expect(() => acquireLease(lock)).toThrow("live process");
+});
+test("the system's process list tells the same start as the process itself does", () => {
+  if (process.platform === "linux") return expect(listedLeaseIdentity(process.pid)).toBeNull();
+  for (const pid of [process.pid, liveChild()]) {
+    expect(real!(pid)).not.toBeNull();
+    expect(listedLeaseIdentity(pid)).toEqual(real!(pid));
+  }
 });
 test("the process lists of macOS and Windows are read by their own layout", () => {
   const kinfo = Buffer.alloc(648);

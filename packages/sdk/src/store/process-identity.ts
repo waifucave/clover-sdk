@@ -50,6 +50,7 @@ function loadFfi(): FfiModule | null {
 }
 type RawReader = (pid: number) => { startSec: number; startUsec: number } | null;
 let darwinReader: RawReader | null | undefined;
+let darwinListed: RawReader | undefined;
 let darwinBootSec: number | null | undefined;
 /** `struct kinfo_proc` (sysctl KERN_PROC_PID, what `ps` reads): its size, its start time and its pid. */
 export function parseKinfoProc(info: Buffer, pid: number): { startSec: number; startUsec: number } | null {
@@ -84,6 +85,7 @@ function loadDarwin(): RawReader | null {
       if (sysctlMib(ffi.ptr(mib), 4, ffi.ptr(info), ffi.ptr(len), 0, 0n) !== 0 || len.readBigUInt64LE(0) !== 648n) return null;
       return parseKinfoProc(info, pid);
     };
+    darwinListed = listed;
     darwinReader = (pid) => {
       const info = Buffer.alloc(136); // struct proc_bsdinfo (PROC_PIDTBSDINFO = 3)
       if (pidinfo(pid, 3, 0n, ffi.ptr(info), 136) !== 136) return listed(pid);
@@ -105,6 +107,7 @@ export const readDarwinProcessIdentity: LeaseIdentityProbe = (pid) => {
 
 type WinReader = (pid: number) => bigint | null;
 let windowsReader: WinReader | null | undefined;
+let windowsListed: WinReader | undefined;
 let windowsBootMs: number | undefined;
 /** The creation time of `pid` in the system's own process list (`SYSTEM_PROCESS_INFORMATION` records, 64-bit), or null. */
 export function creationInProcessList(list: Buffer, pid: number): bigint | null {
@@ -150,6 +153,7 @@ function loadWindows(): WinReader | null {
       }
       return null;
     };
+    windowsListed = listed;
     windowsReader = (pid) => {
       const handle = open(0x1000, 0, pid); // PROCESS_QUERY_LIMITED_INFORMATION
       if (!handle) return listed(pid);
@@ -171,6 +175,16 @@ export const readWindowsProcessIdentity: LeaseIdentityProbe = (pid) => {
     return created === null ? null : windowsProcessIdentity(windowsBootMs, created);
   } catch { return null; }
 };
+
+/** A process's identity by the system's process list alone, which tells it of every user's processes. Null on Linux, where the probe itself reads it. */
+export function listedLeaseIdentity(pid: number): LeaseProcessIdentity | null {
+  if (process.platform === "darwin") {
+    const raw = loadDarwin() && darwinListed?.(pid);
+    return raw && darwinBootSec ? darwinProcessIdentity(darwinBootSec, raw.startSec, raw.startUsec) : null;
+  }
+  const created = process.platform === "win32" && loadWindows() ? windowsListed?.(pid) : undefined;
+  return created == null || windowsBootMs === undefined ? null : windowsProcessIdentity(windowsBootMs, created);
+}
 
 /** The macOS and Windows default probes read a start time only; a lease they cannot judge keeps the pid-liveness rule those OSes always had. */
 export const isPidLivenessProbe = (probe: LeaseIdentityProbe): boolean => probe === readDarwinProcessIdentity || probe === readWindowsProcessIdentity;

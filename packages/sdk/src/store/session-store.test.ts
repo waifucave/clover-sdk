@@ -8,7 +8,7 @@
 // Every winterHome in this file is a fresh mkdtemp under the OS temp dir — never ~/.winter,
 // ~/.norma, ~/.claude, or a real shared path. No real usernames appear anywhere below.
 import { test, expect, describe } from "bun:test";
-import { mkdtempSync, rmSync, statSync, lstatSync, readFileSync, writeFileSync, existsSync, symlinkSync } from "node:fs";
+import { readdirSync, mkdtempSync, rmSync, statSync, lstatSync, readFileSync, writeFileSync, existsSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -708,11 +708,15 @@ describe("delete() removes the provider-state sidecar too (P6 T3, re-review roun
       const sidecar = join(home, "projects", "proj", "sess-1.provider-state.jsonl");
       writeFileSync(sidecar, `${JSON.stringify({ type: "winter_provider_state", payload: { items: ["ENCRYPTED-OPAQUE"] } })}\n`);
       expect(existsSync(sidecar)).toBe(true);
+      const dir = join(home, "projects", "proj");
+      for (const suffix of [".permission-journal.jsonl", ".approvals.jsonl"]) for (const id of ["sess-1", "sess-10"]) writeFileSync(join(dir, `${id}${suffix}`), "{}\n");
 
       await store.delete(key);
 
       expect(existsSync(sidecar)).toBe(false);
       expect(existsSync(join(home, "projects", "proj", "sess-1.jsonl"))).toBe(false);
+      // Nothing of it is left, and another session's files stay.
+      expect(readdirSync(dir).sort()).toEqual(["sess-10.approvals.jsonl", "sess-10.permission-journal.jsonl"]);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
