@@ -2857,3 +2857,28 @@ test("a control_request before init is refused as a protocol violation that name
   expect(caught).toBeInstanceOf(ProtocolDecodeError);
   expect((caught as Error).message).toBe("protocol violation: expected 'init' as the first frame, got 'control_request' (credential_resolve)");
 });
+
+test("a runtime that ends before it is up says why: the last fatal line of its stderr, without the stack under it", async () => {
+  const run = async (stderr: string[] | undefined): Promise<unknown> => {
+    const proc: SpawnedRuntimeProcess = {
+      stdin: { write() {}, end() {} },
+      stdout: (async function* () { /* it never says a word */ })(),
+      ...(stderr === undefined ? {} : { stderr: (async function* () { for (const s of stderr) { await new Promise((r) => setTimeout(r, 5)); yield s; } })() }),
+      kill() {},
+      exited: Promise.resolve({ code: 1, signal: null }),
+      pid: null,
+    };
+    const heard: string[] = [];
+    try {
+      for await (const _msg of query({ prompt: "hello", options: { spawnClaudeCodeProcess: () => proc, stderr: (s) => heard.push(s) } })) { /* drain */ }
+    } catch (err) {
+      expect(heard).toEqual(stderr ?? []);
+      return err;
+    }
+    return undefined;
+  };
+  const err = await run(["winter: a warning\n", "winter: fatal: ResumeTargetError: session s is in use by another ", "live process\n    at open (/x/y.ts:1:2)\n"]) as Error & { reason?: string };
+  expect([err.name, err.message, err.reason]).toEqual(["CLIConnectionError", "runtime exited before init", "ResumeTargetError: session s is in use by another live process"]);
+  expect((await run(["something else\n"]) as { reason?: string }).reason).toBeUndefined();
+  expect((await run(undefined) as { reason?: string }).reason).toBeUndefined();
+});

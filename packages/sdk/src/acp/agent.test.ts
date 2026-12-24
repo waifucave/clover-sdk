@@ -193,6 +193,33 @@ describe("the coding agent over ACP", () => {
     expect(q2.seen.options!["sessionId"]).toBeUndefined();
   });
 
+  test("a session whose runtime ends before it is up is an error that says why, and can be opened again", async () => {
+    let up = false;
+    const works = fakeQuery([]);
+    const logged: string[] = [];
+    const query = (args: { prompt: AsyncIterable<string>; options: Record<string, unknown> }): AcpQuery => {
+      if (up) return works.fn(args);
+      const gen = (async function* (): AsyncGenerator<unknown> {
+        await new Promise((r) => setTimeout(r, 5));
+        throw Object.assign(new Error("runtime exited before init"), { reason: "the session is in use" });
+      })();
+      const gone = async (): Promise<never> => { throw new Error("the runtime has ended"); };
+      return Object.assign(gen, { interrupt: gone, setModel: gone, setPermissionMode: gone, supportedModels: gone }) as unknown as AcpQuery;
+    };
+    let client!: RpcPeer;
+    const server = serveAcpAgent({ query, agentInfo: { name: "x", version: "0" }, write: (l) => queueMicrotask(() => client.feed(new TextEncoder().encode(l))), newId: () => "sess-1", log: (l) => logged.push(l) });
+    client = new RpcPeer({ write: (l) => queueMicrotask(() => server.feed(l)), onRequest: async () => ({}), onNotification: () => {} });
+    await client.request("initialize", { protocolVersion: 1 });
+    const resume = () => client.request("session/resume", { sessionId: "sess-1", cwd: "/work", mcpServers: [] });
+    expect(String(await resume().catch((e: unknown) => e))).toContain("couldn't be opened again (runtime exited before init: the session is in use)");
+    expect(String(await client.request("session/new", { cwd: "/work", mcpServers: [] }).catch((e: unknown) => e))).toContain("couldn't be started");
+    expect(logged[0]).toBe("acp: session sess-1 ended: runtime exited before init: the session is in use");
+    up = true;
+    expect(await resume()).toHaveProperty("modes");
+    expect(works.seen.options).toMatchObject({ resume: "sess-1" });
+    await server.close();
+  });
+
   test("tool kinds and MCP server entries", () => {
     expect(["Read", "Edit", "Bash", "Grep", "WebFetch", "Task"].map(toolKindOf)).toEqual(["read", "edit", "execute", "search", "fetch", "other"]);
     expect(mcpServersOf([{ type: "http", name: "h", url: "https://x", headers: [{ name: "a", value: "b" }] }, { name: "nocommand" }])).toEqual({ h: { type: "http", url: "https://x", headers: { a: "b" } } });

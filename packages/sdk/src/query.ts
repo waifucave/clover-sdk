@@ -418,6 +418,14 @@ const KILL_GRACE_MS = 50;
 // needs to round-trip at CONFIG-build time — protocol/config.ts's own RuntimeHookMatcherGroup
 // header) — this is the SAME formula the runtime side uses when it builds registry entries from this
 // exact config shape (packages/runtime/src/hooks -- see that side's own converter).
+/** How much of the runtime's first words is kept (`startFailure`). */
+const START_SAID_MAX = 8_192;
+/** Why a runtime ended before it was up: the first line of its last fatal message, without the program's prefix or the stack under it. */
+export function startFailure(stderr: string): string | undefined {
+  const line = stderr.split("\n").findLast((l) => /^winter: (fatal|embedded runtime)\b/.test(l));
+  const said = line?.replace(/^winter: (?:fatal: )?/, "").trim().slice(0, 400);
+  return said === undefined || said === "" ? undefined : said;
+}
 function hookIdFor(event: string, source: "sdk", groupIndex: number, hookIndex: number): string {
   return `${event}:${source}:${groupIndex}:${hookIndex}`;
 }
@@ -1754,11 +1762,17 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
 
   // Stderr is diagnostics only, never frames (WS-04 §6) — forwarded eagerly, independent of
   // whether/when the consumer iterates the returned Query.
+  // Its first words are kept until the runtime is there: one that ends before that says why on it (`startFailure`).
+  let startSaid = "";
+  let stderrRead: Promise<void> = Promise.resolve();
   if (proc.stderr) {
     const stderrIterable = proc.stderr;
-    (async () => {
+    stderrRead = (async () => {
       try {
-        for await (const chunk of stderrIterable) options.stderr?.(chunk);
+        for await (const chunk of stderrIterable) {
+          startSaid = (startSaid + String(chunk)).slice(-START_SAID_MAX);
+          options.stderr?.(chunk);
+        }
       } catch {
         /* diagnostics only; never fail the query over a stderr read error */
       }
@@ -1982,7 +1996,16 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
       if (terminalError) throw new ResultError(terminalError); // …then throw (error-result-then-throw, report §9)
       if (sawTerminal) return;
       if (aborted) throw new AbortError("query aborted: runtime process killed");
-      if (!sawInit) throw new CLIConnectionError("runtime exited before init");
+      if (!sawInit) {
+        // The reason is written just before the exit: the rest of stderr is given a moment to arrive.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([stderrRead, new Promise<void>((done) => { timer = setTimeout(done, 500); })]);
+        clearTimeout(timer);
+        const failed = new CLIConnectionError("runtime exited before init");
+        const reason = startFailure(startSaid);
+        if (reason !== undefined) failed.reason = reason;
+        throw failed;
+      }
       const exitInfo = await proc.exited;
       throw new ProcessError("unexpected process death: runtime exited without a terminal result", exitInfo.code, exitInfo.signal);
     } finally {

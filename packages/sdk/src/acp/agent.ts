@@ -86,6 +86,10 @@ interface Session {
   /** Tool names by call id, to read a mode switch from its result. */
   tools: Map<string, string>;
   closed: boolean;
+  /** Its runtime has said something: it is up. */
+  ready: boolean;
+  /** Why its runtime ended, once it has with an error. */
+  why?: string;
 }
 
 /** An async iterable fed one input at a time: the session's prompt stream. */
@@ -294,6 +298,7 @@ export function serveAcpAgent(o: AcpAgentOptions): AcpAgentServer {
       for await (const raw of s.q) {
         const m = obj(raw);
         if (!m) continue;
+        s.ready = true;
         const type = str(m["type"]);
         if (type === "system" && m["subtype"] === "init") {
           s.model = str(m["model"]) ?? s.model;
@@ -384,7 +389,9 @@ export function serveAcpAgent(o: AcpAgentOptions): AcpAgentServer {
         }
       }
     } catch (err) {
-      o.log?.(`acp: session ${s.id} ended: ${err instanceof Error ? err.message : String(err)}`);
+      const reason = (err as { reason?: unknown } | null)?.reason;
+      s.why = `${err instanceof Error ? err.message : String(err)}${typeof reason === "string" ? `: ${reason}` : ""}`;
+      o.log?.(`acp: session ${s.id} ended: ${s.why}`);
     }
     s.closed = true;
     s.turn?.reject(new RpcError(-32603, "the session ended"));
@@ -418,10 +425,23 @@ export function serveAcpAgent(o: AcpAgentOptions): AcpAgentServer {
         canUseTool: (toolName: string, input: Record<string, unknown>, opts: { signal: AbortSignal; toolUseID: string }) => ask(s, toolName, input, opts.toolUseID, opts.signal),
       },
     });
-    s = { id, q, inputs, turn: undefined, model: str(base["model"]), mode: "default", effort: str(base["effort"]), models: [], streamed: false, tools: new Map(), closed: false };
+    s = { id, q, inputs, turn: undefined, model: str(base["model"]), mode: "default", effort: str(base["effort"]), models: [], streamed: false, tools: new Map(), closed: false, ready: false };
     sessions.set(id, s);
-    void pump(s);
-    if (q.supportedModels) s.models = await q.supportedModels().then((ms) => ms.map((m) => m.value), () => []);
+    const pumped = pump(s);
+    if (q.supportedModels) {
+      s.models = await q.supportedModels().then((ms) => ms.map((m) => m.value), async () => {
+        // It couldn't be asked: a runtime that is ending is given a moment to say so.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([pumped, new Promise<void>((done) => { timer = setTimeout(done, 1_000); })]);
+        clearTimeout(timer);
+        return [];
+      });
+    }
+    // A runtime that ended before it was ready is no session: the client hears why, instead of a session that answers nothing.
+    if (s.closed && !s.ready) {
+      sessions.delete(id);
+      throw new RpcError(-32603, `the session couldn't be ${resume === undefined ? "started" : "opened again"}${s.why === undefined ? "" : ` (${s.why})`}`);
+    }
     return s;
   };
 
