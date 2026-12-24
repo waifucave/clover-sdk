@@ -2,10 +2,10 @@
 // confined (`judgeHostConfinement`), the folders made before a run (`linuxSandboxListsFor`'s `ensureFolders`), and the
 // post-run quarantine that moves aside what a command made at a protected path, never following a link it planted.
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { judgeHostConfinement, quarantinePlanted } from "./spawn.ts";
+import { judgeHostConfinement, linuxSandboxReady, quarantinePlanted, runCommand } from "./spawn.ts";
 import { linuxSandboxListsFor } from "./profile.ts";
 
 const temps: string[] = [];
@@ -50,6 +50,30 @@ describe("the protected folders made before a run", () => {
     expect(lists.denyWrite).toContain("/hh/u/.winter/quarantine");
     expect(lists.denyWrite).toContain("/hh/u/.winter/sandbox-runs");
   });
+});
+
+// Here and not beside the other live rows (linux-bwrap.linux.test.ts): this file runs with a stock Ubuntu's bubblewrap and one without `--bind-fd` too (ci.yml).
+const live = process.platform === "linux" && linuxSandboxReady();
+if (process.platform === "linux" && !live && process.env.WINTER_REQUIRE_LINUX_SANDBOX === "1") throw new Error("WINTER_REQUIRE_LINUX_SANDBOX=1, but bubblewrap can't sandbox a command on this runner");
+
+describe("a working folder in a larger write root, a protected file missing in a folder between the two", () => {
+  test.skipIf(!live)("a file in the working folder is written; the protected file is refused, and so is one held in the working folder", async () => {
+    const outer = temp("clover-a3-between-"), between = join(outer, "between"), cwd = join(between, "work");
+    mkdirSync(join(cwd, "cfg"), { recursive: true });
+    writeFileSync(join(cwd, "kept.txt"), "as it was\n");
+    let out = "", err = "";
+    const r = await runCommand({
+      command: "echo a > in.txt; echo b > ../secret.txt; echo c > ../other.txt; echo d > kept.txt; echo e > cfg/missing.json; echo done", cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 30_000, settings: {},
+      writableRoots: [outer], denyWritePaths: [join(between, "secret.txt"), join(cwd, "kept.txt"), join(cwd, "cfg", "missing.json")],
+      onStdout: (c) => { out += c.toString(); }, onStderr: (c) => { err += c.toString(); },
+    });
+    console.log(`linux-protected [a folder between]: writeRootBind=${r.writeRootBind} in.txt written=${existsSync(join(cwd, "in.txt"))}`);
+    expect([r.exitCode, out]).toEqual([0, "done\n"]);
+    expect(readFileSync(join(cwd, "in.txt"), "utf8")).toBe("a\n");
+    expect(readdirSync(between)).toEqual(["work"]);
+    expect([readFileSync(join(cwd, "kept.txt"), "utf8"), readdirSync(join(cwd, "cfg"))]).toEqual(["as it was\n", []]);
+    expect(err).toContain(`${between} (for ${join(between, "secret.txt")})`);
+  }, 60_000);
 });
 
 describe("quarantinePlanted: what a command made at a protected path is moved aside", () => {
