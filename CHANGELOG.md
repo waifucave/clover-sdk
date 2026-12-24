@@ -4,6 +4,11 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.141
+
+- Linux: a command writes in its own folder again when a protected file is missing in a folder between it and a larger writable one, such as a project in `~/Projects` while `~/Projects/node_modules` doesn't exist. That folder between is held read-only so that the missing file can't be made; until now the project inside it was read-only with it. The protected file is protected as before.
+- When a write is refused because a folder is held read-only, the command's note says which folder and why, also when the command ends without an error.
+
 ## 0.0.140
 
 - Linux: a command starts in its own folder, and writes there, when that folder lies in a larger one that is too full to look through whole, such as a project under a full `/tmp`. The larger folder is still read-only in that command, and what wasn't looked through in it still hidden. Until now the project went with it, and the command ended with "Can't chdir".
