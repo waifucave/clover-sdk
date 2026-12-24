@@ -152,6 +152,12 @@ heard, so it may be misheard, and it is no approval of anything.
 
 It needs Bun, or a host's own door that carries bytes for Fish Audio (`runWithProviderSocket` with `keyedSocketDoor`), as live transcription does.
 
+A plugin whose host keeps the key exports `speechConversationHandlers({ models, auth, name })`: `talk`, an object of handlers, and `ready`. `talk.open({ talk, model,
+voice })` answers all that comes out as one stream of frames (a byte for the kind, four for the length, little-endian, then the frame): 1 is sound, 0 an event as
+JSON (`ConversationEvent`), in the order they happened. `talk.hear({ talk, audio })` takes the microphone's sound, `talk.answer({ talk, answer, ask, text, end })`
+the agent's text as it is written, and `talk.tell` the rest (`note`, `hush`, `listen`, `finish`, `stop`). A stream that ends without an `end` event is taken up with
+`talk.open({ talk, again: true })`; a conversation nobody reads for five seconds is over. What a model has no place for is left out here, not refused.
+
 ## Supported public API and versioning (0.0.56)
 
 **What is supported.** Every name exported from the two entry points below, with the types they

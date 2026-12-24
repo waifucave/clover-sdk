@@ -246,7 +246,7 @@ export const fish: DriverMaker = (m, base, req, told) => {
       for (const a of [...waiting]) settle(a, "interrupted", a.text);
       if (now !== undefined) drop(now);
     },
-    closed: ({ code }) => (code === 4413 ? { why: "time" } : code === 4002 ? { why: "cut", code: "the key's spending limit is reached" } : undefined),
+    closed: ({ code }) => (code === 4413 ? { why: "time" } : code === 4002 ? { why: "cut", code: "the key's spending limit is reached", billing: true } : undefined),
     end() {
       // Those that wait first: the one that speaks would hand the voice on to the next of them.
       for (const a of new Set([...waiting, ...byReply.values(), ...(now !== undefined ? [now] : [])])) {

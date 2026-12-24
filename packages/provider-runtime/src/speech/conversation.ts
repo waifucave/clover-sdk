@@ -141,8 +141,8 @@ export interface Conversation {
 
 const makerOf = (m: ConversationModelDescriptor): DriverMaker => (m.words === "agent" ? fish : m.provider === "google" ? google : m.upstreamId.startsWith("gpt-live") ? openai : realtime);
 const SETTINGS: readonly ConversationSetting[] = ["instructions", "history", "eagerness", "language", "terms"];
-const fault = (code: "capability" | "auth" | "billing" | "rate_limit" | "network" | "timeout" | "aborted" | "server", message: string): ProviderRequestError =>
-  new ProviderRequestError({ code, message, retryable: code === "network" || code === "timeout" || code === "rate_limit" });
+const fault = (code: "capability" | "auth" | "billing" | "rate_limit" | "network" | "timeout" | "aborted" | "server", message: string, status?: number): ProviderRequestError =>
+  new ProviderRequestError({ code, message, ...(status !== undefined ? { status } : {}), retryable: code === "network" || code === "timeout" || code === "rate_limit" });
 /** Bytes of a millisecond of sound. */
 const MS = (CONVERSATION_RATE * 2) / 1000;
 const LEAST = 20 * MS, MOST = 100 * MS;
@@ -263,11 +263,11 @@ export function openConversation(req: ConversationRequest): Conversation {
     if (finishing && isReady) return end("finished");
     const known = driver.closed(e);
     if (e.time === true || known?.why === "time") return end("time");
-    if (e.status === 401 || e.status === 403) return end("cut", fault("auth", `${model.displayName} refused the key`));
-    if (e.status === 402) return end("cut", fault("billing", `the account of ${model.displayName} has no credit left, or its limit is reached`));
+    if (e.status === 401 || e.status === 403) return end("cut", fault("auth", `${model.displayName} refused the key`, e.status));
+    if (e.status === 402) return end("cut", fault("billing", `the account of ${model.displayName} has no credit left, or its limit is reached`, e.status));
     if (e.status === 429) return end("cut", fault("rate_limit", `${model.displayName} has too many conversations open, or is busy`));
     const why = known?.code ?? last;
-    if (why !== undefined) return end("cut", fault("server", `${model.displayName} ended the conversation (${why})`));
+    if (why !== undefined) return end("cut", fault(known?.why === "cut" && known.billing === true ? "billing" : "server", `${model.displayName} ended the conversation (${why})`));
     end("cut", fault("network", started !== 0 ? `the connection to ${model.displayName} ended` : `the connection to ${model.displayName} didn't open; is the key right?`));
   };
 

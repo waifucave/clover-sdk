@@ -41,7 +41,7 @@ export interface Driver {
   /** What tells the provider to end; absent, the connection is closed. */
   bye?: Frame;
   /** What a closed connection's code means, where it means something. */
-  closed(end: LineEnd): { why: "time" } | { why: "cut"; code: string } | undefined;
+  closed(end: LineEnd): { why: "time" } | { why: "cut"; code: string; billing?: true } | undefined;
   /** The conversation ended: answers still open are told, timers go. */
   end(): void;
 }

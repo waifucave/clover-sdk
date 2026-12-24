@@ -1,13 +1,16 @@
 // What the handlers of a speech plugin share: the person's key that stays with the host, and what went wrong in one plain sentence. A sentence holds neither the
 // sound, nor the words, nor anything the provider sent.
 import { randomUUID } from "node:crypto";
-import { keyedTransport } from "../adapter-interface/keyed-bridge.ts";
+import { keyedSocketDoor, keyedTransport } from "../adapter-interface/keyed-bridge.ts";
 import type { ModelHandlerContext } from "../adapter-interface/plugin-handlers.ts";
 import type { KeyedFetch } from "../adapter-interface/types.ts";
 import { ProviderRequestError, runWithProviderTransport } from "../http.ts";
+import { runWithProviderSocket } from "../socket-transport.ts";
 
 /** What these handlers use of the host's handler context. */
 export type SpeechHandlerContext = { readonly signal: AbortSignal; readonly api: { readonly net: Pick<ModelHandlerContext["api"]["net"], "fetch"> } };
+/** The same, for what is held over a socket: the host's keyed one. */
+export type SpeechSocketContext = { readonly signal: AbortSignal; readonly api: { readonly net: Required<Pick<ModelHandlerContext["api"]["net"], "fetch" | "socket">> } };
 
 /** How long `ready` waits for the provider before it takes the key as good: a slow network isn't the person's set-up. */
 const READY_MS = 5_000;
@@ -42,6 +45,11 @@ export function withHostKey<T>(ctx: SpeechHandlerContext, auth: string, call: (p
   const placeholder = `speech-key-${randomUUID()}`;
   const fetch: KeyedFetch = (url, init, options) => ctx.api.net.fetch(url, init as RequestInit | undefined, options);
   return runWithProviderTransport(keyedTransport(fetch, placeholder, auth), () => call(placeholder));
+}
+
+/** The same for what opens a socket. */
+export function withHostSocket<T>(ctx: SpeechSocketContext, auth: string, call: (placeholder: string) => T): T {
+  return withHostKey(ctx, auth, (placeholder) => runWithProviderSocket(keyedSocketDoor((url, init, options) => ctx.api.net.socket(url, init, options), placeholder, auth), () => call(placeholder)));
 }
 
 /** Why the key isn't good, or `undefined`. A free request that asks for it: one that is refused is said here; anything else isn't the person's set-up, and the first real call says what it is. */

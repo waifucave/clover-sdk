@@ -13,3 +13,6 @@ export type { SpeechSpeakerOptions } from "./plugin-speaker.ts";
 // A live spoken conversation (2026-12-23): `openConversation`, over a model that speaks the agent's words or one that talks by itself and hands work over.
 export { conversationModel, openConversation } from "./conversation.ts";
 export type { Conversation, ConversationAnswer, ConversationAnswered, ConversationAsk, ConversationEnd, ConversationRequest, ConversationWords } from "./conversation.ts";
+export { speechConversationHandlers } from "./plugin-conversation.ts";
+export type { ConversationEvent, ConversationTalkHandlers, SpeechConversationOptions } from "./plugin-conversation.ts";
+export type { SpeechSocketContext } from "./plugin-words.ts";
