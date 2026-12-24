@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.139
+
+- A session whose last writer was stopped opens again whoever has that writer's process number now. macOS and Windows can give the number to a program of another user, whose start time the runtime couldn't read, and the session then looked open for as long as that program ran. The start time comes from the system's own process list now. A session another live process writes to is refused as before.
+- A runtime that ends before it is up says why: `CLIConnectionError.reason` holds its own last fatal line, and an ACP session that couldn't be started or opened again is answered with an error, where it was a session that answered nothing.
+- Deleting a session takes what the runtime keeps beside it as well: its permission journal, its approvals and its counters.
+
 ## 0.0.138
 
 - `speechConversationHandlers({ models, auth, name })`: a live spoken conversation as the handlers a plugin exports, beside those for speaking and listening. The key stays with the host, whose keyed socket opens the line; sound and events come out as one stream, which can be taken up again where the host's own streams end sooner than a conversation. What goes wrong is one plain sentence for the person.
