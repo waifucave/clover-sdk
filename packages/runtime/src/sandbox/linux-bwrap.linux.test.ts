@@ -23,7 +23,8 @@ if (linux && !ready && process.env.WINTER_REQUIRE_LINUX_SANDBOX === "1") throw n
 const linuxTest = test.skipIf(!ready);
 
 const temps: string[] = [];
-afterAll(() => { for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true }); });
+// (The folders of the walk rows hold tens of thousands of files: a slow disk needs a while to clear them.)
+afterAll(() => { for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true }); }, 120_000);
 const temp = (p: string) => { const d = realpathSync(mkdtempSync(join(tmpdir(), p))); temps.push(d); return d; };
 
 async function run(command: string, cwd: string, o: { settings?: SandboxSettings; writableRoots?: string[]; denyWritePaths?: string[]; denyReadPaths?: string[]; home?: string } = {}) {

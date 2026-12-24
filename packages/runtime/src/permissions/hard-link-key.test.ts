@@ -16,6 +16,7 @@ const world = () => {
   return { d, outside, root, secret: join(outside, "secret.txt"), hard: join(root, "hard.txt") };
 };
 
+// The rows that make thousands of links count wrong answers; how long a disk takes for them is no part of it.
 describe("resolveRealTarget on a file with several names", () => {
   test("each name resolves to itself, every time, on fresh links (3000 of them: the kernel's other-name answer came about once in a few hundred)", () => {
     const w = world();
@@ -32,7 +33,7 @@ describe("resolveRealTarget on a file with several names", () => {
       }
       expect(wrong).toBe(0);
     } finally { rmSync(w.d, { recursive: true, force: true }); }
-  });
+  }, 60_000);
 
   test("the read state's record and lookup of a hard-linked name agree (the macOS row that failed 4 times in 50)", () => {
     const w = world();
@@ -49,7 +50,7 @@ describe("resolveRealTarget on a file with several names", () => {
       }
       expect(misses).toBe(0);
     } finally { rmSync(w.d, { recursive: true, force: true }); }
-  });
+  }, 60_000);
 
   test("a symlink to a name resolves to that name (the link's text decides which); a symlinked folder above is resolved; a path that is not there, a folder and a single-name file are as before", () => {
     const w = world();
