@@ -11,11 +11,12 @@
 // runs is ~90 s), and gated on the same variable so one flag turns on both halves of the packaging
 // gate. Everything that can be proven without running it runs unconditionally.
 import { describe, test, expect, beforeAll } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverPublishablePackages } from "./release-pack.ts";
-import { buildPackages, entriesFor, inDependencyOrder, rewriteDeclarationSpecifiers, type BuildPackagesResult } from "./build-packages.ts";
+import { buildPackages, entriesFor, inDependencyOrder, inlinedFromOutside, rewriteDeclarationSpecifiers, type BuildPackagesResult } from "./build-packages.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const BUILD_ENABLED = (process.env["CI"] ?? "") !== "" || process.env["WINTER_TEST_PACK_SMOKE"] === "1";
@@ -324,3 +325,15 @@ function walk(dir: string): string[] {
   visit(dir, "");
   return out;
 }
+
+describe("a package carries no other package's sources", () => {
+  test("what bun took from outside is named, its own modules are not", () => {
+    const dir = mkdtempSync(join(tmpdir(), "built-package-"));
+    try {
+      writeFileSync(join(dir, "index.js"), "// src/index.ts\nexport const a = 1;\n// ../provider-catalog/generated/catalog.json\nvar c = {};\n");
+      expect(inlinedFromOutside(dir)).toEqual(["../provider-catalog/generated/catalog.json"]);
+      writeFileSync(join(dir, "index.js"), "// src/index.ts\nimport { c } from \"@waifucave/clover-provider-catalog\";\n");
+      expect(inlinedFromOutside(dir)).toEqual([]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
