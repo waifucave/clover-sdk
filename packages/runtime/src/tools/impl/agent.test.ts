@@ -350,6 +350,12 @@ describe("Agent tool: foreground spawn (run_in_background: false)", () => {
     });
   });
 
+  test("with forks on, an ordinary agent is still waited for when the call says so", async () => {
+    const { ctx } = makeCtx({ spawnChild: async () => fakeHandle(Promise.resolve({ status: "completed", content: "the answer" })) });
+    const result = await agentExecutor.execute({ description: "d", prompt: "p", run_in_background: false }, { ...ctx, forkSubagentEnabled: true });
+    expect(JSON.parse(result.output)).toMatchObject({ agentType: "general-purpose", content: [{ type: "text", text: "the answer" }] });
+  });
+
   test("agentType is the RESOLVED type (the definition's own key)", async () => {
     const home = mkTempDir("winter-agent-test-home-");
     mkdirSync(join(home, ".winter", "agents"), { recursive: true });

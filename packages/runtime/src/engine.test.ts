@@ -5765,7 +5765,7 @@ describe("spawn-surface parity (L2b): engine wiring", () => {
     expect(JSON.stringify(requests[0]!.messages)).not.toContain("agent types");
   });
 
-  test("research §A2/§A3: the Agent tool spec follows the per-session gates (fork on -> no run_in_background + fork section; general-purpose absent -> the required sentence)", async () => {
+  test("research §A2/§A3: the Agent tool spec follows the per-session gates (fork on -> fork section, run_in_background stays for ordinary agents; general-purpose absent -> the required sentence)", async () => {
     const specFor = async (config: Partial<RuntimeConfig>, env?: Record<string, string | undefined>): Promise<ProviderToolSpec> => {
       const requests: Array<{ tools?: ProviderToolSpec[]; messages: ProviderMessage[] }> = [];
       await run({ config, ...(env !== undefined ? { env } : {}), provider: capturingProvider(requests, [{ kind: "text", text: "one" }]) });
@@ -5777,7 +5777,7 @@ describe("spawn-surface parity (L2b): engine wiring", () => {
     expect(plain.description).not.toContain("Forking:");
 
     const forked = await specFor({ forkSubagent: true });
-    expect(Object.keys((forked.inputSchema as { properties: object }).properties)).not.toContain("run_in_background");
+    expect(Object.keys((forked.inputSchema as { properties: object }).properties)).toContain("run_in_background");
     expect(forked.description).toContain("Forking:");
 
     const noGeneral = await specFor({}, { WINTER_AGENT_SDK_DISABLE_BUILTIN_AGENTS: "1" });

@@ -292,6 +292,13 @@ describe("the Codex backend's cache affinity rides headers (WS-23 midconv fix ro
     expect(headers["x-client-request-id"]).toBe("session-7");
   });
 
+  test("a fork asks for its parent's cache under a thread of its own", async () => {
+    const headers = await headersFor({ cacheKey: "session-7:agent-1", cacheGroup: "session-7" });
+    expect(headers["session-id"]).toBe("session-7");
+    expect(headers["thread-id"]).toBe("session-7:agent-1");
+    expect(headers["x-client-request-id"]).toBe("session-7:agent-1");
+  });
+
   test("without a key, none of them (as before)", async () => {
     const headers = await headersFor({});
     expect(headers["session-id"]).toBeUndefined();

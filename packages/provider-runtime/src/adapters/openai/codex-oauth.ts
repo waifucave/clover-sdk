@@ -250,7 +250,7 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
     plan = {
       model: req.model,
       url: `${endpoint.baseUrl}/responses`,
-      headers: codexHeaders(endpoint.policy, tokens, ctx, options, req.cacheKey),
+      headers: codexHeaders(endpoint.policy, tokens, ctx, options, req.cacheKey, req.cacheGroup),
       endpoint,
       ctx,
       options,
@@ -294,7 +294,7 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
             };
           }
           queue.push({ type: "auth_status", isAuthenticating: false, output: ["codex token refreshed"] });
-          return codexHeaders(endpoint.policy, tokens, ctx, options, req.cacheKey);
+          return codexHeaders(endpoint.policy, tokens, ctx, options, req.cacheKey, req.cacheGroup);
         } catch (err) {
           queue.push({ type: "auth_status", isAuthenticating: false, error: err instanceof Error ? err.message : String(err) });
           return undefined;
@@ -466,15 +466,16 @@ function withSocketBeta(headers: Record<string, string>): Record<string, string>
   return { ...out, ...CODEX.socketHeaders };
 }
 
-function codexCacheHeaders(cacheKey: string | undefined): Record<string, string> {
+function codexCacheHeaders(cacheKey: string | undefined, cacheGroup?: string): Record<string, string> {
   if (cacheKey === undefined || cacheKey.length === 0) return {};
-  return { "session-id": cacheKey, "thread-id": cacheKey, "x-client-request-id": cacheKey };
+  // A fork asks for its parent's cache (`TurnRequest.cacheGroup`), under a thread of its own.
+  return { "session-id": cacheGroup ?? cacheKey, "thread-id": cacheKey, "x-client-request-id": cacheKey };
 }
 
-function codexHeaders(policy: ResponsesTurnPlan["endpoint"]["policy"], tokens: Extract<CredentialMaterial, { kind: "oauth" }>, ctx: ProviderContext, options: CodexAdapterOptions, cacheKey?: string): Record<string, string> {
+function codexHeaders(policy: ResponsesTurnPlan["endpoint"]["policy"], tokens: Extract<CredentialMaterial, { kind: "oauth" }>, ctx: ProviderContext, options: CodexAdapterOptions, cacheKey?: string, cacheGroup?: string): Record<string, string> {
   return buildHeaders({
     policy,
-    protocol: { "content-type": "application/json", accept: "text/event-stream", "OpenAI-Beta": CODEX.headers["OpenAI-Beta"]!, authorization: `Bearer ${tokens.accessToken}`, ...codexCacheHeaders(cacheKey) },
+    protocol: { "content-type": "application/json", accept: "text/event-stream", "OpenAI-Beta": CODEX.headers["OpenAI-Beta"]!, authorization: `Bearer ${tokens.accessToken}`, ...codexCacheHeaders(cacheKey, cacheGroup) },
     // P7a (D19): the RUNNING product's originator, not the frozen table's — `CODEX.headers.originator`
     // is the default profile's value, evaluated at module load before any brand exists.
     privileged: { ...privilegedHeaders(options), originator: options.originator ?? activeWinterIdentity().codexOriginator, ...(tokens.accountId !== undefined ? { "chatgpt-account-id": tokens.accountId } : {}) },

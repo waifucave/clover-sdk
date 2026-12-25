@@ -108,7 +108,7 @@ A handful of `Options`/settings fields carry the same weight as their env counte
 RuntimeConfig field always wins over its own env fallback in either direction when both are set:
 
 - **`Settings.includeGitInstructions`** (default `true`) — the setting `WINTER_DISABLE_GIT_INSTRUCTIONS` overrides above.
-- **`Options.forkSubagent`** (`boolean`, default unset → env fallback) — the RuntimeConfig field behind `WINTER_FORK_SUBAGENT`.
+- **`Options.forkSubagent`** (`boolean`, default unset → env fallback) — the RuntimeConfig field behind `WINTER_FORK_SUBAGENT`. A fork knows the whole conversation, always runs in the background, can't fork again and asks the provider for its parent's cache; an ordinary agent keeps `run_in_background`.
 - **`Options.backgroundByDefault`** (`boolean`, default unset → env fallback) — the RuntimeConfig field behind `WINTER_BACKGROUND_BY_DEFAULT`, above.
 
 `RuntimeConfig.allowedAgentTypes` (`string[]`) is a different shape of field, not a host-settable

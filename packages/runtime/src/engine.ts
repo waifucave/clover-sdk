@@ -875,6 +875,8 @@ export interface ProviderRequest {
   cacheDiagnostics?: { previousMessageId: string | null };
   /** WS-23: this conversation's cache-routing key (`promptCacheKeyFor`) -- the session id, plus the agent id for a subagent. */
   cacheKey?: string;
+  /** A fork: the key of the conversation it began as a copy of (`TurnRequest.cacheGroup`). */
+  cacheGroup?: string;
   /** WS-23 (midconv): the callable subset of `tools` on this request (OpenAI `allowed_tools`); see `TurnRequest.allowedTools`. */
   allowedTools?: string[];
   /** WS-23 (midconv): the conversation carries mid-conversation tool changes -- the opt-in rides every request (`TurnRequest.toolChanges`). */
@@ -8502,6 +8504,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       ...(config.thinking !== undefined ? { thinking: config.thinking } : {}),
       ...(promptCacheTtlFor(config) === "1h" ? { cacheTtl: "1h" as const } : {}),
       cacheKey: promptCacheKeyFor(config),
+      ...forkCacheGroup(),
     };
   };
 
@@ -9443,6 +9446,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // (with `defer_loading`) -- against which a tool call is checked before anything runs
   // (`toolNotOfferedRefusal`, below). Undefined until the first request of this run.
   let offeredThisRequest: ReadonlySet<string> | undefined;
+  /** A fork's request begins with what its parent sent: the provider is asked for the parent's cache, not for one of the fork's own. */
+  const forkCacheGroup = (): { cacheGroup?: string } => (exactRequestLayout?.cacheKey === undefined ? {} : { cacheGroup: exactRequestLayout.cacheKey });
   const providerToolSpecs = (): ProviderToolSpec[] => {
     // SDK 0.0.16 (P16-7): a fork's own exact tool pool -- the PARENT's last advertised specs
     // verbatim (names, order AND schemas), never this run's own `advertisedPartition`/gate render.
@@ -10548,6 +10553,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           systemBlocks: baseSystem.systemBlocks ?? [],
           userContext: context.userContext,
           tools: toolSpecs,
+          cacheKey: promptCacheKeyFor(config),
         });
         // E1c: in the default mode the request leaves in wire names (`group__tool`) and its answer comes back in today's
         // names before anything reads it (exec/top-level.ts). Off: `undefined`, and the request is untouched.
@@ -10586,6 +10592,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             ...(promptCacheTtlFor(config) === "1h" ? { cacheTtl: "1h" as const } : {}),
             cacheDiagnostics: { previousMessageId: lastMainResponse !== undefined && lastMainResponse.modelKey === (currentProviderIdentity?.modelKey ?? currentModel) ? lastMainResponse.id : null },
             cacheKey: promptCacheKeyFor(config),
+            ...forkCacheGroup(),
             // WS-23: the host's own `max_tokens` override, when it set one (conditionally spread, so
             // every existing request is byte-identical).
             ...(config.maxOutputTokens !== undefined ? { maxOutputTokens: config.maxOutputTokens } : {}),

@@ -622,6 +622,7 @@ export interface TurnRequest {
         previousMessageId: string | null;
     };
     cacheKey?: string;
+    cacheGroup?: string;
     allowedTools?: string[];
     toolChanges?: true;
     resumesPausedTurn?: true;

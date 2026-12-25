@@ -297,6 +297,12 @@ export interface TurnRequest {
    */
   cacheKey?: string;
   /**
+   * The key whose cache this request shares, when that is another conversation's: a fork begins with the very bytes its parent
+   * sent. It takes the place of `cacheKey` where a key picks the cache (OpenAI's `prompt_cache_key`, the Codex backend's
+   * `session-id`) and nowhere else: `cacheKey` still says which conversation this is.
+   */
+  cacheGroup?: string;
+  /**
    * WS-23 (midconv): the names the model may call on THIS request when that is a strict subset of
    * `tools` -- OpenAI's `tool_choice: {"type": "allowed_tools", …}`, which restricts the callable set
    * "but not modify the list of tools you pass in, so you can maximize savings from prompt caching"
