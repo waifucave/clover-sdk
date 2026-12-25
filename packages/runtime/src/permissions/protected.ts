@@ -7,7 +7,7 @@
 // resolved-or-resolvable path, `isCriticalRemoval` takes ONE raw command string (which may itself
 // be compound) -- the WHOLE-call extraction (which tool field is "the path", whether a Bash call
 // even IS a removal at all) is the evaluator.ts seam's own job (its header comment explains why).
-import { resolve } from "node:path";
+import { resolve, win32 } from "node:path";
 import { WINTER_BRAND, type BrandProfile, requireBrand } from "@waifucave/clover-agent-sdk";
 
 /**
@@ -18,6 +18,7 @@ import { WINTER_BRAND, type BrandProfile, requireBrand } from "@waifucave/clover
  * `WINTER_BRAND` as the default keeps every one of them byte-identical.
  */
 export type ProtectedBrand = Pick<BrandProfile, "homeDirName" | "projectDirName" | "instructionsFile">;
+import { comparedPlace } from "../sandbox/place-compare.ts";
 import { stripWrappers } from "./grammar.ts";
 import { flattenSubcommands, naiveCommandPieces } from "./shell-structure.ts";
 import { tokenizeWords, nonFlagOperands } from "./edit-recognition.ts";
@@ -182,20 +183,20 @@ const MEMORY_SEGMENTS = ["memory"] as const;
  * module resolves no environment of its own, matching `isProtectedWrite`'s existing `ctx.home`
  * contract.
  */
-export function isWorkflowScriptCarveOut(absPath: string, home: string, resolvedWinterHome?: string, brand?: ProtectedBrand): boolean {
+export function isWorkflowScriptCarveOut(absPath: string, home: string, resolvedWinterHome?: string, brand?: ProtectedBrand, platform: NodeJS.Platform = process.platform): boolean {
   // Phase 5 fix wave, I1: the carve-out must name the directory a script is ACTUALLY persisted to.
   // `workflows/store.ts` writes under `<winterHome>/projects/...`; this function compared against
   // `<osHome>/<homeDirName>/projects/...`. Under a `<PREFIX>HOME` pointing elsewhere the two disagreed, and
   // the edit-then-rerun loop WS-11 §1.3 documents worked only because nothing denied the real
   // location either -- which the companion floor in `buildBaselineDenyRules` now does, so the
   // carve-out has to follow or the loop breaks as collateral damage.
-  if (resolvedWinterHome !== undefined && matchesCarveOut(pathSegments(absPath), [...pathSegments(resolve(resolvedWinterHome)), WINTER_PROJECTS_SEGMENT], 2, WORKFLOW_SCRIPTS_SEGMENTS)) return true;
-  const homeSegments = pathSegments(resolve(home));
-  const segments = pathSegments(absPath);
+  if (resolvedWinterHome !== undefined && matchesCarveOut(placeSegments(absPath, platform), [...placeSegments(wholePath(resolvedWinterHome, platform), platform), WINTER_PROJECTS_SEGMENT], 2, WORKFLOW_SCRIPTS_SEGMENTS)) return true;
+  const homeSegments = placeSegments(wholePath(home, platform), platform);
+  const segments = placeSegments(absPath, platform);
   // Must start with <home>/<homeDirName>/projects/<key>/<uuid>/workflows/scripts/ and have at least one
   // more segment after it (the script file itself) -- the DIRECTORY is not itself writable, only its
   // contents, so a `Write` targeting the directory path is still denied.
-  return matchesCarveOut(segments, [...homeSegments, requireBrand(brand).homeDirName, WINTER_PROJECTS_SEGMENT], 2, WORKFLOW_SCRIPTS_SEGMENTS);
+  return matchesCarveOut(segments, [...homeSegments, ...placeSegments(requireBrand(brand).homeDirName, platform), WINTER_PROJECTS_SEGMENT], 2, WORKFLOW_SCRIPTS_SEGMENTS);
 }
 
 /**
@@ -207,10 +208,10 @@ export function isWorkflowScriptCarveOut(absPath: string, home: string, resolved
  * winter home, so a carve-out anchored only at `<osHome>/<homeDirName>` would name a directory the
  * feature never writes to whenever `<PREFIX>HOME` points elsewhere.
  */
-export function isMemoryCarveOut(absPath: string, home: string, resolvedWinterHome?: string, brand?: ProtectedBrand): boolean {
-  if (resolvedWinterHome !== undefined && matchesCarveOut(pathSegments(absPath), [...pathSegments(resolve(resolvedWinterHome)), WINTER_PROJECTS_SEGMENT], 1, MEMORY_SEGMENTS)) return true;
-  const homeSegments = pathSegments(resolve(home));
-  return matchesCarveOut(pathSegments(absPath), [...homeSegments, requireBrand(brand).homeDirName, WINTER_PROJECTS_SEGMENT], 1, MEMORY_SEGMENTS);
+export function isMemoryCarveOut(absPath: string, home: string, resolvedWinterHome?: string, brand?: ProtectedBrand, platform: NodeJS.Platform = process.platform): boolean {
+  if (resolvedWinterHome !== undefined && matchesCarveOut(placeSegments(absPath, platform), [...placeSegments(wholePath(resolvedWinterHome, platform), platform), WINTER_PROJECTS_SEGMENT], 1, MEMORY_SEGMENTS)) return true;
+  const homeSegments = placeSegments(wholePath(home, platform), platform);
+  return matchesCarveOut(placeSegments(absPath, platform), [...homeSegments, ...placeSegments(requireBrand(brand).homeDirName, platform), WINTER_PROJECTS_SEGMENT], 1, MEMORY_SEGMENTS);
 }
 
 /**
@@ -240,6 +241,14 @@ function matchesCarveOut(segments: readonly string[], prefix: readonly string[],
   }
   return true;
 }
+
+/** A path's parts as the carve-outs compare places: on Windows `C:\Users\x` has them between backslashes and in any letter case, and split at `/` alone it was one
+ *  part, so a project's memory folder was never recognised there and every note kept in it was refused. */
+function placeSegments(path: string, platform: NodeJS.Platform): string[] {
+  return pathSegments(comparedPlace(path, platform));
+}
+
+const wholePath = (path: string, platform: NodeJS.Platform): string => (platform === "win32" ? win32.resolve(path) : resolve(path));
 
 function pathSegments(absPath: string): string[] {
   return absPath.split("/").filter((s) => s.length > 0);
