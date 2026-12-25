@@ -27,8 +27,11 @@ export interface FakeConfig {
   partBytes?: number;
   hold?: boolean;
   /** The site refuses for want of the person's sign-in unless the run carries a `--cookies` jar holding this value:
-   *  at the `-J` run (`info`) or at the download (`download`). */
-  needsCookie?: { at: "info" | "download"; value: string };
+   *  at the `-J` run (`info`), at the download (`download`), or when it writes a captions file (`captions`). `stderr`:
+   *  what it says instead of asking for a sign-in (a 429). */
+  needsCookie?: { at: "info" | "download" | "captions"; value: string; stderr?: string };
+  /** What a run that writes one captions file finds, by the language's name; a name not here has none. */
+  captions?: Record<string, string>;
   /** A `-J` run that asks for comments (`--write-comments`) exits 1 and says this. */
   commentsStderr?: string;
 }
@@ -45,7 +48,7 @@ const jarAt = args.indexOf("--cookies") >= 0 ? args[args.indexOf("--cookies") + 
 // Whether the jar held the wanted value: only a yes or no is logged, never what the jar says.
 const signedIn = cfg.needsCookie !== undefined && jarAt !== null && existsSync(jarAt) && readFileSync(jarAt, "utf8").includes(cfg.needsCookie.value);
 appendFileSync(logPath, JSON.stringify({ args, deno: process.env.DENO_DIR ?? null, xdg: process.env.XDG_CACHE_HOME ?? null, signedIn }) + "\\n");
-const refuse = () => { process.stderr.write("ERROR: [youtube] abc123: Sign in to confirm you're not a bot\\n"); process.exit(1); };
+const refuse = () => { process.stderr.write(cfg.needsCookie.stderr ?? "ERROR: [youtube] abc123: Sign in to confirm you're not a bot\\n"); process.exit(1); };
 if (cfg.hangMs) await sleep(cfg.hangMs);
 if (args.includes("-J")) {
   if (cfg.needsCookie?.at === "info" && !signedIn) refuse();
@@ -53,6 +56,12 @@ if (args.includes("-J")) {
   if (cfg.infoExit) { process.stderr.write(cfg.infoStderr ?? "ERROR: failed\\n"); process.exit(cfg.infoExit); }
   if (cfg.infoSilentStderr) { process.stderr.write(cfg.infoSilentStderr); process.exit(0); }
   process.stdout.write(JSON.stringify(cfg.info) + "\\n");
+  process.exit(0);
+}
+if (args.includes("--sub-langs")) {
+  if (cfg.needsCookie?.at === "captions" && !signedIn) refuse();
+  const lang = args[args.indexOf("--sub-langs") + 1], body = cfg.captions?.[lang];
+  if (body !== undefined) writeFileSync(join(args[args.indexOf("-P") + 1], args[args.indexOf("-o") + 1].replace("%(ext)s", lang + ".vtt")), body);
   process.exit(0);
 }
 if (cfg.needsCookie?.at === "download" && !signedIn) refuse();
@@ -90,7 +99,9 @@ export interface Fake {
   set(cfg: FakeConfig): void;
   /** Every run's argv, in order, and what the helper cache variables were. */
   runs(): Run[];
-  /** The runs that downloaded (not the `-J` ones), and how many bytes of a partial file each carried on from. */
+  /** The runs that wrote a captions file. */
+  captionRuns(): Run[];
+  /** The runs that downloaded (not the `-J` ones, nor a captions file's), and how many bytes of a partial file each carried on from. */
   downloads(): Run[];
   resumes(): number[];
 }
@@ -110,7 +121,8 @@ export function makeFake(dir: string, cfg: FakeConfig): Fake {
     env: { FAKE_YTDLP_CFG: cfgPath, FAKE_YTDLP_LOG: logPath },
     set: (c) => writeFileSync(cfgPath, JSON.stringify(c)),
     runs: () => entries().filter((e): e is Run => e.args !== undefined),
-    downloads: () => entries().filter((e): e is Run => e.args !== undefined && !e.args.includes("-J")),
+    captionRuns: () => entries().filter((e): e is Run => e.args !== undefined && e.args.includes("--sub-langs")),
+    downloads: () => entries().filter((e): e is Run => e.args !== undefined && !e.args.includes("-J") && !e.args.includes("--sub-langs")),
     resumes: () => entries().filter((e) => e.resumedFrom !== undefined).map((e) => e.resumedFrom as number),
   };
 }

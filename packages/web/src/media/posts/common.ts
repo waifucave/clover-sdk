@@ -32,16 +32,19 @@ export interface PostReader {
 export const POST_ANSWER_MAX_BYTES = 16 * 1024 * 1024;
 
 /** One GET of a site's public address, its answer read up to `POST_ANSWER_MAX_BYTES`. With `cookie` (a header made from
- *  the jar the seam gave), the GET goes through the seam's `cookieFetch` instead of the public fetch. */
-export async function getText(ctx: PostCtx, raw: string, cookie?: string): Promise<{ status: number; text: string; type: string }> {
+ *  the jar the seam gave), the GET goes through the seam's `cookieFetch` instead of the public fetch. `retryAfterMs`: the
+ *  wait the site asks for, when it names one in seconds. */
+export async function getText(ctx: PostCtx, raw: string, cookie?: string, more: Record<string, string> = {}): Promise<{ status: number; text: string; type: string; retryAfterMs?: number }> {
   const c = checkAddress(raw, raw, ctx.blocked(), ctx.words);
   if (!c.ok) throw new MediaError(`${raw} ${c.reason}`);
   const fetchFn = cookie === undefined ? ctx.fetch : ctx.signIn?.cookieFetch;
   if (fetchFn === undefined) throw new MediaError("no fetch for a request with the person's cookies was given");
-  const headers: Record<string, string> = { accept: "application/json, text/html;q=0.9, */*;q=0.5", ...(cookie === undefined ? {} : { cookie }) };
+  const headers: Record<string, string> = { accept: "application/json, text/html;q=0.9, */*;q=0.5", ...more, ...(cookie === undefined ? {} : { cookie }) };
   const res = await fetchFn(c.url.href, { signal: ctx.signal, headers });
   const type = res.headers.get("content-type") ?? "";
-  if (res.body === null) return { status: res.status, text: "", type };
+  const after = Number(res.headers.get("retry-after") ?? NaN);
+  const wait = Number.isFinite(after) && after >= 0 ? { retryAfterMs: after * 1000 } : {};
+  if (res.body === null) return { status: res.status, text: "", type, ...wait };
   const reader = res.body.getReader();
   const parts: Uint8Array[] = [];
   let got = 0;
@@ -58,7 +61,7 @@ export async function getText(ctx: PostCtx, raw: string, cookie?: string): Promi
   const all = new Uint8Array(got);
   let at = 0;
   for (const p of parts) { all.set(p, at); at += p.byteLength; }
-  return { status: res.status, text: new TextDecoder().decode(all), type };
+  return { status: res.status, text: new TextDecoder().decode(all), type, ...wait };
 }
 
 /** A JSON answer, or `undefined` when the text is not JSON. */

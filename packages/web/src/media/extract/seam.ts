@@ -42,8 +42,9 @@ export interface SessionSource {
   readsBrowser?: boolean;
 }
 
-/** What is being fetched, for the line the person is told first: "for this video", "for this post", "for this page". */
-export type SignInWhat = 'video' | 'post' | 'page';
+/** What the site refused, for the line the person is told first: "this video", "this post", "this page", "this video's
+ *  captions". A host that knows only the first three may read a new one as its video. */
+export type SignInWhat = 'video' | 'post' | 'page' | 'captions';
 
 /** What the sign-in child answered for one site: its cookies as a Netscape jar (that site's alone), or what to say. */
 export type SiteCookies = { kind: 'jar'; jar: string; browser?: string } | { kind: 'stopped'; text: string };
@@ -58,6 +59,19 @@ export interface SignInSeam {
   wechat: SessionSource;
   /** The host's fetch for a post reader's retry with the person's cookies. Absent: no reader asks for them. */
   cookieFetch?: CookieFetch;
+}
+
+/** The same seam, asking the host for the site's cookies once at most: one call may need them for the video and again for
+ *  its captions, and the person is told, and their browser read, one time. The answer is held only as long as the call. */
+export function askedOnce(s: SignInSeam): SignInSeam {
+  let asked: Promise<SiteCookies> | undefined;
+  return {
+    refusedText: (host) => s.refusedText(host),
+    ...(s.cookies === undefined ? {} : { cookies: (url: string, what?: SignInWhat) => (asked ??= s.cookies!(url, what)) }),
+    ...(s.signIn === undefined ? {} : { signIn: (url: string, browser?: string) => s.signIn!(url, browser) }),
+    wechat: s.wechat,
+    ...(s.cookieFetch === undefined ? {} : { cookieFetch: s.cookieFetch }),
+  };
 }
 
 /** The words for a host (`app`) that can't use the person's sign-in. */

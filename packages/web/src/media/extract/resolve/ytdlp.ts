@@ -1,10 +1,10 @@
 // MIT License, Copyright (c) 2026 yanlingLabs. Adapted from video-extract-mcp's src/resolve/ytdlp.ts: the error
-// classifier is ported as it was; the run is this package's (two runs, a size check between them, no quality cap, no
-// captions). The caption fetching, the manual-subtitle retry and the range retry served the dropped transcript half and
-// are not carried over. The cookie retry: only after the site refused without the person's sign-in, once per download,
-// with the one site's cookies the host's sign-in seam read from the person's browser, in a jar in the host's temp folder
-// that is removed when the run ends and is never logged or handed to the model.
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+// classifier is ported as it was; the run is this package's (two runs, a size check between them, no quality cap). The
+// captions are fetched apart from the run (`../../captions.ts`), from the info `onInfo` hands on before the download
+// starts; the range retry is not carried over. The cookie retry (`borrow.ts`): only after the site refused (a sign-in
+// wall, a 403, a 429), once per download, with the one site's cookies the host's sign-in seam read from the person's
+// browser, in a jar in the host's temp folder that is removed when the run ends and is never logged or handed to the model.
+import { mkdir, readdir, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { run } from '../util/run.ts';
 import { rangePastEnd } from '../util/range.ts';
@@ -12,6 +12,7 @@ import type { Programs } from '../programs.ts';
 import type { ResolveFailure } from '../types.ts';
 import { notAvailableYet, type SignInSeam } from '../seam.ts';
 import { mediaWords, type MediaWords } from '../../contract.ts';
+import { Borrowed, failureText, signInMayHelp } from './borrow.ts';
 
 export { rangePastEnd };
 
@@ -187,6 +188,9 @@ export interface YtDlpDeps {
   /** More arguments for the info run only (the comments a document asks for). Left out, the info run is as always.
    *  When the run with them fails, the info run is made once more without them. */
   infoArgs?: string[];
+  /** Called with the video's info as soon as it is known, before its download starts: what else is read from the site
+   *  (its captions) is asked for then, not after a long download has used up the site's patience. */
+  onInfo?: (info: unknown) => void;
 }
 
 export type YtDlpOutcome =
@@ -212,69 +216,26 @@ export function quietFor(ms: number): string {
  *  by the job (`JobHooks.stalledFor`). */
 export const YT_DLP_INFO_MS = 3 * 60_000;
 
-function failureText(f: ResolveFailure, url: string, signIn: SignInSeam, app: string): string {
-  let host = url;
-  try { host = new URL(url).hostname; } catch { /* the address as it is */ }
-  if (f.status === 'auth_required') return signIn.refusedText(host);
-  if (f.status === 'unsupported' && f.reason === 'drm_protected') return `it is DRM-protected, which ${app} can't save`;
-  if (f.status === 'not_found') return "it isn't available (removed, private, or the address is wrong)";
-  if (f.status === 'rate_limited') return `${host} refused to hand over the media for now (usually temporary: try again in a few minutes)`;
-  return `the video tool said: ${f.message}`;
-}
-
 /** Everything yt-dlp said, minus any JSON line, so a video's own title saying "sign in" never reads as an error. */
 function diagnostics(r: { stdout: string; stderr: string }): string {
   return `${r.stderr}\n${r.stdout.split('\n').filter((l) => !l.trimStart().startsWith('{')).join('\n')}`;
 }
 
 export async function ytDlpFetch(url: string, want: Wanted, d: YtDlpDeps): Promise<YtDlpOutcome> {
-  // The person's cookies for this one site, when a refusal brought them: a jar removed whatever way the run ends.
-  const jar: { dir?: string; browser?: string } = {};
+  const app = mediaWords(d.words).app;
+  const signIn = d.signIn ?? notAvailableYet(app);
+  const borrowed = new Borrowed({ url, signIn, tmpDir: d.tmpDir, signal: d.signal, app });
   try {
     const seen: InfoSeen = {};
-    const out = await fetchWith(url, want, d, jar, seen);
+    const out = await fetchWith(url, want, d, signIn, borrowed, seen);
     return out.kind === 'not_video' || seen.info === undefined ? out : { ...out, info: seen.info, ...(seen.commentsFailed === undefined ? {} : { commentsFailed: seen.commentsFailed }) };
   } finally {
-    if (jar.dir !== undefined) await rm(jar.dir, { recursive: true, force: true }).catch(() => {});
+    await borrowed.close();
   }
 }
 
-async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: string; browser?: string }, seen: InfoSeen): Promise<YtDlpOutcome> {
+async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, signIn: SignInSeam, borrowed: Borrowed, seen: InfoSeen): Promise<YtDlpOutcome> {
   const words = mediaWords(d.words);
-  const signIn = d.signIn ?? notAvailableYet(words.app);
-  let cookieArgs: string[] = [];
-  /** After the site refused without the person's sign-in (never before): its cookies from their browser, once. 'retry'
-   *  when there are some to try; otherwise what to answer. Refused again with them: their browser's sign-in page. */
-  /** `p`, or `undefined` at once when the job's signal is raised first: a late answer is dropped, never written. */
-  const unlessStopped = <T>(p: Promise<T>): Promise<T | undefined> => {
-    if (d.signal.aborted) return Promise.resolve(undefined);
-    return new Promise<T | undefined>((resolve, reject) => {
-      const onAbort = () => resolve(undefined);
-      d.signal.addEventListener('abort', onAbort, { once: true });
-      p.then(
-        (v) => { d.signal.removeEventListener('abort', onAbort); resolve(v); },
-        (e: unknown) => { d.signal.removeEventListener('abort', onAbort); reject(e); },
-      );
-    });
-  };
-  const afterRefusal = async (f: ResolveFailure): Promise<'retry' | 'aborted' | Extract<YtDlpOutcome, { kind: 'stopped' }>> => {
-    if (jar.dir !== undefined) {
-      if (signIn.signIn === undefined) return { kind: 'stopped', text: failureText(f, url, signIn, words.app), failure: f };
-      const text = await unlessStopped(signIn.signIn(url, jar.browser));
-      return text === undefined || d.signal.aborted ? 'aborted' : { kind: 'stopped', text, failure: f };
-    }
-    if (signIn.cookies === undefined) return { kind: 'stopped', text: failureText(f, url, signIn, words.app), failure: f };
-    // The person may take minutes to answer the system's question; a stop of the job ends the wait at once.
-    const got = await unlessStopped(signIn.cookies(url, 'video'));
-    if (got === undefined || d.signal.aborted) return 'aborted';
-    if (got.kind === 'stopped') return { kind: 'stopped', text: got.text, failure: f };
-    jar.dir = await mkdtemp(join(d.tmpDir, 'signin-'));
-    if (got.browser !== undefined) jar.browser = got.browser;
-    const file = join(jar.dir, 'cookies.txt');
-    await writeFile(file, got.jar, { mode: 0o600 });
-    cookieArgs = ['--cookies', file];
-    return 'retry';
-  };
   const cache = join(d.tmpDir, 'extract-cache');
   await mkdir(join(cache, 'deno'), { recursive: true, mode: 0o700 });
   await mkdir(join(cache, 'xdg'), { recursive: true, mode: 0o700 });
@@ -293,7 +254,7 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
     return { kind: 'stopped', keep: true, text: `no new data came for ${quietFor(ms)}, so the download was ended at ${d.hooks.where()}${said === '' ? '' : `. yt-dlp said: ${said}`}` };
   };
 
-  // 1. Ask what it would take, without taking it; a refusal for want of the person's sign-in asks again once with it.
+  // 1. Ask what it would take, without taking it; a refusal asks again once with the person's sign-in.
   let extra = d.infoArgs ?? [];
   let info = await exec([...base, ...extra, '-J', '--', url], { timeoutMs: YT_DLP_INFO_MS });
   if (info.code !== 0 && extra.length > 0 && !d.signal.aborted) {
@@ -309,11 +270,11 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
     if (info.code === 0) break;
     const f = classifyYtDlpError(diagnostics(info));
     if (f.status === 'unsupported' && f.reason === 'extractor_unsupported') return { kind: 'not_video' };
-    if (f.status !== 'auth_required') return { kind: 'stopped', text: failureText(f, url, signIn, words.app), failure: f };
-    const next = await afterRefusal(f);
-    if (next === 'aborted') return stoppedBy(info);
-    if (next !== 'retry') return next;
-    info = await exec([...base, ...cookieArgs, ...extra, '-J', '--', url], { timeoutMs: YT_DLP_INFO_MS });
+    if (!signInMayHelp(f)) return { kind: 'stopped', text: failureText(f, url, signIn, words.app), failure: f };
+    const next = await borrowed.afterRefusal(f);
+    if (next === 'stopped') return stoppedBy(info);
+    if (next !== 'retry') return { kind: 'stopped', text: next.text, failure: f };
+    info = await exec([...base, ...borrowed.args, ...extra, '-J', '--', url], { timeoutMs: YT_DLP_INFO_MS });
   }
   let parsed: YtDlpInfo | undefined;
   try { parsed = JSON.parse(info.stdout.trim().split('\n').filter((l) => l.startsWith('{')).pop() ?? '') as YtDlpInfo; } catch { /* below */ }
@@ -326,6 +287,7 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
   if (v === undefined) return { kind: 'not_video' };
   seen.info = v;
   if (v.is_live === true) return { kind: 'stopped', text: 'it is a live stream, which has no end to save' };
+  d.onInfo?.(v);
 
   // 2. Does it fit? Before a byte is fetched: refuse only what could not, naming both sizes. No size given: go on, and
   // if the disk fills, say how far it got.
@@ -376,7 +338,7 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
   const fromStderr = lines((t) => { if (t !== '') reported(t); });
   const dl = [...baseArgs(d.programs, d.env, true), ...formatArgs(want)];
   const take = async () => {
-    const r = await exec([...dl, ...cookieArgs, '--no-simulate', '--print', 'after_move:filepath', '--restrict-filenames', '-P', d.workDir, '-o', '%(title).60B-%(id).24B.%(ext)s', '--', url], { onStdout: (c) => fromStdout.push(c), onStderr: (c) => fromStderr.push(c) });
+    const r = await exec([...dl, ...borrowed.args, '--no-simulate', '--print', 'after_move:filepath', '--restrict-filenames', '-P', d.workDir, '-o', '%(title).60B-%(id).24B.%(ext)s', '--', url], { onStdout: (c) => fromStdout.push(c), onStderr: (c) => fromStderr.push(c) });
     fromStdout.end();
     fromStderr.end();
     return r;
@@ -388,16 +350,17 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, jar: { dir?: s
     const said = diagnostics(out);
     if (/no space left on device|errno 28|\bENOSPC\b/i.test(said)) return { kind: 'stopped', keep: true, text: `the disk filled up at ${d.hooks.where()}, so the download stopped` };
     const f = classifyYtDlpError(said);
-    if (f.status === 'auth_required') {
-      // The site refused the media itself without the person's sign-in: once with it, the partial carried on.
-      const next = await afterRefusal(f);
-      if (next === 'aborted') return stoppedBy(out);
-      if (next !== 'retry') return { ...next, keep: true };
+    if (signInMayHelp(f)) {
+      // The site refused the media itself: once with the person's sign-in, the partial carried on. Refused again, what
+      // there is of the file is kept: a later call continues it.
+      const next = await borrowed.afterRefusal(f);
+      if (next === 'stopped') return stoppedBy(out);
+      if (next !== 'retry') return { kind: 'stopped', text: next.text, failure: f, keep: true };
       out = await take();
       continue;
     }
-    // A refusal that comes back later (rate limit, a network failure) leaves a partial worth continuing.
-    return { kind: 'stopped', text: failureText(f, url, signIn, words.app), failure: f, ...(f.status === 'rate_limited' || f.status === 'extractor_failed' ? { keep: true as const } : {}) };
+    // A failure that may be over later (the network's) leaves a partial worth continuing.
+    return { kind: 'stopped', text: failureText(f, url, signIn, words.app), failure: f, ...(f.status === 'extractor_failed' ? { keep: true as const } : {}) };
   }
   const file = await producedFile(printed, d.workDir);
   if (file === undefined) return { kind: 'stopped', text: 'the video tool finished but wrote no file' };

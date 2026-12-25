@@ -11,11 +11,13 @@ import { directFetch } from "./direct.ts";
 import { jobHash, sharedJobs, type JobManager } from "./jobs.ts";
 import { fileDuration, fmtBytes, kindOf, type MediaCtx, type MediaKind, type Saved } from "./media.ts";
 import { noPrograms, type Programs } from "./extract/programs.ts";
-import { notAvailableYet, type SignInSeam } from "./extract/seam.ts";
+import { askedOnce, notAvailableYet, type SignInSeam } from "./extract/seam.ts";
 import { DOWNLOAD_MAX_BYTES, DOWNLOAD_REQUEST_MAX_MS, mediaWords } from "./contract.ts";
 import { ytDlpFetch, type Wanted } from "./extract/resolve/ytdlp.ts";
 import { channelsDocument, WeChatHeadlessResolver } from "./extract/resolve/wechat.ts";
 import { copyAudioOut } from "./extract/media/ffmpeg.ts";
+import { ytDlpTool } from "./extract/resolve/tool.ts";
+import { readCaptions, type CaptionInfo, type CaptionsRead } from "./captions.ts";
 import { commentArgsFor, documentFromInfo } from "./video-document.ts";
 import type { WebDocument } from "./document.ts";
 
@@ -41,8 +43,9 @@ export interface VideoOptions {
   /** Set: the video's page as a document comes with the result (`document` on a saved or refused result), made from
    *  the download's own info run, so yt-dlp reads the video once. Its comments are asked for in that run (YouTube's
    *  limits, as `videoDocument`); `comments: false` or `transcript: false` leave them out. Left out, the run's
-   *  arguments are as they always were. A host wanting only the document calls `videoDocument` instead. */
-  document?: { comments?: boolean; transcript?: boolean };
+   *  arguments are as they always were. A host wanting only the document calls `videoDocument` instead. The captions are
+   *  asked for as soon as the video is known, while it downloads. */
+  document?: { comments?: boolean; transcript?: boolean; captionRetryMs?: number };
 }
 
 export const NOT_INSTALLED = "The video tools aren't installed in this build yet, so no video was saved from this address.";
@@ -88,11 +91,28 @@ export async function viaYtDlp(ctx: MediaCtx, url: string, want: Wanted, o: Vide
   const infoArgs = doc === undefined || doc.comments === false ? [] : commentArgsFor(url);
   // A job that gathers comments is another job than one that does not (its info run differs).
   const key = jobHash("ytdlp", ctx.askedUrl ?? url, want) + (infoArgs.length > 0 ? ":comments" : "");
-  const r = await jobs.call(key, ctx.tmpDir, (job) => ytDlpFetch(url, want, {
-    programs: p, tmpDir: ctx.tmpDir, workDir: job.dir, env: o.env ?? process.env, signal: job.ac.signal, freeBytes: ctx.freeBytes,
-    videoLimit: ctx.videoLimit, hooks: job.hooks(), ...(o.signIn === undefined ? {} : { signIn: o.signIn }), fmtBytes, ...(ctx.words === undefined ? {} : { words: ctx.words }),
-    ...(o.interpreter === undefined ? {} : { launcher: o.interpreter }), ...(infoArgs.length > 0 ? { infoArgs } : {}),
-  }), { signal: ctx.signal, ...(ctx.deadlineAt === undefined ? {} : { deadlineAt: ctx.deadlineAt }) });
+  // One question to the person at most, whatever of this video the site refuses: the video, then its captions.
+  const signIn = o.signIn === undefined ? undefined : askedOnce(o.signIn);
+  const env = o.env ?? process.env;
+  const r = await jobs.call(key, ctx.tmpDir, async (job) => {
+    // Beside the download, on the job's own signal: the call that started it may be over before the video is.
+    let captions: Promise<CaptionsRead | undefined> | undefined;
+    const readNow = async (info: unknown): Promise<CaptionsRead | undefined> => {
+      try {
+        const tool = await ytDlpTool(p, ctx.tmpDir, env, o.interpreter);
+        return await readCaptions({ ...ctx, signal: job.ac.signal }, url, info as CaptionInfo, { tool, ...(doc?.captionRetryMs === undefined ? {} : { retryMs: doc.captionRetryMs }) });
+      } catch {
+        return undefined; // read again with the document
+      }
+    };
+    const out = await ytDlpFetch(url, want, {
+      programs: p, tmpDir: ctx.tmpDir, workDir: job.dir, env, signal: job.ac.signal, freeBytes: ctx.freeBytes,
+      videoLimit: ctx.videoLimit, hooks: job.hooks(), ...(signIn === undefined ? {} : { signIn }), fmtBytes, ...(ctx.words === undefined ? {} : { words: ctx.words }),
+      ...(o.interpreter === undefined ? {} : { launcher: o.interpreter }), ...(infoArgs.length > 0 ? { infoArgs } : {}),
+      ...(doc === undefined || doc.transcript === false ? {} : { onInfo: (info: unknown) => { captions = readNow(info); } }),
+    });
+    return { out, captions: await captions };
+  }, { signal: ctx.signal, ...(ctx.deadlineAt === undefined ? {} : { deadlineAt: ctx.deadlineAt }) });
   if (!r.done) return { kind: "progress", text: jobs.text(r.job, r.fresh) };
   // Two calls waiting on one job: the first takes the file.
   if (r.job.taken) return { kind: "stopped", text: "another call for the same address and options took the finished file" };
@@ -100,10 +120,13 @@ export async function viaYtDlp(ctx: MediaCtx, url: string, want: Wanted, o: Vide
   let keep = false;
   try {
     if (!r.settled.ok) { keep = true; throw r.settled.error; }
-    const out = r.settled.value;
+    const { out, captions } = r.settled.value;
     if (out.kind === "not_video") return out;
     const document = doc === undefined || out.info === undefined ? undefined
-      : await documentFromInfo(ctx, out.info, url, { ...doc, ...(out.commentsFailed === undefined ? {} : { commentsFailed: out.commentsFailed }) });
+      : await documentFromInfo(ctx, out.info, url, {
+        ...doc, programs: () => p, env, ...(o.interpreter === undefined ? {} : { interpreter: o.interpreter }), ...(signIn === undefined ? {} : { signIn }),
+        ...(captions === undefined ? {} : { captions }), ...(out.commentsFailed === undefined ? {} : { commentsFailed: out.commentsFailed }), soundOnly: want.audioOnly === true,
+      });
     if (out.kind === "stopped") { keep = out.keep === true; return { kind: "stopped", text: out.text, ...(document === undefined ? {} : { document }) }; }
     const detail = [out.height !== undefined ? `${out.height}p` : "", out.fps !== undefined ? `${Math.round(out.fps)} fps` : ""].filter(Boolean).join(" ");
     const saved = await adopt(ctx, out.file, url, { ...(out.durationSec === undefined ? {} : { durationSec: out.durationSec }), ...(detail === "" ? {} : { detail }), kind: out.audioOnly ? "audio" : "video" });

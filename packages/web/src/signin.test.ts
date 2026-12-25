@@ -166,7 +166,7 @@ describe("cookies(): a plain line first, the jar gone after, never another site'
     const r = await cookies({ url: YT }, ctx);
     // The note before any call outside the sandbox: before the default browser is looked up, before any read.
     expect(events).toEqual(["note", "plutil", "read:chrome"]);
-    expect(notes[0]).toBe("youtube.com needs your sign-in for this video. MOSS reads this one site's cookies from your browser and doesn't keep them; your computer may ask once for access to the browser's saved keys.");
+    expect(notes[0]).toBe("youtube.com refused this video without your sign-in. MOSS reads this one site's cookies from your browser and doesn't keep them; your computer may ask once for access to the browser's saved keys.");
     expect("jar" in r && r.jar.includes(DUMMY)).toBe(true);
     expect(JSON.stringify(r)).not.toContain(OTHER);
     expect(readdirSync(dir)).toEqual([]);
@@ -239,6 +239,16 @@ describe("cookies(): a plain line first, the jar gone after, never another site'
     expect(readdirSync(dir)).toEqual([]);
   });
 
+  test("captions alone, in a browser with no sign-in for the site: the line says so and no page is opened", async () => {
+    const dir = fresh();
+    const { outside, events } = fakeOutside({ def: "org.mozilla.firefox", jars: { firefox: "# Netscape HTTP Cookie File\n.other.example\tTRUE\t/\tFALSE\t0\ta\tb\n" } });
+    const said: string[] = [];
+    const seam = signInSeam({ platform: "darwin", outside, files: tempFiles(dir), nowSec: () => 1_000_000, ytDlp: "staged:yt", words: MOSS, announce: async (t) => { said.push(t); } });
+    expect(await seam.cookies!(YT, "captions")).toEqual({ kind: "stopped", text: "youtube.com refused this video's captions without the person's sign-in, and Firefox has none for it: once they sign in to youtube.com there, call WebFetch again with the same address." });
+    expect(said[0]).toContain("youtube.com refused this video's captions without your sign-in.");
+    expect(events.filter((e) => e.startsWith("open:"))).toEqual([]);
+  });
+
   test("a jar a stopped host half left behind is removed at start", () => {
     const dir = fresh();
     const left = mkdtempSync(join(dir, "jar-"));
@@ -294,7 +304,7 @@ describe("the seam a host gets from the entry", () => {
     await seam.cookies!("https://news.example/story/1");
     await seam.cookies!(YT);
     await seam.cookies!("https://news.example/clip/1", "video");
-    expect(said.map((t) => /for this (\w+)\./.exec(t)?.[1])).toEqual(["post", "page", "video", "video"]);
+    expect(said.map((t) => /refused this (\w+) without/.exec(t)?.[1])).toEqual(["post", "page", "video", "video"]);
     expect(whatOf("https://bsky.app/profile/someone.example/post/3abc")).toBe("post");
   });
 

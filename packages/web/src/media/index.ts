@@ -33,4 +33,5 @@ export * from "./extract/util/run.ts";
 export * from "./extract/media/ffmpeg.ts";
 export * from "./document.ts";
 export * from "./posts/index.ts";
+export * from "./captions.ts";
 export * from "./video-document.ts";
