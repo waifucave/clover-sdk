@@ -12,9 +12,9 @@ describe("agentInputSchemaFor (research §A2, scope item 5)", () => {
     expect(schema.required).toEqual(["description", "prompt"]);
   });
 
-  test("fork on -> run_in_background dropped, model description gains the fork clause", () => {
+  test("fork on -> run_in_background stays (an ordinary agent can still be waited for), model description gains the fork clause", () => {
     const schema = agentInputSchemaFor({ forkEnabled: true, backgroundDisabled: false, generalPurposeAvailable: true });
-    expect(schema.properties?.["run_in_background"]).toBeUndefined();
+    expect(schema.properties?.["run_in_background"]).toBeDefined();
     expect((schema.properties?.["model"] as { description?: string })?.description).toContain('Ignored for subagent_type: "fork"');
   });
 
@@ -94,13 +94,15 @@ describe("renderAgentToolDescription (research §A3, scope item 5)", () => {
     expect(text).not.toContain("runs in the BACKGROUND");
   });
 
-  test("fork enabled -> no run_in_background override, but the ordinary (non-fork) default is still named accurately", () => {
-    const withBg = renderAgentToolDescription({ forkEnabled: true, backgroundDisabled: false, generalPurposeAvailable: true, backgroundByDefault: true });
-    expect(withBg).toContain("no run_in_background override");
-    expect(withBg).toContain("background by default");
-    const withoutBg = renderAgentToolDescription({ forkEnabled: true, backgroundDisabled: false, generalPurposeAvailable: true, backgroundByDefault: false });
-    expect(withoutBg).toContain("no run_in_background override");
-    expect(withoutBg).toContain("foreground by default");
+  test("fork enabled -> the ordinary agent's words are the same as without it; the fork's own section says when it is worth it and that it always runs in the background", () => {
+    for (const backgroundByDefault of [true, false]) {
+      const gates = { backgroundDisabled: false, generalPurposeAvailable: true, backgroundByDefault };
+      const text = renderAgentToolDescription({ ...gates, forkEnabled: true });
+      const [ordinary, fork] = text.split("Forking: ");
+      expect(renderAgentToolDescription({ ...gates, forkEnabled: false })).toStartWith(ordinary!.trimEnd());
+      expect(fork).toContain("An ordinary agent stays the first choice");
+      expect(fork).toContain("always runs in the background, whatever run_in_background says");
+    }
   });
 
   test("background disabled (kill switch) -> unconditional foreground, no flag mentioned", () => {

@@ -221,8 +221,8 @@ const CLAUDE_WHEN_TO_USE = "Catch-all for any task that doesn't fit a more speci
 const WEB_FETCH_WHEN_TO_USE =
   "Use this to fetch and read a web page or URL when you do not have a direct WebFetch tool of your own, or when a page's content should be filtered down before it reaches your own context. Give it the URL and what you need from the page; it reports back the answer, not the raw page.";
 
-// research §C, copied verbatim (the one whenToUse the research file gives in full for this row).
-const FORK_WHEN_TO_USE = 'Fork — inherits full conversation context. Selected explicitly via subagent_type: "fork" when the fork gate is on; never the default.';
+// Winter's own words (claude's says only how it is selected): when it is worth it, and what it costs.
+const FORK_WHEN_TO_USE = 'A copy of you that knows this whole conversation, for a side task that needs what was said or read here. Never the default: it reads the whole conversation again with every step, so an ordinary agent told what it needs costs far less.';
 
 export const BUILTIN_AGENT_NAMES = ["general-purpose", "Explore", "Plan", "claude", "web-fetch", "fork"] as const;
 export type BuiltinAgentName = (typeof BUILTIN_AGENT_NAMES)[number];

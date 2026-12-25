@@ -3,8 +3,7 @@
 // descriptor only. `resume`/`max_turns` are deliberately NOT input fields (see WS-06 §3.3).
 //
 // Spawn-surface parity (research §A2/§A3, scope item 5): claude's own Agent schema/description are
-// NOT static -- `run_in_background` drops from the schema when background tasks are disabled or the
-// fork gate is on, the `model` field's own text gains a fork clause when fork is on, and the tool
+// NOT static -- `run_in_background` drops from the schema when background tasks are disabled, the `model` field's own text gains a fork clause when fork is on, and the tool
 // description gains a whole fork section when fork is on. None of that can be decided at THIS file's
 // import time: `stub({...})` below runs once, at module load, and the fork gate is a per-session
 // `RuntimeConfig`/env fact (`builtin-agents.ts`'s own `resolveForkSubagentEnabled`) -- reading env at
@@ -30,8 +29,8 @@ export interface AgentToolGateState {
   generalPurposeAvailable: boolean;
   /**
    * I4 (fix wave): the EFFECTIVE default `subagents/policy.ts`'s `resolveForegroundBackground`
-   * actually applies at its own stage 5, when `run_in_background` is advertised at all (i.e. neither
-   * `forkEnabled` nor `backgroundDisabled` is true -- see `agentInputSchemaFor` below). `true` (SDK
+   * actually applies at its own stage 5, when `run_in_background` is advertised at all (i.e.
+   * `backgroundDisabled` is not true -- see `agentInputSchemaFor` below). `true` (SDK
    * 0.0.16, matching claude) unless a host opted out via `RuntimeConfig.backgroundByDefault` / the
    * `WINTER_BACKGROUND_BY_DEFAULT` env fallback. Optional (default `true`) so every pre-I4 gate
    * object literal in this file's own tests keeps typechecking unchanged.
@@ -76,8 +75,8 @@ const ISOLATION_DESCRIPTION =
   'Isolation mode. "worktree" creates a temporary git worktree so the agent works on an isolated copy of the repo. "remote" launches the agent in a remote cloud environment (always runs in background; availability is gated).';
 
 /**
- * research §A2's own field table, gate-aware (scope item 5: drop `run_in_background` when fork is on
- * or a background kill switch is set; `name` stays withheld per the pre-existing P4-J(d) ruling,
+ * research §A2's own field table, gate-aware (scope item 5: drop `run_in_background` when
+ * a background kill switch is set; `name` stays withheld per the pre-existing P4-J(d) ruling,
  * untouched by this lane).
  */
 export function agentInputSchemaFor(gates: AgentToolGateState = AGENT_TOOL_GATE_DEFAULTS): JSONSchema {
@@ -107,10 +106,12 @@ export function agentInputSchemaFor(gates: AgentToolGateState = AGENT_TOOL_GATE_
     // edit here once a real capture pins the teams-feature predicate.
   };
   // research §A2: "DROPPED from the schema when background tasks are disabled... or fork is on."
-  if (!gates.forkEnabled && !gates.backgroundDisabled) {
+  // DEVIATION (disclosed): claude drops it with the fork gate on too. Here an ordinary agent keeps the choice: a turn that needs its answer can wait for
+  // it, and only the fork itself always runs in the background.
+  if (!gates.backgroundDisabled) {
     // I4 (fix wave): the field's own description must agree with the EFFECTIVE default -- a host
     // that opted out (`backgroundByDefault: false`) still gets `run_in_background` on the schema
-    // (this knob never touches that; only the kill switch/fork gate do), but the text describing
+    // (this knob never touches that; only the kill switch does), but the text describing
     // what happens when it is omitted must say foreground, not the SDK 0.0.16 background claim.
     properties["run_in_background"] = {
       type: "boolean",
@@ -131,7 +132,7 @@ export const OMITTED_TYPE_SENTENCE_UNAVAILABLE = `${OMITTED_TYPE_REQUIRED_PREFIX
 
 const FORK_SECTION = [
   "",
-  'Forking: subagent_type: "fork" spawns an agent that inherits this session\'s own conversation, system prompt and tool pool exactly as they stand right now, instead of starting from a fresh agent definition. Use it when a task needs everything you already know and re-explaining that in the prompt would lose something real. model is ignored for a fork — it always runs on this session\'s own model.',
+  'Forking: subagent_type: "fork" spawns an agent that inherits this session\'s own conversation, system prompt and tool pool exactly as they stand right now, instead of starting from a fresh agent definition. Use it when a side task needs what was said or read in this conversation and writing that into a prompt would lose something real. An ordinary agent stays the first choice: a fork reads the whole conversation again with every step, so it costs far more. It always runs in the background, whatever run_in_background says, can\'t fork again, and model is ignored for it — it runs on this session\'s own model.',
 ].join("\n");
 
 /**
@@ -144,7 +145,7 @@ const FORK_SECTION = [
  */
 function backgroundSection(gates: AgentToolGateState): string | undefined {
   const backgroundByDefault = gates.backgroundByDefault ?? true;
-  if (!gates.forkEnabled && !gates.backgroundDisabled) {
+  if (!gates.backgroundDisabled) {
     // The ordinary, advertised case: `run_in_background` is on the schema, and its own field
     // description (RUN_IN_BACKGROUND_DESCRIPTION / _FOREGROUND_DEFAULT) already states the default
     // in claude's own short form -- this paragraph restates it at description length, with the
@@ -153,18 +154,9 @@ function backgroundSection(gates: AgentToolGateState): string | undefined {
       ? "By default, an agent you launch runs in the BACKGROUND: this call returns right away with a task id, not the agent's own output, and you are notified later — as a task notification — when it finishes. Set run_in_background: false when your very next action depends on this agent's result and nothing else could usefully happen while it runs; that runs it in the foreground instead, so this call does not return until it finishes and its result comes back as this call's own output."
       : "This session's host has turned off the background default: by default, an agent you launch runs in the FOREGROUND, and this call does not return until it finishes, its result coming back as this call's own output. Set run_in_background: true to launch it asynchronously instead — you get a task id and a notification when it completes, and can do other useful work while it runs.";
   }
-  if (gates.backgroundDisabled) {
-    // The kill switch (stage 2) outranks everything, including a fork -- foreground, unconditionally,
-    // with no flag to change it (the schema carries no `run_in_background` in this state at all).
-    return "This host has disabled background subagents entirely: every agent you launch here runs in the foreground, and this call does not return until it finishes, its result coming back as this call's own output.";
-  }
-  // Fork is enabled and the kill switch is not: `run_in_background` is still withheld from the
-  // schema (research §A2's own claude-matching rule), but the underlying default is UNCHANGED for an
-  // ORDINARY (non-fork) spawn -- only an actual fork is forced to the background unconditionally
-  // (stage 3, ahead of this knob). Both facts stated, so neither is a claim the resolver could refute.
-  return backgroundByDefault
-    ? "There is no run_in_background override in this session: an ordinary agent you launch runs in the background by default, the same as anywhere else. A fork (see below) always runs in the background regardless."
-    : "There is no run_in_background override in this session: an ordinary agent you launch runs in the foreground by default. A fork (see below) always runs in the background regardless.";
+  // The kill switch (stage 2) outranks everything, including a fork -- foreground, unconditionally,
+  // with no flag to change it (the schema carries no `run_in_background` in this state at all).
+  return "This host has disabled background subagents entirely: every agent you launch here runs in the foreground, and this call does not return until it finishes, its result coming back as this call's own output.";
 }
 
 /**
