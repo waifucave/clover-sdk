@@ -256,7 +256,8 @@ const video = await viaYtDlp(ctx, videoPageUrl, {}, { programs: () => myPrograms
 - **What the host passes.** The fetch (it must refuse private addresses on every hop: `fetchWebResource`'s
   rules, or your own); the temp folder and `freeBytes`; the blocked-domain list; the size caps (`videoCap`,
   `videoLimit`, `VideoOptions.maxRequestBytes`, default 2 GiB, and `requestMaxMs`, default nine minutes);
-  the sign-in seam (`SignInSeam`; left out, a site that wants the person's sign-in is said to need it, and
+  the sign-in seam (`SignInSeam`; asked once a call, after a site refused the video, its page or its captions:
+  a sign-in wall, a 403, a 429; left out, a site that wants the person's sign-in is said to need it, and
   nothing is tried); the helper programs (`programs: () => Programs | undefined`); its own words (`words`).
 - **What it keeps, unchanged from MOSS.** Every address is upgraded to https and checked against the
   unfetchable list and the blocked domains before any request, a playlist's every part and a page's every
@@ -284,7 +285,14 @@ document; an image in it is an address the agent can pass back to be saved.
   final address as `Response.url`, or they stay short. `isWeChatArticle(url)` tells a WeChat article (a page) from a
   WeChat Channels video, since `isWeChatHost` takes both.
 - `videoDocument(ctx, url, { programs })`: a video's page through one yt-dlp info run, nothing downloaded: description,
-  counts, comments (YouTube: the first 100 top-level with one level of replies), transcript from the captions.
+  counts, chapters, comments (YouTube: the first 100 top-level with one level of replies), transcript from the captions.
+- **The transcript.** `captionTracks(info)` puts the language spoken before any translation (a person's captions before
+  the site's own; the site's language by its family, so `en-US` finds `en-orig`). A track that answers 429 or a 5xx, or
+  that the network loses, gets one second try after two seconds, then the next track; three tracks at most. Refused (401,
+  403, 429), it is read once more with the person's sign-in when `signIn` is passed: yt-dlp writes that one track with
+  the site's cookies (proven on recorded answers and, without cookies, against YouTube; not yet with a real sign-in
+  against a real 429). Then one translation, said to be one. With none, a note names what was tried. `viaYtDlp` asks for
+  the captions as soon as the video is known, while it downloads.
 - `viaYtDlp(ctx, url, want, { ..., document: {} })`: the file and the document from ONE yt-dlp read (the download's info
   run gathers the comments; the result carries `document`).
 - `viaWeChat` includes the available description, author and date as a document. Both `viaWeChat` and `viaDirect` save a file. `audioOnly` copies its sound track out with the host's ffmpeg
@@ -317,6 +325,8 @@ await viaYtDlp(ctx, url, want, { programs, signIn: seam });
   nothing, under Node and Bun alike. Safari is never read; at most one read may ask for the Keychain.
 - `announce` is told before any read (on a Mac the browser's store may ask for the Keychain). Without it, or when it
   fails, nothing is read and the answer says so.
+- Asked for a video's captions alone (`cookies(url, "captions")`), it opens no sign-in page when the browser has none
+  for the site: the answer says so.
 - Only the refused site's cookies leave a read (`siteCookies`); the one temp jar is removed before it answers, and no
   cookie value reaches a line, a note or an error.
 - `WeChatSession` gives WeChat Channels its yuanbao.tencent.com session: a configured one, the one this process last

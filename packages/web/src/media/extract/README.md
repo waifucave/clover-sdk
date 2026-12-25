@@ -10,6 +10,8 @@ the best quality the site has unless it asks for less. It came here from MOSS's 
 | Path | What |
 |---|---|
 | `resolve/ytdlp.ts` | the yt-dlp run: arguments (`--continue`, a progress line per file written), the size check between its two runs, the error classifier (ported) |
+| `resolve/borrow.ts` | the one retry with the person's cookies after a refusal, for a video, its page and its captions (adapted) |
+| `resolve/tool.ts` | yt-dlp for the runs that save no video |
 | `resolve/wechat.ts` | WeChat Channels resolution (ported, clean-room, see below) |
 | `resolve/index.ts` | the known video hosts, the WeChat hosts, what on a page counts as a video hint |
 | `util/{partials,range,run,download}.ts` | ported helpers (`run` kills only the child it started; `download` takes the host's fetch) |
@@ -17,7 +19,9 @@ the best quality the site has unless it asks for less. It came here from MOSS's 
 | `programs.ts` | the ONE seam to the helper programs: the `Programs` type; the host answers `programs()` |
 | `seam.ts` | the sign-in seam: what WebFetch asks the host after a site refused without the person's sign-in; with no seam, "not available yet" |
 
-Dropped: analysis, transcript, vision, the MCP server, status, the CLI, and the captions code that served the transcript.
+Dropped: analysis, transcript, vision, the MCP server, status, the CLI, and speech recognition. The captions are
+read by `../captions.ts`, which took over that project's order of languages, its second try and its check that an answer is
+a captions file; `--write-subs` in the download itself was not (a captions file that fails would end the download).
 
 ## Download jobs (`../jobs.ts`, `../direct.ts`)
 
@@ -71,14 +75,16 @@ can't help: a known video host, or a page that shows a video the page path did n
 ## The person's sign-in (the host's seam)
 
 Reading the person's browser runs as the person, so it is never this package's: the host answers `VideoOptions.signIn`
-(a `SignInSeam`). It is asked only after yt-dlp said the site wants a sign-in (`resolve/ytdlp.ts`):
+(a `SignInSeam`). It is asked only after the site refused: it wants a sign-in, or it answered 403 or 429
+(`resolve/borrow.ts`), for the video, its page or its captions:
 
-1. Never before a refusal; once per download. `cookies(url)` answers that one site's cookies as a Netscape jar (or the
+1. Never before a refusal; once per call, whatever of the video was refused. `cookies(url)` answers that one site's cookies as a Netscape jar (or the
    words to say). This side writes them to `<temp>/signin-<random>/cookies.txt` (0700 folder, 0600 file) for the one
    retry and removes the folder when the run ends, whatever way it ends. The jar is never logged and never handed to the
    model.
 2. A site still refusing with the cookies: `signIn(url, browser)` has the host open the site's sign-in page, and its
-   words are the answer ("sign in there, then call WebFetch again").
+   words are the answer ("sign in there, then call WebFetch again"). A site that only holds back (403, 429) with them too
+   gets no third try and no page: the answer says it was tried.
 3. With no seam, the answer says the site needs the person's sign-in and that it can't be used (`notAvailableYet(app)`).
 4. WeChat Channels' session stays "not available yet" unless the seam's `wechat` source answers one.
 

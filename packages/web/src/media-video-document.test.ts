@@ -96,7 +96,7 @@ describe("a video's page as a document", () => {
   row("no captions: no transcript, and a note says so; comments and transcript can be left out", { info: { ...INFO, subtitles: {}, automatic_captions: {} } }, async (e) => {
     const d = docOf(await e.doc());
     expect(d.facts.transcript).toBe(false);
-    expect(d.facts.notes).toEqual(["the video has no captions, so there is no transcript"]);
+    expect(d.facts.notes).toEqual(["the video has no captions, so there is no transcript. Its sound can be saved with video {audioOnly: true}"]);
     const bare = docOf(await e.doc(YT, { comments: false, transcript: false }));
     expect(bare.markdown).not.toContain("## Comments");
     expect(bare.facts.comments).toBeUndefined();
@@ -106,7 +106,7 @@ describe("a video's page as a document", () => {
   row("a captions file the site refuses is a note, not a failure", { info: INFO }, async (e) => {
     const d = docOf(await e.doc());
     expect(d.facts.transcript).toBe(false);
-    expect(d.facts.notes).toEqual(["the captions could not be read (the site answered 404)"]);
+    expect(d.facts.notes).toEqual(["the captions could not be read. Tried: the captions in en (the site answered 404); the automatic captions in en (the site answered 404). Its sound can be saved with video {audioOnly: true}"]);
   }, {});
 
   row("when gathering the comments fails, the video is read once more without them and the document says so", { info: { ...INFO, comments: undefined }, commentsStderr: "ERROR: [youtube] abc123: comments timed out\n" }, async (e) => {
@@ -132,6 +132,12 @@ describe("a video's page as a document", () => {
 
   row("an address that is no video is said so", { infoExit: 1, infoStderr: "ERROR: Unsupported URL: https://example.org/\n" }, async (e) => {
     expect(await e.doc("https://example.org/")).toEqual({ stopped: "yt-dlp does not read this address as a video" });
+  });
+});
+
+describe("the chapters", () => {
+  row("a video with chapters lists them with their times", { info: { ...INFO, chapters: [{ start_time: 0, end_time: 60, title: "Hello" }, { start_time: 3725, end_time: 3800, title: "The end" }, { start_time: 9 }] } }, async (e) => {
+    expect(docOf(await e.doc()).markdown).toContain("## Chapters\n\n- 0:00 Hello\n- 1:02:05 The end\n\n## Transcript");
   });
 });
 

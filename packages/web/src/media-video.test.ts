@@ -469,8 +469,8 @@ describe("the person's sign-in: only after a refusal, through the host's seam", 
     return { jars: all.filter((f) => /signin-|cookies\.txt/.test(f)), dummyOnDisk: all.some((f) => readFileSync(f, "utf8").includes(DUMMY)) };
   };
 
-  test("a video that needs no sign-in never reaches the cookie step, and neither does any other refusal", async () => {
-    for (const cfg of [{ info: info() }, { infoExit: 1, infoStderr: "ERROR: Video unavailable\n" }, { infoExit: 1, infoStderr: "ERROR: HTTP Error 429: Too Many Requests\n" }, { infoExit: 1, infoStderr: "ERROR: This video is DRM protected\n" }] as FakeConfig[]) {
+  test("a video that needs no sign-in never reaches the cookie step, and neither does a failure that a sign-in changes nothing about", async () => {
+    for (const cfg of [{ info: info() }, { infoExit: 1, infoStderr: "ERROR: Video unavailable\n" }, { infoExit: 1, infoStderr: "ERROR: weird breakage\n" }, { infoExit: 1, infoStderr: "ERROR: This video is DRM protected\n" }] as FakeConfig[]) {
       const { seam, asked } = seamOf();
       const e = setup(cfg, { signIn: seam });
       try {
@@ -526,6 +526,42 @@ describe("the person's sign-in: only after a refusal, through the host's seam", 
       expect(said(r)).toContain("sign in there, then call WebFetch again");
       expect(e.fake.runs()).toHaveLength(2);
       expect(leftovers(e).jars).toEqual([]);
+    } finally { await done(e); }
+  });
+
+  const HELD_BACK = "ERROR: [youtube] abc123: Unable to download API page: HTTP Error 429: Too Many Requests\n";
+  test("held back (429 at the page, 403 at the video): once more with the person's cookies, asked once, the jar gone after", async () => {
+    for (const [at, stderr] of [["info", HELD_BACK], ["download", "ERROR: unable to download video data: HTTP Error 403: Forbidden\n"]] as const) {
+      const { seam, asked } = seamOf();
+      const e = setup({ info: info(), needsCookie: { at, value: DUMMY, stderr } }, { signIn: seam });
+      try {
+        const r = await e.call();
+        expect(r.kind).toBe("saved");
+        expect(asked).toEqual({ cookies: [YT], signIn: [] });
+        expect(e.fake.runs().map((x) => x.signedIn)).toEqual(at === "info" ? [false, true, true] : [false, false, true]);
+        expect(leftovers(e)).toEqual({ jars: [], dummyOnDisk: false });
+        expect(JSON.stringify(r)).not.toContain(DUMMY);
+      } finally { await done(e); }
+    }
+  });
+
+  test("held back with the person's cookies too: no third try and no sign-in page, and the answer says both were tried", async () => {
+    const { seam, asked } = seamOf();
+    const e = setup({ infoExit: 1, infoStderr: HELD_BACK }, { signIn: seam });
+    try {
+      expect(said(await e.call())).toBe("www.youtube.com refused to hand over the media for now, with the person's sign-in too (usually temporary: try again in a few minutes)");
+      expect(asked).toEqual({ cookies: [YT], signIn: [] });
+      expect(e.fake.runs()).toHaveLength(2);
+      expect(leftovers(e).jars).toEqual([]);
+    } finally { await done(e); }
+  });
+
+  test("held back and the browser can't be read: the answer says both, in the seam's own line", async () => {
+    const { seam } = seamOf(async () => ({ kind: "stopped", text: "Chrome's cookies weren't read: nobody answered the system's question in time." }));
+    const e = setup({ infoExit: 1, infoStderr: HELD_BACK }, { signIn: seam });
+    try {
+      expect(said(await e.call())).toBe("www.youtube.com refused to hand over the media for now (usually temporary: try again in a few minutes). Chrome's cookies weren't read: nobody answered the system's question in time.");
+      expect(e.fake.runs()).toHaveLength(1);
     } finally { await done(e); }
   });
 

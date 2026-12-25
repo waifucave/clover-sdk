@@ -1,6 +1,7 @@
 // A video's page as a document, for every site yt-dlp reads: one yt-dlp info run (`-J`, nothing downloaded) gives the
 // title, the uploader, the date, the description, the counts, the comments yt-dlp gathers, and the caption tracks; the
-// transcript is the captions' text, fetched as a small text file through the host's fetch (never the video).
+// transcript is the captions' text (`captions.ts`), fetched as a small text file through the host's fetch, never the
+// video. A site that refuses the page is asked once more with the person's sign-in, when the host's seam has one.
 //
 // This is separate from the download (`viaYtDlp`), whose arguments are unchanged: a host that wants the document and
 // the file calls both, and a host that wants only the text calls this alone (the "no download" path).
@@ -8,17 +9,20 @@
 // Field names, the comment fields and `max_comments` are yt-dlp's own, as its README and `extractor/common.py` give
 // them at the tag the first host pins (2026.12.06).
 import { WeChatHeadlessResolver } from "./extract/resolve/wechat.ts";
-import type { SignInSeam } from "./extract/seam.ts";
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { askedOnce, type SignInSeam } from "./extract/seam.ts";
+import { readCaptions, readCaptionsFurther, captionLanguage, type CaptionsRead } from "./captions.ts";
+import { anySignal, mediaWords } from "./contract.ts";
 import { COMMENTS_MAX, renderComments, type DocComment, type WebDocument } from "./document.ts";
 import type { MediaCtx } from "./media.ts";
 import { noPrograms, type Programs } from "./extract/programs.ts";
 import { baseArgs, classifyYtDlpError, oneVideo, YT_DLP_INFO_MS, type YtDlpInfo } from "./extract/resolve/ytdlp.ts";
-import { run } from "./extract/util/run.ts";
-import { arr, getText, isObj, num, str } from "./posts/common.ts";
+import { Borrowed, signInMayHelp } from "./extract/resolve/borrow.ts";
+import { ytDlpTool } from "./extract/resolve/tool.ts";
+import { arr, isObj, num, str } from "./posts/common.ts";
 
 export interface VideoDocumentOptions {
+  /** The person's sign-in, answered by the host: asked once at most, after the site refused the page or its captions
+   *  without it (a sign-in wall, a 403, a 429). Left out, nothing is signed in. */
   signIn?: SignInSeam;
   /** The helper programs' paths (as for `viaYtDlp`); none: the answer is `undefined`. */
   programs?: () => Programs | undefined;
@@ -29,6 +33,8 @@ export interface VideoDocumentOptions {
   comments?: boolean;
   /** The transcript in the document, when the video has captions (default true). */
   transcript?: boolean;
+  /** The wait before a captions file's second try (`CAPTION_RETRY_MS`; a test's is short). */
+  captionRetryMs?: number;
 }
 
 /** The YouTube comment limits yt-dlp is given: the first 100 top-level comments in YouTube's "top" order, at most 5
@@ -52,7 +58,7 @@ interface Info extends YtDlpInfo {
   timestamp?: number | null; release_timestamp?: number | null; upload_date?: string | null;
   view_count?: number | null; like_count?: number | null; comment_count?: number | null;
   webpage_url?: string | null; thumbnail?: string | null; language?: string | null;
-  comments?: unknown; subtitles?: unknown; automatic_captions?: unknown;
+  comments?: unknown; subtitles?: unknown; automatic_captions?: unknown; http_headers?: unknown; chapters?: unknown;
 }
 
 function when(i: Info): string | undefined {
@@ -100,39 +106,6 @@ export function commentsOf(list: unknown, o: { estimatedTimes?: boolean } = {}):
   return top;
 }
 
-/** A WebVTT file's spoken text: cue timings, settings, tags and the repeats automatic captions roll forward removed. */
-export function vttText(vtt: string): string {
-  const out: string[] = [];
-  let last = "";
-  for (const block of vtt.replace(/\r/g, "").split(/\n{2,}/)) {
-    const lines = block.split("\n");
-    const at = lines.findIndex((l) => l.includes("-->"));
-    if (at < 0) continue;
-    for (const raw of lines.slice(at + 1)) {
-      const line = raw.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").trim();
-      if (line === "" || line === last) continue;
-      out.push(line);
-      last = line;
-    }
-  }
-  return out.join("\n");
-}
-
-/** The caption track to read: the person-made subtitles before automatic captions; the video's language, else
- *  English, else the first; a WebVTT file. */
-export function captionTrack(i: Info): { url: string; lang: string; automatic: boolean } | undefined {
-  const pick = (table: unknown, automatic: boolean) => {
-    if (!isObj(table)) return undefined;
-    const langs = Object.keys(table);
-    const lang = [i.language ?? undefined, i.language === undefined || i.language === null ? undefined : `${i.language}-orig`, "en", "en-US", "en-GB", ...langs.filter((l) => l.endsWith("-orig")), langs[0]]
-      .find((l): l is string => l !== undefined && Array.isArray(table[l]));
-    if (lang === undefined) return undefined;
-    const track = arr(table[lang]).filter(isObj).find((f) => f["ext"] === "vtt" && str(f["url"]) !== undefined);
-    return track === undefined ? undefined : { url: str(track["url"])!, lang, automatic };
-  };
-  return pick(i.subtitles, false) ?? pick(i.automatic_captions, true);
-}
-
 /**
  * A video's page as a document. `undefined` when the host has no helper programs. A failure of the info run (the
  * site refuses, wants a sign-in, the address is no video) is a `{ stopped }` with yt-dlp's reason.
@@ -145,22 +118,39 @@ export async function videoDocument(ctx: MediaCtx, url: string, o: VideoDocument
   const p = (o.programs ?? noPrograms)();
   if (p === undefined) return undefined;
   const env = o.env ?? process.env;
-  const cache = join(ctx.tmpDir, "extract-cache");
-  await mkdir(join(cache, "deno"), { recursive: true, mode: 0o700 });
-  await mkdir(join(cache, "xdg"), { recursive: true, mode: 0o700 });
-  const opts = { env: { ...env, DENO_DIR: join(cache, "deno"), XDG_CACHE_HOME: join(cache, "xdg") }, signal: ctx.signal, cwd: ctx.tmpDir, timeoutMs: YT_DLP_INFO_MS };
-  const exec = (args: string[]) => (o.interpreter === undefined ? run(p.ytDlp, args, opts) : run(o.interpreter, [p.ytDlp, ...args], opts));
+  const tool = await ytDlpTool(p, ctx.tmpDir, env, o.interpreter);
   const lastWords = (stderr: string): string => stderr.trim().split("\n").filter((l) => l.trim() !== "").slice(-2).join(" ").slice(-300);
-  const args = videoDocumentArgs(p, env, url, o.comments !== false);
-  let r = await exec(args);
+  const signIn = o.signIn === undefined ? undefined : askedOnce(o.signIn);
+  const signal = forThePerson(ctx);
   let commentsFailed: string | undefined;
-  // Gathering comments is the slow, fragile part: when the run that asked for them fails, the video is asked for once
-  // more without them, and the document says the comments could not be gathered.
-  if (r.code !== 0 && !ctx.signal.aborted && args.includes("--write-comments")) {
-    const without = await exec(videoDocumentArgs(p, env, url, false));
-    if (without.code === 0) {
-      commentsFailed = lastWords(r.stderr);
-      r = without;
+  /** The info run. Gathering comments is the slow, fragile part: when the run that asked for them fails, the video is
+   *  asked for once more without them, and the document says the comments could not be gathered. */
+  const read = async (cookieArgs: readonly string[]) => {
+    const once = (comments: boolean) => tool.run([...cookieArgs, ...videoDocumentArgs(p, env, url, comments)], { signal: ctx.signal, timeoutMs: YT_DLP_INFO_MS });
+    const r = await once(o.comments !== false);
+    if (r.code === 0 || ctx.signal.aborted || o.comments === false || commentArgsFor(url).length === 0) return r;
+    const without = await once(false);
+    if (without.code !== 0) return r;
+    commentsFailed = lastWords(r.stderr);
+    return without;
+  };
+  let r = await read([]);
+  if (r.code !== 0 && signIn !== undefined && !ctx.signal.aborted) {
+    const f = classifyYtDlpError(r.stderr);
+    if (signInMayHelp(f)) {
+      const borrowed = new Borrowed({ url, signIn, tmpDir: ctx.tmpDir, signal, app: mediaWords(ctx.words).app });
+      try {
+        let next = await borrowed.afterRefusal(f);
+        if (next === "retry") {
+          r = await read(borrowed.args);
+          const again = r.code === 0 ? undefined : classifyYtDlpError(r.stderr);
+          if (again !== undefined && signInMayHelp(again)) next = await borrowed.afterRefusal(again);
+        }
+        if (next === "stopped") return { stopped: "this call's time ran out while the person's sign-in was asked for: call again with the same address" };
+        if (next !== "retry") return { stopped: next.text };
+      } finally {
+        await borrowed.close();
+      }
     }
   }
   if (r.code !== 0) {
@@ -171,14 +161,57 @@ export async function videoDocument(ctx: MediaCtx, url: string, o: VideoDocument
   let parsed: Info | undefined;
   try { parsed = oneVideo(JSON.parse(r.stdout) as Info) as Info | undefined; } catch { parsed = undefined; }
   if (parsed === undefined) return { stopped: "yt-dlp gave no video for this address" };
-  return documentFromInfo(ctx, parsed, url, { ...o, ...(commentsFailed === undefined ? {} : { commentsFailed }) });
+  return documentFromInfo(ctx, parsed, url, { ...o, ...(signIn === undefined ? {} : { signIn }), ...(commentsFailed === undefined ? {} : { commentsFailed }) });
+}
+
+/** How long before a call's end the person's sign-in is no longer waited for: what was read is still handed on. */
+const PERSON_MARGIN_MS = 15_000;
+
+/** The call's signal, raised a little before the call's own end: a question the person doesn't answer in time costs the
+ *  transcript, never the document or the file that are already there. */
+function forThePerson(ctx: MediaCtx): AbortSignal {
+  if (ctx.deadlineAt === undefined) return ctx.signal;
+  return anySignal([ctx.signal, AbortSignal.timeout(Math.max(0, ctx.deadlineAt - Date.now() - PERSON_MARGIN_MS))]);
+}
+
+/** What `documentFromInfo` is given besides the info: the document's own choices, and, for captions the site refuses,
+ *  the host's sign-in and programs (as for `videoDocument`; without them, none is tried). */
+export interface DocumentFromInfoOptions extends VideoDocumentOptions {
+  commentsFailed?: string;
+  /** The captions as they were read already, while the video was being saved. */
+  captions?: CaptionsRead;
+  /** The sound was asked for: the note on a missing transcript doesn't point to it. */
+  soundOnly?: boolean;
+}
+
+/** The document's transcript, by every way there is, and the plain line about what was tried when there is none. */
+async function transcriptOf(ctx: MediaCtx, i: Info, url: string, o: DocumentFromInfoOptions): Promise<{ section?: string; note?: string }> {
+  const sound = o.soundOnly === true ? "" : ". Its sound can be saved with video {audioOnly: true}";
+  const p = (o.programs ?? noPrograms)();
+  const tool = p === undefined ? undefined : await ytDlpTool(p, ctx.tmpDir, o.env ?? process.env, o.interpreter);
+  const more = { ...(tool === undefined ? {} : { tool }), ...(o.captionRetryMs === undefined ? {} : { retryMs: o.captionRetryMs }) };
+  let read = o.captions ?? await readCaptions(ctx, url, i, more);
+  if (read.none === true) return { note: `the video has no captions, so there is no transcript${sound}` };
+  if (read.got === undefined) {
+    const signal = forThePerson(ctx);
+    const borrowed = o.signIn === undefined ? {} : { borrowed: new Borrowed({ url, signIn: askedOnce(o.signIn), tmpDir: ctx.tmpDir, signal, app: mediaWords(ctx.words).app }) };
+    read = await readCaptionsFurther(ctx, url, read, { ...more, ...borrowed, signal });
+  }
+  const { got, tried } = read;
+  if (got === undefined) return { note: `the captions could not be read. Tried: ${tried.join("; ")}${sound}` };
+  const what = `${got.track.automatic ? "automatic captions" : "captions"}${got.track.translated ? ", translated" : ""}`;
+  const section = `## Transcript (${captionLanguage(got.track)}, ${what})\n\n${got.text}`;
+  if (got.signedIn === true) return { section, note: `the captions were read with the person's sign-in${got.browser === undefined ? "" : ` from ${got.browser}`}, after the site refused them without it` };
+  // A translation although the site lists the language spoken: the reader should know it is one, and why.
+  if (got.track.translated && tried.length > 0) return { section, note: `the transcript is a translation. Tried before it: ${tried.join("; ")}` };
+  return { section };
 }
 
 /**
  * The document from an info dict yt-dlp already gave (`videoDocument`'s own run, or a download's info run: `viaYtDlp`
- * with `document` set hands it back on its result). Only the captions file is fetched, through the host's fetch.
+ * with `document` set hands it back on its result). Only the captions are fetched.
  */
-export async function documentFromInfo(ctx: MediaCtx, info: unknown, url: string, o: { comments?: boolean; transcript?: boolean; commentsFailed?: string } = {}): Promise<WebDocument> {
+export async function documentFromInfo(ctx: MediaCtx, info: unknown, url: string, o: DocumentFromInfoOptions = {}): Promise<WebDocument> {
   const i = (typeof info === "object" && info !== null ? info : {}) as Info;
   const notes: string[] = [];
   if (o.commentsFailed !== undefined) notes.push(`the comments could not be gathered${o.commentsFailed === "" ? "" : ` (yt-dlp said: ${o.commentsFailed})`}`);
@@ -199,25 +232,13 @@ export async function documentFromInfo(ctx: MediaCtx, info: unknown, url: string
   let images = 0;
   if (typeof i.thumbnail === "string" && /^https?:/.test(i.thumbnail)) { lines.push(`![thumbnail](${i.thumbnail})`); images++; }
   if (typeof i.description === "string" && i.description.trim() !== "") lines.push(`## Description\n\n${i.description.trim()}`);
+  const chapters = arr(i.chapters).filter(isObj).map((c) => ({ at: num(c["start_time"]) ?? 0, title: (str(c["title"]) ?? "").trim() })).filter((c) => c.title !== "");
+  if (chapters.length > 0) lines.push(`## Chapters\n\n${chapters.map((c) => `- ${clock(c.at)} ${c.title}`).join("\n")}`);
   let transcript = false;
   if (o.transcript !== false) {
-    const track = captionTrack(i);
-    if (track === undefined) {
-      notes.push("the video has no captions, so there is no transcript");
-    } else {
-      try {
-        const res = await getText(ctx, track.url);
-        const text = res.status === 200 ? vttText(res.text) : "";
-        if (text !== "") {
-          lines.push(`## Transcript (${track.lang}, ${track.automatic ? "automatic captions" : "captions"})\n\n${text}`);
-          transcript = true;
-        } else {
-          notes.push(`the captions could not be read (the site answered ${res.status})`);
-        }
-      } catch (e) {
-        notes.push(`the captions could not be read (${e instanceof Error ? e.message : String(e)})`);
-      }
-    }
+    const t = await transcriptOf(ctx, i, url, o);
+    if (t.section !== undefined) { lines.push(t.section); transcript = true; }
+    if (t.note !== undefined) notes.push(t.note);
   }
   let comments: WebDocument["facts"]["comments"];
   // yt-dlp's `comment_count` is the site's own count only when it gathered no comments: once it gathers them, it

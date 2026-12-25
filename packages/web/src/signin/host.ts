@@ -1,8 +1,8 @@
 // MIT License, Copyright (c) 2026 yanlingLabs. Moved from MOSS's sign-in plugin (its host half), with the host's names
 // and runner passed in.
 //
-// What a host calls after a video site refused a download without the person's sign-in (never before: the media
-// entry's yt-dlp path asks the seam from the refusal alone):
+// What a host calls after a site refused a video, its page or its captions without the person's sign-in: it wants one, or
+// it answered 403 or 429 (never before: the media entry asks the seam from the refusal alone):
 //
 // * `readSiteCookies(url, machine, announce)`: says so first through `announce` (in MOSS, a plain line in the
 //   conversation), then reads the person's browser through yt-dlp, run by the host's runner, into a jar in a private
@@ -11,7 +11,8 @@
 //   and it isn't Safari; otherwise Firefox (no Keychain), then the first Chrome-family browser that is there. At most
 //   one read may ask for the Keychain. With no `announce`, or one that fails, nothing is read.
 //   A browser it reads that has no sign-in for the site gets the site's own sign-in page opened in it instead, and the
-//   answer says to call the tool again once they have signed in.
+//   answer says to call the tool again once they have signed in. For captions alone no page is opened: the video is
+//   there, and a transcript is no reason to put a window before the person.
 // * `openSiteSignIn(url, browser, machine)`: still refused with those cookies: opens the site's sign-in page in that
 //   browser (the default when it is the default) and answers `{ text }`: sign in there, then call again.
 //
@@ -91,15 +92,18 @@ export function whatOf(url: string): SignInWhat {
   }
 }
 
+/** What was refused, in the lines. */
+const thing = (what: SignInWhat): string => (what === 'captions' ? "this video's captions" : `this ${what}`);
+
 /** The line `announce` is given, before anything runs (it can't name the browser yet). */
 export function noteText(site: string, words?: Partial<SignInWords>, what: SignInWhat = 'video'): string {
-  return `${site} needs your sign-in for this ${what}. ${signInWords(words).app} reads this one site's cookies from your browser and doesn't keep them; your computer may ask once for access to the browser's saved keys.`;
+  return `${site} refused ${thing(what)} without your sign-in. ${signInWords(words).app} reads this one site's cookies from your browser and doesn't keep them; your computer may ask once for access to the browser's saved keys.`;
 }
 
 /** The answer when there was nobody to tell first (in MOSS: the download ran on past its call). */
 export const ranPast = (site: string, words?: Partial<SignInWords>, what: SignInWhat = 'video'): string => {
   const w = signInWords(words);
-  return `${site} needs the person's sign-in for this ${what}. This download ran on past its call, so ${w.app} couldn't say so in the conversation first and didn't read their browser: call ${w.tool} again with the same address to use it.`;
+  return `${site} refused ${thing(what)} without the person's sign-in. This download ran on past its call, so ${w.app} couldn't say so in the conversation first and didn't read their browser: call ${w.tool} again with the same address to use it.`;
 };
 
 /** Opens the site's sign-in page (in `browser` when it is one the entry reads and not the default, on a Mac) and says
@@ -134,7 +138,7 @@ export async function readSiteCookies(url: unknown, m: SignInMachine, announce: 
   try {
     await announce(noteText(site, w, kind));
   } catch {
-    return { text: `${site} needs the person's sign-in for this ${kind}, and ${w.app} couldn't say so in the conversation first, so their browser wasn't read.` };
+    return { text: `${site} refused ${thing(kind)} without the person's sign-in, and ${w.app} couldn't say so in the conversation first, so their browser wasn't read.` };
   }
   const def = await defaultBrowser(m.platform, outside);
   const order = browserOrder(def);
@@ -143,10 +147,11 @@ export async function readSiteCookies(url: unknown, m: SignInMachine, announce: 
   if (got.kind === 'failed') return { text: got.text };
   if (got.browser === undefined) {
     const safari = def === 'safari' ? ` Their default browser is Safari, whose cookies ${w.app} doesn't read;` : '';
-    return { text: `${site} needs the person's sign-in for this ${kind}.${safari} ${w.app} found no browser here it reads (Firefox, Chrome, Brave, Edge, Chromium, Vivaldi, Opera or Whale): once they sign in to ${site} in one of them, call ${w.tool} again with the same address.` };
+    return { text: `${site} refused ${thing(kind)} without the person's sign-in.${safari} ${w.app} found no browser here it reads (Firefox, Chrome, Brave, Edge, Chromium, Vivaldi, Opera or Whale): once they sign in to ${site} in one of them, call ${w.tool} again with the same address.` };
   }
+  if (kind === 'captions') return { text: `${site} refused ${thing(kind)} without the person's sign-in, and ${browserLabel(got.browser)} has none for it: once they sign in to ${site} there, call ${w.tool} again with the same address.` };
   // Not signed in there: the sign-in page, in the browser that was read.
-  return openSignIn(u.toString(), m, `${site} needs the person's sign-in for this ${kind}, and ${browserLabel(got.browser)} has none for it.`, got.browser, isDefaultOf(def, got.browser));
+  return openSignIn(u.toString(), m, `${site} refused ${thing(kind)} without the person's sign-in, and ${browserLabel(got.browser)} has none for it.`, got.browser, isDefaultOf(def, got.browser));
 }
 
 /** Still refused with the person's cookies: the site's sign-in page in their browser (`browser`, the one the cookies
@@ -157,7 +162,7 @@ export async function openSiteSignIn(url: unknown, browser: unknown, m: SignInMa
   if (u === undefined) return { text: `${w.app}'s sign-in part was asked about an address it can't read.` };
   const b = typeof browser === 'string' && (READ_BROWSERS as readonly string[]).includes(browser) ? (browser as Browser) : undefined;
   const def = m.outside === undefined ? undefined : await defaultBrowser(m.platform, m.outside);
-  return openSignIn(u.toString(), m, `${refusedSite(u.toString()).host} still refused this ${what ?? whatOf(u.toString())} with the person's cookies.`, b, isDefaultOf(def, b));
+  return openSignIn(u.toString(), m, `${refusedSite(u.toString()).host} still refused ${thing(what ?? whatOf(u.toString()))} with the person's cookies.`, b, isDefaultOf(def, b));
 }
 
 /**
