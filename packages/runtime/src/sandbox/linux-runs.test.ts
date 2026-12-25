@@ -1,5 +1,5 @@
 // The live sandboxed runs (linux-runs.ts, #74's review check 2): a run's record on disk from before its command starts,
-// its end (plants moved aside when no other run is live, else left and said; record gone; the folders made for it kept), the
+// its end (plants moved aside when no other run is live, else left and said; record gone; `folder-claims.test.ts` has the folders made for it), the
 // realm's sweep (a SIGTERM, SIGINT or embedded abort), and a crashed run finished by the next start. Plain files only:
 // every OS runs these.
 import { afterEach, describe, expect, test } from "bun:test";
@@ -35,7 +35,7 @@ const checkFor = (cwd: string) => (roots: LinuxRunRoots): RecoveryCheck | undefi
 };
 
 describe("live sandboxed runs", () => {
-  test("a run's record is on disk before its command starts; its end moves the plant aside, drops the record, and keeps the folders made for it", () => {
+  test("a run's record is on disk before its command starts; its end moves the plant aside, drops the record, and keeps a write root made for it", () => {
     const w = setup();
     mkdirSync(join(w.cwd, ".vscode"));
     mkdirSync(join(w.cwd, ".claude"));
@@ -91,7 +91,7 @@ describe("live sandboxed runs", () => {
     expect(end()).toEqual([]); // swept: the late end does nothing
   });
 
-  test("a run whose process died before its end is finished by the next start that is alone; while another run is live its record waits and nothing moves; the folders made for it are kept", () => {
+  test("a run whose process died before its end is finished by the next start that is alone; while another run is live its record waits and nothing moves; a write root made for it is kept", () => {
     const w = setup();
     mkdirSync(w.runsDir, { recursive: true });
     const dead = spawnSync("/bin/sh", ["-c", "exit 0"]).pid!;

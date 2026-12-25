@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- Linux: a command leaves the project as it was. The protected folders that are made there so that a mount can hold them (`.vscode`, `.idea`, `.claude/commands`, `.claude/agents`, the project folder, `.git/hooks` in a repository) are taken away at the command's end: the ones this very start made, still the same and still empty. While a command runs they are there and held exactly as before; a mount needs its place.
+- A folder another command holds stays until that one ends. Every command claims the empty folders it holds with a kernel lock on the folder itself, from before its sandbox is drawn until its end, across processes and homes; a start whose folder was taken away in between draws its sandbox again. What stays that way is noted in the home (`sandbox-runs/folders-*.json`) and goes at a later command's end or start, as do the folders of a runtime whose process died.
+- A write root the runtime made stays, as before. Without a home there is no such note: a folder another command still held then stays, empty.
+
 ## 0.0.145
 
 - `workflowAgents` (an option of a session): the host has a word in what a workflow starts.

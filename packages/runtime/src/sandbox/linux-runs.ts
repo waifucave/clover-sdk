@@ -1,4 +1,5 @@
 import type { UnfinishedReadWalk, WriteNotReopenedCode } from "./profile.ts";
+import { putAwayFolders, type FolderClaims, type MadeFolder } from "./folder-claims.ts";
 // Linux (#74's review B1, check 2): the sandboxed runs alive in this realm, what each must check at its end, and the
 // ends a run doesn't reach on its own.
 //
@@ -15,7 +16,8 @@ import type { UnfinishedReadWalk, WriteNotReopenedCode } from "./profile.ts";
 // that is a link, not the user's or not 0600 is skipped, the record's quarantine folder is ignored for the current
 // one, and only entries that recompute as protected paths under the run's roots are acted on (`RecoveryCheck`). The
 // quarantine folder must be a real folder (never a link), and nothing here ever deletes recursively.
-// The folders made for a run before it started (`ensureProtectedFolders`) are kept: the runtime never removes them.
+// The protected folders made for a run before it started (`ensureProtectedFolders`) are put away at its end while they
+// are still empty and no command holds them (`folder-claims.ts`); a write root that was made stays.
 // A move aside happens only when the run is ALONE (`aloneNow`): a home (its quarantine folder) is
 // there, no other run is live in this realm, and no record of another live process is; otherwise what would move is
 // left where it is and said (`notMoved`: "another command still holds it").
@@ -280,6 +282,13 @@ export interface LinuxRun {
   quarantineRoot: string | undefined;
   /** The folders made for it before it started, top first. */
   made: string[];
+  /** Of those, the protected ones in the write roots (and the levels above them there): put away at its end while still empty (`folder-claims.ts`). A write root
+   *  that was made stays. */
+  folders?: MadeFolder[];
+  /** Its claims on the empty folders it holds, let go at its end (in memory, never recorded). */
+  claims?: FolderClaims;
+  /** What another run's note of folders is checked against (in memory, never recorded). */
+  check?: (roots: LinuxRunRoots) => RecoveryCheck | undefined;
   /** Its roots, so a recovery can recompute its protected paths. */
   roots?: LinuxRunRoots;
 }
@@ -373,7 +382,7 @@ export function beginLinuxRun(run: LinuxRun): () => string[] {
       record = join(dir, `${process.pid}-${id}-${Math.random().toString(16).slice(2, 10)}.json`);
       // The held identities stay in memory: a recovery recomputes only what the lists name and trusts no record's
       // identities (a crashed run's swapped entry is the known gap the mounts still cover).
-      const { held: _held, rescan: _rescan, report: _report, ...recorded } = run;
+      const { held: _held, rescan: _rescan, report: _report, claims: _claims, check: _check, ...recorded } = run;
       writeFileSync(record, JSON.stringify({ ...recorded, pid: process.pid, ...(ownStart !== undefined ? { start: ownStart } : {}) }), { mode: 0o600, flag: "wx" });
     } catch {
       record = undefined;
@@ -410,9 +419,59 @@ function finishRun(entry: LinuxRun & { record?: string }, keepRecord = false): s
   quarantined.push(...more);
   // The sweep's opened folders get their old modes back, now that the moves out of them are done.
   try { entry.report?.afterMoves?.(); } catch { /* a folder gone meanwhile */ }
+  entry.claims?.release();
+  putAwayOrNote(entry.folders ?? [], entry.quarantineRoot, entry.roots);
+  if (entry.check !== undefined) putAwayNoted(entry.quarantineRoot, entry.check);
   if (keepRecord) return quarantined;
   if (entry.record !== undefined) rmSync(entry.record, { force: true });
   return quarantined;
+}
+
+/** A note of folders another command still held at the end of the one that made them: `<winter home>/sandbox-runs/folders-<pid>-<n>.json`. Its name says no process's
+ *  number first, so it never counts as a live run (`otherLiveRecords`). */
+const FOLDERS_NOTE = "folders-";
+
+/** Puts the folders a start made away; what a command still holds is noted in the home, for a later end or start. Without a home it stays. */
+export function putAwayOrNote(folders: readonly MadeFolder[], quarantineRoot: string | undefined, roots: LinuxRunRoots | undefined): void {
+  const held = folders.length === 0 ? [] : putAwayFolders(folders);
+  const dir = runsDirOf(quarantineRoot);
+  if (held.length === 0 || dir === undefined || roots === undefined) return;
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (!realDir(dir)) return;
+    const note = join(dir, `${FOLDERS_NOTE}${process.pid}-${Math.random().toString(16).slice(2, 10)}.json`);
+    writeFileSync(note, JSON.stringify({ folders: held, roots }), { mode: 0o600, flag: "wx" });
+    // The holder may have ended between the look and the note, and read no note then.
+    if (putAwayFolders(held).length === 0) rmSync(note, { force: true });
+  } catch { /* they stay, empty */ }
+}
+
+/** The folders a record names that its roots' protected folders are, or lie in; never a root itself. */
+function foldersOf(run: { folders?: unknown }, facts: RecoveryCheck): MadeFolder[] {
+  return (Array.isArray(run.folders) ? run.folders : []).filter((f): f is MadeFolder =>
+    f !== null && typeof f === "object" && typeof f.path === "string" && typeof f.dev === "number" && typeof f.ino === "number"
+    && !facts.roots.includes(f.path) && facts.roots.some((r) => within(f.path, r)) && [...facts.folders].some((x) => within(x, f.path)));
+}
+
+/** The facts of a record's roots, recomputed; nothing of the record is taken as it is. */
+function factsOf(run: { roots?: LinuxRunRoots }, check: (roots: LinuxRunRoots) => RecoveryCheck | undefined): RecoveryCheck | undefined {
+  const roots = run.roots;
+  const ok = roots !== undefined && roots !== null && typeof roots.cwd === "string" && roots.cwd.startsWith("/") && Array.isArray(roots.writableRoots) && roots.writableRoots.every((r) => typeof r === "string" && r.startsWith("/"));
+  return ok ? check({ cwd: roots.cwd, writableRoots: [...roots.writableRoots], ...(roots.allowGitConfigWrites === true ? { allowGitConfigWrites: true } : {}) }) : undefined;
+}
+
+/** Puts away what the notes in this home name; a note goes once no command holds any of it. */
+function putAwayNoted(quarantineRoot: string | undefined, check: (roots: LinuxRunRoots) => RecoveryCheck | undefined): void {
+  const dir = runsDirOf(quarantineRoot);
+  let names: string[];
+  try { names = dir === undefined || !realDir(dir) ? [] : readdirSync(dir); } catch { return; }
+  for (const name of names) {
+    if (!name.startsWith(FOLDERS_NOTE) || !name.endsWith(".json")) continue;
+    const path = join(dir!, name), run = readRecord(path);
+    if (run === undefined) continue;
+    const facts = factsOf(run, check);
+    if (facts === undefined || putAwayFolders(foldersOf(run, facts)).length === 0) rmSync(path, { force: true });
+  }
 }
 
 /** The realm's sweep (a SIGTERM, SIGINT or an embedded abort): every live run's plants moved aside now,
@@ -461,10 +520,11 @@ export function recoverCrashedLinuxRuns(quarantineRoot: string | undefined, chec
     return [];
   }
   const out: string[] = [];
+  putAwayNoted(quarantineRoot, check);
   // A crashed run's entries move only when nothing else is live (this realm's runs, another live process's record).
   const alone = live.size === 0 && otherLiveRecords(dir, new Set()) === 0;
   for (const name of names) {
-    if (!name.endsWith(".json")) continue; // `rejected/`
+    if (!name.endsWith(".json") || name.startsWith(FOLDERS_NOTE)) continue; // `rejected/`; the notes: above
     const path = join(dir, name);
     const pid = Number(name.split("-")[0]);
     const run = readRecord(path);
@@ -475,11 +535,11 @@ export function recoverCrashedLinuxRuns(quarantineRoot: string | undefined, chec
       continue;
     }
     if (!Number.isSafeInteger(pid) || pidAlive(pid, typeof run.start === "string" ? run.start : undefined)) continue;
+    const facts = factsOf(run, check);
+    // The folders made for it go whoever else is live: a folder a command holds is claimed, and is noted then.
+    const held = facts === undefined ? [] : putAwayFolders(foldersOf(run, facts));
     // Another run is live: the crashed run's record waits for a start that is alone, and that is said.
     if (!alone) { log?.(`sandbox: a crashed run's protected paths are checked by a later start (another command is live): ${name}`); continue; }
-    const roots = run.roots;
-    const ok = roots !== undefined && typeof roots.cwd === "string" && roots.cwd.startsWith("/") && Array.isArray(roots.writableRoots) && roots.writableRoots.every((r) => typeof r === "string" && r.startsWith("/"));
-    const facts = ok ? check({ cwd: roots.cwd, writableRoots: [...roots.writableRoots], ...(roots.allowGitConfigWrites === true ? { allowGitConfigWrites: true } : {}) }) : undefined;
     if (facts !== undefined) {
       const unheld = (Array.isArray(run.unheld) ? run.unheld : []).filter((u): u is UnheldPath =>
         u !== null && typeof u === "object" && typeof u.path === "string" && typeof u.anchor === "string"
@@ -488,8 +548,8 @@ export function recoverCrashedLinuxRuns(quarantineRoot: string | undefined, chec
       const kept: string[] = [];
       out.push(...quarantinePlanted(unheld, quarantineRoot, { kept }));
       if (kept.length > 0) log?.(`sandbox: a crashed run's protected paths stay where they are (the quarantine folder can't be used): ${kept.join(", ")}`);
-      // The folders made for it are kept, as at any run's end.
     }
+    if (held.length > 0) putAwayOrNote(held, quarantineRoot, run.roots);
     rmSync(path, { force: true });
   }
   return out;
