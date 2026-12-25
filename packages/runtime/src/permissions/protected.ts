@@ -250,6 +250,10 @@ function placeSegments(path: string, platform: NodeJS.Platform): string[] {
 
 const wholePath = (path: string, platform: NodeJS.Platform): string => (platform === "win32" ? win32.resolve(path) : resolve(path));
 
+/** `resolve`, in the spelling this file compares: on Windows with `/` and in one letter case. Its `\` was never split, so no protected folder and no protected file was
+ *  recognised there. */
+const placeAt = (platform: NodeJS.Platform, ...path: string[]): string => (platform === "win32" ? comparedPlace(win32.resolve(...path), platform) : resolve(...path));
+
 function pathSegments(absPath: string): string[] {
   return absPath.split("/").filter((s) => s.length > 0);
 }
@@ -309,15 +313,15 @@ const WINTER_HOME_STATE_DIRS: ReadonlySet<string> = new Set(["run", "runtimes", 
  * The winter-home roots an outputs directory may sit inside: the resolved home and the brand's default
  * `<home>/<homeDirName>`.
  */
-function winterHomeRoots(home: string, resolvedWinterHome: string | undefined, brand: ProtectedBrand): string[] {
-  return [...new Set([...(resolvedWinterHome !== undefined && resolvedWinterHome.length > 0 ? [resolve(resolvedWinterHome)] : []), resolve(home, brand.homeDirName)])];
+function winterHomeRoots(home: string, resolvedWinterHome: string | undefined, brand: ProtectedBrand, platform: NodeJS.Platform): string[] {
+  return [...new Set([...(resolvedWinterHome !== undefined && resolvedWinterHome.length > 0 ? [placeAt(platform, resolvedWinterHome)] : []), placeAt(platform, home, brand.homeDirName)])];
 }
 
 /** Is `outputsDir` (absolute) a directory the outputs carve-out may apply to? See the block above. */
-export function isCarvableOutputsDir(outputsDir: string, home: string, resolvedWinterHome: string | undefined, brand?: ProtectedBrand): boolean {
+export function isCarvableOutputsDir(outputsDir: string, home: string, resolvedWinterHome: string | undefined, brand?: ProtectedBrand, platform: NodeJS.Platform = process.platform): boolean {
   const b = requireBrand(brand);
-  const dir = resolve(outputsDir);
-  for (const root of winterHomeRoots(home, resolvedWinterHome, b)) {
+  const dir = placeAt(platform, outputsDir);
+  for (const root of winterHomeRoots(home, resolvedWinterHome, b, platform)) {
     if (dir === root || !dir.startsWith(root === "/" ? "/" : `${root}/`)) continue;
     const below = pathSegments(dir.slice(root.length));
     if (WINTER_HOME_STATE_DIRS.has(below[0]!.toLowerCase())) return false;
@@ -331,12 +335,13 @@ export function isCarvableOutputsDir(outputsDir: string, home: string, resolvedW
  * one outputs directory -- its lexical path and its real path) and nothing BELOW that directory is
  * itself protected.
  */
-export function isOutputsCarveOut(absPath: string, outputsDirs: readonly string[], brand?: ProtectedBrand): boolean {
+export function isOutputsCarveOut(absPath: string, outputsDirs: readonly string[], brand?: ProtectedBrand, platform: NodeJS.Platform = process.platform): boolean {
   const b = requireBrand(brand);
+  const place = comparedPlace(absPath, platform);
   for (const dir of outputsDirs) {
-    const root = resolve(dir);
-    if (!absPath.startsWith(`${root}/`)) continue;
-    const below = `/${pathSegments(absPath.slice(root.length)).join("/")}`;
+    const root = placeAt(platform, dir);
+    if (!place.startsWith(`${root}/`)) continue;
+    const below = `/${pathSegments(place.slice(root.length)).join("/")}`;
     if (below === "/") continue;
     const basename = basenameOf(below).toLowerCase();
     return !(isInsideProtectedDirectory(below, b) || PROTECTED_FILE_BASENAMES_LC.has(basename) || basename === b.instructionsFile.toLowerCase());
@@ -352,16 +357,17 @@ export function isOutputsCarveOut(absPath: string, outputsDirs: readonly string[
 // the seam never calls it for a Read at all, not because of anything checked in here.
 export function isProtectedWrite(
   path: string,
-  ctx: { cwd: string; home: string; winterHome?: string; storeHome?: string; brand?: ProtectedBrand; outputsDirs?: readonly string[] },
+  ctx: { cwd: string; home: string; winterHome?: string; storeHome?: string; brand?: ProtectedBrand; outputsDirs?: readonly string[]; platform?: NodeJS.Platform },
 ): boolean {
   const brand = requireBrand(ctx.brand);
+  const platform = ctx.platform ?? process.platform;
   // Fix round 11 (CRITICAL regression, defense in depth): trimmed here too, regardless of whether
   // the caller already trimmed its own candidate (evaluator.ts's `REAL_SPECIAL_CHECKS.
   // isProtectedWrite` does, via edit-recognition.ts's own round-11 fix) -- this is the exported,
   // public "is this path protected" primitive claude's own message names explicitly ("protected"),
   // and a future caller that forgets to trim upstream must not silently reopen the
   // `.bashrc ` bypass round 10 item B introduced.
-  const absPath = resolve(ctx.cwd, path.trim());
+  const absPath = placeAt(platform, ctx.cwd, path.trim());
   // WS-21 §3.7: `projects/` (what both carve-outs below address) lives under the shared STORE home
   // once the router links `buildRunHome`, not under the per-run folder `ctx.winterHome` names --
   // the two are now DIFFERENT directories. `durableRoot` is what the carve-outs anchor on; absent a
@@ -371,7 +377,7 @@ export function isProtectedWrite(
   // `isInsideProtectedDirectory` would otherwise reject unconditionally. Same shape as the
   // pre-existing worktree-area exception one function down, and for the same reason: a subtree
   // the agent is meant to work in cannot also be protected from it.
-  if (isWorkflowScriptCarveOut(absPath, ctx.home, durableRoot, brand)) return false;
+  if (isWorkflowScriptCarveOut(absPath, ctx.home, durableRoot, brand, platform)) return false;
   // SDK 0.0.4: the auto-memory carve-out, checked in the SAME position and for the same reason --
   // it too lives inside the brand's own dot-dir, which `isInsideProtectedDirectory` would otherwise
   // reject unconditionally. This is the half that makes the memory directory writable in the
@@ -379,23 +385,23 @@ export function isProtectedWrite(
   // the model's every memory write becomes an approval prompt for a path the product told it to use
   // freely. (Under `bypassPermissions` §6.7 already returns `allow`, so that mode was blocked by the
   // stage-2 managed deny alone -- the OTHER half, in evaluator.ts.)
-  if (isMemoryCarveOut(absPath, ctx.home, durableRoot, brand)) return false;
+  if (isMemoryCarveOut(absPath, ctx.home, durableRoot, brand, platform)) return false;
   // The session outputs directory -- see `isOutputsCarveOut`. `outputsDirs` arrives already
   // validated (`isCarvableOutputsDir`) by the evaluator, which also supplies its real path.
-  if (ctx.outputsDirs !== undefined && isOutputsCarveOut(absPath, ctx.outputsDirs, brand)) return false;
+  if (ctx.outputsDirs !== undefined && isOutputsCarveOut(absPath, ctx.outputsDirs, brand, platform)) return false;
   // THE RESOLVED WINTER HOME, WHOLESALE (dist-session fixes, lane C C3). `isInsideProtectedDirectory`
   // protects it by its dot-dir SEGMENT, which is all a default home needs (`<home>/.winter/...`); a
   // `<PREFIX>HOME` pointing anywhere else (`/srv/winter-home`, `~/.winter-dev`) has no such segment,
   // and its `runtimes/`, `run/`, `backups/` and settings were writable by a shell command as ordinary
   // files. Checked AFTER the two carve-outs above, which live inside it by design.
-  if (ctx.winterHome !== undefined && ctx.winterHome.length > 0 && isAncestorOfOrEqual(resolve(ctx.winterHome).toLowerCase(), absPath.toLowerCase())) return true;
+  if (ctx.winterHome !== undefined && ctx.winterHome.length > 0 && isAncestorOfOrEqual(placeAt(platform, ctx.winterHome).toLowerCase(), absPath.toLowerCase())) return true;
   // WS-21 §3.7/§7.1: the shared STORE home, WHOLESALE, and SEPARATELY from `ctx.winterHome` above --
   // once the router links `buildRunHome`, `sdk/settings.json`, `sdk/.winter.json`, `sdk/agents/**`
   // and the rest of the self-grant surface (spec §7.1's table) live under `storeHome`, a DIFFERENT
   // directory from the per-run folder `winterHome` now names. Both floors are needed: the run
   // folder still holds this incarnation's own generated `settings.json`/`.winter.json`, and the
   // store home holds the durable originals those were built from.
-  if (ctx.storeHome !== undefined && ctx.storeHome.length > 0 && isAncestorOfOrEqual(resolve(ctx.storeHome).toLowerCase(), absPath.toLowerCase())) return true;
+  if (ctx.storeHome !== undefined && ctx.storeHome.length > 0 && isAncestorOfOrEqual(placeAt(platform, ctx.storeHome).toLowerCase(), absPath.toLowerCase())) return true;
   const basename = basenameOf(absPath).toLowerCase();
   // The instructions file is brand-derived, so it is matched from the PROFILE as well as from the
   // seeded default set -- a reuser's ACME.md must be as protected as Winter's own file is.

@@ -7,6 +7,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 ## Unreleased
 
 - Windows: an agent can keep notes in its project's memory folder. The rule that keeps the runtime's store closed has an opening for that folder (and for a workflow's kept script), which knew paths with `/` only, so each such write was refused there.
+- Windows: the protected folders and files (`.git`, the settings folders, shell profiles and the like) are recognised by Windows' own paths, so a write to them is asked about as on the Mac.
 
 ## 0.0.147
 
