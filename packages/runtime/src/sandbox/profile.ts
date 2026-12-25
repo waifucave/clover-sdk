@@ -18,6 +18,7 @@
 // mechanism now, exactly as T1 shipped `buildAdvertisedSet` before anything called it.
 import { lstatSync, readlinkSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
+import { comparedPlace, placeAndAbove } from "./place-compare.ts";
 import { WINTER_BRAND, globalConfigFileName, type BrandProfile } from "@waifucave/clover-agent-sdk";
 
 /**
@@ -821,7 +822,10 @@ function buildCaseVariantRootFence(caseSensitiveRoots: readonly string[]): strin
 // Reads re-permitted inside a denied folder (`SandboxFilesystemSettings.allowRead`)
 // ---------------------------------------------------------------------------------------------
 
-const underPath = (p: string, root: string): boolean => p === root || p.startsWith(root === "/" ? "/" : `${root}/`);
+const underPath = (path: string, folder: string): boolean => {
+  const p = comparedPlace(path), root = comparedPlace(folder);
+  return p === root || p.startsWith(root === "/" ? "/" : `${root}/`);
+};
 
 /**
  * The allows that count (canonical paths in, the same out): each strictly inside one of `userDenies` (the plain
@@ -839,7 +843,7 @@ export function readAllowsInsideDenies(allows: readonly string[], userDenies: re
 /** The one key two spellings of a place share when deciding whose deny it is (the review of #101): canonical (links
  *  resolved, a trailing separator dropped), and case folded when `fold` (macOS, where the disk and Seatbelt fold it). */
 export function placeKey(p: string, fold: boolean): string {
-  const c = canon(p).replace(/\/+$/, "") || "/";
+  const c = comparedPlace(canon(p)).replace(/\/+$/, "") || "/";
   return fold ? c.toLowerCase() : c;
 }
 
@@ -863,7 +867,7 @@ export function hostReadDenyKeys(denyRead: readonly string[], within: readonly s
  */
 export function allowFreeOfLinksInDenies(allow: string, denied: readonly string[], fold: boolean): boolean {
   const keys = denied.map((d) => placeKey(d, fold));
-  for (let x = normalize(allow).replace(/\/+$/, "") || "/"; x !== "/" && x !== "."; x = dirname(x)) {
+  for (const x of placeAndAbove(allow)) {
     let link: boolean;
     try {
       link = lstatSync(x).isSymbolicLink();
@@ -897,7 +901,7 @@ export interface WriteReopenResult {
 export function writeReopens(i: { roots: readonly string[]; denyWrite: readonly string[]; within: readonly string[]; firm?: readonly string[]; regexes?: readonly string[]; floor?: readonly string[]; fold: boolean }): WriteReopenResult {
   const reopened: WriteReopenResult["reopened"] = [];
   const notReopened: WriteReopenResult["notReopened"] = [];
-  const f = (x: string) => (i.fold ? x.toLowerCase() : x);
+  const f = (x: string) => (i.fold ? x.toLowerCase() : comparedPlace(x));
   const denies = [...new Set(i.denyWrite.map(canon))];
   // What the host asked for, and what counts: an entry equal to a deny the person or the policy set (`floor`) is theirs and names nothing.
   const asked = new Set(i.within.map((w) => placeKey(w, i.fold)));
@@ -962,7 +966,7 @@ export function hostGlobReadRegexes(allowReadWithin: readonly string[] | undefin
  *  point the allow at another place the pattern covers; such an allow re-opens nothing. A folder is "in a match" when the pattern matches it or a name made under it. */
 export function allowFreeOfLinksInGlobDenies(allow: string, regexes: readonly string[], fold: boolean): boolean {
   if (regexes.length === 0) return true;
-  for (let x = normalize(allow).replace(/\/+$/, "") || "/"; x !== "/" && x !== "."; x = dirname(x)) {
+  for (const x of placeAndAbove(allow)) {
     let link: boolean;
     try { link = lstatSync(x).isSymbolicLink(); } catch { continue; }
     if (!link) continue;

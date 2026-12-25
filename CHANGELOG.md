@@ -4,6 +4,11 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- Windows: a session with a folder re-opened inside a denied one (`allowRead`, `allowWriteWithin`; a session's memory folder in the host's closed home) answers. The check of links on the way climbed the path until `/`, which a drive's path never reaches, so its first file check never came back.
+- Windows: the places in a session's sandbox settings are compared by Windows' own path rules (either separator, no letter case), for the file tools too.
+
 ## 0.0.145
 
 - `workflowAgents` (an option of a session): the host has a word in what a workflow starts.
