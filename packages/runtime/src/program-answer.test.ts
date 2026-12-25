@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { projectInstructionRoot } from "./context/winter-md.ts";
 import { setGitProgram } from "./git-program.ts";
-import { programAnswer } from "./program-answer.ts";
+import { computeGitStatus } from "./context/git-status.ts";
+import { programAnswer, programAnswerLater } from "./program-answer.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "winter-program-answer-")));
 afterAll(() => { rmSync(root, { recursive: true, force: true, maxRetries: 10 }); });
@@ -70,3 +71,33 @@ test.skipIf(process.platform === "win32")("a git that never says where the proje
   expect(Date.now() - at).toBeLessThan(5_000);
   expect(readdirSync(root).includes("starts") && Bun.spawnSync(["wc", "-l", starts]).stdout.toString().trim().startsWith("1 ")).toBe(true);
 }, 20_000);
+
+describe("a program's answer, the thread free meanwhile", () => {
+  test("is what it printed, with its exit code, in the folder and with the variables named, and nothing is left in the temp folder", async () => {
+    const says = script("says-later.ts", 'console.log("one\\ntwo ü " + process.argv[2] + " " + process.cwd() + " " + process.env.ASKED_WITH); process.exit(Number(process.argv[3]));');
+    const before = folders();
+    const r = await programAnswerLater(bun, [says, "x y", "3"], { cwd: root, env: { ...process.env, ASKED_WITH: "this" }, limitMs: 20_000 });
+    expect([r.code, r.stdout.trim()]).toEqual([3, `one\ntwo ü x y ${root} this`]);
+    expect(folders().filter((f) => !before.includes(f))).toEqual([]);
+    expect(await programAnswerLater(join(root, "no-such-program"), [], { limitMs: 5_000 })).toEqual({ code: null, stdout: "" });
+  });
+
+  test("comes when the program ends, though one it started lives on with its output open; and at its limit without one", async () => {
+    const lives = script("lives-later.ts", "await Bun.sleep(12_000);");
+    const leaves = script("leaves-later.ts", `Bun.spawn([process.execPath, ${JSON.stringify(lives)}], { stdio: ["ignore", "inherit", "ignore"] }).unref(); console.log("answer"); process.exit(0);`);
+    const at = Date.now();
+    expect((await programAnswerLater(bun, [leaves], { limitMs: 11_000 })).stdout.trim()).toBe("answer");
+    expect(Date.now() - at).toBeLessThan(8_000);
+    const from = Date.now();
+    expect((await programAnswerLater(bun, [script("never-later.ts", "await Bun.sleep(30_000);")], { limitMs: 1_000 })).code).toBeNull();
+    expect(Date.now() - from).toBeLessThan(10_000);
+  }, 50_000);
+
+  test.skipIf(process.platform === "win32")("a session's first message doesn't wait for whatever holds the output of its git questions", async () => {
+    const git = join(root, "holding-git"), dir = mkdtempSync(join(root, "work-"));
+    writeFileSync(git, `#!/bin/sh\nsleep 25 &\ncase "$*" in *is-inside*) echo true;; *abbrev-ref*) echo topic;; esac\n`, { mode: 0o755 });
+    const release = setGitProgram(git), at = Date.now();
+    try { expect(await computeGitStatus(dir)).toContain("Current branch: topic"); } finally { release(); }
+    expect(Date.now() - at).toBeLessThan(8_000);
+  }, 40_000);
+});

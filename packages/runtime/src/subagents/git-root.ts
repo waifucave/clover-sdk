@@ -22,7 +22,7 @@ export function hasGitRoot(cwd: string): Promise<boolean> {
       const launch = prepareHostChildLaunch(gitProgram(), ["rev-parse", "--show-toplevel"], { cwd });
       const child = spawn(launch.command, launch.args, { cwd, windowsHide: true, stdio: ["ignore", "ignore", "ignore"] });
       child.on("error", () => done(false));
-      child.on("close", (code) => done(code === 0));
+      child.on("exit", (code) => done(code === 0));
     } catch {
       done(false);
     }
