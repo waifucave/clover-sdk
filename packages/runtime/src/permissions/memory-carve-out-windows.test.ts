@@ -2,7 +2,6 @@
 // so on Windows every note an agent kept was refused ("Denied by permission rule"). The last row runs with the system's own paths; CI runs this file on Windows as well.
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { buildBaselineDenyRules } from "../engine.ts";
 import { evaluate, REAL_SPECIAL_CHECKS, NO_OPINION_HOOK_STAGE, NO_OPINION_PROMPT_STAGE, NO_OPINION_AUTO_ENGINE, type EvaluationContext } from "./evaluator.ts";
 import { isMemoryCarveOut, isWorkflowScriptCarveOut } from "./protected.ts";
@@ -29,13 +28,14 @@ test("a workflow's kept script is recognised on Windows as well", () => {
 });
 
 test("a note may be written and a transcript may not, with this system's own paths", async () => {
-  const store = join(tmpdir(), "moss-store"), home = join(tmpdir(), "someone"), cwd = join(tmpdir(), "shop");
+  // No folder is made: a plain place, as Windows' own temp folder may be spelled `RUNNER~1`, which is always asked about.
+  const at = process.platform === "win32" ? "C:\\moss-rows" : "/moss-rows", store = join(at, "store"), home = join(at, "someone"), cwd = join(at, "shop");
   const ctx: EvaluationContext = {
     policy: { mode: "bypassPermissions", rules: { ...emptyRuleSet(), entries: buildBaselineDenyRules(store) }, version: 1 },
     cwd, sessionRoot: cwd, home, winterHome: store, trustedWorkspace: false, sessionBypassEnabled: true,
     hookStage: NO_OPINION_HOOK_STAGE, promptStage: NO_OPINION_PROMPT_STAGE, autoEngine: NO_OPINION_AUTO_ENGINE, specialChecks: REAL_SPECIAL_CHECKS, requiresInteraction: () => false,
   };
-  const write = async (file: string) => (await evaluate({ toolName: "Write", input: { file_path: file, content: "x" }, toolUseId: "t" }, ctx)).decision;
+  const write = async (file: string) => { const r = await evaluate({ toolName: "Write", input: { file_path: file, content: "x" }, toolUseId: "t" }, ctx); return r.decision === "allow" ? "allow" : `${r.decision}: ${r.message ?? r.mechanism}`; };
   expect(await write(join(store, "projects", "shop", "memory", "MEMORY.md"))).toBe("allow");
-  expect(await write(join(store, "projects", "shop", "one.jsonl"))).toBe("deny");
+  expect(await write(join(store, "projects", "shop", "one.jsonl"))).toStartWith("deny: Denied by permission rule");
 });
