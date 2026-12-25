@@ -1,6 +1,6 @@
 // The launcher chain on a real bubblewrap (Linux with a working bwrap only; skipped elsewhere).
 import { describe, expect, test } from "bun:test";
-import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { linuxSandboxReady, runCommand } from "./spawn.ts";
@@ -175,5 +175,38 @@ describe.skipIf(!here)("a host launcher chain, on the real sandbox", () => {
     expect(raw.out).not.toMatch(/SocketKind|^\d+$/m);
     expect((await run(w, py("import socket;socket.socket(socket.AF_UNIX)"), undefined)).out).toMatch(/Operation not permitted|PermissionError/);
     expect((await run(w, py("import socket;socket.socketpair(socket.AF_UNIX,socket.SOCK_STREAM);print('pair-ok')"), undefined)).out).toContain("pair-ok");
+  });
+});
+
+describe.skipIf(!here)("a host's outer stage in front of a command with no sandbox", () => {
+  const open = async (w: { base: string; work: string }, command: string, launcher: SandboxSettings["launcher"], applied: "per-command" | "session" = "per-command") => {
+    let out = "", err = "";
+    const r = await runCommand({ command, cwd: w.work, env: { PATH: "/usr/bin:/bin", HOME: w.work, TMPDIR: w.work }, timeoutMs: 30_000, settings: { enabled: false, ...(launcher !== undefined ? { launcher } : {}) } as SandboxSettings, writableRoots: [w.work], ...(applied === "per-command" ? { sandboxApplied: applied } : {}), onStdout: (c) => { out += c.toString(); }, onStderr: (c) => { err += c.toString(); } });
+    return { r, out, err };
+  };
+  test("the stage runs, then the command: it writes outside its working directory, sees the system's processes and network, and holds none of the stage's descriptors", async () => {
+    const w = world(), elsewhere = join(w.base, "elsewhere"), held = join(w.base, "held");
+    mkdirSync(elsewhere); writeFileSync(held, "TOKEN");
+    const fd = openSync(held, "r");
+    try {
+      const outer = stage(w.stages, "outer.sh", `cat <&"$1" > ${w.base}/read; printf x >&"$2"`);
+      const { r, out } = await open(w, `echo x > ${elsewhere}/made; pwd; readlink /proc/self/ns/pid; readlink /proc/self/ns/net; for f in /proc/$$/fd/*; do readlink "$f"; done | grep -c '/held$' || true`, { outer: [{ argv: [outer, "{fd:0}", "{ready}"], fds: [fd], ready: true }], bwrap: BW });
+      expect(r).toMatchObject({ exitCode: 0, posture: "config-disabled", launcher: { outer: 1, inner: 0 } });
+      expect(r.launcherFailed).toBeUndefined();
+      expect(out.trim().split("\n")).toEqual([w.work, readlinkSync("/proc/self/ns/pid"), readlinkSync("/proc/self/ns/net"), "0"]);
+      expect([readFileSync(join(elsewhere, "made"), "utf8"), readFileSync(join(w.base, "read"), "utf8")]).toEqual(["x\n", "TOKEN"]);
+    } finally { closeSync(fd); }
+  });
+  test("a stage that ends before its byte: the command doesn't run, and the result says so with the stage's line", async () => {
+    const w = world(), outer = join(w.stages, "no.sh");
+    writeFileSync(outer, "#!/bin/sh\necho 'the other computer is off' >&2\nexit 125\n"); chmodSync(outer, 0o755);
+    const { r } = await open(w, "touch ran", { outer: [{ argv: [outer, "{ready}"], ready: true }], bwrap: BW });
+    expect([r.exitCode, r.launcherFailed?.reason, existsSync(join(w.work, "ran"))]).toEqual([125, "the other computer is off", false]);
+  });
+  test("the command's own exit code, and a launcher of the session's (never one command's) is left alone", async () => {
+    const w = world(), outer = stage(w.stages, "outer.sh", `echo ran >> ${w.base}/log`);
+    expect((await open(w, "exit 7", { outer: [{ argv: [outer] }], bwrap: BW })).r.exitCode).toBe(7);
+    const { r } = await open(w, "true", { outer: [{ argv: [outer] }], bwrap: BW }, "session");
+    expect([r.exitCode, r.launcher, readFileSync(join(w.base, "log"), "utf8")]).toEqual([0, undefined, "ran\n"]);
   });
 });

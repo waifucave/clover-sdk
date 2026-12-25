@@ -12,7 +12,7 @@
 import type { ToolExecutionContext } from "./registry.ts";
 import { splitDenyPathsByGlobShape, globDenyEntriesOf, type GlobDenyEntry } from "../permissions/file-rules.ts";
 import type { SandboxBrand } from "../sandbox/profile.ts";
-import { closeOwnedLauncherFds, derivePerCommand, perCommandEnded, perCommandFloorProblem } from "../sandbox/launcher.ts";
+import { closeOwnedLauncherFds, derivePerCommand, openAnswerProblem, perCommandEnded, perCommandFloorProblem } from "../sandbox/launcher.ts";
 import { resolveExecutionPath } from "../sandbox/spawn.ts";
 import { placeKey } from "../sandbox/profile.ts";
 import { mergeAnswerWithFloor, personFloorOf } from "../sandbox/person-floor.ts";
@@ -125,9 +125,11 @@ export type PerCommandSandbox = { ok: true; inputs: SandboxRunInputs; settings: 
  * settings), and a refused result's descriptors, which the runtime owns, are closed here. The file tools and the permission
  * evaluator never see the result.
  */
-export async function perCommandSandbox(ctx: ToolExecutionContext, call: { command: string; background: boolean }): Promise<PerCommandSandbox | undefined> {
+export async function perCommandSandbox(ctx: ToolExecutionContext, call: { command: string; background: boolean }, open = false): Promise<PerCommandSandbox | undefined> {
   const fn = ctx.sandboxFor;
   if (fn === undefined) return undefined;
+  // (A session with no sandbox runs its commands through the broker as it always did.)
+  if (open && (Boolean(currentHostCodeProcessClient()) || hostCodeProcessBrokerRequired())) return undefined;
   const attempt = attempts.get(ctx) ?? 0;
   attempts.set(ctx, attempt + 1);
   const closeOwned = closeOwnedLauncherFds;
@@ -144,8 +146,15 @@ export async function perCommandSandbox(ctx: ToolExecutionContext, call: { comma
       throw err;
     });
     if (settings === undefined || typeof settings !== "object") return { ok: false, reason: "the host's per-command sandbox returned nothing" };
-    const floor = perCommandFloorProblem(settings);
+    const floor = open ? openAnswerProblem(settings) : perCommandFloorProblem(settings);
     if (floor !== undefined) { closeOwned(settings.launcher); perCommandEnded(settings); return { ok: false, reason: `the host's per-command sandbox ${floor}: refused` }; }
+    if (open) {
+      // The session's own settings stand; only the stages in front of the command are the answer's.
+      const effective = { ...ctx.sandboxSettings, launcher: settings.launcher } as typeof settings;
+      if (settings.launcher === undefined) delete effective.launcher;
+      derivePerCommand(effective, settings);
+      return { ok: true, inputs: sandboxRunInputs({ ...ctx, sandboxSettings: effective }), settings: effective, applied: "per-command" };
+    }
     // A per-command run never honours the model's `dangerouslyDisableSandbox` (the caller drops it) and an omitted `allowUnsandboxedCommands` is false.
     // The person's and the policy's denies (and tightenings) of the session stay: the answer can narrow them, never drop them (`mergeAnswerWithFloor`).
     // `allowWriteWithin` names plain denies of THIS answer: one that names a path the answer does not itself deny is a mistake the host is told about (the command is not run).
@@ -179,7 +188,8 @@ export async function perCommandSandbox(ctx: ToolExecutionContext, call: { comma
  * The run options for one shell spawn, with the host's per-command sandbox applied when the session has one and this command runs sandboxed
  * (`ctx.sandboxFor`): `base` with that command's settings and the inputs derived from them, `sandboxApplied: "per-command"`, and NO
  * `dangerouslyDisableSandbox` (a per-command run never honours the model's override). A command that would run outside the sandbox (an honoured
- * override, an allowed excluded command) never calls it. A refusal comes back as `{ ok: false, reason }`. `release()` closes the descriptors the
+ * override, an allowed excluded command) never calls it, but for a session with no sandbox at all (`enabled: false`): its host may put outer stages in front of
+ * the command (`openAnswerProblem`), which then still runs with no sandbox (`perCommand` stays false). A refusal comes back as `{ ok: false, reason }`. `release()` closes the descriptors the
  * runtime owns in the result, once: a caller that returns before `runCommand` must call it (a run that reaches `runCommand` closes them itself).
  * `settings` are the settings that apply to the spawn (for a pre-flight): the per-command ones, or the session's.
  */
@@ -187,12 +197,13 @@ export async function withPerCommandSandbox<T extends object>(ctx: ToolExecution
   const session = { ok: true as const, options: base, settings: ctx.sandboxSettings, perCommand: false, release: () => {} };
   if (ctx.sandboxFor === undefined) return session;
   const posture = resolveExecutionPath({ settings: ctx.sandboxSettings, command: call.command, ...(call.dangerouslyDisableSandbox !== undefined ? { dangerouslyDisableSandbox: call.dangerouslyDisableSandbox } : {}) }).posture;
-  if (posture !== "sandboxed") return session;
-  const per = await perCommandSandbox(ctx, call);
+  const open = posture === "config-disabled";
+  if (posture !== "sandboxed" && !open) return session;
+  const per = await perCommandSandbox(ctx, call, open);
   if (per === undefined) return session;
   if (!per.ok) return { ok: false, reason: per.reason };
   const { dangerouslyDisableSandbox: _override, ...rest } = base as T & { dangerouslyDisableSandbox?: boolean };
   // A start the sandbox lost before the command ran (`runCommandLocally`, Linux) asks for its own answer: `attempt` counts it.
-  const startAgain = async () => { const again = await perCommandSandbox(ctx, call); return again?.ok === true ? again.inputs : undefined; };
-  return { ok: true, options: { ...rest, ...per.inputs, sandboxApplied: "per-command", startAgain } as unknown as T, settings: per.settings, perCommand: true, release: () => { closeOwnedLauncherFds(per.settings.launcher); perCommandEnded(per.settings); } };
+  const startAgain = async () => { const again = await perCommandSandbox(ctx, call, open); return again?.ok === true ? again.inputs : undefined; };
+  return { ok: true, options: { ...rest, ...per.inputs, sandboxApplied: "per-command", startAgain } as unknown as T, settings: per.settings, perCommand: !open, release: () => { closeOwnedLauncherFds(per.settings.launcher); perCommandEnded(per.settings); } };
 }

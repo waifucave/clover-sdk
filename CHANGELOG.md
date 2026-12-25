@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- A session whose settings say `sandbox.enabled: false` asks its host's `sandboxFor` for each shell command too (embedded runtimes, only where the host gives the function). The answer must say `enabled: false`; it may name outer launcher stages for that one command (Linux), which hand on to a bubblewrap that holds nothing back (`--dev-bind / /`, nothing unshared but the mount table), so a command with no sandbox can have a mount made just for it. Without a launcher the command starts as before. `sandboxForEnded` is called once per answer, as for a sandboxed command. An answer with a sandbox, an inner stage, a socket rule or a network namespace is refused there. A host that gives `sandboxFor` to such a session must now answer it.
+
 ## 0.0.151
 
 - A session's first message no longer waits for ever on a git question. Its answer was read through a pipe until that closed, and on Windows any program another thread starts in the same moment (a plugin's server) inherits the pipe and holds it open for as long as it runs. The answer goes to a file now, git's own end is waited for, and past ten seconds the session goes on without it.
