@@ -37,7 +37,7 @@ function start(cwd: string, home: string, then: string, o: { roots?: string[]; d
 }
 const PROTECTED = [".claude/agents", ".claude/commands", ".idea", ".vscode", ".winter"];
 /** Tries to write in each protected folder, to make it anew and to move it: says so if one worked. (`mv` copies what it can't move across a mount: its copy is cleared away.) */
-const tries = (at = "."): string => PROTECTED.map((p) => `(mkdir -p '${at}/${p}' && echo x > '${at}/${p}/new.json') 2>/dev/null && echo 'WROTE ${p}'; mv '${at}/${p}' '${at}/moved' 2>/dev/null && echo 'MOVED ${p}'; rm -rf '${at}/moved'`).join("; ") + "; echo tried";
+const tries = (at = ".", to = "moved"): string => PROTECTED.map((p) => `(mkdir -p '${at}/${p}' && echo x > '${at}/${p}/new.json') 2>/dev/null && echo 'WROTE ${p}'; mv '${at}/${p}' '${at}/${to}' 2>/dev/null && echo 'MOVED ${p}'; rm -rf '${at}/${to}'`).join("; ") + "; echo tried";
 
 describe.skipIf(!ready)("a command leaves the project as it was", () => {
   for (const git of [true, false]) test(`${git ? "in a git repository" : "in a plain folder"}: the listing is the same after it, and a write to the protected names is refused in it`, async () => {
@@ -76,8 +76,9 @@ describe.skipIf(!ready)("a command leaves the project as it was", () => {
 
   test("many commands one after another and beside each other in one project: every one is protected, and nothing is left", async () => {
     const p = project();
-    const line = async (): Promise<void> => { for (let i = 0; i < 6; i++) { const c = start(p.cwd, p.home, tries()); c.go(); expect(await c.said).toEqual({ exit: 0, out: "UP\ntried\n", heldGone: [], quarantined: [] }); } };
-    await Promise.all([line(), line(), line(), line()]);
+    // (Each line moves to a name of its own: the project is one, so a copy one of them clears away would be another's too.)
+    const line = async (name: string): Promise<void> => { for (let i = 0; i < 6; i++) { const c = start(p.cwd, p.home, tries(".", `moved-${name}`)); c.go(); expect(await c.said).toEqual({ exit: 0, out: "UP\ntried\n", heldGone: [], quarantined: [] }); } };
+    await Promise.all(["a", "b", "c", "d"].map(line));
     expect([listing(p.cwd), listing(join(p.home, "sandbox-runs"))]).toEqual([p.before, []]);
   }, 120_000);
 
