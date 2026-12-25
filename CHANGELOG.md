@@ -4,13 +4,16 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.146
 
 - Linux: a command leaves the project as it was. The protected folders that are made there so that a mount can hold them (`.vscode`, `.idea`, `.claude/commands`, `.claude/agents`, the project folder, `.git/hooks` in a repository) are taken away at the command's end: the ones this very start made, still the same and still empty. While a command runs they are there and held exactly as before; a mount needs its place.
 - A folder another command holds stays until that one ends. Every command claims the empty folders it holds with a kernel lock on the folder itself, from before its sandbox is drawn until its end, across processes and homes; a start whose folder was taken away in between draws its sandbox again. What stays that way is noted in the home (`sandbox-runs/folders-*.json`) and goes at a later command's end or start, as do the folders of a runtime whose process died.
 - A write root the runtime made stays, as before. Without a home there is no such note: a folder another command still held then stays, empty.
 - Windows: a session with a folder re-opened inside a denied one (`allowRead`, `allowWriteWithin`; a session's memory folder in the host's closed home) answers. The check of links on the way climbed the path until `/`, which a drive's path never reaches, so its first file check never came back.
 - Windows: the places in a session's sandbox settings are compared by Windows' own path rules (either separator, no letter case), for the file tools too.
+- A tool the conversation still holds is not put into it a second time by another load. It is loaded again after a compaction took it away, after it was withdrawn, or when its definition changed.
+- A session's start no longer stands still over git's answer: a program's answer goes to a file, with a limit, so nothing another thread starts in the same moment can hold it up (seen on Windows).
+- Windows and macOS: a process knows its own session lease by its process number and start time, whatever the boot time says. Two threads that read the boot time a step apart no longer refuse the session as held by another process.
 
 ## 0.0.145
 
