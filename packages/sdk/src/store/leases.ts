@@ -87,7 +87,11 @@ export function isLeaseOwnedByCurrentProcess(info: LeaseInfo, opts: LeaseIdentit
   if (!probe) return info.processIdentity === undefined; // cannot claim a foreign kernel identity
   if (isPidLivenessProbe(probe) && info.processIdentity === undefined) return true; // written without identity: pid is the whole evidence
   const current = ownIdentity(probe);
-  return current !== null && info.processIdentity !== undefined && sameLeaseProcessIdentity(current, info.processIdentity);
+  if (current === null || info.processIdentity === undefined) return false;
+  // macOS/Windows: the boot time follows the clock, which is corrected while the computer runs, and is rounded, and every thread reads it for itself: two threads of
+  // one process can have two. The start time is absolute and stays, so with the pid it is the evidence (as for a boot change, `isLeaseHolderAlive`).
+  if (isPidLivenessProbe(probe)) return leaseIdentityOs(current.bootId) === leaseIdentityOs(info.processIdentity.bootId) && current.startTicks === info.processIdentity.startTicks;
+  return sameLeaseProcessIdentity(current, info.processIdentity);
 }
 export function isLeaseHolderAlive(info: LeaseInfo, opts: LeaseIdentityOptions = {}): boolean {
   const probe = activeProbe(opts);
