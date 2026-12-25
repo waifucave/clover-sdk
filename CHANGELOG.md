@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.149
 
 - Windows: the git questions a session asks at its first message run without a console of their own. In a host that has none, one was made for each (about 200 ms, in which the session's thread stood still), so the first request came seconds later.
 - The provider packages no longer carry a copy of the model catalog inside: they use the catalog's own package. A session's thread loads one catalog and not two (8 MB less code to read at each start, and less memory for every open session).
