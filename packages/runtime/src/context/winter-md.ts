@@ -87,8 +87,10 @@ export function localInstructionsBasename(instructionsFile: string): string {
 // and a test that needs it calls the clear hook below.
 const rootCache = new Map<string, string | null>();
 
-/** How long git may take to say where the root is (as `git-status.ts`). */
-const ROOT_LIMIT_MS = 10_000;
+/** How long git may take to say where the root is. Longer than the other questions to git have (`git-status.ts`): past it the session goes without the
+ *  instruction files above its folder for as long as it lives, and git's start alone took 5.5 s on a Windows runner. But the call blocks the session's thread, and
+ *  a host may take a thread that answers nothing for a stuck one: MOSS replaces it after 30 s, so this stays well under that. */
+const ROOT_LIMIT_MS = 20_000;
 
 /** TEST-ONLY: throwaway repositories at reused paths need this cleared. Production never calls it. */
 export function _clearProjectRootCacheForTests(): void {
