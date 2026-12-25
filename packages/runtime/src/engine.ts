@@ -73,6 +73,7 @@ import {
 // request, and the messaging contract the handler answers with.
 import {
   MESSAGING_CONTROL_SUBTYPES,
+  WORKFLOW_AGENT_START_SUBTYPE,
   MESSAGING_HOST_REQUEST_SUBTYPES,
   isMessagingChildRequest,
   isMessagingDeliverRequest,
@@ -5814,6 +5815,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       sessionTempDir: resolveSessionTempPaths().root,
       structured: structuredOutput,
       accountant: contextAccountant,
+      // The host's word in what a workflow starts (`Options.workflowAgents`): how many agents at once, and before each whether it may.
+      ...(config.workflowAgents?.atOnce !== undefined ? { agentsAtOnce: config.workflowAgents.atOnce } : {}),
+      ...(config.workflowAgents?.ask === true ? { askAgent: async (agent, { signal }) => {
+        const said = await bridge.request<{ decision?: unknown } | undefined>(WORKFLOW_AGENT_START_SUBTYPE, agent, { signal });
+        return said?.decision === "start" ? "start" : "stop";
+      } } : {}),
       // RULING P5-J (fix wave): the cumulative counter now EXISTS, so `budget.spent()` reads a real
       // number instead of the honest 0 Lane W had to ship. It is the whole tree's spend -- a child
       // engine rolls its own generations up through `ChildEngineRunContext.recordDescendantUsage` --

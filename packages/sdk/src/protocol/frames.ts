@@ -220,6 +220,9 @@ export interface SDKTaskStartedMessage {
   prompt?: string;
   skip_transcript?: boolean;
   ambient?: boolean;
+  /** WINTER-ONLY: on an agent of a workflow whose host is asked about each (`Options.workflowAgents.onStart`): the workflow's task. Its own
+   *  `tool_use_id` is its `task_id`, which is `parent_tool_use_id` on all it does. */
+  workflow_task_id?: string;
   /** WINTER-ONLY: the host's own request id, on the task a host's `Query.runCommand` started (its `id`). */
   host_request_id?: string;
   uuid: string;

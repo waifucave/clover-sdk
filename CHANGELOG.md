@@ -4,6 +4,14 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- `workflowAgents` (an option of a session): the host has a word in what a workflow starts.
+  - `atOnce`: how many agents of one workflow work at the same time, in place of the runtime's own number. An agent over the session's limit of subagents waits for a place; the most agents of one workflow, 1000, stays.
+  - `onStart`: the host is asked before each agent starts, with the workflow's id, the agent's id and label, and how many have started, work now and what the session used. Until it answers, that agent waits and those at work go on. A stop ends the workflow without a failure: no further agent starts, those at work finish, and the task is `stopped`, with how many ran in its result. A host that is gone counts as a stop.
+  - With `onStart` each agent is a task of its own. Its `task_started` names the workflow's task (`workflow_task_id`), its own frames carry its id as `parent_tool_use_id`, and `stopTask` stops it alone. The model hears of the workflow only, as before.
+- Without the option a workflow runs as before.
+
 ## 0.0.144
 
 - A request that has to be sent again is told when it happens, on every provider: each `api_retry` frame comes before its wait, the first one at once. On Anthropic's messages and on Google they came together, once the provider answered or the last try was over, so without a connection nothing was seen until then. The frames' form, the waits and what a turn does after a retry are as before.

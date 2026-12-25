@@ -63,10 +63,11 @@ export class WorkflowRegistry {
     this.complete(runId, { ok: false, result: error });
   }
 
-  /** `running -> stopped`, firing the run's abort. Returns false if unknown or already terminal. */
-  stop(runId: string): boolean {
+  /** `running -> stopped`, firing the run's abort. Returns false if unknown or already terminal. `why`: kept as the run's `error`. */
+  stop(runId: string, why?: string): boolean {
     const entry = this.runs.get(runId);
     if (!entry || entry.status !== "running") return false;
+    if (why !== undefined) entry.error = why;
     // Status is set BEFORE the abort fires, and the ordering is load-bearing (carried verbatim from
     // Norma's own comment, which records why): `abort()` runs its listeners SYNCHRONOUSLY, and the
     // runtime's abort -> teardown -> settle cascade reads the status during that synchronous run.

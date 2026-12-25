@@ -83,6 +83,8 @@ function rig(opts: {
   resolveAgentType?: NonNullable<WorkflowRuntimeDeps["session"]["resolveAgentType"]>;
   spentTokens?: () => number;
   pluginWorkflows?: WorkflowRuntimeDeps["session"]["pluginWorkflows"];
+  askAgent?: WorkflowRuntimeDeps["session"]["askAgent"];
+  agentsAtOnce?: number;
 } = {}): Rig {
   const winterHome = mkdtempSync(join(tmpdir(), "winter-wf-rt-home-"));
   const sessionTempDir = mkdtempSync(join(tmpdir(), "winter-wf-rt-temp-"));
@@ -108,6 +110,8 @@ function rig(opts: {
       ...(opts.resolveAgentType !== undefined ? { resolveAgentType: opts.resolveAgentType } : {}),
       ...(opts.spentTokens !== undefined ? { spentTokens: opts.spentTokens } : {}),
       ...(opts.pluginWorkflows !== undefined ? { pluginWorkflows: opts.pluginWorkflows } : {}),
+      ...(opts.askAgent !== undefined ? { askAgent: opts.askAgent } : {}),
+      ...(opts.agentsAtOnce !== undefined ? { agentsAtOnce: opts.agentsAtOnce } : {}),
     },
     spawnWorker: inProcessWorkerSpawner(),
     ...(opts.caps !== undefined ? { caps: opts.caps } : {}),
@@ -615,6 +619,110 @@ describe("caps, enforced PARENT-side (WS-11 §1.6/§1.8)", () => {
     expect(view.status).toBe("failed");
     expect(view.error?.toLowerCase()).toContain("budget");
     expect(r.spawned).toHaveLength(0);
+  });
+});
+
+describe("the host's word before each agent (Options.workflowAgents)", () => {
+  const until = async (what: () => boolean, of: string) => { for (let i = 0; !what(); i++) { if (i > 1_000) throw new Error(`never: ${of}`); await new Promise((next) => setTimeout(next, 5)); } };
+  /** Agents that work until they are told to finish. */
+  const working = () => {
+    const done = new Map<string, () => void>();
+    const spawnAgent = async (req: SpawnChildRequest): Promise<ChildHandle> => {
+      let end!: (r: ChildResult) => void;
+      const result = new Promise<ChildResult>((next) => { end = next; });
+      done.set(req.prompt, () => end({ status: "completed", content: `did ${req.prompt}` }));
+      return { ...fakeChild(), result: () => result, stop: async () => { throw new Error("an agent at work was stopped"); } };
+    };
+    return { done, spawnAgent };
+  };
+
+  test("it is asked before each one, with what it needs to count; the answer start lets the run go on as ever", async () => {
+    const asked: unknown[] = [];
+    const r = rig({ caps: { concurrency: 1 }, spentTokens: () => 70, askAgent: async (agent) => { asked.push(agent); return "start"; } });
+    const { runId, taskId } = launch(r, META + `const a = await agent("Read the texts\\nall of them"); const b = await agent("y", { label: "Pictures", phase: "Look" }); return [a, b];`);
+    const view = await r.runtime.await(runId);
+    expect([view.status, r.spawned.length]).toEqual(["completed", 2]);
+    const every = { taskId, runId, workflow: "wf", agentId: expect.any(String), running: 0, spentTokens: 70 };
+    expect(asked).toEqual([{ ...every, label: "Read the texts", started: 0 }, { ...every, label: "Pictures", phase: "Look", started: 1 }]);
+  });
+
+  test("while it hasn't answered, that agent waits and the others work on", async () => {
+    const w = working(), answers: ((v: "start") => void)[] = [];
+    const r = rig({ agentsAtOnce: 2, spawnAgent: w.spawnAgent, askAgent: ({ started }) => (started === 0 ? Promise.resolve("start") : new Promise((next) => { answers.push(next); })) });
+    const { runId } = launch(r, META + `return await parallel([() => agent("a"), () => agent("b")]);`);
+    await until(() => w.done.has("a") && answers.length === 1, "one works, one waits");
+    w.done.get("a")!();
+    await until(() => r.runtime.get(runId)!.counts.completed === 1, "the first is done");
+    expect([r.runtime.get(runId)!.status, w.done.has("b")]).toEqual(["running", false]);
+    answers[0]!("start");
+    await until(() => w.done.has("b"), "the second starts");
+    w.done.get("b")!();
+    expect((await r.runtime.await(runId)).status).toBe("completed");
+  });
+
+  test("stop: no other starts, those at work finish, and the run ends as stopped with how many ran", async () => {
+    const w = working();
+    const r = rig({ agentsAtOnce: 3, spawnAgent: w.spawnAgent, askAgent: async ({ started }) => (started < 2 ? "start" : "stop") });
+    const { runId, transcriptDir } = launch(r, META + `return await parallel(["a", "b", "c", "d", "e"].map((x) => () => agent(x)));`);
+    await until(() => w.done.size === 2, "two work");
+    await new Promise((next) => setTimeout(next, 30));
+    expect(r.runtime.get(runId)!.status).toBe("running");
+    w.done.get("a")!();
+    await new Promise((next) => setTimeout(next, 30));
+    expect(r.runtime.get(runId)!.status).toBe("running");
+    w.done.get("b")!();
+    const view = await r.runtime.await(runId);
+    expect([view.status, r.spawned.map((s) => s.prompt)]).toEqual(["stopped", ["a", "b"]]);
+    expect(view.error).toContain("Stopped by the user");
+    expect(view.error).toContain("2 agents ran, and finished");
+    expect(readFileSync(join(transcriptDir, "transcript.jsonl"), "utf8")).toContain("did b");
+    expect(r.log.filter((e) => e.event === "fail" || e.event === "complete")).toHaveLength(1);
+  });
+
+  test("the questions come one at a time, so what it is told has started is exact however many are ready", async () => {
+    const heard: number[] = [];
+    let open = 0, most = 0;
+    const r = rig({ agentsAtOnce: 5, askAgent: async ({ started }) => { heard.push(started); most = Math.max(most, ++open); await new Promise((next) => setTimeout(next, 3)); open--; return "start"; } });
+    await r.runtime.await(launch(r, META + `return await parallel(Array.from({ length: 5 }, (_, i) => () => agent("a" + i)));`).runId);
+    expect([heard, most]).toEqual([[0, 1, 2, 3, 4], 1]);
+  });
+
+  test("a host that is gone is a stop, and never a wait", async () => {
+    const r = rig({ askAgent: () => Promise.reject(new Error("the channel is closed")) });
+    const view = await r.runtime.await(launch(r, META + `return await agent("a");`).runId);
+    expect([view.status, r.spawned.length]).toEqual(["stopped", 0]);
+    expect(view.error).toContain("nobody was there to say");
+    expect(view.error).toContain("0 agents ran");
+  });
+
+  test("a run stopped while a question stands takes the question back and ends at once", async () => {
+    let signal: AbortSignal | undefined;
+    const r = rig({ askAgent: (_agent, o) => new Promise((_next, no) => { signal = o.signal; o.signal.addEventListener("abort", () => no(new Error("aborted"))); }) });
+    const { runId } = launch(r, META + `return await agent("a");`);
+    await until(() => signal !== undefined, "the question");
+    r.runtime.stop(runId);
+    expect([(await r.runtime.await(runId)).status, signal!.aborted, r.spawned.length]).toEqual(["stopped", true, 0]);
+  });
+
+  test("the host's number is how many work at once, and the most agents of one run stay the runtime's", async () => {
+    let live = 0, peak = 0;
+    const spawnAgent = async () => { peak = Math.max(peak, ++live); await new Promise((next) => setTimeout(next, 10)); live--; return fakeChild({ content: "ok" }); };
+    const r = rig({ agentsAtOnce: 3, spawnAgent });
+    expect((await r.runtime.await(launch(r, META + `return await parallel(Array.from({ length: 9 }, (_, i) => () => agent("a" + i)));`).runId)).status).toBe("completed");
+    expect(peak).toBe(3);
+    const capped = rig({ agentsAtOnce: 3, caps: { totalAgents: 2 }, askAgent: async () => "start" });
+    expect((await capped.runtime.await(launch(capped, META + `for (let i = 0; i < 3; i++) await agent("a" + i);`).runId)).status).toBe("failed");
+  });
+
+  test("with the host's number, an agent over the session's limit of subagents waits for a place", async () => {
+    let tries = 0;
+    const full = Object.assign(new Error("Concurrent subagent limit reached."), { name: "SpawnConcurrencyExceededError" });
+    const spawnAgent = async () => { if (++tries < 3) throw full; return fakeChild({ content: "ok" }); };
+    const r = rig({ agentsAtOnce: 30, spawnAgent });
+    expect((await r.runtime.await(launch(r, META + `return await agent("a");`).runId)).result).toBe("ok");
+    tries = 0;
+    const plain = rig({ spawnAgent });
+    expect((await plain.runtime.await(launch(plain, META + `return await agent("a");`).runId)).status).toBe("failed");
   });
 });
 

@@ -679,6 +679,29 @@ export interface ToolWords {
   properties?: Record<string, string>;
 }
 
+/** The runtime -> host control request before an agent of a workflow starts (`Options.workflowAgents.onStart`). WINTER-ONLY. */
+export const WORKFLOW_AGENT_START_SUBTYPE = "workflow_agent_start";
+
+/** What the host is asked with, so that it can count and show without a second call. */
+export interface WorkflowAgentStart {
+  /** The workflow's own task (`task_started.task_id`), its run, and its name. */
+  taskId: string;
+  runId: string;
+  workflow: string;
+  /** The task this agent becomes when it starts: `task_started.task_id`, and `parent_tool_use_id` on what it does. */
+  agentId: string;
+  /** What the workflow calls it; without a name of its own, the first line of what it was told. */
+  label: string;
+  phase?: string;
+  /** How many agents of this run have started before this one, those that are done among them. */
+  started: number;
+  /** How many of them work now. */
+  running: number;
+  /** The tokens the session has used so far, its agents' among them. */
+  spentTokens?: number;
+}
+export type WorkflowAgentDecision = "start" | "stop";
+
 export interface RuntimeConfig {
   /** Dedicated protocol opt-in; no context text, callback or filesystem authority. */
   requiredRuntimeContext?: RuntimeContextConfig;
@@ -887,6 +910,8 @@ export interface RuntimeConfig {
   strictMcpConfig?: boolean;
   toolAliases?: Record<string, string>;
   agents?: Record<string, RuntimeAgentDefinition>;
+  /** `Options.workflowAgents`: `ask` when the host answers `workflow_agent_start`. */
+  workflowAgents?: { atOnce?: number; ask?: boolean };
   forwardSubagentText?: boolean;
   /**
    * SDK 0.0.16 Lane P (R3b §4): the RUNNING agent's own `Agent(a, b)` restriction, parsed from its

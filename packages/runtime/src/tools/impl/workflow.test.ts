@@ -20,7 +20,7 @@ import { inProcessWorkerSpawner } from "../../workflows/worker-harness.ts";
 import { fakeStructuredOutputSeam } from "../../structured/seam.ts";
 import { createContextAccountant } from "../../engine.ts";
 import type { WorkflowOutput } from "../../workflows/types.ts";
-import type { ChildHandle } from "../../subagents/child-handle.ts";
+import type { ChildHandle, ChildResult, SpawnChildRequest } from "../../subagents/child-handle.ts";
 
 const META = `export const meta = { name: "wf", description: "A one-line description" };\n`;
 const SCRIPT = META + `return "done";`;
@@ -285,6 +285,72 @@ describe("the background-task frames the TOOL owes (capture (3), and bash.ts/age
     const notification = frames.find((f) => f["subtype"] === "task_notification");
     expect(notification).toBeDefined();
     expect(notification!["status"]).toBe("stopped");
+  });
+});
+
+describe("a run whose host is asked about each agent (Options.workflowAgents.onStart)", () => {
+  const withHost = (askAgent: NonNullable<Parameters<typeof registerWorkflowSession>[0]["askAgent"]> | undefined) => {
+    resetWorkflowSessionForTest();
+    resetWorkflowToolForTest({ spawnWorker: inProcessWorkerSpawner() });
+    registerWorkflowSession({ winterHome, projectKey: "-proj", sessionTempDir, structured: fakeStructuredOutputSeam(), accountant: createContextAccountant({ limit: 100_000 }), ...(askAgent === undefined ? {} : { askAgent }) });
+  };
+  const child = (req: SpawnChildRequest): ChildHandle => {
+    let end!: (r: ChildResult) => void;
+    const result = new Promise<ChildResult>((next) => { end = next; });
+    const handle = { record: {} as never, status: () => "running" as const, steer: async () => ({ status: "delivered" as const, messageId: "m" }), resume: async () => ({ status: "resumed_and_delivered" as const, messageId: "m" }),
+      result: () => result, stop: async () => { end({ status: "stopped", content: "stopped by request" }); } } as unknown as ChildHandle;
+    req.onSpawned?.(handle);
+    if (!req.prompt.startsWith("hang")) end({ status: "completed", content: `did ${req.prompt}` });
+    return handle;
+  };
+  const stand = () => {
+    const frames: Record<string, any>[] = [], spawned: SpawnChildRequest[] = [];
+    const ctx = makeCtx({ emitFrame: (f) => frames.push(f as never), session: { ...makeCtx().session, spawnChild: async (req) => { spawned.push(req); return child(req); } } });
+    const ended = async (id: string) => { for (let i = 0; getTask(id)?.status === "running"; i++) { if (i > 1_000) throw new Error("it never ended"); await new Promise((next) => setTimeout(next, 5)); } };
+    return { frames, spawned, ctx, ended, of: (subtype: string, id?: string) => frames.filter((f) => f["subtype"] === subtype && (id === undefined || f["task_id"] === id)) };
+  };
+
+  test("each agent is a task of its own that names the run's; what it does is told under its own id, and the model hears of the run alone", async () => {
+    const asked: string[] = [];
+    withHost(async ({ agentId }) => { asked.push(agentId); return "start"; });
+    const t = stand();
+    const out = await output({ script: META + `return [await agent("one"), await agent("two", { label: "Pictures" })];` }, t.ctx);
+    await t.ended(out.taskId);
+    const own = t.of("task_started").filter((f) => f["task_id"] !== out.taskId);
+    expect(own.map((f) => [f["task_id"], f["tool_use_id"], f["workflow_task_id"], f["description"], f["task_type"]])).toEqual([[asked[0], asked[0], out.taskId, "one", "local_agent"], [asked[1], asked[1], out.taskId, "Pictures", "local_agent"]]);
+    expect(t.spawned.map((s) => s.parentToolUseId)).toEqual(asked);
+    for (const id of asked) expect(t.of("task_notification", id).map((f) => f["status"])).toEqual(["completed"]);
+    expect(asked.map((id) => getTask(id)?.hostOnly)).toEqual([true, true]);
+  });
+
+  test("one of them stopped is that one alone: the run goes on without it", async () => {
+    withHost(async () => "start");
+    const t = stand();
+    const out = await output({ script: META + `return await parallel([() => agent("hang"), () => agent("two")]);` }, t.ctx);
+    const hangs = () => t.of("task_started").find((f) => f["description"] === "hang")?.["task_id"] as string | undefined;
+    for (let i = 0; hangs() === undefined; i++) { if (i > 1_000) throw new Error("it never started"); await new Promise((next) => setTimeout(next, 5)); }
+    expect(stopTask(hangs()!)).toBe(true);
+    await t.ended(out.taskId);
+    expect([t.of("task_notification", hangs()).map((f) => f["status"]), t.of("task_notification", out.taskId).map((f) => f["status"])]).toEqual([["stopped"], ["completed"]]);
+    expect(readFileSync(getTask(out.taskId)!.outputPath, "utf8")).toBe('[null,"did two"]');
+  });
+
+  test("a stop reaches the wire as stopped, with how many ran in the result the task keeps", async () => {
+    withHost(async ({ started }) => (started < 1 ? "start" : "stop"));
+    const t = stand();
+    const out = await output({ script: META + `await agent("one"); return await agent("two");` }, t.ctx);
+    await t.ended(out.taskId);
+    expect(t.of("task_notification", out.taskId).map((f) => f["status"])).toEqual(["stopped"]);
+    expect(readFileSync(getTask(out.taskId)!.outputPath, "utf8")).toContain("1 agent ran, and finished");
+    expect(t.of("task_started")).toHaveLength(2);
+  });
+
+  test("with no host to ask, a run's agents are no tasks of their own, and are told under the model's call as ever", async () => {
+    withHost(undefined);
+    const t = stand();
+    const out = await output({ script: META + `return await agent("one");` }, t.ctx);
+    await t.ended(out.taskId);
+    expect([t.of("task_started").map((f) => f["task_id"]), t.spawned.map((s) => s.parentToolUseId)]).toEqual([[out.taskId], ["tooluse-1"]]);
   });
 });
 

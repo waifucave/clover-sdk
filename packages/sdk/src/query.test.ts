@@ -645,6 +645,37 @@ test("sdk_mcp_call: with no SDK-type server configured at all, falls to the gene
   expect(response?.error?.code).toBe("unhandled_subtype");
 });
 
+// --- Options.workflowAgents: the host's word before an agent of a workflow starts -----------------
+
+test("workflow_agent_start: the host is asked with all it was sent, and only a plain start is one; a callback that threw is a stop", async () => {
+  const agent = { taskId: "t1", runId: "wf_1", workflow: "wf", agentId: "t2", label: "Read the texts", started: 3, running: 2, spentTokens: 70 };
+  const said: [unknown, unknown][] = [];
+  for (const onStart of [async () => "start", async () => "stop", async () => undefined, async () => { throw new Error("boom"); }]) {
+    let received: unknown;
+    const { proc, writes } = recordingProcessWithControlRequestPayload("workflow_agent_start", "ask-1", agent);
+    const workflowAgents = { onStart: ((request: unknown) => { received = request; return onStart(); }) as never };
+    for await (const _msg of query({ prompt: "hi", options: { workflowAgents, spawnClaudeCodeProcess: () => proc } })) {
+      /* drain */
+    }
+    expect(received).toEqual(agent);
+    const response = decodeControlResponse(writes, "ask-1");
+    said.push([response?.ok, response?.payload]);
+  }
+  expect(said).toEqual([[true, { decision: "start" }], [true, { decision: "stop" }], [true, { decision: "stop" }], [true, { decision: "stop" }]]);
+});
+
+test("workflowAgents reaches --config-json as its number and whether the host is asked; without it nothing does", async () => {
+  const configOf = async (workflowAgents?: { atOnce?: number; onStart?: () => "start" }) => {
+    const { proc } = recordingProcessWithControlRequestPayload("workflow_agent_start", "ask-2", {});
+    let args: readonly string[] = [];
+    for await (const _msg of query({ prompt: "hi", options: { ...(workflowAgents === undefined ? {} : { workflowAgents }), spawnClaudeCodeProcess: (o) => { args = o.args; return proc; } } })) {
+      /* drain */
+    }
+    return (JSON.parse(args[args.indexOf("--config-json") + 1]!) as { workflowAgents?: unknown }).workflowAgents;
+  };
+  expect([await configOf({ atOnce: 6, onStart: () => "start" }), await configOf({ atOnce: 6 }), await configOf()]).toEqual([{ atOnce: 6, ask: true }, { atOnce: 6 }, undefined]);
+});
+
 // --- Phase 4 Task 3 (WS-09 §5): mcp_elicitation --------------------------------------------------
 
 test("mcp_elicitation: a configured onElicitation callback answers the runtime-originated request", async () => {
