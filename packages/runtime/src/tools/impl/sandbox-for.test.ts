@@ -95,6 +95,31 @@ describe("a per-command run never runs unsandboxed, and never behind the host Co
     try { expect((await perCommandSandbox(ctx, { command: "x", background: false }) as { reason: string }).reason).toMatch(/broker/); } finally { release(); }
     expect(asked).toBe(0);
   });
+  test("a session with no sandbox: its host is asked too; the answer keeps the session's settings and adds only the outer stages, and the command still counts as one with no sandbox", async () => {
+    const off = attachPersonFloor({ enabled: false } as SandboxSettings, { denyRead: [], denyWrite: [] });
+    const seen: string[] = [], fd = openSync(join(dir(), "f"), "w");
+    const launcher = { fdsOwned: true, bwrap: "/usr/bin/bwrap", outer: [{ argv: ["/x"], fds: [fd] }] };
+    const withStage = await withPerCommandSandbox(fakeCtx({ sandboxSettings: off, sandboxFor: async (c) => { seen.push(c.command); return { enabled: false, launcher } as SandboxSettings; } }), { marker: 1 }, { command: "ls there", background: false });
+    expect(withStage).toMatchObject({ ok: true, perCommand: false, settings: { enabled: false, launcher }, options: { marker: 1, sandboxApplied: "per-command", settings: { enabled: false, launcher } } });
+    if (withStage.ok) withStage.release();
+    expect(isOpen(fd)).toBe(false);
+    // No stage for this command: it starts as any other of the session.
+    const plain = await withPerCommandSandbox(fakeCtx({ sandboxSettings: off, sandboxFor: async (c) => { seen.push(c.command); return { enabled: false } as SandboxSettings; } }), {}, { command: "ls", background: true });
+    expect(plain).toMatchObject({ ok: true, perCommand: false, settings: { enabled: false } });
+    expect(plain.ok && "launcher" in plain.settings).toBe(false);
+    expect(seen).toEqual(["ls there", "ls"]);
+  });
+  test("a session with no sandbox: an answer with a sandbox, or with more than outer stages, is refused and its descriptors are closed", async () => {
+    const off = attachPersonFloor({ enabled: false } as SandboxSettings, { denyRead: [], denyWrite: [] });
+    for (const [bad, why] of [[{}, /must say enabled: false/], [{ enabled: true }, /must say enabled: false/], [{ enabled: false, launcher: { inner: [{ argv: ["/x"] }] } }, /more than outer/], [{ enabled: false, launcher: { networkNamespace: "joined" } }, /more than outer/]] as const) {
+      const fd = openSync(join(dir(), "f"), "w");
+      const l = (bad as { launcher?: object }).launcher ?? {};
+      const r = await withPerCommandSandbox(fakeCtx({ sandboxSettings: off, sandboxFor: async () => ({ ...bad, launcher: { ...l, fdsOwned: true, outer: [{ argv: ["/x"], fds: [fd] }] } }) as SandboxSettings }), {}, { command: "ls", background: false });
+      expect(r.ok).toBe(false);
+      expect((r as { reason: string }).reason).toMatch(why);
+      expect(isOpen(fd)).toBe(false);
+    }
+  });
   test("release() closes the owned descriptors once, even when called twice", async () => {
     const d = dir();
     const fd = openSync(join(d, "f"), "w");

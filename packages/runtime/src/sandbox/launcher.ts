@@ -259,7 +259,7 @@ export interface SandboxForCall {
  * to find a pre-approved grant, not on a path in the command), only on its own state.
  *
  * The host's per-command sandbox (EMBEDDED runtimes only; a host-only function option, never in a settings file or the wire config):
- * called before each sandboxed spawn of a shell command, foreground, background (Monitor too) or a retry, and returns `SandboxSettings` for that spawn
+ * called before each sandboxed spawn of a shell command (and of a command in a session whose settings say `enabled: false`: `openAnswerProblem`), foreground, background (Monitor too) or a retry, and returns `SandboxSettings` for that spawn
  * (fresh launcher descriptors, a per-command deny or grant, ...). The answer is MERGED with the session's floor, never used in place of the session's settings: every deny of the
  * person's settings files, of the permission rules and of the managed policy, and every tightening a file or policy set, stays, and where both speak the stricter side wins (`sandbox/person-floor.ts`
  * has the field-by-field table). An answer can add denies and narrow; it cannot drop one. A session that has no recorded floor (one not built by the production wiring) refuses every per-command answer.
@@ -282,6 +282,22 @@ export interface SandboxApplied {
   /** `host`: an inner stage decided Unix sockets; `roots`: macOS path rule; `blanket`: no Unix socket can be made. */
   unixSockets: "host" | "roots" | "blanket";
 }
+
+/**
+ * A session whose own settings say `enabled: false` has no sandbox, and its host may still put its outer stages in front of a command (a mount made for that one
+ * command). Such a command is asked for too, and its answer keeps the session's word: `enabled: false`, with a `launcher` of outer stages or none (then the
+ * command starts as any other of the session). Why an answer may not be used there, or undefined.
+ */
+export function openAnswerProblem(s: { enabled?: boolean; launcher?: SandboxLauncher }): string | undefined {
+  if (s.enabled !== false) return "gives a sandbox to a command of a session that has none (it must say enabled: false)";
+  const l = s.launcher;
+  if (l !== undefined && ((l.inner ?? []).length > 0 || l.unixSockets !== undefined || l.networkNamespace !== undefined)) return "names more than outer launcher stages for a command with no sandbox";
+  return undefined;
+}
+
+/** Bubblewrap's arguments for a command with no sandbox behind a host's outer stage: every path as it is, writable, devices included, and nothing unshared but the
+ *  mount table. It is there because a stage hands on to bubblewrap and to nothing else; it ends with the stage. */
+export function openBwrapArgs(cwd: string): string[] { return ["--dev-bind", "/", "/", "--die-with-parent", "--chdir", cwd]; }
 
 /** Why a per-command result may not be used (it would turn the sandbox off), or undefined. */
 export function perCommandFloorProblem(s: { enabled?: boolean; hostFenced?: boolean; allowUnsandboxedCommands?: boolean; excludedCommands?: string[] }): string | undefined {

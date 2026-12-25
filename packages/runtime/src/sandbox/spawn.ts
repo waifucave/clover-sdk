@@ -19,7 +19,7 @@ import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, 
 import { claimFolders, folderId, type FolderClaims, type MadeFolder } from "./folder-claims.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
 import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, bwrapHasJsonStatus, linuxAllowBindMode, openAllowedNoFollow, openRootNoFollow, WriteRootChangedError, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, mountTablePoints, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes, type WalkShortfall } from "./linux-bwrap.ts";
-import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, perCommandEnded, type LauncherReport, type SandboxApplied } from "./launcher.ts";
+import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, openBwrapArgs, perCommandEnded, type LauncherReport, type SandboxApplied } from "./launcher.ts";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
@@ -1818,6 +1818,18 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
     // config-disabled / override-requested / excluded: no seatbelt wrapper at all (§4.1 table).
     spawnFile = "/bin/bash";
     spawnArgs = ["-c", opts.command];
+    // Linux, a session with no sandbox whose host put its own stages in front of this very command (`openAnswerProblem`): they hand on to a bubblewrap that
+    // holds nothing back (`openBwrapArgs`), so the command sees what the stages made and everything else as it is.
+    const l = posture === "config-disabled" && opts.sandboxApplied === "per-command" && process.platform === "linux" ? opts.settings.launcher : undefined;
+    if (l !== undefined && (l.outer ?? []).length > 0) {
+      const bin = findBwrap();
+      if (bin === undefined) throw new SandboxUnavailableError("the host's launcher stages need bubblewrap, and there is none on this system: the command was not run");
+      const composed = composeLauncher({ launcher: l, bwrap: bin, bwrapArgsHead: openBwrapArgs(opts.cwd), shell: ["/bin/bash", "-c", opts.command], firstFd: 3 });
+      spawnFile = composed.file;
+      spawnArgs = composed.args;
+      childFds = [];
+      launcherRun = { stdio: composed.stdio, ready: composed.ready, report: composed.report };
+    }
   }
   const hostFloor = currentHostChildFloorProfile();
   if (hostFloor || (opts.mandatoryFloor && hasMandatoryFloor(opts.mandatoryFloor))) {
