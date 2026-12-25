@@ -26,7 +26,7 @@
 // PURE. Nothing here touches the engine's state; the engine (engine.ts, `planToolsForRequest`) owns the
 // flags, the persistence and the fallbacks. Both attachment types are Winter bookkeeping: their rendered
 // text never reaches a provider (context/request-layout.ts converts or drops them before the merge).
-import type { ProviderMessage, ProviderToolSpec } from "../engine.ts";
+import type { LoadedToolDefinition, ProviderMessage, ProviderToolSpec } from "../engine.ts";
 import type { ToolChangeSet } from "@waifucave/clover-provider-runtime";
 import type { AttachmentPayload } from "./attachments.ts";
 
@@ -193,6 +193,30 @@ export function loadedSinceWithdrawn(history: readonly ProviderMessage[], epochI
     }
   }
   return loaded;
+}
+
+/**
+ * The definitions of `loading` the conversation doesn't hold already: a second reference to a tool, or on OpenAI its whole
+ * definition again, says nothing new and stays in every later request. Held is a tool that a result still in `history`
+ * loaded with the very same definition, with no change of it recorded since (withdrawn, or defined anew). In doubt it is
+ * loaded again: a history from before definitions were kept, or a load a compaction took away.
+ */
+export function definitionsToLoad(history: readonly ProviderMessage[], loading: readonly LoadedToolDefinition[]): LoadedToolDefinition[] {
+  const held = new Map<string, string>();
+  for (const message of history) {
+    const attachment = message.meta?.attachment;
+    if (attachment?.type === TOOL_CHANGES_ATTACHMENT) {
+      const change = attachment as ToolChangesAttachment;
+      for (const name of change.remove) held.delete(name);
+      for (const addition of change.add) if (addition.type === "definition") held.delete(addition.name);
+    } else if (typeof message.content !== "string") {
+      for (const block of message.content) {
+        if (block.type !== "tool_result" || block.loadedTools === undefined) continue;
+        for (const definition of block.loadedToolDefinitions ?? []) if (block.loadedTools.includes(definition.name)) held.set(definition.name, JSON.stringify(definition));
+      }
+    }
+  }
+  return loading.filter((definition) => held.get(definition.name) !== JSON.stringify(definition));
 }
 
 /** The frozen `tools` array for a NEW epoch. OpenAI's client tool search never declares a deferred tool (it rides the search output). */

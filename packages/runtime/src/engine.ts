@@ -279,6 +279,7 @@ import {
   epochToolsFor,
   foldToolState,
   loadedSinceWithdrawn,
+  definitionsToLoad,
   referenceableLoadedNames,
   TOOL_CHANGES_ATTACHMENT,
   TOOL_EPOCH_ATTACHMENT,
@@ -11568,12 +11569,15 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           const raced = await raceInterrupt(execution, interruptSignal);
           // Loaded for the dispatch either way (`emitToolReference` did), but only a tool declared deferred is
           // surfaced BY REFERENCE: one whose frozen declaration is eager is already in context.
-          const loadedTools = mode.concurrent || nested !== undefined ? [] : epochDeclaredTools !== undefined ? referenceableLoadedNames(epochDeclaredTools, advertisedNamesFor(toolReferenceCollector)) : advertisedNamesFor(toolReferenceCollector);
+          const surfacedTools = mode.concurrent || nested !== undefined ? [] : epochDeclaredTools !== undefined ? referenceableLoadedNames(epochDeclaredTools, advertisedNamesFor(toolReferenceCollector)) : advertisedNamesFor(toolReferenceCollector);
           if (!mode.concurrent && nested === undefined) toolReferenceCollector = undefined;
-          const loadedToolDefinitions = loadedDefinitionsFor(loadedTools);
+          const surfacedDefinitions = loadedDefinitionsFor(surfacedTools);
+          // What the conversation holds already is not put into it a second time (`definitionsToLoad`).
+          const loadedToolDefinitions = definitionsToLoad(messages, surfacedDefinitions);
+          const loadedTools = surfacedTools.filter((name) => loadedToolDefinitions.some((d) => d.name === name) || !surfacedDefinitions.some((d) => d.name === name));
           // WS-24: a FORK's frozen `tools` cannot carry what it just loaded (see `providerToolSpecs`), so
           // the definitions ride this result -- after the prefix the fork shares with its parent.
-          const forkDefinitionsText = exactRequestLayout !== undefined ? forkLoadedDefinitionsText(loadedToolDefinitions) : "";
+          const forkDefinitionsText = exactRequestLayout !== undefined ? forkLoadedDefinitionsText(surfacedDefinitions) : "";
           if (raced.kind === "interrupted") {
             interrupted = true;
             return "stop";
