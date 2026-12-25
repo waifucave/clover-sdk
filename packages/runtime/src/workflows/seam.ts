@@ -66,7 +66,19 @@ export interface WorkflowTaskHandle {
   fail(error: string): void;
 }
 
+/** One agent of a run whose host is asked about each: a task of its own, that names the run's. */
+export interface WorkflowAgentTask {
+  /** Its id from before it starts: the host is asked about it by this. */
+  taskId: string;
+  /** The request its child is started with: it registers the task as the child is there, and tells its progress. */
+  request(req: SpawnChildRequest): SpawnChildRequest;
+  /** Terminal and idempotent. */
+  end(result: { status: "completed" | "failed" | "stopped"; content: string }): void;
+}
+
 export interface WorkflowRunHost {
+  /** Absent: a run's agents are no tasks of their own (a test's host). */
+  createAgentTask?(workflowTaskId: string, agent: { label: string; prompt: string }): WorkflowAgentTask;
   /**
    * Registers this run as a background task. `kind` is the single literal `"workflow"` -- Winter's
    * INTERNAL `BackgroundTaskKind` spelling. It is NOT what goes on the wire: capture (3) and item (g)

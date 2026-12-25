@@ -10,6 +10,7 @@ import { PROTOCOL_VERSION } from "./protocol/frames.ts";
 import { splitFrames, encodeFrame, ProtocolError } from "./protocol/codec.ts";
 import type { AccountInfo, AgentInfo, CredentialResolveAnswer, CredentialResolveRequest, EffortLevel, ModelInfo, ModelFamilyListing, RuntimeConfig, RuntimeHooksConfig, RuntimeHookMatcherGroup, McpServerConfigForProcessTransport, McpOAuthRefreshAnswer, McpOAuthRefreshRequest, RewindFilesResult } from "./protocol/config.ts";
 import { CREDENTIAL_RESOLVE_SUBTYPE, HOST_INPUT_COMMIT_SUBTYPE, HOST_INPUT_DISCARD_SUBTYPE, HOST_INPUT_FORGET_SUBTYPE, HOST_INPUT_HOLD_SUBTYPE, HOST_MESSAGE_LIST_SUBTYPE, HOST_MESSAGE_SEND_SUBTYPE, HOST_SESSION_STOP_SUBTYPE, isWinterMcpServerInstance, MCP_OAUTH_REFRESH_SUBTYPE, MODEL_ADAPTER_CANCEL_SUBTYPE, MODEL_ADAPTER_NEXT_SUBTYPE, MODEL_ADAPTER_OPEN_SUBTYPE, TEST_KEYCHAIN_ENV, type HostMessagingHandler, type Options, type McpServerConfig } from "./options.ts";
+import { WORKFLOW_AGENT_START_SUBTYPE, type WorkflowAgentStart } from "./protocol/config.ts";
 import type { HostInputCommitAnswer, HostInputDiscardAnswer, HostInputForgetAnswer, HostInputHoldAnswer, HostInputHoldRequest } from "./protocol/config.ts";
 import { isHostMessageListRequest, isHostMessageSendAnswer, isHostMessageSendRequest, isHostSessionStopAnswer, isHostSessionStopRequest, normaliseHostMessageListAnswer } from "./messaging/host.ts";
 import type {
@@ -524,6 +525,21 @@ function makeSdkMcpCallHandler(mcpServers: Record<string, McpServerConfig>): Con
       const message = err instanceof Error ? err.message : String(err);
       return { ok: false, error: { code: "sdk_tool_threw", message } };
     }
+  };
+}
+
+/** The `workflow_agent_start` responder (`Options.workflowAgents.onStart`). Anything but a plain "start" is a stop, a callback that threw included:
+ *  a workflow never goes on because nobody said no. */
+function makeWorkflowAgentStartHandler(onStart: NonNullable<NonNullable<Options["workflowAgents"]>["onStart"]>, abortController: AbortController | undefined): ControlRequestHandler {
+  return async (payload: unknown, handlerCtx?: { signal: AbortSignal }): Promise<ControlRequestHandlerResult> => {
+    const signals = [abortController?.signal, handlerCtx?.signal].filter((s): s is AbortSignal => s !== undefined);
+    let decision: unknown = "stop";
+    try {
+      decision = await onStart(payload as WorkflowAgentStart, { signal: AbortSignal.any(signals) });
+    } catch (err) {
+      console.error(`winter: workflowAgents.onStart threw (${err instanceof Error ? err.message : String(err)}) -- the workflow stops`);
+    }
+    return { ok: true, payload: { decision: decision === "start" ? "start" : "stop" } };
   };
 }
 
@@ -1302,6 +1318,9 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     ...(options.toolAliases !== undefined ? { toolAliases: options.toolAliases } : {}),
     ...(options.agents !== undefined ? { agents: options.agents } : {}),
     ...(options.forwardSubagentText !== undefined ? { forwardSubagentText: options.forwardSubagentText } : {}),
+    ...(options.workflowAgents !== undefined ? { workflowAgents: {
+      ...(options.workflowAgents.atOnce !== undefined ? { atOnce: options.workflowAgents.atOnce } : {}), ...(options.workflowAgents.onStart !== undefined ? { ask: true } : {}),
+    } } : {}),
     ...(options.forkSubagent !== undefined ? { forkSubagent: options.forkSubagent } : {}),
     ...(options.backgroundByDefault !== undefined ? { backgroundByDefault: options.backgroundByDefault } : {}),
     // Phase 5 Task 2 (WS-11): same pure-passthrough convention as every field above -- query.ts
@@ -1728,6 +1747,9 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
   // `instance_not_callable` error than the generic `unhandled_subtype` fallback would.
   if (options.mcpServers && Object.values(options.mcpServers).some((cfg) => cfg.type === "sdk")) {
     controlRequestHandlers.set("sdk_mcp_call", makeSdkMcpCallHandler(options.mcpServers));
+  }
+  if (options.workflowAgents?.onStart) {
+    controlRequestHandlers.set(WORKFLOW_AGENT_START_SUBTYPE, makeWorkflowAgentStartHandler(options.workflowAgents.onStart, options.abortController));
   }
   if (options.onElicitation) {
     controlRequestHandlers.set("mcp_elicitation", makeElicitationHandler(options.onElicitation, options.abortController));

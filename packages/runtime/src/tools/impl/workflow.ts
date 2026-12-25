@@ -18,7 +18,7 @@ import { writeInFolder } from "../no-follow-write.ts";
 import { isAbsolute, join } from "node:path";
 import { replaceExecutor, type ToolExecutionContext, type ToolExecutor, type ToolResultPayload } from "../registry.ts";
 import "../descriptors/workflow.ts"; // self-sufficiency: the "Workflow" stub must be registered before replaceExecutor runs
-import { startTracking, updateTask, getTask, listRunningTasks, toBackgroundTasksChangedEntry } from "./background-task-runtime.ts";
+import { markTaskHostOnly, startTracking, updateTask, getTask, listRunningTasks, toBackgroundTasksChangedEntry } from "./background-task-runtime.ts";
 import { renderWorkflowNotification } from "../../subagents/notification-queue.ts";
 import { createBackgroundTask, wireTaskType } from "../background-tasks.ts";
 import { getWorkflowSession, type WorkflowSessionRuntime } from "../../workflows/host-registry.ts";
@@ -26,7 +26,7 @@ import { WorkflowRuntime, WorkflowRuntimeError, type WorkflowRuntimeDeps, type W
 import { parseWorkflowMeta, type WorkflowMeta } from "../../workflows/meta.ts";
 import { resolveWorkflowByName } from "../../workflows/store.ts";
 import type { WorkflowInput, WorkflowOutput } from "../../workflows/types.ts";
-import type { WorkflowProgress, WorkflowRunHost, WorkflowTaskHandle } from "../../workflows/seam.ts";
+import type { WorkflowAgentTask, WorkflowProgress, WorkflowRunHost, WorkflowTaskHandle } from "../../workflows/seam.ts";
 import type { ChildHandle, SpawnChildRequest } from "../../subagents/child-handle.ts";
 
 export const WORKFLOW_TOOL_NAME = "Workflow";
@@ -178,7 +178,9 @@ function buildRunHost(ctx: ToolExecutionContext, session: WorkflowSessionRuntime
               notification: {
                 summary: error,
                 // Lane N: `failed: <error>` / `was stopped`, per the pin's own two failure wordings.
-                modelNotification: renderWorkflowNotification({ taskId, ...(ctx.toolUseId !== undefined ? { toolUseId: ctx.toolUseId } : {}), outputFile: outputPath, status, name: description, ...(status === "failed" ? { error } : {}) }),
+                modelNotification: renderWorkflowNotification({ taskId, ...(ctx.toolUseId !== undefined ? { toolUseId: ctx.toolUseId } : {}), outputFile: outputPath, status, name: description, ...(status === "failed" ? { error } : {}),
+                  // (A run the host ended says how many of its agents ran; one that TaskStop ended has nothing to say.)
+                  ...(status === "stopped" && runtime.get(meta.runId)?.error !== undefined ? { result: error } : {}) }),
               },
             });
           }
@@ -186,6 +188,7 @@ function buildRunHost(ctx: ToolExecutionContext, session: WorkflowSessionRuntime
         },
       };
     },
+    createAgentTask: (workflowTaskId, agent) => createAgentTask(ctx, workflowTaskId, agent),
     async spawnAgent(req: SpawnChildRequest): Promise<ChildHandle> {
       const spawn = ctx.session.spawnChild;
       if (spawn === undefined) throw new Error("no child-spawn capability is configured for this session, so workflow agents cannot run");
@@ -193,6 +196,52 @@ function buildRunHost(ctx: ToolExecutionContext, session: WorkflowSessionRuntime
     },
     structured: session.structured,
     accountant: session.accountant,
+  };
+}
+
+/**
+ * An agent of a run whose host is asked about each (`Options.workflowAgents.onStart`): a background task as any agent's, that names the run's.
+ * Its frames say `tool_use_id` = its own id, and its child's frames carry that as `parent_tool_use_id`, since the model's one `Workflow` call can't
+ * tell the agents apart. The host alone hears of it: the model gets the run's result.
+ */
+function createAgentTask(ctx: ToolExecutionContext, workflowTaskId: string, agent: { label: string; prompt: string }): WorkflowAgentTask {
+  const { taskId, outputPath } = createBackgroundTask("agent");
+  let child: ChildHandle | undefined;
+  const usage = () => { const u = child?.usage?.(); return u === undefined ? undefined : { total_tokens: u.totalTokens, tool_uses: u.toolUses, duration_ms: u.durationMs }; };
+  const register = (handle: ChildHandle) => {
+    if (child !== undefined) return;
+    child = handle;
+    startTracking({
+      taskId, kind: "agent", outputPath, description: agent.label, isBackgrounded: true, toolUseId: taskId, usage,
+      emitter: { emitFrame: ctx.emitFrame, sessionId: ctx.sessionId },
+      stop: () => { void handle.stop().catch(() => {}); },
+    });
+    markTaskHostOnly(taskId);
+    ctx.emitFrame({
+      type: "system", subtype: "task_started", task_id: taskId, tool_use_id: taskId, workflow_task_id: workflowTaskId, description: agent.label,
+      is_backgrounded: true, task_type: wireTaskType("agent"), prompt: agent.prompt, uuid: randomUUID(), session_id: ctx.sessionId,
+    });
+    emitBackgroundTasksChanged(ctx);
+  };
+  return {
+    taskId,
+    request: (req) => ({
+      ...req, parentToolUseId: taskId, onSpawned: register,
+      onProgress: (p) => ctx.emitFrame({
+        type: "system", subtype: "task_progress", task_id: taskId, tool_use_id: taskId, description: p.activity ?? agent.label,
+        usage: { total_tokens: p.totalTokens, tool_uses: p.toolUses, duration_ms: p.durationMs }, last_tool_name: p.lastToolName, uuid: randomUUID(), session_id: ctx.sessionId,
+      }),
+    }),
+    end(result) {
+      // (One that never started was never told of.)
+      if (child === undefined) return;
+      writeTaskOutput(outputPath, result.content);
+      updateTask(taskId, {
+        status: result.status, endTime: Date.now(), ...(result.status === "failed" ? { error: result.content } : {}),
+        notification: { summary: renderSummary(result.content), outputFile: outputPath, toolUseId: taskId, modelNotification: null },
+      });
+      emitBackgroundTasksChanged(ctx);
+    },
   };
 }
 

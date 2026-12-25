@@ -1,4 +1,4 @@
-import type { BrandProfile, SettingSource } from "@waifucave/clover-agent-sdk";
+import type { BrandProfile, SettingSource, WorkflowAgentDecision, WorkflowAgentStart } from "@waifucave/clover-agent-sdk";
 // Phase 5 Lane W (task 4): the SESSION-SCOPED registration seam the Workflow tool reads.
 //
 // WHY THIS EXISTS. `WorkflowRunHost` (workflows/seam.ts, frozen) bundles four things a run needs:
@@ -92,6 +92,13 @@ export interface WorkflowSessionRuntime {
    * a host/session-level setting, which is why it arrives here rather than through the tool call.
    */
   budgetTotal?: number | null;
+  /** How many agents of a run work at the same time, as the host said (`Options.workflowAgents.atOnce`). Absent: the runtime's own number. */
+  agentsAtOnce?: number;
+  /**
+   * The host's word before an agent starts (`Options.workflowAgents.onStart`); it settles when the host has answered. Rejects when the host is
+   * gone, which is a stop. Absent: nobody is asked, and a run's agents are no tasks of their own.
+   */
+  askAgent?(agent: WorkflowAgentStart, opts: { signal: AbortSignal }): Promise<WorkflowAgentDecision>;
   /**
    * Resolves `agent({ agentType })` against the SAME registry the Agent tool uses (WS-11 §1.6:
    * "a custom subagent type resolved from the same registry as the Agent tool"). Injected rather

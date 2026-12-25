@@ -44,7 +44,7 @@ import type { RuntimeConfig } from "./protocol/config.ts";
 import { WINTER_BRAND } from "./brand.ts";
 import type { CanUseTool, PermissionMode } from "./permissions/types.ts";
 import { TEST_KEYCHAIN_ENV, TEST_KEYCHAIN_MEMORY, type Options, type WinterMcpServerInstance } from "./options.ts";
-import type { ModelInfo } from "./protocol/config.ts";
+import type { ModelInfo, WorkflowAgentStart } from "./protocol/config.ts";
 import { PROVIDER_STATE_FILE_SUFFIX } from "./store/session-store.ts";
 import { inMemoryProcess } from "@waifucave/clover-agent-runtime/testing";
 import {
@@ -415,6 +415,7 @@ interface QueryScenarioOptions {
   // query()'s own wrapper handler — the ONLY way to prove the runtime-originated "permission"
   // control_request round-trips end-to-end on every leg.
   canUseTool?: CanUseTool;
+  workflowAgents?: Options["workflowAgents"];
   // Task 10 (WS-08 §1/§9/§10): lets a scenario register real SDK-callback hooks, exercised through
   // query()'s own "hook" wrapper handler — the ONLY way to prove the runtime-originated "hook"
   // control_request (and the public hook_started/hook_response lifecycle stream it can trigger)
@@ -538,6 +539,7 @@ async function traceViaQuery(leg: LegName, scenario: QueryScenarioOptions): Prom
         ...(scenario.resume !== undefined ? { resume: scenario.resume } : {}),
         ...(scenario.allowedTools !== undefined ? { allowedTools: scenario.allowedTools } : {}),
         ...(scenario.canUseTool !== undefined ? { canUseTool: scenario.canUseTool } : {}),
+        ...(scenario.workflowAgents !== undefined ? { workflowAgents: scenario.workflowAgents } : {}),
         ...(scenario.hooks !== undefined ? { hooks: scenario.hooks } : {}),
         ...(scenario.includeHookEvents !== undefined ? { includeHookEvents: scenario.includeHookEvents } : {}),
         ...(scenario.permissionMode !== undefined ? { permissionMode: scenario.permissionMode } : {}),
@@ -2728,6 +2730,20 @@ function registerEquivalenceScenarios(legA: LegName, legB: LegName): void {
     expect(output.taskType).toBe("local_workflow");
     expect(output.workflowName).toBe("p5equiv");
     expect(typeof output.runId).toBe("string");
+  }, 60_000);
+
+  // The question of `Options.workflowAgents.onStart` through a running process: asked by the runtime, answered here, and obeyed there.
+  test("P5 workflow round: the host is asked before the agent starts, and its word holds, on both legs", async () => {
+    if (process.platform === "win32") return; // No workflow runs there.
+    for (const leg of [legA, legB]) for (const word of ["start", "stop"] as const) {
+      const asked: WorkflowAgentStart[] = [];
+      const t = await traceViaQuery(leg, { prompt: "run the workflow", testProviderName: "p5workflow", allowedTools: ["Workflow", "Agent"], workflowAgents: { atOnce: 2, onStart: (agent) => { asked.push(agent); return word; } } });
+      const of = (kind: string) => t.trace.filter((e) => e.kind === `system/${kind}`).map((e) => e.payload as { task_id: string; status?: string; task_type?: string; workflow_task_id?: string });
+      const run = of("task_started").find((f) => f.task_type === "local_workflow")!.task_id;
+      expect(asked.map((a) => [a.taskId, a.workflow, a.started, a.running])).toEqual([[run, "p5equiv", 0, 0]]);
+      expect(of("task_started").filter((f) => f.workflow_task_id !== undefined).map((f) => [f.task_id, f.workflow_task_id])).toEqual(word === "start" ? [[asked[0]!.agentId, run]] : []);
+      expect(of("task_notification").find((f) => f.task_id === run)?.status).toBe(word === "start" ? "completed" : "stopped");
+    }
   }, 60_000);
 
 

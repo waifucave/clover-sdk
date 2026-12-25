@@ -18,6 +18,7 @@ import { spawn as spawnProcess } from "node:child_process";
 // class main.ts's own header warns about -- and no gate in this repo exercises a nested `workflow()`
 // through the compiled binary, so that leg would have been unproven as well as fragile.
 import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { RunJournal, promptKey, type JournalEntry } from "./journal.ts";
 import { RunTranscript, capTranscriptField, renderTranscriptValue } from "./transcript.ts";
 import { WorkflowRegistry } from "./registry.ts";
@@ -28,16 +29,23 @@ import { currentHostCodeProcessClient, hostCodeProcessBrokerRequired } from "../
 import { brokeredWorkflowWorker } from "./host-code-worker.ts";
 import type { SandboxBrand } from "../sandbox/profile.ts";
 import { trackProcessGroup } from "../process-groups.ts";
-import type { BrandProfile, SettingSource } from "@waifucave/clover-agent-sdk";
+import type { BrandProfile, SettingSource, WorkflowAgentDecision } from "@waifucave/clover-agent-sdk";
 import { persistWorkflowScript, workflowTranscriptDir, workflowRunsDir, resolveWorkflowByName } from "./store.ts";
 import { encodeNdjson, splitNdjson, type BridgeRequest, type BridgeResponse, type WorkerInit, type WorkflowRef } from "./bridge.ts";
 import type { WorkflowSessionRuntime } from "./host-registry.ts";
 import { matchPhaseGroup, type WorkflowMeta, type WorkflowMetaPhase } from "./meta.ts";
 import type { AgentOpts, WorkflowRunView, WorkflowStatus } from "./types.ts";
-import type { WorkflowRunHost, WorkflowTaskHandle } from "./seam.ts";
+import type { WorkflowAgentTask, WorkflowRunHost, WorkflowTaskHandle } from "./seam.ts";
 import type { RuntimeAgentDefinition } from "@waifucave/clover-agent-sdk";
 import type { ChildHandle, SpawnChildRequest } from "../subagents/child-handle.ts";
 import type { JsonSchema } from "../structured/seam.ts";
+
+/** How often an agent that waits for a place among the session's subagents looks again. */
+const ROOM_LOOK_MS = 250;
+/** The host's number of agents at once, when it is one. */
+const atOnceOf = (n: number | undefined): number | undefined => (n !== undefined && Number.isFinite(n) && n >= 1 ? Math.floor(n) : undefined);
+/** What an agent is called to a person: its own label, else the first line of what it was told. */
+const agentLabel = (prompt: string, opts: AgentOpts | undefined): string => (opts?.label?.trim() || prompt.trim().split("\n")[0] || "Agent").slice(0, 200);
 
 /** WS-11 §1.6's own three numbers, in one place so nothing re-derives them. */
 export const TOTAL_AGENTS_PER_RUN = 1000;
@@ -289,6 +297,11 @@ interface LiveRun {
   declaredPhases: readonly WorkflowMetaPhase[] | undefined;
   /** WS-11 §1.8's abort chaining: stop must cancel IN-FLIGHT bridged agents, not merely the worker process. */
   children: Set<ChildHandle>;
+  transcriptDir: string;
+  /** The host's questions of this run, one at a time. */
+  asks: Semaphore;
+  /** The host said stop, or is gone: no agent starts any more, and the run ends when those at work are done. */
+  ending?: "stop" | "gone";
 }
 
 export class WorkflowRuntime {
@@ -309,7 +322,7 @@ export class WorkflowRuntime {
 
   constructor(private readonly deps: WorkflowRuntimeDeps) {
     this.runsDir = workflowRunsDir(deps.session.sessionTempDir);
-    this.concurrency = deps.caps?.concurrency ?? resolveConcurrencyCap();
+    this.concurrency = deps.caps?.concurrency ?? atOnceOf(deps.session.agentsAtOnce) ?? resolveConcurrencyCap();
     this.totalAgents = deps.caps?.totalAgents ?? TOTAL_AGENTS_PER_RUN;
     this.maxItemsPerCall = deps.caps?.maxItemsPerCall ?? MAX_ITEMS_PER_CALL;
     this.spawnWorker = deps.spawnWorker ?? realWorkerSpawner();
@@ -396,6 +409,8 @@ export class WorkflowRuntime {
       abort,
       ...(input.meta.phases !== undefined ? { declaredPhases: input.meta.phases } : { declaredPhases: undefined }),
       children: new Set(),
+      transcriptDir,
+      asks: makeSemaphore(1),
     };
     this.live.set(runId, run);
     this.tasks.set(runId, task);
@@ -613,7 +628,7 @@ export class WorkflowRuntime {
       }
       case "agent": {
         const response = await this.serviceAgent(run, message);
-        this.reply(run, response);
+        if (response !== undefined) this.reply(run, response);
         break;
       }
       case "workflow": {
@@ -625,6 +640,8 @@ export class WorkflowRuntime {
         this.teardown(run.runId, () => this.finish(run.runId, "completed", renderResult(message.result)));
         break;
       case "error":
+        // (A script that broke because its agents no longer start: the run is ending, and says so when those at work are done.)
+        if (run.ending !== undefined) break;
         this.teardown(run.runId, () => this.finish(run.runId, "failed", message.message));
         break;
     }
@@ -642,7 +659,9 @@ export class WorkflowRuntime {
    *   2. the BUDGET ceiling, for the same reason;
    *   3. only then a slot.
    */
-  private async serviceAgent(run: LiveRun, message: Extract<BridgeRequest, { op: "agent" }>): Promise<BridgeResponse> {
+  private async serviceAgent(run: LiveRun, message: Extract<BridgeRequest, { op: "agent" }>): Promise<BridgeResponse | undefined> {
+    // An agent that isn't started is not answered: its call never returns, and the run ends when those at work are done.
+    if (run.ending !== undefined) return undefined;
     if (run.total >= this.totalAgents) {
       const error = `workflow exceeded the per-run agent cap (${this.totalAgents}) -- ${run.completed} completed before the stop`;
       this.teardown(run.runId, () => this.finish(run.runId, "failed", error));
@@ -655,14 +674,26 @@ export class WorkflowRuntime {
     }
 
     await run.sem.acquire();
-    run.running++;
-    run.total++;
-    run.toolUses++;
+    const task = this.deps.session.askAgent === undefined ? undefined : run.host.createAgentTask?.(run.task.taskId, { label: agentLabel(message.prompt, message.opts), prompt: message.prompt });
+    // One question at a time, and the agent counted before the next one is asked: `started` is exact, and a host that shows it to a person has one card.
+    if (this.deps.session.askAgent !== undefined) await run.asks.acquire();
+    const may = await this.mayStart(run, message, task?.taskId);
+    if (may) {
+      run.running++;
+      run.total++;
+      run.toolUses++;
+    }
+    if (this.deps.session.askAgent !== undefined) run.asks.release();
+    if (!may) {
+      run.sem.release();
+      this.endWhenDone(run);
+      return undefined;
+    }
     // The agent's OWN group, never the ambient one -- see syncCounts.
     const group = message.opts?.phase;
     this.syncCounts(run, group);
     try {
-      const spawned = await this.spawnAndAwaitChild(run, message.prompt, message.opts);
+      const spawned = await this.spawnAndAwaitChild(run, message.prompt, message.opts, task);
       if (!spawned.ok) {
         // m5: the HOST could not start an agent -- the same unswallowable class as the caps above,
         // and handled the same way: the run fails parent-side with the host's own message, and the
@@ -691,7 +722,34 @@ export class WorkflowRuntime {
       run.completed++;
       run.sem.release(); // released FIRST -- never blocked behind a possibly-throwing emit
       this.syncCounts(run, group);
+      this.endWhenDone(run);
     }
+  }
+
+  /** The host's word before an agent starts. It is asked once the agent has a place, so `running` is what works beside it. */
+  private async mayStart(run: LiveRun, message: Extract<BridgeRequest, { op: "agent" }>, agentId: string | undefined): Promise<boolean> {
+    const ask = this.deps.session.askAgent;
+    // (Another agent's question may have been answered with a stop while this one waited for a place.)
+    if (run.ending !== undefined || !this.live.has(run.runId)) return false;
+    if (ask === undefined) return true;
+    const spent = this.deps.session.spentTokens?.();
+    let word: WorkflowAgentDecision | undefined;
+    try {
+      word = await ask({
+        taskId: run.task.taskId, runId: run.runId, workflow: this.registry.get(run.runId)?.name ?? "", agentId: agentId ?? run.task.taskId,
+        label: agentLabel(message.prompt, message.opts), ...(message.opts?.phase !== undefined ? { phase: message.opts.phase } : {}),
+        started: run.total, running: run.running, ...(spent !== undefined ? { spentTokens: spent } : {}),
+      }, { signal: run.abort.signal });
+    } catch { /* nobody is there to answer */ }
+    if (word !== "start") run.ending ??= word === "stop" ? "stop" : "gone";
+    return run.ending === undefined && this.live.has(run.runId);
+  }
+
+  /** A run that is ending ends with the last of its agents at work: `stopped`, never failed, with how many ran. */
+  private endWhenDone(run: LiveRun): void {
+    if (run.ending === undefined || run.running > 0 || !this.live.has(run.runId)) return;
+    const ran = run.total === 1 ? "1 agent ran" : `${run.total} agents ran`;
+    this.registry.stop(run.runId, `${run.ending === "stop" ? "Stopped by the user before all of its agents had started" : "Stopped: nobody was there to say whether more agents may start"}. ${ran}, and finished; what each gave back is in ${join(run.transcriptDir, "transcript.jsonl")}. Don't start it again unless the user asks.`);
   }
 
   /**
@@ -710,16 +768,18 @@ export class WorkflowRuntime {
    * nowhere. It now comes back as a refusal, which `serviceAgent` turns into the same
    * teardown-then-`ok:false` the caps use. Nothing escapes as an unhandled rejection either way.
    */
-  private async spawnAndAwaitChild(run: LiveRun, prompt: string, opts: AgentOpts | undefined): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {
+  private async spawnAndAwaitChild(run: LiveRun, prompt: string, opts: AgentOpts | undefined, task?: WorkflowAgentTask): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {
     let child: ChildHandle;
     try {
-      child = await run.host.spawnAgent(this.buildSpawnRequest(run, prompt, opts));
+      child = await this.spawnWithRoom(run, () => { const req = this.buildSpawnRequest(run, prompt, opts); return task?.request(req) ?? req; });
     } catch (err) {
+      task?.end({ status: "failed", content: err instanceof Error ? err.message : String(err) });
       return { ok: false, error: `workflow agent could not be started: ${err instanceof Error ? err.message : String(err)}` };
     }
     run.children.add(child);
     try {
       const result = await child.result();
+      task?.end(result);
       if (result.status !== "completed") return { ok: true, value: null };
       if (opts?.schema === undefined) return { ok: true, value: result.content };
       // RULING P5-I (fix wave): the child's OWN validated object, when it produced one. The text
@@ -758,6 +818,20 @@ export class WorkflowRuntime {
     }
     const validation = this.deps.session.structured.validate(schema, parsed);
     return validation.ok ? validation.value : null;
+  }
+
+  /** With the host's own number of agents at once the session's limit of subagents can be reached first: the agent then waits for a place there.
+   *  (Without it a run is refused, as ever.) */
+  private async spawnWithRoom(run: LiveRun, request: () => SpawnChildRequest): Promise<ChildHandle> {
+    for (;;) {
+      try {
+        return await run.host.spawnAgent(request());
+      } catch (err) {
+        const full = err instanceof Error && err.name === "SpawnConcurrencyExceededError";
+        if (!full || (this.deps.session.agentsAtOnce === undefined && this.deps.session.askAgent === undefined) || !this.live.has(run.runId)) throw err;
+        await new Promise((next) => setTimeout(next, ROOM_LOOK_MS));
+      }
+    }
   }
 
   private buildSpawnRequest(run: LiveRun, prompt: string, opts: AgentOpts | undefined): SpawnChildRequest {

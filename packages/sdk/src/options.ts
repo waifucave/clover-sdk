@@ -36,6 +36,8 @@ import type {
   HostSessionStopRequest,
   HostSessionStopAnswer,
   ToolWords,
+  WorkflowAgentDecision,
+  WorkflowAgentStart,
 } from "./protocol/config.ts";
 import type { SettingSource } from "./settings/types.ts";
 import type { SessionStore } from "./store/session-store.ts";
@@ -658,6 +660,27 @@ export interface Options {
   // text/thinking blocks as assistant/user messages carrying `parent_tool_use_id`, for a full nested
   // transcript. Absent/false preserves the pre-existing, already-shipped default behavior exactly.
   forwardSubagentText?: boolean;
+  /**
+   * WINTER-ONLY: the host has a word in what a workflow (the `Workflow` tool) starts. Without it a workflow runs as ever.
+   *
+   * `atOnce`: how many agents of one workflow work at the same time, in place of the runtime's own number (the processor's cores less
+   * two, 16 at most). The runtime's limit of subagents in a session (20, or `WINTER_MAX_CONCURRENT_SUBAGENTS`) stays above it: an agent
+   * over that one waits for a place. The runtime's most agents of one workflow, 1000, stays as well.
+   *
+   * `onStart`: asked before each agent starts, about one agent of a workflow at a time. Until it answers, that agent waits and those at work go on, so a host that asks a person
+   * just takes its time. `"stop"` ends the workflow: no further agent starts, those at work finish, and the task ends as `stopped` with how many
+   * ran. An answer that doesn't come because the host is gone, or because `onStart` threw, is a stop as well. `signal` aborts when
+   * the question stops mattering (the workflow was stopped, or the session ended). A resumed workflow's agents whose results are kept
+   * don't start again and aren't asked about.
+   *
+   * With `onStart` each agent is a task of its own too: `task_started` with its `workflow_task_id`, its progress, its end, and
+   * `stopTask` on it stops that agent alone. The model hears of none of them, only of the workflow.
+   */
+  workflowAgents?: {
+    atOnce?: number;
+    onStart?: (agent: WorkflowAgentStart, options: { signal: AbortSignal }) => Promise<WorkflowAgentDecision> | WorkflowAgentDecision;
+  };
+
   /**
    * Winter extension (spawn-surface parity R-S5): enables `subagent_type: "fork"` for this session.
    * `true` on, `false` off; omitted = the runtime reads `WINTER_FORK_SUBAGENT` (claude's own
