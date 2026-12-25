@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.153
 
 - A fork (`Options.forkSubagent`) asks the provider for its parent's cache. Its requests begin with the bytes its parent sent, but they carried a cache key of their own, which OpenAI and the Codex backend send to another cache. New optional field `TurnRequest.cacheGroup`: the parent's key, sent as `prompt_cache_key` and as Codex's `session-id`; `cacheKey` still says which conversation it is (`thread-id`, the WebSocket, a conversation header). Anthropic's requests are unchanged. Checked on the requests only: whether more tokens are answered from the cache was not measured.
 - A fork's first words name the host's product, from its brand. They said "Winter" for every host.
