@@ -86,6 +86,8 @@ interface CapturedChildRequest {
   systemBlocks?: unknown;
   tools?: ProviderToolSpec[];
   messages: ProviderMessage[];
+  cacheKey?: string;
+  cacheGroup?: string;
 }
 
 /** Wraps any `Provider` and records every request it receives, verbatim, before delegating. */
@@ -98,6 +100,8 @@ function capturingProvider(sink: CapturedChildRequest[], inner: Provider): Provi
         ...(systemBlocks !== undefined ? { systemBlocks } : {}),
         ...(req.tools !== undefined ? { tools: req.tools } : {}),
         messages: req.messages as ProviderMessage[],
+        ...(req.cacheKey !== undefined ? { cacheKey: req.cacheKey } : {}),
+        ...(req.cacheGroup !== undefined ? { cacheGroup: req.cacheGroup } : {}),
       });
       return inner.generate(req);
     },
@@ -160,6 +164,12 @@ describe("SDK 0.0.16 (P16-7): a fork's request is the parent's own captured layo
     // request did (byte-identical, since it is rendered from the SAME captured entries).
     expect(JSON.stringify(childReq.messages[0])).toEqual(JSON.stringify(parentReq.messages[0]));
     expect(JSON.stringify(childReq.messages[0])).toContain("PARENT PROJECT RULES MARKER");
+
+    // It is a conversation of its own that asks for its parent's cache; the parent asks for none but its own.
+    expect(parentReq.cacheKey).toBe(config.sessionId);
+    expect(parentReq.cacheGroup).toBeUndefined();
+    expect(childReq.cacheKey).toStartWith(`${config.sessionId}:`);
+    expect(childReq.cacheGroup).toBe(config.sessionId);
 
     // The assembler was invoked ONLY for the parent's own single turn -- never for the fork child
     // (`assemblePrompt`'s own exact-mode short-circuit never calls it at all).

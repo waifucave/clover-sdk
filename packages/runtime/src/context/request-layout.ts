@@ -451,6 +451,8 @@ export interface SessionRequestLayout {
   systemBlocks: SystemPromptBlock[];
   userContext: ContextEntry[];
   tools: ProviderToolSpec[];
+  /** The cache key it was sent under: a fork of it begins with the same bytes, so its requests go to the same cache (`ProviderRequest.cacheGroup`). */
+  cacheKey?: string;
 }
 
 const lastLayouts = new Map<string, SessionRequestLayout>();

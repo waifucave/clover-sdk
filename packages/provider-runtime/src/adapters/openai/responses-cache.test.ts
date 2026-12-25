@@ -16,6 +16,11 @@ describe("prompt_cache_key (WS-23 item 9)", () => {
     expect(buildResponsesBody(r, resolveReasoning(r, keyed()), keyed())["prompt_cache_key"]).toBe("session-1");
   });
 
+  test("a fork's request sends the key of the conversation it is a copy of", () => {
+    const r = req({ cacheKey: "session-1:agent-1", cacheGroup: "session-1" });
+    expect(buildResponsesBody(r, resolveReasoning(r, keyed()), keyed())["prompt_cache_key"]).toBe("session-1");
+  });
+
   test("no evidence, or no key, sends no field (byte-identical to before)", () => {
     const r = req({ cacheKey: "session-1" });
     expect(buildResponsesBody(r, resolveReasoning(r, descriptor()), descriptor())).not.toHaveProperty("prompt_cache_key");

@@ -641,7 +641,7 @@ export function buildResponsesBody(
     // prefix", https://developers.openai.com/api/docs/guides/prompt-caching). The Codex backend takes
     // it too -- the vendor's own client sets it to the session id on every request. `store: false`
     // above is unchanged: this routes to a warm cache, it keeps nothing server-side.
-    ...(req.cacheKey !== undefined && descriptor?.promptCacheKey?.value === true ? { prompt_cache_key: req.cacheKey } : {}),
+    ...(req.cacheKey !== undefined && descriptor?.promptCacheKey?.value === true ? { prompt_cache_key: req.cacheGroup ?? req.cacheKey } : {}),
   };
 }
 

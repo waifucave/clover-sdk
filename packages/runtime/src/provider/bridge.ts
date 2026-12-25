@@ -213,6 +213,7 @@ export function adapterAsProvider(resolved: ResolvedModel, ctx: ProviderContext,
         ...(input.cacheTtl !== undefined ? { cacheTtl: input.cacheTtl } : {}),
         ...(input.cacheDiagnostics !== undefined ? { cacheDiagnostics: input.cacheDiagnostics } : {}),
         ...(input.cacheKey !== undefined ? { cacheKey: input.cacheKey } : {}),
+        ...(input.cacheGroup !== undefined ? { cacheGroup: input.cacheGroup } : {}),
         // WS-23 (midconv): the tool epoch's per-request facts, verbatim (the adapter owns the wire form).
         ...(input.allowedTools !== undefined ? { allowedTools: input.allowedTools } : {}),
         ...(input.toolChanges !== undefined ? { toolChanges: input.toolChanges } : {}),
