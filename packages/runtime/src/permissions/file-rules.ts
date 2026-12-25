@@ -33,10 +33,10 @@
 // an audit message cites, never the allow/deny/ask verdict, which depends on whether SOME rule in
 // the group matched.
 import { realpathSync, statSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { hostname, networkInterfaces } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative, resolve, win32 } from "node:path";
 import ignoreFactory from "ignore";
+import { programAnswer } from "../program-answer.ts";
 import { resolveRealTarget } from "./paths.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -798,8 +798,7 @@ export function localVolumeSerials(now: number = Date.now(), o: { list?: () => s
 /** `mountvol`'s volume list, from the system's own copy (by its full path under this process's system folder). */
 function readMountvolList(): string {
   const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows";
-  const r = spawnSync(win32.join(systemRoot, "System32", "mountvol.exe"), [], { encoding: "utf8", timeout: 5_000, windowsHide: true });
-  return `${r.stdout ?? ""}`;
+  return programAnswer(win32.join(systemRoot, "System32", "mountvol.exe"), [], { limitMs: 5_000 }).stdout;
 }
 /** `mountvol`'s volume list as volumes: each `\\?\Volume{…}\` path with the local mount points (`C:\`, `D:\data\`) listed under it. */
 export function parseMountvolList(text: string): { path: string; mounts: string[] }[] {
