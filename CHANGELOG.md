@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.144
 
 - A request that has to be sent again is told when it happens, on every provider: each `api_retry` frame comes before its wait, the first one at once. On Anthropic's messages and on Google they came together, once the provider answered or the last try was over, so without a connection nothing was seen until then. The frames' form, the waits and what a turn does after a retry are as before.
 
