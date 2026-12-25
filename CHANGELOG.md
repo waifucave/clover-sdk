@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.152
 
 - A session whose settings say `sandbox.enabled: false` asks its host's `sandboxFor` for each shell command too (embedded runtimes, only where the host gives the function). The answer must say `enabled: false`; it may name outer launcher stages for that one command (Linux), which hand on to a bubblewrap that holds nothing back (`--dev-bind / /`, nothing unshared but the mount table), so a command with no sandbox can have a mount made just for it. Without a launcher the command starts as before. `sandboxForEnded` is called once per answer, as for a sandboxed command. An answer with a sandbox, an inner stage, a socket rule or a network namespace is refused there. A host that gives `sandboxFor` to such a session must now answer it.
 
