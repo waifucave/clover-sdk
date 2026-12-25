@@ -128,19 +128,25 @@ describe("isForkRequest", () => {
 
 describe("buildForkDirectiveText (Winter-authored boilerplate + claude's own 'Your directive: ' prefix)", () => {
   test("ends with 'Your directive: <prompt>', nothing trailing (fork-request-bytes-differential.test.ts's own pinned suffix)", () => {
-    const text = buildForkDirectiveText({ prompt: "investigate the first half" });
+    const text = buildForkDirectiveText({ productName: "Winter", prompt: "investigate the first half" });
     expect(text.endsWith("Your directive: investigate the first half")).toBe(true);
   });
 
   test("two calls with the SAME prompt/no worktree produce byte-identical text (the boilerplate is a constant)", () => {
-    const a = buildForkDirectiveText({ prompt: "same task" });
-    const b = buildForkDirectiveText({ prompt: "same task" });
+    const a = buildForkDirectiveText({ productName: "Winter", prompt: "same task" });
+    const b = buildForkDirectiveText({ productName: "Winter", prompt: "same task" });
     expect(a).toBe(b);
   });
 
+  test("the copy is told it is one of the host's product, by the name its brand gives", () => {
+    const text = buildForkDirectiveText({ productName: "Example", prompt: "x" });
+    expect(text).toStartWith("You are a forked Example agent: a copy of this session");
+    expect(text).not.toContain("Winter");
+  });
+
   test("the boilerplate PREFIX (everything before 'Your directive:') is identical across two DIFFERENT prompts -- the sibling-cache-sharing property", () => {
-    const a = buildForkDirectiveText({ prompt: "investigate the first half" });
-    const b = buildForkDirectiveText({ prompt: "investigate the second half" });
+    const a = buildForkDirectiveText({ productName: "Winter", prompt: "investigate the first half" });
+    const b = buildForkDirectiveText({ productName: "Winter", prompt: "investigate the second half" });
     const aPrefix = a.slice(0, a.indexOf("Your directive:"));
     const bPrefix = b.slice(0, b.indexOf("Your directive:"));
     expect(aPrefix).toBe(bPrefix);
@@ -152,7 +158,7 @@ describe("buildForkDirectiveText (Winter-authored boilerplate + claude's own 'Yo
   // "Your directive: <prompt>" for the same reason -- see `worktreeNote`'s own header for the
   // disclosed gap (a genuinely separate wire message vs. this folded paragraph).
   test("a worktree fork's text names both the parent's root and the worktree root, AFTER the directive (verified ordering, not before it)", () => {
-    const text = buildForkDirectiveText({ prompt: "task", worktree: { parentRoot: "/tmp/winter-parent-cwd", worktreeRoot: "/tmp/winter-worktree-abc" } });
+    const text = buildForkDirectiveText({ productName: "Winter", prompt: "task", worktree: { parentRoot: "/tmp/winter-parent-cwd", worktreeRoot: "/tmp/winter-worktree-abc" } });
     expect(text).toContain("/tmp/winter-parent-cwd");
     expect(text).toContain("/tmp/winter-worktree-abc");
     const directiveIdx = text.indexOf("Your directive: task");
@@ -161,16 +167,16 @@ describe("buildForkDirectiveText (Winter-authored boilerplate + claude's own 'Yo
   });
 
   test("the shared boilerplate PREFIX (before 'Your directive:') is IDENTICAL regardless of worktree -- the note trails the directive, so it never touches the cache-shareable prefix", () => {
-    const bare = buildForkDirectiveText({ prompt: "x" });
-    const worktreeA = buildForkDirectiveText({ prompt: "x", worktree: { parentRoot: "/tmp/p", worktreeRoot: "/tmp/wt-a" } });
-    const worktreeB = buildForkDirectiveText({ prompt: "y", worktree: { parentRoot: "/tmp/p", worktreeRoot: "/tmp/wt-b" } });
+    const bare = buildForkDirectiveText({ productName: "Winter", prompt: "x" });
+    const worktreeA = buildForkDirectiveText({ productName: "Winter", prompt: "x", worktree: { parentRoot: "/tmp/p", worktreeRoot: "/tmp/wt-a" } });
+    const worktreeB = buildForkDirectiveText({ productName: "Winter", prompt: "y", worktree: { parentRoot: "/tmp/p", worktreeRoot: "/tmp/wt-b" } });
     const prefixOf = (t: string) => t.slice(0, t.indexOf("Your directive:"));
     expect(prefixOf(worktreeA)).toBe(prefixOf(bare));
     expect(prefixOf(worktreeB)).toBe(prefixOf(bare));
   });
 
   test("Winter-authored: never contains an Anthropic/claude product name (R-S3)", () => {
-    const text = buildForkDirectiveText({ prompt: "x" });
+    const text = buildForkDirectiveText({ productName: "Winter", prompt: "x" });
     expect(text.toLowerCase()).not.toContain("claude");
     expect(text.toLowerCase()).not.toContain("anthropic");
   });
@@ -211,7 +217,7 @@ describe("fork history through the real wire adapters (no unanswered tool_use re
 
   test("Anthropic: every tool_use in the wire request has an answering tool_result, and roles still alternate", () => {
     const initial = buildForkInitialMessages({ messages: buildForkedParentHistory() }, "toolu_fork");
-    const full = withDirective(initial, buildForkDirectiveText({ prompt: "carry on" }));
+    const full = withDirective(initial, buildForkDirectiveText({ productName: "Winter", prompt: "carry on" }));
     const wire = toWireMessages(full);
 
     for (let i = 1; i < wire.length; i++) expect(wire[i]!.role).not.toBe(wire[i - 1]!.role);
@@ -244,7 +250,7 @@ describe("fork history through the real wire adapters (no unanswered tool_use re
 
   test("OpenAI Responses: every function_call has a matching function_call_output later in the item list, and the dropped sibling never appears", () => {
     const initial = buildForkInitialMessages({ messages: buildForkedParentHistory() }, "toolu_fork");
-    const full = withDirective(initial, buildForkDirectiveText({ prompt: "carry on" }));
+    const full = withDirective(initial, buildForkDirectiveText({ productName: "Winter", prompt: "carry on" }));
     const items = mapResponsesInput(full) as Array<Record<string, unknown>>;
 
     const callIds = items.filter((i) => i["type"] === "function_call").map((i) => i["call_id"] as string);
@@ -263,7 +269,7 @@ describe("fork history through the real wire adapters (no unanswered tool_use re
 
   test("a fork with NO sibling calls: the single tool_use is answered on both adapters", () => {
     const solo: ProviderMessage[] = [{ role: "assistant", content: [{ type: "tool_use", id: "toolu_solo", name: "Agent", input: {} }] }];
-    const full = withDirective(buildForkInitialMessages({ messages: solo }, "toolu_solo"), buildForkDirectiveText({ prompt: "x" }));
+    const full = withDirective(buildForkInitialMessages({ messages: solo }, "toolu_solo"), buildForkDirectiveText({ productName: "Winter", prompt: "x" }));
 
     const wire = toWireMessages(full);
     const wireResultIds = wire.flatMap((e) => e.content).filter((b) => b["type"] === "tool_result").map((b) => b["tool_use_id"]);

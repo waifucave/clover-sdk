@@ -1849,7 +1849,7 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
     definitionWarnings.push(...serverAllocation.notes);
     const firstTurnText =
       req.fork === true
-        ? buildForkDirectiveText({ prompt: req.prompt, ...(req.isolation === "worktree" ? { worktree: { parentRoot: inherit.sessionRoot, worktreeRoot: workspace.root } } : {}) })
+        ? buildForkDirectiveText({ prompt: req.prompt, productName: requireBrand(deps.parentBrand).productName, ...(req.isolation === "worktree" ? { worktree: { parentRoot: inherit.sessionRoot, worktreeRoot: workspace.root } } : {}) })
         : [req.definition?.initialPrompt, req.prompt, definitionWarnings.length > 0 ? `\n[winter: ${definitionWarnings.join("; ")}]` : undefined]
             .filter((s): s is string => s !== undefined && s.length > 0)
             .join("\n\n");

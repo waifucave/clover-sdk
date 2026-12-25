@@ -58,8 +58,8 @@ const DIRECTIVE_PREFIX = "Your directive: ";
  * exact-to-claude byte-for-byte (R-S3 forbids copying Anthropic prose) but still cache-shareable,
  * because it is identical across every fork spawned from the same session.
  */
-const FORK_BOILERPLATE = [
-  "You are a Winter worker fork: a copy of this session, running independently from this point on.",
+const forkBoilerplate = (product: string): string => [
+  `You are a forked ${product} agent: a copy of this session, running independently from this point on.`,
   "The conversation above is your inherited transcript -- context to work from, not a live exchange; nothing you say back into it reaches the original session directly.",
   "Do not spawn further subagents. Forks cannot fork, and delegating your own directive elsewhere defeats the point of running as one.",
   "Work your directive to completion, then report back exactly once: restate your task in the first line of your reply, then answer it concisely. If you made any commits, list them.",
@@ -89,6 +89,8 @@ function worktreeNote(parentRoot: string, worktreeRoot: string): string {
 export interface ForkDirectiveInput {
   /** The Agent tool call's own `prompt` input -- this fork's actual task. */
   prompt: string;
+  /** The host's product name (its brand): what the copy is told it is. */
+  productName: string;
   /** Set only for `isolation: "worktree"` forks -- the parent's own cwd and the child's own worktree root (`workspace.root`). */
   worktree?: { parentRoot: string; worktreeRoot: string };
 }
@@ -104,7 +106,7 @@ export interface ForkDirectiveInput {
  * itself.
  */
 export function buildForkDirectiveText(input: ForkDirectiveInput): string {
-  const directive = `${FORK_BOILERPLATE}\n\n${DIRECTIVE_PREFIX}${input.prompt}`;
+  const directive = `${forkBoilerplate(input.productName)}\n\n${DIRECTIVE_PREFIX}${input.prompt}`;
   return input.worktree !== undefined ? `${directive}\n\n${worktreeNote(input.worktree.parentRoot, input.worktree.worktreeRoot)}` : directive;
 }
 
