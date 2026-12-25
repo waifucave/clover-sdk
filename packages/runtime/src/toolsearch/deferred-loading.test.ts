@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import type { RuntimeConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
 import { createInMemoryChannel } from "../protocol/channel.ts";
 import { attachmentMessage } from "../context/attachments.ts";
-import type { ToolEpochAttachment } from "../context/tool-epoch.ts";
+import { definitionsToLoad, type ToolEpochAttachment } from "../context/tool-epoch.ts";
 import { runEngine, type ContentBlock, type EngineOptions, type ModelDescription, type ProviderMessage, type ProviderRequest, type ProviderTurn } from "../engine.ts";
 import { registerMcpServerTools, registerTool, replaceExecutor, unregisterMcpServerTools, unregisterToolForTest } from "../tools/registry.ts";
 import { createFakeMcpServerStateSource } from "../mcp/state.ts";
@@ -107,6 +107,68 @@ describe("deferred tool loading (WS-23 item 3)", () => {
     } finally {
       f.dispose();
     }
+  });
+
+  const loadsIn = (req: ProviderRequest, call: string) => toolResults(req).find((b) => b.tool_use_id === call)?.loadedTools;
+
+  test("a tool loaded AGAIN is not put into the conversation a second time while it holds the first load; it stays callable", async () => {
+    const f = fixture("again");
+    try {
+      const { requests, frames } = await drive({
+        f,
+        describe: DEFERRED_ROW,
+        script: [{ kind: "tool_use", calls: [{ id: "call-1", name: f.select, input: {} }] }, { kind: "tool_use", calls: [{ id: "call-2", name: f.select, input: {} }] }, { kind: "tool_use", calls: [{ id: "call-3", name: f.canonical, input: {} }] }, { kind: "text", text: "done" }],
+      });
+      expect(requests).toHaveLength(4);
+      expect([loadsIn(requests[3]!, "call-1"), loadsIn(requests[3]!, "call-2")]).toEqual([[f.canonical], undefined]);
+      expect(JSON.stringify(requests[3]!.tools)).toBe(JSON.stringify(requests[0]!.tools));
+      expect(JSON.stringify(frames)).toContain("real result");
+    } finally {
+      f.dispose();
+    }
+  });
+
+  test("a tool turned OFF and on again comes back by its next load: the conversation's first load doesn't count for it any more", async () => {
+    const f = fixture("offon");
+    const server = f.canonical.split("__")[1]!;
+    try {
+      const { requests, frames } = await drive({
+        f,
+        describe: { wire: { deferredToolLoading: true, toolChanges: "inline" } },
+        onRequest: (index) => {
+          if (index === 1) unregisterMcpServerTools(server);
+          if (index === 2) {
+            registerMcpServerTools(server, [{ name: "search_docs", inputSchema: { type: "object" } }], { deferredDefault: true });
+            replaceExecutor(f.canonical, { async execute() { return { output: "real result" }; } });
+          }
+        },
+        // The second and third calls only pass a round: the withdrawal is said in the one after it.
+        script: [{ kind: "tool_use", calls: [{ id: "call-1", name: f.select, input: {} }] }, { kind: "tool_use", calls: [{ id: "call-2", name: "no_such_tool", input: {} }] }, { kind: "tool_use", calls: [{ id: "call-3", name: f.select, input: {} }] }, { kind: "tool_use", calls: [{ id: "call-4", name: f.canonical, input: {} }] }, { kind: "text", text: "done" }],
+      });
+      const changes = requests[4]!.messages.flatMap((m) => (m.toolChanges === undefined ? [] : [m.toolChanges]));
+      expect(changes.flatMap((c) => c.remove)).toEqual([f.canonical]);
+      expect([loadsIn(requests[4]!, "call-1"), loadsIn(requests[4]!, "call-3")]).toEqual([[f.canonical], [f.canonical]]);
+      expect(changes.flatMap((c) => c.add.map((a) => a.name))).toEqual([f.canonical]);
+      expect(JSON.stringify(frames)).toContain("real result");
+    } finally {
+      f.dispose();
+    }
+  });
+
+  test("after a compaction, and with a definition that changed since, a tool is loaded again", () => {
+    const search = { name: "mcp__x__search", description: "Search", inputSchema: { type: "object" } };
+    const load = (definitions: typeof search[], kept = true): ProviderMessage => ({ role: "tool", content: [{ type: "tool_result", tool_use_id: "t", content: "{}", loadedTools: definitions.map((d) => d.name), ...(kept ? { loadedToolDefinitions: definitions } : {}) }] });
+    const asked: ProviderMessage = { role: "user", content: "go" };
+    expect(definitionsToLoad([asked, load([search])], [search])).toEqual([]);
+    // The summary a compaction leaves holds no load.
+    expect(definitionsToLoad([{ role: "user", content: "Summary: it searched." }], [search])).toEqual([search]);
+    const changed = { ...search, description: "Search the docs" };
+    expect(definitionsToLoad([load([search])], [changed])).toEqual([changed]);
+    expect(definitionsToLoad([load([search]), load([changed])], [changed])).toEqual([]);
+    // A history from before definitions were kept: in doubt, again. And only what is missing of several.
+    expect(definitionsToLoad([load([search], false)], [search])).toEqual([search]);
+    const other = { ...search, name: "mcp__x__open" };
+    expect(definitionsToLoad([load([search])], [search, other])).toEqual([other]);
   });
 
   test("a tool eager at the first request and set to ON DEMAND mid-session is never surfaced by reference (its declaration is eager); it stays callable", async () => {
