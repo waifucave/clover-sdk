@@ -15,7 +15,8 @@ import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync,
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { WINTER_BRAND } from "@waifucave/clover-agent-sdk";
-import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath, type WriteRootLeftOut, type WriteRootReadOnly } from "./linux-runs.ts";
+import { anchorOf, beginLinuxRun, heldPathOf, lexists, recoverCrashedLinuxRuns, type HeldPath, type RunReport, type UnheldPath, type WriteRootLeftOut, type WriteRootReadOnly, putAwayOrNote, type LinuxRunRoots, type RecoveryCheck } from "./linux-runs.ts";
+import { claimFolders, folderId, type FolderClaims, type MadeFolder } from "./folder-claims.ts";
 export { quarantinePlanted, sweepLinuxRuns, type UnheldPath } from "./linux-runs.ts";
 import { BWRAP_SYSTEM_PATHS, buildBwrapPlan, bwrapHasJsonStatus, linuxAllowBindMode, openAllowedNoFollow, openRootNoFollow, WriteRootChangedError, recheckAllowed, type LinuxAllowBindMode, bwrapHasDisableUserns, bwrapWorks, findBwrap, perCommandExpander, heldFolderNote, hostMountStops, mountTablePoints, PATTERN_WALK_PER_COMMAND, realBwrapFs, startsInWalkStop, unixSocketFilter, hostUnixSocketFilter, walkSizes, type WalkShortfall } from "./linux-bwrap.ts";
 import { closeOwnedLauncherFds, composeLauncher, launcherDidNotStart, perCommandEnded, type LauncherReport, type SandboxApplied } from "./launcher.ts";
@@ -1027,9 +1028,11 @@ function ensureProtectedFolders(
    *  gets nothing made inside it (it is left out). `blocked`: a path a root's name now leads to through a link: nothing is made under it either, unless inside a
    *  root that has an identity (`held`: another root of the command's that lies there is made for and reported like any). */
   roots: { unrecorded: ReadonlySet<string>; blocked: ReadonlySet<string>; held: (p: string) => boolean; onRootRecorded: (root: string, id: { dev: number; ino: number }) => void } = { unrecorded: new Set(), blocked: new Set(), held: () => false, onRootRecorded: () => {} },
-): { failed: string[]; made: string[] } {
+): { failed: string[]; made: string[]; there: string[] } {
   const failed: string[] = [];
   const made: string[] = [];
+  /** The folders there now: made by this make, or before it. */
+  const there: string[] = [];
   const decided = new Map<string, boolean>();
   /** `madeHere`: this make's own `mkdir` created it (the runtime's by construction, whatever owner the file system reports); otherwise it must be this user's. */
   const claim = (r: string, madeHere = false): boolean => {
@@ -1044,8 +1047,9 @@ function ensureProtectedFolders(
   };
   const gitHooks = join(cwd, ".git", "hooks");
   const under = (p: string, r: string): boolean => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`);
-  for (const f of folders) {
-    if (lexists(f)) continue;
+  const queue = [...folders], tries = new Map<string, number>();
+  for (let f = queue.shift(); f !== undefined; f = queue.shift()) {
+    if (lexists(f)) { there.push(f); continue; }
     if (f === gitHooks && !isRealDir(join(cwd, ".git"))) continue; // no repo: what `git init` makes is moved aside
     // The missing chain, top first, inside the nearest existing folder; a link anywhere on it refuses the folder.
     const chain: string[] = [];
@@ -1087,11 +1091,15 @@ function ensureProtectedFolders(
         else if (!isRealDir(c)) throw new Error("not a real folder");
         linuxSpawnStepForTest?.("mkdir", c);
       }
-    } catch {
-      failed.push(f);
+      there.push(f);
+    } catch (err) {
+      // A level above it that another command's end just took away (it had made it): looked at again.
+      const n = tries.get(f) ?? 0;
+      if ((err as { code?: unknown } | null)?.code === "ENOENT" && n < 3) { tries.set(f, n + 1); queue.unshift(f); }
+      else failed.push(f);
     }
   }
-  return { failed, made };
+  return { failed, made, there };
 }
 
 /** A write root's identity taken now, for a root that had none before the lists (made by the runtime a moment ago, or there already): opened without following a
@@ -1248,7 +1256,34 @@ export function rootsOverArgLimit<L extends { writableRoots: string[]; reopened?
   }
 }
 
-function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; made: string[]; recordRoots: { cwd: string; writableRoots: string[] }; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport }; env?: NodeJS.ProcessEnv; jsonStatus: boolean } {
+function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): ReturnType<typeof drawLinuxSpawn> {
+  // The folders made and claimed for this start, over all its tries. A folder another command's end took away while this start was drawn (`claimFolders`): drawn
+  // anew, so what is held is what the lists were drawn for.
+  const start: LinuxStartFolders = { made: [], folders: [], claims: undefined, last: false };
+  try {
+    for (let turn = 1; ; turn++) {
+      start.last = turn === LINUX_START_TURNS;
+      try {
+        return drawLinuxSpawn(opts, allowNetwork, report, start);
+      } catch (err) {
+        if (err !== DRAW_AGAIN) throw err;
+        start.claims?.release();
+      }
+    }
+  } catch (err) {
+    // Nothing runs: what was made for it goes now.
+    start.claims?.release();
+    putAwayOrNote(start.folders, start.quarantineRoot, start.roots);
+    throw err;
+  }
+}
+/** One start's folders, kept over its tries. */
+interface LinuxStartFolders { made: string[]; folders: MadeFolder[]; claims: FolderClaims | undefined; quarantineRoot?: string | undefined; roots?: LinuxRunRoots; last: boolean }
+/** More tries than commands can end inside one start. The last one goes on with what is there: a folder gone then is checked at the end (`unheld`). */
+const LINUX_START_TURNS = 8;
+const DRAW_AGAIN = new Error("a protected folder was put away while the sandbox was drawn");
+
+function drawLinuxSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport, start: LinuxStartFolders): { file: string; args: string[]; profile: string; childFds: number[]; recheck: { path: string; fd: number; root?: boolean; identityOnly?: boolean }[]; heldNote: string; unheld: UnheldPath[]; held: HeldPath[]; rescan: (() => UnheldPath[]) | undefined; failed: string[]; start: LinuxStartFolders; check: (roots: LinuxRunRoots) => RecoveryCheck; recordRoots: { cwd: string; writableRoots: string[] }; quarantineRoot: string | undefined; launcher?: { stdio: (number | "pipe")[]; ready: { stdioIndex: number; stage: string }[]; report: LauncherReport }; env?: NodeJS.ProcessEnv; jsonStatus: boolean } {
   const bin = findBwrap();
   const launcherSetting = opts.settings.launcher;
   const hasStages = launcherSetting !== undefined && ((launcherSetting.outer ?? []).length > 0 || (launcherSetting.inner ?? []).length > 0);
@@ -1268,14 +1303,15 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   // recomputes as protected under that run's roots, with this run's homes and brand.
   // The verdicts on the host's stops, drawn once for this spawn (`servedWriteRootsChecked`): the end's sweep sees the same served roots as the start.
   const stopChecks: NonNullable<ServedStopOptions["checks"]> = new Map();
-  recoverCrashedLinuxRuns(quarantineRoot, (roots) => {
+  const check = (roots: LinuxRunRoots): RecoveryCheck => {
     const l = linuxSandboxListsFor(linuxListsInput({
       cwd: roots.cwd, writableRoots: roots.writableRoots, allowGitConfigWrites: roots.allowGitConfigWrites === true,
       ...(opts.home !== undefined ? { home: opts.home } : {}), ...(opts.winterHome !== undefined ? { winterHome: opts.winterHome } : {}),
       ...(opts.storeHome !== undefined ? { storeHome: opts.storeHome } : {}), ...(opts.brand !== undefined ? { brand: opts.brand } : {}),
     }, false, undefined, stopChecks), (_p, regexes) => regexes.map(() => []));
     return { protectedPaths: new Set([...l.denyWrite, ...l.ensureFolders]), folders: new Set(l.ensureFolders), roots: l.writableRoots };
-  }, (line) => console.error(`winter: ${line}`));
+  };
+  recoverCrashedLinuxRuns(quarantineRoot, check, (line) => console.error(`winter: ${line}`));
   // Smallest remembered prefixes first, unknown ones on a fair share (`walkSizes`, this process's last walks).
   const servedRefused: ServedRootRefused[] = [];
   const listsInput = linuxListsInput(opts, allowNetwork, servedRefused, stopChecks);
@@ -1296,7 +1332,14 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     try { const st = lstatSync(c); if (st.isDirectory()) rootIds.set(c, { dev: st.dev, ino: st.ino }); else unrecorded.add(c); } catch { unrecorded.add(c); }
   }
   linuxSpawnStepForTest?.("recorded");
-  const lists = linuxSandboxListsFor(listsInput, perCommandExpander({ extraStops: servedStops }), { sizeOf: (p) => walkSizes.get(p) });
+  // What the patterns matched is there now: one that is gone when it is claimed was another command's own folder, put away.
+  const matched = new Set<string>();
+  const expandNow = perCommandExpander({ extraStops: servedStops });
+  const lists = linuxSandboxListsFor(listsInput, (prefix, regexes, hint) => {
+    const r = expandNow(prefix, regexes, hint);
+    for (const found of Array.isArray(r) ? r : r.found) for (const p of found) matched.add(p);
+    return r;
+  }, { sizeOf: (p) => walkSizes.get(p) });
   // A root whose walk couldn't finish isn't writable this run (fails closed). Said on the result (`notWritable`) for every
   // command, whatever its exit, and by Bash in its note outside the output cap (`notWritableLine`): a command that wrote
   // there and exited 0 anyway would otherwise lose the write unseen.
@@ -1349,11 +1392,24 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   // A protected folder that could not be made is reported (it stays unheld), unless it lies in a left-out root or where a root's name leads now outside every
   // root with an identity (neither is bound: nothing there needs holding).
   const failed = made0.failed.filter((f) => !insideLeftOut(f) && !([...blocked].some((b) => f === b || f.startsWith(`${b}/`)) && !heldByRoot(f)));
-  // The folders made for this command (its roots, the protected folders in them, the levels above) are kept at its end: the runtime never removes them.
-  const made = made0.made;
+  // The write roots made for this command (and the levels above them) are kept at its end; the protected folders made inside its roots are put away while they are
+  // still empty (`linux-runs.ts` `finishRun`), the runtime's own bookkeeping in the home left out.
+  start.made.push(...made0.made);
+  const isOrHolds = (p: string, x: string): boolean => x === p || x.startsWith(`${p}/`);
+  const ownPlaces = [cwdRoot, ...named.map(([, c0]) => c0), ...(quarantineRoot !== undefined ? [canonicalizePath(quarantineRoot), join(dirname(canonicalizePath(quarantineRoot)), "sandbox-runs")] : [])];
+  for (const path of made0.made) {
+    const id = ownPlaces.some((x) => isOrHolds(path, x)) || !heldByRoot(path) ? undefined : folderId(path);
+    if (id !== undefined) start.folders.push({ path, ...id });
+  }
   // The roots a crash recovery recomputes this run's protected paths from: each as it was named at the start (its canonical form then), the left-out ones out.
   const recordRoots = { cwd: cwdRoot, writableRoots: named.slice(1).map(([, c0]) => c0).filter((c0) => !leftOutSet.has(c0)) };
+  start.quarantineRoot = quarantineRoot;
+  start.roots = { ...recordRoots, ...(opts.allowGitConfigWrites === true ? { allowGitConfigWrites: true } : {}) };
   linuxSpawnStepForTest?.("made");
+  // The empty folders this command holds are claimed from here to its end, so no other command's end takes one away under it.
+  const claimable = [...lists.ensureFolders, ...lists.denyWrite].filter((p) => lists.writableRoots.some((r) => p !== r && p.startsWith(r === "/" ? "/" : `${r}/`)));
+  start.claims = claimFolders(claimable, new Set([...made0.there, ...matched]));
+  if (!start.claims.steady && !start.last) throw DRAW_AGAIN;
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,
   // where this machine can't (`linuxAllowBindMode`), by path and re-checked right before the spawn. The mode is said on
   // the result when an allow is bound.
@@ -1454,7 +1510,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
     if (plan.readOnlyRoots.length > 0) report.writeRootsReadOnly = plan.readOnlyRoots;
     if (plan.leftOut.length > 0) report.allowReadLeftOut = [...plan.leftOut];
     linuxSpawnStepForTest?.("planned");
-    return { file, args, ...(launcher !== undefined ? { launcher } : {}), ...(heldEnv !== undefined ? { env: heldEnv.env } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, made, recordRoots, quarantineRoot, jsonStatus };
+    return { file, args, ...(launcher !== undefined ? { launcher } : {}), ...(heldEnv !== undefined ? { env: heldEnv.env } : {}), profile: `${launcher !== undefined ? `[launcher ${[...(launcherSetting?.outer ?? []).map((x) => `outer:${x.argv[0]}`), ...(launcherSetting?.inner ?? []).map((x) => `inner:${x.argv[0]}`)].join(" ")}] ` : ""}${bin} ${plan.args.join(" ")}`, childFds: [fd!, ...plan.fds], recheck: plan.recheck, heldNote: heldFolderNote(plan.held), unheld: plan.unheld.map((path) => ({ path, anchor: anchorOf(path) })), held, rescan, failed, start, check, recordRoots, quarantineRoot, jsonStatus };
   } catch (error) {
     for (const a of new Set([...(fd !== undefined ? [fd] : []), ...plan.fds, ...plan.recheck.map((e) => e.fd)])) {
       try { closeSync(a); } catch { /* already closed */ }
@@ -1645,7 +1701,8 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   // Linux: what the end couldn't do (a swept root it couldn't read through, a path it couldn't move), for the result.
   const runReport: RunReport = { notMoved: [], unswept: [] };
   let failedFolders: string[] = [];
-  let madeFolders: string[] = [];
+  let linuxStart: LinuxStartFolders | undefined;
+  let linuxCheck: ((roots: LinuxRunRoots) => RecoveryCheck) | undefined;
   let recordRoots: { cwd: string; writableRoots: string[] } | undefined;
   let quarantineRoot: string | undefined;
 
@@ -1681,7 +1738,8 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
         heldPaths = linux.held;
         rescanHeld = linux.rescan;
         failedFolders = linux.failed;
-        madeFolders = linux.made;
+        linuxStart = linux.start;
+        linuxCheck = linux.check;
         recordRoots = linux.recordRoots;
         quarantineRoot = linux.quarantineRoot;
       }
@@ -1790,7 +1848,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   const holder = process.platform === "darwin" && opts.processHolder !== undefined && opts.processHolder !== "" && existsSync(opts.processHolder) ? opts.processHolder : undefined;
   // Linux: the run is live from here (and on disk) until its end, so a sweep or the next start finishes it if its end
   // never comes (`linux-runs.ts`).
-  const endLinuxRun = unheld.length > 0 || madeFolders.length > 0 || heldPaths.length > 0 || rescanHeld !== undefined ? beginLinuxRun({ unheld, held: heldPaths, ...(rescanHeld !== undefined ? { rescan: rescanHeld } : {}), report: runReport, quarantineRoot, made: madeFolders, roots: { ...(recordRoots ?? { cwd: canonicalizePath(opts.cwd), writableRoots: [...(opts.writableRoots ?? [])] }), ...(opts.allowGitConfigWrites === true ? { allowGitConfigWrites: true } : {}) } }) : () => [];
+  const endLinuxRun = linuxStart !== undefined ? beginLinuxRun({ unheld, held: heldPaths, ...(rescanHeld !== undefined ? { rescan: rescanHeld } : {}), report: runReport, quarantineRoot, made: linuxStart.made, folders: linuxStart.folders, ...(linuxStart.claims !== undefined ? { claims: linuxStart.claims } : {}), ...(linuxCheck !== undefined ? { check: linuxCheck } : {}), roots: { ...(recordRoots ?? { cwd: canonicalizePath(opts.cwd), writableRoots: [...(opts.writableRoots ?? [])] }), ...(opts.allowGitConfigWrites === true ? { allowGitConfigWrites: true } : {}) } }) : () => [];
   return new Promise<RunCommandResult>((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {

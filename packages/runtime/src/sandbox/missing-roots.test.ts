@@ -378,7 +378,7 @@ const rel = (base: string, v: unknown): string => JSON.stringify(v).split(base).
 
 describe.skipIf(skip)("commands that share a write root or a project (real bubblewrap)", () => {
   for (const h of [0, 1] as const) {
-    test(`one command alone${h === 1 ? ", with a home" : ", no home"}: the root and the protected folder made for it are still there at its end, empty`, async () => {
+    test(`one command alone${h === 1 ? ", with a home" : ", no home"}: the root made for it is still there at its end, the protected folder made in it is not`, async () => {
       const base = temp("end-alone");
       const cwd = join(base, "cwd");
       mkdirSync(cwd);
@@ -387,10 +387,9 @@ describe.skipIf(skip)("commands that share a write root or a project (real bubbl
       const root = join(base, "home", "bots", "luna", "memory");
       const proj = join(root, WINTER_BRAND.projectDirName);
       const res = await runCommand({ command: "true", cwd, env: { ...process.env, TMPDIR: cwd }, timeoutMs: 30_000, settings: {}, writableRoots: [cwd, root], ...(h === 1 ? { winterHome: wh } : {}), onStdout: () => {}, onStderr: () => {} } as never) as RunCommandResult;
-      console.log(`missing-roots [kept, alone, h=${h}]: exit=${res.exitCode} root=${isPlainFolder(root)} project folder=${isPlainFolder(proj)} entries=${JSON.stringify(isPlainFolder(proj) ? readdirSync(proj) : null)}`);
+      console.log(`missing-roots [alone, h=${h}]: exit=${res.exitCode} root=${isPlainFolder(root)} project folder=${isPlainFolder(proj)} entries=${JSON.stringify(isPlainFolder(proj) ? readdirSync(proj) : null)}`);
       expect(res.exitCode).toBe(0);
-      expect([isPlainFolder(root), isPlainFolder(proj)]).toEqual([true, true]);
-      expect(readdirSync(proj)).toEqual([]);
+      expect([isPlainFolder(root), existsSync(proj), readdirSync(cwd)]).toEqual([true, false, []]);
     }, 60_000);
   }
 
@@ -424,16 +423,16 @@ describe.skipIf(skip)("commands that share a write root or a project (real bubbl
           console.log(`missing-roots [shared, ${label}, ${timing}, h=${h}]: A=${rel(base, saidA)} B=${rel(base, saidB)} root=${isPlainFolder(root)} project folder=${isPlainFolder(proj)} entries=${JSON.stringify(isPlainFolder(proj) ? readdirSync(proj) : null)}`);
           expect([saidA.error, saidA.exit, saidB.error, saidB.exit]).toEqual([undefined, 0, undefined, 0]);
           expect([saidB.wrote, saidB.probed]).toEqual([true, false]);
-          expect([isPlainFolder(root), isPlainFolder(proj)]).toEqual([true, true]);
-          expect(readdirSync(proj)).toEqual([]);
+          // Whoever ends last takes the protected folder away. Without a home there is no place to note one for the other: B then leaves A's where it is, empty.
+          const left = h === 0 && timing === "B runs while A ends";
+          expect([isPlainFolder(root), isPlainFolder(proj) ? readdirSync(proj) : undefined]).toEqual([true, left ? [] : undefined]);
           expect(readFileSync(join(root, "B"), "utf8")).toBe("B\n");
         }, 120_000);
       }
     }
   }
 
-  // The protected folder made for B is taken away by another process: before B's plan is drawn (a protected name written there is checked at B's end like any
-  // path missing at the start), once the plan is drawn (B's command does not run; B's end says the folder held for it is gone), or while B's command runs (B's
+  // The protected folder made for B is taken away by another process: before B's plan is drawn (it is made again, and held), once the plan is drawn (B's command does not run; B's end says the folder held for it is gone), or while B's command runs (B's
   // end compares the folder there with the one held, and moves another aside when no other command is live, else leaves it and says why).
   for (const [label, harness] of HARNESSES) {
     for (const when of ["before B's plan is drawn", "once B's plan is drawn", "while B's command runs"] as const) {
@@ -469,15 +468,10 @@ describe.skipIf(skip)("commands that share a write root or a project (real bubbl
           console.log(`missing-roots [replaced, ${label}, ${when}, ${where}]: exit=${saidB.exit} moved=${rel(base, saidB.quarantined)} left=${rel(base, saidB.notMoved)} gone=${rel(base, saidB.heldGone)} m on disk=${onDisk} settings on disk=${existsSync(named)}`);
           expect(saidB.error).toBeUndefined();
           if (when === "before B's plan is drawn") {
-            // Nothing was there to hold: the protected folder B's command made in its place is checked at its end as a path missing at the start, the folder
-            // itself, whatever is in it.
-            expect(saidB.exit).toBe(0);
-            if (where === "with a home, alone") {
-              expect(saidB.quarantined).toContain(proj);
-              expect([existsSync(proj), onDisk]).toEqual([false, false]);
-            } else {
-              expect(saidB.notMoved).toContainEqual({ path: proj, why: where === "no home" ? "there is no quarantine folder to move it to" : "another command still holds it" });
-            }
+            // B's start sees that it is gone, makes it again and holds it: nothing of B's lands there, there is nothing to move, and the end takes it away.
+            expect([saidB.exit, saidB.wrote, saidB.probed, saidB.filed]).toEqual([0, true, false, false]);
+            expect([saidB.quarantined, saidB.notMoved, saidB.heldGone]).toEqual([[], [], []]);
+            expect(existsSync(proj)).toBe(false);
           } else if (when === "once B's plan is drawn") {
             // Nothing took its place and B's command never ran: the end says the folder held for B is gone.
             expect([saidB.exit === 0, saidB.wrote]).toEqual([false, false]);
