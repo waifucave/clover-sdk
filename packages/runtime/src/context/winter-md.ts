@@ -32,7 +32,7 @@
 // definitions stay trust-gated, R4-7, because a definition carries tool grants). `settingSources`
 // omitted means all three tiers, which is the pinned CLI default; `[]` is the hermetic-host mode
 // and reads nothing from the filesystem.
-import { execFileSync } from "node:child_process";
+import { programAnswer } from "../program-answer.ts";
 import { gitProgram } from "../git-program.ts";
 import { prepareHostChildLaunch } from "../sandbox/host-child-floor.ts";
 import { realpathSync } from "node:fs";
@@ -87,6 +87,11 @@ export function localInstructionsBasename(instructionsFile: string): string {
 // and a test that needs it calls the clear hook below.
 const rootCache = new Map<string, string | null>();
 
+/** How long git may take to say where the root is. Longer than the other questions to git have (`git-status.ts`): past it the session goes without the
+ *  instruction files above its folder for as long as it lives, and git's start alone took 5.5 s on a Windows runner. But the call blocks the session's thread, and
+ *  a host may take a thread that answers nothing for a stuck one: MOSS replaces it after 30 s, so this stays well under that. */
+const ROOT_LIMIT_MS = 20_000;
+
 /** TEST-ONLY: throwaway repositories at reused paths need this cleared. Production never calls it. */
 export function _clearProjectRootCacheForTests(): void {
   rootCache.clear();
@@ -114,20 +119,19 @@ function canonical(p: string): string {
  * WORKTREE is that worktree's own directory (not the main checkout, and not the common dir).
  * `null` when `cwd` is not inside a repository, or git is unavailable: with no repository there is
  * no defensible upper bound for a parent-walk, so the caller reads the cwd alone rather than
- * climbing toward `/`.
+ * climbing toward `/`. The same when git gives no answer in `limitMs`: the session goes on (kept as
+ * its answer, since a session asks several times at its start and would wait each time).
  */
-export function projectInstructionRoot(cwd: string): string | null {
+export function projectInstructionRoot(cwd: string, limitMs: number = ROOT_LIMIT_MS): string | null {
   const key = canonical(cwd);
   const cached = rootCache.get(key);
   if (cached !== undefined) return cached;
   let root: string | null = null;
   try {
     const launch = prepareHostChildLaunch(gitProgram(), ["-C", key, "rev-parse", "--show-toplevel"], { cwd: key });
-    const out = execFileSync(launch.command, launch.args, {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    if (out.length > 0) root = canonical(out);
+    const { code, stdout } = programAnswer(launch.command, launch.args, { cwd: key, limitMs });
+    const out = stdout.trim();
+    if (code === 0 && out.length > 0) root = canonical(out);
   } catch {
     root = null;
   }
