@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.151
 
 - A session's first message no longer waits for ever on a git question. Its answer was read through a pipe until that closed, and on Windows any program another thread starts in the same moment (a plugin's server) inherits the pipe and holds it open for as long as it runs. The answer goes to a file now, git's own end is waited for, and past ten seconds the session goes on without it.
 
