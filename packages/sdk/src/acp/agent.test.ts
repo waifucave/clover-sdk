@@ -59,6 +59,24 @@ function connect(query: ReturnType<typeof fakeQuery>["fn"], answer: (params: Rec
 }
 
 describe("the coding agent over ACP", () => {
+  test("a call that was refused counts as failed, as one that ended in an error does: it did nothing", async () => {
+    const q = fakeQuery([
+      async function* () {
+        yield { type: "assistant", message: { content: ["a", "b", "c"].map((id) => ({ type: "tool_use", id, name: "Write", input: { file_path: `/work/project/${id}.ts`, content: "x" } })) } };
+        yield { type: "user", message: { content: [
+          { type: "tool_result", tool_use_id: "a", content: "written" },
+          { type: "tool_result", tool_use_id: "b", content: "The user doesn't want this", denied: true },
+          { type: "tool_result", tool_use_id: "c", content: "Error: no such folder", is_error: true },
+        ] } };
+      },
+    ]);
+    const { client, updates } = connect(q.fn);
+    await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+    await client.request("session/new", { cwd: "/work/project", mcpServers: [] });
+    await client.request("session/prompt", { sessionId: "sess-1", prompt: [{ type: "text", text: "Write three files." }] });
+    expect(updates.filter((u) => u["sessionUpdate"] === "tool_call_update").map((u) => [u["toolCallId"], u["status"]])).toEqual([["a", "completed"], ["b", "failed"], ["c", "failed"]]);
+  });
+
   test("initialize, a session, a streamed turn with a tool call that asks first, and its result", async () => {
     const q = fakeQuery([
       async function* ({ ask, signal }) {

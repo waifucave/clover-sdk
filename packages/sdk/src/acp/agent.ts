@@ -345,11 +345,13 @@ export function serveAcpAgent(o: AcpAgentOptions): AcpAgentServer {
             const callId = str(block["tool_use_id"]) ?? "";
             const tool = s.tools.get(callId);
             s.tools.delete(callId);
+            // A call that was refused (by the person, a rule, a fence) did nothing: the runtime marks it `denied`, not `is_error`, and as completed it read "wrote a file".
+            const ended = block["is_error"] !== true && block["denied"] !== true;
             update(s.id, {
-              sessionUpdate: "tool_call_update", toolCallId: str(block["tool_use_id"]) ?? "", status: block["is_error"] === true ? "failed" : "completed",
+              sessionUpdate: "tool_call_update", toolCallId: str(block["tool_use_id"]) ?? "", status: ended ? "completed" : "failed",
               ...(text ? { content: [{ type: "content", content: { type: "text", text } }] } : {}),
             });
-            if ((tool === "ExitPlanMode" || tool === "EnterPlanMode") && block["is_error"] !== true) {
+            if ((tool === "ExitPlanMode" || tool === "EnterPlanMode") && ended) {
               let reported: Obj | undefined;
               try {
                 reported = obj(JSON.parse(text));

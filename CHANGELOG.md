@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- The coding agent over ACP: a call that was refused (by the person, a rule or a fence) is reported as failed. It was reported as completed, so a client said "wrote a file" of a file that was never written.
+
 ## 0.0.148
 
 - Windows: an agent can keep notes in its project's memory folder. The rule that keeps the runtime's store closed has an opening for that folder (and for a workflow's kept script), which knew paths with `/` only, so each such write was refused there.
