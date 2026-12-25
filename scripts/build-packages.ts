@@ -174,6 +174,16 @@ async function run(command: string[], cwd: string): Promise<void> {
  * trust that it cleaned up: the test points it at the repo (the only tree that HAS these packages)
  * and asserts on `packages/<pkg>/dist`, which is gitignored and rebuilt by this function every time.
  */
+/** The sources of other packages that a built package carries (bun writes each module's path above it, `// ../provider-catalog/src/types.ts` for one from outside). */
+export function inlinedFromOutside(distDir: string): string[] {
+  const found = new Set<string>();
+  for (const file of readdirSync(distDir, { recursive: true, encoding: "utf8" })) {
+    if (!file.endsWith(".js")) continue;
+    for (const m of readFileSync(join(distDir, file), "utf8").matchAll(/^\/\/ (\.\.\/\S+\.(?:ts|json))$/gm)) found.add(m[1]!);
+  }
+  return [...found].sort();
+}
+
 /**
  * The publishable set in DEPENDENCY ORDER.
  *
@@ -255,6 +265,9 @@ export async function buildPackages(opts: { root?: string; packages?: readonly P
       "--target=node",
       "--format=esm",
       "--packages=external",
+      // Said by name as well: `tsconfig.base.json` maps the workspace's packages to their sources, and what bun resolves by such a path it takes for a file of this
+      // package. The provider package carried a second copy of the whole model catalog (8.4 MB) that way, which every session's thread had to load beside the first.
+      "--external=@waifucave/*",
       "--splitting",
       // WS-25: the common root is STATED, not inferred. Measured on bun 1.3.14: with a ninth entry (the
       // runtime's `./mcp-auth`) bun stopped computing the common root of the entrypoints and emitted every
@@ -268,6 +281,9 @@ export async function buildPackages(opts: { root?: string; packages?: readonly P
     ];
     commands.push(`(${pkg.name}) ${buildCommand.join(" ")}`);
     await run(buildCommand, pkg.dir);
+
+    const swallowed = inlinedFromOutside(distDir);
+    if (swallowed.length > 0) throw new Error(`build:packages: ${pkg.name} carries sources of another package: ${swallowed.slice(0, 5).join(", ")}`);
 
     const entries: BuiltEntry[] = [];
     for (const { subpath, sourceRelative } of entryPlan) {
