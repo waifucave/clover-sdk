@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- A fork (`Options.forkSubagent`) asks the provider for its parent's cache. Its requests begin with the bytes its parent sent, but they carried a cache key of their own, which OpenAI and the Codex backend send to another cache. New optional field `TurnRequest.cacheGroup`: the parent's key, sent as `prompt_cache_key` and as Codex's `session-id`; `cacheKey` still says which conversation it is (`thread-id`, the WebSocket, a conversation header). Anthropic's requests are unchanged. Checked on the requests only: whether more tokens are answered from the cache was not measured.
+- A fork's first words name the host's product, from its brand. They said "Winter" for every host.
+- With forks on, an ordinary agent keeps `run_in_background`, so a turn can still wait for it, and the Agent tool's text says when a fork is worth it and that it costs far more than an ordinary agent. A deliberate difference from claude, which drops the input for every agent once forks are on. A fork itself always runs in the background, as before.
+
 ## 0.0.152
 
 - A session whose settings say `sandbox.enabled: false` asks its host's `sandboxFor` for each shell command too (embedded runtimes, only where the host gives the function). The answer must say `enabled: false`; it may name outer launcher stages for that one command (Linux), which hand on to a bubblewrap that holds nothing back (`--dev-bind / /`, nothing unshared but the mount table), so a command with no sandbox can have a mount made just for it. Without a launcher the command starts as before. `sandboxForEnded` is called once per answer, as for a sandboxed command. An answer with a sandbox, an inner stage, a socket rule or a network namespace is refused there. A host that gives `sandboxFor` to such a session must now answer it.
