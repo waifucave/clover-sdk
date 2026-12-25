@@ -4,6 +4,11 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.150
+
+- Web: a video's captions are read in the language spoken before any translation (YouTube holds back its machine translations first), with a second try after a 429, a 5xx or a network fault, then the next track. SubRip, inline captions and captions in pieces are read too; an error page no longer counts as captions. They are asked for before a long download, and a video's chapters are in its document.
+- Web: after a 403 or 429, as after a sign-in wall, a video's page, the video and its captions are tried once more with the person's own cookies for that one site, through the host's sign-in seam. `SignInWhat` has a new value, `captions`.
+
 ## 0.0.149
 
 - Windows: the git questions a session asks at its first message run without a console of their own. In a host that has none, one was made for each (about 200 ms, in which the session's thread stood still), so the first request came seconds later.
