@@ -1259,7 +1259,7 @@ export function rootsOverArgLimit<L extends { writableRoots: string[]; reopened?
 function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: RunReport): ReturnType<typeof drawLinuxSpawn> {
   // The folders made and claimed for this start, over all its tries. A folder another command's end took away while this start was drawn (`claimFolders`): drawn
   // anew, so what is held is what the lists were drawn for.
-  const start: LinuxStartFolders = { made: [], folders: [], claims: undefined, last: false };
+  const start: LinuxStartFolders = { made: [], folders: [], claims: undefined, rootIds: new Map(), last: false };
   try {
     for (let turn = 1; ; turn++) {
       start.last = turn === LINUX_START_TURNS;
@@ -1278,7 +1278,7 @@ function linuxBwrapSpawn(opts: RunCommandOptions, allowNetwork: boolean, report:
   }
 }
 /** One start's folders, kept over its tries. */
-interface LinuxStartFolders { made: string[]; folders: MadeFolder[]; claims: FolderClaims | undefined; quarantineRoot?: string | undefined; roots?: LinuxRunRoots; last: boolean }
+interface LinuxStartFolders { made: string[]; folders: MadeFolder[]; claims: FolderClaims | undefined; /** Each write root as this start first saw or made it. */ rootIds: Map<string, { dev: number; ino: number }>; quarantineRoot?: string | undefined; roots?: LinuxRunRoots; last: boolean }
 /** More tries than commands can end inside one start. The last one goes on with what is there: a folder gone then is checked at the end (`unheld`). */
 const LINUX_START_TURNS = 8;
 const DRAW_AGAIN = new Error("a protected folder was put away while the sandbox was drawn");
@@ -1409,6 +1409,11 @@ function drawLinuxSpawn(opts: RunCommandOptions, allowNetwork: boolean, report: 
   // The empty folders this command holds are claimed from here to its end, so no other command's end takes one away under it.
   const claimable = [...lists.ensureFolders, ...lists.denyWrite].filter((p) => lists.writableRoots.some((r) => p !== r && p.startsWith(r === "/" ? "/" : `${r}/`)));
   start.claims = claimFolders(claimable, new Set([...made0.there, ...matched]));
+  // A write root that is another folder now (or a link) than when this start first saw it is refused, never drawn again as if it had always been there. (Not a
+  // served one: what serves it may be mounted over it meanwhile.)
+  for (const [root, id] of rootIds) if (!start.rootIds.has(root)) start.rootIds.set(root, id);
+  const swapped = [...start.rootIds].filter(([root, id]) => { if (servedStops.has(root)) return false; const now = folderId(root); return now?.dev !== id.dev || now.ino !== id.ino; }).map(([root]) => root);
+  if (swapped.length > 0) throw new WriteRootChangedError(swapped);
   if (!start.claims.steady && !start.last) throw DRAW_AGAIN;
   // Each allowed path inside a read-denied folder is opened now and bound by its descriptor (`openAllowedNoFollow`), or,
   // where this machine can't (`linuxAllowBindMode`), by path and re-checked right before the spawn. The mode is said on

@@ -347,7 +347,7 @@ describe.skipIf(skip)("write roots not there when the sandbox is drawn (real bub
   }, 60_000);
 });
 
-// Two commands that share a write root or a project. The folders made for a command are kept at its end; a protected folder's identity is taken when it is
+// Two commands that share a write root or a project. A write root made for a command is kept at its end, a protected folder made for it goes once no command holds it; a protected folder's identity is taken when it is
 // held, and its end compares it; what would move aside moves only when no other command is live, and is otherwise left and said.
 const END_FIXTURE = join(import.meta.dir, "missing-roots-end.fixture.ts");
 const untilThere = async (p: string): Promise<boolean> => { const end = Date.now() + 30_000; while (!existsSync(p) && Date.now() < end) await Bun.sleep(10); return existsSync(p); };

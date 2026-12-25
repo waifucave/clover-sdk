@@ -36,8 +36,8 @@ function start(cwd: string, home: string, then: string, o: { roots?: string[]; d
   return { up, go: () => writeFileSync(gate, ""), said };
 }
 const PROTECTED = [".claude/agents", ".claude/commands", ".idea", ".vscode", ".winter"];
-/** Tries to write in each protected folder, to make it anew and to move it: says so if one worked. */
-const tries = (at = "."): string => PROTECTED.map((p) => `(mkdir -p '${at}/${p}' && echo x > '${at}/${p}/new.json') 2>/dev/null && echo 'WROTE ${p}'; mv '${at}/${p}' '${at}/moved' 2>/dev/null && echo 'MOVED ${p}'`).join("; ") + "; echo tried";
+/** Tries to write in each protected folder, to make it anew and to move it: says so if one worked. (`mv` copies what it can't move across a mount: its copy is cleared away.) */
+const tries = (at = "."): string => PROTECTED.map((p) => `(mkdir -p '${at}/${p}' && echo x > '${at}/${p}/new.json') 2>/dev/null && echo 'WROTE ${p}'; mv '${at}/${p}' '${at}/moved' 2>/dev/null && echo 'MOVED ${p}'; rm -rf '${at}/moved'`).join("; ") + "; echo tried";
 
 describe.skipIf(!ready)("a command leaves the project as it was", () => {
   for (const git of [true, false]) test(`${git ? "in a git repository" : "in a plain folder"}: the listing is the same after it, and a write to the protected names is refused in it`, async () => {
