@@ -212,6 +212,18 @@ test("a lease held by its live process (matching identity) is not taken over", (
   expect(() => acquireLease(lock)).toThrow("live process");
   expect(readFileSync(lock, "utf8")).toBe(saved);
 });
+// macOS and Windows tell the boot time by the clock, which is set right now and then, and each thread asks for itself; the start time of a process stays as it is.
+test.skipIf(process.platform === "linux")("this process's own lease stays its own when its boot time is read a step apart; another start time or another OS is not it", () => {
+  const lock = path(); const own = real!(process.pid)!;
+  const [os, at] = own.bootId.split(":") as [string, string];
+  const lease = { pid: process.pid, startTimeMs: 1, processIdentity: { bootId: `${os}:${Number(at) + 1}`, startTicks: own.startTicks } };
+  writeFileSync(lock, JSON.stringify(lease));
+  expect(acquireLease(lock)).toEqual(lease);
+  expect(releaseLease(lock)).toBe(true);
+  expect(existsSync(lock)).toBe(false);
+  expect(isLeaseOwnedByCurrentProcess({ ...lease, processIdentity: { ...lease.processIdentity, startTicks: `${own.startTicks}1` } })).toBe(false);
+  expect(isLeaseOwnedByCurrentProcess({ ...lease, processIdentity: { ...lease.processIdentity, bootId: `${os === "darwin" ? "win32" : "darwin"}:${at}` } })).toBe(false);
+});
 test("a lease with no identity keeps today's rule", () => {
   const lock = path(); const pid = liveChild();
   writeFileSync(lock, JSON.stringify({ pid, startTimeMs: 1 }));
