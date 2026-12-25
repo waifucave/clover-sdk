@@ -55,6 +55,7 @@ import type { WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-pro
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { boundedFetch, ProviderRequestError } from "../../http.ts";
 import { isBillingErrorBody, normalizeHttpError, normalizeThrown } from "../../errors.ts";
+import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
 import { applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
 import { hostHeaders } from "../privileged-headers.ts";
@@ -1982,7 +1983,9 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     }
 
     const policy = createRetryPolicy(opts.retry ?? {});
-    const retryEvents: Array<Extract<ProviderEvent, { type: "retry" }>> = [];
+    // A consumer that stops reading while a retry waits ends the request with it.
+    const left = new AbortController();
+    const signal = req.signal === undefined ? left.signal : AbortSignal.any([req.signal, left.signal]);
     let bytes = 0;
     // WS-23 (item 4): THE FIRST-BYTE LINE MOVED TO THE FIRST CONTENT FRAME. The stream is opened INSIDE
     // `withRetry` and read up to its first committing frame (see `openCommittedStream`); a mid-stream
@@ -1997,7 +2000,8 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     let waitedForSpeed = false;
     let speedNote: string | undefined;
     try {
-      opened = await withRetry(
+      // A retry is told as it happens, before its wait (`../../pump.ts`): never kept back until the provider answers.
+      opened = yield* pumpProviderEvents((emit) => withRetry(
         async () => {
           // M-8: the stream log counts the COMMITTED attempt's bytes, not every abandoned retry's too.
           bytes = 0;
@@ -2011,7 +2015,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
               timeoutMs,
               maxBodyBytes,
               policy: endpoint.policy,
-              ...(req.signal !== undefined ? { signal: req.signal } : {}),
+              signal,
             });
             const speedLimited = !res.ok && variant !== undefined && body["speed"] !== undefined && isSpeedLimitStatus(res.status);
             // 2026-12-10: a threaded request the API refused goes one step down the ladder (continue,
@@ -2028,7 +2032,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             const limited = normalizeHttpError(res.status, res.headers, await res.text());
             if (!waitedForSpeed && limited.retryAfterMs !== undefined && limited.retryAfterMs <= FAST_RETRY_MAX_MS) {
               waitedForSpeed = true;
-              if (!(await sleepFor(limited.retryAfterMs, req.signal))) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
+              if (!(await sleepFor(limited.retryAfterMs, signal))) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
               continue;
             }
             delete body["speed"];
@@ -2049,7 +2053,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
           const opened = await openCommittedStream(
             parseSse(res.body, {
               stallTimeoutMs: ctx.stallTimeoutMs,
-              ...(req.signal !== undefined ? { signal: req.signal } : {}),
+              signal,
               onBytes: (n) => {
                 bytes += n;
               },
@@ -2060,15 +2064,13 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
           return opened;
         },
         policy,
-        (event) => retryEvents.push(event),
-        req.signal,
-      );
+        emit,
+        signal,
+      ), () => left.abort());
     } catch (err) {
-      for (const event of retryEvents) yield event;
       yield { type: "error", error: normalizeThrown(err) };
       return;
     }
-    for (const event of retryEvents) yield event;
 
     const blocks = new Map<number, OpenBlock>();
     const progressMode = thinkingProgressMode(body);

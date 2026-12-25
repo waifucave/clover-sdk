@@ -61,6 +61,7 @@ import { CREDENTIAL_HEADER_NAMES, applyPrivilegedHeaders, connectionEndpointOpti
 import { THINKING_ENABLED_NEEDS_BUDGET } from "../refusals.ts";
 import { ProviderRequestError, boundedFetch } from "../../http.ts";
 import { ProviderStallError, normalizeHttpError, normalizeThrown } from "../../errors.ts";
+import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
 import { WINTER_CREDENTIAL_MISSING, requireRegion, resolveAwsCredentials } from "./credentials.ts";
 import { createEventStreamDecoder, jsonPayload, messageType, stringHeader, type EventStreamMessage } from "./eventstream.ts";
@@ -626,50 +627,6 @@ async function readWithStall<T>(read: Promise<T>, stallTimeoutMs: number, signal
     if (timer !== undefined) clearTimeout(timer);
     if (signal !== undefined && onAbort !== undefined) signal.removeEventListener("abort", onAbort);
   }
-}
-
-/**
- * Runs `work` while draining the events it emits, CONCURRENTLY.
- *
- * See decision 3 in the file header. `withRetry`'s callback is synchronous and fires while this
- * generator is suspended awaiting it, so the queue is the only way an observation can reach the
- * consumer at the moment it happens rather than after the work finishes.
- */
-async function* pumpProviderEvents<T>(work: (emit: (event: ProviderEvent) => void) => Promise<T>): AsyncGenerator<ProviderEvent, T> {
-  const queue: ProviderEvent[] = [];
-  let wake: (() => void) | undefined;
-  const ring = (): void => {
-    const w = wake;
-    wake = undefined;
-    w?.();
-  };
-  const emit = (event: ProviderEvent): void => {
-    queue.push(event);
-    ring();
-  };
-  let settled: { ok: true; value: T } | { ok: false; error: unknown } | undefined;
-  // The rejection is CAPTURED rather than left floating: an unhandled rejection here would be
-  // attributed to whichever test happens to be running when it lands.
-  const running = work(emit).then(
-    (value) => {
-      settled = { ok: true, value };
-      ring();
-    },
-    (error: unknown) => {
-      settled = { ok: false, error };
-      ring();
-    },
-  );
-  for (;;) {
-    while (queue.length > 0) yield queue.shift()!;
-    if (settled !== undefined) break;
-    await new Promise<void>((resolve) => {
-      wake = resolve;
-    });
-  }
-  await running;
-  if (!settled.ok) throw settled.error;
-  return settled.value;
 }
 
 // --- the stream mapping ------------------------------------------------------------------------------

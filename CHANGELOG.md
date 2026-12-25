@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- A request that has to be sent again is told when it happens, on every provider: each `api_retry` frame comes before its wait, the first one at once. On Anthropic's messages and on Google they came together, once the provider answered or the last try was over, so without a connection nothing was seen until then. The frames' form, the waits and what a turn does after a retry are as before.
+
 ## 0.0.143
 
 - Signing in to an MCP server: `oauth.callbackHost: "localhost"` makes the way back `http://localhost:<port>/callback`, for a service that lets an app registered with it name no other (Slack). It needs `clientId` and `callbackPort`. The listener then answers on both of that name's addresses, and a port that is taken on either is said. Without it the way back is `127.0.0.1`, as before.

@@ -43,6 +43,7 @@ import type { GeminiThinkingLevel, WinterCatalog, WinterModelDescriptor } from "
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { boundedFetch, ProviderRequestError } from "../../http.ts";
 import { normalizeHttpError, normalizeThrown } from "../../errors.ts";
+import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
 import { applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
 import { hostHeaders } from "../privileged-headers.ts";
@@ -690,10 +691,13 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
     }
 
     const policy = createRetryPolicy(opts.retry ?? {});
-    const retryEvents: Array<Extract<ProviderEvent, { type: "retry" }>> = [];
+    // A consumer that stops reading while a retry waits ends the request with it.
+    const left = new AbortController();
+    const signal = req.signal === undefined ? left.signal : AbortSignal.any([req.signal, left.signal]);
     let response: Response;
     try {
-      response = await withRetry(
+      // A retry is told as it happens, before its wait (`../../pump.ts`): never kept back until the provider answers.
+      response = yield* pumpProviderEvents((emit) => withRetry(
         async () => {
           const res = await boundedFetch(prepared.url, {
             method: "POST",
@@ -702,22 +706,20 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
             timeoutMs,
             maxBodyBytes,
             policy: prepared.policy,
-            ...(req.signal !== undefined ? { signal: req.signal } : {}),
+            signal,
           });
           if (!res.ok) throw new ProviderRequestError(normalizeHttpError(res.status, res.headers, await res.text()));
           policy.commit();
           return res;
         },
         policy,
-        (event) => retryEvents.push(event),
-        req.signal,
-      );
+        emit,
+        signal,
+      ), () => left.abort());
     } catch (err) {
-      for (const event of retryEvents) yield event;
       yield { type: "error", error: normalizeThrown(err) };
       return;
     }
-    for (const event of retryEvents) yield event;
 
     if (response.body === null) {
       yield { type: "error", error: malformed("a 200 response with no body at all") };
