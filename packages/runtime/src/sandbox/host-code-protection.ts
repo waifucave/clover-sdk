@@ -1,5 +1,6 @@
 import { lstatSync, statSync } from "node:fs";
 import { isAbsolute, normalize, resolve } from "node:path";
+import { comparedPlace } from "./place-compare.ts";
 import { splitDenyPathsByGlobShape } from "../permissions/file-rules.ts";
 import { resolveSymlinkEnds, type RealpathMemo } from "../permissions/paths.ts";
 import { personFloorOf } from "./person-floor.ts";
@@ -135,7 +136,7 @@ export function hostCodePathAllowed(path: string, access: "read" | "write", sett
     if (ends.chainTarget === undefined) return false;
     const candidates = [normalize(path), ends.target, ends.chainTarget];
     const split = splitDenyPathsByGlobShape(paths);
-    const fold = (value: string) => process.platform === "darwin" ? value.toLowerCase() : value;
+    const fold = (value: string) => process.platform === "darwin" ? value.toLowerCase() : comparedPlace(value);
     // Also match the original literal spelling. A reserved host directory may contain bracket
     // or wildcard characters; interpreting those as a glob must not lose its actual subtree.
     for (const denied of [...new Set([...paths, ...split.paths])]) {
@@ -174,11 +175,11 @@ function writeLiftedDenies(path: string, settings: SandboxSettings, cwd: string,
     const split = splitDenyPathsByGlobShape([...currentHostCodeProtectionPaths().denyWritePaths, ...denies]);
     const re = writeReopens({ roots: [cwd, ...writeRoots.map(abs)], denyWrite: denies, within: (fs.allowWriteWithin ?? []).map(abs), firm: currentHostCodeProtectionPaths().denyWritePaths, regexes: split.regexes, floor: (personFloorOf(settings)?.denyWrite ?? []).map(abs), fold });
     const ends = resolveSymlinkEnds(normalize(path));
-    const targets = [normalize(path), ends.target, ends.chainTarget].filter((v): v is string => v !== undefined).map((v) => (fold ? v.toLowerCase() : v));
-    const hit = re.reopened.find(({ root }) => { const r = (fold ? canonicalizePath(root).toLowerCase() : canonicalizePath(root)); return targets.every((t) => t.startsWith(`${r}/`)); });
+    const targets = [normalize(path), ends.target, ends.chainTarget].filter((v): v is string => v !== undefined).map((v) => (fold ? v.toLowerCase() : comparedPlace(v)));
+    const hit = re.reopened.find(({ root }) => { const r = placeKey(root, fold); return targets.every((t) => t.startsWith(`${r}/`)); });
     if (hit === undefined) return undefined;
-    const rk = fold ? canonicalizePath(hit.root).toLowerCase() : canonicalizePath(hit.root);
-    return denies.filter((d) => { const k = fold ? canonicalizePath(d).toLowerCase() : canonicalizePath(d); return !(rk === k || rk.startsWith(`${k}/`)); });
+    const rk = placeKey(hit.root, fold);
+    return denies.filter((d) => { const k = placeKey(d, fold); return !(rk === k || rk.startsWith(`${k}/`)); });
   } catch { return undefined; }
 }
 /** The device and inode of each literal denied file, read once and kept for a short time: a scan (Glob, Grep) asks about every file it meets, and in a pnpm `node_modules` every file has several names,
@@ -259,7 +260,7 @@ function placeSpellings(place: string): string[] | undefined {
  * (as given, its link's target, the chain's end) must pass.
  */
 function readAllowedWithAllows(path: string, settings: SandboxSettings | undefined, cwd: string, allows: readonly string[]): boolean {
-  const fold = (value: string) => process.platform === "darwin" ? value.toLowerCase() : value;
+  const fold = (value: string) => process.platform === "darwin" ? value.toLowerCase() : comparedPlace(value);
   const under = (p: string, root: string) => p === root || root === "/" || p.startsWith(root + "/");
   const firm = currentHostCodeProtectionPaths().denyReadPaths;
   const user = (settings?.filesystem?.denyRead ?? []).map((p) => (isAbsolute(p) ? p : resolve(cwd, p)));
@@ -269,7 +270,9 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
     if (!isAbsolute(path) || /[\0\r\n]/.test(path)) return false;
     const ends = resolveSymlinkEnds(normalize(path));
     if (ends.chainTarget === undefined) return false;
-    const candidates = [normalize(path), ends.target, ends.chainTarget].map(fold);
+    // Patterns are matched on the spellings as they are; places are compared folded.
+    const spellings = [normalize(path), ends.target, ends.chainTarget];
+    const candidates = spellings.map(fold);
     const firmSplit = splitDenyPathsByGlobShape(firm), userSplit = splitDenyPathsByGlobShape(user);
     // The firm denies and every pattern: as the check without allows.
     for (const denied of [...new Set([...firm, ...firmSplit.paths])]) {
@@ -284,7 +287,7 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
     const hostGlobs = new Set(ordered.host);
     const otherRegexes = ordered.other;
     const matches = (source: string, value: string): boolean => new RegExp(source, process.platform === "darwin" ? "i" : "").test(value);
-    for (const source of otherRegexes) if (candidates.some((value) => matches(source, value))) return false;
+    for (const source of otherRegexes) if (spellings.some((value) => matches(source, value))) return false;
     // The plain denies the HOST set (`allowReadWithin`), each by its spellings: an allow counts only strictly inside one
     // of them. Every other plain deny is the person's (a settings file, their rules): refused under it, as the firm ones,
     // whatever is allowed. A deny's literal spelling as written (a folder whose name holds brackets reads as a glob)
@@ -316,9 +319,10 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
         else if (a !== "/" && allowFreeOfLinksInGlobDenies(allow, [...hostGlobs], darwin) && [...hostGlobs].some((r) => globHoldsAllow(r, allow, darwin)) && !otherRegexes.some((r) => matches(r, allow)) && !firm.some((x) => (placeSpellings(x) ?? [x]).some((root) => under(a, fold(root))))) { allowed.push(a); hostGlobAllowed.push(a); }
       }
     }
-    for (const c of candidates) {
+    for (const spelled of spellings) {
+      const c = fold(spelled);
       // A host glob deny holds a candidate no counted allow covers.
-      if ([...hostGlobs].some((r) => matches(r, c)) && !hostGlobAllowed.some((a) => under(c, a))) return false;
+      if ([...hostGlobs].some((r) => matches(r, spelled)) && !hostGlobAllowed.some((a) => under(c, a))) return false;
       if (literalOnly.some((d) => under(c, d))) return false;
       const deepestDeny = Math.max(-1, ...denies.filter((d) => under(c, d)).map((d) => d.length));
       if (deepestDeny < 0) continue;
@@ -334,7 +338,7 @@ function readAllowedWithAllows(path: string, settings: SandboxSettings | undefin
 export function readAllowBelow(dir: string, settings?: SandboxSettings, cwd = "/"): boolean {
   const allows = (settings?.filesystem?.allowRead ?? []).filter((p) => typeof p === "string" && p.length > 0 && !/[*?[\]{}]/.test(p)).map((p) => (isAbsolute(p) ? p : resolve(cwd, p)));
   if (allows.length === 0 || !isAbsolute(dir)) return false;
-  const fold = (value: string) => process.platform === "darwin" ? value.toLowerCase() : value;
+  const fold = (value: string) => process.platform === "darwin" ? value.toLowerCase() : comparedPlace(value);
   const d = fold(normalize(dir));
   return allows.some((a) => (placeSpellings(a) ?? []).some((s) => { const f = fold(s); return f !== d && (d === "/" || f.startsWith(d + "/")); }));
 }

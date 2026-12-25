@@ -78,7 +78,7 @@ export function buildMandatoryFloorProfile(floor: HostExecutionFloor): string {
   const ancestors = new Set<string>();
   for (const entry of [...floor.denyWritePaths, ...floor.denyReadPaths, ...(floor.protectAncestorsOf ?? [])]) {
     let current = dirname(safePath(entry));
-    while (current !== "/") { ancestors.add(current); current = dirname(current); }
+    while (current !== dirname(current)) { ancestors.add(current); current = dirname(current); }
   }
   return ["(version 1)", "(allow default)",
     ...read.map((filter) => `(deny file-read* file-read-data file-read-metadata ${filter})`),
