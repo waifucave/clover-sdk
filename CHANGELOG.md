@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- `@waifucave/clover-agent-sdk/project-keys`: a project's keys (`compatibilityKeys`, `transcriptProjectKey`) without the model catalog, for a host's thread that answers only that. The main entry keeps them.
+
 ## 0.0.148
 
 - Windows: an agent can keep notes in its project's memory folder. The rule that keeps the runtime's store closed has an opening for that folder (and for a workflow's kept script), which knew paths with `/` only, so each such write was refused there.

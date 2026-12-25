@@ -23,6 +23,9 @@
       "@waifucave/clover-agent-sdk/messaging": [
         "./packages/sdk/src/messaging/index.ts"
       ],
+      "@waifucave/clover-agent-sdk/project-keys": [
+        "./packages/sdk/src/paths/project-keys.ts"
+      ],
       "@waifucave/clover-agent-sdk/tools": [
         "./packages/sdk/src/tools/index.ts"
       ],

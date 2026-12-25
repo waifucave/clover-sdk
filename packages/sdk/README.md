@@ -48,13 +48,18 @@ a patch.
 
 ## Subpaths
 
-The main entry is the wrapper surface above. Two subpaths ship beside it, for hosts that compose
+The main entry is the wrapper surface above. These subpaths ship beside it, for hosts that compose
 Winter rather than only call it:
 
 **`@waifucave/clover-agent-sdk/messaging`** (since 0.0.2) — the cross-runtime messaging contract
 and its router core: addresses, listings, delivery outcomes, the adapter interface, inbound policy,
 the `notify_when_idle` subscription store, and the three orchestration functions a host drives them
 with. It ships no adapter and no process-level singleton; those are host composition.
+
+**`@waifucave/clover-agent-sdk/project-keys`** (since 0.0.149) — `compatibilityKeys` and
+`transcriptProjectKey` alone: the names a project's transcripts, memory and temp folder are kept
+under. The main entry has them too, and brings the whole model catalog with it; this one is for a
+thread that answers only that question and should not load 8 MB for it.
 
 **`@waifucave/clover-agent-sdk/tools`** (since 0.0.3) — Winter's default tools, declared and
 implemented once:
