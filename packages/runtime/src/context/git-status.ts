@@ -42,7 +42,8 @@ type GitEnv = Record<string, string | undefined> | undefined;
 function runGit(cwd: string, args: readonly string[], env?: GitEnv): Promise<GitResult> {
   return new Promise((resolve) => {
     const launch = prepareHostChildLaunch(gitProgram(), args, { cwd, env });
-    execFile(launch.command, launch.args, { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, encoding: "utf8", ...(env !== undefined ? { env: env as NodeJS.ProcessEnv } : {}) }, (err, stdout) => {
+    // A host may have no console (a service, an app): without `windowsHide` Windows makes one for each git, about 200 ms in which the session's thread stands still.
+    execFile(launch.command, launch.args, { cwd, windowsHide: true, timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, encoding: "utf8", ...(env !== undefined ? { env: env as NodeJS.ProcessEnv } : {}) }, (err, stdout) => {
       const code = err === null ? 0 : typeof (err as { code?: unknown }).code === "number" ? ((err as { code: number }).code as number) : 1;
       resolve({ code, stdout: typeof stdout === "string" ? stdout : "" });
     });

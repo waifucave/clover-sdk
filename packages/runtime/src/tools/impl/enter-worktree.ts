@@ -38,7 +38,7 @@ export async function runGit(args: string[], cwd: string): Promise<GitRunResult>
   const spawned = (() => {
     try {
       const launch = prepareHostChildLaunch(gitProgram(), args, { cwd });
-      return { ok: true as const, proc: Bun.spawn([launch.command, ...launch.args], { cwd, stdout: "pipe", stderr: "pipe" }) };
+      return { ok: true as const, proc: Bun.spawn([launch.command, ...launch.args], { cwd, windowsHide: true, stdout: "pipe", stderr: "pipe" }) };
     } catch (err) {
       return { ok: false as const, message: err instanceof Error ? err.message : String(err) };
     }
