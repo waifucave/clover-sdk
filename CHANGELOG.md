@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.145
 
 - `workflowAgents` (an option of a session): the host has a word in what a workflow starts.
   - `atOnce`: how many agents of one workflow work at the same time, in place of the runtime's own number. An agent over the session's limit of subagents waits for a place; the most agents of one workflow, 1000, stays.
