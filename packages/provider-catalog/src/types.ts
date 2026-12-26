@@ -241,7 +241,7 @@ export interface PromptCacheChoice extends PromptCacheLife {
   /** The maker's own word for it, sent as it stands. */
   id: "5m" | "30m" | "1h" | "12h";
   /** The request field that asks for it. */
-  ask: "cache_control.ttl" | "prompt_cache_options.ttl";
+  ask: "cache_control.ttl" | "cachePoint.ttl" | "prompt_cache_options.ttl";
 }
 
 export interface PromptCacheTerms {

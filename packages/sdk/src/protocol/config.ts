@@ -978,6 +978,8 @@ export interface RuntimeConfig {
   promptCacheTtl?: "5m" | "1h";
   /** 0.0.154: how long the conversation's cache is asked to live (`Options.promptCacheLife`); absent is the maker's default. */
   promptCacheLife?: "default" | { upToSeconds: number };
+  /** 0.0.155: the conversation whose prompt cache this one shares (`Options.promptCacheSharedWith`); absent is its own. */
+  promptCacheSharedWith?: string;
   // RULING P5-A: the host-declared workspace-trust bit. engine.ts's `trustedWorkspace` const --
   // hard-`false` since P2, and shared by the permission evaluator, the hook registry, the MCP source
   // resolver and the child-rule mirror -- is derived from THIS field through

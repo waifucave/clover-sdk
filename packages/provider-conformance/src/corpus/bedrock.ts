@@ -290,7 +290,7 @@ export function bedrockScenarios(): Record<string, ScenarioResponder | Response[
         converseStreamEvent("messageStart", { role: "assistant" }),
         converseStreamEvent("contentBlockDelta", { contentBlockIndex: 0, delta: { text: "cached" } }),
         converseStreamEvent("messageStop", { stopReason: "end_turn" }),
-        converseStreamEvent("metadata", { usage: { inputTokens: 101, outputTokens: 202, totalTokens: 303, cacheReadInputTokens: 55, cacheWriteInputTokens: 66 } }),
+        converseStreamEvent("metadata", { usage: { inputTokens: 101, outputTokens: 202, totalTokens: 303, cacheReadInputTokens: 55, cacheWriteInputTokens: 66, cacheDetails: [{ ttl: "1h", inputTokens: 40 }, { ttl: "5m", inputTokens: 26 }] } }),
       ]),
 
     // A stream that produces frames and then goes SILENT — the mid-turn stall, which is a truer
@@ -494,6 +494,7 @@ export function bedrockCorpusCases(harness: BedrockHarness): Partial<Record<Corp
       assert(folded.usage !== undefined, "no usage was reported");
       assert(folded.usage.inputTokens === 101 && folded.usage.outputTokens === 202, `usage was modified: ${JSON.stringify(folded.usage)}`);
       assert(folded.usage.cacheReadTokens === 55 && folded.usage.cacheWriteTokens === 66, `cache token counts did not survive: ${JSON.stringify(folded.usage)}`);
+      assert(folded.usage.cacheWrite1hTokens === 40, `the hour's written tokens did not survive: ${JSON.stringify(folded.usage)}`);
     },
 
     "error-auth": async () => {

@@ -303,7 +303,7 @@ export interface TurnRequest {
   cacheKey?: string;
   /**
    * The key whose cache this request shares, when that is another conversation's: a fork begins with the very bytes its parent
-   * sent. It takes the place of `cacheKey` where a key picks the cache (OpenAI's `prompt_cache_key`, the Codex backend's
+   * sent, and so does a session its host copied from another (`Options.promptCacheSharedWith`). It takes the place of `cacheKey` where a key picks the cache (OpenAI's `prompt_cache_key`, the Codex backend's
    * `session-id`) and nowhere else: `cacheKey` still says which conversation this is.
    */
   cacheGroup?: string;

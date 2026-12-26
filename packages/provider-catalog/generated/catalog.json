@@ -32492,6 +32492,38 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cachePoint.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 4096
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
       "canonicalModelId": "claude-haiku-4.5",
       "modelFamily": "claude",
       "strength": "weak"
@@ -32553,6 +32585,38 @@
         "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html (read 2026-09-27): \"Max output tokens: 128K\"",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cachePoint.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 4096
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "canonicalModelId": "claude-opus-4.6",
       "modelFamily": "claude",
@@ -32616,6 +32680,38 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cachePoint.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 4096
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
       "canonicalModelId": "claude-opus-4.7",
       "modelFamily": "claude",
       "strength": "strong"
@@ -32678,6 +32774,38 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cachePoint.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 1024
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; Sonnet 4.5: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
       "canonicalModelId": "claude-sonnet-4.5",
       "modelFamily": "claude",
       "strength": "medium"
@@ -32739,6 +32867,38 @@
         "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html (read 2026-09-27): \"Max output tokens: 128K\"",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cachePoint.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 1024
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; Sonnet 4.5: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "canonicalModelId": "claude-sonnet-4.6",
       "modelFamily": "claude",
@@ -32853,6 +33013,38 @@
           "observedAt": "2026-12-23T00:00:00Z"
         }
       },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cachePoint.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
       "canonicalModelId": "claude-fable-5.2",
       "modelFamily": "claude",
       "strength": "strong"
@@ -32964,6 +33156,38 @@
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
         }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cachePoint.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "canonicalModelId": "claude-haiku-5.5",
       "modelFamily": "claude",
@@ -33078,6 +33302,38 @@
           "observedAt": "2026-12-23T00:00:00Z"
         }
       },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cachePoint.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
       "canonicalModelId": "claude-opus-5.5",
       "modelFamily": "claude",
       "strength": "strong"
@@ -33190,6 +33446,38 @@
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
         }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cachePoint.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "canonicalModelId": "claude-opus-5.6",
       "modelFamily": "claude",
@@ -33304,6 +33592,38 @@
           "observedAt": "2026-12-23T00:00:00Z"
         }
       },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cachePoint.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
       "canonicalModelId": "claude-sonnet-5.5",
       "modelFamily": "claude",
       "strength": "medium"
@@ -33416,6 +33736,38 @@
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
         }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cachePoint.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "canonicalModelId": "claude-sonnet-5.6",
       "modelFamily": "claude",

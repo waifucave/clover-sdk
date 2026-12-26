@@ -884,7 +884,7 @@ export interface ProviderRequest {
   cacheDiagnostics?: { previousMessageId: string | null };
   /** WS-23: this conversation's cache-routing key (`promptCacheKeyFor`) -- the session id, plus the agent id for a subagent. */
   cacheKey?: string;
-  /** A fork: the key of the conversation it began as a copy of (`TurnRequest.cacheGroup`). */
+  /** A fork, or a session its host copied: the key of the conversation it began as a copy of (`TurnRequest.cacheGroup`). */
   cacheGroup?: string;
   /** 0.0.154: the message breakpoints' life, and the life asked for by `prompt_cache_options.ttl` (`TurnRequest`): set only where the session asks for a longer life and the model's row offers one. */
   messageCacheTtl?: TurnRequest["messageCacheTtl"];
@@ -8528,7 +8528,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       ...(config.thinking !== undefined ? { thinking: config.thinking } : {}),
       ...cacheLifeFields(),
       cacheKey: promptCacheKeyFor(config),
-      ...forkCacheGroup(),
+      ...sharedCacheFields(),
     };
   };
 
@@ -9470,10 +9470,14 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // (with `defer_loading`) -- against which a tool call is checked before anything runs
   // (`toolNotOfferedRefusal`, below). Undefined until the first request of this run.
   let offeredThisRequest: ReadonlySet<string> | undefined;
-  /** A fork's request begins with what its parent sent: the provider is asked for the parent's cache, not for one of the fork's own. */
-  const forkCacheGroup = (): { cacheGroup?: string; cacheSession?: string } => ({
-    ...(exactRequestLayout?.cacheKey === undefined ? {} : { cacheGroup: exactRequestLayout.cacheKey }),
-    ...(config.agentId === undefined ? {} : { cacheSession: config.sessionId }),
+  // 0.0.155: the conversation this session was copied from by its host (`Options.promptCacheSharedWith`); a subagent has its session's.
+  const cacheSharedWith = config.promptCacheSharedWith === "" ? undefined : config.promptCacheSharedWith;
+  /** A fork's request begins with what its parent sent, a host's copy with what the copied conversation sent: the provider is asked for
+   *  that cache, not for one of its own. */
+  const sharedCacheKey = exactRequestLayout?.cacheKey ?? (config.agentId === undefined ? cacheSharedWith : undefined);
+  const sharedCacheFields = (): { cacheGroup?: string; cacheSession?: string } => ({
+    ...(sharedCacheKey === undefined ? {} : { cacheGroup: sharedCacheKey }),
+    ...(config.agentId === undefined ? {} : { cacheSession: cacheSharedWith ?? config.sessionId }),
   });
   // 0.0.154: the life this conversation's cache is asked to have (`Options.promptCacheLife`). A fork takes its parent's -- it reads
   // the parent's very entry -- and any other subagent the maker's default, since it doesn't pause.
@@ -9482,7 +9486,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   /** The request fields that ask for it, by the LIVE model's own row: a model without a longer life is asked for nothing. */
   const cacheLifeFields = (): Pick<ProviderRequest, "cacheTtl" | "messageCacheTtl" | "promptCacheOption"> => {
     const choice = cacheLifeUpToSeconds === undefined ? undefined : promptCacheChoiceFor(currentModelDescription()?.cache, cacheLifeUpToSeconds, engineClock?.());
-    if (choice?.ask === "cache_control.ttl" && choice.id === "1h") return { cacheTtl: "1h", messageCacheTtl: { rolling: "1h" } };
+    if ((choice?.ask === "cache_control.ttl" || choice?.ask === "cachePoint.ttl") && choice.id === "1h") return { cacheTtl: "1h", messageCacheTtl: { rolling: "1h" } };
     return { ...(systemCacheTtl === "1h" ? { cacheTtl: "1h" as const } : {}), ...(choice?.ask === "prompt_cache_options.ttl" ? { promptCacheOption: choice.id } : {}) };
   };
   const cacheLifeNow = () => promptCacheLifeOf(currentModelDescription()?.cache, { ...(cacheLifeUpToSeconds !== undefined ? { upToSeconds: cacheLifeUpToSeconds } : {}), ...(engineClock !== undefined ? { at: engineClock() } : {}) });
@@ -10593,7 +10597,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           systemBlocks: baseSystem.systemBlocks ?? [],
           userContext: context.userContext,
           tools: toolSpecs,
-          cacheKey: promptCacheKeyFor(config),
+          cacheKey: sharedCacheKey ?? promptCacheKeyFor(config),
           ...(cacheLifeUpToSeconds !== undefined ? { cacheLifeUpToSeconds } : {}),
           ...(systemCacheTtl === "1h" ? { systemCacheTtl } : {}),
         });
@@ -10634,7 +10638,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             ...cacheLifeFields(),
             cacheDiagnostics: { previousMessageId: lastMainResponse !== undefined && lastMainResponse.modelKey === (currentProviderIdentity?.modelKey ?? currentModel) ? lastMainResponse.id : null },
             cacheKey: promptCacheKeyFor(config),
-            ...forkCacheGroup(),
+            ...sharedCacheFields(),
             // WS-23: the host's own `max_tokens` override, when it set one (conditionally spread, so
             // every existing request is byte-identical).
             ...(config.maxOutputTokens !== undefined ? { maxOutputTokens: config.maxOutputTokens } : {}),

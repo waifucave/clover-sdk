@@ -4,6 +4,11 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- Claude on Amazon Bedrock is cached. Its instructions, the conversation's end and, after a long tool round, the end of the request before get a checkpoint (`cachePoint`), four at most, for five minutes or for the hour a conversation asks for. Bedrock caches Claude only where a request says so, and none did, so a conversation was paid for whole at every call. The hour's written tokens are read from the answer's `cacheDetails`. The current Claude rows on Bedrock say that they cache and how; `cachePoint.ttl` is a new word for how a longer life is asked for. Nova is sent as before.
+- `Options.promptCacheSharedWith`: the session id of the conversation whose prompt cache a session shares, for one its host copied from another and resumed. OpenAI and the Codex backend look a cache up by the session's id, so such a copy sent the same beginning and found nothing; now its requests name the copied conversation's cache, as a fork's inside the runtime do. Its forks follow, and on the Codex backend its other subagents. The life isn't taken over: give both the same `promptCacheLife`. Without the option a request is what it was.
+
 ## 0.0.154
 
 - The catalog states how long each maker keeps a prompt cache: new optional field `promptCache` on a model row (`overlay/prompt-cache.json`), read on each maker's own page. How the cache works, its life and whether a read renews it, the longer lives a request can ask for with the price of writing them, the shortest prompt that is cached, and an announced change with its date (Gemini 4, 12 January 2027). What a page doesn't state is left out. A record is on 318 rows; the others haven't been looked up.

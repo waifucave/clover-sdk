@@ -81,7 +81,7 @@ export interface PromptCacheChoice extends PromptCacheLife {
     seconds: number;
     basis: "minimum" | "typical";
     id: "5m" | "30m" | "1h" | "12h";
-    ask: "cache_control.ttl" | "prompt_cache_options.ttl";
+    ask: "cache_control.ttl" | "cachePoint.ttl" | "prompt_cache_options.ttl";
 }
 
 // packages/provider-catalog/src/types.ts PromptCacheLife

@@ -874,6 +874,16 @@ export interface Options {
    * `Query.promptCacheLife()` says what came of it.
    */
   promptCacheLife?: "default" | { upToSeconds: number };
+  /**
+   * CLOVER, additive (0.0.155): the session id of the conversation whose prompt cache this one shares, for a session the host
+   * began as a copy of it (a saved conversation copied, then resumed). OpenAI and the Codex backend look a cache up by a key, which
+   * is the session's own id: a copy sends the same beginning and would still not find it. With this its requests name the other
+   * conversation's id where a key picks the cache, as a fork's (`forkSubagent`) do, and this session stays its own everywhere else.
+   * Its forks and, on the Codex backend, its other subagents follow. Where the bytes alone pick the cache (Claude) it changes nothing.
+   * It shares only what is the same: model, instructions, tools and messages up to the copy. The life isn't taken over (the other
+   * conversation may be in another process): give both the same `promptCacheLife`.
+   */
+  promptCacheSharedWith?: string;
   // DISCLOSED WINTER option (RULING P5-A): host-declared workspace trust. Default false — a
   // repository must never self-trust (WS-07 §3.2), and nothing infers this from `settingSources`.
   // It sits ABOVE the pinned per-tier filter, never underneath it: capture (1) proved the pinned

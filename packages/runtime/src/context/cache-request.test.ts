@@ -77,7 +77,7 @@ describe("a conversation's cache life (0.0.154)", () => {
 
   test("up to an hour: Claude is asked for it, instructions and messages, on every request", async () => {
     const hour = { cacheTtl: "1h", messageCacheTtl: { rolling: "1h" }, promptCacheOption: undefined };
-    expect(await asks("anthropic/claude-opus-5-5", { upToSeconds: 3600 })).toEqual([hour, hour] as never);
+    for (const model of ["anthropic/claude-opus-5-5", "bedrock/global.anthropic.claude-opus-5-6"]) expect(await asks(model, { upToSeconds: 3600 })).toEqual([hour, hour] as never);
   });
 
   test("up to an hour asks GPT, Gemini, a ChatGPT plan and a maker that states no life for nothing", async () => {
@@ -119,6 +119,27 @@ describe("a conversation's cache life (0.0.154)", () => {
     expect(await ask("anthropic/claude-opus-5-5", 3600)).toMatchObject({ model: "anthropic/claude-opus-5-5", lifeSeconds: 3600, stated: true, asked: { id: "1h", by: "cache_control.ttl" } });
     expect(await ask("openai/gpt-6.2-sol", 3600)).toMatchObject({ lifeSeconds: 1800, stated: true });
     expect(await ask("codex-oauth/gpt-6.3-astra")).toEqual({ model: "codex-oauth/gpt-6.3-astra", lifeSeconds: 1800, stated: false });
+  });
+});
+
+describe("a session its host copied from another (0.0.155, `promptCacheSharedWith`)", () => {
+  const keys = (r: ProviderRequest) => ({ cacheKey: r.cacheKey, cacheGroup: r.cacheGroup, cacheSession: r.cacheSession });
+
+  test("every request names the copied conversation's cache and keeps the session's own id", async () => {
+    const { requests } = await drive({ config: { promptCacheSharedWith: "the-chat" }, prompts: ["one", "two"] });
+    expect(requests.map(keys)).toEqual(Array(2).fill({ cacheKey: "ws23-cache-session", cacheGroup: "the-chat", cacheSession: undefined }));
+  });
+
+  test("without it, or with an empty one, a request has no such field", async () => {
+    for (const config of [{}, { promptCacheSharedWith: "" }]) {
+      const { requests } = await drive({ config, prompts: ["one"] });
+      expect("cacheGroup" in requests[0]!).toBe(false);
+    }
+  });
+
+  test("its subagent goes under the copied conversation too, with a cache key of its own", async () => {
+    const { requests } = await drive({ config: { agentId: "agent-1", promptCacheSharedWith: "the-chat" }, prompts: ["one"] });
+    expect(keys(requests[0]!)).toEqual({ cacheKey: "ws23-cache-session:agent-1", cacheGroup: undefined, cacheSession: "the-chat" });
   });
 });
 
