@@ -27,6 +27,7 @@ import { createBudget, type WorkflowBudget } from "./budget.ts";
 import { buildLinuxWorkerSpawn, buildWorkerSpawn, resolveWorkerCommand, workflowSandboxAvailable, workflowSandboxUnavailableMessage, type WorkerCommand } from "./sandbox.ts";
 import { currentHostCodeProcessClient, hostCodeProcessBrokerRequired } from "../sandbox/host-code-process.ts";
 import { brokeredWorkflowWorker } from "./host-code-worker.ts";
+import { windowsWorker } from "./windows-worker.ts";
 import type { SandboxBrand } from "../sandbox/profile.ts";
 import { trackProcessGroup } from "../process-groups.ts";
 import type { BrandProfile, SettingSource, WorkflowAgentDecision } from "@waifucave/clover-agent-sdk";
@@ -163,9 +164,10 @@ export function realWorkerSpawner(opts: { sandbox?: boolean } = {}): WorkerSpawn
     }
     // Linux: refuse here too (not only in `launch`), so a spawner handed to a runtime that skips the
     // launch-time check still cannot start a worker without the confinement.
-    if (sandbox && process.platform === "linux" && !workflowSandboxAvailable()) {
+    if (sandbox && (process.platform === "linux" || process.platform === "win32") && !workflowSandboxAvailable()) {
       throw new WorkflowRuntimeError("sandbox-unavailable", workflowSandboxUnavailableMessage());
     }
+    if (sandbox && process.platform === "win32") return windowsWorker(command, stderrTail);
     const spawnTarget = sandbox
       ? (process.platform === "linux" ? buildLinuxWorkerSpawn : buildWorkerSpawn)({
           command,

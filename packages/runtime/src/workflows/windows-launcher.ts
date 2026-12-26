@@ -1,0 +1,127 @@
+// Trusted Windows launcher. Only the engine's executable and (in development) its bundled
+// entry go in the private staging directory. The script itself travels on stdin. The
+// AppContainer has no capabilities and inherits just the three bridge handles. Its one
+// process belongs to a kill-on-close job from creation. No profile or machine setup.
+export const WINDOWS_LAUNCHER = String.raw`
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+try {
+  Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Text;
+using System.ComponentModel;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Runtime.InteropServices;
+
+public static class ScriptWorker {
+  [DllImport("userenv.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+  static extern int DeriveAppContainerSidFromAppContainerName(string name, out IntPtr sid);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  static extern IntPtr CreateJobObject(IntPtr attributes, string name);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  static extern bool SetInformationJobObject(IntPtr job, int type, IntPtr info, int bytes);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr bytes);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  static extern bool UpdateProcThreadAttribute(IntPtr list, int flags, IntPtr attribute, IntPtr value, IntPtr size, IntPtr previous, IntPtr length);
+  [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+  static extern bool CreateProcessW(string exe, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string cwd, ref Startup si, out ProcessInfo pi);
+  [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int id);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32.dll", SetLastError=true)]
+  static extern bool DuplicateHandle(IntPtr source, IntPtr h, IntPtr dest, out IntPtr duplicate, int access, bool inherit, int options);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern uint WaitForSingleObject(IntPtr h, uint timeout);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetExitCodeProcess(IntPtr h, out int code);
+
+  [StructLayout(LayoutKind.Sequential)]
+  struct Startup {
+    public int size;
+    public IntPtr reserved, desktop, title;
+    public int x, y, width, height, cols, rows, fill, flags;
+    public short show, reservedBytes;
+    public IntPtr reserved2, input, output, error, attrs;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  struct ProcessInfo { public IntPtr process, thread; public uint pid, tid; }
+
+  // This launcher lives for exactly one child. Its private handles and the attribute
+  // storage live until it exits, including when the engine stops it during startup.
+  static IntPtr Zero(int n) {
+    var p = Marshal.AllocHGlobal(n);
+    Marshal.Copy(new byte[n], 0, p, n);
+    return p;
+  }
+  static void Require(bool ok, string step) {
+    if (!ok) throw new Exception(step + " failed (" + Marshal.GetLastWin32Error() + ")");
+  }
+  static void Attr(IntPtr list, int id, IntPtr value, int bytes) {
+    Require(UpdateProcThreadAttribute(list, 0, (IntPtr)id, value, (IntPtr)bytes, IntPtr.Zero, IntPtr.Zero), "worker attribute " + id);
+  }
+  static IntPtr Stdio(int id) {
+    IntPtr result, self = GetCurrentProcess();
+    Require(DuplicateHandle(self, GetStdHandle(id), self, out result, 0, true, 2), "bridge stream");
+    return result;
+  }
+
+  public static int Run(string directory, string arguments) {
+    if (IntPtr.Size != 8) throw new Exception("The worker requires 64-bit Windows.");
+    IntPtr sid;
+    int hr = DeriveAppContainerSidFromAppContainerName("ScriptWorker." + Guid.NewGuid().ToString("N"), out sid);
+    if (hr != 0) throw new Exception("Windows couldn't create the worker identity (" + hr + ")");
+    var identity = new SecurityIdentifier(sid);
+    var root = new DirectoryInfo(directory);
+    var acl = root.GetAccessControl();
+    acl.AddAccessRule(new FileSystemAccessRule(identity, FileSystemRights.ReadAndExecute,
+      InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+    root.SetAccessControl(acl);
+    var job = CreateJobObject(IntPtr.Zero, null);
+    Require(job != IntPtr.Zero, "worker job");
+    var limits = Zero(144); // JOBOBJECT_EXTENDED_LIMIT_INFORMATION, Win64
+    Marshal.WriteInt32(limits, 16, 0x2008); // KILL_ON_JOB_CLOSE | ACTIVE_PROCESS
+    Marshal.WriteInt32(limits, 40, 1);
+    Require(SetInformationJobObject(job, 9, limits, 144), "worker limits");
+
+    Startup si = new Startup();
+    si.size = Marshal.SizeOf(si);
+    si.flags = 0x100; // STARTF_USESTDHANDLES
+    si.input = Stdio(-10); si.output = Stdio(-11); si.error = Stdio(-12);
+    IntPtr bytes = IntPtr.Zero;
+    InitializeProcThreadAttributeList(IntPtr.Zero, 4, 0, ref bytes);
+    si.attrs = Zero(bytes.ToInt32());
+    Require(InitializeProcThreadAttributeList(si.attrs, 4, 0, ref bytes), "worker attributes");
+    var caps = Zero(24); // SECURITY_CAPABILITIES, SID only
+    Marshal.WriteIntPtr(caps, sid);
+    Attr(si.attrs, 0x20009, caps, 24);
+    var handles = Zero(24);
+    Marshal.Copy(new IntPtr[]{ si.input, si.output, si.error }, 0, handles, 3);
+    Attr(si.attrs, 0x20002, handles, 24);
+    var jobs = Zero(8);
+    Marshal.WriteIntPtr(jobs, job);
+    Attr(si.attrs, 0x2000D, jobs, 8);
+    var childPolicy = Zero(4);
+    Marshal.WriteInt32(childPolicy, 1); // PROCESS_CREATION_CHILD_PROCESS_RESTRICTED
+    Attr(si.attrs, 0x2000E, childPolicy, 4);
+
+    string exe = Path.Combine(directory, "worker.exe");
+    string system = Environment.GetEnvironmentVariable("SystemRoot");
+    string environment = "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0\0SystemRoot=" + system + "\0WINDIR=" + system + "\0\0";
+    var cmd = new StringBuilder("\"" + exe + "\" " + arguments);
+    ProcessInfo pi;
+    // CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT
+    Require(CreateProcessW(exe, cmd, IntPtr.Zero, IntPtr.Zero, true, 0x08080400,
+      Marshal.StringToHGlobalUni(environment), directory, ref si, out pi), "starting the isolated worker");
+    Require(WaitForSingleObject(pi.process, UInt32.MaxValue) == 0, "waiting for the worker");
+    int code;
+    Require(GetExitCodeProcess(pi.process, out code), "worker result");
+    return code;
+  }
+}
+'@
+  exit ([ScriptWorker]::Run($env:WORKER_FOLDER, $env:WORKER_ARGS))
+} catch {
+  [Console]::Error.WriteLine("Windows couldn't start the isolated script worker: " + $_.Exception.GetBaseException().Message)
+  exit 77
+}
+`;

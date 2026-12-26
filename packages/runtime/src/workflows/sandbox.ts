@@ -27,6 +27,7 @@ import { currentHostChildFloorProfile } from "../sandbox/host-child-floor.ts";
 import { WORKFLOW_WORKER_ARGV_FLAG, WORKFLOW_WORKER_BRIDGE_FLAG } from "./subprocess-entry.ts";
 import { LINUX_CONFINE_ARGV_FLAG, LINUX_MIN_LANDLOCK_ABI, LinuxConfinementUnavailableError, encodeConfinementSpec } from "./linux-confinement-policy.ts";
 import { linuxConfinementProbe } from "./linux-confinement.ts";
+import { windowsWorkerAvailable } from "./windows-worker.ts";
 
 export { WORKFLOW_WORKER_ARGV_FLAG, WORKFLOW_WORKER_BRIDGE_FLAG };
 
@@ -49,7 +50,7 @@ export interface ResolveWorkerCommandOptions {
 /** True inside a `bun build --compile` single-file executable. */
 export function isCompiledBinary(): boolean {
   if (import.meta.url.includes("$bunfs")) return true;
-  return typeof Bun !== "undefined" && typeof Bun.main === "string" && Bun.main.includes("$bunfs");
+  return typeof Bun !== "undefined" && typeof Bun.main === "string" && (Bun.main.includes("$bunfs") || (process.platform === "win32" && /^[A-Z]:[\\/]~BUN[\\/]/i.test(Bun.main)));
 }
 
 // --- WS-23: the HOST's worker command (embedded sessions) -------------------------------------------
@@ -220,12 +221,14 @@ export function buildLinuxWorkerSpawn(opts: BuildLinuxWorkerSpawnOptions): Worke
  * the kernel can apply the whole confinement (Landlock at the required ABI, seccomp, no_new_privs).
  */
 export function workflowSandboxAvailable(): boolean {
+  if (process.platform === "win32") return windowsWorkerAvailable();
   if (process.platform === "linux") return linuxConfinementProbe().available && linuxLauncherProblem() === undefined;
   return isSandboxAvailable();
 }
 
 /** Why `workflowSandboxAvailable()` is false, as the refusal text a caller shows. */
 export function workflowSandboxUnavailableMessage(): string {
+  if (process.platform === "win32") return "Scripts need a 64-bit Windows environment with Windows PowerShell to start their isolated worker.";
   if (process.platform === "linux") {
     const probe = linuxConfinementProbe();
     const why = probe.available ? (linuxLauncherProblem() ?? "the confinement is available") : probe.reason;

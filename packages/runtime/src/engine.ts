@@ -6048,7 +6048,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     for (const cap of WEB_DERIVED_CAPABILITIES) {
       if (getRegisteredTool(cap.probeTool)?.executor !== undefined && cap.fact()) derived.push(cap.token);
     }
-    // E1: `exec` only when the host turned it on AND a sandbox can hold the script's worker here (not on Windows today).
+    // The host chooses exec and the platform must be able to isolate the script worker.
     // Not in a confined guest: the worker has no guest home there (exec refuses), so the session keeps today's tools.
     if (config.execTool === true && config.executionPosture !== "confined-guest" && opts.linuxSessionAdmission === undefined && getRegisteredTool(EXEC_CANONICAL_NAME)?.executor !== undefined && execCellAvailable()) derived.push(EXEC_CAPABILITY);
     const missing = derived.filter((token) => !base.includes(token));

@@ -27,6 +27,8 @@ import { encodeNdjson, splitNdjson, type BridgeRequest, type BridgeResponse, typ
 import type { AgentOpts } from "./types.ts";
 import { EXEC_WORKER_KIND, type ExecWorkerInit } from "../exec/bridge.ts";
 import { runExecWorker } from "../exec/cell-worker.ts";
+import { windowsWorkerConfined } from "./windows-guard.ts";
+export { windowsWorkerConfined };
 
 // --- The argv contract ---------------------------------------------------------------------------
 //
@@ -110,6 +112,10 @@ export async function workflowWorkerMain(
   // `typeof Bun === "undefined"` holds in the body, WS-11 §1.6), and the seatbelt's `(deny network*)`
   // is the enforcement boundary (WS-12 §5.2). Neither of those depended on the mutation.
 
+  if (process.platform === "win32" && !windowsWorkerConfined()) {
+    io.stderr.write("The Windows script worker needs an isolated AppContainer.\n");
+    return 77;
+  }
   const lines = new LineQueue(io.stdin);
   const writes: Array<Promise<void>> = [];
   const post = (message: BridgeRequest): void => {
