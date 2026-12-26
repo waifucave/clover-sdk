@@ -394,10 +394,10 @@ describe("2026-12-23 refresh", () => {
     expect(row("ollama-cloud/deepseek-v4-pro").status).toBe("candidate");
   });
 
-  test("Bedrock and Azure: the current Claude and GPT-6 models under the ids those clouds give them, unpriced", () => {
+  test("Bedrock and Azure: the current Claude and GPT-6 models under the ids those clouds give them; Azure's unpriced", () => {
     for (const id of ["claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]) {
       const r = row(`bedrock/global.anthropic.${id}`);
-      expect([id, r.canonicalModelId, r.contextWindow!.value, r.maxOutputTokens!.value, r.pricing]).toEqual([id, id.replace(/-(\d)-(\d)$/, "-$1.$2"), 1000000, 128000, undefined]);
+      expect([id, r.canonicalModelId, r.contextWindow!.value, r.maxOutputTokens!.value]).toEqual([id, id.replace(/-(\d)-(\d)$/, "-$1.$2"), 1000000, 128000]);
       // The same levels, default and replay as the model's own row on the Claude API.
       const own = row(`anthropic/${id}`).reasoning!;
       expect([id, r.reasoning!.efforts, r.reasoning!.defaultEffort, r.reasoning!.continuation, r.reasoning!.effortRequest!.value.field]).toEqual([id, own.efforts, own.defaultEffort, own.continuation, "output_config.effort"]);
@@ -431,6 +431,7 @@ describe("pricing (R6-H, R6-9)", () => {
       // 2026-11-18 refresh: regenerated after adding Claude Fable 5.2 (anthropic, console) and GPT-6.2 Sol and Astra (openai); every new price is the vendor's own page.
       // 2026-10-29 refresh: regenerated after adding GPT-6.1 Terra, Kimi K3.1 Pro, MiniMax M3.1 Flash, Gemini 4 Argon and the OpenRouter-discovered current models; every new price is the serving provider's own page or public list (CNY at 0.149).
       // 2026-12-23 refresh: regenerated after adding the current models of every vendor; every new price is the serving provider's own page or public list.
+      // 2026-12-26: Amazon Bedrock's rows, from AWS's own price list.
       "agnes/agnes-2.5-flash",
       "aimlapi/gpt-4o",
       "alibaba-anthropic/qwen3-coder-next",
@@ -568,6 +569,23 @@ describe("pricing (R6-H, R6-9)", () => {
       "bazaarlink/mimo-v2.5-pro",
       "bazaarlink/minimax-m3",
       "bazaarlink/qwen3.6-plus",
+      "bedrock/amazon.nova-lite-v1:0",
+      "bedrock/amazon.nova-micro-v1:0",
+      "bedrock/amazon.nova-premier-v1:0",
+      "bedrock/amazon.nova-pro-v1:0",
+      "bedrock/anthropic.claude-haiku-4-5",
+      "bedrock/anthropic.claude-opus-4-6",
+      "bedrock/anthropic.claude-opus-4-7",
+      "bedrock/anthropic.claude-sonnet-4-5",
+      "bedrock/anthropic.claude-sonnet-4-6",
+      "bedrock/global.anthropic.claude-fable-5-2",
+      "bedrock/global.anthropic.claude-haiku-5-5",
+      "bedrock/global.anthropic.claude-opus-5-5",
+      "bedrock/global.anthropic.claude-opus-5-6",
+      "bedrock/global.anthropic.claude-sonnet-5-5",
+      "bedrock/global.anthropic.claude-sonnet-5-6",
+      "bedrock/openai.gpt-oss-120b-1:0",
+      "bedrock/us.amazon.nova-2-lite-v1:0",
       "blackbox/claude-fable-5",
       "blackbox/claude-opus-4.8",
       "blackbox/claude-sonnet-4.6",
@@ -1443,6 +1461,35 @@ describe("pricing (R6-H, R6-9)", () => {
 
   test("no EXTRACTED row is priced — the extractor cannot emit pricing at all", () => {
     for (const model of upstreamLayer.models) expect((model as { pricing?: unknown }).pricing).toBeUndefined();
+  });
+
+  test("Amazon Bedrock: a `global.` id has AWS's global rate, the other Claude ids the regional one, a tenth more", () => {
+    const value = (key: string) => catalog.models.find((m) => m.key === `bedrock/${key}`)!.pricing!.value;
+    const claude = (input: number, output: number, cacheRead: number, cacheWrite: number) => ({ inputPerMTokUsd: input, outputPerMTokUsd: output, cacheReadPerMTokUsd: cacheRead, cacheWritePerMTokUsd: cacheWrite });
+    expect(value("global.anthropic.claude-fable-5-2")).toEqual(claude(8, 40, 0.2, 10));
+    for (const id of ["claude-opus-5-5", "claude-opus-5-6"]) expect([id, value(`global.anthropic.${id}`)]).toEqual([id, claude(4, 20, 0.2, 5)]);
+    for (const id of ["claude-sonnet-5-5", "claude-sonnet-5-6"]) expect([id, value(`global.anthropic.${id}`)]).toEqual([id, claude(2, 10, 0.1, 2.5)]);
+    expect(value("global.anthropic.claude-haiku-5-5")).toEqual({ ...claude(0.1, 0.5, 0.01, 0.125), longContextTiers: [{ minPromptTokens: 100001, ...claude(0.5, 2.5, 0.05, 0.625) }] });
+    expect(value("anthropic.claude-haiku-4-5")).toEqual(claude(1.1, 5.5, 0.11, 1.375));
+    for (const id of ["claude-opus-4-6", "claude-opus-4-7"]) expect([id, value(`anthropic.${id}`)]).toEqual([id, claude(5.5, 27.5, 0.55, 6.875)]);
+    for (const id of ["claude-sonnet-4-5", "claude-sonnet-4-6"]) expect([id, value(`anthropic.${id}`)]).toEqual([id, claude(3.3, 16.5, 0.33, 4.125)]);
+  });
+
+  test("Amazon Bedrock: Nova and gpt-oss have N. Virginia's rate and name what other Regions cost; a model AWS doesn't list has none", () => {
+    const pricing = (key: string) => catalog.models.find((m) => m.key === `bedrock/${key}`)!.pricing;
+    for (const [key, input, output, cacheRead] of [
+      ["amazon.nova-micro-v1:0", 0.035, 0.14, 0.00875],
+      ["amazon.nova-lite-v1:0", 0.06, 0.24, 0.015],
+      ["amazon.nova-pro-v1:0", 0.8, 3.2, 0.2],
+      ["amazon.nova-premier-v1:0", 2.5, 12.5, 0.625],
+      ["us.amazon.nova-2-lite-v1:0", 0.33, 2.75, 0.0825],
+      ["openai.gpt-oss-120b-1:0", 0.15, 0.6, undefined],
+    ] as const) {
+      const p = pricing(key)!;
+      expect([key, p.value.inputPerMTokUsd, p.value.outputPerMTokUsd, p.value.cacheReadPerMTokUsd]).toEqual([key, input, output, cacheRead]);
+      expect(p.sourceRef).toContain("NOT held here: another Region's rate");
+    }
+    expect(pricing("anthropic.claude-3-5-sonnet-20241022-v2:0")).toBeUndefined();
   });
 
   test("rows without a provider-specific token price stay unpriced", () => {

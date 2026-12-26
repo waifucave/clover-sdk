@@ -935,7 +935,8 @@
         "life": {
           "seconds": 300,
           "basis": "minimum",
-          "renewedByRead": true
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
         },
         "longer": [
           {
@@ -950,7 +951,7 @@
         "minPrefixTokens": 512
       },
       "source": "official-doc",
-      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; what a write costs, for five minutes and for the hour: AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z",
       "rows": [
@@ -968,7 +969,8 @@
         "life": {
           "seconds": 300,
           "basis": "minimum",
-          "renewedByRead": true
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
         },
         "longer": [
           {
@@ -983,7 +985,7 @@
         "minPrefixTokens": 1024
       },
       "source": "official-doc",
-      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; Sonnet 4.5: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; what a write costs, for five minutes and for the hour: AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json ; Sonnet 4.5: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z",
       "rows": [
@@ -997,7 +999,8 @@
         "life": {
           "seconds": 300,
           "basis": "minimum",
-          "renewedByRead": true
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
         },
         "longer": [
           {
@@ -1012,7 +1015,7 @@
         "minPrefixTokens": 4096
       },
       "source": "official-doc",
-      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; what a write costs, for five minutes and for the hour: AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z",
       "rows": [
