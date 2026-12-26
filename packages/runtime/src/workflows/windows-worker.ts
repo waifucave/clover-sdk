@@ -69,6 +69,7 @@ export function windowsWorker(command: WorkerCommand, tail: (stream: NodeJS.Read
         cwd: directory, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
         env: {
           SystemRoot: root, WINDIR: root, TEMP: tmpdir(), TMP: tmpdir(), PATH: join(root, "System32"),
+          LOCALAPPDATA: process.env.LOCALAPPDATA,
           WORKER_FOLDER: directory, WORKER_ARGS: args,
         },
       });

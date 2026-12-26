@@ -15,6 +15,8 @@ public static class ScriptWorker {
   static extern int CreateAppContainerProfile(string name, string display, string description, IntPtr capabilities, uint count, out IntPtr sid);
   [DllImport("userenv.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
   static extern int DeleteAppContainerProfile(string name);
+  [DllImport("userenv.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+  static extern int GetAppContainerFolderPath(string sid, out IntPtr folder);
   [DllImport("kernel32.dll", SetLastError=true)]
   static extern IntPtr CreateJobObject(IntPtr attributes, string name);
   [DllImport("kernel32.dll", SetLastError=true)]
@@ -116,7 +118,16 @@ public static class ScriptWorker {
     string exe = Path.Combine(directory, "worker.exe");
     if (!File.Exists(exe)) throw new Exception("The staged worker is missing.");
     string system = Environment.GetEnvironmentVariable("SystemRoot");
-    string environment = "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0\0SystemRoot=" + system + "\0WINDIR=" + system + "\0\0";
+    // CreateProcess needs LOCALAPPDATA in the child's own block. Windows gives
+    // this profile a private local folder and temp directory.
+    IntPtr local;
+    int hr = GetAppContainerFolderPath(identity.Value, out local);
+    if (hr != 0) throw new Exception("Windows couldn't locate the worker profile (" + hr + ")");
+    string data = Marshal.PtrToStringUni(local);
+    Marshal.FreeCoTaskMem(local);
+    string temp = Path.Combine(data, "Temp");
+    string environment = "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0\0LOCALAPPDATA=" + data + "\0PATH=" + Path.Combine(system, "System32")
+      + "\0SystemRoot=" + system + "\0TEMP=" + temp + "\0TMP=" + temp + "\0WINDIR=" + system + "\0\0";
     var cmd = new StringBuilder("\"" + exe + "\" " + arguments);
     ProcessInfo pi;
     // CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT
@@ -136,6 +147,7 @@ public static class ScriptWorker {
     Require(status == 0, "waiting for the worker");
     int code;
     Require(GetExitCodeProcess(pi.process, out code), "worker result");
+    if (code != 0 && code != 77) Console.Error.WriteLine("The isolated script worker exited with code " + code);
     return code;
   }
 }
