@@ -218,6 +218,7 @@ describe("Write -- overwriting an existing file honors the ladder", () => {
       const nested = join(dir, "adir");
       mkdirSync(nested);
       const result = await writeExecutor().execute({ file_path: "adir", content: "x" }, makeCtx(dir));
+      expect(result.output).toContain("Include a filename in file_path.");
       expect(result.isError).toBe(true);
     } finally {
       cleanup();

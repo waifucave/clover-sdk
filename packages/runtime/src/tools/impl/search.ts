@@ -168,7 +168,7 @@ export function createSearchExecutor(deps: SearchExecutorDeps = {}): ToolExecuto
 
     const fullAnswer = (data.answer ?? "").trim();
     // NEVER a silent slice: an answer cut mid-sentence reads as a complete one.
-    const answer = fullAnswer.length > SEARCH_ANSWER_CHARS ? fullAnswer.slice(0, SEARCH_ANSWER_CHARS) + "\n\n[answer truncated]" : fullAnswer;
+    const answer = fullAnswer.length > SEARCH_ANSWER_CHARS ? fullAnswer.slice(0, SEARCH_ANSWER_CHARS) + `\n\n[answer cut at ${SEARCH_ANSWER_CHARS} of ${fullAnswer.length} characters. Ask a narrower question.]` : fullAnswer;
 
     // The dangerous-domain floor on the CITED urls: a link the model is shown is a link it will try. Never
     // a SILENT drop -- the withheld count is always stated.
@@ -203,7 +203,7 @@ export function createSearchExecutor(deps: SearchExecutorDeps = {}): ToolExecuto
             .map((c, i) => `${i + 1}. ${(typeof c.title === "string" ? c.title.trim() : "") || "-"}\n   ${typeof c.url === "string" && c.url.length > 0 ? c.url : "-"}`)
             .join("\n");
     const rendered = answer + sources;
-    const capped = rendered.length > SEARCH_TOTAL_OUTPUT_CHARS ? rendered.slice(0, SEARCH_TOTAL_OUTPUT_CHARS) + "\n\n[truncated]" : rendered;
+    const capped = rendered.length > SEARCH_TOTAL_OUTPUT_CHARS ? rendered.slice(0, SEARCH_TOTAL_OUTPUT_CHARS) + `\n\n[cut at ${SEARCH_TOTAL_OUTPUT_CHARS} of ${rendered.length} characters. Narrow the search.]` : rendered;
     return withIcons(capped + withheldNote);
   }
 

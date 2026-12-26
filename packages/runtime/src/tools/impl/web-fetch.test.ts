@@ -424,6 +424,15 @@ describe("the digest pass stopped by the session's BUDGET is not reported as an 
 });
 
 describe("HTML conversion, truncation, non-html text", () => {
+  test("a long reader answer states how much was shown and how to narrow it", async () => {
+    const provider = recordingProvider([{ kind: "text", text: "x".repeat(51_000) }]);
+    const ctx = makeCtx({ sessionId: "s-long-answer" });
+    registerWebSessionRuntime(ctx.sessionId, fakeRuntime(provider));
+    const executor = createWebFetchExecutor({ net: { fetchImpl: loopbackFetchImpl() } });
+    const result = await runFetch(executor, { url: `http://127.0.0.1:${port}/text`, prompt: "p" }, ctx);
+    expect(result.output).toBe("x".repeat(50_000) + "\n\n[cut at 50000 of 51000 characters. Try a narrower question or a smaller page.]");
+  });
+
   test("html converts to markdown before the digest, and the digest sees the converted content", async () => {
     const provider = recordingProvider([{ kind: "text", text: "ok" }]);
     const runtime = fakeRuntime(provider);

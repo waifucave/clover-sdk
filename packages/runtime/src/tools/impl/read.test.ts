@@ -201,6 +201,17 @@ describe("Read (Phase 3, Lane A, Task 4)", () => {
       expect(ctx.readState.lookup(p)?.complete).toBe(false);
     });
 
+    test("the character cap resumes on the first unfinished line even inside the last window", async () => {
+      const file_path = join(dir, "page.txt");
+      writeFileSync(file_path, ("x".repeat(998) + "\n").repeat(100) + "y".repeat(300) + "\nlast");
+      const ctx = makeCtx(dir);
+      const page = await runRead({ file_path }, ctx);
+      expect(page.output).toEndWith("y".repeat(100) + "\n\n[PARTIAL: 100000 characters shown. Continue with offset=101 of 102 lines.]");
+      expect(ctx.readState.lookup(file_path)?.complete).toBe(false);
+      expect(ctx.readState.lookup(file_path)?.ranges).toEqual([[1, 100]]);
+      expect((await runRead({ file_path, offset: 101 }, ctx)).output).toBe("y".repeat(300) + "\nlast");
+    });
+
     test("an explicitly bounded range that still cannot fit errors instead of silently truncating", async () => {
       const p = join(dir, "wide.txt");
       const wideLines = Array.from({ length: 200 }, () => "x".repeat(2000)); // 200 * 2000 = 400,000 chars
@@ -227,7 +238,7 @@ describe("Read (Phase 3, Lane A, Task 4)", () => {
       const ctx = makeCtx(dir);
       const result = await runRead({ file_path: p }, ctx);
       expect(result.output).toContain("…[line truncated]");
-      expect(result.output).toContain("truncated]");
+      expect(result.output).toContain("500 characters omitted beyond column 2000. Split long lines in a copy before reading it.");
     });
 
     test("offset beyond the file's line count errors", async () => {
@@ -251,7 +262,7 @@ describe("Read (Phase 3, Lane A, Task 4)", () => {
       const ctx = makeCtx(dir);
       const result = await runRead({ file_path: join(dir, "subdir") }, ctx);
       expect(result.isError).toBe(true);
-      expect(result.output).toContain("directory");
+      expect(result.output).toContain("directory. Choose a file inside it.");
     });
 
     test("input validation: missing file_path errors without throwing", async () => {

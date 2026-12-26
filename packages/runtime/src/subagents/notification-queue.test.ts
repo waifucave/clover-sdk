@@ -1,10 +1,6 @@
 // SDK 0.0.16 Lane N: the `<task-notification>` documents and the per-session command queue.
 //
-// The XML shapes below are asserted against the GROUND TRUTH captured from the pinned claude 0.3.250
-// binary on 2026-09-17 (packages/conformance/src/official/unsolicited-notification-differential.test.ts
-// prints it): tag order, the omission rule for an empty field, `Agent "<desc>" finished`, the
-// `<usage><subagent_tokens>…` block, and a `<status>` that says `killed` where the FRAME says
-// `stopped`.
+// Field order, omission of empty fields, model-facing status and measurements.
 import { describe, test, expect } from "bun:test";
 import {
   renderTaskNotification,
@@ -47,7 +43,7 @@ describe("the <task-notification> document", () => {
 });
 
 describe("per-kind documents", () => {
-  test("agent completion matches the pinned capture, tag for tag", () => {
+  test("agent completion names the work and leaves the report last", () => {
     const xml = renderAgentNotification({
       taskId: "ad2b4f5005019ae57",
       toolUseId: "toolu_bgspawn1",
@@ -61,12 +57,12 @@ describe("per-kind documents", () => {
     // summary's own quotes pass through unchanged.
     expect(xml.startsWith('<task-notification>\n<task-id>ad2b4f5005019ae57</task-id>\n<tool-use-id>toolu_bgspawn1</tool-use-id>\n<output-file>/tasks/ad2b4f5005019ae57.output</output-file>\n<status>completed</status>\n<summary>Agent "bg probe" finished</summary>\n<note>')).toBe(true);
     expect(xml).toContain("<result>child done, nothing found</result>");
-    expect(xml).toContain("<usage><subagent_tokens>9</subagent_tokens><tool_uses>0</tool_uses><duration_ms>17</duration_ms></usage>");
+    expect(xml).toContain("<tokens>9</tokens>\n<tool_uses>0</tool_uses>\n<took>0.017 s</took>");
     expect(xml).toContain("<note>");
     expect(xml.endsWith("\n</task-notification>")).toBe(true);
-    // tag ORDER inside the body: note, result, usage
+    // tag order inside the body: note, measurements, result
     expect(xml.indexOf("<note>")).toBeLessThan(xml.indexOf("<result>"));
-    expect(xml.indexOf("<result>")).toBeLessThan(xml.indexOf("<usage>"));
+    expect(xml.indexOf("<took>")).toBeLessThan(xml.indexOf("<result>"));
   });
 
   test("agent failure, stop-by-actor and turn-limit wordings", () => {
@@ -75,13 +71,13 @@ describe("per-kind documents", () => {
     expect(renderAgentNotification({ taskId: "t", description: "d", status: "stopped", stoppedBy: "user" })).toContain('<summary>Agent "d" was stopped by user</summary>');
     expect(renderAgentNotification({ taskId: "t", description: "d", status: "stopped", stoppedBy: "parent" })).toContain('<summary>Agent "d" was stopped by the assistant</summary>');
     expect(renderAgentNotification({ taskId: "t", description: "d", status: "stopped" })).toContain('<summary>Agent "d" was stopped</summary>');
-    expect(renderAgentNotification({ taskId: "t", description: "d", status: "completed", maxTurnsReached: 12 })).toContain('<summary>Agent "d" stopped at its 12-turn limit (partial result; SendMessage to task-id to continue)</summary>');
+    expect(renderAgentNotification({ taskId: "t", description: "d", status: "completed", maxTurnsReached: 12 })).toContain('<summary>Agent "d" stopped at its 12-turn limit (partial result)</summary>');
   });
 
-  test("a stopped AGENT/shell/workflow says killed in the XML; TaskStop of a non-agent says stopped", () => {
-    expect(renderAgentNotification({ taskId: "t", description: "d", status: "stopped" })).toContain("<status>killed</status>");
-    expect(renderShellNotification({ taskId: "t", status: "stopped", summary: 'Background command "d" was stopped' })).toContain("<status>killed</status>");
-    expect(renderWorkflowNotification({ taskId: "t", status: "stopped", name: "wf" })).toContain("<status>killed</status>");
+  test("all stopped tasks say stopped in the XML", () => {
+    expect(renderAgentNotification({ taskId: "t", description: "d", status: "stopped" })).toContain("<status>stopped</status>");
+    expect(renderShellNotification({ taskId: "t", status: "stopped", summary: 'Background command "d" was stopped' })).toContain("<status>stopped</status>");
+    expect(renderWorkflowNotification({ taskId: "t", status: "stopped", name: "wf" })).toContain("<status>stopped</status>");
     expect(renderTaskStopNotification({ taskId: "t", description: "d", stoppedBy: "user" })).toContain("<status>stopped</status>");
   });
 
@@ -99,11 +95,19 @@ describe("per-kind documents", () => {
     expect(renderTaskStopNotification({ taskId: "t", toolUseId: "tu", description: "tail -f", stoppedBy: "parent" })).toContain('<summary>Task "tail -f" was stopped by the assistant</summary>');
   });
 
+  test("elapsed time uses whole minutes and the remaining seconds", () => {
+    const report = (durationMs: number) => renderAgentNotification({ taskId: "t", description: "build", status: "completed", usage: { totalTokens: 18240, toolUses: 12, durationMs } });
+    expect(report(185000)).toContain("<tokens>18240</tokens>\n<tool_uses>12</tool_uses>\n<took>3 min 5 s</took>");
+    expect(report(120000)).toContain("<took>2 min</took>");
+    expect(report(4200)).toContain("<took>4.2 s</took>");
+    expect(report(3720000)).toContain("<took>1 h 2 min</took>");
+  });
+
   test("workflow usage leads with agent_count", () => {
     const xml = renderWorkflowNotification({ taskId: "w1", status: "completed", name: "fanout", result: "{}", agentCount: 3, usage: { totalTokens: 100, toolUses: 7, durationMs: 42 } });
     expect(xml).toContain('<summary>Dynamic workflow "fanout" completed</summary>');
     expect(xml).toContain("<result>{}</result>");
-    expect(xml).toContain("<usage><agent_count>3</agent_count><subagent_tokens>100</subagent_tokens><tool_uses>7</tool_uses><duration_ms>42</duration_ms></usage>");
+    expect(xml).toContain("<agent_count>3</agent_count>\n<tokens>100</tokens>\n<tool_uses>7</tool_uses>\n<took>0.042 s</took>");
     expect(renderWorkflowNotification({ taskId: "w1", status: "failed", name: "fanout", error: "script threw", failures: ["a: x", "b: y"] })).toContain("<failures>a: x\nb: y</failures>");
   });
 });
@@ -112,7 +116,7 @@ describe("workflow usage with a missing counter", () => {
   test("a counter the usage object lacks renders 0, never `undefined`", () => {
     const partial = { totalTokens: 5 } as unknown as NotificationUsage;
     const xml = renderWorkflowNotification({ taskId: "w1", status: "completed", name: "fanout", agentCount: 2, usage: partial });
-    expect(xml).toContain("<usage><agent_count>2</agent_count><subagent_tokens>5</subagent_tokens><tool_uses>0</tool_uses><duration_ms>0</duration_ms></usage>");
+    expect(xml).toContain("<agent_count>2</agent_count>\n<tokens>5</tokens>\n<tool_uses>0</tool_uses>\n<took>0 s</took>");
     expect(xml).not.toContain("undefined");
   });
 });

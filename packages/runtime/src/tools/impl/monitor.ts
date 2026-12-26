@@ -1,3 +1,4 @@
+import { timeLimitWords } from "../../duration-words.ts";
 import { MONITOR_PERSISTENT_TIMEOUT_MS as PERSISTENT_STAND_IN_TIMEOUT_MS } from "../../sandbox/execution-limits.ts";
 // Task 3 (Lane C): Monitor (WS-06 §3.2). Exactly one of `command`/`ws`; ALWAYS returns immediately
 // with `{taskId, timeoutMs, persistent?}` -- unlike Bash, Monitor has no non-backgrounded shape at
@@ -301,7 +302,9 @@ async function runMonitorCommand(input: MonitorInput & { command: string }, ctx:
         status: outcome.status,
         endTime: Date.now(),
         notification: {
-          summary: outcome.status === "stopped" ? killedTaskSummary("monitor", input.description) : monitorCommandSummary(input.description, outcome.status, outcome.exitCode, producedOutput),
+          summary: outcome.status === "stopped" ? killedTaskSummary("monitor", input.description) : result.timedOut
+            ? `Monitor "${input.description}" ${timeLimitWords(effectiveTimeout)}`
+            : monitorCommandSummary(input.description, outcome.status, outcome.exitCode, producedOutput),
         },
       });
       // Review r1 finding 7: never an unhandled rejection over a torn-down session's emitFrame.
@@ -582,7 +585,7 @@ export async function connectMonitorWs(
   // message) this code means to report -- exactly the bug this comment exists to prevent recurring.
   if (!persistent) {
     timer = setTimeout(() => {
-      finalize("failed", `${description} (timed out after ${timeoutMs}ms)`);
+      finalize("failed", `${description} (${timeLimitWords(timeoutMs)})`);
       socket.close();
     }, timeoutMs);
   }

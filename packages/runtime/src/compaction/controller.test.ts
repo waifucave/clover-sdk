@@ -474,6 +474,10 @@ describe("compaction/controller.ts -- the transcript note (claude parity, 2026-1
     expect(withoutTranscriptNote(`S\n\n${note}`)).toBe("S");
     expect(withoutTranscriptNote("S")).toBe("S");
     expect(withoutTranscriptNote(note)).toBe("");
+    const old = `If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: ${PATH}`;
+    expect(withoutTranscriptNote(`S\n\n${old}`)).toBe("S");
+    expect(withoutTranscriptNote(old)).toBe("");
+    expect(withoutTranscriptNote(`S\n\n${old}\nmore`)).toBe(`S\n\n${old}\nmore`);
     // A note that is not the LAST paragraph is the model's own text, not ours -- left alone.
     expect(withoutTranscriptNote(`S\n\n${note}\nmore`)).toBe(`S\n\n${note}\nmore`);
   });

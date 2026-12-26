@@ -175,7 +175,7 @@ export const askUserQuestionExecutor: ToolExecutor = {
     if (rawAnswers === undefined) {
       return {
         output:
-          'Error: AskUserQuestion received no "answers". This tool is mandatory interaction (WS-07 §8): the host must route the call through canUseTool and return `updatedInput.answers` before this executor ever runs. Receiving no answers means that host-side protocol did not execute for this call -- a host integration bug, not a model input error.',
+          'Error: AskUserQuestion received no answers from the host. Ask the user directly in chat and wait for their reply.',
         isError: true,
       };
     }

@@ -197,6 +197,10 @@ export interface GrepContentRow {
 }
 export interface GrepResult {
   mode: OutputMode;
+  /** Rows found before pagination (files in count mode, context included in content mode).
+   * A lower bound when the scan ran out of time or skipped large files. */
+  total: number;
+  timedOut?: true;
   files?: string[];
   content?: GrepContentRow[];
   counts?: Record<string, number>;
@@ -597,18 +601,23 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
     return { shown, truncated: scanTruncatedByDeadline || skippedOversized > 0 || shown.length < afterOffset.length };
   }
 
+  const page = {
+    total: mode === "content" ? allContentRows.length : matchingFiles.length,
+    limit: headLimitInput, offset: offsetInput, skippedOversized,
+    ...(scanTruncatedByDeadline ? { timedOut: true as const } : {}),
+  };
   let result: GrepResult;
   if (mode === "files_with_matches") {
     const { shown, truncated } = paginate(matchingFiles);
-    result = { mode, files: shown, truncated, limit: headLimitInput, offset: offsetInput, skippedOversized };
+    result = { mode, files: shown, truncated, ...page };
   } else if (mode === "count") {
     const { shown, truncated } = paginate(matchingFiles);
     const shownCounts: Record<string, number> = {};
     for (const f of shown) shownCounts[f] = counts[f]!;
-    result = { mode, counts: shownCounts, truncated, limit: headLimitInput, offset: offsetInput, skippedOversized };
+    result = { mode, counts: shownCounts, truncated, ...page };
   } else {
     const { shown, truncated } = paginate(allContentRows);
-    result = { mode, content: shown, truncated, limit: headLimitInput, offset: offsetInput, skippedOversized };
+    result = { mode, content: shown, truncated, ...page };
   }
 
   return { output: JSON.stringify(result) };

@@ -467,6 +467,7 @@ describe("connectMonitorWs (real local server)", () => {
     await connectMonitorWs(`ws://127.0.0.1:${port}`, undefined, "watch", 300, false, ctx);
     await waitFor(() => frames.some((f) => f.subtype === "task_notification"), 2000);
     expect(Date.now() - started).toBeGreaterThanOrEqual(280);
+    expect(frames.find((f) => f.subtype === "task_notification")).toMatchObject({ summary: "watch (stopped after 0.3 s, its time limit)" });
     const notif = frames.find((f) => f.subtype === "task_notification") as { status: string };
     expect(notif.status).toBe("failed");
   });
@@ -673,11 +674,11 @@ describe("Monitor executor: command half", () => {
     expect(frames.find((f) => f.subtype === "task_notification")).toMatchObject({ status: "completed", summary: 'Monitor "survivor" stream ended' });
   });
 
-  t("a timed-out monitor script reports 'script failed' with no fabricated exit code", async () => {
+  t("a timed-out monitor reports the limit with no fabricated exit code", async () => {
     const frames: BackgroundTaskMessage[] = [];
     await monitor()({ description: "slowpoke", timeout_ms: 1000, persistent: false, command: "sleep 5" }, fakeCtx({ emitFrame: (f) => frames.push(f) }));
     await waitFor(() => frames.some((f) => f.subtype === "task_notification"));
-    expect(frames.find((f) => f.subtype === "task_notification")).toMatchObject({ status: "failed", summary: 'Monitor "slowpoke" script failed' });
+    expect(frames.find((f) => f.subtype === "task_notification")).toMatchObject({ status: "failed", summary: 'Monitor "slowpoke" stopped after 1 s, its time limit' });
   });
 
   // Task-frames parity (contract §3's own note applied here too): task_started carries task_type and

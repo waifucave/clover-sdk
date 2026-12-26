@@ -417,7 +417,7 @@ export interface TaskNotificationEmission {
    *    FOREGROUND row (`isBackgrounded === false`) gets NONE, because the model is already being
    *    handed that task's result as its own `tool_result`.
    *  - a STRING -- this exact document (the agent/workflow/TaskStop shapes, whose XML says more than
-   *    the frame's summary does: `<result>`, `<usage>`, the actor that stopped it).
+   *    the frame's summary does: `<result>`, counters, the actor that stopped it).
    *  - `null` -- explicitly no model notification.
    */
   modelNotification?: string | null;

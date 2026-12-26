@@ -83,6 +83,7 @@ describe("Grep (Phase 3, Lane A, Task 4)", () => {
       expect(result.isError).toBeUndefined();
       const r = parse(result);
       expect(r.files).toEqual([]);
+      expect(r.total).toBe(0);
     });
   });
 
@@ -176,6 +177,17 @@ describe("Grep (Phase 3, Lane A, Task 4)", () => {
   });
 
   describe("head_limit / offset", () => {
+    test("total counts files or content rows before offset and limit, including context", async () => {
+      writeFileSync(join(dir, "a.txt"), "A\nX\nX");
+      writeFileSync(join(dir, "b.txt"), "X");
+      for (const output_mode of ["files_with_matches", "count", "content"]) {
+        const r = parse(await runGrep({ pattern: "X", output_mode, "-B": 1, head_limit: 1, offset: 1 }, makeCtx(dir)));
+        expect(r.total).toBe(output_mode === "content" ? 4 : 2);
+        expect(r.timedOut).toBeUndefined();
+      }
+      expect(parse(await runGrep({ pattern: "X", offset: 10 }, makeCtx(dir)))).toMatchObject({ files: [], total: 2 });
+    });
+
     test("default head_limit is 250, and truncation is reported", async () => {
       writeFileSync(join(dir, "a.txt"), Array.from({ length: 260 }, () => "X").join("\n"));
       const r = parse(await runGrep({ pattern: "X", output_mode: "content" }, makeCtx(dir)));
@@ -279,6 +291,7 @@ describe("Grep (Phase 3, Lane A, Task 4)", () => {
       writeFileSync(join(dir, "normal.txt"), "needle");
       const r = parse(await runGrep({ pattern: "needle" }, makeCtx(dir)));
       expect(r.files).toEqual([join(dir, "normal.txt")]);
+      expect(r.total).toBe(1);
       expect(r.skippedOversized).toBe(1);
       expect(r.truncated).toBe(true);
     });

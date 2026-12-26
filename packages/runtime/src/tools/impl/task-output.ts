@@ -111,7 +111,7 @@ const taskOutputExecutor: ToolExecutor = {
 
     const outputPath = resolveOutputPath(parsed.task_id, ctx);
     if (!outputPath) {
-      return { output: `Error: TaskOutput: unknown task_id "${parsed.task_id}"`, isError: true };
+      return { output: `Error: TaskOutput: unknown task_id "${parsed.task_id}". Use the task id from the launch result.`, isError: true };
     }
 
     let content: string;
@@ -124,13 +124,13 @@ const taskOutputExecutor: ToolExecutor = {
 
     const capped =
       content.length > INLINE_CAP
-        ? `${content.slice(0, INLINE_CAP)}\n[truncated at ${INLINE_CAP} chars -- use Read on ${outputPath} for the full output]`
+        ? `${content.slice(0, INLINE_CAP)}\n[cut at ${INLINE_CAP} of ${content.length} characters. Read the file named below.]`
         : content;
     const status = getTask(parsed.task_id)?.status;
     const lines = [capped.length > 0 ? capped : "(no output yet)"];
     if (status) lines.push(`[task status: ${status}]`);
     if (wasClamped) lines.push(`[timeout clamped from ${parsed.timeout}ms to the ${CEILING_TIMEOUT_MS}ms ceiling]`);
-    lines.push(`Note: TaskOutput is deprecated in favor of Read on ${outputPath} directly.`);
+    lines.push(`TaskOutput is deprecated in favor of Read on ${outputPath}`);
     return { output: lines.join("\n") };
   },
 };

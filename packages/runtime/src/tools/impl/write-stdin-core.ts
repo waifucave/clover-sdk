@@ -95,7 +95,7 @@ export async function answerWriteStdin(rawInput: unknown, owner: { sessionId: st
   }
   await sleep(0);
   let printed = readFrom(task.outputPath, before);
-  if (printed.length > MAX_ANSWER_CHARS) printed = `${printed.slice(0, MAX_ANSWER_CHARS)}\n[answer cut at ${MAX_ANSWER_CHARS} characters; the rest is in ${task.outputPath}]`;
+  if (printed.length > MAX_ANSWER_CHARS) printed = `${printed.slice(0, MAX_ANSWER_CHARS)}\n[answer cut at ${MAX_ANSWER_CHARS} of ${printed.length} characters. Full output: ${task.outputPath}]`;
   const status = getTask(taskId)?.status ?? "stopped";
   return { output: JSON.stringify({ output: printed, running: status === "running", status }) };
 }

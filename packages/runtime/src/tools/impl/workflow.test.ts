@@ -370,7 +370,7 @@ describe("F5 -- the run's return value must actually REACH the conversation (WS-
     expect(existsSync(notification!.output_file)).toBe(true);
     expect(readFileSync(notification!.output_file, "utf8")).toBe(LONG);
     expect(notification!.summary.length).toBeLessThan(LONG.length); // a PREVIEW, not the value
-    expect(notification!.summary).toContain("truncated");
+    expect(notification!.summary).toContain("truncated at 500 of 2000 characters");
     expect(out.taskId).toBeTruthy();
   });
 

@@ -26,10 +26,8 @@
 // the main thread, which is claude's behaviour too (the notification goes to the owner only while the
 // owner is still live, otherwise to the main thread).
 //
-// TEXTS. `[SYSTEM NOTIFICATION - NOT USER INPUT]`, every XML tag name and every one-line summary
-// format string below is identical to claude's (R-S10: short functional strings match exactly). The
-// multi-sentence anti-injection preamble bodies and the agent `<note>` are WINTER-AUTHORED to the same
-// structure and meaning (R-S10: multi-sentence prompt text is Winter's own; never copied).
+// Model-facing wording is independent of task updates and usage counters sent to the host.
+import { durationWords } from "../duration-words.ts";
 import { registerAttachmentRenderer, type AttachmentPayload } from "../context/attachments.ts";
 import { neutralizeReminderTags } from "../context/injection.ts";
 import { defuseTagNames } from "../context/lookalike-tags.ts";
@@ -40,7 +38,7 @@ import { defuseTagNames } from "../context/lookalike-tags.ts";
 export const NOTIFICATION_TAGS = [
   "task-notification", "task-id", "tool-use-id", "task-type", "output-file", "status", "summary", "result", "event",
   "usage", "note", "worktree", "worktreepath", "worktreebranch", "failures", "subagent_tokens", "tool_uses", "duration_ms",
-  "agent_count", "system-reminder",
+  "tokens", "took", "agent_count", "system-reminder",
 ] as const;
 
 /** The XML escape applied to every interpolated value (`&`, `<`, `>`), and a look-alike of one of the document's own
@@ -151,11 +149,6 @@ function nonEmpty(value: string | undefined): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
-/** The `<status>` word for a terminal outcome: a stop is reported as `killed`. */
-function statusWord(status: "completed" | "failed" | "stopped"): string {
-  return status === "stopped" ? "killed" : status;
-}
-
 /** The escaped tool-use id and output file, each present only when the caller supplied it. */
 function optionalEscaped(toolUseId: string | undefined, outputFile: string | undefined): Pick<TaskNotificationFields, "toolUseId" | "outputFile"> {
   return {
@@ -164,19 +157,14 @@ function optionalEscaped(toolUseId: string | undefined, outputFile: string | und
   };
 }
 
-/** The three counters shared by the agent and workflow `<usage>` blocks. */
-function usageCounters(usage: NotificationUsage): string {
-  return `<subagent_tokens>${String(usage.totalTokens)}</subagent_tokens><tool_uses>${String(usage.toolUses)}</tool_uses><duration_ms>${String(usage.durationMs)}</duration_ms>`;
-}
-
-/** An agent's `<usage>` block. */
+/** The same measurements for agents and workflows, before any text the task supplied. */
 function usageBlock(usage: NotificationUsage): string {
-  return `<usage>${usageCounters(usage)}</usage>`;
+  return `<tokens>${usage.totalTokens}</tokens>\n<tool_uses>${usage.toolUses}</tool_uses>\n<took>${durationWords(usage.durationMs)}</took>`;
 }
 
 /** The note every agent notification carries: the task can notify again, and SendMessage resumes it. */
 const AGENT_RESUME_NOTE =
-  "<note>This notification fires each time the agent stops with no background work of its own still running, so the same task-id can notify more than once. Send it another message with SendMessage to resume it.</note>";
+  "<note>This task-id may report again when the agent and its background work stop. Resume with SendMessage using the launch’s agentId.</note>";
 
 export interface NotificationUsage {
   totalTokens: number;
@@ -204,15 +192,11 @@ export interface AgentNotificationInput {
   maxTurnsReached?: number;
 }
 
-/**
- * An agent's terminal notification: `Agent "<description>" <outcome>`, then the resume note, the
- * child's `<result>`, its `<usage>` and (when there is one) its `<worktree>`. The `<note>` is
- * WINTER-AUTHORED (R-S10: two sentences of behaviour description, not a format string).
- */
+/** Task metadata first, then the agent's escaped report. */
 export function renderAgentNotification(input: AgentNotificationInput): string {
   let outcome: string;
   if (input.status === "completed") {
-    outcome = input.maxTurnsReached !== undefined ? `stopped at its ${input.maxTurnsReached}-turn limit (partial result; SendMessage to task-id to continue)` : "finished";
+    outcome = input.maxTurnsReached !== undefined ? `stopped at its ${input.maxTurnsReached}-turn limit (partial result)` : "finished";
   } else if (input.status === "failed") {
     outcome = `failed: ${nonEmpty(input.error) ? input.error : "Unknown error"}`;
   } else {
@@ -220,17 +204,18 @@ export function renderAgentNotification(input: AgentNotificationInput): string {
   }
 
   let body = `\n${AGENT_RESUME_NOTE}`;
-  if (nonEmpty(input.finalMessage)) body += `\n<result>${xmlEscape(input.finalMessage)}</result>`;
   if (input.usage !== undefined) body += `\n${usageBlock(input.usage)}`;
   if (input.worktree !== undefined) {
     const branch = input.worktree.branch !== undefined ? `<worktreeBranch>${xmlEscape(input.worktree.branch)}</worktreeBranch>` : "";
     body += `\n<worktree><worktreePath>${xmlEscape(input.worktree.path)}</worktreePath>${branch}</worktree>`;
   }
 
+  if (nonEmpty(input.finalMessage)) body += `\n<result>${xmlEscape(input.finalMessage)}</result>`;
+
   return renderTaskNotification({
     taskId: xmlEscape(input.taskId),
     ...optionalEscaped(input.toolUseId, input.outputFile),
-    status: statusWord(input.status),
+    status: input.status,
     summary: xmlEscape(`Agent "${input.description}" ${outcome}`),
     body,
   });
@@ -252,7 +237,7 @@ export function renderShellNotification(input: ShellNotificationInput): string {
   return renderTaskNotification({
     taskId: xmlEscape(input.taskId),
     ...optionalEscaped(input.toolUseId, input.outputFile),
-    status: statusWord(input.status),
+    status: input.status,
     summary: xmlEscape(input.summary),
     ...(nonEmpty(input.sandboxNote) ? { body: `\n${input.sandboxNote.split("\n").map((l) => (l === "<sandbox_violations>" || l === "</sandbox_violations>" ? l : xmlEscape(l))).join("\n")}` } : {}),
   });
@@ -296,7 +281,7 @@ export interface WorkflowNotificationInput {
   usage?: NotificationUsage;
 }
 
-/** A workflow's notification: the tag list plus `<result>`/`<failures>` and a workflow `<usage>` block that leads with `<agent_count>`. */
+/** A workflow's notification keeps its agent count beside the other counters. */
 export function renderWorkflowNotification(input: WorkflowNotificationInput): string {
   const name = xmlEscape(nonEmpty(input.name) ? input.name : "Dynamic workflow");
   let summary: string;
@@ -305,19 +290,19 @@ export function renderWorkflowNotification(input: WorkflowNotificationInput): st
   else summary = `Dynamic workflow "${name}" was stopped`;
 
   let body = "";
-  if (nonEmpty(input.result)) body += `\n<result>${xmlEscape(input.result)}</result>`;
-  if (input.failures !== undefined && input.failures.length > 0) body += `\n<failures>${xmlEscape(input.failures.join("\n"))}</failures>`;
   if (input.usage !== undefined || input.agentCount !== undefined) {
     // A usage object missing a counter renders that counter as 0, never as "undefined".
     const given: Partial<NotificationUsage> = input.usage ?? {};
     const usage: NotificationUsage = { totalTokens: given.totalTokens ?? 0, toolUses: given.toolUses ?? 0, durationMs: given.durationMs ?? 0 };
-    body += `\n<usage><agent_count>${String(input.agentCount ?? 0)}</agent_count>${usageCounters(usage)}</usage>`;
+    body += `\n<agent_count>${input.agentCount ?? 0}</agent_count>\n${usageBlock(usage)}`;
   }
+  if (input.failures !== undefined && input.failures.length > 0) body += `\n<failures>${xmlEscape(input.failures.join("\n"))}</failures>`;
+  if (nonEmpty(input.result)) body += `\n<result>${xmlEscape(input.result)}</result>`;
 
   return renderTaskNotification({
     taskId: xmlEscape(input.taskId),
     ...optionalEscaped(input.toolUseId, input.outputFile),
-    status: statusWord(input.status),
+    status: input.status,
     summary,
     body,
   });

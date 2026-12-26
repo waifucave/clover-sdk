@@ -150,10 +150,7 @@ function buildRunHost(ctx: ToolExecutionContext, session: WorkflowSessionRuntime
               endTime: Date.now(),
               notification: {
                 summary: renderSummary(result),
-                // SDK 0.0.16 Lane N: the MODEL-facing document. The pin's workflow shape --
-                // `Dynamic workflow "<name>" completed`, the FULL result in `<result>` (the frame's
-                // own summary is a 500-char preview), and a `<usage>` block that leads with
-                // `<agent_count>`.
+                // The model receives the full result after the counters. The frame gets a preview.
                 modelNotification: renderWorkflowNotification({ taskId, ...(ctx.toolUseId !== undefined ? { toolUseId: ctx.toolUseId } : {}), outputFile: outputPath, status: "completed", name: description, result: renderResultText(result) }),
               },
             });
@@ -274,7 +271,7 @@ function renderResultText(result: unknown): string {
 /** A model-facing PREVIEW for `task_notification.summary`. The full value lives in the output file. */
 function renderSummary(result: unknown): string {
   const text = renderResultText(result);
-  return text.length > 500 ? `${text.slice(0, 500)}... [truncated -- the full result is in the task's output file]` : text;
+  return text.length > 500 ? `${text.slice(0, 500)} [truncated at 500 of ${text.length} characters. Read the task's output file for the rest.]` : text;
 }
 
 // --- Input handling --------------------------------------------------------------------------------

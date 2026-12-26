@@ -169,7 +169,7 @@ describe("Read of a file that is not text", () => {
       // A long line with its bad byte at character 2,500: the line is shown to 2,000 and the byte is not.
       const cutLine = put("longline.txt", Buffer.concat([bad(3000, 2500), Buffer.from("\nnext")]));
       const hidden = await runRead({ file_path: cutLine }, makeCtx(dir));
-      expect(hidden.output).toContain("[one or more lines exceeded 2000 characters and were truncated]");
+      expect(hidden.output).toContain("[1000 characters omitted beyond column 2000. Split long lines in a copy before reading it.]");
       expect(hidden.output).not.toContain("could not be shown as text");
       // The same line with the bad byte inside the shown part: counted.
       const shownLine = put("longline2.txt", Buffer.concat([bad(3000, 100), Buffer.from("\nnext")]));
@@ -179,6 +179,7 @@ describe("Read of a file that is not text", () => {
       const pastCut = put("pastcut.txt", Buffer.from(lines.join("\n"), "latin1"));
       const out = (await runRead({ file_path: pastCut }, makeCtx(dir))).output!;
       expect(out.length).toBeLessThan(100_100);
+      expect(out).toEndWith("[PARTIAL: 100000 characters shown. Continue with offset=1001 of 1200 lines.]");
       expect(out).not.toContain("could not be shown as text");
       // Moved inside the shown lines (line 500): counted.
       const inside = put("insidecut.txt", Buffer.from(lines.map((l, i) => (i === 499 ? "a".repeat(98) + "\xe9" : i === 1099 ? "a".repeat(99) : l)).join("\n"), "latin1"));
