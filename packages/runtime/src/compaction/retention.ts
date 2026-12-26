@@ -19,6 +19,7 @@
 // one turn start, the cut degrades to ROUND starts: an assistant message, which is still a boundary
 // that keeps every tool round whole.
 import type { ContentBlock, ProviderMessage } from "../engine.ts";
+import { isToolBookkeeping } from "../context/tool-epoch.ts";
 
 /** R5-4's own default: the last four user/assistant pairs. An option on the controller. */
 export const DEFAULT_RETAINED_PAIRS = 4;
@@ -45,10 +46,11 @@ function blocksOf(message: ProviderMessage): ContentBlock[] {
  * A conversational turn opens at a user PROMPT. A `user` message whose blocks are all `tool_result`
  * is a tool-result carrier, not a prompt: the engine puts those on `role: "tool"` today, but the
  * WIRE shape does carry them as user messages (WS-03 §8), so a future producer that reused the role
- * here must not make every tool round look like a fresh conversational turn.
+ * here must not make every tool round look like a fresh conversational turn. Neither is the engine's own
+ * tool-list entry, which no provider is sent: counted as a turn it would push a real one out of what is kept.
  */
 function isTurnStart(message: ProviderMessage): boolean {
-  if (message.role !== "user") return false;
+  if (message.role !== "user" || isToolBookkeeping(message)) return false;
   const blocks = blocksOf(message);
   if (blocks.length === 0) return true;
   return !blocks.every((b) => b.type === "tool_result");

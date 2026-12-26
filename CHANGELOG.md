@@ -4,6 +4,11 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- A compaction no longer cuts a tool round in two. A tool list kept beside the transcript was counted as one of its entries, so the kept part could begin with a result whose call was gone, and the provider refused that request and every later one. A session that was cut this way repairs itself when it is next opened.
+- A compaction keeps as many of the person's turns as it says: the engine's own tool-list entries no longer count as turns.
+
 ## 0.0.158
 
 - Command answers keep the exit line and report sandbox exceptions without repeating the ordinary sandbox label. Time limits, cuts and saved output now say how long, how much and where to continue. Read resumes at the first unfinished line after a character cut.

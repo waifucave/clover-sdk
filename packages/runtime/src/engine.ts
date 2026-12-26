@@ -3642,6 +3642,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // written to the sidecar with the NEXT assistant entry, anchored to it (the reply to the request that
   // introduced it), and put back right before that entry on a resume.
   const pendingBookkeeping: AttachmentPayload[] = [];
+  // Every tool-epoch entry in the history that is kept in the sidecar, written or not yet: the transcript has no
+  // entry for it, so a compaction must not count it among the transcript's entries it keeps.
+  const sidecarBookkeeping = new WeakSet<AttachmentPayload>();
   // WS-23 (reasoning-state, decision 5): a model switch whose target has not sent its first request yet.
   // That request is where the FIT CHECK runs (the system prompt and tools it will carry are known there),
   // and `source` is the model the session LEFT -- the one that compacts when the history does not fit
@@ -8188,6 +8191,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       if (link.bookkeeping !== undefined && link.bookkeeping.length > 0) {
         const restored = link.bookkeeping.flatMap((payload) => {
           const bookkeeping = attachmentMessage(payload as AttachmentPayload);
+          if (bookkeeping !== undefined) sidecarBookkeeping.add(payload as AttachmentPayload);
           return bookkeeping !== undefined ? [bookkeeping] : [];
         });
         messages.splice(i, 0, ...restored);
@@ -8632,7 +8636,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         preTokens: result.preTokens,
         durationMs: Date.now() - startedAt,
         summary: result.summary,
-        retainedCount: result.retained.length,
+        retainedCount: result.retained.filter((m) => m.meta === undefined || !sidecarBookkeeping.has(m.meta.attachment)).length,
       };
       try {
         boundaryWrite = (await store.recordCompactBoundary(boundaryRecord)) ?? undefined;
@@ -9617,7 +9621,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     const message = attachmentMessage(attachment);
     if (message === undefined) return;
     messages.push(message);
-    if (currentProviderIdentity !== undefined && store?.recordProviderState !== undefined) pendingBookkeeping.push(attachment);
+    if (currentProviderIdentity !== undefined && store?.recordProviderState !== undefined) {
+      pendingBookkeeping.push(attachment);
+      sidecarBookkeeping.add(attachment);
+    }
     else await recordAttachment(attachment);
   };
 
