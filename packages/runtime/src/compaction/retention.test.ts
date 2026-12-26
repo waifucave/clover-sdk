@@ -81,6 +81,15 @@ describe("compaction/retention.ts -- selectRetention", () => {
     expect(selectRetention([...conversation(), assistant("reply four"), user("turn five")], { pairs: 4 }).foldable).toBe(true);
   });
 
+  test("a long tool loop can compact again with a full window of prior prompts", () => {
+    const round = (id: string) => [toolUse(id, "Read"), toolResult(id, "out")];
+    const start = [user("first"), assistant("ok"), user("second"), ...round("a"), ...round("b")];
+    expect(selectRetention(start, { pairs: 2 }).foldable).toBe(false);
+    const plan = selectRetention([...start, ...round("c")], { pairs: 2 });
+    expect(plan.summarized).toEqual(start.slice(0, -2));
+    expect(plan.retained).toEqual([...round("b"), ...round("c")]);
+  });
+
   test("a user message carrying only tool_result blocks is NOT a turn start", () => {
     // Defensive: the engine puts tool results on `role: "tool"`, but a future producer that put
     // them on `user` must not make every tool round look like a new conversational turn.

@@ -6,6 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- A long sequence of tools can compact more than once in the same turn, even when earlier prompts still fill the retention window.
+
 - A saved conversation now sends the same summary before and after reopening. The next compaction carries that summary forward once, so details survive restarts.
 
 - When a conversation has an extra tool result or a missing reply, reopening and sending can continue. Requests keep each real result with its call, mark unanswered calls interrupted, and report repair kinds without logging the conversation.
