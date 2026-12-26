@@ -174,14 +174,19 @@ function readGolden(): Golden {
  * host without it (the release workflow's ubuntu `publish` job), the live Bash spec is the plain
  * description, so the engine rightly records a `tool_addition` for the changed definition -- a true
  * statement about a session moved between hosts, and not what this file tests. The frozen description is
- * a host fact like `<CWD>` and `<HOME>`, so it is materialised for the host the same way: every other byte
- * of the line, and the whole line on macOS, is the golden's own.
+ * a host fact like `<CWD>` and `<HOME>`, so it is materialised for the host the same way. Keep the
+ * historical golden intact and account for the two changed Bash timeout descriptions below.
  */
 function forThisHost(line: string): string {
   // `WebSearch`'s description names the CURRENT month (`currentMonthYear`), and the golden's recorded tool
   // epoch names the month it was captured in: the transcript is put back in THIS month, or every resume after
   // a month boundary would announce `WebSearch` as a changed tool (a calendar failure, not a wire change).
   line = line.replace(/The current month is [A-Z][a-z]+ \d{4}/g, `The current month is ${currentMonthYear()}`);
+  // The tool epoch predates unlimited background Bash. Substitute only the two prose
+  // changes so this resume still tests reasoning replay without a tool-definition delta.
+  line = line
+    .replace("run_in_background returns a background task.", "Where supported, run_in_background returns a task with no time limit unless you set timeout in milliseconds (max 2 hours).")
+    .replace("ms; 2 min default, 10 min ordinary ceiling, declaration caps at 600000", "Milliseconds. Foreground defaults to 2 min, max 10 min. Background has no default limit, max 2 hours if set.");
   if (isSandboxAvailable() || line.trim() === "") return line;
   const entry = JSON.parse(line) as { type?: string; attachment?: { type?: string; tools?: Array<{ name?: string; description?: string }> } };
   if (entry.type !== "attachment" || entry.attachment?.type !== "tool_epoch" || entry.attachment.tools === undefined) return line;
