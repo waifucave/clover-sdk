@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.155
 
 - Claude on Amazon Bedrock is cached. Its instructions, the conversation's end and, after a long tool round, the end of the request before get a checkpoint (`cachePoint`), four at most, for five minutes or for the hour a conversation asks for. Bedrock caches Claude only where a request says so, and none did, so a conversation was paid for whole at every call. The hour's written tokens are read from the answer's `cacheDetails`. The current Claude rows on Bedrock say that they cache and how; `cachePoint.ttl` is a new word for how a longer life is asked for. Nova is sent as before.
 - `Options.promptCacheSharedWith`: the session id of the conversation whose prompt cache a session shares, for one its host copied from another and resumed. OpenAI and the Codex backend look a cache up by the session's id, so such a copy sent the same beginning and found nothing; now its requests name the copied conversation's cache, as a fork's inside the runtime do. Its forks follow, and on the Codex backend its other subagents. The life isn't taken over: give both the same `promptCacheLife`. Without the option a request is what it was.
