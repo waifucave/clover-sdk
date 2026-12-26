@@ -519,9 +519,9 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
 
 // An interrupted result created on opening has no entry in the transcript. A
 // subsequent compaction keeps its call and reopening recreates the marker.
-const repairedResults = new WeakSet<ProviderMessage>();
+const repairedResults = new WeakSet<ContentBlock[]>();
 export function isRepairedResult(message: ProviderMessage): boolean {
-  return repairedResults.has(message);
+  return Array.isArray(message.content) && repairedResults.has(message.content);
 }
 
 /** Rebuild the writer's UUID list in the same pass and order as the messages.
@@ -705,11 +705,12 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
   const closeInterrupted = () => {
     resultsStarted = false;
     if (pending.size === 0) return;
-    const repair: ProviderMessage = { role: "tool", content: [...pending].map((id) => ({
+    const content: ContentBlock[] = [...pending].map((id) => ({
       type: "tool_result", tool_use_id: id, content: "[interrupted]", interrupted: true,
-    })) };
-    repairedResults.add(repair);
-    balanced.push(repair);
+    }));
+    // The controller receives shallow copies of the messages.
+    repairedResults.add(content);
+    balanced.push({ role: "tool", content });
     pending.clear();
   };
   for (const [index, original] of messages.entries()) {

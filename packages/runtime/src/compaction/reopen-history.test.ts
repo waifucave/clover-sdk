@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { resolveEngineSession } from "../store/dialect.ts";
 import { buildRequestMessages } from "../context/request-layout.ts";
 import { checked, wireNames } from "../provider/history-check.test-support.ts";
+import { createInMemoryChannel } from "../protocol/channel.ts";
+import { runEngine } from "../engine.ts";
+import { createCompactionController } from "./controller.ts";
 
 test("a second compaction after reopening keeps the same ordered tail, including on a fork and at a named entry", async () => {
   const home = mkdtempSync(join(tmpdir(), "winter-recompact-"));
@@ -36,6 +39,37 @@ test("a second compaction after reopening keeps the same ordered tail, including
         await checked(w, { model: "fixture", messages });
       }
     }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a missing result repaired on opening takes no transcript slot in the next compaction", async () => {
+  const home = mkdtempSync(join(tmpdir(), "winter-repaired-"));
+  try {
+    const config = { sessionId: "repair", model: "fixture", cwd: join(home, "work"), winterHome: home };
+    const open = (resume = false) => resolveEngineSession({
+      config: resume ? { ...config, sessionId: "next", resume: "repair" } : config, resolveWinterHome: () => home, env: {},
+    });
+    const store = (await open()).store!;
+    await store.recordUserEntry("old");
+    await store.recordAssistantEntry([{ type: "text", text: "old reply" }]);
+    await store.recordUserEntry("keep");
+    await store.recordAssistantEntry([{ type: "tool_use", id: "c", name: "Read", input: {} }]);
+    const reopened = await open(true);
+    const { host, runtime } = createInMemoryChannel();
+    const done = runEngine({
+      config: reopened.config, store: reopened.store!, initialMessages: reopened.initialMessages, input: runtime.input, output: runtime.output,
+      provider: { async generate() { return { kind: "text", text: "summary" }; } }, compactionController: createCompactionController({ retainedPairs: 1 }),
+    });
+    host.output.write({ type: "user", text: "/compact" });
+    host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
+    for await (const _ of host.input) { /* drain */ }
+    await done;
+    const after = (await open(true)).initialMessages;
+    expect(after[0]!.content).toContain("summary");
+    expect(after.slice(1)).toEqual(reopened.initialMessages.slice(-3));
+    expect(JSON.stringify(after)).not.toContain("old reply");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
