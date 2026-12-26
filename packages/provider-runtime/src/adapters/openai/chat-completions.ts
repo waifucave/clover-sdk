@@ -47,6 +47,7 @@
 // full assistant message (including `ThinkChunk`) back into the message history" -- instead of a
 // `reasoning_content` field Mistral does not define.
 
+import { completeToolRounds } from "../tool-rounds.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { isBillingErrorBody } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
@@ -1171,7 +1172,7 @@ export async function* chatTurn(
     });
     url = urlFor(endpoint);
     body = JSON.stringify(
-      buildChatBody(req, reasoning, descriptor, captureExposed, {
+      buildChatBody(completeToolRounds(req, ctx), reasoning, descriptor, captureExposed, {
         toolResultImages: chatToolResultImagesFor(ctx.connection.providerId),
         replayReasoningDetails: captureDetails,
         replayToolCallExtraContent: captureExtraContent,

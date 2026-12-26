@@ -26,6 +26,7 @@
 //     in the output stream is a tool the model invoked that this adapter cannot express as a
 //     `tool_call_*` triple. WS-13 §9 forbids dropping it silently, so it is a typed refusal.
 
+import { completeToolRounds } from "../tool-rounds.ts";
 import { isBillingErrorBody } from "../../errors.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createHash } from "node:crypto";
@@ -1739,6 +1740,7 @@ export async function* responsesTurn(
 ): AsyncIterable<ProviderEvent> {
   let plan: ResponsesTurnPlan;
   try {
+    req = completeToolRounds(req, ctx);
     const descriptor = options.descriptors?.(req.model, ctx.connection.providerId);
     assertRepresentableTools(req.tools);
     assertConfigurationUpdates(req, descriptor);

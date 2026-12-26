@@ -43,6 +43,7 @@
 //     the seam asked for a summary (`TurnRequest.requestSummary`, which `adapterAsProvider` sets from
 //     the descriptor's own `readableState` evidence). A signature NEVER leaves native state.
 
+import { completeToolRounds } from "../tool-rounds.ts";
 import type { ToolCalling, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { bedrockInferenceId } from "@waifucave/clover-provider-catalog";
 import type {
@@ -1108,7 +1109,7 @@ async function* streamBedrockTurn(req: TurnRequest, ctx: ProviderContext, deps: 
     mappedEffort = typeof mapped.value === "string" ? mapped.value : undefined;
   }
 
-  const body = new TextEncoder().encode(JSON.stringify(buildConverseBody(req, descriptor, mappedEffort)));
+  const body = new TextEncoder().encode(JSON.stringify(buildConverseBody(completeToolRounds(req, ctx), descriptor, mappedEffort)));
 
   const base = runtimeBase(ctx, region, deps.options.vendorBaseUrl);
   const policy = policyFor(base, ctx);

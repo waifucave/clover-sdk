@@ -24,6 +24,7 @@
 //     still an `api_retry` with `error_status: 429` like everywhere else; what the quota manager
 //     ADDS is the subscription-shaped state the pinned frame actually describes.
 
+import { completeToolRounds } from "../tool-rounds.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { CredentialMaterial, CredentialRef, CredentialStatus, CredentialStore, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
 import { parseRetryAfterMs } from "../../errors.ts";
@@ -213,6 +214,7 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
   /** The window the LAST refusal named, or `undefined` when it named none. */
   let retryAfterMs: number | undefined;
   try {
+    req = completeToolRounds(req, ctx);
     const descriptor = options.descriptors?.(req.model, ctx.connection.providerId);
     assertRepresentableTools(req.tools);
     // WS-23 (midconv): the same per-message effort gate as `responsesTurn`. No codex-oauth row records

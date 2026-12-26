@@ -39,6 +39,7 @@
 //      is looked up from the assistant `tool_use` that minted the id. A lookup that fails is a
 //      typed error, never a dropped result -- a silently missing tool response is indistinguishable
 //      to the model from a tool that was never called.
+import { completeToolRounds } from "../tool-rounds.ts";
 import type { GeminiThinkingLevel, WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { boundedFetch, ProviderRequestError } from "../../http.ts";
@@ -671,7 +672,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
     const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
     const { base, policy } = transport.endpoint(ctx);
     const url = `${base}${transport.streamPath(ctx, req.model)}`;
-    const body = buildRequestBody(req, descriptor, opts, ctx);
+    const body = buildRequestBody(completeToolRounds(req, ctx), descriptor, opts, ctx);
     const headers = await transport.headers(ctx, policy, true, identityFor(ctx));
     // Minor 7: the descriptor's completion evidence is VALIDATED here and carries no state onward,
     // because this family has exactly one honourable marker. A row naming another is refused before
@@ -887,7 +888,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
     async countTokens(req: TurnRequest, ctx: ProviderContext): Promise<number> {
       const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
       const { base, policy } = transport.endpoint(ctx);
-      const body = buildRequestBody(req, descriptor, opts, ctx, "count");
+      const body = buildRequestBody(completeToolRounds(req, ctx), descriptor, opts, ctx, "count");
       const headers = await transport.headers(ctx, policy, true, identityFor(ctx));
       const res = await boundedFetch(`${base}${transport.countTokensPath(ctx, req.model)}`, {
         method: "POST",

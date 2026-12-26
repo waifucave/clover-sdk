@@ -699,6 +699,7 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
   // turn as well as at EOF, since the append-only transcript keeps that interrupted round after
   // a resumed conversation has continued. Existing (including recovered parallel) results win.
   const balanced: ProviderMessage[] = [];
+  const keptUuids: string[] = [];
   const pending = new Set<string>();
   let resultsStarted = false;
   const closeInterrupted = () => {
@@ -711,17 +712,26 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
     balanced.push(repair);
     pending.clear();
   };
-  for (const message of messages) {
-    const blocks = Array.isArray(message.content) ? message.content : [];
+  for (const [index, original] of messages.entries()) {
+    let message = original;
+    let blocks = Array.isArray(message.content) ? message.content : [];
     const calls = message.role === "assistant" ? blocks.filter((block) => block.type === "tool_use") : [];
-    const results = blocks.filter((block) => block.type === "tool_result");
+    const hasResults = blocks.some((block) => block.type === "tool_result");
     // Claude stores a parallel batch as adjacent assistant entries; collect all of them before
     // closing the round. A user message with real results can also carry ordinary text.
-    if ((calls.length > 0 && resultsStarted) || (calls.length === 0 && results.length === 0 && message.role !== "tool")) closeInterrupted();
+    if ((calls.length > 0 && resultsStarted) || (message.role !== "assistant" && !hasResults && message.role !== "tool")) closeInterrupted();
     for (const block of calls) if (block.type === "tool_use") pending.add(block.id);
-    for (const block of results) if (block.type === "tool_result") pending.delete(block.tool_use_id);
-    if (results.length > 0) resultsStarted = true;
-    if (results.length > 0 && message.role === "user" && blocks.some((block) => block.type !== "tool_result") && pending.size > 0) {
+    if (hasResults) {
+      // Only a call in the open round can receive a result, and only once.
+      // Preserve text and pictures sharing an entry with an orphan.
+      const kept = blocks.filter((b) => b.type !== "tool_result" || pending.delete(b.tool_use_id));
+      if (kept.length === 0) continue;
+      if (kept.length !== blocks.length) message = { ...message, content: kept };
+      blocks = kept;
+      resultsStarted = true;
+    }
+    keptUuids.push(uuids[index]!);
+    if (hasResults && message.role === "user" && blocks.some((block) => block.type !== "tool_result") && pending.size > 0) {
       // A mixed Claude user entry finishes the result round and carries ordinary input too.
       // Complete its results before that input, preserving all persisted content verbatim.
       balanced.push({ ...message, content: [
@@ -734,7 +744,7 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
     } else balanced.push(message);
   }
   closeInterrupted();
-  return { messages: balanced, uuids };
+  return { messages: balanced, uuids: keptUuids };
 }
 
 /**

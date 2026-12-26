@@ -50,6 +50,7 @@
 //      callback cannot `yield`, so its events are buffered and flushed ahead of the first stream event
 //      -- the same order a consumer would have seen, since every retry precedes the stream by
 //      construction.
+import { completeToolRounds } from "../tool-rounds.ts";
 import { cacheControlFor, resolveCacheTtls, type CacheTtl } from "../cache-ttl.ts";
 import type { WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
@@ -1890,6 +1891,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
     const endpoint = resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
     const parts: RequestBodyParts = {};
+    req = completeToolRounds(req, ctx);
     const body = buildRequestBody(
       req,
       descriptor,
@@ -2322,7 +2324,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     async countTokens(req: TurnRequest, ctx: ProviderContext): Promise<number> {
       const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
       const endpoint = resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
-      const body = buildRequestBody(req, descriptor, opts, "count");
+      const body = buildRequestBody(completeToolRounds(req, ctx), descriptor, opts, "count");
       const headers = await buildHeaders(ctx, [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)], endpoint.policy, opts, true, identityForTurn(ctx, req.cacheKey));
       const res = await boundedFetch(`${endpoint.base}/v1/messages/count_tokens`, {
         method: "POST",
