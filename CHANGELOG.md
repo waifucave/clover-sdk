@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- DeepSeek, Mistral and GLM requests use the host's output limit field even on reasoning models. Mistral receives only the stream flag its chat API declares.
 - Messages, Converse and Gemini stop on incomplete tool blocks. A Messages host can supply the input on the opening block, and Gemini uses just one candidate.
 - Responses keeps text and tool calls delivered only in the final answer, joins a missing argument suffix once and stops on conflicting or unfinished calls.
 - Chat Completions and local models keep parallel calls separate when indices are missing, accept a late tool name and use only the first answer. An ambiguous fragment ends the turn before a tool can run.

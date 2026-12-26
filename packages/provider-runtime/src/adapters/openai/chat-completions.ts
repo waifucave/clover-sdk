@@ -773,20 +773,25 @@ export function chatReasoningParameterFor(providerId: string): ChatReasoningPara
   return providerId === "openrouter" ? "reasoning-object" : "reasoning_effort";
 }
 
-/**
- * The chat request body.
- *
- * `max_completion_tokens` vs `max_tokens`: the newer spelling is required on reasoning models and
- * rejected by many local servers, and the old one is the reverse. The descriptor's own reasoning
- * evidence is what decides, which keeps the choice a recorded FACT about the model rather than a
- * guess about the endpoint. Disclosed.
- */
+// The budget field belongs to the serving API. Reasoning support alone doesn't choose its spelling.
+// https://api-docs.deepseek.com/api/create-chat-completion/
+// https://docs.mistral.ai/api/endpoint/chat
+// https://docs.z.ai/api-reference/llm/chat-completion
+const MAX_TOKENS_HOSTS = new Set(["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding"]);
+
+function budgetFieldFor(providerId: string, descriptor: WinterModelDescriptor | undefined): "max_tokens" | "max_completion_tokens" {
+  if (MAX_TOKENS_HOSTS.has(providerId)) return "max_tokens";
+  return descriptor?.reasoning !== undefined ? "max_completion_tokens" : "max_tokens";
+}
+
+/** The chat request body. */
 export function buildChatBody(
   req: TurnRequest,
   reasoning: ReasoningPlan,
   descriptor: WinterModelDescriptor | undefined,
   replayExposedReasoning: boolean,
   opts: {
+    providerId?: string;
     toolResultImages?: ChatToolResultImages;
     replayReasoningDetails?: boolean;
     replayToolCallExtraContent?: boolean;
@@ -814,13 +819,14 @@ export function buildChatBody(
     messages.push(...mapped);
   }
   const tools = mapChatTools(req.tools);
-  const budgetField = descriptor?.reasoning !== undefined ? "max_completion_tokens" : "max_tokens";
+  const providerId = opts.providerId ?? descriptor?.providerId ?? "";
+  const budgetField = budgetFieldFor(providerId, descriptor);
   return {
     model: req.model,
     messages,
     stream: true,
-    // Usage does not arrive at all without this: the final chunk carrying it is opt-in.
-    stream_options: { include_usage: true },
+    // Mistral's ChatCompletionRequest has no stream_options. Other surfaces opt into the usage tail.
+    ...(!THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
     ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice) } : {}),
     ...(reasoning.enabled && reasoning.effort !== undefined ? (opts.reasoningParameter === "reasoning-object" ? { reasoning: { effort: reasoning.effort } } : { reasoning_effort: reasoning.effort }) : {}),
     ...(req.maxOutputTokens !== undefined ? { [budgetField]: req.maxOutputTokens } : {}),
@@ -1149,7 +1155,7 @@ export async function* chatTurn(
     const reasoningParameter = chatReasoningParameterFor(ctx.connection.providerId);
     assertWithinLimits(req, descriptor, [
       ...(reasoning.effort !== undefined ? [reasoningParameter === "reasoning-object" ? "reasoning" : "reasoning_effort"] : []),
-      ...(req.maxOutputTokens !== undefined ? [descriptor?.reasoning !== undefined ? "max_completion_tokens" : "max_tokens"] : []),
+      ...(req.maxOutputTokens !== undefined ? [budgetFieldFor(ctx.connection.providerId, descriptor)] : []),
       ...((req.tools?.length ?? 0) > 0 ? ["tools"] : []),
     ]);
     // `full-exposed` is the descriptor's own recorded observation of the endpoint's behaviour, not
@@ -1187,6 +1193,7 @@ export async function* chatTurn(
     url = urlFor(endpoint);
     body = JSON.stringify(
       buildChatBody(req, reasoning, descriptor, captureExposed, {
+        providerId: ctx.connection.providerId,
         toolResultImages: chatToolResultImagesFor(ctx.connection.providerId),
         replayReasoningDetails: captureDetails,
         replayToolCallExtraContent: captureExtraContent,

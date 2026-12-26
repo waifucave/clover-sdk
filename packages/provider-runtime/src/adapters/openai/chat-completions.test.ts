@@ -112,7 +112,7 @@ describe("decorations (minor 11)", () => {
 });
 
 describe("buildChatBody", () => {
-  test("`stream_options.include_usage` is always on — usage does not arrive at all without it", () => {
+  test("DeepSeek requests the extra stream usage chunk", () => {
     const body = buildChatBody(req(), resolveReasoning(req(), DEEPSEEK), DEEPSEEK, true);
     expect(body.stream_options).toEqual({ include_usage: true });
     expect(body.stream).toBe(true);
@@ -137,11 +137,16 @@ describe("buildChatBody", () => {
     expect(buildChatBody(r, resolveReasoning(r, DEEPSEEK), DEEPSEEK, true).reasoning_effort).toBe("high");
   });
 
-  test("the output budget's FIELD NAME follows the descriptor's reasoning evidence", () => {
-    // A recorded fact about the model rather than a guess about the endpoint: reasoning models
-    // require `max_completion_tokens`, and many local servers accept only `max_tokens`.
+  test("the output budget follows the host even when the same model reasons on both surfaces", () => {
     const reasoning = req({ maxOutputTokens: 500 });
-    expect(buildChatBody(reasoning, resolveReasoning(reasoning, DEEPSEEK), DEEPSEEK, true)).toHaveProperty("max_completion_tokens", 500);
+    for (const providerId of ["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding", "groq", "moonshot", "minimax", "fireworks", "openrouter"]) {
+      const row = { ...DEEPSEEK, providerId };
+      const body = buildChatBody(reasoning, resolveReasoning(reasoning, row), row, true);
+      const modern = ["groq", "moonshot", "minimax", "fireworks", "openrouter"].includes(providerId);
+      expect(body).toHaveProperty(modern ? "max_completion_tokens" : "max_tokens", 500);
+      expect(body).not.toHaveProperty(modern ? "max_tokens" : "max_completion_tokens");
+      if (providerId === "mistral" || providerId === "codestral") expect(body).not.toHaveProperty("stream_options");
+    }
     const plain = descriptor({ key: "ollama-local/llama3.1:8b", noReasoning: true });
     expect(buildChatBody(reasoning, resolveReasoning(reasoning, plain), plain, false)).toHaveProperty("max_tokens", 500);
   });
