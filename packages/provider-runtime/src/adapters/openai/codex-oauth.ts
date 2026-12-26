@@ -26,7 +26,7 @@
 
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { CredentialMaterial, CredentialRef, CredentialStatus, CredentialStore, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
-import { parseRetryAfterMs } from "../../errors.ts";
+import { retryDelayFromHeaders } from "../../errors.ts";
 import { CODEX, CODEX_MODELS, CODEX_MODELS_CLIENT_VERSION, codexCredentialAccount } from "./codex-config.ts";
 import { boundedFetch } from "../../http.ts";
 import { speedListUnreadNote, speedNotListedNote, variantOf } from "../speed.ts";
@@ -312,7 +312,7 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
       // `undefined` -> "limited, window unknown", with `resetsAt` omitted.
       onRefused: (response) => {
         if (response.status !== 429) return;
-        retryAfterMs = parseRetryAfterMs(response.headers.get("retry-after"));
+        retryAfterMs = retryDelayFromHeaders(response.headers);
       },
       onRateLimited: (_retry, q) => {
         // R6-B: the retry itself is the pinned 429 path. What this ADDS is the subscription state,

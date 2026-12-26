@@ -6,6 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- A busy provider's millisecond or fractional wait and Google's retry delay are honoured before the next attempt.
+
 - A compaction no longer cuts a tool round in two. A tool list kept beside the transcript was counted as one of its entries, so the kept part could begin with a result whose call was gone, and the provider refused that request and every later one. A session that was cut this way repairs itself when it is next opened.
 - A compaction keeps as many of the person's turns as it says: the engine's own tool-list entries no longer count as turns.
 

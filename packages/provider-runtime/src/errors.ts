@@ -49,13 +49,14 @@ export function parseProviderErrorCode(body: string): string | undefined {
     return undefined;
   }
   if (parsed === null || typeof parsed !== "object") return undefined;
-  const err = (parsed as { error?: unknown }).error;
+  const err = (Array.isArray(parsed) ? parsed[0] : parsed) as { error?: unknown } | null | undefined;
+  const error = err?.error;
   // xAI's FLAT dialect (WS-23; see `parseFlatError`): `error` is the message itself, and the code, when
   // there is one, is the TOP-LEVEL `code`. Reached only when `error` is a string, so the structured
   // envelope below — OpenAI's, Anthropic's, Gemini's — is read exactly as before.
-  if (typeof err === "string") return parseFlatError(body)?.code;
-  if (err === null || typeof err !== "object") return undefined;
-  const envelope = err as { code?: unknown; type?: unknown; status?: unknown };
+  if (typeof error === "string") return parseFlatError(body)?.code;
+  if (error === null || typeof error !== "object") return undefined;
+  const envelope = error as { code?: unknown; type?: unknown; status?: unknown };
   for (const candidate of [envelope.code, envelope.type, envelope.status]) {
     if (typeof candidate === "string" && candidate.length > 0) return candidate;
   }
@@ -125,14 +126,35 @@ export function parseRetryAfterMs(value: string | null | undefined, now: number 
   if (trimmed.length === 0) return undefined;
   // Delta-seconds first: a bare integer is unambiguous, and `Date.parse("2")` is not reliably NaN
   // across engines, so trying the date form first would misread it.
-  if (/^\d+$/.test(trimmed)) {
-    const seconds = Number(trimmed);
-    return Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1000) : undefined;
-  }
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) return positiveMs(Number(trimmed) * 1000);
+  // Date.parse also accepts things like "-30" or "1/2" as calendar dates.
+  if (!/[a-z]/i.test(trimmed)) return undefined;
   const at = Date.parse(trimmed);
   if (Number.isNaN(at)) return undefined;
   const delta = at - now;
   return delta > 0 ? delta : undefined;
+}
+
+function positiveMs(ms: number): number | undefined {
+  return Number.isFinite(ms) && ms > 0 ? Math.ceil(ms) : undefined;
+}
+
+/** https://developers.openai.com/api/docs/guides/rate-limits — reset counters are not retry instructions. */
+export function retryDelayFromHeaders(headers: Headers): number | undefined {
+  const ms = headers.get("retry-after-ms")?.trim();
+  return (ms && /^\d+(?:\.\d+)?$/.test(ms) ? positiveMs(Number(ms)) : undefined) ?? parseRetryAfterMs(headers.get("retry-after"));
+}
+
+/** google.rpc.RetryInfo, a protobuf Duration in the error's details, also on Vertex. */
+function googleRetryDelay(parsed: unknown): number | undefined {
+  const body = (Array.isArray(parsed) ? parsed[0] : parsed) as { error?: { details?: unknown } } | undefined;
+  const details = body?.error?.details;
+  if (!Array.isArray(details)) return undefined;
+  for (const info of details) {
+    if (info?.["@type"] !== "type.googleapis.com/google.rpc.RetryInfo" || typeof info.retryDelay !== "string") continue;
+    if (/^\d+(?:\.\d{1,9})?s$/.test(info.retryDelay)) return positiveMs(Number(info.retryDelay.slice(0, -1)) * 1000);
+  }
+  return undefined;
 }
 
 /**
@@ -324,8 +346,8 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   const message = usage.resetsInSeconds !== undefined || usage.planType !== undefined
     ? `HTTP ${status} — usage limit reached${usage.planType !== undefined ? ` (plan: ${usage.planType})` : ""}${resetNote}`
     : `HTTP ${status}${snippet.length > 0 ? ` — ${snippet}` : ""}`;
-  // `Retry-After` stays authoritative when the provider sends it; the body's own reset clock is the fallback.
-  const retryAfterMs = parseRetryAfterMs(headers.get("retry-after")) ?? (usage.resetsInSeconds !== undefined ? usage.resetsInSeconds * 1000 : undefined);
+  const parsedBody = parseJson(body);
+  const retryAfterMs = retryDelayFromHeaders(headers) ?? googleRetryDelay(parsedBody) ?? (usage.resetsInSeconds !== undefined ? usage.resetsInSeconds * 1000 : undefined);
 
   // Spread as optionals so an error with no structured code / no Retry-After keeps a minimal shape
   // (exactOptionalPropertyTypes is on: an absent key, never an explicit undefined).
@@ -338,7 +360,6 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   // (OpenAI's 429 `insufficient_quota`, Anthropic's 400 "credit balance is too low", OpenRouter's
   // `payment_required`). Ahead of `auth` and `rate_limit`: none of those is retryable either, and the
   // host's remedy is different. OpenRouter's in-flight-budget 402 (with Retry-After) is a wait, not this.
-  const parsedBody = parseJson(body);
   if (isInFlightBudget402(status, parsedBody, retryAfterMs)) return { code: "rate_limit", message, status, retryable: true, ...extra };
   if (status === 402 || (status >= 400 && status < 500 && isBillingErrorBody(parsedBody))) return { code: "billing", message, status, retryable: false, ...extra };
   if (status === 401 || status === 403 || isFlatCredentialRejection(status, flat)) return { code: "auth", message, status, retryable: false, ...extra };

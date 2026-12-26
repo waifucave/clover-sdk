@@ -68,6 +68,19 @@ describe("parseRetryAfterMs", () => {
 });
 
 describe("normalizeHttpError — the five-way map plus retryability", () => {
+  test("the most precise valid retry instruction wins, never a quota reset header", () => {
+    const body = JSON.stringify([{ error: { code: 429, status: "RESOURCE_EXHAUSTED", details: [
+      { retryDelay: "45s" }, { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "1.250001s" },
+    ] } }]);
+    const limited = (headers: Record<string, string>) => normalizeHttpError(429, h(headers), body);
+    expect(limited({ "retry-after-ms": "725", "retry-after": "2" }).retryAfterMs).toBe(725);
+    expect(limited({ "retry-after-ms": "-1", "retry-after": "0.5" }).retryAfterMs).toBe(500);
+    expect(limited({ "retry-after": "-30" }).retryAfterMs).toBe(1251);
+    expect(limited({}).providerCode).toBe("RESOURCE_EXHAUSTED");
+    expect(normalizeHttpError(503, h({ "retry-after-ms": "50" }), "").retryAfterMs).toBe(50);
+    expect(normalizeHttpError(429, h({ "x-ratelimit-reset-requests": "6m" }), "").retryAfterMs).toBeUndefined();
+  });
+
   test("401/403 are auth and NOT retryable", () => {
     for (const status of [401, 403]) {
       const err = normalizeHttpError(status, h(), "");
