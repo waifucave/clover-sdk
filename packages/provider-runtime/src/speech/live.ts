@@ -5,7 +5,8 @@
 // (`onCut`); either way `finish()` answers with the words so far.
 //
 // The connection: the host's socket door when the call runs inside `runWithProviderSocket` (`keyedSocketDoor`: `apiKey` is then the placeholder it puts the key in
-// place of; it places keys in headers, so Google, which takes its key in the address, doesn't go through it), else the platform's WebSocket with `apiKey` in its headers, which only Bun's can.
+// place of), else the platform's WebSocket with `apiKey` in its headers, which only Bun's can.
+import { BunRequiredError } from "../bun-required.ts";
 import { speechPriceAt, type SpeechModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createEndpointPolicy } from "../endpoint-policy.ts";
 import { ProviderRequestError } from "../http.ts";
@@ -137,10 +138,10 @@ export function openTranscription(req: LiveRequest): LiveTranscription {
   else {
     req.signal?.addEventListener("abort", stop, { once: true });
     try {
-      if (wire.keyInAddress === true && providerSocketDoor() !== undefined) throw fault("capability", `${model.displayName} takes its key in the address, and this host's connection puts keys in headers only`);
       socket = openLine("openTranscription", url, headers, wire.bytes);
     } catch (e) {
       close();
+      if (model.provider === "google" && !(e instanceof BunRequiredError)) throw fault("network", `the connection to ${model.displayName} didn't open`);
       throw e;
     }
     // xAI needs no first message and says itself when it is ready; the others are told what to do first.

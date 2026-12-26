@@ -11,8 +11,6 @@ export type LiveNews = { ready?: true; turn?: string; settled?: string; whole?: 
 export interface LiveWire {
   /** Sends or gets bytes: a host's connection must carry them. */
   bytes: boolean;
-  /** Its key goes in the address and not in a header: a host's door, which places keys in headers only, can't serve it either. */
-  keyInAddress?: true;
   /** The sample rate it is sent. */
   rate(given: number): number;
   open(m: SpeechModelDescriptor, base: string, rate: number, language: string | undefined, apiKey: string | undefined): { url: string; headers: Record<string, string>; first: Frame[] };
@@ -57,12 +55,13 @@ const openai: LiveWire = {
 };
 
 const google: LiveWire = {
-  bytes: false,
-  keyInAddress: true,
+  // The service can return its JSON in binary frames.
+  bytes: true,
   rate: () => 16_000,
   open: (m, base, _rate, language, key) => ({
-    // The address is where its reference puts a key; it is never logged or put into an error.
-    url: `${ws(base)}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent${key !== undefined ? `?key=${encodeURIComponent(key)}` : ""}`, headers: {},
+    // As in Google's python-genai (google/genai/live.py and _api_client.py): the key goes on the handshake.
+    url: `${ws(base)}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`,
+    headers: key === undefined ? {} : { "x-goog-api-key": key },
     first: [JSON.stringify({ setup: { model: `models/${m.live!.upstreamId}`, generationConfig: { responseModalities: ["TEXT"] }, inputAudioTranscription: { languageCodes: language !== undefined ? [language] : [] }, realtimeInputConfig: { automaticActivityDetection: { disabled: false } } } })],
   }),
   sound: (s) => JSON.stringify({ realtimeInput: { audio: { data: b64(s), mimeType: "audio/pcm;rate=16000" } } }),
@@ -70,7 +69,11 @@ const google: LiveWire = {
   message: json,
   reader: () => (e) => {
     if (e.setupComplete !== undefined) return { ready: true };
-    if (e.error !== undefined) return { failed: kind((e.error as { status?: unknown; code?: unknown } | null)?.status ?? (e.error as { code?: unknown } | null)?.code) };
+    // Only the numeric HTTP code is useful here. A provider's own text can include request details.
+    if (e.error !== undefined) {
+      const code = (e.error as { code?: unknown } | null)?.code;
+      return { failed: typeof code === "number" && Number.isInteger(code) && code >= 400 && code <= 599 ? String(code) : "error" };
+    }
     const c = (e.serverContent ?? {}) as { interimInputTranscription?: { text?: unknown }; inputTranscription?: { text?: unknown; languageCode?: unknown }; turnComplete?: unknown; generationComplete?: unknown };
     const settled = c.inputTranscription?.text, turn = c.interimInputTranscription?.text, language = c.inputTranscription?.languageCode;
     return { ...(text(settled) ? { settled } : text(turn) ? { turn } : {}), ...(text(language) ? { language } : {}), ...(c.turnComplete === true || c.generationComplete === true ? { pause: true as const } : {}) };

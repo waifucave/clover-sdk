@@ -80,8 +80,7 @@ live.send(samples); // 16-bit mono, as they come; they wait until the provider i
 const { text } = await live.finish(); // or live.stop()
 ```
 
-It needs Bun, or a host's own door (`runWithProviderSocket` with `keyedSocketDoor`). That door places keys in headers, so Google's live
-sound, whose key goes in the address, doesn't go through it, and xAI's and Fish Audio's need a host whose socket carries bytes (`KeyedSocketOptions.bytes`). If the provider ends it in the middle, `onCut` is told and `finish()` answers with the words so far.
+It needs Bun or a host's socket (`runWithProviderSocket` with `keyedSocketDoor`). For Google, declare `placement: { header: "x-goog-api-key" }` on the host's auth entry. The key stays out of the address. Google, xAI and Fish Audio need a host whose socket carries bytes (`KeyedSocketOptions.bytes`). If the provider ends it in the middle, `onCut` is told and `finish()` answers with the words so far.
 
 ## Text to speech
 
