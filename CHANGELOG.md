@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.160
 
 - A tool that returned a picture and then failed no longer stops the conversation. Claude takes only text in a failed result, so the picture now follows the results of that turn. Conversations that already hold such a result go on. The same on Bedrock.
 
