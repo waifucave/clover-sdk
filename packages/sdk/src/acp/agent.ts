@@ -24,6 +24,7 @@
 // how a client hands the agent its essentials.
 import { RPC_INVALID_PARAMS, RpcError, RpcPeer } from "./jsonrpc.ts";
 import { arr, obj, str, type Obj } from "./types.ts";
+import type { PromptImage, PromptInput } from "../protocol/frames.ts";
 
 export const ACP_AGENT_PROTOCOL_VERSION = 1;
 
@@ -37,7 +38,7 @@ export interface AcpQuery extends AsyncIterable<unknown> {
   return?(value?: unknown): Promise<unknown>;
 }
 
-export type AcpQueryFn = (args: { prompt: AsyncIterable<string>; options: Record<string, unknown> }) => AcpQuery;
+export type AcpQueryFn = (args: { prompt: AsyncIterable<PromptInput>; options: Record<string, unknown> }) => AcpQuery;
 
 export interface AcpAgentOptions {
   /** The SDK's `query` (or a stand-in). */
@@ -93,19 +94,19 @@ interface Session {
 }
 
 /** An async iterable fed one input at a time: the session's prompt stream. */
-class InputQueue implements AsyncIterable<string> {
-  readonly #items: string[] = [];
+class InputQueue implements AsyncIterable<PromptInput> {
+  readonly #items: PromptInput[] = [];
   #wake: (() => void) | undefined;
   #ended = false;
-  push(text: string): void {
-    this.#items.push(text);
+  push(input: PromptInput): void {
+    this.#items.push(input);
     this.#wake?.();
   }
   end(): void {
     this.#ended = true;
     this.#wake?.();
   }
-  async *[Symbol.asyncIterator](): AsyncIterator<string> {
+  async *[Symbol.asyncIterator](): AsyncIterator<PromptInput> {
     for (;;) {
       if (this.#items.length > 0) {
         yield this.#items.shift()!;
@@ -190,19 +191,26 @@ export function mcpServersOf(list: unknown): Record<string, Record<string, unkno
   return out;
 }
 
-function textOfPrompt(prompt: unknown): string {
+function inputOfPrompt(prompt: unknown): PromptInput {
   const parts: string[] = [];
+  const images: PromptImage[] = [];
   for (const b of arr(prompt)) {
     const o = obj(b);
     if (!o) continue;
     if (o["type"] === "text" && typeof o["text"] === "string") parts.push(o["text"]);
+    else if (o["type"] === "image") {
+      const mimeType = str(o["mimeType"]), data = str(o["data"]);
+      if (!mimeType || !data) throw new RpcError(RPC_INVALID_PARAMS, "an image needs mimeType and data");
+      images.push({ mimeType, data });
+    }
     else if (o["type"] === "resource_link" && typeof o["uri"] === "string") parts.push(`[${str(o["name"]) ?? "file"}](${o["uri"]})`);
     else if (o["type"] === "resource") {
       const r = obj(o["resource"]);
       if (typeof r?.["text"] === "string") parts.push(`<resource uri="${str(r["uri"]) ?? ""}">\n${r["text"]}\n</resource>`);
     }
   }
-  return parts.join("\n\n");
+  const text = parts.join("\n\n");
+  return images.length ? { text, images } : text;
 }
 
 function textOfToolResult(content: unknown): string {
@@ -455,7 +463,7 @@ export function serveAcpAgent(o: AcpAgentOptions): AcpAgentServer {
           protocolVersion: ACP_AGENT_PROTOCOL_VERSION,
           agentCapabilities: {
             loadSession: false,
-            promptCapabilities: { image: false, audio: false, embeddedContext: true },
+            promptCapabilities: { image: true, audio: false, embeddedContext: true },
             mcpCapabilities: { http: true, sse: true },
             sessionCapabilities: { resume: {}, close: {} },
           },
@@ -478,11 +486,11 @@ export function serveAcpAgent(o: AcpAgentOptions): AcpAgentServer {
       case "session/prompt": {
         const s = sessionOf(p);
         if (s.turn) throw new RpcError(-32602, "a turn is running");
-        const text = textOfPrompt(p?.["prompt"]);
+        const input = inputOfPrompt(p?.["prompt"]);
         const done = new Promise<{ stopReason: string; usage?: { inputTokens: number; outputTokens: number } }>((resolve, reject) => {
           s.turn = { resolve, reject, cancelled: false };
         });
-        s.inputs.push(text);
+        s.inputs.push(input);
         return done;
       }
       case "session/set_config_option": {

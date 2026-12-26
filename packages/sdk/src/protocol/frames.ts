@@ -32,7 +32,11 @@ export interface InitFrame { runtimeContextVersion?: 1; type: "init"; protocolVe
   // `[]`, so every committed differential golden stays byte-identical by construction.
   mcp_servers?: WireMcpServerStatus[];
   [k: string]: unknown; }
-export interface UserFrame { type: "user"; text: string; [k: string]: unknown; }
+/** A picture supplied by the host. `data` is base64, without a data URL prefix. */
+export interface PromptImage { mimeType: string; data: string }
+/** One user turn, whether passed directly to query or yielded by a prompt stream. */
+export type PromptInput = string | { text: string; images?: readonly PromptImage[] };
+export interface UserFrame { type: "user"; text: string; images?: readonly PromptImage[]; [k: string]: unknown; }
 export interface DataFrame { type: "data"; message: SdkMessage; [k: string]: unknown; }
 export interface ControlRequestFrame { type: "control_request"; requestId: string; subtype: string; payload: unknown; }
 export interface ControlResponseFrame { type: "control_response"; requestId: string; ok: boolean;

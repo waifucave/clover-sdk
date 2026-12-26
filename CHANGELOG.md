@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- The coding agent over ACP accepts pictures from the first message on. `query` takes a string or `{ text, images: [{ mimeType, data }] }` (base64) for a single turn or for each item in a prompt stream. Pictures stay with the message on resume. A picture sent during a tool round waits for its own turn.
+
 ## 0.0.157
 
 - Models on Amazon Bedrock have prices, so a session on them shows a cost: Claude, Nova and gpt-oss-120b, from AWS's own price list of 22 and 23 December 2026 (input, output, cache read, and a cache write for five minutes and for the hour; Haiku 5.5 also over 100,000 tokens). An id that begins with `global.` has the global rate; the other Claude ids have the regional one, which is a tenth more. Nova and gpt-oss cost more in most other Regions: their rows hold N. Virginia's rate and name the highest. A row can't hold a price per Region, so in AWS GovCloud (US) and for Nova or gpt-oss outside the US the shown cost can be too low. Claude 3.5 Sonnet v2 isn't in the list and stays without a price. The cache records of Claude on Bedrock now state the price of a five-minute write too (1.25 times the input rate).

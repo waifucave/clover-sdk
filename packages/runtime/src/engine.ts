@@ -6608,7 +6608,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   //     behind it stay pending and run as their own turns, where the hook judges it again like any
   //     prompt (so the hook fires twice for it). Context a hook adds rides right after that input's
   //     attachment, as it rides right after a prompt.
-  //   - Priority: the SDK's streaming prompt is a string per item, so every host input has claude's
+  //   - Priority: every host input has claude's
   //     default priority (`next`). There is no `now`/`later` input shape to honour.
   //   - Clearing: claude cancels one queued input by id; `clear_queued_input` drops every pending one.
   // Like claude, a folded input writes no `user` transcript entry: its attachment entry is its only
@@ -6654,7 +6654,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     for (const frame of userFrames.pending()) {
       if (signal.aborted) return;
       if (!hostInputFrames.has(frame)) continue;
-      if (await endsFold(frame.text)) break;
+      // A queued_command attachment carries text alone. Keep a picture and everything behind it
+      // queued for their own turns, in order, so neither the provider nor a resume loses the image.
+      if (frame.images?.length || await endsFold(frame.text)) break;
       let composite: HookComposite;
       try {
         composite = await fireObservationalHook("UserPromptSubmit", { payload: { prompt: frame.text } });
@@ -10355,14 +10357,20 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       continue;
     }
 
-    messages.push({ role: "user", content: userText });
+    const userContent: string | ContentBlock[] = userFrame.images?.length
+      ? [
+          ...(userText ? [{ type: "text" as const, text: userText }] : []),
+          ...userFrame.images.map(({ mimeType, data }): ContentBlock => ({ type: "image", source: { type: "base64", media_type: mimeType, data } })),
+        ]
+      : userText;
+    messages.push({ role: "user", content: userContent });
     // Lane N: a notification envelope is persisted META-FLAGGED with its origin, exactly as claude
     // writes one (`isMeta: true`, `origin: {kind: "task-notification"}`) -- so a transcript reader, a
     // resumed session and the daemon's projector can all tell a turn the runtime started from one the
     // human typed. The provider history is identical either way: the text IS the turn's input.
     const journalInputId = journalFrames.get(userFrame);
     if (journalInputId !== undefined) await recordJournalUser(userText, journalInputId);
-    else await recordUser(userText, turnStartedByNotification ? { isMeta: true, origin: { kind: "task-notification" } } : undefined);
+    else await recordUser(userContent, turnStartedByNotification ? { isMeta: true, origin: { kind: "task-notification" } } : undefined);
     // WS-23: the prompt's own hook context (UserPromptSubmit), plus anything SessionStart/SubagentStart
     // queued before this session's first turn -- appended right after the prompt, so it rides WITH it.
     await flushPendingHookAttachments();

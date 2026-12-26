@@ -6,7 +6,7 @@ import { retireGuidedGuestTicket, spendGuidedGuestTicket } from "./guided-guest-
 import { installGuidedQueryReader } from "./guided-query-reader.ts";
 import { GUIDED_READER_SUBTYPE, parseGuidedInstructionResponse, type GuidedInstructionRequest } from "./guided-reader-protocol.ts";
 import { randomUUID } from "node:crypto";
-import type { SdkMessage as RuntimeSdkMessage, WinterFrame, InitFrame, ControlRequestFrame, ControlResponseFrame } from "./protocol/frames.ts";
+import type { SdkMessage as RuntimeSdkMessage, WinterFrame, InitFrame, ControlRequestFrame, ControlResponseFrame, PromptInput, UserFrame } from "./protocol/frames.ts";
 import { PROTOCOL_VERSION } from "./protocol/frames.ts";
 import { splitFrames, encodeFrame, ProtocolError } from "./protocol/codec.ts";
 import type { AccountInfo, AgentInfo, CredentialResolveAnswer, CredentialResolveRequest, EffortLevel, ModelInfo, ModelFamilyListing, RuntimeConfig, RuntimeHooksConfig, RuntimeHookMatcherGroup, McpServerConfigForProcessTransport, McpOAuthRefreshAnswer, McpOAuthRefreshRequest, RewindFilesResult } from "./protocol/config.ts";
@@ -1057,7 +1057,19 @@ interface QueryPreparationLifecycle {
   attach(proc: SpawnedRuntimeProcess): void;
   teardown(action: () => void): void;
 }
-export function query(args: { prompt: string | AsyncIterable<string>; options: Options }): Query {
+type QueryPrompt = PromptInput | AsyncIterable<PromptInput>;
+
+function isPromptStream(prompt: QueryPrompt): prompt is AsyncIterable<PromptInput> {
+  return typeof prompt !== "string" && Symbol.asyncIterator in prompt;
+}
+
+function userFrame(input: PromptInput): UserFrame {
+  if (typeof input === "string") return { type: "user", text: input };
+  const images = input.images?.map(({ mimeType, data }) => ({ mimeType, data }));
+  return { type: "user", text: input.text, ...(images?.length ? { images } : {}) };
+}
+
+export function query(args: { prompt: QueryPrompt; options: Options }): Query {
   const preparation = args.options.guidedQueryPreparation;
   if (preparation === undefined) return queryImplementation(args);
   let closed = false, teardown: (() => void) | undefined;
@@ -1126,7 +1138,7 @@ export function query(args: { prompt: string | AsyncIterable<string>; options: O
     close(); teardown?.(); retireGuidedGuestTicket(ticket, spentTicket); throw error;
   }
 }
-function queryImplementation(args: { prompt: string | AsyncIterable<string>; options: Options }, preparation?: QueryPreparationLifecycle): Query {
+function queryImplementation(args: { prompt: QueryPrompt; options: Options }, preparation?: QueryPreparationLifecycle): Query {
   const { prompt, options } = args;
 
   // Task 8 (WS-07 §7.3): the shadow warning — a STATIC, ONE-TIME check at query() CONSTRUCTION
@@ -1838,7 +1850,7 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
       if (options.abortController?.signal.aborted) onAbort();
       else preparation?.assert(config.requiredRuntimeContext!);
 
-      // Task 3: a string prompt sends one `user` frame then `end_input`; an AsyncIterable<string>
+      // A single prompt sends one `user` frame then `end_input`. An AsyncIterable<PromptInput>
       // prompt sends each item as a `user` frame AS IT ARRIVES — not waiting for that turn's
       // result first, true streaming input (WS-04 §3: "stream stays open; end-of-input is
       // explicit") — then `end_input` once the iterable itself completes. Runs concurrently with
@@ -1852,14 +1864,13 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
       // anything in the read loop, and the ONE place a real failure must surface is the stdout-side
       // WS-04 §6.1 lifecycle mapping (unexpected death / nonzero exit), not a second, competing
       // rejection from this side.
+      const isStreamingInput = isPromptStream(prompt);
       (async () => {
         try {
-          if (typeof prompt === "string") {
-            proc.stdin.write(encodeFrame({ type: "user", text: prompt }));
+          if (isStreamingInput) {
+            for await (const item of prompt) proc.stdin.write(encodeFrame(userFrame(item)));
           } else {
-            for await (const text of prompt) {
-              proc.stdin.write(encodeFrame({ type: "user", text }));
-            }
+            proc.stdin.write(encodeFrame(userFrame(prompt)));
           }
           // Task 2: routed through sendControlRequest (rather than a raw encodeFrame write, as
           // before) so its ack is correlated like any other host-originated request instead of
@@ -1889,7 +1900,7 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
       let carry = "";
 
       // Controller Ruling P1-I (Task 4 fix round 1): termination is MODE-AWARE. A single-shot
-      // string prompt is exactly one turn — stopping at its one terminal result is correct and
+      // prompt is exactly one turn — stopping at its one terminal result is correct and
       // UNCHANGED below. A streaming-input (AsyncIterable) prompt can carry MULTIPLE user
       // envelopes, each producing its own terminal result (WS-04 §4.1: idle -> turn_active ->
       // idle, once per envelope) — unconditionally breaking at the FIRST result silently dropped
@@ -1898,7 +1909,6 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
       // mode the loop instead runs to the transport's own natural end (stdout EOF, which the
       // runtime produces only after `end_input` and its last in-flight turn's result — WS-04 §6),
       // yielding EVERY result along the way.
-      const isStreamingInput = typeof prompt !== "string";
 
       // A plain, unraced drain (review Finding 5): racing `stdout` against an independently
       // resolving `exited` structurally favors `exited` (an already-settled promise's `.then`
