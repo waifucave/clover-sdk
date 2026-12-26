@@ -218,6 +218,8 @@ emit("execSelf", run(process.execPath, ["-e", reexec]));
 
 interface ProbeRun {
   status: number | null;
+  /** What ended it, when it ended by no exit of its own (`null` status). */
+  signal: string | null;
   stderr: string;
   stdout: string;
   k: Record<string, any>;
@@ -240,7 +242,7 @@ function runConfined(args: { file: string; args: string[] }, opts: { home?: stri
   });
   const res = spawnSync(spawn.file, spawn.args, { encoding: "utf8", timeout: opts.timeoutMs ?? 120_000, cwd: opts.cwd, env: { ...process.env, ...(opts.env ?? {}) } });
   const stdout = res.stdout ?? "";
-  return { status: res.status, stderr: res.stderr ?? "", stdout, k: parseK(stdout) };
+  return { status: res.status, signal: res.signal, stderr: res.stderr ?? "", stdout, k: parseK(stdout) };
 }
 
 // --- The confined worker -----------------------------------------------------------------------------------------
@@ -331,7 +333,8 @@ describe("a confined worker (real Landlock + seccomp + no_new_privs, observed fr
   };
 
   t("the worker starts: the launcher confined itself and then exec'd it, and it reports its own observations", () => {
-    expect(run?.status).toBe(0);
+    // The last thing it does is to start its own binary anew: when that ends early, say by which signal and with which words.
+    expect({ status: run?.status, signal: run?.signal, said: run?.stderr.slice(-600) }).toMatchObject({ status: 0, signal: null });
     expect(Object.keys(k()).length).toBeGreaterThan(20);
   });
 
