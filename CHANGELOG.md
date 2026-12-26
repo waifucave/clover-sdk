@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.160
 
 - Google's live transcription sends its key in the request header, never in the address, and also works through a host's own connection.
 - When a provider rejects the shape of an earlier exchange before answering, the session can send a simpler copy and remember the accepted form. Compaction uses the same repair. No tool runs again and the saved conversation stays intact.
