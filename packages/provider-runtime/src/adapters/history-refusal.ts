@@ -65,13 +65,6 @@ function diagnostic(body: string): string {
   return parts.join(" ");
 }
 
-// Thread negotiation has a fallback of its own. Do not let it resend an
-// account, policy, model or size refusal before the history check runs.
-export function terminalRefusal(error: ProviderError, body: string): boolean {
-  return error.code !== "bad_request" || error.retryable || !!error.contextOverflow || !!error.imageOverflow ||
-    error.retryAfterMs !== undefined || excluded(diagnostic(body), error.providerCode);
-}
-
 function excluded(detail: string, code?: string): boolean {
   return exclusions.some(re => re.test(detail) || (code !== undefined && re.test(code)));
 }

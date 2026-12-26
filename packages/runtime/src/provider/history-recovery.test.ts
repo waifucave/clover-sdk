@@ -185,10 +185,10 @@ test("overflow compaction repairs the smaller redacted request without going bac
   expect(messages).toEqual(before);
 });
 
-test("policy, account and model failures do not start a second summary", async () => {
+test("a summary refused for an unknown reason is asked for once more in its smaller form; payment, sign-in and model failures are not", async () => {
   const provider = adapterAsProvider({ adapter: wires.messages, providerId: "anthropic", providerModelId: "fixture", modelKey: "anthropic/fixture" } as ResolvedModel, wireContext("messages"));
   const messages = [...talk(), { role: "assistant" as const, content: "ok" }, user("last turn")];
-  for (const [status, message] of [[400, "content policy violation"], [400, "credit balance is too low"], [401, "unauthorized"], [404, "model not found"]] as const) {
+  for (const [status, message, times] of [[400, "the request could not be processed", 2], [400, "credit balance is too low", 1], [401, "unauthorized", 1], [404, "model not found", 1]] as const) {
     let requests = 0;
     await expect(runWithProviderTransport(async () => {
       requests++;
@@ -196,7 +196,7 @@ test("policy, account and model failures do not start a second summary", async (
     }, () => createCompactionController({ retainedPairs: 1 }).compact({
       messages, provider, trigger: "manual", customInstructions: null, accountant: createContextAccountant(), prefixRequest: { messages },
     }))).rejects.toMatchObject({ status });
-    expect(requests).toBe(1);
+    expect(requests, message).toBe(times);
   }
 });
 

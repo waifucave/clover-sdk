@@ -57,7 +57,7 @@ import type { WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-pro
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
-import { historyRefusals, historyRequestError, terminalRefusal } from "../history-refusal.ts";
+import { historyRequestError } from "../history-refusal.ts";
 import { isBillingErrorBody, normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
@@ -2071,17 +2071,10 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
               const text = await readRefusalBody(res);
               const tooLong = isAnthropicPromptTooLong(res.status, text);
               const normalized = normalizeHttpError(res.status, res.headers, text);
-              if (tooLong) throw Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const });
-              const error = historyRequestError(normalized, text);
-              const refusal = historyRefusals.get(error);
-              if (refusal) {
-                if (refusal.index !== undefined && thread.kind === "continue" && Array.isArray(body.messages) && Array.isArray(sent.body.messages)) {
-                  refusal.index += body.messages.length - sent.body.messages.length;
-                }
-                throw error;
-              }
-              if (!terminalRefusal(normalized, text) && thread.fallBack(res.status, text, false, (entry) => ctx.log({ kind: entry.kind, providerId: ctx.connection.providerId, model: req.model, detail: entry.detail }))) continue;
-              throw error;
+              // The thread first: without it the whole conversation goes as it is. Only a plain request the provider still refuses
+              // says that the conversation itself is at fault, and is simplified.
+              if (thread.fallBack(res.status, text, tooLong, (entry) => ctx.log({ kind: entry.kind, providerId: ctx.connection.providerId, model: req.model, detail: entry.detail }))) continue;
+              throw tooLong ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : historyRequestError(normalized, text);
             }
             if (!speedLimited) break;
             const limited = normalizeHttpError(res.status, res.headers, await readRefusalBody(res));

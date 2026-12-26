@@ -144,11 +144,11 @@ export function createCompactionController(opts: CompactionControllerOptions = {
         } catch (err) {
           if (!isProviderTurnError(err) || err.committed || err.code === "aborted" ||
               err.code === "auth" || err.code === "billing" || err.code === "rate_limit") throw err;
-          // The adapter already exhausted any safe history repairs. A second
-          // summary cannot fix policy, payment, authentication or model errors.
-          // Older providers can report a long prompt without the overflow flag.
-          if (err.status !== undefined && err.status >= 400 && err.status < 500 && err.status !== 413 &&
-              !err.contextOverflow && !err.imageOverflow && !/prompt is too long/i.test(err.message)) throw err;
+          // The adapter already tried its repairs of the history. The smaller request can still pass where this one was refused
+          // for a reason nobody recognised (400, 413, 422): it carries no tools, no thinking and less text. It can't help with a
+          // payment, a sign-in or a model that isn't there.
+          if (err.status !== undefined && err.status >= 400 && err.status < 500 && ![400, 413, 422].includes(err.status) &&
+              !err.contextOverflow && !err.imageOverflow) throw err;
           overPrefix = undefined;
         }
       }
