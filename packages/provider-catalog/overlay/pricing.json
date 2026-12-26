@@ -280,6 +280,125 @@
       "sourceRef": "https://api.synthetic.new/openai/v1/models — Synthetic's own unauthenticated model list, entry `hf:zai-org/GLM-4.7-Flash` (read 2026-09-28): pricing prompt $0.0000001 / completion $0.0000005 / input_cache_reads $0.00000002 per token; https://synthetic.new/pricing (read 2026-09-28): \"Synthetic can use either subscription or usage-based pricing\" and \"All models are pay-per-token\" on the usage-based plan, so the per-token price applies to the usage-based path (controller ruling 2026-09-28)",
       "confidence": "declared",
       "observedAt": "2026-09-28T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-fable-5-2": {
+      "value": { "inputPerMTokUsd": 8, "outputPerMTokUsd": 40, "cacheReadPerMTokUsd": 0.2, "cacheWritePerMTokUsd": 10 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (published 2026-12-22, read 2026-12-26): Claude Fable 5.2, Standard, Global, USD per 1M tokens: input $8.00, output $40.00, cache read $0.20, cache write $10.00 for five minutes and $16.00 for an hour. The global rate is the same in every Region that lists it. NOT held here: a geo profile or in-Region request (another model id) costs 1.1 times this, 1.2 times in AWS GovCloud (US); batch and reserved rates. The hour's write is 2 times the input rate, as the row's `promptCache` says.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-haiku-5-5": {
+      "value": { "inputPerMTokUsd": 0.1, "outputPerMTokUsd": 0.5, "cacheReadPerMTokUsd": 0.01, "cacheWritePerMTokUsd": 0.125, "longContextTiers": [{ "minPromptTokens": 100001, "inputPerMTokUsd": 0.5, "outputPerMTokUsd": 2.5, "cacheReadPerMTokUsd": 0.05, "cacheWritePerMTokUsd": 0.625 }] },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (published 2026-12-22, read 2026-12-26): Claude Haiku 5.5, Standard, Global, USD per 1M tokens: input $0.10, output $0.50, cache read $0.01, cache write $0.125 for five minutes and $0.20 for an hour; Long Context, Global: input $0.50, output $2.50, cache read $0.05, cache write $0.625 for five minutes and $1.00 for an hour. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html: \"Prompts that exceed 100,000 tokens are billed at higher rates\". The global rate is the same in every Region that lists it. NOT held here: a geo profile or in-Region request (another model id) costs 1.1 times this, 1.2 times in AWS GovCloud (US); batch and reserved rates. The hour's write is 2 times the input rate, as the row's `promptCache` says.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-opus-5-5": {
+      "value": { "inputPerMTokUsd": 4, "outputPerMTokUsd": 20, "cacheReadPerMTokUsd": 0.2, "cacheWritePerMTokUsd": 5 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (published 2026-12-22, read 2026-12-26): Claude Opus 5.5, Standard, Global, USD per 1M tokens: input $4.00, output $20.00, cache read $0.20, cache write $5.00 for five minutes and $8.00 for an hour. The global rate is the same in every Region that lists it. NOT held here: a geo profile or in-Region request (another model id) costs 1.1 times this, 1.2 times in AWS GovCloud (US); batch and reserved rates. The hour's write is 2 times the input rate, as the row's `promptCache` says.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-opus-5-6": {
+      "value": { "inputPerMTokUsd": 4, "outputPerMTokUsd": 20, "cacheReadPerMTokUsd": 0.2, "cacheWritePerMTokUsd": 5 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (published 2026-12-22, read 2026-12-26): Claude Opus 5.6, Standard, Global, USD per 1M tokens: input $4.00, output $20.00, cache read $0.20, cache write $5.00 for five minutes and $8.00 for an hour. The global rate is the same in every Region that lists it. NOT held here: a geo profile or in-Region request (another model id) costs 1.1 times this, 1.2 times in AWS GovCloud (US); batch and reserved rates. The hour's write is 2 times the input rate, as the row's `promptCache` says.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-sonnet-5-5": {
+      "value": { "inputPerMTokUsd": 2, "outputPerMTokUsd": 10, "cacheReadPerMTokUsd": 0.1, "cacheWritePerMTokUsd": 2.5 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (published 2026-12-22, read 2026-12-26): Claude Sonnet 5.5, Standard, Global, USD per 1M tokens: input $2.00, output $10.00, cache read $0.10, cache write $2.50 for five minutes and $4.00 for an hour. The global rate is the same in every Region that lists it. NOT held here: a geo profile or in-Region request (another model id) costs 1.1 times this, 1.2 times in AWS GovCloud (US); batch and reserved rates. The hour's write is 2 times the input rate, as the row's `promptCache` says.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-sonnet-5-6": {
+      "value": { "inputPerMTokUsd": 2, "outputPerMTokUsd": 10, "cacheReadPerMTokUsd": 0.1, "cacheWritePerMTokUsd": 2.5 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (published 2026-12-22, read 2026-12-26): Claude Sonnet 5.6, Standard, Global, USD per 1M tokens: input $2.00, output $10.00, cache read $0.10, cache write $2.50 for five minutes and $4.00 for an hour. The global rate is the same in every Region that lists it. NOT held here: a geo profile or in-Region request (another model id) costs 1.1 times this, 1.2 times in AWS GovCloud (US); batch and reserved rates. The hour's write is 2 times the input rate, as the row's `promptCache` says.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/anthropic.claude-haiku-4-5": {
+      "value": { "inputPerMTokUsd": 1.1, "outputPerMTokUsd": 5.5, "cacheReadPerMTokUsd": 0.11, "cacheWritePerMTokUsd": 1.375 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (published 2026-12-22, read 2026-12-26): Claude Haiku 4.5, Regional (the rate of every id without the `global.` prefix), USD per 1M tokens: input $1.1, output $5.50, cache read $0.11, cache write $1.375 for five minutes and $2.2 for an hour. The same in every commercial Region that lists it. NOT held here: the `global.` profile costs less (input $1.00, output $5.00, cache read $0.10, cache write $1.25 for five minutes and $2.00 for an hour); batch and reserved rates. The hour's write is 2 times the input rate, as the row's `promptCache` says.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/anthropic.claude-opus-4-6": {
+      "value": { "inputPerMTokUsd": 5.5, "outputPerMTokUsd": 27.5, "cacheReadPerMTokUsd": 0.55, "cacheWritePerMTokUsd": 6.875 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (published 2026-12-22, read 2026-12-26): Claude Opus 4.6, Regional (the rate of every id without the `global.` prefix), USD per 1M tokens: input $5.50, output $27.50, cache read $0.55, cache write $6.875 for five minutes and $11.00 for an hour. The same in every commercial Region that lists it. NOT held here: the `global.` profile costs less (input $5.00, output $25.00, cache read $0.50, cache write $6.25 for five minutes and $10.00 for an hour); batch and reserved rates. The hour's write is 2 times the input rate, as the row's `promptCache` says.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/anthropic.claude-opus-4-7": {
+      "value": { "inputPerMTokUsd": 5.5, "outputPerMTokUsd": 27.5, "cacheReadPerMTokUsd": 0.55, "cacheWritePerMTokUsd": 6.875 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (published 2026-12-22, read 2026-12-26): Claude Opus 4.7, Regional (the rate of every id without the `global.` prefix), USD per 1M tokens: input $5.50, output $27.50, cache read $0.55, cache write $6.875 for five minutes and $11.00 for an hour. The same in every commercial Region that lists it. NOT held here: the `global.` profile costs less (input $5.00, output $25.00, cache read $0.50, cache write $6.25 for five minutes and $10.00 for an hour); batch and reserved rates. The hour's write is 2 times the input rate, as the row's `promptCache` says.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/anthropic.claude-sonnet-4-5": {
+      "value": { "inputPerMTokUsd": 3.3, "outputPerMTokUsd": 16.5, "cacheReadPerMTokUsd": 0.33, "cacheWritePerMTokUsd": 4.125 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (published 2026-12-22, read 2026-12-26): Claude Sonnet 4.5, Regional (the rate of every id without the `global.` prefix), USD per 1M tokens: input $3.30, output $16.50, cache read $0.33, cache write $4.125 for five minutes and $6.60 for an hour. The same in every commercial Region that lists it. NOT held here: the `global.` profile costs less (input $3.00, output $15.00, cache read $0.30, cache write $3.75 for five minutes and $6.00 for an hour); AWS GovCloud (US) costs 1.2 times the global rate; batch and reserved rates. The hour's write is 2 times the input rate, as the row's `promptCache` says.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/anthropic.claude-sonnet-4-6": {
+      "value": { "inputPerMTokUsd": 3.3, "outputPerMTokUsd": 16.5, "cacheReadPerMTokUsd": 0.33, "cacheWritePerMTokUsd": 4.125 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (published 2026-12-22, read 2026-12-26): Claude Sonnet 4.6, Regional (the rate of every id without the `global.` prefix), USD per 1M tokens: input $3.30, output $16.50, cache read $0.33, cache write $4.125 for five minutes and $6.60 for an hour. The same in every commercial Region that lists it. NOT held here: the `global.` profile costs less (input $3.00, output $15.00, cache read $0.30, cache write $3.75 for five minutes and $6.00 for an hour); batch and reserved rates. The hour's write is 2 times the input rate, as the row's `promptCache` says.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/amazon.nova-micro-v1:0": {
+      "value": { "inputPerMTokUsd": 0.035, "outputPerMTokUsd": 0.14, "cacheReadPerMTokUsd": 0.00875, "cacheWritePerMTokUsd": 0 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json (published 2026-12-23, read 2026-12-26): Nova Micro, US East (N. Virginia), Standard, USD per 1M tokens (listed per 1K): input $0.035, output $0.14, cache read $0.00875, cache write $0.00. The same in Ohio and Oregon; other Regions cost up to 1.6 times this (Milan: input $0.056, output $0.224). NOT held here: another Region's rate, and the flex, priority and batch rates.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/amazon.nova-lite-v1:0": {
+      "value": { "inputPerMTokUsd": 0.06, "outputPerMTokUsd": 0.24, "cacheReadPerMTokUsd": 0.015, "cacheWritePerMTokUsd": 0 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json (published 2026-12-23, read 2026-12-26): Nova Lite, US East (N. Virginia), Standard, USD per 1M tokens (listed per 1K): input $0.06, output $0.24, cache read $0.015, cache write $0.00. The same in Ohio and Oregon; other Regions cost up to 1.6 times this (Milan: input $0.096, output $0.384). NOT held here: another Region's rate, and the flex, priority and batch rates.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/amazon.nova-pro-v1:0": {
+      "value": { "inputPerMTokUsd": 0.8, "outputPerMTokUsd": 3.2, "cacheReadPerMTokUsd": 0.2, "cacheWritePerMTokUsd": 0 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json (published 2026-12-23, read 2026-12-26): Nova Pro, US East (N. Virginia), Standard, USD per 1M tokens (listed per 1K): input $0.80, output $3.20, cache read $0.20, cache write $0.00. The same in Ohio and Oregon; other Regions cost up to 1.63 times this (Milan: input $1.28, output $5.21). NOT held here: another Region's rate, and the flex, priority and batch rates.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/amazon.nova-premier-v1:0": {
+      "value": { "inputPerMTokUsd": 2.5, "outputPerMTokUsd": 12.5, "cacheReadPerMTokUsd": 0.625 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json (published 2026-12-23, read 2026-12-26): Nova Premier, US East (N. Virginia), Standard, USD per 1M tokens (listed per 1K): input $2.50, output $12.50, cache read $0.625; no Standard cache write rate is listed. The same in Ohio and Oregon, the only Regions that list it. NOT held here: another Region's rate, and the flex, priority and batch rates.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/us.amazon.nova-2-lite-v1:0": {
+      "value": { "inputPerMTokUsd": 0.33, "outputPerMTokUsd": 2.75, "cacheReadPerMTokUsd": 0.0825, "cacheWritePerMTokUsd": 0 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json (published 2026-12-23, read 2026-12-26): Nova 2.0 Lite, US East (N. Virginia), Standard, USD per 1M tokens (listed per 1K): input $0.33, output $2.75, cache read $0.0825, cache write $0.00. This is the rate of the `us.` profile and in-Region requests; the same in Ohio and Oregon; called from N. California it costs input $0.429, output $3.351. The `global.` profile costs $0.30 and $2.50. NOT held here: another Region's rate, and the flex, priority and batch rates.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/openai.gpt-oss-120b-1:0": {
+      "value": { "inputPerMTokUsd": 0.15, "outputPerMTokUsd": 0.6 },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json (published 2026-12-23, read 2026-12-26): gpt-oss-120b, US East (N. Virginia), Standard, USD per 1M tokens (listed per 1K): input $0.15, output $0.60; no cache rate is listed. The same in Ohio, Oregon and Stockholm; other Regions cost up to 1.55 times this (London: input $0.23, output $0.93). NOT held here: another Region's rate, and the flex, priority and batch rates.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
     }
   }
 }

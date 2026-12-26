@@ -1956,7 +1956,7 @@
       "upstreamId": "anthropic.claude-3-5-sonnet-20241022-v2:0",
       "displayName": "Claude 3.5 Sonnet v2 (Bedrock)",
       "aliases": [],
-      "$comment": "UNPRICED: Bedrock bills AWS's own per-region rates, not the Anthropic list price. The pinned upstream bedrock entry lists a different, newer model set, which reaches the catalog through the upstream layer under its own keys; this row is kept because Lane N's fixtures resolve against it. cat34 (2026-09-27): status `deprecated`: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-09-27): \"These models were retired October 28, 2025. ... claude-3-5-sonnet-20241022 | claude-sonnet-4-6\" — shutdown 2025-10-28 has passed",
+      "$comment": "UNPRICED: AWS's price list no longer names this model (read 2026-12-26), and the Anthropic list price is not Bedrock's. The pinned upstream bedrock entry lists a different, newer model set, which reaches the catalog through the upstream layer under its own keys; this row is kept because Lane N's fixtures resolve against it. cat34 (2026-09-27): status `deprecated`: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-09-27): \"These models were retired October 28, 2025. ... claude-3-5-sonnet-20241022 | claude-sonnet-4-6\" — shutdown 2025-10-28 has passed",
       "endpoints": [
         "chat"
       ],
@@ -88483,7 +88483,7 @@
       "upstreamId": "global.anthropic.claude-opus-5-6",
       "displayName": "Claude Opus 5.6 (Bedrock)",
       "aliases": [],
-      "$comment": "Authored 2026-12-23: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html (read 2026-12-23): launched December 21, 2026, lifecycle Active, Converse supported on bedrock-runtime. The id is the global inference profile, the form the card gives for bedrock-runtime. Effort and thinking go in additionalModelRequestFields (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html). UNPRICED: Bedrock's rates depend on region and profile.",
+      "$comment": "Authored 2026-12-23: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html (read 2026-12-23): launched December 21, 2026, lifecycle Active, Converse supported on bedrock-runtime. The id is the global inference profile, the form the card gives for bedrock-runtime. Effort and thinking go in additionalModelRequestFields (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html). Priced in overlay/pricing.json at the global profile's own rate.",
       "endpoints": [
         "chat"
       ],
@@ -88601,7 +88601,7 @@
       "upstreamId": "global.anthropic.claude-sonnet-5-6",
       "displayName": "Claude Sonnet 5.6 (Bedrock)",
       "aliases": [],
-      "$comment": "Authored 2026-12-23: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html (read 2026-12-23): launched December 21, 2026, lifecycle Active, Converse supported on bedrock-runtime. The id is the global inference profile, the form the card gives for bedrock-runtime. Effort and thinking go in additionalModelRequestFields (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html). UNPRICED: Bedrock's rates depend on region and profile.",
+      "$comment": "Authored 2026-12-23: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html (read 2026-12-23): launched December 21, 2026, lifecycle Active, Converse supported on bedrock-runtime. The id is the global inference profile, the form the card gives for bedrock-runtime. Effort and thinking go in additionalModelRequestFields (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html). Priced in overlay/pricing.json at the global profile's own rate.",
       "endpoints": [
         "chat"
       ],
@@ -88719,7 +88719,7 @@
       "upstreamId": "global.anthropic.claude-fable-5-2",
       "displayName": "Claude Fable 5.2 (Bedrock)",
       "aliases": [],
-      "$comment": "Authored 2026-12-23: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-2.html (read 2026-12-23): launched November 9, 2026, lifecycle Active, Converse supported on bedrock-runtime. The id is the global inference profile, the form the card gives for bedrock-runtime. Effort and thinking go in additionalModelRequestFields (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html). UNPRICED: Bedrock's rates depend on region and profile.",
+      "$comment": "Authored 2026-12-23: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-2.html (read 2026-12-23): launched November 9, 2026, lifecycle Active, Converse supported on bedrock-runtime. The id is the global inference profile, the form the card gives for bedrock-runtime. Effort and thinking go in additionalModelRequestFields (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html). Priced in overlay/pricing.json at the global profile's own rate.",
       "endpoints": [
         "chat"
       ],
@@ -88837,7 +88837,7 @@
       "upstreamId": "global.anthropic.claude-opus-5-5",
       "displayName": "Claude Opus 5.5 (Bedrock)",
       "aliases": [],
-      "$comment": "Authored 2026-12-23: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html (read 2026-12-23): launched September 22, 2026, lifecycle Active, Converse supported on bedrock-runtime. The id is the global inference profile, the form the card gives for bedrock-runtime. Effort and thinking go in additionalModelRequestFields (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html). UNPRICED: Bedrock's rates depend on region and profile.",
+      "$comment": "Authored 2026-12-23: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html (read 2026-12-23): launched September 22, 2026, lifecycle Active, Converse supported on bedrock-runtime. The id is the global inference profile, the form the card gives for bedrock-runtime. Effort and thinking go in additionalModelRequestFields (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html). Priced in overlay/pricing.json at the global profile's own rate.",
       "endpoints": [
         "chat"
       ],
@@ -88955,7 +88955,7 @@
       "upstreamId": "global.anthropic.claude-sonnet-5-5",
       "displayName": "Claude Sonnet 5.5 (Bedrock)",
       "aliases": [],
-      "$comment": "Authored 2026-12-23: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html (read 2026-12-23): launched September 28, 2026, lifecycle Active, Converse supported on bedrock-runtime. The id is the global inference profile, the form the card gives for bedrock-runtime. Effort and thinking go in additionalModelRequestFields (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html). UNPRICED: Bedrock's rates depend on region and profile.",
+      "$comment": "Authored 2026-12-23: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html (read 2026-12-23): launched September 28, 2026, lifecycle Active, Converse supported on bedrock-runtime. The id is the global inference profile, the form the card gives for bedrock-runtime. Effort and thinking go in additionalModelRequestFields (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html). Priced in overlay/pricing.json at the global profile's own rate.",
       "endpoints": [
         "chat"
       ],
@@ -89073,7 +89073,7 @@
       "upstreamId": "global.anthropic.claude-haiku-5-5",
       "displayName": "Claude Haiku 5.5 (Bedrock)",
       "aliases": [],
-      "$comment": "Authored 2026-12-23: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html (read 2026-12-23): launched October 7, 2026, lifecycle Active, Converse supported on bedrock-runtime. The id is the global inference profile, the form the card gives for bedrock-runtime. Effort and thinking go in additionalModelRequestFields (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html). UNPRICED: Bedrock's rates depend on region and profile.",
+      "$comment": "Authored 2026-12-23: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html (read 2026-12-23): launched October 7, 2026, lifecycle Active, Converse supported on bedrock-runtime. The id is the global inference profile, the form the card gives for bedrock-runtime. Effort and thinking go in additionalModelRequestFields (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html). Priced in overlay/pricing.json at the global profile's own rate.",
       "endpoints": [
         "chat"
       ],

@@ -47,6 +47,29 @@ describe("long-context tiers (Claude Haiku 5.5: over 100,000 prompt tokens)", ()
   });
 });
 
+describe("Claude on Amazon Bedrock", () => {
+  const row = (id: string) => catalog.models.find((m) => m.key === `bedrock/${id}`)!;
+  const usage = { inputTokens: 1_000, outputTokens: 2_000, cacheReadTokens: 50_000, cacheWriteTokens: 10_000, cacheWrite1hTokens: 4_000 };
+
+  test("a request has a cost, its written tokens at the price of the life they were written for", () => {
+    const global = estimateCostUsd(usage, row("global.anthropic.claude-opus-5-6"));
+    expect(global.costBasis).toBe("list");
+    close(global.costUsd, (1_000 * 4 + 2_000 * 20 + 50_000 * 0.2 + 6_000 * 5 + 4_000 * 8) / 1e6);
+    const regional = estimateCostUsd(usage, row("anthropic.claude-sonnet-4-6"));
+    close(regional.costUsd, (1_000 * 3.3 + 2_000 * 16.5 + 50_000 * 0.33 + 6_000 * 4.125 + 4_000 * 6.6) / 1e6);
+  });
+
+  test("Haiku 5.5 over 100,000 prompt tokens is priced at AWS's long-context rate", () => {
+    const over = estimateCostUsd({ ...usage, cacheReadTokens: 90_000 }, row("global.anthropic.claude-haiku-5-5"));
+    expect(over.pricingTierMinPromptTokens).toBe(100_001);
+    close(over.costUsd, (1_000 * 0.5 + 2_000 * 2.5 + 90_000 * 0.05 + 6_000 * 0.625 + 4_000 * 1) / 1e6);
+  });
+
+  test("a model AWS doesn't list keeps no cost", () => {
+    expect(estimateCostUsd(usage, row("anthropic.claude-3-5-sonnet-20241022-v2:0"))).toEqual({ costUsd: 0, costBasis: "unknown" });
+  });
+});
+
 describe("the provider's reported cost (W5)", () => {
   test("rides beside the estimate, verbatim", () => {
     expect(estimateCostUsd({ inputTokens: 10, outputTokens: 10, reportedCostUsd: 0.0123 }, sonnet).reportedCostUsd).toBe(0.0123);
