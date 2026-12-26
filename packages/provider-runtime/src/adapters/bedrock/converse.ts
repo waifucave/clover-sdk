@@ -63,6 +63,8 @@ import type {
 import { CREDENTIAL_HEADER_NAMES, applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
 import { THINKING_ENABLED_NEEDS_BUDGET } from "../refusals.ts";
 import { ProviderRequestError, boundedFetch, readRefusalBody } from "../../http.ts";
+import { withHistoryRecovery } from "../history-recovery.ts";
+import { historyRequestError } from "../history-refusal.ts";
 import { ProviderStallError, normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
@@ -618,6 +620,12 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
   }
 
   const thinking = thinkingFields(req.thinking, descriptor, req.model);
+  if (thinking?.type === "enabled") {
+    const budget = Number(thinking.budget_tokens);
+    if (!Number.isInteger(budget) || budget < 1024 || (req.maxOutputTokens !== undefined && budget >= req.maxOutputTokens)) {
+      throw refuse("Extended thinking requires at least 1024 tokens and a budget below the output limit.");
+    }
+  }
   // Where the effort goes is the row's own evidence (`reasoning.effortRequest`): for Claude, AWS puts it
   // "inside a separate output_config object in additionalModelRequestFields"
   // (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html).
@@ -626,12 +634,13 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
     ...(thinking !== undefined ? { thinking } : {}),
     ...(mappedEffort !== undefined ? effortField : {}),
   };
-  const toolChoice = toolChoiceOf(req.toolChoice, descriptor?.unsupportedParameters ?? []);
+  const toolChoice = thinking?.type === "enabled" && req.toolChoice ? { auto: {} } : toolChoiceOf(req.toolChoice, descriptor?.unsupportedParameters ?? []);
   const systemBlocks = cachingByMarks(req, descriptor) ? req.systemBlocks!.filter((block) => block.text.length > 0) : undefined;
   const systemMarks = systemBlocks?.filter((block) => block.cacheScope !== null).length ?? 0;
   const ttls = systemBlocks === undefined ? undefined : resolveCacheTtls(req, systemMarks > 0);
+  let marks = 0;
   const system: BedrockBlock[] =
-    systemBlocks !== undefined ? systemBlocks.flatMap((block) => (block.cacheScope !== null ? [{ text: block.text }, cachePoint(ttls!.system)] : [{ text: block.text }]))
+    systemBlocks !== undefined ? systemBlocks.flatMap((block) => (block.cacheScope !== null && ++marks <= MAX_CACHE_POINTS ? [{ text: block.text }, cachePoint(ttls!.system)] : [{ text: block.text }]))
     : req.system !== undefined && req.system.length > 0 ? [{ text: req.system }]
     : [];
   const messages = toBedrockMessages(req.messages, req.model);
@@ -1079,9 +1088,9 @@ export function createBedrockConverseAdapter(options: BedrockAdapterOptions): Be
 
     listFoundationModels: foundationModels,
 
-    streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
+    streamTurn: withHistoryRecovery("converse", (req, ctx) => {
       return streamBedrockTurn(req, ctx, { maxBodyBytes, timeoutMs, streamingFor, signedRequest, options });
-    },
+    }),
 
     mapEffort: mapBedrockEffort,
 
@@ -1178,7 +1187,7 @@ async function* streamBedrockTurn(req: TurnRequest, ctx: ProviderContext, deps: 
           });
           if (!res.ok) {
             const text = await readRefusalBody(res);
-            throw new ProviderRequestError(normalizeBedrockError(res.status, res.headers, text, secrets));
+            throw historyRequestError(normalizeBedrockError(res.status, res.headers, text, secrets), text);
           }
           // THE COMMIT POINT. Everything after this is final — including an exception FRAME, which
           // is Bedrock's way of reporting a throttle that began after the 200.

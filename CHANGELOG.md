@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- When a provider rejects the shape of an earlier exchange before answering, the session can send a simpler copy and remember the accepted form. Compaction uses the same repair. No tool runs again and the saved conversation stays intact.
 - Chat accepts complete calls with changing or missing ids, reused slots, split names or a missing finish reason before the end marker. A text answer survives a stray tool finish.
 - A damaged event inside a function call cannot turn incomplete arguments into a runnable call.
 - Mixed line endings no longer join two streamed events. A gateway that returns an error page instead of a stream is identified as such.

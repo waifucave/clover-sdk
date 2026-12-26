@@ -132,9 +132,8 @@ export function createCompactionController(opts: CompactionControllerOptions = {
       // on the same provider and model:
       //   - an OVERFLOW-driven compaction never tries the prefix at all: that exact history was just
       //     refused as too long, and would be again;
-      //   - a provider failure on the prefix request (any `ProviderTurnError` -- a 400 on a placement
-      //     rule, an overflow the threshold did not foresee): the redacted request is smaller and
-      //     carries no tools, system blocks or thinking, so it can succeed where the prefix could not;
+      //   - a prefix the model cannot fit: the redacted request is smaller and
+      //     carries no tools, system blocks or thinking;
       //   - a tool call instead of text.
       // Anything else (an interrupt, a programming error) still propagates.
       const scoped = [prefixInstruction, ...(carried !== null ? [CARRIED_SUMMARY_NOTE] : []), ...(plan.retained.length > 0 ? [retainedExchangesNote(pairs)] : [])].join(" ");
@@ -143,7 +142,13 @@ export function createCompactionController(opts: CompactionControllerOptions = {
         try {
           overPrefix = await summarizeOverPrefix(input.provider, input.prefixRequest, buildSummaryInstruction(input.customInstructions, scoped));
         } catch (err) {
-          if (!isProviderTurnError(err)) throw err;
+          if (!isProviderTurnError(err) || err.committed || err.code === "aborted" ||
+              err.code === "auth" || err.code === "billing" || err.code === "rate_limit") throw err;
+          // The adapter already exhausted any safe history repairs. A second
+          // summary cannot fix policy, payment, authentication or model errors.
+          // Older providers can report a long prompt without the overflow flag.
+          if (err.status !== undefined && err.status >= 400 && err.status < 500 && err.status !== 413 &&
+              !err.contextOverflow && !err.imageOverflow && !/prompt is too long/i.test(err.message)) throw err;
           overPrefix = undefined;
         }
       }

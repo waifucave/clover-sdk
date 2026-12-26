@@ -56,6 +56,8 @@ import { cacheControlFor, resolveCacheTtls, type CacheTtl } from "../cache-ttl.t
 import type { WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
+import { withHistoryRecovery } from "../history-recovery.ts";
+import { historyRefusals, historyRequestError, terminalRefusal } from "../history-refusal.ts";
 import { isBillingErrorBody, normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
@@ -295,25 +297,25 @@ function toolResultWireBlocks(block: Extract<ContentBlockLike, { type: "tool_res
   // A nested `tool_reference` (a claude-written result, resumed) is a reference too; everything else moves out.
   const innerBlocks = typeof inner === "string" ? (inner.length > 0 ? [{ type: "text", text: inner }] : []) : inner;
   const nestedReferences = innerBlocks.filter((b) => b["type"] === "tool_reference");
-  if (references.length === 0 && nestedReferences.length === 0) {
+  if (isError || (references.length === 0 && nestedReferences.length === 0)) {
     // Every reference it held named a tool that is gone: say so rather than send an empty result.
     const emptied = Array.isArray(block.content) && block.content.some((b) => b.type === "tool_reference") && innerBlocks.length === 0;
     // A FAILED result may hold text alone ("all content must be type `text` if `is_error` is true", a 400 for the whole
     // conversation, now and on every later turn). What a call showed before it failed is worth seeing all the same: it follows
     // the results of its turn, and says whose it is.
-    const shown = isError ? innerBlocks.filter((b) => b["type"] !== "text") : [];
-    if (shown.length > 0) {
+    const shown = isError ? innerBlocks.filter((b) => b.type !== "text" && b.type !== "tool_reference") : [];
+    if (shown.length || references.length || nestedReferences.length) {
       const text = innerBlocks.filter((b) => b["type"] === "text");
+      if (references.length || nestedReferences.length) text.push({ type: "text", text: "[Tool references omitted because the call failed.]" });
       return [
         { type: "tool_result", tool_use_id: block.tool_use_id, content: text.length > 0 ? text : FAILED_RESULT_SHOWS_TEXT, ...flags },
-        { type: "text", text: `What the failed tool call ${block.tool_use_id} had returned:` },
+        ...(shown.length ? [{ type: "text", text: `What the failed tool call ${block.tool_use_id} had returned:` }] : []),
         ...shown,
       ];
     }
     return [{ type: "tool_result", tool_use_id: block.tool_use_id, content: emptied ? TOOL_REFERENCES_REMOVED_TEXT : inner.length ? inner : "", ...flags }];
   }
   const displaced = innerBlocks.filter((b) => b["type"] !== "tool_reference");
-  // References are no text either, so this one can't be marked as failed: the words that follow it say so.
   return [{ type: "tool_result", tool_use_id: block.tool_use_id, content: [...nestedReferences, ...references] }, ...displaced];
 }
 
@@ -506,9 +508,10 @@ export function promptCachingLayout(req: TurnRequest, descriptor: WinterModelDes
  */
 export function toWireSystemBlocks(blocks: readonly { text: string; cacheScope: "global" | "org" | null }[], ttl?: "5m" | "1h"): Record<string, unknown>[] {
   const cacheControl = cacheControlFor(ttl ?? "5m");
+  let marks = 0;
   return blocks
     .filter((block) => block.text.length > 0)
-    .map((block) => ({ type: "text", text: block.text, ...(block.cacheScope !== null ? { cache_control: { ...cacheControl } } : {}) }));
+    .map((block) => ({ type: "text", text: block.text, ...(block.cacheScope !== null && ++marks <= MAX_CACHE_BREAKPOINTS ? { cache_control: { ...cacheControl } } : {}) }));
 }
 
 /** Anthropic's own ceiling on `cache_control` breakpoints per request (https://platform.claude.com/docs/en/build-with-claude/prompt-caching). */
@@ -551,7 +554,7 @@ function lastMarkable(messages: readonly WireMessage[], end: number): BlockAt | 
     const content = messages[m]!.content;
     if (content.length === 0) continue;
     const tail = content[content.length - 1]!;
-    if (tail["type"] === "thinking" || tail["type"] === "redacted_thinking") return undefined;
+    if (tail["type"] === "thinking" || tail["type"] === "redacted_thinking" || (tail.type === "text" && !tail.text)) return undefined;
     return { m, b: content.length - 1 };
   }
   return undefined;
@@ -958,11 +961,11 @@ function buildThinking(req: TurnRequest, descriptor: WinterModelDescriptor | und
  * On Opus 5.5 and Fable 5.1, a forced `tool_choice` (`{type:"any"}` or `{type:"tool",name}`) is a
  * documented 400 -- https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting
  * lists both tokens as rejected, and the vendor's own advice there is to use `auto` instead. `auto`
- * and `none` are unaffected (never rejected), so only the two forcing shapes are downgraded, and only
- * on a row that actually lists the matching token -- a model with no such evidence still gets the
- * caller's choice forwarded verbatim, same as every other unlisted capability in this file.
+ * and `none` are unaffected. Extended thinking also rejects both forced choices
+ * (https://platform.claude.com/docs/en/build-with-claude/thinking/reference/tool-use).
  */
-function resolveToolChoice(toolChoice: NonNullable<TurnRequest["toolChoice"]>, unsupported: ReadonlySet<string>): Record<string, unknown> {
+function resolveToolChoice(toolChoice: NonNullable<TurnRequest["toolChoice"]>, unsupported: ReadonlySet<string>, extended: boolean): Record<string, unknown> {
+  if (extended) return { type: "auto" };
   if (toolChoice.type === "any" && unsupported.has("tool_choice.any")) return { type: "auto" };
   if (toolChoice.type === "tool" && unsupported.has("tool_choice.tool")) return { type: "auto" };
   return toolChoice.type === "tool" ? { type: "tool", name: toolChoice.name } : { type: toolChoice.type };
@@ -1295,6 +1298,7 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
   // `req.maxOutputTokens` still wins outright (and is still refused above the row's maximum).
   const rowMax = descriptor?.maxOutputTokens?.value;
   const budget = thinking.value !== undefined && thinking.value.type === "enabled" ? thinking.value.budget_tokens : undefined;
+  if (budget !== undefined && (!Number.isInteger(budget) || budget < 1024)) throw capabilityRefusal("Extended thinking requires a budget of at least 1024 tokens.");
   if (req.maxOutputTokens !== undefined && rowMax !== undefined && descriptor !== undefined && req.maxOutputTokens > rowMax) {
     throw capabilityRefusal(`requested max output ${req.maxOutputTokens} exceeds model "${descriptor.key}"'s declared maximum of ${rowMax}`);
   }
@@ -1353,7 +1357,7 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     stream: true,
     ...(wireSystem !== undefined ? { system: wireSystem } : req.system !== undefined ? { system: req.system } : {}),
     ...(req.tools !== undefined && req.tools.length > 0 ? { tools: req.tools.map(toWireTool) } : {}),
-    ...(req.toolChoice !== undefined ? { tool_choice: resolveToolChoice(req.toolChoice, unsupported) } : {}),
+    ...(req.toolChoice !== undefined ? { tool_choice: resolveToolChoice(req.toolChoice, unsupported, thinking.value?.type === "enabled") } : {}),
     ...(thinking.value !== undefined ? { thinking: thinking.value } : {}),
     // `output_config` is Anthropic's own top-level effort field (GA, no beta header:
     // https://platform.claude.com/docs/en/build-with-claude/effort). Nothing else in this file sends
@@ -2066,9 +2070,18 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             if (!res.ok && !speedLimited && thread.kind !== "plain") {
               const text = await readRefusalBody(res);
               const tooLong = isAnthropicPromptTooLong(res.status, text);
-              if (thread.fallBack(res.status, text, tooLong, (entry) => ctx.log({ kind: entry.kind, providerId: ctx.connection.providerId, model: req.model, detail: entry.detail }))) continue;
               const normalized = normalizeHttpError(res.status, res.headers, text);
-              throw tooLong ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : new ProviderRequestError(normalized);
+              if (tooLong) throw Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const });
+              const error = historyRequestError(normalized, text);
+              const refusal = historyRefusals.get(error);
+              if (refusal) {
+                if (refusal.index !== undefined && thread.kind === "continue" && Array.isArray(body.messages) && Array.isArray(sent.body.messages)) {
+                  refusal.index += body.messages.length - sent.body.messages.length;
+                }
+                throw error;
+              }
+              if (!terminalRefusal(normalized, text) && thread.fallBack(res.status, text, false, (entry) => ctx.log({ kind: entry.kind, providerId: ctx.connection.providerId, model: req.model, detail: entry.detail }))) continue;
+              throw error;
             }
             if (!speedLimited) break;
             const limited = normalizeHttpError(res.status, res.headers, await readRefusalBody(res));
@@ -2090,7 +2103,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             const normalized = normalizeHttpError(res.status, res.headers, text);
             // WS-23: the context-overflow 400 is TYPED here, where the full body is still in hand, so
             // the engine's reactive compaction reads a flag rather than re-parsing a capped message.
-            throw isAnthropicPromptTooLong(res.status, text) ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : new ProviderRequestError(normalized);
+            throw isAnthropicPromptTooLong(res.status, text) ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : historyRequestError(normalized, text);
           }
           if (res.body === null) throw new ProviderRequestError(malformed("a 200 response with no body at all"));
           const opened = await openCommittedStream(
@@ -2383,7 +2396,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     family: "anthropic",
     protocol: "anthropic-messages",
 
-    streamTurn,
+    streamTurn: withHistoryRecovery("messages", streamTurn),
 
     /**
      * R6-15: a REAL count from the family's own endpoint, never an estimate. `compact_metadata.post_tokens`

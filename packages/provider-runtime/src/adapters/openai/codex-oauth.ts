@@ -24,6 +24,7 @@
 //     still an `api_retry` with `error_status: 429` like everywhere else; what the quota manager
 //     ADDS is the subscription-shaped state the pinned frame actually describes.
 
+import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { CredentialMaterial, CredentialRef, CredentialStatus, CredentialStore, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
@@ -194,9 +195,9 @@ export function createCodexOauthAdapter(options: CodexAdapterOptions): ProviderA
       };
     },
 
-    streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
+    streamTurn: withHistoryRecovery("openai", (req, ctx) => {
       return codexTurn(req, ctx, options, quota, tierCache);
-    },
+    }),
 
     mapEffort(effort: TurnRequest["effort"], model: WinterModelDescriptor) {
       const mapped = mapEffortAgainst(effort, model);

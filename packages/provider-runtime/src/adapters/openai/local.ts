@@ -21,6 +21,7 @@
 //     here" — and never on an auth or server failure, which would turn a real problem into a
 //     confusing second request.
 
+import { withHistoryRecovery } from "../history-recovery.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { boundedFetch } from "../../http.ts";
 import type { CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
@@ -86,13 +87,13 @@ export function createLocalOpenAIAdapter(options: LocalAdapterOptions): Provider
       }
     },
 
-    streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
+    streamTurn: withHistoryRecovery("openai", (req, ctx) => {
       // No fallback base URL: a local adapter with no `connection.baseUrl` refuses rather than
       // guessing which of twelve servers, on which of six shared ports, the host meant.
       return surface === "responses"
         ? responsesTurn(req, ctx, options, undefined, (baseUrl) => `${baseUrl}/responses`)
         : chatTurn(req, ctx, options, undefined, (endpoint) => `${endpoint.baseUrl}/chat/completions`);
-    },
+    }),
 
     mapEffort(effort: TurnRequest["effort"], model: WinterModelDescriptor) {
       const mapped = mapEffortAgainst(effort, model);

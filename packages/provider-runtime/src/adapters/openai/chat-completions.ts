@@ -47,6 +47,7 @@
 // full assistant message (including `ThinkChunk`) back into the message history" -- instead of a
 // `reasoning_content` field Mistral does not define.
 
+import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { completeToolInput } from "../tool-input.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
@@ -691,7 +692,7 @@ function partsOf(message: WireChatMessage): WirePart[] | undefined {
 
 /** The index of the last text part (a breakpoint rides a text part), or -1. */
 function lastTextPart(parts: readonly WirePart[]): number {
-  for (let i = parts.length - 1; i >= 0; i--) if (parts[i]!["type"] === "text") return i;
+  for (let i = parts.length - 1; i >= 0; i--) if (parts[i]!["type"] === "text" && parts[i]!.text) return i;
   return -1;
 }
 
@@ -815,7 +816,8 @@ export function buildChatBody(
     const systemBreakpoints = systemParts.filter((block) => block.cacheScope !== null).length;
     const ttls = resolveCacheTtls(req, systemBreakpoints > 0);
     if (systemParts.length > 0) {
-      messages.push({ role: "system", content: systemParts.map((block) => ({ type: "text", text: block.text, ...(block.cacheScope !== null ? { cache_control: cacheControlFor(ttls.system) } : {}) })) });
+      let marks = 0;
+      messages.push({ role: "system", content: systemParts.map((block) => ({ type: "text", text: block.text, ...(block.cacheScope !== null && ++marks <= MAX_ANTHROPIC_BREAKPOINTS ? { cache_control: cacheControlFor(ttls.system) } : {}) })) });
     }
     messages.push(...withChatCacheMarkers(mapped, MAX_ANTHROPIC_BREAKPOINTS - systemBreakpoints, ttls));
   } else {
@@ -1321,9 +1323,9 @@ export function createChatCompletionsAdapter(options: ChatTurnOptions): Provider
       return fetchOpenAiModels(ctx, endpoint, headers, options);
     },
 
-    streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
+    streamTurn: withHistoryRecovery("openai", (req, ctx) => {
       return chatTurn(req, ctx, options, vendorFallbackFor(ctx), (endpoint) => `${endpoint.baseUrl}/chat/completions`);
-    },
+    }),
 
     mapEffort(effort: TurnRequest["effort"], model: WinterModelDescriptor) {
       const mapped = mapEffortAgainst(effort, model);

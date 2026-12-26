@@ -26,6 +26,7 @@
 //     in the output stream is a tool the model invoked that this adapter cannot express as a
 //     `tool_call_*` triple. WS-13 §9 forbids dropping it silently, so it is a typed refusal.
 
+import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { completeToolInput } from "../tool-input.ts";
 import { streamFailure } from "../../errors.ts";
@@ -1750,9 +1751,9 @@ export function createResponsesAdapter(options: ResponsesAdapterOptions): Provid
       return fetchOpenAiModels(ctx, endpoint, headers, options);
     },
 
-    streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
+    streamTurn: withHistoryRecovery("openai", (req, ctx) => {
       return responsesTurn(req, ctx, optionsForProvider(options, ctx), vendorFallbackFor(ctx), (base) => `${base}/responses`, {}, options.websocket ?? {});
-    },
+    }),
 
     mapEffort(effort: TurnRequest["effort"], model: WinterModelDescriptor) {
       const mapped = mapEffortAgainst(effort, model);
