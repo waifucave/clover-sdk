@@ -71,7 +71,9 @@ describe("sound as it is spoken is written down", () => {
     const { r, words } = await speak("google/gemini-transcribe-1", p.url, { language: "de", finishMs: 50 });
     expect(r).toMatchObject({ text: "Guten Tag. Bis bald.", language: "de-DE" });
     expect(words).toEqual([{ settled: "", turn: "Guten" }, { settled: "Guten Tag.", turn: "" }, { settled: "Guten Tag. Bis bald.", turn: "" }]);
-    expect([sent, p.seen.query]).toEqual([5, { key: KEY }]);
+    expect(sent).toBe(5);
+    expect(Object.keys(p.seen.query)).toEqual([]);
+    expect(p.seen.headers["x-goog-api-key"] === KEY).toBe(true);
   });
 
   test("xAI: sound as bytes once it says it is ready; an utterance's final text stands for its pieces", async () => {
@@ -149,7 +151,7 @@ describe("what goes wrong", () => {
   });
 });
 
-test("through the SDK's own keyed socket OpenAI's live sound runs with the host's key; the others say why they can't", async () => {
+test("through the SDK's own keyed socket OpenAI's live sound runs with the host's key", async () => {
   let turn = "";
   const p = provider({ frame(f, say) {
     const m = JSON.parse(f as string);
@@ -160,9 +162,36 @@ test("through the SDK's own keyed socket OpenAI's live sound runs with the host'
   const keyed = createKeyedSocket({ hosts: [new URL(p.url).host], auth: { mine: { source: { current: async () => ({ value: "the-hosts-own-dummy", generation: 1 }), newer: async () => null } } } });
   await runWithProviderSocket(keyedSocketDoor(keyed, "placeholder-0001", "mine"), async () => {
     expect((await speak("openai/gpt-transcribe", p.url, { apiKey: "placeholder-0001" })).r.text).toBe("Yes.");
-    expect(() => openTranscription({ model: "google/gemini-transcribe-1", apiKey: "placeholder-0001" })).toThrow("puts keys in headers only");
   });
   expect([turn, p.seen.headers.authorization]).toEqual([".....", "Bearer the-hosts-own-dummy"]);
+});
+
+test("Google live transcription uses the host's header and receives binary replies on the same connection", async () => {
+  let audio = 0;
+  const p = provider({ frame(f, say) {
+    const m = JSON.parse(f as string);
+    if (m.setup) say(new TextEncoder().encode(JSON.stringify({ setupComplete: {} })));
+    if (m.realtimeInput?.audio) audio++;
+    if (m.realtimeInput?.audioStreamEnd) say({ serverContent: { inputTranscription: { text: "Hello." }, turnComplete: true } });
+  } });
+  const keyed = createKeyedSocket({
+    hosts: [new URL(p.url).host],
+    auth: { mine: { placement: { header: "x-goog-api-key" }, source: { current: async () => ({ value: KEY, generation: 1 }), newer: async () => null } } },
+  });
+  const reply = await runWithProviderSocket(keyedSocketDoor(keyed, "placeholder-0001", "mine"), () =>
+    speak("google/gemini-transcribe-1", p.url, { apiKey: "placeholder-0001", finishMs: 50 }));
+  expect([reply.r.text, audio]).toEqual(["Hello.", 5]);
+  expect(p.seen.path).toBe("/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent");
+  expect(Object.keys(p.seen.query)).toEqual([]);
+  expect(p.seen.headers["x-goog-api-key"] === KEY).toBe(true);
+  expect(p.seen.headers.authorization).toBeUndefined();
+});
+
+test("Google's errors leave out the request and its headers", async () => {
+  const p = provider({ frame(_f, say) { say({ error: { code: 403, status: KEY, message: KEY } }); } });
+  await expect(speak("google/gemini-transcribe-1", p.url)).rejects.toMatchObject({ code: "server", message: "Gemini Transcribe 1 ended the transcription (403)" });
+  const door = { open() { throw new Error(KEY); }, identity: () => ({}) };
+  await expect(runWithProviderSocket(door, () => speak("google/gemini-transcribe-1", p.url))).rejects.toMatchObject({ code: "network", message: "the connection to Gemini Transcribe 1 didn't open" });
 });
 
 test("one that sends bytes goes through the host's socket too, and a host whose socket has none says it didn't open", async () => {
