@@ -701,6 +701,7 @@ interface ReasoningAccumulator {
  */
 class ConverseFold {
   private readonly tools = new Map<number, { id: string; name: string }>();
+  private readonly callIds = new Set<string>();
   private readonly reasoning = new Map<number, ReasoningAccumulator>();
   /**
    * 0.0.47: the reasoning blocks whose live `reasoning_progress` block is open, by content-block index.
@@ -735,6 +736,7 @@ class ConverseFold {
   /** Handles one decoded event payload, returning the `ProviderEvent`s it produces, in order. */
   handle(eventType: string, payload: Record<string, unknown>, model: string): ProviderEvent[] {
     const out: ProviderEvent[] = [];
+    if (this.sawMessageStop && eventType !== "metadata") return out;
     switch (eventType) {
       case "messageStart":
         out.push({ type: "message_start", model });
@@ -744,7 +746,11 @@ class ConverseFold {
         const index = typeof payload.contentBlockIndex === "number" ? payload.contentBlockIndex : 0;
         const start = payload.start as { toolUse?: { toolUseId?: unknown; name?: unknown } } | undefined;
         const toolUse = start?.toolUse;
-        if (toolUse !== undefined && typeof toolUse.toolUseId === "string" && typeof toolUse.name === "string") {
+        if (toolUse !== undefined) {
+          if (typeof toolUse?.toolUseId !== "string" || !toolUse.toolUseId || typeof toolUse.name !== "string" || !toolUse.name.trim() || this.tools.has(index) || this.callIds.has(toolUse.toolUseId)) {
+            throw new ProviderRequestError({ code: "bad_request", message: "Bedrock sent a tool block without a unique slot, id and name", retryable: false });
+          }
+          this.callIds.add(toolUse.toolUseId);
           this.tools.set(index, { id: toolUse.toolUseId, name: toolUse.name });
           out.push({ type: "tool_call_start", id: toolUse.toolUseId, name: toolUse.name });
         }
@@ -760,7 +766,8 @@ class ConverseFold {
           const tool = this.tools.get(index);
           // A delta for a block whose start was never seen is DROPPED rather than invented: a
           // fabricated tool id would reach the engine as a call the model never made.
-          if (tool !== undefined) out.push({ type: "tool_call_delta", id: tool.id, argumentsJsonDelta: delta.toolUse.input });
+          if (!tool) throw new ProviderRequestError({ code: "bad_request", message: "Bedrock sent tool input without a matching call", retryable: false });
+          out.push({ type: "tool_call_delta", id: tool.id, argumentsJsonDelta: delta.toolUse.input });
         }
         if (delta.reasoningContent !== undefined) {
           const acc = this.reasoning.get(index) ?? { text: "", signature: "", redactedContent: "" };
@@ -794,6 +801,7 @@ class ConverseFold {
         const index = typeof payload.contentBlockIndex === "number" ? payload.contentBlockIndex : 0;
         const tool = this.tools.get(index);
         if (tool !== undefined) out.push({ type: "tool_call_end", id: tool.id });
+        this.tools.delete(index);
         this.closeReasoning(index, out);
         break;
       }
@@ -802,6 +810,10 @@ class ConverseFold {
         this.sawMessageStop = true;
         for (const open of [...this.openReasoning]) this.closeReasoning(open, out);
         this.stop = ConverseFold.mapStopReason(payload.stopReason);
+        if (this.tools.size && this.stop !== "max_tokens" && this.stop !== "refusal") {
+          throw new ProviderRequestError({ code: "bad_request", message: "Bedrock ended the message before a tool block closed", retryable: false });
+        }
+        if (this.callIds.size && this.stop === "end_turn") this.stop = "tool_use";
         // THE COMPLETING EVENT, and the only place native state is captured. An earlier copy would
         // persist a continuation object the provider had not finished minting, and the failure would
         // surface on the NEXT turn rather than here.

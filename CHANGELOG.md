@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Messages, Converse and Gemini stop on incomplete tool blocks. A Messages host can supply the input on the opening block, and Gemini uses just one candidate.
 - Responses keeps text and tool calls delivered only in the final answer, joins a missing argument suffix once and stops on conflicting or unfinished calls.
 - Chat Completions and local models keep parallel calls separate when indices are missing, accept a late tool name and use only the first answer. An ambiguous fragment ends the turn before a tool can run.
 - A malformed request refused on a Responses socket is no longer repeated over HTTP. Errors inside an answer carry the provider's reason and stop the stream once.

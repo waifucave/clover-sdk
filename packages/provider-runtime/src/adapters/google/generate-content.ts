@@ -800,8 +800,8 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
         }
 
         const candidates = payload["candidates"];
-        const candidate = Array.isArray(candidates) ? (candidates[0] as { content?: { parts?: unknown }; finishReason?: unknown } | undefined) : undefined;
-        if (candidate === undefined) continue;
+        const candidate = Array.isArray(candidates) ? (candidates.find((c) => c?.index === 0) ?? candidates.find((c) => c != null && c.index == null)) : undefined;
+        if (candidate === undefined || finished) continue;
         const parts = Array.isArray(candidate.content?.parts) ? (candidate.content.parts as Array<Record<string, unknown>>) : [];
 
         for (const part of parts) {
@@ -813,13 +813,17 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
             openThought = undefined;
           }
           if (typeof part["functionCall"] === "object" && part["functionCall"] !== null) {
-            const call = part["functionCall"] as { name?: unknown; args?: unknown };
+            const call = part["functionCall"] as { name?: unknown; args?: unknown; partialArgs?: unknown; willContinue?: unknown };
+            if (typeof call.name !== "string" || !call.name.trim() || call.partialArgs != null || call.willContinue === true || (call.args != null && (typeof call.args !== "object" || Array.isArray(call.args)))) {
+              yield { type: "error", error: malformed("an incomplete or unnamed function call") };
+              return;
+            }
             // The id is MINTED here: this family's `functionCall` carries none, and the engine keys
             // a tool result on one. Nonce-prefixed so it is unique across the whole session, not
             // merely within this turn.
             const id = `google-call-${callNonce}-${callIndex++}`;
             sawCall = true;
-            yield { type: "tool_call_start", id, name: typeof call.name === "string" ? call.name : "" };
+            yield { type: "tool_call_start", id, name: call.name };
             yield { type: "tool_call_delta", id, argumentsJsonDelta: JSON.stringify(call.args ?? {}) };
             yield { type: "tool_call_end", id };
             if (signature !== undefined) signatures.push({ partIndex: index, kind: "function-call", callId: id, signature });
@@ -851,6 +855,10 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
           // The stop REASON is read wherever it appears, and for this family it is also the one
           // honourable completion marker -- `googleCompletionMarker` refused anything else before the
           // request was ever built.
+          if (candidate.finishReason === "MALFORMED_FUNCTION_CALL" || candidate.finishReason === "UNEXPECTED_TOOL_CALL") {
+            yield { type: "error", error: malformed("the model could not produce a valid function call") };
+            return;
+          }
           stopReason = toStopReason(candidate.finishReason, sawCall);
           finished = true;
         }

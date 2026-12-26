@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createAnthropicMessagesAdapter } from "./adapters/anthropic/messages.ts";
 import { createBedrockConverseAdapter } from "./adapters/bedrock/converse.ts";
+import { concatFrames, converseStreamEvent, converseStreamException } from "./adapters/bedrock/testing.ts";
 import { createGoogleGenerateContentAdapter } from "./adapters/google/generate-content.ts";
 import { createVertexGeminiAdapter } from "./adapters/google/vertex.ts";
 import { createAzureOpenAIAdapter } from "./adapters/openai/azure.ts";
@@ -10,6 +11,7 @@ import { createResponsesAdapter } from "./adapters/openai/responses.ts";
 import { collect, testContext } from "./adapters/openai/testing.ts";
 import { createMemoryCredentialStore } from "./credentials/memory.ts";
 import { runWithProviderTransport } from "./http.ts";
+import { foldProviderStream } from "./stream-assembler.ts";
 import type { ProviderAdapter } from "./types.ts";
 
 const options = { descriptors: () => undefined, retry: { maxRetries: 1, sleep: async () => {} } };
@@ -24,17 +26,22 @@ const surfaces: Record<string, ProviderAdapter> = {
   local: createLocalEngineAdapter(options),
 };
 
+function context(providerId: string) {
+  const ctx = testContext({ providerId, baseUrl: "http://127.0.0.1:9321", local: true, apiVersion: "preview" });
+  if (ctx.authRef.kind !== "keychain") throw new Error("expected an in-memory fixture reference");
+  if (providerId === "bedrock") {
+    ctx.connection.region = "us-east-1";
+    ctx.credentials = createMemoryCredentialStore([[ctx.authRef, { kind: "aws", accessKeyId: "fixture", secretAccessKey: "fixture" }]]);
+  } else if (providerId === "vertex") {
+    Object.assign(ctx.connection, { project: "fixture", location: "us-central1" });
+    ctx.credentials = createMemoryCredentialStore([[ctx.authRef, { kind: "gcp-access-token", token: "fixture" }]]);
+  }
+  return ctx;
+}
+
 for (const [providerId, adapter] of Object.entries(surfaces)) {
   test(`${providerId} retries only temporary refusals and keeps a status even if its body is lost`, async () => {
-    const ctx = testContext({ providerId, baseUrl: "http://127.0.0.1:9321", local: true, apiVersion: "preview" });
-    if (ctx.authRef.kind !== "keychain") throw new Error("expected an in-memory fixture reference");
-    if (providerId === "bedrock") {
-      ctx.connection.region = "us-east-1";
-      ctx.credentials = createMemoryCredentialStore([[ctx.authRef, { kind: "aws", accessKeyId: "fixture", secretAccessKey: "fixture" }]]);
-    } else if (providerId === "vertex") {
-      Object.assign(ctx.connection, { project: "fixture", location: "us-central1" });
-      ctx.credentials = createMemoryCredentialStore([[ctx.authRef, { kind: "gcp-access-token", token: "fixture" }]]);
-    }
+    const ctx = context(providerId);
     for (const [status, code, transient] of [
       [400, "bad_request", false], [401, "auth", false], [402, "billing", false], [403, "auth", false],
       [404, "bad_request", false], [408, "timeout", true], [413, "bad_request", false], [429, "rate_limit", true],
@@ -54,4 +61,71 @@ for (const [providerId, adapter] of Object.entries(surfaces)) {
       if (transient && status) expect(events[0]).toMatchObject({ type: "retry", retryDelayMs: 425 });
     }
   });
+
+  test(`${providerId} keeps one complete call across byte cuts and never finishes a torn or failed answer`, async () => {
+    const ctx = context(providerId);
+    const read = async (mode: Mode) => {
+      const bytes = answer(providerId, mode);
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array());
+          for (let i = 0; i < bytes.length; i++) controller.enqueue(bytes.subarray(i, i + 1));
+          controller.close();
+        },
+      });
+      return runWithProviderTransport(async () => new Response(stream), () => collect(adapter.streamTurn({ model: "fixture", messages: [{ role: "user", content: "go" }] }, ctx)));
+    };
+    const events = await read("complete");
+    const turn = await foldProviderStream((async function* () { yield* events; })());
+    expect(turn).toMatchObject({ kind: "tool_use", stopReason: "tool_use", calls: [{ name: "Read", input: args }] });
+    expect(turn.text).toBeUndefined();
+    expect(events.filter((e) => e.type === "tool_call_start")).toHaveLength(1);
+    expect(events.filter((e) => e.type === "tool_call_end")).toHaveLength(1);
+    expect(events.filter((e) => e.type === "done")).toHaveLength(1);
+    for (const mode of ["cut", "failed", "unfinished"] as const) {
+      const failed = await read(mode);
+      expect(failed.filter((e) => e.type === "done" || e.type === "error").map((e) => e.type)).toEqual(["error"]);
+      if (mode === "failed") expect(failed.at(-1)).toMatchObject({ type: "error", error: { code: "bad_request", retryable: false } });
+    }
+  });
+}
+
+type Mode = "complete" | "cut" | "failed" | "unfinished";
+const args = { path: "雪🌿" };
+function answer(provider: string, mode: Mode): Uint8Array {
+  const complete = mode === "complete";
+  const failed = mode === "failed";
+  const cut = mode === "cut";
+  const frame = (value: unknown) => `data: ${JSON.stringify(value)}\r\n\r\n`;
+  const sse = (...items: unknown[]) => new TextEncoder().encode(": keep-alive\r\n\r\ndata: \r\n\r\n" + items.map(frame).join(""));
+  const error = { error: { code: 400, type: "invalid_request_error", message: "Invalid input" } };
+  if (provider === "bedrock") {
+    const at = { contentBlockIndex: 0 };
+    const frames = [
+      converseStreamEvent("messageStart", { role: "assistant" }),
+      converseStreamEvent("contentBlockStart", { ...at, start: { toolUse: { toolUseId: "c", name: "Read" } } }),
+      converseStreamEvent("contentBlockDelta", { ...at, delta: { toolUse: { input: JSON.stringify(args) } } }),
+    ];
+    if (complete) frames.push(converseStreamEvent("contentBlockStop", at));
+    if (failed) frames.push(converseStreamException("validationException", { message: "Invalid input" }));
+    if (!cut) frames.push(converseStreamEvent("messageStop", { stopReason: "end_turn" }));
+    return concatFrames(frames);
+  }
+  if (provider === "anthropic") {
+    return sse({ type: "message_start", message: {} }, { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "c", name: "Read", input: args } },
+      ...(complete ? [{ type: "content_block_stop", index: 0 }] : []), ...(failed ? [{ type: "error", ...error }] : []),
+      ...(cut ? [] : [{ type: "message_delta", delta: { stop_reason: "end_turn" } }, { type: "message_stop" }]));
+  }
+  if (provider === "google" || provider === "vertex") {
+    const chunk = { candidates: [{ index: 1, content: { parts: [{ text: "other" }] } }, { index: 0, content: { parts: [{ functionCall: { name: "Read", args } }] } }] };
+    return sse(chunk, ...(failed ? [error] : []), ...(cut ? [] : [{ candidates: [{ index: 0, finishReason: complete ? "STOP" : "MALFORMED_FUNCTION_CALL" }] }]));
+  }
+  if (provider === "openai" || provider === "azure-openai") {
+    const item = { type: "function_call", id: "fc", call_id: "c", name: "Read" };
+    return sse({ type: "response.output_item.added", item }, { type: "response.function_call_arguments.delta", item_id: "fc", delta: JSON.stringify(args) },
+      ...(complete ? [{ type: "response.output_item.done", item: { ...item, arguments: JSON.stringify(args) } }] : []),
+      ...(failed ? [{ type: "response.failed", response: error }] : []), ...(cut ? [] : [{ type: "response.completed", response: {} }]));
+  }
+  return sse({ choices: [{ delta: { tool_calls: [{ id: "c", function: { ...(complete || failed || cut ? { name: "Read" } : {}), arguments: JSON.stringify(args) } }] } }] },
+    ...(failed ? [error] : []), ...(cut ? [] : [{ choices: [{ delta: {}, finish_reason: "tool_calls" }] }]));
 }

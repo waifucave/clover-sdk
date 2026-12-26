@@ -1606,6 +1606,8 @@ interface OpenBlock {
   signature: string | undefined;
   data: string | undefined;
   toolId: string | undefined;
+  initialInput?: string;
+  hasInputDelta?: boolean;
   /** 0.0.47: this thinking/redacted block's live `reasoning_progress` key, when it opened one. */
   progress?: string;
 }
@@ -1743,6 +1745,7 @@ async function openCommittedStream(stream: AsyncGenerator<SseEvent>): Promise<{ 
     }
     if (next.done === true) return { frames: stream, buffered };
     const sse = next.value;
+    if (!sse.data.trim()) continue;
     buffered.push(sse);
     if (sse.event === "ping") continue;
     let payload: Record<string, unknown>;
@@ -2074,6 +2077,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     }
 
     const blocks = new Map<number, OpenBlock>();
+    const toolIds = new Set<string>();
     const progressMode = thinkingProgressMode(body);
     /** Completed in-dialect blocks, in wire order, when the descriptor defers the capture to `message_stop`. */
     const heldThinking: unknown[] = [];
@@ -2095,10 +2099,10 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     }
 
     try {
-      for await (const sse of replayThenRest()) {
+      message: for await (const sse of replayThenRest()) {
         // `ping` NEVER reaches the consumer -- capture (F) observed the pinned runtime filtering it,
         // and the SSE layer's own stall clock already reset on its bytes.
-        if (sse.event === "ping") continue;
+        if (sse.event === "ping" || !sse.data.trim()) continue;
         let payload: Record<string, unknown>;
         try {
           payload = JSON.parse(sse.data) as Record<string, unknown>;
@@ -2154,6 +2158,10 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             const index = typeof payload["index"] === "number" ? payload["index"] : -1;
             const block = (payload["content_block"] ?? {}) as Record<string, unknown>;
             const blockType = typeof block["type"] === "string" ? block["type"] : "text";
+            if (blocks.has(index)) {
+              yield { type: "error", error: malformed("a second block opened at an occupied index") };
+              return;
+            }
             // A block this adapter does not surface is missing from the runtime's copy of the reply.
             if (blockType !== "text" && blockType !== "thinking" && blockType !== "redacted_thinking" && blockType !== "tool_use") holder.fold.markOpaque();
             const open: OpenBlock = {
@@ -2164,8 +2172,16 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
               toolId: typeof block["id"] === "string" ? block["id"] : undefined,
             };
             blocks.set(index, open);
-            if (blockType === "tool_use" && open.toolId !== undefined) {
-              yield { type: "tool_call_start", id: open.toolId, name: typeof block["name"] === "string" ? block["name"] : "" };
+            if (blockType === "text" && typeof block.text === "string" && block.text) {
+              yield { type: "text_delta", text: block.text };
+            } else if (blockType === "tool_use") {
+              if (!open.toolId || toolIds.has(open.toolId) || typeof block.name !== "string" || !block.name.trim()) {
+                yield { type: "error", error: malformed("a tool block needs a unique id and a name") };
+                return;
+              }
+              toolIds.add(open.toolId);
+              if (block.input != null && typeof block.input === "object" && Object.keys(block.input).length > 0) open.initialInput = JSON.stringify(block.input);
+              yield { type: "tool_call_start", id: open.toolId, name: block.name };
             } else if (blockType === "thinking" || blockType === "redacted_thinking") {
               // 0.0.47: the block's LIVE twin opens with it. A `redacted_thinking` block is `hidden` to
               // its close and its `data` never rides the event; neither does a thinking block's signature.
@@ -2196,7 +2212,12 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
               }
             } else if (deltaType === "signature_delta" && typeof delta["signature"] === "string" && open !== undefined) {
               open.signature = (open.signature ?? "") + delta["signature"];
-            } else if (deltaType === "input_json_delta" && typeof delta["partial_json"] === "string" && open?.toolId !== undefined) {
+            } else if (deltaType === "input_json_delta") {
+              if (typeof delta["partial_json"] !== "string" || !open?.toolId) {
+                yield { type: "error", error: malformed("tool input without a matching open call") };
+                return;
+              }
+              if (delta["partial_json"]) open.hasInputDelta = true;
               yield { type: "tool_call_delta", id: open.toolId, argumentsJsonDelta: delta["partial_json"] };
             }
             break;
@@ -2234,14 +2255,17 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
               if (captureEvent === "message-stop") heldThinking.push(block);
               else yield { type: "native_thinking_block", block };
             } else if (open.type === "tool_use" && open.toolId !== undefined) {
+              if (open.initialInput && !open.hasInputDelta) yield { type: "tool_call_delta", id: open.toolId, argumentsJsonDelta: open.initialInput };
               yield { type: "tool_call_end", id: open.toolId };
             }
             break;
           }
           case "message_delta": {
             const delta = (payload["delta"] ?? {}) as Record<string, unknown>;
-            stopReason = toStopReason(delta["stop_reason"]);
-            stopDetails = readStopDetails(delta["stop_details"]);
+            if (typeof delta.stop_reason === "string") {
+              stopReason = toStopReason(delta.stop_reason);
+              stopDetails = readStopDetails(delta["stop_details"]);
+            }
             const usage = payload["usage"] as Record<string, unknown> | undefined;
             if (typeof usage?.["output_tokens"] === "number") outputTokens = usage["output_tokens"];
             if (typeof usage?.["input_tokens"] === "number") inputTokens = usage["input_tokens"];
@@ -2251,6 +2275,11 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             break;
           }
           case "message_stop":
+            if (stopReason !== "max_tokens" && stopReason !== "refusal" && [...blocks.values()].some((b) => b.type === "tool_use")) {
+              yield { type: "error", error: malformed("the message ended before a tool block closed") };
+              return;
+            }
+            if (toolIds.size && stopReason === "end_turn") stopReason = "tool_use";
             sawMessageStop = true;
             // WS-23 CAVEAT: a row that defers its capture to `message_stop` releases its thinking blocks
             // AFTER every text/tool event of the turn, so the fold's stream-order `content` puts them
@@ -2261,7 +2290,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             // the completion-event rule, stated the same way at whichever event the row names.
             for (const block of heldThinking) yield { type: "native_thinking_block", block };
             heldThinking.length = 0;
-            break;
+            break message;
           case "error": {
             // A mid-stream `error` frame ends an already-started generation. It is never retryable HERE
             // whatever it says: content has been streamed and R6-6 forbids replaying an effectful turn.
@@ -2279,6 +2308,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
       return;
     } finally {
       // BYTE COUNTS ONLY -- never content, never a header, never opaque state (Global Constraints).
+      await frames.return(undefined).catch(() => {});
       ctx.log({ kind: "provider.stream", providerId: ctx.connection.providerId, model: req.model, bytes });
     }
 
