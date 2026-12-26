@@ -70202,13 +70202,12 @@
         "value": {
           "how": "automatic",
           "life": {
-            "seconds": 7200,
-            "basis": "typical",
+            "atMostSeconds": 7200,
             "renewedByRead": true
           }
         },
         "source": "official-doc",
-        "sourceRef": "https://console.groq.com/docs/prompt-caching",
+        "sourceRef": "https://console.groq.com/docs/prompt-caching (gone after two hours without use; hits are not guaranteed before that)",
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
@@ -70303,13 +70302,12 @@
         "value": {
           "how": "automatic",
           "life": {
-            "seconds": 7200,
-            "basis": "typical",
+            "atMostSeconds": 7200,
             "renewedByRead": true
           }
         },
         "source": "official-doc",
-        "sourceRef": "https://console.groq.com/docs/prompt-caching",
+        "sourceRef": "https://console.groq.com/docs/prompt-caching (gone after two hours without use; hits are not guaranteed before that)",
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
@@ -70404,13 +70402,12 @@
         "value": {
           "how": "automatic",
           "life": {
-            "seconds": 7200,
-            "basis": "typical",
+            "atMostSeconds": 7200,
             "renewedByRead": true
           }
         },
         "source": "official-doc",
-        "sourceRef": "https://console.groq.com/docs/prompt-caching",
+        "sourceRef": "https://console.groq.com/docs/prompt-caching (gone after two hours without use; hits are not guaranteed before that)",
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },

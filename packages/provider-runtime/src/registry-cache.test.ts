@@ -46,6 +46,7 @@ describe("a longer cache life is priced by its own maker (0.0.154)", () => {
     expect(estimateCostUsd({ ...million, cacheWrite1hTokens: 1_000_000 }, kimi).costUsd).toBeCloseTo(4, 10);
   });
 
+  // The rule alone: Google's answers don't name written tokens (read 2026-12-26), so no session's cost shows this yet.
   test("Gemini 4: a write costs what plain input does until 12 January 2027, and 1.25x from then on", () => {
     const carbon = shipped("google/gemini-4-carbon");
     expect(estimateCostUsd(million, carbon, new Date("2027-01-11T00:00:00Z")).costUsd).toBeCloseTo(4, 10);

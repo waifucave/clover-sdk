@@ -211,6 +211,23 @@ describe("a plugin's Responses turns through the socket door", () => {
     expect(second!.body["input"]).toEqual([{ type: "message", role: "user", content: [{ type: "input_text", text: "next 2" }] }]);
   });
 
+  test("0.0.154: over the socket too, a Codex subagent goes under its main conversation and asks for no cache life", async () => {
+    const fake = startFake();
+    const adapter = modelAdapterFromProviderAdapter(
+      createCodexOauthAdapter({
+        generatedBaseUrl: CODEX_BASE,
+        descriptors: (model) => ({ ...descriptor({ key: `codex-oauth/${model}` }), promptCacheKey: { value: true, source: "official-doc", confidence: "declared" } }),
+        websocket: { rows: (id) => (id === "codex-oauth" ? { api: CODEX_BASE } : undefined) },
+      }),
+      { auth: { name: "codex", material: "oauth" } },
+    );
+    const req: TurnRequest = { model: "gpt-5-codex", messages: [{ role: "user", content: "start" }], cacheKey: "conv-door:agent-1", cacheSession: "conv-door", promptCacheOption: "12h" };
+    for await (const _event of adapter.streamTurn(req, codexContext(fake))) void _event;
+    const { headers, body } = fake.ws()[0]!;
+    expect([headers["session-id"], headers["thread-id"], body["prompt_cache_key"]]).toEqual(["conv-door", "conv-door:agent-1", "conv-door"]);
+    expect(body).not.toHaveProperty("prompt_cache_options");
+  });
+
   test("a Codex turn sends responses_websockets=2026-02-06 on the handshake, and its HTTP request keeps responses=experimental", async () => {
     const fake = startFake({ requiredBeta: "responses_websockets=2026-02-06" });
     const adapter = codexPlugin();

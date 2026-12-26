@@ -21,7 +21,7 @@ import { createSystemPromptAssembler } from "../context/assembler.ts";
 import { fakeAnthropicCatalog, startAnthropicFake } from "./anthropic-fake.test-support.ts";
 import { SCENARIO_MODELS, startScenarioFake } from "./scenario-fake.ts";
 
-async function drive(config: RuntimeConfig, provider: Provider, identity: { providerId: string; modelKey: string; family: string }, prompts: string[], home: string, describeModel?: EngineOptions["describeModel"]): Promise<void> {
+async function drive(config: RuntimeConfig, provider: Provider, identity: { providerId: string; modelKey: string; family: string }, prompts: string[], home: string, describeModel?: EngineOptions["describeModel"], priceUsage?: EngineOptions["priceUsage"]): Promise<WinterFrame[]> {
   const { host, runtime } = createInMemoryChannel();
   const done = runEngine({
     config,
@@ -30,6 +30,7 @@ async function drive(config: RuntimeConfig, provider: Provider, identity: { prov
     provider,
     tools: stubExecutor,
     ...(describeModel !== undefined ? { describeModel } : {}),
+    ...(priceUsage !== undefined ? { priceUsage } : {}),
     providerIdentity: identity,
     // The real assembler, so the Anthropic request carries cache-marked system blocks.
     systemPromptAssembler: createSystemPromptAssembler({ home, settings: () => ({}) }),
@@ -46,6 +47,7 @@ async function drive(config: RuntimeConfig, provider: Provider, identity: { prov
   host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
   await done;
   await reader;
+  return frames;
 }
 
 describe("the prompt-cache fields on the wire (WS-23 items 6, 8, 9)", () => {
@@ -111,6 +113,33 @@ describe("the prompt-cache fields on the wire (WS-23 items 6, 8, 9)", () => {
     } finally {
       await fake.close();
       rmSync(cwd, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("0.0.154, OpenAI Responses: written tokens reach the result's usage and its cost at 1.25 times the input price", async () => {
+    const model = "openai/gpt-6.2-sol";
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => {
+        const usage = { input_tokens: 12_000, output_tokens: 0, input_tokens_details: { cached_tokens: 4_000, cache_write_tokens: 7_000, cache_write_tokens_details: { ttl_30m_tokens: 7_000, ttl_12h_tokens: 0 } } };
+        const item = { id: "m", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "ok", annotations: [] }] };
+        const frames = [{ type: "response.created", response: { id: "r", model: "gpt-6.2-sol" } }, { type: "response.output_text.delta", item_id: "m", output_index: 0, content_index: 0, delta: "ok" }, { type: "response.completed", response: { id: "r", status: "completed", usage, output: [item] } }];
+        return new Response(frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+      },
+    });
+    const home = mkdtempSync(join(tmpdir(), "winter-cache-cost-home-"));
+    try {
+      const config = { sessionId: "cache-cost", cwd: "/tmp/cache-cost", model, persistSession: false, provider: { providerId: "openai", authRef: { kind: "inline", value: "fixture" }, connection: { baseUrl: `http://127.0.0.1:${server.port}`, local: true } } } as RuntimeConfig;
+      const wiring = buildSessionProvider({ config, env: {}, credentials: createMemoryCredentialStore() });
+      const frames = await drive(config, wiring.provider, { providerId: "openai", modelKey: model, family: "openai" }, ["one"], home, undefined, wiring.priceUsage);
+      const result = frames.map((f) => (f as unknown as { message?: Record<string, unknown> }).message).find((m) => m?.["type"] === "result")!;
+      expect(result["usage"]).toMatchObject({ input_tokens: 1_000, cache_read_input_tokens: 4_000, cache_creation_input_tokens: 7_000 });
+      // $2 input, $0.10 read, $2.50 written, per million.
+      expect(result["total_cost_usd"]).toBeCloseTo((1_000 * 2 + 4_000 * 0.1 + 7_000 * 2.5) / 1e6, 10);
+    } finally {
+      await server.stop(true);
       rmSync(home, { recursive: true, force: true });
     }
   });

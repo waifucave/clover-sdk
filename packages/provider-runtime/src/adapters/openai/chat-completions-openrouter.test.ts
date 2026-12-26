@@ -171,7 +171,7 @@ describe("0.0.154: a longer cache life over Chat Completions (Kimi, Qwen, OpenAI
   // https://platform.kimi.ai/docs/guide/context-caching: `"prompt_cache_options": {"mode": "implicit", "ttl": "1h"}`
   test("the life asked for goes out as `prompt_cache_options`; without one there is no such field", () => {
     const req = { model: "kimi-k3.1-pro", messages: [{ role: "user" as const, content: "hi" }] };
-    const plain = { effort: undefined, wantsEncryptedContent: false, enabled: false };
+    const plain = { wantsEncryptedContent: false, enabled: false };
     const kimi = catalog.models.find((m) => m.key === "moonshot/kimi-k3.1-pro");
     expect(buildChatBody({ ...req, promptCacheOption: "1h" }, plain, kimi, false, {})["prompt_cache_options"]).toEqual({ mode: "implicit", ttl: "1h" });
     expect(buildChatBody(req, plain, kimi, false, {})).not.toHaveProperty("prompt_cache_options");

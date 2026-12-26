@@ -19,13 +19,13 @@ describe("a longer cache life and the written tokens (0.0.154)", () => {
 
   // The usage object of the maker's own guide (https://developers.openai.com/api/docs/guides/prompt-caching, read 2026-12-26).
   const usageOf = (details: Record<string, unknown>) =>
-    new ResponsesStreamMapper().map(JSON.stringify({ type: "response.completed", response: { usage: { input_tokens: 10_000, output_tokens: 7, input_tokens_details: details } } })).find((e) => e.type === "usage");
+    new ResponsesStreamMapper().map(JSON.stringify({ type: "response.completed", response: { usage: { input_tokens: 12_000, output_tokens: 7, input_tokens_details: details } } })).find((e) => e.type === "usage");
 
   test("read, written and plain tokens are counted apart, the twelve-hour ones by name", () => {
-    expect(usageOf({ cached_tokens: 6_000, cache_write_tokens: 3_000, cache_write_tokens_details: { ttl_30m_tokens: 1_000, ttl_12h_tokens: 2_000 } })).toEqual({
-      type: "usage", inputTokens: 1_000, outputTokens: 7, cacheReadTokens: 6_000, cacheWriteTokens: 3_000, cacheWrite12hTokens: 2_000,
+    expect(usageOf({ cached_tokens: 4_000, cache_write_tokens: 7_000, cache_write_tokens_details: { ttl_30m_tokens: 3_000, ttl_12h_tokens: 4_000 } })).toEqual({
+      type: "usage", inputTokens: 1_000, outputTokens: 7, cacheReadTokens: 4_000, cacheWriteTokens: 7_000, cacheWrite12hTokens: 4_000,
     });
-    expect(usageOf({ cached_tokens: 6_000 })).toEqual({ type: "usage", inputTokens: 4_000, outputTokens: 7, cacheReadTokens: 6_000 });
+    expect(usageOf({ cached_tokens: 4_000 })).toEqual({ type: "usage", inputTokens: 8_000, outputTokens: 7, cacheReadTokens: 4_000 });
   });
 });
 
