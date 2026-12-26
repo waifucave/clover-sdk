@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.156
 
 - A Bash command started with `run_in_background: true` runs until it ends, is stopped, reaches the output limit or its session ends. It used to get the foreground's two minutes. An explicit `timeout` still limits a background command, up to two hours. The same applies to `exec_command`. Foreground commands keep their two minutes by default and ten at most.
 
