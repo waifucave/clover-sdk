@@ -28,6 +28,7 @@ import { validateCatalog } from "../packages/provider-catalog/src/validate.ts";
 // WS-13c §1: the family stamp is the SAME function `mergeLayers` calls — one implementation of
 // "which family is this", two assemblers, and a pipeline test that pins them byte-identical.
 import { stampFamilyFields } from "../packages/provider-catalog/src/families.ts";
+import { expandBedrockProfiles } from "../packages/provider-catalog/src/extract/bedrock-claude.ts";
 import type { ModelFamilyDescriptor, WinterCatalog, WinterProviderDescriptor } from "../packages/provider-catalog/src/types.ts";
 import { applyPricingPatches, applyPromptCacheRecords, type PromptCacheOverlay, type ModelPricingPatches, type UnstampedModelDescriptor } from "../packages/provider-catalog/src/extract/merge.ts";
 
@@ -112,10 +113,10 @@ export function buildCatalog(): BuildResult {
   const overlayProviderIds = new Set(overlayProviders.map((p) => p.id));
   const overlayModelKeys = new Set(overlayModels.map((m) => m.key));
   const providers = [...upstreamProviders.filter((p) => !overlayProviderIds.has(p.id)), ...overlayProviders];
-  const models = applyPromptCacheRecords(
+  const models = expandBedrockProfiles(applyPromptCacheRecords(
     applyPricingPatches([...upstreamModels.filter((m) => !overlayModelKeys.has(m.key)), ...overlayModels], pricingPatches),
     promptCache,
-  );
+  ), overlayModelKeys);
 
   // Deterministic order — the byte-identical-regeneration test needs one canonical ordering, and
   // "whatever order the layers happened to be written in" is not one. Families sort by `id` for the

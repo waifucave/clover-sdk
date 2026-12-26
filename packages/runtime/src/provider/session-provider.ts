@@ -35,7 +35,7 @@
 //   4. NO AMBIENT CREDENTIAL SCAN (R6-10). The composite store below can serve `env` refs, but only
 //      ones a host NAMED. Nothing here reads `ANTHROPIC_API_KEY` because it happened to be exported.
 import type { WinterCatalog, WinterModelDescriptor, WinterProviderDescriptor } from "@waifucave/clover-provider-catalog";
-import { loadCatalog } from "@waifucave/clover-provider-catalog";
+import { bedrockModelForRegion, loadCatalog } from "@waifucave/clover-provider-catalog";
 import type { CredentialRef, ProviderConnectionConfig, ProviderSelection, RuntimeConfig } from "@waifucave/clover-agent-sdk";
 import type { CredentialStore, ModelInfo, ProviderAdapter, ProviderContext, ProviderRegistry, ResolvedModel } from "@waifucave/clover-provider-runtime";
 import {
@@ -865,7 +865,9 @@ export function buildSessionProvider(opts: SessionProviderOptions): SessionProvi
     // session is actually billed on. A per-token number for a seat is not a smaller error than no
     // number; it is a wrong one that reads as authoritative, so the row's own basis governs.
     if (result.provider.pricingBasis !== "token") return undefined;
-    const estimate = estimateCostUsd({ inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, ...(usage.cacheReadTokens !== undefined ? { cacheReadTokens: usage.cacheReadTokens } : {}), ...(usage.cacheWriteTokens !== undefined ? { cacheWriteTokens: usage.cacheWriteTokens } : {}), ...(usage.cacheWrite1hTokens !== undefined ? { cacheWrite1hTokens: usage.cacheWrite1hTokens } : {}), ...(usage.cacheWrite12hTokens !== undefined ? { cacheWrite12hTokens: usage.cacheWrite12hTokens } : {}) }, result.descriptor);
+    const region = result.providerId === "bedrock" ? describeTargetMaterial(result).connection?.region : undefined;
+    const priced = region === undefined ? result.descriptor : bedrockModelForRegion(result.descriptor, region);
+    const estimate = estimateCostUsd({ inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, ...(usage.cacheReadTokens !== undefined ? { cacheReadTokens: usage.cacheReadTokens } : {}), ...(usage.cacheWriteTokens !== undefined ? { cacheWriteTokens: usage.cacheWriteTokens } : {}), ...(usage.cacheWrite1hTokens !== undefined ? { cacheWrite1hTokens: usage.cacheWrite1hTokens } : {}), ...(usage.cacheWrite12hTokens !== undefined ? { cacheWrite12hTokens: usage.cacheWrite12hTokens } : {}) }, priced);
     if (estimate.costBasis !== "list") return undefined;
     const apiProvider = apiProviderFor(result.providerId);
     const contextWindow = result.descriptor.contextWindow?.value;
@@ -1060,6 +1062,8 @@ export function buildSessionProvider(opts: SessionProviderOptions): SessionProvi
     return resolveSlotToProvider({
       catalog,
       active: computeActiveSlotSet({ catalog, currentModelKey: sessionModelKey, customSlots: undefined }),
+      currentModelKey: sessionModelKey,
+      bedrockRegion: config.provider?.connection?.region,
       requested,
       hasCredential: (providerId) => (providerId === sessionProviderId() ? "present" : "unknown"),
       providerEnabled: () => true,

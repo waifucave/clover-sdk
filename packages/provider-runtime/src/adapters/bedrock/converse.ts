@@ -44,6 +44,7 @@
 //     the descriptor's own `readableState` evidence). A signature NEVER leaves native state.
 
 import type { ToolCalling, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
+import { bedrockInferenceId } from "@waifucave/clover-provider-catalog";
 import type {
   ContentBlockLike,
   CredentialRef,
@@ -1111,8 +1112,9 @@ async function* streamBedrockTurn(req: TurnRequest, ctx: ProviderContext, deps: 
 
   const base = runtimeBase(ctx, region, deps.options.vendorBaseUrl);
   const policy = policyFor(base, ctx);
-  const streaming = deps.streamingFor(req.model);
-  const url = `${base.url}/model/${encodeURIComponent(req.model)}/${streaming ? "converse-stream" : "converse"}`;
+  const modelId = bedrockInferenceId(req.model, region);
+  const streaming = deps.streamingFor(modelId);
+  const url = `${base.url}/model/${encodeURIComponent(modelId)}/${streaming ? "converse-stream" : "converse"}`;
   const retryPolicy = createRetryPolicy(deps.options.retry ?? {});
 
   const fold = new ConverseFold(req.requestSummary === true);

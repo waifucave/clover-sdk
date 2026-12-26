@@ -358,6 +358,114 @@
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
+    "bedrock/global.anthropic.claude-fable-5-1": {
+      "value": {
+        "inputPerMTokUsd": 10,
+        "outputPerMTokUsd": 50,
+        "cacheReadPerMTokUsd": 0.25,
+        "cacheWritePerMTokUsd": 12.5
+      },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Fable 5.1, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-fable-5": {
+      "value": {
+        "inputPerMTokUsd": 10,
+        "outputPerMTokUsd": 50,
+        "cacheReadPerMTokUsd": 1,
+        "cacheWritePerMTokUsd": 12.5
+      },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Fable 5, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-mythos-5-1": {
+      "value": {
+        "inputPerMTokUsd": 10,
+        "outputPerMTokUsd": 50,
+        "cacheReadPerMTokUsd": 0.25,
+        "cacheWritePerMTokUsd": 12.5
+      },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Mythos 5.1, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-mythos-5-2": {
+      "value": {
+        "inputPerMTokUsd": 8,
+        "outputPerMTokUsd": 40,
+        "cacheReadPerMTokUsd": 0.2,
+        "cacheWritePerMTokUsd": 10
+      },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Mythos 5.2, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-opus-5": {
+      "value": {
+        "inputPerMTokUsd": 5,
+        "outputPerMTokUsd": 25,
+        "cacheReadPerMTokUsd": 0.5,
+        "cacheWritePerMTokUsd": 6.25
+      },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Opus 5, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-sonnet-5": {
+      "value": {
+        "inputPerMTokUsd": 2,
+        "outputPerMTokUsd": 10,
+        "cacheReadPerMTokUsd": 0.2,
+        "cacheWritePerMTokUsd": 2.5
+      },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Sonnet 5, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-opus-4-8": {
+      "value": {
+        "inputPerMTokUsd": 5,
+        "outputPerMTokUsd": 25,
+        "cacheReadPerMTokUsd": 0.5,
+        "cacheWritePerMTokUsd": 6.25
+      },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Opus 4.8, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/global.anthropic.claude-opus-4-5-20251101-v1:0": {
+      "value": {
+        "inputPerMTokUsd": 5,
+        "outputPerMTokUsd": 25,
+        "cacheReadPerMTokUsd": 0.5,
+        "cacheWritePerMTokUsd": 6.25
+      },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Opus 4.5, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "bedrock/us.anthropic.claude-opus-4-1-20250805-v1:0": {
+      "value": {
+        "inputPerMTokUsd": 15,
+        "outputPerMTokUsd": 75,
+        "cacheReadPerMTokUsd": 1.5,
+        "cacheWritePerMTokUsd": 18.75
+      },
+      "source": "official-doc",
+      "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Opus 4.1, US, 5-minute cache writes only.",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z"
+    },
     "bedrock/amazon.nova-micro-v1:0": {
       "value": { "inputPerMTokUsd": 0.035, "outputPerMTokUsd": 0.14, "cacheReadPerMTokUsd": 0.00875, "cacheWritePerMTokUsd": 0 },
       "source": "official-doc",

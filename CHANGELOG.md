@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Claude on Amazon Bedrock has separate choices for global, geographic and single-Region inference. Saved short IDs still work. Claude slots prefer global by default and keep a chosen geography. Sonnet 4.6 can return 64,000 tokens. The catalog gives the retirement dates and replacements for Sonnet 4.5, Opus 4.5 and Opus 4.1. See the [profile and price table](docs/bedrock-claude.md).
 - The coding agent over ACP accepts pictures from the first message on. `query` takes a string or `{ text, images: [{ mimeType, data }] }` (base64) for a single turn or for each item in a prompt stream. Pictures stay with the message on resume. A picture sent during a tool round waits for its own turn.
 
 ## 0.0.157

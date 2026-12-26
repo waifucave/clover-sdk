@@ -88282,65 +88282,92 @@
       "upstreamId": "anthropic.claude-haiku-4-5",
       "displayName": "Claude Haiku 4.5 (Bedrock)",
       "aliases": [],
-      "$comment": "cat34 (2026-09-27): promoted from the upstream layer to carry official evidence for maxOutputTokens (each field's sourceRef names its page). Otherwise the upstream-extracted row verbatim (copied whole: the overlay replaces a row, it never merges one); only those fields differ.",
+      "$comment": "Saved short key. The adapter completes it for Converse. The profile rows are expanded at catalog build.",
       "endpoints": [
         "chat"
       ],
       "contextWindow": {
         "value": 200000,
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-haiku-4-5",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "inputModalities": {
         "value": [
           "text",
           "image"
         ],
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-haiku-4-5",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "outputModalities": {
         "value": [
           "text"
         ],
-        "source": "winter-default",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-haiku-4-5 — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "unknown"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "toolCalling": {
         "value": "native",
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-haiku-4-5",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "nativeTools": {
         "value": true,
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-haiku-4-5",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html (read 2026-09-27): \"Max output tokens: 64K\" — stated as \"64K\" directly on AWS's own Bedrock model card",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "current-tool-loop",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/anthropic.claude-haiku-4-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
       },
       "promptCaching": {
         "value": true,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
-        "observedAt": "2026-12-26T00:00:00Z",
-        "confidence": "declared"
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       }
     },
     {
@@ -88349,65 +88376,107 @@
       "upstreamId": "anthropic.claude-opus-4-6",
       "displayName": "Claude Opus 4.6 (Bedrock)",
       "aliases": [],
-      "$comment": "cat34 (2026-09-27): promoted from the upstream layer to carry official evidence for maxOutputTokens (each field's sourceRef names its page). Otherwise the upstream-extracted row verbatim (copied whole: the overlay replaces a row, it never merges one); only those fields differ.",
+      "$comment": "Saved short key. The adapter completes it for Converse. The profile rows are expanded at catalog build.",
       "endpoints": [
         "chat"
       ],
       "contextWindow": {
         "value": 1000000,
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-opus-4-6",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "inputModalities": {
         "value": [
           "text",
           "image"
         ],
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-opus-4-6",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "outputModalities": {
         "value": [
           "text"
         ],
-        "source": "winter-default",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-opus-4-6 — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "unknown"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "toolCalling": {
         "value": "native",
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-opus-4-6",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "nativeTools": {
         "value": true,
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-opus-4-6",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 128000,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html (read 2026-09-27): \"Max output tokens: 128K\"",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/anthropic.claude-opus-4-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
       },
       "promptCaching": {
         "value": true,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
-        "observedAt": "2026-12-26T00:00:00Z",
-        "confidence": "declared"
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       }
     },
     {
@@ -88416,65 +88485,113 @@
       "upstreamId": "anthropic.claude-opus-4-7",
       "displayName": "Claude Opus 4.7 (Bedrock)",
       "aliases": [],
-      "$comment": "cat34 (2026-09-27): promoted from the upstream layer to carry official evidence for maxOutputTokens (each field's sourceRef names its page). Otherwise the upstream-extracted row verbatim (copied whole: the overlay replaces a row, it never merges one); only those fields differ.",
+      "$comment": "Saved short key. The adapter completes it for Converse. The profile rows are expanded at catalog build.",
       "endpoints": [
         "chat"
       ],
       "contextWindow": {
         "value": 1000000,
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-opus-4-7",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-7.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "inputModalities": {
         "value": [
           "text",
           "image"
         ],
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-opus-4-7",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-7.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "outputModalities": {
         "value": [
           "text"
         ],
-        "source": "winter-default",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-opus-4-7 — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "unknown"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-7.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "toolCalling": {
         "value": "native",
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-opus-4-7",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-7.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "nativeTools": {
         "value": true,
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-opus-4-7",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-7.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 128000,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-7.html (read 2026-09-27): \"Max output tokens: 128K\"",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-7.html",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-7.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/anthropic.claude-opus-4-7"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-7.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
       },
       "promptCaching": {
         "value": true,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
-        "observedAt": "2026-12-26T00:00:00Z",
-        "confidence": "declared"
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-7.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       }
     },
     {
@@ -89190,65 +89307,106 @@
       "upstreamId": "anthropic.claude-sonnet-4-5",
       "displayName": "Claude Sonnet 4.5 (Bedrock)",
       "aliases": [],
-      "$comment": "cat34 (2026-09-27): promoted from the upstream layer to carry official evidence for maxOutputTokens (each field's sourceRef names its page). Otherwise the upstream-extracted row verbatim (copied whole: the overlay replaces a row, it never merges one); only those fields differ. — 2026-11-24 refresh: https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-11-24): claude-sonnet-4-5-20250929 retires on the Claude API on 2026-11-30; Amazon Bedrock sets its own lifecycle dates (same page), so this row's date is Bedrock's to state. Status stays `candidate`.",
+      "$comment": "Saved short key. The adapter completes it for Converse. The profile rows are expanded at catalog build.",
       "endpoints": [
         "chat"
       ],
       "contextWindow": {
         "value": 200000,
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-sonnet-4-5",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "inputModalities": {
         "value": [
           "text",
           "image"
         ],
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-sonnet-4-5",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "outputModalities": {
         "value": [
           "text"
         ],
-        "source": "winter-default",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-sonnet-4-5 — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "unknown"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "toolCalling": {
         "value": "native",
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-sonnet-4-5",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "nativeTools": {
         "value": true,
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-sonnet-4-5",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html (read 2026-09-27): \"Max output tokens: 64K\"",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "current-tool-loop",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/anthropic.claude-sonnet-4-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
       },
       "promptCaching": {
         "value": true,
         "source": "official-doc",
         "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
-        "observedAt": "2026-12-26T00:00:00Z",
-        "confidence": "declared"
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-04-08",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html — commercial Regions. GovCloud ends 2027-04-27.",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "successor": {
+        "value": "anthropic.claude-sonnet-4-6",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html — next active version with the same geography. See https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards-anthropic.html",
+        "confidence": "inferred",
+        "observedAt": "2026-12-26T00:00:00Z"
       }
     },
     {
@@ -89257,66 +89415,1156 @@
       "upstreamId": "anthropic.claude-sonnet-4-6",
       "displayName": "Claude Sonnet 4.6 (Bedrock)",
       "aliases": [],
-      "$comment": "cat34 (2026-09-27): promoted from the upstream layer to carry official evidence for maxOutputTokens (each field's sourceRef names its page). Otherwise the upstream-extracted row verbatim (copied whole: the overlay replaces a row, it never merges one); only those fields differ.",
+      "$comment": "Saved short key. The adapter completes it for Converse. The profile rows are expanded at catalog build.",
       "endpoints": [
         "chat"
       ],
       "contextWindow": {
         "value": 1000000,
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-sonnet-4-6",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "inputModalities": {
         "value": [
           "text",
           "image"
         ],
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-sonnet-4-6",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "outputModalities": {
         "value": [
           "text"
         ],
-        "source": "winter-default",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-sonnet-4-6 — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "unknown"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "toolCalling": {
         "value": "native",
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-sonnet-4-6",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "nativeTools": {
         "value": true,
-        "source": "upstream-static",
-        "sourceRef": "open-sse/config/providers/registry/bedrock/index.ts#anthropic.claude-sonnet-4-6",
-        "observedAt": "2026-09-05T00:00:00Z",
-        "confidence": "inferred"
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
       "maxOutputTokens": {
-        "value": 128000,
+        "value": 64000,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html (read 2026-09-27): \"Max output tokens: 128K\"",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/anthropic.claude-sonnet-4-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
       },
       "promptCaching": {
         "value": true,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
-        "observedAt": "2026-12-26T00:00:00Z",
-        "confidence": "declared"
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       }
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-fable-5-1",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-fable-5-1",
+      "displayName": "Claude Fable 5.1 (Bedrock)",
+      "aliases": [],
+      "$comment": "Converse global profile. Other documented profiles are expanded at catalog build.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/global.anthropic.claude-fable-5-1"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      }
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-fable-5",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-fable-5",
+      "displayName": "Claude Fable 5 (Bedrock)",
+      "aliases": [],
+      "$comment": "Converse global profile. Other documented profiles are expanded at catalog build.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/global.anthropic.claude-fable-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      }
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-mythos-5-1",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-mythos-5-1",
+      "displayName": "Claude Mythos 5.1 (Bedrock)",
+      "aliases": [],
+      "$comment": "Converse global profile. Other documented profiles are expanded at catalog build.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-1.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/global.anthropic.claude-mythos-5-1"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-1.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      }
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-mythos-5-2",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-mythos-5-2",
+      "displayName": "Claude Mythos 5.2 (Bedrock)",
+      "aliases": [],
+      "$comment": "Converse global profile. Other documented profiles are expanded at catalog build.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-2.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-2.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-2.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-2.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-2.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-2.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-2.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/global.anthropic.claude-mythos-5-2"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-2.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-2.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      }
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-opus-5",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-opus-5",
+      "displayName": "Claude Opus 5 (Bedrock)",
+      "aliases": [],
+      "$comment": "Converse global profile. Other documented profiles are expanded at catalog build.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled"
+      ],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/global.anthropic.claude-opus-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      }
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-sonnet-5",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-sonnet-5",
+      "displayName": "Claude Sonnet 5 (Bedrock)",
+      "aliases": [],
+      "$comment": "Converse global profile. Other documented profiles are expanded at catalog build.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled"
+      ],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/global.anthropic.claude-sonnet-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      }
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-opus-4-8",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-opus-4-8",
+      "displayName": "Claude Opus 4.8 (Bedrock)",
+      "aliases": [],
+      "$comment": "Converse global profile. Other documented profiles are expanded at catalog build.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-8.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-8.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-8.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-8.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-8.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled"
+      ],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-8.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-8.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/global.anthropic.claude-opus-4-8"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-8.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-8.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      }
+    },
+    {
+      "key": "bedrock/global.anthropic.claude-opus-4-5-20251101-v1:0",
+      "providerId": "bedrock",
+      "upstreamId": "global.anthropic.claude-opus-4-5-20251101-v1:0",
+      "displayName": "Claude Opus 4.5 (Bedrock)",
+      "aliases": [],
+      "$comment": "Converse global profile. Other documented profiles are expanded at catalog build.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 200000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "current-tool-loop",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/global.anthropic.claude-opus-4-5-20251101-v1:0"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-05-23",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "successor": {
+        "value": "global.anthropic.claude-opus-4-8",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html — next active version with the same geography. See https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards-anthropic.html",
+        "confidence": "inferred",
+        "observedAt": "2026-12-26T00:00:00Z"
+      }
+    },
+    {
+      "key": "bedrock/us.anthropic.claude-opus-4-1-20250805-v1:0",
+      "providerId": "bedrock",
+      "upstreamId": "us.anthropic.claude-opus-4-1-20250805-v1:0",
+      "displayName": "Claude Opus 4.1 (Bedrock · US)",
+      "aliases": [],
+      "$comment": "Only the US profile supports Converse.",
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 200000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 32000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html",
+          "confidence": "declared",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "opaque-provider-state",
+        "replayScope": {
+          "value": "current-tool-loop",
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html and https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "bedrock/us.anthropic.claude-opus-4-1-20250805-v1:0"
+          ],
+          "source": "official-doc",
+          "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html",
+          "confidence": "inferred",
+          "observedAt": "2026-12-26T00:00:00Z"
+        }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-01-08",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "successor": {
+        "value": "us.anthropic.claude-opus-4-8",
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html — next active version with the same geography. See https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards-anthropic.html",
+        "confidence": "inferred",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "canonicalModelId": "claude-opus-4.1"
     },
     {
       "key": "bedrock/openai.gpt-oss-120b-1:0",

@@ -10,7 +10,7 @@
 // worse, into a quiet resolution onto a model nobody asked for) is the exact behaviour the whole
 // spec family forbids.
 import type { FamilySlot, ModelFamilyDescriptor, WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
-import { CLAUDE_FAMILY_ID, OTHER_FAMILY_ID, SLOT_NAME_RE, canonicalModelIdOf, familyOfModelKey, resolveSlotName, rowsForCanonicalId } from "@waifucave/clover-provider-catalog";
+import { CLAUDE_FAMILY_ID, OTHER_FAMILY_ID, SLOT_NAME_RE, bedrockInferenceId, canonicalModelIdOf, familyOfModelKey, resolveSlotName, rowsForCanonicalId } from "@waifucave/clover-provider-catalog";
 import type { ActiveSlotSet, ModelSlotSetting, SlotView } from "@waifucave/clover-agent-sdk";
 
 /**
@@ -210,6 +210,9 @@ export type CredentialPresence = "present" | "absent" | "unknown";
 
 export interface SlotProviderResolutionInput {
   catalog: WinterCatalog;
+  /** A named Bedrock geography applies to Claude slots in this conversation too. */
+  currentModelKey?: string | undefined;
+  bedrockRegion?: string | undefined;
   active: ActiveSlotSet;
   requested: string;
   hasCredential: (providerId: string) => CredentialPresence;
@@ -264,8 +267,7 @@ interface OrderInput {
  *
  * (i) the family's `vendorProviders` in their listed order, a configured SUBSCRIPTION row before a
  * token row of the same vendor; (ii) `settings.preferredProviders`; (iii) `admission.tier` then
- * provider id. Deterministic at every level — two rows can never compare equal unless they are the
- * same provider, which `rowsForCanonicalId` cannot produce twice for one canonical id.
+ * provider id. A Bedrock model can have several inference profiles under that same provider.
  */
 function orderCandidates(rows: readonly WinterModelDescriptor[], order: OrderInput): WinterModelDescriptor[] {
   const { catalog, vendorProviders, preferredProviders, hasCredential } = order;
@@ -301,15 +303,38 @@ interface CanonicalResolutionInput extends SlotProviderResolutionInput {
   pinnedProvider: string | undefined;
   slot: { family: string; name: string; source: ActiveSlotSet["source"] };
   viaSlotName: boolean;
+  exactBedrockKey?: string;
+}
+
+// For an unqualified choice prefer global over the alphabetically first geography. A session on
+// a specific geography may only use that geography for another Claude slot. A fully-qualified
+// selection is explicit and still goes through the pass-through branch below.
+function bedrockChoice(input: CanonicalResolutionInput, candidates: WinterModelDescriptor[]): ((row: WinterModelDescriptor) => boolean) | undefined {
+  if (input.exactBedrockKey) return (row) => row.key === input.exactBedrockKey;
+  if (!input.canonicalModelId.startsWith("claude-")) return undefined;
+  const current = input.currentModelKey ?? "";
+  const geo = /^bedrock\/(us|eu|ca|jp|au|in)\.anthropic\.claude-/.exec(current);
+  if (geo) return (row) => row.key.startsWith(`bedrock/${geo[1]}.`);
+  const region = input.bedrockRegion ?? "";
+  const local = (key: string) => key.startsWith("bedrock/anthropic.claude-") && bedrockInferenceId(stripProviderPrefix(key), region).startsWith("anthropic.");
+  if (local(current)) return (row) => local(row.key);
+  const preferred = region.startsWith("us-gov-") ? "bedrock/us." : "bedrock/global.";
+  if (!candidates.some((row) => row.key.startsWith(`${preferred}anthropic.claude-`))) return undefined;
+  return (row) => row.providerId !== "bedrock" || row.key.startsWith(preferred);
 }
 
 /** §4 steps 1-6 for one canonical model: candidates, the two filters, the order, and the typed refusal. */
 function resolveCanonical(input: CanonicalResolutionInput): SlotProviderResolution {
   const { catalog, canonicalModelId, pinnedProvider, hasCredential, providerEnabled, preferredProviders, vendorProviders, slot, viaSlotName } = input;
   const candidates = rowsForCanonicalId(catalog, canonicalModelId);
+  const matchesProfile = bedrockChoice(input, candidates);
   const wouldServe: Array<{ key: string; providerId: string; why: string }> = [];
   const survivors: WinterModelDescriptor[] = [];
   for (const row of candidates) {
+    if (matchesProfile && !matchesProfile(row)) {
+      wouldServe.push({ key: row.key, providerId: row.providerId, why: "another Bedrock inference profile" });
+      continue;
+    }
     // Step 4 FIRST: a pin is a statement about which provider, so a pinned-out row is reported as
     // pinned out rather than as "no credential" — which would be a false claim about the user's
     // configuration.
@@ -381,9 +406,11 @@ export function resolveSlotToProvider(input: SlotProviderResolutionInput): SlotP
       };
     }
     if (view !== undefined) {
-      const pinnedProvider = active.source === "custom" ? input.customSlots?.find((c) => c.name === requested)?.provider : undefined;
+      const custom = active.source === "custom" ? input.customSlots?.find((c) => c.name === requested) : undefined;
+      const pinnedProvider = custom?.provider;
       return resolveCanonical({
         ...input,
+        ...(custom?.model.startsWith("bedrock/") ? { exactBedrockKey: custom.model } : {}),
         canonicalModelId: view.canonicalModelId,
         vendorProviders: vendorProvidersFor(catalog, undefined, view.canonicalModelId),
         pinnedProvider,

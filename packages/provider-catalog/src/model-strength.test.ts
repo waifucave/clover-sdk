@@ -25,7 +25,7 @@ describe("each model's class, set by hand (model-strength.ts)", () => {
     const counts = { strong: 0, medium: 0, weak: 0 };
     for (const cls of Object.values(MODEL_STRENGTH)) counts[cls]++;
     const unsure = readFileSync(join(import.meta.dir, "model-strength.ts"), "utf8").split("\n").filter((l) => /^\s+".*":\s+"(strong|medium|weak)",\s+\/\/ unsure$/.test(l)).length;
-    expect({ models: Object.keys(MODEL_STRENGTH).length, ...counts, unsure }).toEqual({ models: 627, strong: 107, medium: 210, weak: 310, unsure: 275 });
+    expect({ models: Object.keys(MODEL_STRENGTH).length, ...counts, unsure }).toEqual({ models: 630, strong: 110, medium: 210, weak: 310, unsure: 275 });
   });
 
   test("every catalog row carries its canonical model's class, stamped at build", () => {

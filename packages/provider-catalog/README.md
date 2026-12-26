@@ -1,6 +1,6 @@
 # `@waifucave/clover-provider-catalog`
 
-Winter's provider and model catalog as inert, validated DATA: 221 provider rows and 1727 model rows
+Winter's provider and model catalog as inert, validated DATA: 221 provider rows and 1806 model rows
 with their endpoints, auth kinds, pricing evidence, admission tier and provenance, plus the validator
 and the vocabularies the JSON Schema restates.
 
@@ -25,6 +25,11 @@ whole prompt (input + cache reads + cache writes) reaches a tier's `minPromptTok
 entirely at that tier -- Claude Haiku 5.5's "over 100,000 tokens" prices, OpenRouter's
 `min_prompt_tokens` overrides. A row without tiers is flat-priced, as before.
 `@waifucave/clover-provider-runtime`'s `estimateCostUsd` applies them.
+
+**Claude on Amazon Bedrock.** Choose a full key such as `bedrock/global.anthropic.claude-sonnet-5-5`
+or `bedrock/eu.anthropic.claude-sonnet-5-5`. The AWS connection still needs a source Region.
+`bedrockInferenceId(row.upstreamId, region)` gives the Converse ID. Pass the original catalog row to
+`bedrockModelForRegion(row, region)` for that connection's prices and end date.
 
 **Prompt caches.** `promptCache.value` is what the maker states about its prompt cache: `how` it works (`automatic` or `marks`),
 the `life` a plain request gets, the `longer` lives a request can ask for (with the request field and the price of a write as a
