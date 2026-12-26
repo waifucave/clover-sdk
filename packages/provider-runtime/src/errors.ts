@@ -340,12 +340,14 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   // would spend the 200-char budget on the JSON punctuation and the status text first. Same redaction
   // and scrub as the body gets. Every other dialect keeps the raw-body snippet, byte for byte.
   const flat = parseFlatError(body);
-  const snippet = scrubbedSnippet(redactCredentialMaterial(flat?.message ?? body, secrets));
+  const snippet = /^\s*<(?:!doctype\s+html|html|head|body)\b/i.test(body)
+    ? "the endpoint returned an HTML page instead of an API response"
+    : scrubbedSnippet(redactCredentialMaterial(flat?.message ?? body, secrets));
   const usage = status === 429 && providerCode !== undefined && providerCode.startsWith("usage_limit") ? parseUsageWindow(body) : {};
   const resetNote = usage.resetsInSeconds !== undefined ? ` — resets in ${Math.ceil(usage.resetsInSeconds / 60)} min` : "";
   const message = usage.resetsInSeconds !== undefined || usage.planType !== undefined
     ? `HTTP ${status} — usage limit reached${usage.planType !== undefined ? ` (plan: ${usage.planType})` : ""}${resetNote}`
-    : `HTTP ${status}${snippet.length > 0 ? ` — ${snippet}` : ""}`;
+    : `HTTP ${status} — ${snippet || refusalReason(status)}`;
   const parsedBody = parseJson(body);
   const retryAfterMs = retryDelayFromHeaders(headers) ?? googleRetryDelay(parsedBody) ?? (usage.resetsInSeconds !== undefined ? usage.resetsInSeconds * 1000 : undefined);
 
@@ -380,6 +382,50 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   // rather than thrown, so one mis-wired call site cannot take a stream down.
   return { code: "server", message: `${message} (unexpected non-error status)`, status, retryable: false, ...extra };
 }
+
+function refusalReason(status: number): string {
+  switch (status) {
+    case 400: case 422: return "the request we sent was invalid";
+    case 401: return "the provider could not authenticate this account";
+    case 402: return "the account needs credit or a billing change";
+    case 403: return "the account cannot access this resource";
+    case 404: return "the model or endpoint was not found";
+    case 408: return "the provider timed out waiting for the request";
+    case 413: return "the request was too large";
+    case 429: return "the provider's rate limit was reached";
+    case 529: return "the provider is overloaded";
+    default: return status >= 500 ? "the provider could not complete the request" : "the provider declined the request";
+  }
+}
+
+/** The same failure can arrive as an error event inside a 200. Only carry an actual status from
+ * the frame. A classification inferred from a code alone must not invent an HTTP response. */
+export function streamFailure(frame: Record<string, unknown>): ProviderError {
+  const payload = (frame.response && typeof frame.response === "object" ? frame.response : frame) as Record<string, unknown>;
+  const error = (payload.error && typeof payload.error === "object" ? payload.error : payload) as Record<string, unknown>;
+  const status = [frame.status, error.code, error.status].find((s): s is number => typeof s === "number" && Number.isInteger(s) && s >= 400 && s < 600);
+  const code = [error.code, error.type, error.status].find((s): s is string => typeof s === "string" && s.length > 0 && s !== "error");
+  const inferred = [code, error.type].find((s): s is string => typeof s === "string" && Object.hasOwn(STREAM_STATUSES, s));
+  const body = JSON.stringify({ error: payload.error ?? error });
+  const normalized = normalizeHttpError(status ?? (inferred ? STREAM_STATUSES[inferred]! : 500), new Headers(), body);
+  const { status: _status, ...fields } = normalized;
+  const detail = parseProviderErrorMessage(body);
+  return {
+    ...fields,
+    ...(status !== undefined ? { status } : {}),
+    ...(code ? { providerCode: code } : {}),
+    ...(isBillingErrorBody(payload) ? { code: "billing" as const } : {}),
+    message: detail ? scrubbedSnippet(detail) : status ? refusalReason(status) : "the provider reported an error while answering",
+    retryable: false,
+  };
+}
+
+const STREAM_STATUSES: Record<string, number> = {
+  invalid_request_error: 400, invalid_argument: 400, INVALID_ARGUMENT: 400, context_length_exceeded: 400,
+  invalid_api_key: 401, authentication_error: 401, UNAUTHENTICATED: 401, permission_error: 403, PERMISSION_DENIED: 403,
+  model_not_found: 404, NOT_FOUND: 404, request_too_large: 413, rate_limit_exceeded: 429, rate_limit_error: 429,
+  RESOURCE_EXHAUSTED: 429, usage_limit_reached: 429, usage_limit_exceeded: 429,
+};
 
 /**
  * The provider's own error MESSAGE, parsed out of the body -- never the raw body, whose other fields

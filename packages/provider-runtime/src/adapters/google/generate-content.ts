@@ -42,7 +42,7 @@
 import type { GeminiThinkingLevel, WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
-import { normalizeHttpError, normalizeThrown } from "../../errors.ts";
+import { normalizeHttpError, normalizeThrown, streamFailure } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
 import { applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
@@ -763,6 +763,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
           bytes += n;
         },
       })) {
+        if (!sse.data.trim()) continue;
         let payload: Record<string, unknown>;
         try {
           payload = JSON.parse(sse.data) as Record<string, unknown>;
@@ -771,6 +772,10 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
           return;
         }
 
+        if (payload?.error != null) {
+          yield { type: "error", error: streamFailure(payload) };
+          return;
+        }
         if (!started) {
           started = true;
           const modelVersion = payload["modelVersion"];

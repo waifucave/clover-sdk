@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- A malformed request refused on a Responses socket is no longer repeated over HTTP. Errors inside an answer carry the provider's reason and stop the stream once.
 - A refused request keeps its HTTP status if the connection closes during the explanation. Fast mode stops on account and billing limits.
 - A busy provider's millisecond or fractional wait and Google's retry delay are honoured before the next attempt.
 

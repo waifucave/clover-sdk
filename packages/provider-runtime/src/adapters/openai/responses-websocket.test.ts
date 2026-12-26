@@ -19,7 +19,7 @@ import { FAST_RETRY, collect, descriptor, testContext } from "./testing.ts";
 
 type Out = { type: "text"; text: string } | { type: "call"; name: string; args: string } | { type: "reasoning"; enc: string };
 /** One generation: its outputs, or a failure the socket reports, or a drop after `response.created`. */
-type Step = { out: Out[]; failOnSocket?: boolean; dropAfterCreated?: boolean; hold?: boolean; silentOnSocket?: boolean };
+type Step = { out: Out[]; failOnSocket?: boolean; invalidOnSocket?: boolean; dropAfterCreated?: boolean; hold?: boolean; silentOnSocket?: boolean };
 
 interface Recorded {
   transport: "http" | "ws";
@@ -152,6 +152,10 @@ function startFake(opts: { refuse?: boolean; hangUpgrade?: boolean; redirectUpgr
           const step = nextStep();
           // A socket that took the request and never answers it.
           if (step.silentOnSocket === true) return;
+          if (step.invalidOnSocket) {
+            ws.send(JSON.stringify({ type: "error", status: 400, error: { type: "invalid_request_error", message: "Invalid input" } }));
+            return;
+          }
           if (step.failOnSocket === true) {
             // A failed same-lane turn evicts the id it continued from.
             if (typeof previous === "string") state.last = undefined;
@@ -431,6 +435,14 @@ describe("Responses WebSocket mode: fallbacks", () => {
     const frames = wsFrames(ws);
     expect("previous_response_id" in frames[1]!.body).toBe(false);
     expect(frames[1]!.conn).not.toBe(frames[0]!.conn);
+  });
+
+  test("a malformed request on the socket is never resent over HTTP", async () => {
+    const ws = fake({ script: (n) => ({ ...toolRound(n), invalidOnSocket: true }) });
+    const events = await collect(adapterFor(ws).streamTurn(request([{ role: "user", content: "start" }]), testContext()));
+    expect(events.filter((e) => e.type === "error")).toMatchObject([{ error: { code: "bad_request", status: 400, retryable: false } }]);
+    expect(wsFrames(ws)).toHaveLength(1);
+    expect(http(ws)).toHaveLength(0);
   });
 
   test("a turn the socket fails before its first event runs over HTTP; the next turn is full on the same socket", async () => {

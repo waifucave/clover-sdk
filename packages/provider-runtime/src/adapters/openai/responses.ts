@@ -26,7 +26,7 @@
 //     in the output stream is a tool the model invoked that this adapter cannot express as a
 //     `tool_call_*` triple. WS-13 §9 forbids dropping it silently, so it is a typed refusal.
 
-import { isBillingErrorBody } from "../../errors.ts";
+import { streamFailure } from "../../errors.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createHash } from "node:crypto";
 import { parseSse } from "../../sse.ts";
@@ -947,16 +947,8 @@ export class ResponsesStreamMapper {
         return this.onCompleted(payload);
       case "response.failed":
       case "error":
-        // Review r1, I-6: a context overflow reported INSIDE the stream -- the Codex backend's shape, a
-        // `response.failed` / `error` event whose `error.code` is `context_length_exceeded` -- is the same
-        // typed `contextOverflow` a 400 carries, so the engine's reactive compaction reaches it too.
-        return this.failureCode(payload) === "context_length_exceeded"
-          ? [{ type: "error", error: { code: "bad_request", message: this.failureMessage(payload), retryable: false, providerCode: "context_length_exceeded", contextOverflow: true } }]
-          : isBillingErrorBody(payload["response"] !== null && typeof payload["response"] === "object" ? payload["response"] : payload)
-            ? // 0.0.57: an account that cannot pay, reported inside the stream (`error.code`/`type`
-              // `insufficient_quota` and its siblings): the same `billing` code a 429 carries.
-              [{ type: "error", error: { code: "billing", message: this.failureMessage(payload), retryable: false, ...(this.failureCode(payload) !== undefined ? { providerCode: this.failureCode(payload)! } : {}) } }]
-            : [{ type: "error", error: { code: "server", message: this.failureMessage(payload), retryable: false } }];
+        this.completed = true;
+        return [{ type: "error", error: streamFailure(payload) }];
       default:
         // Forward compatibility: an unknown event is ignored, exactly as the port did. The ONE
         // exception is an unrepresentable CALL, which arrives on `output_item.added`/`.done` and is
@@ -1203,20 +1195,6 @@ export class ResponsesStreamMapper {
     };
   }
 
-  /** The failure's own structured code (`response.error.code`, the `error` event's `error.code`, or its top-level `code`). */
-  private failureCode(payload: Record<string, unknown>): string | undefined {
-    const response = payload.response;
-    const error = response !== null && typeof response === "object" ? (response as { error?: unknown }).error : payload.error;
-    const code = error !== null && typeof error === "object" ? (error as { code?: unknown }).code : payload.code;
-    return typeof code === "string" ? code : undefined;
-  }
-
-  private failureMessage(payload: Record<string, unknown>): string {
-    const response = payload.response;
-    const error = response !== null && typeof response === "object" ? (response as { error?: unknown }).error : payload.error;
-    const message = error !== null && typeof error === "object" ? (error as { message?: unknown }).message : undefined;
-    return typeof message === "string" && message.length > 0 ? message : "the provider reported the response failed";
-  }
 }
 
 function itemOf(payload: Record<string, unknown>): Record<string, unknown> | undefined {
@@ -1452,11 +1430,13 @@ async function* consumeResponsesFrames(
   socket: ResponsesSocketTurn | undefined,
 ): AsyncGenerator<ProviderEvent> {
   try {
-    for await (const data of frames) {
+    framesLoop: for await (const data of frames) {
       policy.commit();
       for (const event of mapper.map(data)) {
         socket?.observe(event);
         yield withSpeed(event);
+        if (event.type === "error") return;
+        if (event.type === "done" && !socket) break framesLoop;
       }
       // Anything an observer queued while the stream was running (a quota state change) gets out
       // HERE: `pumpEvents` only pumps while `openStream` is in flight, so a push after that point
@@ -1466,6 +1446,7 @@ async function* consumeResponsesFrames(
     for (const event of mapper.finish()) {
       socket?.observe(event);
       yield withSpeed(event);
+      if (event.type === "error") return;
     }
     plan.onSuccess?.();
     // The recovery observation is pushed BY `onSuccess`, i.e. after the pump has already returned.

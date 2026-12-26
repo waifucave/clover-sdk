@@ -48,7 +48,7 @@
 // `reasoning_content` field Mistral does not define.
 
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
-import { isBillingErrorBody } from "../../errors.ts";
+import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
 import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
 import { carriesToolResultsAt, privilegedHeaders } from "./responses.ts";
@@ -895,26 +895,16 @@ export class ChatStreamMapper {
   }
 
   map(data: string): ProviderEvent[] {
+    if (this.completed) return [];
     if (isStreamTerminator(data)) return this.finalize();
     const payload = parseSseJson(data);
     if (payload === undefined) return [];
     const events: ProviderEvent[] = [];
 
     // A provider may report an error INSIDE a 200 stream rather than as a status.
-    const inlineError = payload.error;
-    if (inlineError !== null && typeof inlineError === "object") {
-      const message = (inlineError as { message?: unknown }).message;
-      const code = (inlineError as { code?: unknown }).code;
-      // 0.0.57: OpenRouter's mid-stream error carries a NUMERIC `code` (the status it would have sent,
-      // 402 for "insufficient credits") and `metadata.error_type` (`payment_required`); either, or a
-      // billing code / out-of-credit sentence, makes it `billing` (https://openrouter.ai/docs/api-reference/errors).
-      const billing = code === 402 || isBillingErrorBody(payload);
-      return [
-        {
-          type: "error",
-          error: { code: billing ? "billing" : "server", message: typeof message === "string" ? message : "the provider reported an error mid-stream", retryable: false, ...(typeof code === "string" ? { providerCode: code } : {}) },
-        },
-      ];
+    if (payload.error != null) {
+      this.completed = true;
+      return [{ type: "error", error: streamFailure(payload) }];
     }
 
     if (!this.started) {
@@ -1210,7 +1200,10 @@ export async function* chatTurn(
       onBytes: (n) => ctx.log({ kind: "provider.stream", providerId: ctx.connection.providerId, bytes: n }),
     })) {
       policy.commit();
-      for (const event of mapper.map(sse.data)) yield event;
+      for (const event of mapper.map(sse.data)) {
+        yield event;
+        if (event.type === "done" || event.type === "error") return;
+      }
     }
     for (const event of mapper.finish()) yield event;
   } catch (err) {
