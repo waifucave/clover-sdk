@@ -93,6 +93,7 @@ export {
 } from "../image-prep.ts";
 import { emptyPathSet, type ExtractedPaths } from "../paths-seam.ts";
 import { READ_CONTENT_MAX } from "../read-state.ts";
+import { windowsNetworkFileError } from "../../permissions/file-rules.ts";
 
 // --- Input (WS-06 §3.1, verbatim) -----------------------------------------------------------------
 
@@ -520,6 +521,8 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
     st = statSync(target);
   } catch (error) {
     if (error instanceof Error && error.name === "HostCodeProtectionError") return { output: `Error: ${error.message}`, isError: true };
+    const offline = process.platform === "win32" ? windowsNetworkFileError(error) : undefined;
+    if (offline) return { output: "Error: " + offline, isError: true };
     return { output: `Error: file not found: ${input.file_path}. Check the path and working folder.`, isError: true };
   }
   if (st.isDirectory()) {

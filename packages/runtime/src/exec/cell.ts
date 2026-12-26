@@ -44,9 +44,8 @@ export function setExecWorkerSpawnerForTest(spawner: WorkerSpawner | undefined):
 }
 
 /**
- * Whether a script worker can start here inside a sandbox: macOS Seatbelt, Linux confinement, or a host broker (which
- * reports a sandboxed worker before the script runs, or the script refuses). Elsewhere -- Windows today -- `exec` is not
- * offered: a script worker never runs unsandboxed.
+ * The script worker requires Seatbelt, Linux confinement, Windows AppContainer or a host broker
+ * that confirms sandboxing before the script runs. Commands requested over the bridge keep their own policy.
  */
 export function execCellAvailable(): boolean {
   if (testSpawner !== undefined) return true;

@@ -110,6 +110,7 @@ import type { ContinuityEndpoint, MessageOrigin, ProviderNativeState, SystemProm
 import type { ContextUsage, PromptCacheLife } from "@waifucave/clover-agent-sdk";
 import { promptCacheChoiceFor, promptCacheLifeOf, type WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { NothingToCompactError } from "./compaction/seam.ts";
+import { copyForCompaction, summaryMessage, summaryText } from "./compaction/summary-message.ts";
 import { contextFit, contextUsage, type CountedTool } from "./context/usage.ts";
 import { ESTIMATE_CHARS_PER_TOKEN, ESTIMATE_MARGIN, WinterProviderResolutionError, classifySwitch, replaysNatively, isServerToolBlockType, estimateTextTokens, estimateValueTokens, fitBudgetTokens, fitVerdict, isWinterBookkeepingItem, reasoningBlockItems, separateReasoningBlocks, withinImageBudget, type FitVerdict } from "@waifucave/clover-provider-runtime";
 export type { MessageOrigin, ProviderNativeState };
@@ -129,6 +130,7 @@ import { createStreamFrameSink } from "./provider/stream-frames.ts";
 // engine.
 import { AGENT_MODEL_SLOTS_BLOCK, AGENT_MODEL_SLOTS_MARKER, AGENT_TOOL_CANONICAL_NAME, renderAgentModelSchema, type SlotProviderResolution } from "./provider/slots.ts";
 import { attachContinuationChain } from "./store/continuation-attach.ts";
+import { isRepairedResult } from "./store/resume.ts";
 import type { FrameSource, FrameSink } from "./protocol/channel.ts";
 import { StartTrackingQueue } from "./protocol/channel.ts";
 import { createRpcBridge } from "./rpc/bridge.ts";
@@ -4126,6 +4128,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     return {
       policy: policyStateStore.getState(),
       cwd: currentCwd,
+      ...(process.platform === "win32" && config.sandbox?.enabled === false && sessionSandbox.enabled === false ? { windowsShares: true } : {}),
       ...(signal !== undefined ? { signal } : {}),
       sessionRoot,
       home: permissionHome,
@@ -6047,7 +6050,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     for (const cap of WEB_DERIVED_CAPABILITIES) {
       if (getRegisteredTool(cap.probeTool)?.executor !== undefined && cap.fact()) derived.push(cap.token);
     }
-    // E1: `exec` only when the host turned it on AND a sandbox can hold the script's worker here (not on Windows today).
+    // The host chooses exec and the platform must be able to isolate the script worker.
     // Not in a confined guest: the worker has no guest home there (exec refuses), so the session keeps today's tools.
     if (config.execTool === true && config.executionPosture !== "confined-guest" && opts.linuxSessionAdmission === undefined && getRegisteredTool(EXEC_CANONICAL_NAME)?.executor !== undefined && execCellAvailable()) derived.push(EXEC_CAPABILITY);
     const missing = derived.filter((token) => !base.includes(token));
@@ -8572,7 +8575,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     let result: CompactionResult;
     try {
       result = await compactionController.compact({
-        messages: messages.map((m) => ({ ...m })),
+        messages: messages.map(copyForCompaction),
         trigger,
         customInstructions: effectiveInstructions.length > 0 ? effectiveInstructions : null,
         accountant: contextAccountant,
@@ -8636,7 +8639,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         preTokens: result.preTokens,
         durationMs: Date.now() - startedAt,
         summary: result.summary,
-        retainedCount: result.retained.filter((m) => m.meta === undefined || !sidecarBookkeeping.has(m.meta.attachment)).length,
+        retainedCount: result.retained.filter((m) => !isRepairedResult(m) && (m.meta === undefined || !sidecarBookkeeping.has(m.meta.attachment))).length,
       };
       try {
         boundaryWrite = (await store.recordCompactBoundary(boundaryRecord)) ?? undefined;
@@ -8650,7 +8653,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (before !== undefined) contextFitNow = contextFit(before);
     contextCounted = undefined;
     messages.length = 0;
-    messages.push({ role: "user", content: result.summary }, ...result.retained);
+    messages.push(boundaryWrite === undefined ? { role: "user", content: result.summary } : summaryMessage(summaryText(result.summary)), ...result.retained);
     // WS-23 (reasoning-state): bookkeeping waiting for its reply is persisted only if the compacted
     // history still holds it (a tool epoch the summary replaced is gone for good).
     const kept = new Set(messages.flatMap((m) => (m.meta !== undefined ? [m.meta.attachment] : [])));
@@ -11003,6 +11006,11 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // finish it (splitting a large write if it has to). Counted as a round like any other, so
       // `maxTurns` still bounds a model that keeps overrunning.
       const truncatedByOutputLimit = turn.stopReason === "max_tokens";
+      // The stream fold preserves broken JSON under this marker, even when the
+      // provider ended normally. It is never executable input, including for
+      // prefetched hooks and tools with no required fields.
+      const malformedArguments = (input: unknown): boolean =>
+        typeof input === "object" && input !== null && Object.hasOwn(input, "__winter_unparsed_arguments");
       // SDK 0.0.40: EACH CALL'S RESULT REACHES THE HOST WHEN THAT CALL FINISHES -- one `user` frame per
       // result block, written as soon as the call is done (after its PostToolUse hooks and any
       // `updatedToolOutput` replacement, so the frame carries the final block, and after every hook the
@@ -11306,6 +11314,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         }
         if (truncatedByOutputLimit) {
           record({ type: "tool_result", tool_use_id: call.id, content: OUTPUT_LIMIT_TRUNCATED_CALL_TEXT, is_error: true });
+          return "next";
+        }
+        if (malformedArguments(call.input)) {
+          record({ type: "tool_result", tool_use_id: call.id, content: "This call did not run. Send it again with complete, valid JSON arguments.", is_error: true });
           return "next";
         }
         // --- Phase 5 Task 3 (R5-10): the host-generated StructuredOutput tool -----------------------
@@ -11828,6 +11840,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       else turnSignalForPrefetch?.addEventListener("abort", abortPrefetch, { once: true });
       const prefetchedOutcomes: Array<{ call: PermissionCall; settled: Promise<unknown>; done: boolean }> = [];
       const prefetchGatingHooks = (emitted: (typeof turn.calls)[number]): void => {
+        if (malformedArguments(emitted.input)) return;
         const resolvedName = currentToolName(emitted.name);
         const call = resolvedName !== emitted.name ? { ...emitted, name: resolvedName } : emitted;
         if (structuredOutputActive && call.name === STRUCTURED_OUTPUT_TOOL_NAME) return;

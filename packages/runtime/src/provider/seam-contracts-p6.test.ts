@@ -21,7 +21,7 @@ import type { ContentBlockLike, MessageOrigin, ProviderMessageLike, ProviderNati
 import type { ContentBlock, ProviderMessage, ProviderRequest, ProviderTurn, ProviderStreamSink } from "../engine.ts";
 import { providerMessageContentToText } from "../engine.ts";
 import { redactForSummary } from "../compaction/summarizer.ts";
-import { assistantEntry } from "../store/dialect.ts";
+import { assistantEntry, userEntry } from "../store/dialect.ts";
 import { rebuildProviderMessages, toDialectEntries } from "../store/resume.ts";
 import { assembleReviewerMessages } from "../tools/impl/advisor.ts";
 import { appendProviderState, buildContinuationChain, providerStateSidecarPath, readProviderState, type ProviderStateRecord } from "../store/provider-state.ts";
@@ -64,9 +64,12 @@ describe("R6-3 by-meaning sweep: every consumer of ContentBlock/ProviderTurn/Pro
 
   test("consumer 1b -- a tool_result whose content is BLOCKS round-trips", () => {
     const blocks: ContentBlock[] = [{ type: "tool_result", tool_use_id: "t1", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: IMAGE_DATA } }] }];
-    const entry = assistantEntry({ content: blocks, chain: { parentUuid: null }, ctx: { sessionId: "s", cwd: "/tmp", version: "0" } });
-    const rebuilt = rebuildProviderMessages(toDialectEntries([entry]));
-    expect(rebuilt[0]!.content).toEqual(blocks);
+    const ctx = { sessionId: "s", cwd: "/tmp", version: "0" };
+    const call = assistantEntry({ content: [{ type: "tool_use", id: "t1", name: "Read", input: {} }], chain: { parentUuid: null }, ctx });
+    const entry = userEntry({ content: blocks, chain: { parentUuid: call.uuid }, ctx });
+    const rebuilt = rebuildProviderMessages(toDialectEntries([call, entry]));
+    expect(rebuilt[1]).toEqual({ role: "tool", content: blocks });
+    expect(rebuildProviderMessages(toDialectEntries([entry]))).toEqual([]);
   });
 
   test("consumer 2 -- providerMessageContentToText REPRESENTS each new variant, without its opaque fields", () => {

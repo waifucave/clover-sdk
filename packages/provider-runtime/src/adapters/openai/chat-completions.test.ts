@@ -112,7 +112,7 @@ describe("decorations (minor 11)", () => {
 });
 
 describe("buildChatBody", () => {
-  test("`stream_options.include_usage` is always on — usage does not arrive at all without it", () => {
+  test("DeepSeek requests the extra stream usage chunk", () => {
     const body = buildChatBody(req(), resolveReasoning(req(), DEEPSEEK), DEEPSEEK, true);
     expect(body.stream_options).toEqual({ include_usage: true });
     expect(body.stream).toBe(true);
@@ -137,11 +137,16 @@ describe("buildChatBody", () => {
     expect(buildChatBody(r, resolveReasoning(r, DEEPSEEK), DEEPSEEK, true).reasoning_effort).toBe("high");
   });
 
-  test("the output budget's FIELD NAME follows the descriptor's reasoning evidence", () => {
-    // A recorded fact about the model rather than a guess about the endpoint: reasoning models
-    // require `max_completion_tokens`, and many local servers accept only `max_tokens`.
+  test("the output budget follows the host even when the same model reasons on both surfaces", () => {
     const reasoning = req({ maxOutputTokens: 500 });
-    expect(buildChatBody(reasoning, resolveReasoning(reasoning, DEEPSEEK), DEEPSEEK, true)).toHaveProperty("max_completion_tokens", 500);
+    for (const providerId of ["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding", "groq", "moonshot", "minimax", "fireworks", "openrouter"]) {
+      const row = { ...DEEPSEEK, providerId };
+      const body = buildChatBody(reasoning, resolveReasoning(reasoning, row), row, true);
+      const modern = ["groq", "moonshot", "minimax", "fireworks", "openrouter"].includes(providerId);
+      expect(body).toHaveProperty(modern ? "max_completion_tokens" : "max_tokens", 500);
+      expect(body).not.toHaveProperty(modern ? "max_tokens" : "max_completion_tokens");
+      if (providerId === "mistral" || providerId === "codestral") expect(body).not.toHaveProperty("stream_options");
+    }
     const plain = descriptor({ key: "ollama-local/llama3.1:8b", noReasoning: true });
     expect(buildChatBody(reasoning, resolveReasoning(reasoning, plain), plain, false)).toHaveProperty("max_tokens", 500);
   });
@@ -204,7 +209,102 @@ describe("ChatStreamMapper", () => {
     expect(events.at(-1)).toEqual({ type: "done", stopReason: "tool_use" });
   });
 
-  test("a NEW call slot with no id or name is an error, never an invented call (WS-13 §9)", () => {
+  test("a late name keeps the opening JSON, and missing indices on separate calls do not splice them together", () => {
+    const events = drive(new ChatStreamMapper(false), [
+      { choices: [{ delta: { tool_calls: [{ id: "a", function: { arguments: '{"x":' } }] } }] },
+      { choices: [{ delta: { tool_calls: [{ function: { name: "Read", arguments: "2}" } }] } }] },
+      { choices: [{ delta: { tool_calls: [{ id: "b", function: { name: "List", arguments: "{}" } }] }, finish_reason: "stop" }] },
+      { choices: [{ delta: { content: "extra" }, finish_reason: "stop" }] }, "[DONE]", "[DONE]",
+    ]);
+    expect(events.slice(1)).toEqual([
+      { type: "tool_call_start", id: "a", name: "Read" },
+      { type: "tool_call_delta", id: "a", argumentsJsonDelta: '{"x":' },
+      { type: "tool_call_delta", id: "a", argumentsJsonDelta: "2}" },
+      { type: "tool_call_start", id: "b", name: "List" },
+      { type: "tool_call_delta", id: "b", argumentsJsonDelta: "{}" },
+      { type: "tool_call_end", id: "a" }, { type: "tool_call_end", id: "b" }, { type: "done", stopReason: "tool_use" },
+    ]);
+  });
+
+  test("one choice, even when the second arrives first. No repeated final text", () => {
+    const events = drive(new ChatStreamMapper(false), [
+      { choices: [{ index: 1, delta: { content: "other" } }, { index: 0, delta: { content: "one" } }] },
+      { choices: [{ message: { content: "one" }, finish_reason: "stop" }] }, "[DONE]",
+    ]);
+    expect(events.filter((e) => e.type === "text_delta")).toEqual([{ type: "text_delta", text: "one" }]);
+  });
+
+  test("an ambiguous or unfinished call fails once even when followed by a terminator", () => {
+    const a = { index: 0, id: "a", function: { name: "Read", arguments: '{"x":' } };
+    const b = { ...a, id: "b" };
+    for (const fragments of [[[a]], [[a], [b]], [[a, { ...b, index: 1 }], [{ function: { arguments: "2}" } }]]]) {
+      const mapper = new ChatStreamMapper(false);
+      const events = drive(mapper, [...fragments.map((tool_calls) => ({ choices: [{ delta: { tool_calls } }] })), "[DONE]"]);
+      expect(events.filter((e) => e.type === "error" || e.type === "done").map((e) => e.type)).toEqual(["error"]);
+      expect(mapper.finish()).toEqual([]);
+    }
+  });
+
+  test("a rotating fragment id does not replace the first id, and complete calls can share slot zero", () => {
+    const calls = [
+      { id: "a", function: { name: "Read", arguments: '{"path":' } },
+      { id: "a2", function: { name: "Read", arguments: '"a"' } },
+      { id: "a3", function: { arguments: "}" } },
+      { id: "b", function: { name: "Read", arguments: '{"path":"b"}' } },
+      { id: "c", function: { name: "List", arguments: "{}" } },
+    ];
+    const events = drive(new ChatStreamMapper(false), [
+      ...calls.map((f) => ({ choices: [{ delta: { tool_calls: [{ ...f, index: 0 }] } }] })),
+      "[DONE]",
+    ]);
+    expect(events.filter((e) => e.type === "tool_call_start").map((e) => [e.id, e.name])).toEqual([["a", "Read"], ["b", "Read"], ["c", "List"]]);
+    expect(events.filter((e) => e.type === "tool_call_end").map((e) => e.id)).toEqual(["a", "b", "c"]);
+    expect(events.filter((e) => e.type === "tool_call_delta" && e.id === "a").map((e) => "argumentsJsonDelta" in e && e.argumentsJsonDelta).join("")).toBe('{"path":"a"}');
+    expect(events.at(-1)).toEqual({ type: "done", stopReason: "tool_use" });
+  });
+
+  test("indexless openings keep their own later fragments and anonymous complete calls keep distinct reply ids", () => {
+    const piece = (id: string, name: string, args: string) => ({ choices: [{ delta: { tool_calls: [{ id, function: { name, arguments: args } }] } }] });
+    const events = drive(new ChatStreamMapper(false), [
+      piece("a", "Read", ""), piece("b", "List", ""), piece("b", "", '{"path":"b"}'), piece("a", "", '{"path":"a"}'),
+      piece("", "Read", '{"path":"c"}'), piece("", "Read", '{"path":"d"}'), "[DONE]",
+    ]);
+    const ids = events.filter((e) => e.type === "tool_call_start").map((e) => e.id);
+    expect(new Set(ids).size).toBe(4);
+    expect(ids.slice(0, 2)).toEqual(["a", "b"]);
+    expect(events.filter((e) => e.type === "tool_call_delta").map((e) => [e.id, JSON.parse(e.argumentsJsonDelta).path])).toEqual([["b", "b"], ["a", "a"], [ids[2], "c"], [ids[3], "d"]]);
+    expect(events.at(-1)).toEqual({ type: "done", stopReason: "tool_use" });
+    const ambiguous = drive(new ChatStreamMapper(false), [piece("a", "Read", ""), piece("b", "List", ""), piece("", "", "{}"), "[DONE]"]);
+    expect(ambiguous.at(-1)?.type).toBe("error");
+  });
+
+  test("a named call without an id gets a portable id, with split or growing names sent once", () => {
+    for (const names of [["Re", "ad"], ["R", "Re", "Read"]]) {
+      const events = drive(new ChatStreamMapper(false), [
+        ...names.map((name, i) => ({ choices: [{ delta: { tool_calls: [{ index: 0, function: { name, arguments: i === 0 ? "{" : i === names.length - 1 ? "}" : "" } }] } }] })),
+        "[DONE]",
+      ]);
+      const starts = events.filter((e) => e.type === "tool_call_start");
+      expect(starts).toHaveLength(1);
+      expect(starts[0]!.id).toMatch(/^[a-zA-Z0-9]{9}$/);
+      expect(starts[0]!.name).toBe("Read");
+      expect(events.filter((e) => e.type === "tool_call_delta" || e.type === "tool_call_end").map((e) => e.id)).toEqual(Array(3).fill(starts[0]!.id));
+    }
+  });
+
+  test("a late empty or broken frame is harmless only with complete input, and text wins over a stray tool finish", () => {
+    const mapper = new ChatStreamMapper(false);
+    const text = drive(mapper, [{ choices: [{ delta: { content: "ok" }, finish_reason: "tool_calls" }] }, "[DONE]"]);
+    expect(text.slice(1)).toEqual([{ type: "text_delta", text: "ok" }, { type: "done", stopReason: "end_turn" }]);
+    for (const complete of [true, false]) {
+      const m = new ChatStreamMapper(false);
+      const chunk = (f: object) => JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, ...f }] } }] });
+      const events = [chunk({ id: "a", function: { name: "Read", arguments: '{"x":' } }), "", "{bad", chunk({ function: { arguments: complete ? "1}" : "1" } }), "[DONE]"].flatMap((data) => m.map(data));
+      expect(events.at(-1)?.type).toBe(complete ? "done" : "error");
+    }
+  });
+
+  test("a NEW call slot with neither id nor name is an error (WS-13 §9)", () => {
     const events = drive(new ChatStreamMapper(false), [{ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: "{}" } }] } }] }]);
     expect(events.filter((e) => e.type === "error")).toHaveLength(1);
     expect(events.find((e) => e.type === "error")?.type === "error" ? (events.find((e) => e.type === "error") as { error: { code: string } }).error.code : "").toBe("capability");

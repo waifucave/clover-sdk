@@ -15,6 +15,7 @@
 // (§5.2). A secret's value is the credential material as JSON (`{"kind":"aws",...}`), or a bare key.
 import { catalogFromModelPlugins, loadCatalog, type ModelEntry, type WinterCatalog } from "@waifucave/clover-provider-catalog";
 import { familyAdapterById } from "../adapters/index.ts";
+import { isHistoryRepairLog } from "../adapters/history-recovery.ts";
 import type { CredentialMaterial, DiscoveryContext, ProviderContext, ProviderError, ProviderEvent, TurnRequest } from "../types.ts";
 import { toWireProviderError } from "./host-served.ts";
 import { modelAdapterFromSigningAdapter } from "./bridge.ts";
@@ -103,7 +104,9 @@ async function* plainEvents(events: AsyncIterable<ProviderEvent>): AsyncGenerato
 
 /** A `ModelAdapter` as the handler object a code model plugin exports. */
 export function modelAdapterHandlers(adapter: ModelAdapter, opts: { log?: ProviderContext["log"] } = {}) {
-  const log = opts.log ?? ((): void => {});
+  const log = opts.log ?? ((event: Parameters<ProviderContext["log"]>[0]): void => {
+    if (isHistoryRepairLog(event)) console.warn(JSON.stringify(event));
+  });
   const handlers = {
     describe: (): ModelAdapterDescription => ({
       interfaceVersion: adapter.interfaceVersion,

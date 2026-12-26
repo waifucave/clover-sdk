@@ -4,6 +4,33 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- Google's live transcription sends its key in the request header, never in the address, and also works through a host's own connection.
+- When a provider rejects the shape of an earlier exchange before answering, the session can send a simpler copy and remember the accepted form. Compaction uses the same repair. No tool runs again and the saved conversation stays intact.
+- Chat accepts complete calls with changing or missing ids, reused slots, split names or a missing finish reason before the end marker. A text answer survives a stray tool finish.
+- A damaged event inside a function call cannot turn incomplete arguments into a runnable call.
+- Mixed line endings no longer join two streamed events. A gateway that returns an error page instead of a stream is identified as such.
+- Meta and Z.AI Messages use the documented bearer header for a model API key.
+- Azure OpenAI accepts a v1 base URL directly for model listing, credential checks and Responses. A resource key uses the same header on all three.
+- DeepSeek, Mistral and GLM requests use the host's output limit field even on reasoning models. Mistral receives only the stream flag its chat API declares.
+- Messages and Converse accept complete inputs even if the host misses a block close. A Messages host can supply the input on the opening block, and Gemini uses just one candidate.
+- Responses keeps text and tool calls delivered only in the final answer. A complete streamed input survives a reformatted final copy or a missing item close. A partial input still needs a matching suffix.
+- Chat Completions and local models keep parallel calls separate when indices are missing, accept a late tool name and use only the first answer. An ambiguous fragment ends the turn before a tool can run.
+- A malformed request refused on a Responses socket is no longer repeated over HTTP. Errors inside an answer carry the provider's reason and stop the stream once.
+- A refused request keeps its HTTP status if the connection closes during the explanation. Fast mode stops on account and billing limits.
+- A busy provider's millisecond or fractional wait and Google's retry delay are honoured before the next attempt.
+- Reopening a parallel batch keeps later tool results even if the first result came with a note.
+- When Gemini takes over during a tool loop, it receives the documented marker for calls imported from another model. The original model's saved state is unchanged.
+- An empty reply or an answer cut after reasoning no longer leaves empty text or an isolated reasoning item on later requests. Empty tool results still answer their calls.
+- Switching to Messages, Bedrock Converse or Mistral can replay calls with IDs from a different provider. A compatible ID is used for both the call and its reply without changing the saved conversation.
+- A long sequence of tools can compact more than once in the same turn, even when earlier prompts still fill the retention window.
+- A saved conversation now sends the same summary before and after reopening. The next compaction carries that summary forward once, so details survive restarts.
+- When a conversation has an extra tool result or a missing reply, reopening and sending can continue. Requests keep each real result with its call, mark unanswered calls interrupted, and report repair kinds without logging the conversation.
+- Compacting again after reopening or forking keeps the same prompts and replies in order. Resuming at a named entry also restores the messages kept across an earlier compaction.
+- A tool call with unreadable JSON arguments gets an error result without running the tool or its hooks. Other complete calls in the batch can still finish.
+- Compaction keeps parallel calls stored in separate entries together, even when their results share a message with ordinary text. Changing effort also leaves those results beside their calls.
+
 ## 0.0.160
 
 - A tool that returned a picture and then failed no longer stops the conversation. Claude takes only text in a failed result, so the picture now follows the results of that turn. Conversations that already hold such a result go on. The same on Bedrock.

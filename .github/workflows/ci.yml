@@ -469,6 +469,8 @@ jobs:
         run: bun test packages/runtime/src/embedded-start.test.ts packages/runtime/src/paths/owner.test.ts packages/runtime/src/paths/segment.test.ts packages/sdk/src/store/level-owner.test.ts packages/sdk/src/store/process-identity.test.ts packages/runtime/src/permissions/file-rules-windows.test.ts packages/runtime/src/program-answer.test.ts packages/runtime/src/mcp/transports/stdio-windows.test.ts packages/runtime/src/mcp/transports/windows-launch.test.ts packages/runtime/src/hooks/hook-shell.test.ts packages/runtime/src/sandbox/place-compare.test.ts packages/runtime/src/permissions/memory-carve-out-windows.test.ts packages/runtime/src/permissions/protected-windows.test.ts
       - name: background shell ownership with a PowerShell host spawner
         run: bun test packages/runtime/src/tools/background-lifetime.test.ts
+      - name: Windows script workers and workflow agents
+        run: bun test packages/runtime/src/workflows/worker.windows.test.ts
       - name: the same turn on the built entry (what a published package runs)
         run: bun test packages/runtime/src/embedded-start.test.ts
         env:

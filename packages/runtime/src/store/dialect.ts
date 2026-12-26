@@ -24,9 +24,10 @@ import { assertProtectedStoreConfig, createProtectedRuntimeStore, type OpenedPro
 import { durableOperationGuard, guardedDurableMethods, type DurableOperationGuard } from "./durable-authority.ts";
 import { heldInputJournalPath, openHeldInputJournal, type HeldInputJournal } from "../guest/held-input-journal.ts";
 import type { CompactBoundaryRecord, CompactBoundaryWriteResult } from "../compaction/seam.ts";
+import { summaryText } from "../compaction/summary-message.ts";
 import { resolveProjectDirName } from "../paths/project-dir-name.ts";
 import { restoreTasksLater } from "../tools/task-graph-restore.ts";
-import { findContinueTarget, findResumeTarget, truncateAt, toDialectEntries, rebuildProviderMessages, ResumeTargetError } from "./resume.ts";
+import { findContinueTarget, findResumeTarget, truncateAt, toDialectEntries, rebuildProviderHistory, ResumeTargetError } from "./resume.ts";
 // Task 8 (WS-07 §3.3 / phase ruling 2): the permission journal — ruleset.ts's own header names this
 // task ("T8's canUseTool wiring") as its first real caller with something to journal.
 // Task 10 (WS-08 §9 Amended / P2-A): the SAME journal file also carries hook audit records — see
@@ -432,8 +433,7 @@ export function compactBoundaryEntry(opts: {
 //     pre-compaction non-preserved text excluded), `resume.ts`'s own rebuild (unit-tested), and
 //     `toClaudeReady`'s legacy-compaction translation (already carried `preserved_messages` ->
 //     `preservedMessages` since S6 -- this fix changes nothing there, only proves it explicitly).
-export const CLAUDE_COMPACT_SUMMARY_PREAMBLE =
-  "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.";
+export { CLAUDE_COMPACT_SUMMARY_PREAMBLE } from "../compaction/summary-message.ts";
 
 /**
  * Fix round 1 (controller ruling, LOAD-BEARING): the live engine's in-memory history and a cold
@@ -534,7 +534,7 @@ export function claudeCompactSummaryEntry(opts: {
     type: "user",
     ...base,
     uuid: opts.uuid ?? base.uuid,
-    message: { role: "user", content: `${CLAUDE_COMPACT_SUMMARY_PREAMBLE}\n\n${opts.summary}` },
+    message: { role: "user", content: summaryText(opts.summary) },
     isCompactSummary: true,
     isVisibleInTranscriptOnly: true,
   };
@@ -1516,7 +1516,8 @@ export async function resolveEngineSession(opts: {
   restoreTasksLater(targetSessionId, rawEntries, config.resumeSessionAt, async () =>
     Promise.all((await listChildAgentIds(store, { projectKey: targetProjectKey, sessionId: targetSessionId })).map(async (id) =>
       (await store.load({ projectKey: targetProjectKey, sessionId: targetSessionId, subpath: childTranscriptSubpath(id) })) ?? [])));
-  let chainEntries = toDialectEntries(rawEntries);
+  const file = toDialectEntries(rawEntries);
+  let chainEntries = file;
   if (config.resumeSessionAt !== undefined) {
     // Ruling P1-R: truncateAt now returns atUuid's own ANCESTRY (root..atUuid), not a positional
     // prefix — its last element is always atUuid itself, so `lastEntry` below correctly continues
@@ -1532,7 +1533,7 @@ export async function resolveEngineSession(opts: {
   // case is exactly this same last array element rebuildProviderMessages independently re-derives
   // as its own leaf — the two never disagree, since both read the identical input array's last
   // position.
-  const initialMessages = rebuildProviderMessages(chainEntries);
+  const { messages: initialMessages, uuids: initialConversationalUuids } = rebuildProviderHistory(chainEntries, file);
   const lastEntry = chainEntries.length > 0 ? chainEntries[chainEntries.length - 1] : undefined;
   const initialParentUuid = lastEntry !== undefined ? lastEntry.uuid : null;
 
@@ -1545,9 +1546,6 @@ export async function resolveEngineSession(opts: {
   // that predate this run, so the writer inherits the resumed chain's own conversational uuids.
   // Every entry kind that `rebuildProviderMessages` turns into a provider message is included, and
   // in the same order, so "the last N conversational entries" means the same thing on both sides.
-  const initialConversationalUuids = chainEntries
-    .filter((e) => (e.message !== undefined && (e.type === "user" || e.type === "assistant" || e.type === "compact_summary")) || (e.type === ATTACHMENT_ENTRY_TYPE && e.attachment !== undefined))
-    .map((e) => e.uuid);
   const writer = buildWriter({ store, projectKey: targetProjectKey, sessionId: targetSessionId, cwd: config.cwd, initialParentUuid, winterHome: durableRoot, initialConversationalUuids });
   const effectiveConfig: RuntimeConfig = { ...config, sessionId: targetSessionId };
   // Task 11 (WS-07 §9): the SAME (durableRoot, targetProjectKey, targetSessionId) triple the writer

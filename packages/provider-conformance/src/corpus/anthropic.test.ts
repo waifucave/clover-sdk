@@ -158,6 +158,8 @@ describe("Anthropic Messages: the live request", () => {
         {
           model: ANTHROPIC_MODELS.main,
           messages: [
+            { role: "user", content: "read both" },
+            { role: "assistant", content: [{ type: "tool_use", id: "c1", name: "Read", input: {} }, { type: "tool_use", id: "c2", name: "Read", input: {} }] },
             { role: "tool", content: [{ type: "tool_result", tool_use_id: "c1", content: "a" }] },
             { role: "tool", content: [{ type: "tool_result", tool_use_id: "c2", content: "b" }] },
             { role: "user", content: "and now this" },
@@ -165,7 +167,12 @@ describe("Anthropic Messages: the live request", () => {
         },
         testContext(fake.url),
       );
-      assertAnthropicRequest(fake.requests[0]!, { roles: ["user"], blockTypes: ["tool_result", "tool_result", "text"] });
+      assertAnthropicRequest(fake.requests[0]!, { roles: ["user", "assistant", "user"], blockTypes: ["text", "tool_use", "tool_use", "tool_result", "tool_result", "text"] });
+      expect(messageBlocks(fake.requests[0]!, 2)).toEqual([
+        { type: "tool_result", tool_use_id: "c1", content: "a" },
+        { type: "tool_result", tool_use_id: "c2", content: "b" },
+        { type: "text", text: "and now this" },
+      ]);
     });
   });
 

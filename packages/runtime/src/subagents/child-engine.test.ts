@@ -14,6 +14,7 @@ import { WinterCompatibilitySessionStore, compatibilityKeys } from "@waifucave/c
 import { runEngine, createContextAccountant, type Provider } from "../engine.ts";
 import { isCompactionSummaryRequest as isSummaryRequest } from "../compaction/summarizer.ts";
 import { createInMemoryChannel } from "../protocol/channel.ts";
+import { checked, wireNames } from "../provider/history-check.test-support.ts";
 import { registerTool, unregisterToolForTest, buildAdvertisedSet, getRegisteredTool, type ToolExecutionContext } from "../tools/registry.ts";
 import { echoProvider, scriptedProvider, testProviderByName, recordedProviderSystems, resetRecordedProviderSystems, userMessageText } from "../provider/mock.ts";
 import { registerChildEngineFactory, resetChildEngineFactoryForTest, type SpawnChildRequest, type ChildInheritance, type ChildTaskProgress } from "./child-handle.ts";
@@ -472,8 +473,10 @@ describe("child-engine.ts: durable resume (WS-10 §7)", () => {
       // SPAWN_AND_REGISTER never awaits the child -- observing via the wire would be racy by
       // construction, not merely inconvenient).
       const observedCalls: Array<{ messageCount: number; userTexts: string[] }> = [];
+      const histories: Parameters<Provider["generate"]>[0]["messages"][] = [];
       const historyRevealingProvider: Provider = {
         async generate({ messages }) {
+          histories.push(structuredClone(messages));
           const userTexts = messages.filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : "[blocks]"));
           observedCalls.push({ messageCount: messages.length, userTexts });
           return { kind: "text", text: "ok" };
@@ -508,6 +511,7 @@ describe("child-engine.ts: durable resume (WS-10 §7)", () => {
       // bug this test previously could not detect) would produce.
       expect(observedCalls).toHaveLength(2);
       expect(observedCalls[1]).toEqual({ messageCount: 3, userTexts: ["first turn", "second turn"] });
+      for (const messages of histories) for (const wire of wireNames) await checked(wire, { model: "fixture", messages });
     } finally {
       rmSync(winterHome, { recursive: true, force: true });
       rmSync(parentCwd, { recursive: true, force: true });

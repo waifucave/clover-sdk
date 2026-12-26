@@ -31,6 +31,17 @@ async function collect(stream: ReadableStream<Uint8Array>, opts: Parameters<type
 }
 
 describe("parseSse — framing", () => {
+  test("mixed line endings never join two JSON events, even at a split CRLF", async () => {
+    const chunks = ["data: one\n\r", "", "\ndata: two\r", "\n\r", "\ndata: three\r\r"];
+    expect(await collect(streamOf(chunks), { stallTimeoutMs: 1000 })).toEqual([{ data: "one" }, { data: "two" }, { data: "three" }]);
+  });
+
+  test("a plain error document in place of a stream keeps the reason without printing a gateway page", async () => {
+    const read = (s: string) => collect(streamOf([s]), { stallTimeoutMs: 1000 }).catch((e: unknown) => e);
+    expect(await read('[{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"bad input"}}]')).toMatchObject({ code: "bad_request", message: "bad input", retryable: false });
+    expect(await read("<!doctype html><body>gateway detail</body>")).toMatchObject({ code: "server", message: "the endpoint returned an HTML page instead of an event stream", retryable: false });
+  });
+
   test("parses named events with data", async () => {
     const events = await collect(streamOf(['event: message_start\ndata: {"a":1}\n\n', 'event: content_block_delta\ndata: {"b":2}\n\n']), { stallTimeoutMs: 1000 });
     expect(events).toEqual([
@@ -182,6 +193,7 @@ describe("parseSse — stall and abort", () => {
     expect((err as Error | undefined)?.name).toBe("AbortError");
     expect(Date.now() - started).toBeLessThan(1000);
     expect(cancelled).toBe(true);
+    expect(stream.locked).toBe(false);
   });
 
   test("releases the underlying reader when the consumer breaks out early", async () => {

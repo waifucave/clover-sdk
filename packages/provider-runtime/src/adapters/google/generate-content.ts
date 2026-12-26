@@ -39,10 +39,13 @@
 //      is looked up from the assistant `tool_use` that minted the id. A lookup that fails is a
 //      typed error, never a dropped result -- a silently missing tool response is indistinguishable
 //      to the model from a tool that was never called.
+import { completeToolRounds } from "../tool-rounds.ts";
 import type { GeminiThinkingLevel, WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
-import { boundedFetch, ProviderRequestError } from "../../http.ts";
-import { normalizeHttpError, normalizeThrown } from "../../errors.ts";
+import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
+import { withHistoryRecovery } from "../history-recovery.ts";
+import { historyRequestError } from "../history-refusal.ts";
+import { normalizeHttpError, normalizeThrown, streamFailure } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
 import { applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
@@ -303,6 +306,10 @@ interface SerializeResult {
  * endpoint rejects.
  */
 export function toContents(messages: ProviderMessageLike[], opts: { functionResponseParts?: boolean } = {}): SerializeResult {
+  return serializeContents(messages, opts);
+}
+
+function serializeContents(messages: ProviderMessageLike[], opts: { functionResponseParts?: boolean; transferTo?: { providerId: string; modelKey: string } }): SerializeResult {
   // INCREMENTAL, not a pre-pass over the whole history, and the difference is a live bug rather than
   // a style choice. This family's `functionCall` carries no id, so Winter mints one -- and a
   // per-stream counter re-mints the same first id on every turn. A flat pre-pass map is therefore
@@ -314,6 +321,7 @@ export function toContents(messages: ProviderMessageLike[], opts: { functionResp
   // because either one alone leaves the other's failure mode reachable.)
   const names = new Map<string, string>();
   const entries: GoogleEntryBuckets[] = [];
+  const imported = new Set<WirePart>();
   let droppedForeignReasoning = 0;
 
   for (const message of messages) {
@@ -362,6 +370,8 @@ export function toContents(messages: ProviderMessageLike[], opts: { functionResp
           // one text part per message, so the first text-keyed item is the one that belongs here.
           const signature = textItems[textOrdinal]?.signature;
           textOrdinal++;
+          // A signed empty part is a continuation token in its own right.
+          if (!block.text.length && signature === undefined) break;
           entry.rest.push({ text: block.text, ...(signature !== undefined ? { thoughtSignature: signature } : {}) });
           break;
         }
@@ -371,10 +381,14 @@ export function toContents(messages: ProviderMessageLike[], opts: { functionResp
         case "tool_use": {
           names.set(block.id, block.name);
           const signature = items.find((i) => i.callId === block.id)?.signature;
-          entry.rest.push({
+          const part: WirePart = {
             functionCall: { name: block.name, args: typeof block.input === "object" && block.input !== null ? block.input : {} },
             ...(signature !== undefined ? { thoughtSignature: signature } : {}),
-          });
+          };
+          entry.rest.push(part);
+          const origin = message.origin;
+          if (signature === undefined && opts.transferTo && origin &&
+            (origin.providerId !== opts.transferTo.providerId || origin.modelKey !== opts.transferTo.modelKey)) imported.add(part);
           break;
         }
         case "tool_result": {
@@ -430,6 +444,18 @@ export function toContents(messages: ProviderMessageLike[], opts: { functionResp
     .map((entry) => ({ role: entry.role, parts: [...entry.results, ...entry.followUps, ...entry.decorations, ...entry.rest] }))
     .filter((entry) => entry.parts.length > 0);
 
+  // Gemini 3+ validates the first call of each step since the last ordinary
+  // user input. For transferred traces Google specifies a fixed marker.
+  // Never synthesize a model signature or replace one the model returned.
+  // https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures
+  if (imported.size) {
+    for (let i = contents.length - 1; i >= 0; i--) {
+      const { role, parts } = contents[i]!;
+      if (role === "user" && !parts.some((p) => p.functionResponse)) break;
+      const first = parts.find((p) => p.functionCall);
+      if (first && imported.has(first)) first.thoughtSignature = "context_engineering_is_the_way_to_go";
+    }
+  }
   return { contents, droppedForeignReasoning };
 }
 
@@ -599,7 +625,12 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     throw capabilityRefusal(`thinking budget ${budget} does not fit inside maxOutputTokens ${declaredMax}; the budget must be strictly smaller`);
   }
 
-  const { contents, droppedForeignReasoning } = toContents(req.messages, { functionResponseParts: geminiTakesFunctionResponseParts(req.model) });
+  const recent = geminiTakesFunctionResponseParts(req.model);
+  const providerId = ctx.connection.providerId;
+  const { contents, droppedForeignReasoning } = serializeContents(req.messages, {
+    functionResponseParts: recent,
+    ...(recent ? { transferTo: { providerId, modelKey: descriptor?.key ?? `${providerId}/${req.model}` } } : {}),
+  });
   // ONE EVENT PER DROPPED BLOCK, so the COUNT is the number of events rather than a number wedged
   // into a field named `bytes`. `ProviderContext.log`'s shape is frozen (`{kind, providerId, model?,
   // bytes?}`) and has no count field; misusing the byte field would put a block count into whatever
@@ -671,7 +702,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
     const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
     const { base, policy } = transport.endpoint(ctx);
     const url = `${base}${transport.streamPath(ctx, req.model)}`;
-    const body = buildRequestBody(req, descriptor, opts, ctx);
+    const body = buildRequestBody(completeToolRounds(req, ctx), descriptor, opts, ctx);
     const headers = await transport.headers(ctx, policy, true, identityFor(ctx));
     // Minor 7: the descriptor's completion evidence is VALIDATED here and carries no state onward,
     // because this family has exactly one honourable marker. A row naming another is refused before
@@ -708,7 +739,10 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
             policy: prepared.policy,
             signal,
           });
-          if (!res.ok) throw new ProviderRequestError(normalizeHttpError(res.status, res.headers, await res.text()));
+          if (!res.ok) {
+            const text = await readRefusalBody(res);
+            throw historyRequestError(normalizeHttpError(res.status, res.headers, text), text);
+          }
           policy.commit();
           return res;
         },
@@ -763,6 +797,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
           bytes += n;
         },
       })) {
+        if (!sse.data.trim()) continue;
         let payload: Record<string, unknown>;
         try {
           payload = JSON.parse(sse.data) as Record<string, unknown>;
@@ -771,6 +806,10 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
           return;
         }
 
+        if (payload?.error != null) {
+          yield { type: "error", error: streamFailure(payload) };
+          return;
+        }
         if (!started) {
           started = true;
           const modelVersion = payload["modelVersion"];
@@ -795,8 +834,8 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
         }
 
         const candidates = payload["candidates"];
-        const candidate = Array.isArray(candidates) ? (candidates[0] as { content?: { parts?: unknown }; finishReason?: unknown } | undefined) : undefined;
-        if (candidate === undefined) continue;
+        const candidate = Array.isArray(candidates) ? (candidates.find((c) => c?.index === 0) ?? candidates.find((c) => c != null && c.index == null)) : undefined;
+        if (candidate === undefined || finished) continue;
         const parts = Array.isArray(candidate.content?.parts) ? (candidate.content.parts as Array<Record<string, unknown>>) : [];
 
         for (const part of parts) {
@@ -808,13 +847,17 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
             openThought = undefined;
           }
           if (typeof part["functionCall"] === "object" && part["functionCall"] !== null) {
-            const call = part["functionCall"] as { name?: unknown; args?: unknown };
+            const call = part["functionCall"] as { name?: unknown; args?: unknown; partialArgs?: unknown; willContinue?: unknown };
+            if (typeof call.name !== "string" || !call.name.trim() || call.partialArgs != null || call.willContinue === true || (call.args != null && (typeof call.args !== "object" || Array.isArray(call.args)))) {
+              yield { type: "error", error: malformed("an incomplete or unnamed function call") };
+              return;
+            }
             // The id is MINTED here: this family's `functionCall` carries none, and the engine keys
             // a tool result on one. Nonce-prefixed so it is unique across the whole session, not
             // merely within this turn.
             const id = `google-call-${callNonce}-${callIndex++}`;
             sawCall = true;
-            yield { type: "tool_call_start", id, name: typeof call.name === "string" ? call.name : "" };
+            yield { type: "tool_call_start", id, name: call.name };
             yield { type: "tool_call_delta", id, argumentsJsonDelta: JSON.stringify(call.args ?? {}) };
             yield { type: "tool_call_end", id };
             if (signature !== undefined) signatures.push({ partIndex: index, kind: "function-call", callId: id, signature });
@@ -846,6 +889,10 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
           // The stop REASON is read wherever it appears, and for this family it is also the one
           // honourable completion marker -- `googleCompletionMarker` refused anything else before the
           // request was ever built.
+          if (candidate.finishReason === "MALFORMED_FUNCTION_CALL" || candidate.finishReason === "UNEXPECTED_TOOL_CALL") {
+            yield { type: "error", error: malformed("the model could not produce a valid function call") };
+            return;
+          }
           stopReason = toStopReason(candidate.finishReason, sawCall);
           finished = true;
         }
@@ -882,12 +929,12 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
     family: "google",
     protocol: "google-generate-content",
 
-    streamTurn,
+    streamTurn: withHistoryRecovery("google", streamTurn),
 
     async countTokens(req: TurnRequest, ctx: ProviderContext): Promise<number> {
       const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
       const { base, policy } = transport.endpoint(ctx);
-      const body = buildRequestBody(req, descriptor, opts, ctx, "count");
+      const body = buildRequestBody(completeToolRounds(req, ctx), descriptor, opts, ctx, "count");
       const headers = await transport.headers(ctx, policy, true, identityFor(ctx));
       const res = await boundedFetch(`${base}${transport.countTokensPath(ctx, req.model)}`, {
         method: "POST",

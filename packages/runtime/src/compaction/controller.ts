@@ -16,6 +16,7 @@ import { DEFAULT_COMPACTION_THRESHOLD } from "@waifucave/clover-agent-sdk";
 import { preTokensFor, type CompactionController, type CompactionInput, type CompactionResult } from "./seam.ts";
 import { isProviderTurnError, type ContextAccountant, type ProviderMessage } from "../engine.ts";
 import { DEFAULT_RETAINED_PAIRS, evidencedToolNames, selectRetention } from "./retention.ts";
+import { carriedSummary } from "./summary-message.ts";
 import { buildSummaryInstruction, CARRIED_SUMMARY_NOTE, redactForSummary, retainedExchangesNote, summarize, summarizeOverPrefix, WINTER_PREFIX_SUMMARY_INSTRUCTION, WINTER_SUMMARY_INSTRUCTION, withoutTranscriptNote } from "./summarizer.ts";
 
 export { DEFAULT_COMPACTION_THRESHOLD };
@@ -73,10 +74,8 @@ export function createCompactionController(opts: CompactionControllerOptions = {
   // the model. After a compaction the engine's history begins with `{role:"user", content: summary}`,
   // which is what the identity check below recognises.
   //
-  // DISCLOSED LIMIT: this is per-controller state, so a RESUMED session (whose rebuilt history opens
-  // with a summary this object never produced) re-summarizes that summary once. Recognising it
-  // durably needs either a marker inside the model-readable summary text or a store-side signal --
-  // both spine decisions, raised in the task report rather than invented here.
+  // Persisted sessions have the transcript's summary marker. Remember the bare
+  // text too for in-memory hosts without a transcript.
   let lastSummary: string | null = null;
 
   return {
@@ -102,7 +101,7 @@ export function createCompactionController(opts: CompactionControllerOptions = {
       // Taking it off first also keeps the round-start degradation reachable after a compaction: a
       // long agentic turn plus a summary looks like two turns and would never take that path.
       const head = input.messages[0];
-      const carried = lastSummary !== null && head !== undefined && head.role === "user" && head.content === lastSummary ? lastSummary : null;
+      const carried = head?.role === "user" ? carriedSummary(head) ?? (head.content === lastSummary ? lastSummary : null) : null;
       const body: ProviderMessage[] = carried === null ? [...input.messages] : input.messages.slice(1);
 
       const plan = selectRetention(body, { pairs });
@@ -133,9 +132,8 @@ export function createCompactionController(opts: CompactionControllerOptions = {
       // on the same provider and model:
       //   - an OVERFLOW-driven compaction never tries the prefix at all: that exact history was just
       //     refused as too long, and would be again;
-      //   - a provider failure on the prefix request (any `ProviderTurnError` -- a 400 on a placement
-      //     rule, an overflow the threshold did not foresee): the redacted request is smaller and
-      //     carries no tools, system blocks or thinking, so it can succeed where the prefix could not;
+      //   - a prefix the model cannot fit: the redacted request is smaller and
+      //     carries no tools, system blocks or thinking;
       //   - a tool call instead of text.
       // Anything else (an interrupt, a programming error) still propagates.
       const scoped = [prefixInstruction, ...(carried !== null ? [CARRIED_SUMMARY_NOTE] : []), ...(plan.retained.length > 0 ? [retainedExchangesNote(pairs)] : [])].join(" ");
@@ -144,7 +142,13 @@ export function createCompactionController(opts: CompactionControllerOptions = {
         try {
           overPrefix = await summarizeOverPrefix(input.provider, input.prefixRequest, buildSummaryInstruction(input.customInstructions, scoped));
         } catch (err) {
-          if (!isProviderTurnError(err)) throw err;
+          if (!isProviderTurnError(err) || err.committed || err.code === "aborted" ||
+              err.code === "auth" || err.code === "billing" || err.code === "rate_limit") throw err;
+          // The adapter already tried its repairs of the history. The smaller request can still pass where this one was refused
+          // for a reason nobody recognised (400, 413, 422): it carries no tools, no thinking and less text. It can't help with a
+          // payment, a sign-in or a model that isn't there.
+          if (err.status !== undefined && err.status >= 400 && err.status < 500 && ![400, 413, 422].includes(err.status) &&
+              !err.contextOverflow && !err.imageOverflow) throw err;
           overPrefix = undefined;
         }
       }

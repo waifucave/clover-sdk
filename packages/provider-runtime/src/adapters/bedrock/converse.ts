@@ -43,6 +43,8 @@
 //     the seam asked for a summary (`TurnRequest.requestSummary`, which `adapterAsProvider` sets from
 //     the descriptor's own `readableState` evidence). A signature NEVER leaves native state.
 
+import { completeToolRounds } from "../tool-rounds.ts";
+import { completeToolInput } from "../tool-input.ts";
 import type { ToolCalling, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { bedrockInferenceId } from "@waifucave/clover-provider-catalog";
 import type {
@@ -60,7 +62,9 @@ import type {
 } from "../../types.ts";
 import { CREDENTIAL_HEADER_NAMES, applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
 import { THINKING_ENABLED_NEEDS_BUDGET } from "../refusals.ts";
-import { ProviderRequestError, boundedFetch } from "../../http.ts";
+import { ProviderRequestError, boundedFetch, readRefusalBody } from "../../http.ts";
+import { withHistoryRecovery } from "../history-recovery.ts";
+import { historyRequestError } from "../history-refusal.ts";
 import { ProviderStallError, normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
@@ -616,6 +620,12 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
   }
 
   const thinking = thinkingFields(req.thinking, descriptor, req.model);
+  if (thinking?.type === "enabled") {
+    const budget = Number(thinking.budget_tokens);
+    if (!Number.isInteger(budget) || budget < 1024 || (req.maxOutputTokens !== undefined && budget >= req.maxOutputTokens)) {
+      throw refuse("Extended thinking requires at least 1024 tokens and a budget below the output limit.");
+    }
+  }
   // Where the effort goes is the row's own evidence (`reasoning.effortRequest`): for Claude, AWS puts it
   // "inside a separate output_config object in additionalModelRequestFields"
   // (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html).
@@ -624,12 +634,13 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
     ...(thinking !== undefined ? { thinking } : {}),
     ...(mappedEffort !== undefined ? effortField : {}),
   };
-  const toolChoice = toolChoiceOf(req.toolChoice, descriptor?.unsupportedParameters ?? []);
+  const toolChoice = thinking?.type === "enabled" && req.toolChoice ? { auto: {} } : toolChoiceOf(req.toolChoice, descriptor?.unsupportedParameters ?? []);
   const systemBlocks = cachingByMarks(req, descriptor) ? req.systemBlocks!.filter((block) => block.text.length > 0) : undefined;
   const systemMarks = systemBlocks?.filter((block) => block.cacheScope !== null).length ?? 0;
   const ttls = systemBlocks === undefined ? undefined : resolveCacheTtls(req, systemMarks > 0);
+  let marks = 0;
   const system: BedrockBlock[] =
-    systemBlocks !== undefined ? systemBlocks.flatMap((block) => (block.cacheScope !== null ? [{ text: block.text }, cachePoint(ttls!.system)] : [{ text: block.text }]))
+    systemBlocks !== undefined ? systemBlocks.flatMap((block) => (block.cacheScope !== null && ++marks <= MAX_CACHE_POINTS ? [{ text: block.text }, cachePoint(ttls!.system)] : [{ text: block.text }]))
     : req.system !== undefined && req.system.length > 0 ? [{ text: req.system }]
     : [];
   const messages = toBedrockMessages(req.messages, req.model);
@@ -703,7 +714,8 @@ interface ReasoningAccumulator {
  * code rather than a claim.
  */
 class ConverseFold {
-  private readonly tools = new Map<number, { id: string; name: string }>();
+  private readonly tools = new Map<number, { id: string; input: string; damaged?: boolean }>();
+  private readonly callIds = new Set<string>();
   private readonly reasoning = new Map<number, ReasoningAccumulator>();
   /**
    * 0.0.47: the reasoning blocks whose live `reasoning_progress` block is open, by content-block index.
@@ -715,6 +727,22 @@ class ConverseFold {
   sawMessageStop = false;
 
   constructor(private readonly wantsSummary: boolean) {}
+
+  /** Framing is intact, but a delta's JSON was unreadable. Only a whole object can close its call. */
+  damagedDelta(): boolean {
+    for (const call of this.tools.values()) call.damaged = true;
+    return this.tools.size > 0;
+  }
+
+  private closeCall(index: number, out: ProviderEvent[], implicit: boolean): void {
+    const tool = this.tools.get(index);
+    if (!tool) return;
+    if ((implicit || tool.damaged) && this.stop !== "max_tokens" && this.stop !== "refusal" && !completeToolInput(tool.input)) {
+      throw new ProviderRequestError({ code: "bad_request", message: "Bedrock ended a block before the tool input was complete", retryable: false });
+    }
+    out.push({ type: "tool_call_end", id: tool.id });
+    this.tools.delete(index);
+  }
 
   /** Bedrock's nine stop reasons -> Winter's five. `stop_sequence` is an ordinary end of turn; the two guardrail outcomes are refusals. */
   private static mapStopReason(raw: unknown): "end_turn" | "tool_use" | "max_tokens" | "refusal" {
@@ -738,6 +766,7 @@ class ConverseFold {
   /** Handles one decoded event payload, returning the `ProviderEvent`s it produces, in order. */
   handle(eventType: string, payload: Record<string, unknown>, model: string): ProviderEvent[] {
     const out: ProviderEvent[] = [];
+    if (this.sawMessageStop && eventType !== "metadata") return out;
     switch (eventType) {
       case "messageStart":
         out.push({ type: "message_start", model });
@@ -747,8 +776,13 @@ class ConverseFold {
         const index = typeof payload.contentBlockIndex === "number" ? payload.contentBlockIndex : 0;
         const start = payload.start as { toolUse?: { toolUseId?: unknown; name?: unknown } } | undefined;
         const toolUse = start?.toolUse;
-        if (toolUse !== undefined && typeof toolUse.toolUseId === "string" && typeof toolUse.name === "string") {
-          this.tools.set(index, { id: toolUse.toolUseId, name: toolUse.name });
+        if (toolUse !== undefined) {
+          if (typeof toolUse?.toolUseId !== "string" || !toolUse.toolUseId || typeof toolUse.name !== "string" || !toolUse.name.trim() || this.callIds.has(toolUse.toolUseId)) {
+            throw new ProviderRequestError({ code: "bad_request", message: "Bedrock sent a tool block without a unique slot, id and name", retryable: false });
+          }
+          this.closeCall(index, out, true);
+          this.callIds.add(toolUse.toolUseId);
+          this.tools.set(index, { id: toolUse.toolUseId, input: "" });
           out.push({ type: "tool_call_start", id: toolUse.toolUseId, name: toolUse.name });
         }
         break;
@@ -763,7 +797,9 @@ class ConverseFold {
           const tool = this.tools.get(index);
           // A delta for a block whose start was never seen is DROPPED rather than invented: a
           // fabricated tool id would reach the engine as a call the model never made.
-          if (tool !== undefined) out.push({ type: "tool_call_delta", id: tool.id, argumentsJsonDelta: delta.toolUse.input });
+          if (!tool) throw new ProviderRequestError({ code: "bad_request", message: "Bedrock sent tool input without a matching call", retryable: false });
+          tool.input += delta.toolUse.input;
+          out.push({ type: "tool_call_delta", id: tool.id, argumentsJsonDelta: delta.toolUse.input });
         }
         if (delta.reasoningContent !== undefined) {
           const acc = this.reasoning.get(index) ?? { text: "", signature: "", redactedContent: "" };
@@ -795,8 +831,7 @@ class ConverseFold {
 
       case "contentBlockStop": {
         const index = typeof payload.contentBlockIndex === "number" ? payload.contentBlockIndex : 0;
-        const tool = this.tools.get(index);
-        if (tool !== undefined) out.push({ type: "tool_call_end", id: tool.id });
+        this.closeCall(index, out, false);
         this.closeReasoning(index, out);
         break;
       }
@@ -805,6 +840,8 @@ class ConverseFold {
         this.sawMessageStop = true;
         for (const open of [...this.openReasoning]) this.closeReasoning(open, out);
         this.stop = ConverseFold.mapStopReason(payload.stopReason);
+        for (const index of this.tools.keys()) this.closeCall(index, out, true);
+        if (this.callIds.size && this.stop === "end_turn") this.stop = "tool_use";
         // THE COMPLETING EVENT, and the only place native state is captured. An earlier copy would
         // persist a continuation object the provider had not finished minting, and the failure would
         // surface on the NEXT turn rather than here.
@@ -1051,9 +1088,9 @@ export function createBedrockConverseAdapter(options: BedrockAdapterOptions): Be
 
     listFoundationModels: foundationModels,
 
-    streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
+    streamTurn: withHistoryRecovery("converse", (req, ctx) => {
       return streamBedrockTurn(req, ctx, { maxBodyBytes, timeoutMs, streamingFor, signedRequest, options });
-    },
+    }),
 
     mapEffort: mapBedrockEffort,
 
@@ -1111,7 +1148,7 @@ async function* streamBedrockTurn(req: TurnRequest, ctx: ProviderContext, deps: 
     mappedEffort = typeof mapped.value === "string" ? mapped.value : undefined;
   }
 
-  const body = new TextEncoder().encode(JSON.stringify(buildConverseBody(req, descriptor, mappedEffort)));
+  const body = new TextEncoder().encode(JSON.stringify(buildConverseBody(completeToolRounds(req, ctx, "converse"), descriptor, mappedEffort)));
 
   const base = runtimeBase(ctx, region, deps.options.vendorBaseUrl);
   const policy = policyFor(base, ctx);
@@ -1149,8 +1186,8 @@ async function* streamBedrockTurn(req: TurnRequest, ctx: ProviderContext, deps: 
             signal: controller.signal,
           });
           if (!res.ok) {
-            const text = await res.text();
-            throw new ProviderRequestError(normalizeBedrockError(res.status, res.headers, text, secrets));
+            const text = await readRefusalBody(res);
+            throw historyRequestError(normalizeBedrockError(res.status, res.headers, text, secrets), text);
           }
           // THE COMMIT POINT. Everything after this is final — including an exception FRAME, which
           // is Bedrock's way of reporting a throttle that began after the 200.
@@ -1212,6 +1249,7 @@ async function* streamBedrockTurn(req: TurnRequest, ctx: ProviderContext, deps: 
           }
           const payload = jsonPayload(message);
           if (payload === undefined) {
+            if (stringHeader(message, ":event-type") === "contentBlockDelta" && fold.damagedDelta()) continue;
             yield { type: "error", error: { code: "bad_request", message: "a Bedrock stream frame carried a payload that is not a JSON object", retryable: false } };
             return;
           }

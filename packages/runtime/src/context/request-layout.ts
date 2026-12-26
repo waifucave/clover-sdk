@@ -30,6 +30,7 @@
 // see exactly what claude's transcript holds.
 import type { ContentBlock, ProviderMessage, ProviderToolSpec } from "../engine.ts";
 import { isSystemRoleAttachment } from "./attachments.ts";
+import { isPrompt } from "./prompt.ts";
 import { isToolBookkeeping, isToolChangesMessage, toolChangeReferences, toolChangesWireMessage } from "./tool-epoch.ts";
 import type { SystemPromptBlock } from "@waifucave/clover-provider-runtime";
 
@@ -341,11 +342,6 @@ export interface EffortMarkerPlan {
   owns?: (message: ProviderMessage) => boolean;
 }
 
-/** A HUMAN turn start in the PRE-merge list: a user message that is neither an attachment nor the index-0 context. */
-function isTurnStart(m: ProviderMessage): boolean {
-  return m.role === "user" && m.meta === undefined && m.isMeta !== true;
-}
-
 /**
  * `ordered` (the history AFTER the attachment reorder and BEFORE the user-turn merge) with an
  * effort-only `system` marker before every human turn whose level differs from the one in force before
@@ -364,11 +360,11 @@ export function withEffortMarkers(ordered: readonly ProviderMessage[], plan: Eff
   let running = plan.initial;
   for (let i = 0; i < ordered.length; i++) {
     const message = ordered[i]!;
-    if (isTurnStart(message)) {
+    if (isPrompt(message)) {
       let level: string | undefined;
       let sawAssistant = false;
       let j = i + 1;
-      for (; j < ordered.length && !isTurnStart(ordered[j]!); j++) {
+      for (; j < ordered.length && !isPrompt(ordered[j]!); j++) {
         const next = ordered[j]!;
         if (next.role !== "assistant") continue;
         sawAssistant = true;

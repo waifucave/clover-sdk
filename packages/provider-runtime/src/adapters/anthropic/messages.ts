@@ -50,10 +50,14 @@
 //      callback cannot `yield`, so its events are buffered and flushed ahead of the first stream event
 //      -- the same order a consumer would have seen, since every retry precedes the stream by
 //      construction.
+import { completeToolRounds } from "../tool-rounds.ts";
+import { completeToolInput } from "../tool-input.ts";
 import { cacheControlFor, resolveCacheTtls, type CacheTtl } from "../cache-ttl.ts";
 import type { WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
-import { boundedFetch, ProviderRequestError } from "../../http.ts";
+import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
+import { withHistoryRecovery } from "../history-recovery.ts";
+import { historyRequestError } from "../history-refusal.ts";
 import { isBillingErrorBody, normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
@@ -220,6 +224,7 @@ function referenceNames(block: Record<string, unknown>): string[] {
 }
 
 function toWireBlocks(block: ContentBlockLike, referable: Referable): Record<string, unknown>[] {
+  if (block.type === "text" && !block.text.length) return [];
   if (block.type === "tool_result") return toolResultWireBlocks(block, referable);
   if (block.type !== "tool_reference") return [toWireBlock(block, referable)];
   // WS-23: no longer a refusal. A `tool_reference` whose tool this request declares deferred is
@@ -292,25 +297,25 @@ function toolResultWireBlocks(block: Extract<ContentBlockLike, { type: "tool_res
   // A nested `tool_reference` (a claude-written result, resumed) is a reference too; everything else moves out.
   const innerBlocks = typeof inner === "string" ? (inner.length > 0 ? [{ type: "text", text: inner }] : []) : inner;
   const nestedReferences = innerBlocks.filter((b) => b["type"] === "tool_reference");
-  if (references.length === 0 && nestedReferences.length === 0) {
+  if (isError || (references.length === 0 && nestedReferences.length === 0)) {
     // Every reference it held named a tool that is gone: say so rather than send an empty result.
     const emptied = Array.isArray(block.content) && block.content.some((b) => b.type === "tool_reference") && innerBlocks.length === 0;
     // A FAILED result may hold text alone ("all content must be type `text` if `is_error` is true", a 400 for the whole
     // conversation, now and on every later turn). What a call showed before it failed is worth seeing all the same: it follows
     // the results of its turn, and says whose it is.
-    const shown = isError ? innerBlocks.filter((b) => b["type"] !== "text") : [];
-    if (shown.length > 0) {
+    const shown = isError ? innerBlocks.filter((b) => b.type !== "text" && b.type !== "tool_reference") : [];
+    if (shown.length || references.length || nestedReferences.length) {
       const text = innerBlocks.filter((b) => b["type"] === "text");
+      if (references.length || nestedReferences.length) text.push({ type: "text", text: "[Tool references omitted because the call failed.]" });
       return [
         { type: "tool_result", tool_use_id: block.tool_use_id, content: text.length > 0 ? text : FAILED_RESULT_SHOWS_TEXT, ...flags },
-        { type: "text", text: `What the failed tool call ${block.tool_use_id} had returned:` },
+        ...(shown.length ? [{ type: "text", text: `What the failed tool call ${block.tool_use_id} had returned:` }] : []),
         ...shown,
       ];
     }
-    return [{ type: "tool_result", tool_use_id: block.tool_use_id, content: emptied ? TOOL_REFERENCES_REMOVED_TEXT : inner, ...flags }];
+    return [{ type: "tool_result", tool_use_id: block.tool_use_id, content: emptied ? TOOL_REFERENCES_REMOVED_TEXT : inner.length ? inner : "", ...flags }];
   }
   const displaced = innerBlocks.filter((b) => b["type"] !== "tool_reference");
-  // References are no text either, so this one can't be marked as failed: the words that follow it say so.
   return [{ type: "tool_result", tool_use_id: block.tool_use_id, content: [...nestedReferences, ...references] }, ...displaced];
 }
 
@@ -503,9 +508,10 @@ export function promptCachingLayout(req: TurnRequest, descriptor: WinterModelDes
  */
 export function toWireSystemBlocks(blocks: readonly { text: string; cacheScope: "global" | "org" | null }[], ttl?: "5m" | "1h"): Record<string, unknown>[] {
   const cacheControl = cacheControlFor(ttl ?? "5m");
+  let marks = 0;
   return blocks
     .filter((block) => block.text.length > 0)
-    .map((block) => ({ type: "text", text: block.text, ...(block.cacheScope !== null ? { cache_control: { ...cacheControl } } : {}) }));
+    .map((block) => ({ type: "text", text: block.text, ...(block.cacheScope !== null && ++marks <= MAX_CACHE_BREAKPOINTS ? { cache_control: { ...cacheControl } } : {}) }));
 }
 
 /** Anthropic's own ceiling on `cache_control` breakpoints per request (https://platform.claude.com/docs/en/build-with-claude/prompt-caching). */
@@ -548,7 +554,7 @@ function lastMarkable(messages: readonly WireMessage[], end: number): BlockAt | 
     const content = messages[m]!.content;
     if (content.length === 0) continue;
     const tail = content[content.length - 1]!;
-    if (tail["type"] === "thinking" || tail["type"] === "redacted_thinking") return undefined;
+    if (tail["type"] === "thinking" || tail["type"] === "redacted_thinking" || (tail.type === "text" && !tail.text)) return undefined;
     return { m, b: content.length - 1 };
   }
   return undefined;
@@ -955,11 +961,11 @@ function buildThinking(req: TurnRequest, descriptor: WinterModelDescriptor | und
  * On Opus 5.5 and Fable 5.1, a forced `tool_choice` (`{type:"any"}` or `{type:"tool",name}`) is a
  * documented 400 -- https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting
  * lists both tokens as rejected, and the vendor's own advice there is to use `auto` instead. `auto`
- * and `none` are unaffected (never rejected), so only the two forcing shapes are downgraded, and only
- * on a row that actually lists the matching token -- a model with no such evidence still gets the
- * caller's choice forwarded verbatim, same as every other unlisted capability in this file.
+ * and `none` are unaffected. Extended thinking also rejects both forced choices
+ * (https://platform.claude.com/docs/en/build-with-claude/thinking/reference/tool-use).
  */
-function resolveToolChoice(toolChoice: NonNullable<TurnRequest["toolChoice"]>, unsupported: ReadonlySet<string>): Record<string, unknown> {
+function resolveToolChoice(toolChoice: NonNullable<TurnRequest["toolChoice"]>, unsupported: ReadonlySet<string>, extended: boolean): Record<string, unknown> {
+  if (extended) return { type: "auto" };
   if (toolChoice.type === "any" && unsupported.has("tool_choice.any")) return { type: "auto" };
   if (toolChoice.type === "tool" && unsupported.has("tool_choice.tool")) return { type: "auto" };
   return toolChoice.type === "tool" ? { type: "tool", name: toolChoice.name } : { type: toolChoice.type };
@@ -1292,6 +1298,7 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
   // `req.maxOutputTokens` still wins outright (and is still refused above the row's maximum).
   const rowMax = descriptor?.maxOutputTokens?.value;
   const budget = thinking.value !== undefined && thinking.value.type === "enabled" ? thinking.value.budget_tokens : undefined;
+  if (budget !== undefined && (!Number.isInteger(budget) || budget < 1024)) throw capabilityRefusal("Extended thinking requires a budget of at least 1024 tokens.");
   if (req.maxOutputTokens !== undefined && rowMax !== undefined && descriptor !== undefined && req.maxOutputTokens > rowMax) {
     throw capabilityRefusal(`requested max output ${req.maxOutputTokens} exceeds model "${descriptor.key}"'s declared maximum of ${rowMax}`);
   }
@@ -1350,7 +1357,7 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     stream: true,
     ...(wireSystem !== undefined ? { system: wireSystem } : req.system !== undefined ? { system: req.system } : {}),
     ...(req.tools !== undefined && req.tools.length > 0 ? { tools: req.tools.map(toWireTool) } : {}),
-    ...(req.toolChoice !== undefined ? { tool_choice: resolveToolChoice(req.toolChoice, unsupported) } : {}),
+    ...(req.toolChoice !== undefined ? { tool_choice: resolveToolChoice(req.toolChoice, unsupported, thinking.value?.type === "enabled") } : {}),
     ...(thinking.value !== undefined ? { thinking: thinking.value } : {}),
     // `output_config` is Anthropic's own top-level effort field (GA, no beta header:
     // https://platform.claude.com/docs/en/build-with-claude/effort). Nothing else in this file sends
@@ -1606,7 +1613,13 @@ export async function buildHeaders(ctx: ProviderContext, bodyBetas: string | rea
     ...applyPrivilegedHeaders(policy, {}),
   };
   if (material !== null) {
-    if (material.kind === "api-key") headers["x-api-key"] = material.key;
+    if (material.kind === "api-key") {
+      // These hosts document the Messages protocol with bearer authentication for a model API key.
+      // https://dev.meta.ai/docs/protocols/messages and https://docs.z.ai/devpack/tool/claude
+      const id = ctx.connection.providerId;
+      if (id === "meta-anthropic" || id === "zai-anthropic" || id === "zai-coding-anthropic") headers.authorization = `Bearer ${material.key}`;
+      else headers["x-api-key"] = material.key;
+    }
     else if (material.kind === "bearer") headers["authorization"] = `Bearer ${material.token}`;
     else if (material.kind === "oauth") headers["authorization"] = `Bearer ${material.accessToken}`;
     else throw capabilityRefusal(`the Anthropic Messages adapter cannot authenticate with credential material of kind "${material.kind}"`);
@@ -1622,8 +1635,22 @@ interface OpenBlock {
   signature: string | undefined;
   data: string | undefined;
   toolId: string | undefined;
+  initialInput?: string;
+  inputJson?: string;
+  damaged?: boolean;
   /** 0.0.47: this thinking/redacted block's live `reasoning_progress` key, when it opened one. */
   progress?: string;
+}
+
+/** Some compatible hosts put the whole input in the start block. A streaming host instead
+ * sends an empty placeholder there, which cannot stand in for a missing argument stream. */
+function* closeMessageTool(block: OpenBlock, requireObject: boolean): Generator<ProviderEvent> {
+  if (block.type !== "tool_use" || !block.toolId) return;
+  if (requireObject && !completeToolInput(block.inputJson || block.initialInput || "")) {
+    throw new ProviderRequestError(malformed("the tool block ended before the input was complete"));
+  }
+  if (!block.inputJson && block.initialInput) yield { type: "tool_call_delta", id: block.toolId, argumentsJsonDelta: block.initialInput };
+  yield { type: "tool_call_end", id: block.toolId };
 }
 
 /**
@@ -1759,6 +1786,7 @@ async function openCommittedStream(stream: AsyncGenerator<SseEvent>): Promise<{ 
     }
     if (next.done === true) return { frames: stream, buffered };
     const sse = next.value;
+    if (!sse.data.trim()) continue;
     buffered.push(sse);
     if (sse.event === "ping") continue;
     let payload: Record<string, unknown>;
@@ -1767,6 +1795,7 @@ async function openCommittedStream(stream: AsyncGenerator<SseEvent>): Promise<{ 
     } catch {
       return { frames: stream, buffered };
     }
+    if (!payload || typeof payload !== "object") return { frames: stream, buffered };
     const type = typeof payload["type"] === "string" ? payload["type"] : sse.event;
     if (type === "message_start") continue;
     if (type === "error") {
@@ -1906,6 +1935,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
     const endpoint = resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
     const parts: RequestBodyParts = {};
+    req = completeToolRounds(req, ctx, "messages");
     const body = buildRequestBody(
       req,
       descriptor,
@@ -2038,14 +2068,17 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             // a full create, then the request exactly as without threads) at once, outside the retry
             // budget. Anything the ladder does not take is thrown below as before.
             if (!res.ok && !speedLimited && thread.kind !== "plain") {
-              const text = await res.text();
+              const text = await readRefusalBody(res);
               const tooLong = isAnthropicPromptTooLong(res.status, text);
-              if (thread.fallBack(res.status, text, tooLong, (entry) => ctx.log({ kind: entry.kind, providerId: ctx.connection.providerId, model: req.model, detail: entry.detail }))) continue;
               const normalized = normalizeHttpError(res.status, res.headers, text);
-              throw tooLong ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : new ProviderRequestError(normalized);
+              // The thread first: without it the whole conversation goes as it is. Only a plain request the provider still refuses
+              // says that the conversation itself is at fault, and is simplified.
+              if (thread.fallBack(res.status, text, tooLong, (entry) => ctx.log({ kind: entry.kind, providerId: ctx.connection.providerId, model: req.model, detail: entry.detail }))) continue;
+              throw tooLong ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : historyRequestError(normalized, text);
             }
             if (!speedLimited) break;
-            const limited = normalizeHttpError(res.status, res.headers, await res.text());
+            const limited = normalizeHttpError(res.status, res.headers, await readRefusalBody(res));
+            if (!limited.retryable) throw new ProviderRequestError(limited);
             if (!waitedForSpeed && limited.retryAfterMs !== undefined && limited.retryAfterMs <= FAST_RETRY_MAX_MS) {
               waitedForSpeed = true;
               if (!(await sleepFor(limited.retryAfterMs, signal))) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
@@ -2059,11 +2092,11 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             ctx.log({ kind: "provider.speed_fallback", providerId: ctx.connection.providerId, model: req.model, detail: { status: res.status } });
           }
           if (!res.ok) {
-            const text = await res.text();
+            const text = await readRefusalBody(res);
             const normalized = normalizeHttpError(res.status, res.headers, text);
             // WS-23: the context-overflow 400 is TYPED here, where the full body is still in hand, so
             // the engine's reactive compaction reads a flag rather than re-parsing a capped message.
-            throw isAnthropicPromptTooLong(res.status, text) ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : new ProviderRequestError(normalized);
+            throw isAnthropicPromptTooLong(res.status, text) ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : historyRequestError(normalized, text);
           }
           if (res.body === null) throw new ProviderRequestError(malformed("a 200 response with no body at all"));
           const opened = await openCommittedStream(
@@ -2089,6 +2122,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     }
 
     const blocks = new Map<number, OpenBlock>();
+    const toolIds = new Set<string>();
     const progressMode = thinkingProgressMode(body);
     /** Completed in-dialect blocks, in wire order, when the descriptor defers the capture to `message_stop`. */
     const heldThinking: unknown[] = [];
@@ -2110,14 +2144,20 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     }
 
     try {
-      for await (const sse of replayThenRest()) {
+      message: for await (const sse of replayThenRest()) {
         // `ping` NEVER reaches the consumer -- capture (F) observed the pinned runtime filtering it,
         // and the SSE layer's own stall clock already reset on its bytes.
-        if (sse.event === "ping") continue;
+        if (sse.event === "ping" || !sse.data.trim()) continue;
         let payload: Record<string, unknown>;
         try {
           payload = JSON.parse(sse.data) as Record<string, unknown>;
+          if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("expected an event object");
         } catch {
+          const tools = [...blocks.values()].filter((b) => b.type === "tool_use");
+          if (tools.length && (!sse.event || sse.event === "content_block_delta")) {
+            for (const tool of tools) tool.damaged = true;
+            continue;
+          }
           yield { type: "error", error: malformed(`an unparseable ${sse.event ?? "unnamed"} frame`) };
           return;
         }
@@ -2169,6 +2209,8 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             const index = typeof payload["index"] === "number" ? payload["index"] : -1;
             const block = (payload["content_block"] ?? {}) as Record<string, unknown>;
             const blockType = typeof block["type"] === "string" ? block["type"] : "text";
+            const previous = blocks.get(index);
+            if (previous) yield* closeMessageTool(previous, true);
             // A block this adapter does not surface is missing from the runtime's copy of the reply.
             if (blockType !== "text" && blockType !== "thinking" && blockType !== "redacted_thinking" && blockType !== "tool_use") holder.fold.markOpaque();
             const open: OpenBlock = {
@@ -2179,8 +2221,16 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
               toolId: typeof block["id"] === "string" ? block["id"] : undefined,
             };
             blocks.set(index, open);
-            if (blockType === "tool_use" && open.toolId !== undefined) {
-              yield { type: "tool_call_start", id: open.toolId, name: typeof block["name"] === "string" ? block["name"] : "" };
+            if (blockType === "text" && typeof block.text === "string" && block.text) {
+              yield { type: "text_delta", text: block.text };
+            } else if (blockType === "tool_use") {
+              if (!open.toolId || toolIds.has(open.toolId) || typeof block.name !== "string" || !block.name.trim()) {
+                yield { type: "error", error: malformed("a tool block needs a unique id and a name") };
+                return;
+              }
+              toolIds.add(open.toolId);
+              if (block.input != null && typeof block.input === "object" && Object.keys(block.input).length > 0) open.initialInput = JSON.stringify(block.input);
+              yield { type: "tool_call_start", id: open.toolId, name: block.name };
             } else if (blockType === "thinking" || blockType === "redacted_thinking") {
               // 0.0.47: the block's LIVE twin opens with it. A `redacted_thinking` block is `hidden` to
               // its close and its `data` never rides the event; neither does a thinking block's signature.
@@ -2211,7 +2261,12 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
               }
             } else if (deltaType === "signature_delta" && typeof delta["signature"] === "string" && open !== undefined) {
               open.signature = (open.signature ?? "") + delta["signature"];
-            } else if (deltaType === "input_json_delta" && typeof delta["partial_json"] === "string" && open?.toolId !== undefined) {
+            } else if (deltaType === "input_json_delta") {
+              if (typeof delta["partial_json"] !== "string" || !open?.toolId) {
+                yield { type: "error", error: malformed("tool input without a matching open call") };
+                return;
+              }
+              open.inputJson = (open.inputJson ?? "") + delta["partial_json"];
               yield { type: "tool_call_delta", id: open.toolId, argumentsJsonDelta: delta["partial_json"] };
             }
             break;
@@ -2249,14 +2304,16 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
               if (captureEvent === "message-stop") heldThinking.push(block);
               else yield { type: "native_thinking_block", block };
             } else if (open.type === "tool_use" && open.toolId !== undefined) {
-              yield { type: "tool_call_end", id: open.toolId };
+              yield* closeMessageTool(open, open.damaged === true);
             }
             break;
           }
           case "message_delta": {
             const delta = (payload["delta"] ?? {}) as Record<string, unknown>;
-            stopReason = toStopReason(delta["stop_reason"]);
-            stopDetails = readStopDetails(delta["stop_details"]);
+            if (typeof delta.stop_reason === "string") {
+              stopReason = toStopReason(delta.stop_reason);
+              stopDetails = readStopDetails(delta["stop_details"]);
+            }
             const usage = payload["usage"] as Record<string, unknown> | undefined;
             if (typeof usage?.["output_tokens"] === "number") outputTokens = usage["output_tokens"];
             if (typeof usage?.["input_tokens"] === "number") inputTokens = usage["input_tokens"];
@@ -2266,6 +2323,8 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             break;
           }
           case "message_stop":
+            for (const open of blocks.values()) yield* closeMessageTool(open, stopReason !== "max_tokens" && stopReason !== "refusal");
+            if (toolIds.size && stopReason === "end_turn") stopReason = "tool_use";
             sawMessageStop = true;
             // WS-23 CAVEAT: a row that defers its capture to `message_stop` releases its thinking blocks
             // AFTER every text/tool event of the turn, so the fold's stream-order `content` puts them
@@ -2276,7 +2335,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             // the completion-event rule, stated the same way at whichever event the row names.
             for (const block of heldThinking) yield { type: "native_thinking_block", block };
             heldThinking.length = 0;
-            break;
+            break message;
           case "error": {
             // A mid-stream `error` frame ends an already-started generation. It is never retryable HERE
             // whatever it says: content has been streamed and R6-6 forbids replaying an effectful turn.
@@ -2294,6 +2353,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
       return;
     } finally {
       // BYTE COUNTS ONLY -- never content, never a header, never opaque state (Global Constraints).
+      await frames.return(undefined).catch(() => {});
       ctx.log({ kind: "provider.stream", providerId: ctx.connection.providerId, model: req.model, bytes });
     }
 
@@ -2329,7 +2389,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     family: "anthropic",
     protocol: "anthropic-messages",
 
-    streamTurn,
+    streamTurn: withHistoryRecovery("messages", streamTurn),
 
     /**
      * R6-15: a REAL count from the family's own endpoint, never an estimate. `compact_metadata.post_tokens`
@@ -2338,7 +2398,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     async countTokens(req: TurnRequest, ctx: ProviderContext): Promise<number> {
       const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
       const endpoint = resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
-      const body = buildRequestBody(req, descriptor, opts, "count");
+      const body = buildRequestBody(completeToolRounds(req, ctx, "messages"), descriptor, opts, "count");
       const headers = await buildHeaders(ctx, [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)], endpoint.policy, opts, true, identityForTurn(ctx, req.cacheKey));
       const res = await boundedFetch(`${endpoint.base}/v1/messages/count_tokens`, {
         method: "POST",

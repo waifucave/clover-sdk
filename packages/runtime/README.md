@@ -6,6 +6,18 @@ that the compiled `winter` binary runs. Most hosts never install this package �
 
 This package is for a host that wants to run sessions **in its own process** instead. It is Bun-only.
 
+## Windows network folders
+
+When the host explicitly sets `sandbox.enabled` to `false`, the file tools can use a remote share such as
+`\\storage\team\notes`. Write a rule for that folder as `Read(//UNC/storage/team/notes/**)`. A deny also applies
+through a mapped drive. A deny on a mapped drive such as `Read(//Z:/notes/**)` is checked when the same
+folder is named by its share path. A rule for every folder, such as `Read(//**/.env)`, applies there too.
+
+The runtime still refuses device paths and shares known to point back to this environment. When the storage
+doesn't report a volume number, rules still apply to the share and its known drive letters. An offline folder
+reports a file error. A sandboxed session gets no new access. These rules apply to file tools. A command run
+without a sandbox has the access of the Windows account that runs it.
+
 ## Install
 
 This package is published to **two registries**, and which one you want depends on who you are.
@@ -61,7 +73,10 @@ each session needs its own JavaScript realm: run one session per Bun `Worker`.
 - `@waifucave/clover-agent-runtime/embedded` — `runEmbeddedSession(...)`, one session with every
   process global (argv, env, stdio, exit) as a parameter.
 - `@waifucave/clover-agent-runtime/workflow-worker` — the Workflow tool's sandboxed worker entry,
-  for a host that routes its own binary's argv to it.
+  for a host that routes its own binary's argv to it. On Windows the worker starts in a fresh
+  AppContainer with no capabilities and a one-process job. `windowsWorkerConfined()` checks the
+  running process before the bridge reads input. Hosts can use that same check at their own entry.
+  The parent evaluates each tool call and agent request under the session's permissions.
 - `@waifucave/clover-agent-runtime/version` — `RUNTIME_VERSION`, with no other imports. A host
   should check that it equals the wrapper's `SDK_VERSION` before it runs a session.
 

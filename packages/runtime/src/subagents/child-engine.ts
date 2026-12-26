@@ -108,7 +108,7 @@ import { STRUCTURED_OUTPUT_TOOL_NAME } from "../structured/seam.ts";
 import { toolActivityDescription } from "./activity.ts";
 import { getRegisteredTool, listRegisteredTools, mcpServerHasRegistrations } from "../tools/registry.ts";
 import { buildChildTranscriptWriter, childTranscriptSubpath, TranscriptWriter } from "../store/dialect.ts";
-import { toDialectEntries, rebuildProviderMessages } from "../store/resume.ts";
+import { toDialectEntries, rebuildProviderHistory, rebuildProviderMessages } from "../store/resume.ts";
 import type {
   ChildHandle,
   ChildSessionRecord,
@@ -1009,7 +1009,7 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
     const restoredEntries = restored !== undefined && childStore !== undefined ? await TranscriptWriter.readBack(childStore, childKey) : [];
     const restoredChain = toDialectEntries(restoredEntries);
     const restoredLeaf = restoredChain.at(-1)?.uuid;
-    const restoredConversationalUuids = restoredChain.filter((e) => (e.message !== undefined && (e.type === "user" || e.type === "assistant" || e.type === "compact_summary")) || (e.type === "attachment" && e.attachment !== undefined)).map((e) => e.uuid);
+    const restoredConversationalUuids = rebuildProviderHistory(restoredChain).uuids;
     let writer: TranscriptWriter | undefined =
       childStore !== undefined
         ? buildChildTranscriptWriter({

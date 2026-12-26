@@ -49,13 +49,14 @@ export function parseProviderErrorCode(body: string): string | undefined {
     return undefined;
   }
   if (parsed === null || typeof parsed !== "object") return undefined;
-  const err = (parsed as { error?: unknown }).error;
+  const err = (Array.isArray(parsed) ? parsed[0] : parsed) as { error?: unknown } | null | undefined;
+  const error = err?.error;
   // xAI's FLAT dialect (WS-23; see `parseFlatError`): `error` is the message itself, and the code, when
   // there is one, is the TOP-LEVEL `code`. Reached only when `error` is a string, so the structured
   // envelope below — OpenAI's, Anthropic's, Gemini's — is read exactly as before.
-  if (typeof err === "string") return parseFlatError(body)?.code;
-  if (err === null || typeof err !== "object") return undefined;
-  const envelope = err as { code?: unknown; type?: unknown; status?: unknown };
+  if (typeof error === "string") return parseFlatError(body)?.code;
+  if (error === null || typeof error !== "object") return undefined;
+  const envelope = error as { code?: unknown; type?: unknown; status?: unknown };
   for (const candidate of [envelope.code, envelope.type, envelope.status]) {
     if (typeof candidate === "string" && candidate.length > 0) return candidate;
   }
@@ -125,14 +126,35 @@ export function parseRetryAfterMs(value: string | null | undefined, now: number 
   if (trimmed.length === 0) return undefined;
   // Delta-seconds first: a bare integer is unambiguous, and `Date.parse("2")` is not reliably NaN
   // across engines, so trying the date form first would misread it.
-  if (/^\d+$/.test(trimmed)) {
-    const seconds = Number(trimmed);
-    return Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1000) : undefined;
-  }
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) return positiveMs(Number(trimmed) * 1000);
+  // Date.parse also accepts things like "-30" or "1/2" as calendar dates.
+  if (!/[a-z]/i.test(trimmed)) return undefined;
   const at = Date.parse(trimmed);
   if (Number.isNaN(at)) return undefined;
   const delta = at - now;
   return delta > 0 ? delta : undefined;
+}
+
+function positiveMs(ms: number): number | undefined {
+  return Number.isFinite(ms) && ms > 0 ? Math.ceil(ms) : undefined;
+}
+
+/** https://developers.openai.com/api/docs/guides/rate-limits — reset counters are not retry instructions. */
+export function retryDelayFromHeaders(headers: Headers): number | undefined {
+  const ms = headers.get("retry-after-ms")?.trim();
+  return (ms && /^\d+(?:\.\d+)?$/.test(ms) ? positiveMs(Number(ms)) : undefined) ?? parseRetryAfterMs(headers.get("retry-after"));
+}
+
+/** google.rpc.RetryInfo, a protobuf Duration in the error's details, also on Vertex. */
+function googleRetryDelay(parsed: unknown): number | undefined {
+  const body = (Array.isArray(parsed) ? parsed[0] : parsed) as { error?: { details?: unknown } } | undefined;
+  const details = body?.error?.details;
+  if (!Array.isArray(details)) return undefined;
+  for (const info of details) {
+    if (info?.["@type"] !== "type.googleapis.com/google.rpc.RetryInfo" || typeof info.retryDelay !== "string") continue;
+    if (/^\d+(?:\.\d{1,9})?s$/.test(info.retryDelay)) return positiveMs(Number(info.retryDelay.slice(0, -1)) * 1000);
+  }
+  return undefined;
 }
 
 /**
@@ -318,14 +340,16 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   // would spend the 200-char budget on the JSON punctuation and the status text first. Same redaction
   // and scrub as the body gets. Every other dialect keeps the raw-body snippet, byte for byte.
   const flat = parseFlatError(body);
-  const snippet = scrubbedSnippet(redactCredentialMaterial(flat?.message ?? body, secrets));
+  const snippet = /^\s*<(?:!doctype\s+html|html|head|body)\b/i.test(body)
+    ? "the endpoint returned an HTML page instead of an API response"
+    : scrubbedSnippet(redactCredentialMaterial(flat?.message ?? body, secrets));
   const usage = status === 429 && providerCode !== undefined && providerCode.startsWith("usage_limit") ? parseUsageWindow(body) : {};
   const resetNote = usage.resetsInSeconds !== undefined ? ` — resets in ${Math.ceil(usage.resetsInSeconds / 60)} min` : "";
   const message = usage.resetsInSeconds !== undefined || usage.planType !== undefined
     ? `HTTP ${status} — usage limit reached${usage.planType !== undefined ? ` (plan: ${usage.planType})` : ""}${resetNote}`
-    : `HTTP ${status}${snippet.length > 0 ? ` — ${snippet}` : ""}`;
-  // `Retry-After` stays authoritative when the provider sends it; the body's own reset clock is the fallback.
-  const retryAfterMs = parseRetryAfterMs(headers.get("retry-after")) ?? (usage.resetsInSeconds !== undefined ? usage.resetsInSeconds * 1000 : undefined);
+    : `HTTP ${status} — ${snippet || refusalReason(status)}`;
+  const parsedBody = parseJson(body);
+  const retryAfterMs = retryDelayFromHeaders(headers) ?? googleRetryDelay(parsedBody) ?? (usage.resetsInSeconds !== undefined ? usage.resetsInSeconds * 1000 : undefined);
 
   // Spread as optionals so an error with no structured code / no Retry-After keeps a minimal shape
   // (exactOptionalPropertyTypes is on: an absent key, never an explicit undefined).
@@ -338,7 +362,6 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   // (OpenAI's 429 `insufficient_quota`, Anthropic's 400 "credit balance is too low", OpenRouter's
   // `payment_required`). Ahead of `auth` and `rate_limit`: none of those is retryable either, and the
   // host's remedy is different. OpenRouter's in-flight-budget 402 (with Retry-After) is a wait, not this.
-  const parsedBody = parseJson(body);
   if (isInFlightBudget402(status, parsedBody, retryAfterMs)) return { code: "rate_limit", message, status, retryable: true, ...extra };
   if (status === 402 || (status >= 400 && status < 500 && isBillingErrorBody(parsedBody))) return { code: "billing", message, status, retryable: false, ...extra };
   if (status === 401 || status === 403 || isFlatCredentialRejection(status, flat)) return { code: "auth", message, status, retryable: false, ...extra };
@@ -359,6 +382,50 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   // rather than thrown, so one mis-wired call site cannot take a stream down.
   return { code: "server", message: `${message} (unexpected non-error status)`, status, retryable: false, ...extra };
 }
+
+function refusalReason(status: number): string {
+  switch (status) {
+    case 400: case 422: return "the request we sent was invalid";
+    case 401: return "the provider could not authenticate this account";
+    case 402: return "the account needs credit or a billing change";
+    case 403: return "the account cannot access this resource";
+    case 404: return "the model or endpoint was not found";
+    case 408: return "the provider timed out waiting for the request";
+    case 413: return "the request was too large";
+    case 429: return "the provider's rate limit was reached";
+    case 529: return "the provider is overloaded";
+    default: return status >= 500 ? "the provider could not complete the request" : "the provider declined the request";
+  }
+}
+
+/** The same failure can arrive as an error event inside a 200. Only carry an actual status from
+ * the frame. A classification inferred from a code alone must not invent an HTTP response. */
+export function streamFailure(frame: Record<string, unknown>): ProviderError {
+  const payload = (frame.response && typeof frame.response === "object" ? frame.response : frame) as Record<string, unknown>;
+  const error = (payload.error && typeof payload.error === "object" ? payload.error : payload) as Record<string, unknown>;
+  const status = [frame.status, error.code, error.status].find((s): s is number => typeof s === "number" && Number.isInteger(s) && s >= 400 && s < 600);
+  const code = [error.code, error.type, error.status].find((s): s is string => typeof s === "string" && s.length > 0 && s !== "error");
+  const inferred = [code, error.type].find((s): s is string => typeof s === "string" && Object.hasOwn(STREAM_STATUSES, s));
+  const body = JSON.stringify({ error: payload.error ?? error });
+  const normalized = normalizeHttpError(status ?? (inferred ? STREAM_STATUSES[inferred]! : 500), new Headers(), body);
+  const { status: _status, ...fields } = normalized;
+  const detail = parseProviderErrorMessage(body);
+  return {
+    ...fields,
+    ...(status !== undefined ? { status } : {}),
+    ...(code ? { providerCode: code } : {}),
+    ...(isBillingErrorBody(payload) ? { code: "billing" as const } : {}),
+    message: detail ? scrubbedSnippet(detail) : status ? refusalReason(status) : "the provider reported an error while answering",
+    retryable: false,
+  };
+}
+
+const STREAM_STATUSES: Record<string, number> = {
+  invalid_request_error: 400, invalid_argument: 400, INVALID_ARGUMENT: 400, context_length_exceeded: 400,
+  invalid_api_key: 401, authentication_error: 401, UNAUTHENTICATED: 401, permission_error: 403, PERMISSION_DENIED: 403,
+  model_not_found: 404, NOT_FOUND: 404, request_too_large: 413, rate_limit_exceeded: 429, rate_limit_error: 429,
+  RESOURCE_EXHAUSTED: 429, usage_limit_reached: 429, usage_limit_exceeded: 429,
+};
 
 /**
  * The provider's own error MESSAGE, parsed out of the body -- never the raw body, whose other fields

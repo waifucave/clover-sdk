@@ -19,7 +19,7 @@ import { FAST_RETRY, collect, descriptor, testContext } from "./testing.ts";
 
 type Out = { type: "text"; text: string } | { type: "call"; name: string; args: string } | { type: "reasoning"; enc: string };
 /** One generation: its outputs, or a failure the socket reports, or a drop after `response.created`. */
-type Step = { out: Out[]; failOnSocket?: boolean; dropAfterCreated?: boolean; hold?: boolean; silentOnSocket?: boolean };
+type Step = { out: Out[]; failOnSocket?: boolean; invalidOnSocket?: boolean; dropAfterCreated?: boolean; hold?: boolean; silentOnSocket?: boolean };
 
 interface Recorded {
   transport: "http" | "ws";
@@ -152,6 +152,10 @@ function startFake(opts: { refuse?: boolean; hangUpgrade?: boolean; redirectUpgr
           const step = nextStep();
           // A socket that took the request and never answers it.
           if (step.silentOnSocket === true) return;
+          if (step.invalidOnSocket) {
+            ws.send(JSON.stringify({ type: "error", status: 400, error: { type: "invalid_request_error", message: "Invalid input" } }));
+            return;
+          }
           if (step.failOnSocket === true) {
             // A failed same-lane turn evicts the id it continued from.
             if (typeof previous === "string") state.last = undefined;
@@ -273,6 +277,29 @@ const http = (f: Fake): Recorded[] => f.recorded.filter((r) => r.transport === "
 // --- rows ---------------------------------------------------------------------------------------------------
 
 describe("Responses WebSocket mode: continuity", () => {
+  test("a missing result is repaired before the socket delta, and a new prefix sends no stale call", async () => {
+    const ws = fake({ script: toolRound });
+    const adapter = adapterFor(ws);
+    const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
+    await turn(adapter, history);
+    const reply = history.pop()!;
+    const id = (reply.content as Array<{ tool_use_id: string }>)[0]!.tool_use_id;
+    history.push({ role: "user", content: "continue" });
+    await turn(adapter, history);
+    await turn(adapter, [{ role: "user", content: "summary" }, reply, { role: "user", content: "next" }]);
+    const frames = wsFrames(ws);
+    expect(frames).toHaveLength(3);
+    expect(frames[1]!.body["previous_response_id"]).toBe("resp_ws_1");
+    expect(frames[1]!.body["input"]).toEqual([
+      { type: "function_call_output", call_id: id, output: "[interrupted]" },
+      { type: "message", role: "user", content: [{ type: "input_text", text: "continue" }] },
+    ]);
+    expect(frames[2]!.body["previous_response_id"]).toBeUndefined();
+    expect(JSON.stringify(frames[2]!.context)).not.toContain(id);
+    expect(JSON.stringify(frames[2]!.context)).toContain("summary");
+    expect(http(ws)).toHaveLength(0);
+  });
+
   test("chained turns send only the new items, with previous_response_id, and store stays false on every frame", async () => {
     const ws = fake({ script: toolRound });
     const ref = fake({ script: toolRound });
@@ -431,6 +458,14 @@ describe("Responses WebSocket mode: fallbacks", () => {
     const frames = wsFrames(ws);
     expect("previous_response_id" in frames[1]!.body).toBe(false);
     expect(frames[1]!.conn).not.toBe(frames[0]!.conn);
+  });
+
+  test("a malformed request on the socket is never resent over HTTP", async () => {
+    const ws = fake({ script: (n) => ({ ...toolRound(n), invalidOnSocket: true }) });
+    const events = await collect(adapterFor(ws).streamTurn(request([{ role: "user", content: "start" }]), testContext()));
+    expect(events.filter((e) => e.type === "error")).toMatchObject([{ error: { code: "bad_request", status: 400, retryable: false } }]);
+    expect(wsFrames(ws)).toHaveLength(1);
+    expect(http(ws)).toHaveLength(0);
   });
 
   test("a turn the socket fails before its first event runs over HTTP; the next turn is full on the same socket", async () => {

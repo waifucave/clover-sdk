@@ -13,12 +13,13 @@
 //      a model thinks. A watchdog that only saw yielded events would kill a healthy stream for doing
 //      exactly what the protocol prescribes.
 //   2. CHUNK BOUNDARIES FALL ANYWHERE — mid-field-name, mid-CRLF, mid-UTF-8. The decoder runs in
-//      streaming mode and the boundary search never treats a lone trailing `\r` as a terminator.
+//      streaming mode and a CRLF crossing two chunks still counts as a single newline.
 //   3. THE READER IS ALWAYS RELEASED. An adapter abandoning a stream (a tool call ends the turn) is
 //      the normal case, not an error path, and a `for await ... break` must not leave a locked
 //      reader and a live timer behind.
 
-import { ProviderStallError } from "./errors.ts";
+import { ProviderStallError, streamFailure } from "./errors.ts";
+import { ProviderRequestError } from "./http.ts";
 
 export interface SseOptions {
   /** Milliseconds of TOTAL SILENCE (no bytes at all) after which the stream is abandoned as stalled. */
@@ -43,10 +44,6 @@ function abortError(): Error {
 function isAborted(signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true;
 }
-
-/** `\r\n\r\n`, `\n\n` or `\r\r`. Ordered so a split `\r\n\r` + `\n` can never be mistaken for a `\r\r` boundary. */
-const EVENT_BOUNDARY = /\r\n\r\n|\n\n|\r\r/;
-const LINE_SPLIT = /\r\n|\n|\r/;
 
 /**
  * Races a read against the stall timeout and the caller's abort signal.
@@ -80,9 +77,20 @@ async function readWithStall<T>(
 
 /** Turns one raw block (the text between two event boundaries) into an event, or `undefined` when it carried only comments. */
 function parseBlock(block: string): SseEvent | undefined {
+  // A gateway can answer the SSE request with an ordinary error document under a 200.
+  // Never feed HTML to a JSON decoder or echo the gateway page in the diagnostic.
+  if (/^\s*<(?:!doctype\s+html|html|head|body)\b/i.test(block)) {
+    throw new ProviderRequestError({ code: "server", message: "the endpoint returned an HTML page instead of an event stream", retryable: false });
+  }
+  if (/^\s*[\[{]/.test(block)) {
+    let document: unknown;
+    try { document = JSON.parse(block); } catch { /* not a complete error document */ }
+    const first = Array.isArray(document) ? document[0] : document;
+    if (first?.error != null) throw new ProviderRequestError(streamFailure(first));
+  }
   let eventName: string | undefined;
   const dataLines: string[] = [];
-  for (const line of block.split(LINE_SPLIT)) {
+  for (const line of block.split("\n")) {
     if (line.length === 0) continue;
     if (line.startsWith(":")) continue; // a comment — a keepalive, by convention
     const colon = line.indexOf(":");
@@ -105,6 +113,7 @@ export async function* parseSse(body: ReadableStream<Uint8Array>, opts: SseOptio
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let afterCR = false;
   try {
     for (;;) {
       // Checked before EVERY read, not only at entry: a signal aborted while the consumer held the last event
@@ -115,12 +124,16 @@ export async function* parseSse(body: ReadableStream<Uint8Array>, opts: SseOptio
       if (chunk.done) break;
       const bytes = chunk.value;
       opts.onBytes?.(bytes.byteLength);
-      buffer += decoder.decode(bytes, { stream: true });
+      let text = decoder.decode(bytes, { stream: true });
+      if (!text) continue;
+      if (afterCR && text.startsWith("\n")) text = text.slice(1);
+      afterCR = text.endsWith("\r");
+      buffer += text.replace(/\r\n?/g, "\n");
       for (;;) {
-        const match = EVENT_BOUNDARY.exec(buffer);
-        if (match === null) break;
-        const block = buffer.slice(0, match.index);
-        buffer = buffer.slice(match.index + match[0].length);
+        const boundary = buffer.indexOf("\n\n");
+        if (boundary < 0) break;
+        const block = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
         const event = parseBlock(block);
         if (event !== undefined) yield event;
       }
@@ -132,9 +145,10 @@ export async function* parseSse(body: ReadableStream<Uint8Array>, opts: SseOptio
     const trailing = parseBlock(buffer);
     if (trailing !== undefined) yield trailing;
   } finally {
-    // `cancel()` releases the lock AND signals the source; both matter for an abandoned stream.
+    // Signal the source and release the lock even if cancellation never settles.
     // Swallowing its rejection is deliberate: the stream may already be errored or closed, and a
     // cleanup failure must never replace the real reason the caller stopped.
     void reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }

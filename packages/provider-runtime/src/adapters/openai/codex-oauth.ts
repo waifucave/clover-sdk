@@ -24,9 +24,11 @@
 //     still an `api_retry` with `error_status: 429` like everywhere else; what the quota manager
 //     ADDS is the subscription-shaped state the pinned frame actually describes.
 
+import { withHistoryRecovery } from "../history-recovery.ts";
+import { completeToolRounds } from "../tool-rounds.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { CredentialMaterial, CredentialRef, CredentialStatus, CredentialStore, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
-import { parseRetryAfterMs } from "../../errors.ts";
+import { retryDelayFromHeaders } from "../../errors.ts";
 import { CODEX, CODEX_MODELS, CODEX_MODELS_CLIENT_VERSION, codexCredentialAccount } from "./codex-config.ts";
 import { boundedFetch } from "../../http.ts";
 import { speedListUnreadNote, speedNotListedNote, variantOf } from "../speed.ts";
@@ -193,9 +195,9 @@ export function createCodexOauthAdapter(options: CodexAdapterOptions): ProviderA
       };
     },
 
-    streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
+    streamTurn: withHistoryRecovery("openai", (req, ctx) => {
       return codexTurn(req, ctx, options, quota, tierCache);
-    },
+    }),
 
     mapEffort(effort: TurnRequest["effort"], model: WinterModelDescriptor) {
       const mapped = mapEffortAgainst(effort, model);
@@ -213,6 +215,7 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
   /** The window the LAST refusal named, or `undefined` when it named none. */
   let retryAfterMs: number | undefined;
   try {
+    req = completeToolRounds(req, ctx);
     const descriptor = options.descriptors?.(req.model, ctx.connection.providerId);
     assertRepresentableTools(req.tools);
     // WS-23 (midconv): the same per-message effort gate as `responsesTurn`. No codex-oauth row records
@@ -234,7 +237,10 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
     if (auth.material === null) throw new CodexAuthRefusal("not signed in to a ChatGPT account — run the host's codex sign-in");
     if (auth.material.kind !== "oauth") throw new CodexAuthRefusal(`codex-oauth needs an oauth credential, not "${auth.material.kind}"`);
     tokens = auth.material;
-    const inputOptions: ResponsesInputOptions = { toolResultImages: toolResultImagesFor("codex-oauth") };
+    const inputOptions: ResponsesInputOptions = {
+      toolResultImages: toolResultImagesFor("codex-oauth"),
+      onOrphanReasoning: () => ctx.log({ kind: "provider.request.orphan-reasoning", providerId: ctx.connection.providerId }),
+    };
     // 0.0.154: which cache a request belongs to, as the vendor's own client says it: every agent under a conversation goes
     // under the MAIN one's id, in the header and in the body, with a thread of its own (codex-rs `core/src/client.rs` at
     // f8cc658d46: `responses_session_id`, `session_derived_cache_key`). A lifetime is never asked of this backend.
@@ -312,7 +318,7 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
       // `undefined` -> "limited, window unknown", with `resetsAt` omitted.
       onRefused: (response) => {
         if (response.status !== 429) return;
-        retryAfterMs = parseRetryAfterMs(response.headers.get("retry-after"));
+        retryAfterMs = retryDelayFromHeaders(response.headers);
       },
       onRateLimited: (_retry, q) => {
         // R6-B: the retry itself is the pinned 429 path. What this ADDS is the subscription state,

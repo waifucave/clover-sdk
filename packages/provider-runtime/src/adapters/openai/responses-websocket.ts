@@ -54,7 +54,7 @@
 // again. The platform's socket never shows a refused handshake's status, so without a door every refusal counts.
 
 import { loadCatalog, type WinterCatalog } from "@waifucave/clover-provider-catalog";
-import { ProviderStallError } from "../../errors.ts";
+import { ProviderStallError, streamFailure } from "../../errors.ts";
 import type { EndpointPolicy } from "../../endpoint-policy.ts";
 import { ProviderBodyLimitError, providerTransportActive } from "../../http.ts";
 import { providerSocketDoor, type ProviderSocketDoor, type ProviderWebSocketLike } from "../../socket-transport.ts";
@@ -621,6 +621,8 @@ export class ResponsesSocketTurn {
         closeChainSocket(this.chain);
         return { ok: false, reason: "closed" };
       }
+      // Changing transports cannot repair the request or the account. Surface the refusal once.
+      if (["bad_request", "billing", "rate_limit"].includes(streamFailure(parsed).code)) return { ok: true, frame: text };
       return { ok: false, reason: "other" };
     }
     return { ok: true, frame: text };

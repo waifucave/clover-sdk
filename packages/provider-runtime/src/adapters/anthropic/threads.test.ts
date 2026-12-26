@@ -658,6 +658,16 @@ describe("message threads: falling back to the whole conversation", () => {
     expect(fake.seen.map((s) => [threadOf(s)?.type ?? "plain", s.status])).toEqual([["create", 400], ["plain", 200], ["plain", 200], ["plain", 200]]);
   });
 
+  test("a threaded request refused over a message goes as plain with the conversation as it is; only a plain one refused is simplified", async () => {
+    const fault = "messages.0.content.0: tool_use ids must have a matching tool_result";
+    const fake = startFake((n) => toolReply(n), { inject: (_n, body) => ("thread" in body ? errorBody(400, undefined, fault) : undefined) });
+    const c = new Conversation(makeAdapter(fake.url), ctx(fake.url));
+    c.user("go");
+    expect((await c.turn()).some((e) => e.type === "error")).toBe(false);
+    expect(fake.seen.map((s) => [threadOf(s)?.type ?? "plain", s.status])).toEqual([["create", 400], ["plain", 200]]);
+    expect(strip(fake.seen[1]!.body["messages"])).toEqual(strip(fake.seen[0]!.body["messages"]) as never);
+  });
+
   test("two continues that fail straight after a create turn threads off for that conversation (as the SDK helper's continue_unthreaded does)", async () => {
     const fake = startFake((n) => toolReply(n), { inject: (_n, body) => ((body["thread"] as { type?: string } | undefined)?.type === "continue" ? errorBody(404, "thread_not_found") : undefined) });
     const c = new Conversation(makeAdapter(fake.url), ctx(fake.url));

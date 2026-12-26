@@ -47,8 +47,11 @@
 // full assistant message (including `ThinkChunk`) back into the message history" -- instead of a
 // `reasoning_content` field Mistral does not define.
 
+import { withHistoryRecovery } from "../history-recovery.ts";
+import { completeToolRounds } from "../tool-rounds.ts";
+import { completeToolInput } from "../tool-input.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
-import { isBillingErrorBody } from "../../errors.ts";
+import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
 import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
 import { carriesToolResultsAt, privilegedHeaders } from "./responses.ts";
@@ -358,6 +361,7 @@ function userContentParts(blocks: ReturnType<typeof asBlocks>, decoration?: stri
   if (decoration !== undefined) parts.push({ type: "text", text: decoration });
   for (const block of blocks) {
     if (block.type === "text") {
+      if (block.text.length === 0) continue;
       text += text.length > 0 ? `\n${block.text}` : block.text;
       parts.push({ type: "text", text: block.text });
     } else if (block.type === "image") {
@@ -582,6 +586,7 @@ export function mapChatMessages(
       const details = opts.replayReasoningDetails === true ? replayableReasoningDetails((message.nativeState?.items ?? []).filter(isReasoningDetailsItem).flatMap((i) => i.details)) : [];
       // 2026-10-29: Mistral's ThinkChunks, the same renderer guarantee again.
       const thinkChunks = opts.replayThinkChunks === true ? (message.nativeState?.items ?? []).filter(isThinkChunksItem).flatMap((i) => i.chunks) : [];
+      if (!text && !toolCalls.length && !exposed && !details.length && !thinkChunks.length) continue;
       // WS-21 fix round 24: CONSECUTIVE assistant messages become ONE wire message. claude writes a
       // parallel tool batch as one transcript entry per call, so a history rebuilt from its
       // transcript carries the batch as N one-call assistant messages followed by N results. This
@@ -687,7 +692,7 @@ function partsOf(message: WireChatMessage): WirePart[] | undefined {
 
 /** The index of the last text part (a breakpoint rides a text part), or -1. */
 function lastTextPart(parts: readonly WirePart[]): number {
-  for (let i = parts.length - 1; i >= 0; i--) if (parts[i]!["type"] === "text") return i;
+  for (let i = parts.length - 1; i >= 0; i--) if (parts[i]!["type"] === "text" && parts[i]!.text) return i;
   return -1;
 }
 
@@ -773,20 +778,25 @@ export function chatReasoningParameterFor(providerId: string): ChatReasoningPara
   return providerId === "openrouter" ? "reasoning-object" : "reasoning_effort";
 }
 
-/**
- * The chat request body.
- *
- * `max_completion_tokens` vs `max_tokens`: the newer spelling is required on reasoning models and
- * rejected by many local servers, and the old one is the reverse. The descriptor's own reasoning
- * evidence is what decides, which keeps the choice a recorded FACT about the model rather than a
- * guess about the endpoint. Disclosed.
- */
+// The budget field belongs to the serving API. Reasoning support alone doesn't choose its spelling.
+// https://api-docs.deepseek.com/api/create-chat-completion/
+// https://docs.mistral.ai/api/endpoint/chat
+// https://docs.z.ai/api-reference/llm/chat-completion
+const MAX_TOKENS_HOSTS = new Set(["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding"]);
+
+function budgetFieldFor(providerId: string, descriptor: WinterModelDescriptor | undefined): "max_tokens" | "max_completion_tokens" {
+  if (MAX_TOKENS_HOSTS.has(providerId)) return "max_tokens";
+  return descriptor?.reasoning !== undefined ? "max_completion_tokens" : "max_tokens";
+}
+
+/** The chat request body. */
 export function buildChatBody(
   req: TurnRequest,
   reasoning: ReasoningPlan,
   descriptor: WinterModelDescriptor | undefined,
   replayExposedReasoning: boolean,
   opts: {
+    providerId?: string;
     toolResultImages?: ChatToolResultImages;
     replayReasoningDetails?: boolean;
     replayToolCallExtraContent?: boolean;
@@ -806,7 +816,8 @@ export function buildChatBody(
     const systemBreakpoints = systemParts.filter((block) => block.cacheScope !== null).length;
     const ttls = resolveCacheTtls(req, systemBreakpoints > 0);
     if (systemParts.length > 0) {
-      messages.push({ role: "system", content: systemParts.map((block) => ({ type: "text", text: block.text, ...(block.cacheScope !== null ? { cache_control: cacheControlFor(ttls.system) } : {}) })) });
+      let marks = 0;
+      messages.push({ role: "system", content: systemParts.map((block) => ({ type: "text", text: block.text, ...(block.cacheScope !== null && ++marks <= MAX_ANTHROPIC_BREAKPOINTS ? { cache_control: cacheControlFor(ttls.system) } : {}) })) });
     }
     messages.push(...withChatCacheMarkers(mapped, MAX_ANTHROPIC_BREAKPOINTS - systemBreakpoints, ttls));
   } else {
@@ -814,13 +825,14 @@ export function buildChatBody(
     messages.push(...mapped);
   }
   const tools = mapChatTools(req.tools);
-  const budgetField = descriptor?.reasoning !== undefined ? "max_completion_tokens" : "max_tokens";
+  const providerId = opts.providerId ?? descriptor?.providerId ?? "";
+  const budgetField = budgetFieldFor(providerId, descriptor);
   return {
     model: req.model,
     messages,
     stream: true,
-    // Usage does not arrive at all without this: the final chunk carrying it is opt-in.
-    stream_options: { include_usage: true },
+    // Mistral's ChatCompletionRequest has no stream_options. Other surfaces opt into the usage tail.
+    ...(!THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
     ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice) } : {}),
     ...(reasoning.enabled && reasoning.effort !== undefined ? (opts.reasoningParameter === "reasoning-object" ? { reasoning: { effort: reasoning.effort } } : { reasoning_effort: reasoning.effort }) : {}),
     ...(req.maxOutputTokens !== undefined ? { [budgetField]: req.maxOutputTokens } : {}),
@@ -835,14 +847,17 @@ export function buildChatBody(
 interface PendingCall {
   id: string;
   name: string;
+  args: string;
+  started: boolean;
+  needsObject: boolean;
+  extra?: Record<string, unknown>;
 }
 
 /**
  * Chat Completions SSE chunks -> Winter's normalized events.
  *
- * ARGUMENTS ARE ASSEMBLED BY `index`, NOT BY ID: only the FIRST fragment of a call carries its `id`
- * and `function.name`; every later fragment carries the index alone. An adapter keyed on id would
- * drop every continuation fragment and produce empty arguments for every call — silently.
+ * The slot normally identifies fragments. Some hosts rotate ids inside a slot or reuse it
+ * after a whole call, so the ordered calls and their signatures live independently of slots.
  */
 export class ChatStreamMapper {
   private started = false;
@@ -850,7 +865,11 @@ export class ChatStreamMapper {
   private exposed = "";
   private completed = false;
   private readonly callsByIndex = new Map<number, PendingCall>();
-  private readonly order: number[] = [];
+  private readonly callsById = new Map<string, PendingCall>();
+  private sawContent = false;
+  private readonly order: PendingCall[] = [];
+  private readonly waiting: Array<{ call: PendingCall; delta?: string }> = [];
+  private sawText = false;
   /**
    * 0.0.47: the live reasoning block a run of `reasoning_content` deltas is streaming into, if one is
    * open. This dialect has no reasoning block of its own: a block opens with the first reasoning delta
@@ -862,14 +881,12 @@ export class ChatStreamMapper {
   /** 0.0.56 (W7): the turn's `reasoning_details`, joined from their streamed fragments. */
   private readonly details = new ReasoningDetailsAccumulator();
   private sawDeltaDetails = false;
-  /** 2026-10-29: each call slot's `extra_content` (Gemini's thought signature), as received. */
-  private readonly extraByIndex = new Map<number, Record<string, unknown>>();
   /** 2026-10-29: the turn's Mistral `ThinkChunk`s, joined from their streamed fragments. */
   private readonly thinkChunks = new ThinkChunkAccumulator();
 
   constructor(
     private readonly captureExposedReasoning: boolean,
-    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; reportedCost?: boolean; promptCacheOption?: TurnRequest["promptCacheOption"] } = {},
+    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; reportedCost?: boolean; promptCacheOption?: TurnRequest["promptCacheOption"]; tools?: TurnRequest["tools"] } = {},
   ) {}
 
   /** One piece of exposed reasoning: accumulated for the replay, streamed to the host as it arrives. */
@@ -895,26 +912,19 @@ export class ChatStreamMapper {
   }
 
   map(data: string): ProviderEvent[] {
+    if (this.completed) return [];
     if (isStreamTerminator(data)) return this.finalize();
     const payload = parseSseJson(data);
-    if (payload === undefined) return [];
+    if (payload === undefined) {
+      if (data.trim() && !this.stopReason) for (const call of this.order) call.needsObject = true;
+      return [];
+    }
     const events: ProviderEvent[] = [];
 
     // A provider may report an error INSIDE a 200 stream rather than as a status.
-    const inlineError = payload.error;
-    if (inlineError !== null && typeof inlineError === "object") {
-      const message = (inlineError as { message?: unknown }).message;
-      const code = (inlineError as { code?: unknown }).code;
-      // 0.0.57: OpenRouter's mid-stream error carries a NUMERIC `code` (the status it would have sent,
-      // 402 for "insufficient credits") and `metadata.error_type` (`payment_required`); either, or a
-      // billing code / out-of-credit sentence, makes it `billing` (https://openrouter.ai/docs/api-reference/errors).
-      const billing = code === 402 || isBillingErrorBody(payload);
-      return [
-        {
-          type: "error",
-          error: { code: billing ? "billing" : "server", message: typeof message === "string" ? message : "the provider reported an error mid-stream", retryable: false, ...(typeof code === "string" ? { providerCode: code } : {}) },
-        },
-      ];
+    if (payload.error != null) {
+      this.completed = true;
+      return [{ type: "error", error: streamFailure(payload) }];
     }
 
     if (!this.started) {
@@ -960,24 +970,28 @@ export class ChatStreamMapper {
       });
     }
 
+    // The request asks for one answer. Alternatives have independent text and tool slot numbers.
     const choices = Array.isArray(payload.choices) ? payload.choices : [];
-    for (const choice of choices) {
-      if (choice === null || typeof choice !== "object") continue;
+    const primary = choices.find((c) => c?.index === 0) ?? choices.find((c) => c != null && c.index == null);
+    if (this.stopReason === undefined && primary !== undefined) {
+      const choice = primary;
       const record = choice as { delta?: unknown; finish_reason?: unknown; message?: unknown };
-      events.push(...this.mapDelta(record.delta));
+      events.push(...this.mapDelta(record.delta ?? (!this.sawContent ? record.message : undefined)));
+      if (events.some((e) => e.type === "text_delta")) this.sawText = true;
+      if (events.some((e) => e.type === "text_delta" || e.type === "thinking_exposed_delta") || this.order.length > 0) this.sawContent = true;
+      if (this.completed) return events;
       // 0.0.56 (W7): a chunk that carries the COMPLETE message (the non-streaming shape,
       // `choices[].message.reasoning_details`) instead of a delta -- taken only when no delta carried any,
       // so the same entries are never counted twice.
-      if (this.opts.captureReasoningDetails === true && !this.sawDeltaDetails && record.message !== null && typeof record.message === "object") {
+      if (record.delta != null && this.opts.captureReasoningDetails === true && !this.sawDeltaDetails && record.message !== null && typeof record.message === "object") {
         this.details.add((record.message as { reasoning_details?: unknown }).reasoning_details);
       }
       const finish = record.finish_reason;
       if (typeof finish === "string" && finish.length > 0) {
-        for (const index of this.order) {
-          const call = this.callsByIndex.get(index);
-          if (call !== undefined) events.push({ type: "tool_call_end", id: call.id });
-        }
-        this.stopReason = finish === "tool_calls" ? "tool_use" : finish === "length" ? "max_tokens" : finish === "content_filter" ? "refusal" : "end_turn";
+        if (finish === "error") return [...events, ...this.fail("the provider ended the answer with an error", "server")];
+        if (finish === "tool_calls" && !this.order.length && !this.sawText) return [...events, ...this.fail("the provider ended with tool_calls but sent no calls")];
+        this.stopReason = finish === "length" ? "max_tokens" : finish === "content_filter" ? "refusal" : this.order.length > 0 ? "tool_use" : "end_turn";
+        events.push(...this.closeCalls());
       }
     }
     return events;
@@ -987,13 +1001,26 @@ export class ChatStreamMapper {
   finish(): ProviderEvent[] {
     if (this.completed) return [];
     if (this.stopReason !== undefined) return this.finalize();
-    return [{ type: "error", error: { code: "network", message: "the provider's stream ended before any finish_reason — the turn is incomplete", retryable: false } }];
+    return this.fail("the provider's stream ended before any finish_reason — the turn is incomplete", "network");
+  }
+
+  private fail(message: string, code: "capability" | "network" | "server" = "capability"): ProviderEvent[] {
+    this.completed = true;
+    return [{ type: "error", error: { code, message, retryable: false } }];
   }
 
   private finalize(): ProviderEvent[] {
     if (this.completed) return [];
-    this.completed = true;
+    if (!this.started) return this.finish();
     const events: ProviderEvent[] = [];
+    if (this.order.length && !this.stopReason) {
+      // [DONE] is a message boundary even if the host omitted finish_reason. Bare EOF isn't.
+      this.stopReason = "tool_use";
+      for (const call of this.order) call.needsObject = true;
+      events.push(...this.closeCalls());
+      if (this.completed) return events;
+    }
+    this.completed = true;
     this.closeReasoning(events);
     // Captured at COMPLETION, once, whole — the same rule the Responses surface follows, for the
     // same reason: a partial copy replayed on the next turn is a request the provider rejects.
@@ -1002,11 +1029,7 @@ export class ChatStreamMapper {
     const details = this.opts.captureReasoningDetails === true ? this.details.complete : [];
     if (details.length > 0) items.push({ type: "winter.reasoning_details", details } satisfies ReasoningDetailsItem);
     const calls: ToolCallExtraContentItem["calls"] = [];
-    for (const index of this.order) {
-      const call = this.callsByIndex.get(index);
-      const extra = this.extraByIndex.get(index);
-      if (call !== undefined && extra !== undefined) calls.push({ id: call.id, extra_content: extra });
-    }
+    for (const call of this.order) if (call.extra) calls.push({ id: call.id, extra_content: call.extra });
     if (calls.length > 0) items.push({ type: "winter.tool_call_extra_content", calls } satisfies ToolCallExtraContentItem);
     const chunks = this.opts.captureThinkChunks === true ? this.thinkChunks.complete : [];
     if (chunks.length > 0) items.push({ type: "winter.think_chunks", chunks } satisfies ThinkChunksItem);
@@ -1015,10 +1038,39 @@ export class ChatStreamMapper {
     return events;
   }
 
+  private closeCalls(): ProviderEvent[] {
+    for (const call of this.order) {
+      if (!call.name) return this.fail("the provider never named a tool call");
+      if (call.needsObject && this.stopReason === "tool_use" && !completeToolInput(call.args)) return this.fail("the provider left the tool input incomplete", "network");
+    }
+    return [...this.flushCalls(true), ...this.order.map(({ id }) => ({ type: "tool_call_end" as const, id }))];
+  }
+
+  // A start cannot be renamed once shown. Stream known, unambiguous names immediately and
+  // hold only the uncertain suffix of the event sequence while names are still arriving.
+  private flushCalls(final: boolean): ProviderEvent[] {
+    const events: ProviderEvent[] = [];
+    let consumed = 0;
+    for (const { call, delta } of this.waiting) {
+      if (delta !== undefined) events.push({ type: "tool_call_delta", id: call.id, argumentsJsonDelta: delta });
+      else {
+        if (!final && (!this.opts.tools?.some((t) => t.name === call.name) || this.opts.tools.some((t) => t.name !== call.name && t.name.startsWith(call.name)))) break;
+        call.started = true;
+        events.push({ type: "tool_call_start", id: call.id, name: call.name });
+      }
+      consumed++;
+    }
+    this.waiting.splice(0, consumed);
+    return events;
+  }
+
   private mapDelta(delta: unknown): ProviderEvent[] {
     if (delta === null || typeof delta !== "object") return [];
     const record = delta as { content?: unknown; reasoning_content?: unknown; reasoning?: unknown; tool_calls?: unknown; reasoning_details?: unknown };
     const events: ProviderEvent[] = [];
+    if (this.waiting.length && (record.content || record.reasoning || record.reasoning_content) && this.waiting.every(({ call }) => call.name)) {
+      events.push(...this.flushCalls(true));
+    }
     // 0.0.56 (W7): accumulated, never surfaced -- opaque continuation state (signatures, encrypted data).
     if (this.opts.captureReasoningDetails === true && record.reasoning_details !== undefined && record.reasoning_details !== null) {
       this.sawDeltaDetails = true;
@@ -1055,41 +1107,67 @@ export class ChatStreamMapper {
     const toolCalls = record.tool_calls;
     if (Array.isArray(toolCalls) && toolCalls.length > 0) this.closeReasoning(events);
     if (Array.isArray(toolCalls)) {
-      for (const fragment of toolCalls) {
+      for (const [position, fragment] of toolCalls.entries()) {
         if (fragment === null || typeof fragment !== "object") continue;
         const f = fragment as { index?: unknown; id?: unknown; function?: unknown; extra_content?: unknown };
-        const index = typeof f.index === "number" ? f.index : 0;
+        const id = typeof f.id === "string" && f.id.trim() ? f.id : undefined;
+        const explicit = typeof f.index === "number" && Number.isSafeInteger(f.index) && f.index >= 0 ? f.index : undefined;
         const fn = f.function !== null && typeof f.function === "object" ? (f.function as { name?: unknown; arguments?: unknown }) : {};
-        const existing = this.callsByIndex.get(index);
-        if (existing === undefined) {
-          const id = typeof f.id === "string" && f.id.length > 0 ? f.id : undefined;
-          const name = typeof fn.name === "string" && fn.name.length > 0 ? fn.name : undefined;
-          if (id === undefined || name === undefined) {
-            // A NEW call slot with no identity is a tool invocation this adapter cannot express.
-            // Assembling it under an invented id would hand the caller a call the model never named.
-            events.push({
-              type: "error",
-              error: {
-                code: "capability",
-                message: `the provider opened tool call slot ${index} with no id or function name, so the call cannot be represented — Winter fails the turn rather than dropping it silently (WS-13 §9)`,
-                retryable: false,
-              },
-            });
-            continue;
-          }
-          this.callsByIndex.set(index, { id, name });
-          this.order.push(index);
-          events.push({ type: "tool_call_start", id, name });
+        const name = typeof fn.name === "string" && fn.name.trim() ? fn.name : "";
+        const args = fn.arguments;
+        if (args != null && typeof args !== "string" && (typeof args !== "object" || Array.isArray(args))) return this.fail("the tool input was not a JSON object");
+        const delta = typeof args === "string" ? args : args == null ? "" : JSON.stringify(args);
+        const known = id ? this.callsById.get(id) : undefined;
+        let slot = explicit ?? position;
+        if (explicit === undefined && toolCalls.length === 1 && this.callsByIndex.size === 1) slot = this.callsByIndex.keys().next().value!;
+        const occupant = this.callsByIndex.get(slot);
+        if (known && explicit !== undefined && occupant && known !== occupant) return this.fail("a tool fragment names two calls");
+        let call = known ?? occupant;
+        // An indexless, separately identified opening may precede the previous call's arguments.
+        // Keep both addresses for later fragments. Never guess which of two calls an anonymous
+        // continuation belongs to just because one was the most recent.
+        const noPosition = explicit === undefined && this.callsByIndex.size > 1 && toolCalls.length !== this.callsByIndex.size;
+        const wholeAnonymous = !id && !!name && completeToolInput(delta);
+        if (!known && noPosition && !(id && name) && !wholeAnonymous) return this.fail("a tool fragment did not identify which call it belonged to");
+        const anotherOpening = id && name && !delta && call?.name && !call.args;
+        if (!known && explicit === undefined && call && (noPosition || anotherOpening || (name && (id || wholeAnonymous) && completeToolInput(call.args)))) {
+          if (anotherOpening) call.needsObject = true;
+          call = undefined;
+          slot = this.order.length;
+          while (this.callsByIndex.has(slot)) slot++;
         }
-        const call = this.callsByIndex.get(index);
-        // 2026-10-29: the call's `extra_content`, on whichever of its fragments carries it -- kept whole
-        // and only on the connection that defines it. Never surfaced: it is opaque continuation state.
-        if (call !== undefined && this.opts.captureToolCallExtraContent === true && f.extra_content !== null && typeof f.extra_content === "object" && !Array.isArray(f.extra_content)) {
-          this.extraByIndex.set(index, f.extra_content as Record<string, unknown>);
+        // A new named call can reuse a finished slot. A different id on a continuation
+        // belongs to the existing slot and never replaces the id used for its reply.
+        if (!known && call && name && (id || wholeAnonymous) && completeToolInput(call.args)) call = undefined;
+        if (!call) {
+          if (!id && !name) return this.fail("the provider opened a tool call without an id or name");
+          // Nine alphanumerics also fit older Mistral tokenizers.
+          let callId = id;
+          while (!callId || this.callsById.has(callId)) callId = crypto.randomUUID().replaceAll("-", "").slice(0, 9);
+          call = { id: callId, name: "", args: "", started: false, needsObject: !id || !!anotherOpening || occupant !== undefined };
+          this.callsByIndex.set(slot, call);
+          this.callsById.set(callId, call);
+          this.order.push(call);
+          this.waiting.push({ call });
+        } else if (id && !known) {
+          call.needsObject = true;
+          this.callsById.set(id, call);
         }
-        if (call !== undefined && typeof fn.arguments === "string" && fn.arguments.length > 0) {
-          events.push({ type: "tool_call_delta", id: call.id, argumentsJsonDelta: fn.arguments });
+        if (name && name !== call.name) {
+          if (call.started) return this.fail("a tool slot was reused for a different call");
+          if (call.name && !name.startsWith(call.name)) {
+            if (completeToolInput(call.args) && delta) return this.fail("a tool slot was reused without a new id");
+            call.name += name;
+          } else call.name = name;
         }
+        if (this.opts.captureToolCallExtraContent && f.extra_content !== null && typeof f.extra_content === "object" && !Array.isArray(f.extra_content)) {
+          call.extra = f.extra_content as Record<string, unknown>;
+        }
+        if (delta) {
+          call.args += delta;
+          this.waiting.push({ call, delta });
+        }
+        events.push(...this.flushCalls(false));
       }
     }
     return events;
@@ -1134,7 +1212,7 @@ export async function* chatTurn(
     const reasoningParameter = chatReasoningParameterFor(ctx.connection.providerId);
     assertWithinLimits(req, descriptor, [
       ...(reasoning.effort !== undefined ? [reasoningParameter === "reasoning-object" ? "reasoning" : "reasoning_effort"] : []),
-      ...(req.maxOutputTokens !== undefined ? [descriptor?.reasoning !== undefined ? "max_completion_tokens" : "max_tokens"] : []),
+      ...(req.maxOutputTokens !== undefined ? [budgetFieldFor(ctx.connection.providerId, descriptor)] : []),
       ...((req.tools?.length ?? 0) > 0 ? ["tools"] : []),
     ]);
     // `full-exposed` is the descriptor's own recorded observation of the endpoint's behaviour, not
@@ -1171,7 +1249,8 @@ export async function* chatTurn(
     });
     url = urlFor(endpoint);
     body = JSON.stringify(
-      buildChatBody(req, reasoning, descriptor, captureExposed, {
+      buildChatBody(completeToolRounds(req, ctx, "chat"), reasoning, descriptor, captureExposed, {
+        providerId: ctx.connection.providerId,
         toolResultImages: chatToolResultImagesFor(ctx.connection.providerId),
         replayReasoningDetails: captureDetails,
         replayToolCallExtraContent: captureExtraContent,
@@ -1202,7 +1281,7 @@ export async function* chatTurn(
     return;
   }
 
-  const mapper = new ChatStreamMapper(captureExposed, { captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
+  const mapper = new ChatStreamMapper(captureExposed, { tools: req.tools, captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
   try {
     for await (const sse of parseSse(response.body, {
       stallTimeoutMs: ctx.stallTimeoutMs,
@@ -1210,7 +1289,10 @@ export async function* chatTurn(
       onBytes: (n) => ctx.log({ kind: "provider.stream", providerId: ctx.connection.providerId, bytes: n }),
     })) {
       policy.commit();
-      for (const event of mapper.map(sse.data)) yield event;
+      for (const event of mapper.map(sse.data)) {
+        yield event;
+        if (event.type === "done" || event.type === "error") return;
+      }
     }
     for (const event of mapper.finish()) yield event;
   } catch (err) {
@@ -1241,9 +1323,9 @@ export function createChatCompletionsAdapter(options: ChatTurnOptions): Provider
       return fetchOpenAiModels(ctx, endpoint, headers, options);
     },
 
-    streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
+    streamTurn: withHistoryRecovery("openai", (req, ctx) => {
       return chatTurn(req, ctx, options, vendorFallbackFor(ctx), (endpoint) => `${endpoint.baseUrl}/chat/completions`);
-    },
+    }),
 
     mapEffort(effort: TurnRequest["effort"], model: WinterModelDescriptor) {
       const mapped = mapEffortAgainst(effort, model);

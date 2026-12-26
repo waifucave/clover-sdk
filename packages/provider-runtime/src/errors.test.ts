@@ -6,6 +6,7 @@ import {
   normalizeThrown,
   parseProviderErrorCode,
   parseRetryAfterMs,
+  streamFailure,
   toSdkAssistantMessageError,
 } from "./errors.ts";
 
@@ -68,6 +69,32 @@ describe("parseRetryAfterMs", () => {
 });
 
 describe("normalizeHttpError — the five-way map plus retryability", () => {
+  test("a gateway page stays out of the explanation and missing bodies still tell the reason", () => {
+    expect(normalizeHttpError(502, h(), "<html>gateway</html>").message).toContain("HTML page");
+    expect(normalizeHttpError(400, h(), "").message).toContain("request we sent was invalid");
+    expect(normalizeHttpError(413, h(), "").message).toContain("too large");
+  });
+
+  test("errors reported after HTTP 200 retain their type and can only end the turn", () => {
+    expect(streamFailure({ error: { code: 429, message: "Busy" } })).toMatchObject({ code: "rate_limit", retryable: false, status: 429 });
+    expect(streamFailure({ error: { code: 400, status: "INVALID_ARGUMENT", message: "The input token count (6000) exceeds the maximum number of tokens allowed (512)." } })).toMatchObject({ code: "bad_request", contextOverflow: true });
+    expect(streamFailure({ type: "error", code: "context_length_exceeded", message: "over" })).toEqual({ code: "bad_request", contextOverflow: true, retryable: false, message: "over", providerCode: "context_length_exceeded" });
+    expect(streamFailure({ response: { error: { code: "insufficient_quota", message: "out" } } })).toMatchObject({ code: "billing", retryable: false });
+  });
+
+  test("the most precise valid retry instruction wins, never a quota reset header", () => {
+    const body = JSON.stringify([{ error: { code: 429, status: "RESOURCE_EXHAUSTED", details: [
+      { retryDelay: "45s" }, { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "1.250001s" },
+    ] } }]);
+    const limited = (headers: Record<string, string>) => normalizeHttpError(429, h(headers), body);
+    expect(limited({ "retry-after-ms": "725", "retry-after": "2" }).retryAfterMs).toBe(725);
+    expect(limited({ "retry-after-ms": "-1", "retry-after": "0.5" }).retryAfterMs).toBe(500);
+    expect(limited({ "retry-after": "-30" }).retryAfterMs).toBe(1251);
+    expect(limited({}).providerCode).toBe("RESOURCE_EXHAUSTED");
+    expect(normalizeHttpError(503, h({ "retry-after-ms": "50" }), "").retryAfterMs).toBe(50);
+    expect(normalizeHttpError(429, h({ "x-ratelimit-reset-requests": "6m" }), "").retryAfterMs).toBeUndefined();
+  });
+
   test("401/403 are auth and NOT retryable", () => {
     for (const status of [401, 403]) {
       const err = normalizeHttpError(status, h(), "");
