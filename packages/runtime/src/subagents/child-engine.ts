@@ -297,6 +297,8 @@ export interface ChildEngineFactoryDeps {
   parentMcpServerInstructions?: RuntimeConfig["mcpServerInstructions"];
   /** `RuntimeConfig.legacyToolNames`, so a child resolves the host's old tool names as its parent does. */
   parentLegacyToolNames?: RuntimeConfig["legacyToolNames"];
+  /** 0.0.155: the conversation whose prompt cache the session shares: its subagents go under the same one where a provider groups them. */
+  parentPromptCacheSharedWith?: RuntimeConfig["promptCacheSharedWith"];
   /**
    * The session's pricing, stated-model and tool-secret seams, so a CHILD's engine has what its
    * parent's has. `priceUsage` is what makes a child's generations priced at all; the cost then
@@ -1698,6 +1700,7 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
       ...(deps.parentReservedMcpServerNames !== undefined ? { reservedMcpServerNames: deps.parentReservedMcpServerNames } : {}),
       ...(deps.parentMcpServerInstructions !== undefined ? { mcpServerInstructions: deps.parentMcpServerInstructions } : {}),
       ...(deps.parentLegacyToolNames !== undefined ? { legacyToolNames: deps.parentLegacyToolNames } : {}),
+      ...(deps.parentPromptCacheSharedWith !== undefined ? { promptCacheSharedWith: deps.parentPromptCacheSharedWith } : {}),
       model: resolvedModel.effectiveModel,
       permissionMode: inherit.policy.effectiveMode,
       allowDangerouslySkipPermissions: inherit.policy.effectiveMode === "bypassPermissions",

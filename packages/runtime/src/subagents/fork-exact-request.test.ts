@@ -219,6 +219,26 @@ describe("SDK 0.0.16 (P16-7): a fork's request is the parent's own captured layo
     ]);
   });
 
+  test("0.0.155: a fork in a session its host copied asks for the copied conversation's cache, as that session does", async () => {
+    registerSpawnProbe();
+    const childRequests: CapturedChildRequest[] = [];
+    const parentRequests: CapturedChildRequest[] = [];
+    registerChildEngineFactory(createChildEngineFactory({ provider: capturingChildProvider(childRequests) } as ChildEngineFactoryDeps));
+    const config = baseConfig({ promptCacheSharedWith: "the-chat" });
+    const { host, runtime } = createInMemoryChannel();
+    const parent = capturingProvider(parentRequests, scriptedProvider([
+      { kind: "tool_use", calls: [{ id: "spawn-copy", name: SPAWN_PROBE, input: { parentToolUseId: "spawn-copy", prompt: "look", runInBackground: false, fork: true } }] },
+      { kind: "text", text: "done" },
+    ]));
+    const done = runEngine({ config, input: runtime.input, output: runtime.output, provider: parent });
+    host.output.write({ type: "user", text: "go" });
+    host.output.write({ type: "control_request", requestId: "end-1", subtype: "end_input", payload: undefined });
+    await drain(host.input);
+    expect(await done).toBe(0);
+    expect(parentRequests.map((r) => [r.cacheKey, r.cacheGroup])).toEqual([[config.sessionId, "the-chat"], [config.sessionId, "the-chat"]]);
+    expect(childRequests.map((r) => r.cacheGroup)).toEqual(["the-chat"]);
+  });
+
   test("fork's own history: [parent's history minus the unanswered assistant message] + [clone: only this fork's own tool_use] + [tool_result(placeholder) + directive, merged into one message]", async () => {
     registerSpawnProbe();
     const childRequests: CapturedChildRequest[] = [];

@@ -135,6 +135,16 @@ describe("Options.autoMemory reaches a subagent", () => {
   });
 });
 
+describe("Options.promptCacheSharedWith reaches a subagent (0.0.155)", () => {
+  test("a subagent of a session its host copied goes under the copied conversation; of any other, under its own", async () => {
+    const copy = await drive({ promptCacheSharedWith: "the-chat" });
+    expect(copy.childRequests.map((r) => [r.cacheSession, r.cacheGroup])).toEqual([["the-chat", undefined]]);
+    cleanup();
+    const plain = await drive({ sessionId: "plain-session" });
+    expect(plain.childRequests.map((r) => r.cacheSession)).toEqual(["plain-session"]);
+  });
+});
+
 describe("Options.web reaches a subagent, and a child with no root registration FAILS CLOSED", () => {
   const web = { search: { enabled: false }, fetch: { privateAddressPolicy: "deny" as const }, blockedDomains: ["blocked.example"] };
 

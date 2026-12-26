@@ -162,6 +162,13 @@ describe("the prompt-cache fields on the wire (WS-23 items 6, 8, 9)", () => {
       const responses = fake.requests.filter((r) => r.path.endsWith("/responses"));
       expect(responses.length).toBeGreaterThan(0);
       expect((JSON.parse(responses[0]!.body) as Record<string, unknown>)["prompt_cache_key"]).toBe("ws23-wire-openai");
+      // 0.0.155: a session its host copied from another asks for that one's cache.
+      const copy = { ...config, sessionId: "ws23-wire-copy", promptCacheSharedWith: "ws23-wire-openai" };
+      const copyWiring = buildSessionProvider({ config: copy, env: {}, credentials: createMemoryCredentialStore() });
+      await drive(copy, copyWiring.provider, { providerId: copyWiring.identity!.providerId, modelKey: copyWiring.identity!.modelKey, family: "openai" }, ["one"], home);
+      const sent = fake.requests.filter((r) => r.path.endsWith("/responses")).slice(responses.length);
+      expect(sent.length).toBeGreaterThan(0);
+      expect(new Set(sent.map((r) => (JSON.parse(r.body) as Record<string, unknown>)["prompt_cache_key"]))).toEqual(new Set(["ws23-wire-openai"]));
     } finally {
       await fake.close();
       rmSync(home, { recursive: true, force: true });

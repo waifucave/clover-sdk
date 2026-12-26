@@ -122,6 +122,27 @@ describe("a conversation's cache life (0.0.154)", () => {
   });
 });
 
+describe("a session its host copied from another (0.0.155, `promptCacheSharedWith`)", () => {
+  const keys = (r: ProviderRequest) => ({ cacheKey: r.cacheKey, cacheGroup: r.cacheGroup, cacheSession: r.cacheSession });
+
+  test("every request names the copied conversation's cache and keeps the session's own id", async () => {
+    const { requests } = await drive({ config: { promptCacheSharedWith: "the-chat" }, prompts: ["one", "two"] });
+    expect(requests.map(keys)).toEqual(Array(2).fill({ cacheKey: "ws23-cache-session", cacheGroup: "the-chat", cacheSession: undefined }));
+  });
+
+  test("without it, or with an empty one, a request has no such field", async () => {
+    for (const config of [{}, { promptCacheSharedWith: "" }]) {
+      const { requests } = await drive({ config, prompts: ["one"] });
+      expect("cacheGroup" in requests[0]!).toBe(false);
+    }
+  });
+
+  test("its subagent goes under the copied conversation too, with a cache key of its own", async () => {
+    const { requests } = await drive({ config: { agentId: "agent-1", promptCacheSharedWith: "the-chat" }, prompts: ["one"] });
+    expect(keys(requests[0]!)).toEqual({ cacheKey: "ws23-cache-session:agent-1", cacheGroup: undefined, cacheSession: "the-chat" });
+  });
+});
+
 describe("cache diagnostics through the engine (WS-23 item 8)", () => {
   test("the first request opts in with `null`; each later main-loop request names the previous response", async () => {
     const { requests } = await drive({ prompts: ["one", "two"], generate: (_req, i) => ({ kind: "text", text: "ok", responseId: `msg_${i}` }) });
