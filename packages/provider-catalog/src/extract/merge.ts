@@ -951,6 +951,32 @@ export function applyPricingPatches<T extends UnstampedModelDescriptor>(models: 
   });
 }
 
+/** `overlay/prompt-cache.json`: named records, each with the exact rows it is stated for. */
+export interface PromptCacheOverlay {
+  records: Readonly<Record<string, NonNullable<UnstampedModelDescriptor["promptCache"]> & { rows: readonly string[] }>>;
+}
+
+/** Gives every listed row its prompt cache record. A row that is unknown, listed twice or already carries one is an error. */
+export function applyPromptCacheRecords<T extends UnstampedModelDescriptor>(models: readonly T[], overlay: PromptCacheOverlay): T[] {
+  const byRow = new Map<string, NonNullable<UnstampedModelDescriptor["promptCache"]>>();
+  for (const [name, { rows, ...record }] of Object.entries(overlay.records)) {
+    for (const key of rows) {
+      if (byRow.has(key)) throw new Error(`prompt-cache overlay lists ${key} twice (again in ${name})`);
+      byRow.set(key, record);
+    }
+  }
+  const known = new Map(models.map((model) => [model.key, model]));
+  for (const key of byRow.keys()) {
+    const row = known.get(key);
+    if (row === undefined) throw new Error(`prompt-cache overlay references unknown model key ${key}`);
+    if (row.promptCache !== undefined) throw new Error(`prompt-cache overlay and the row ${key} both state a prompt cache`);
+  }
+  return models.map((model) => {
+    const promptCache = byRow.get(model.key);
+    return promptCache === undefined ? model : { ...model, promptCache };
+  });
+}
+
 /**
  * The overlay-wins merge, mirroring `scripts/provider-catalog.ts`.
  *
@@ -976,13 +1002,14 @@ export function mergeLayers(
   pin: WinterCatalog["upstream"],
   families: readonly ModelFamilyDescriptor[] = [],
   pricingPatches: Readonly<ModelPricingPatches> = {},
+  promptCache: PromptCacheOverlay = { records: {} },
 ): WinterCatalog {
   const overlayProviderIds = new Set(overlay.providers.map((p) => p.id));
   const overlayModelKeys = new Set(overlay.models.map((m) => m.key));
   const providers = [...upstream.providers.filter((p) => !overlayProviderIds.has(p.id)), ...overlay.providers];
-  const merged = applyPricingPatches(
-    [...upstream.models.filter((m) => !overlayModelKeys.has(m.key)), ...overlay.models],
-    pricingPatches,
+  const merged = applyPromptCacheRecords(
+    applyPricingPatches([...upstream.models.filter((m) => !overlayModelKeys.has(m.key)), ...overlay.models], pricingPatches),
+    promptCache,
   );
   providers.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   merged.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));

@@ -107,7 +107,8 @@ import { getDefaultMessagingRuntime, UnattributableSenderError, classifyDelivery
 import type { ContinuityEndpoint, MessageOrigin, ProviderNativeState, SystemPromptBlock, ToolChangeSet, TurnRequest } from "@waifucave/clover-provider-runtime";
 // P6 fix wave (Ruling E-2): the two PURE continuity functions the switch point calls. Value imports
 // from the provider-runtime barrel, one direction (runtime -> provider-runtime), same as every adapter.
-import type { ContextUsage } from "@waifucave/clover-agent-sdk";
+import type { ContextUsage, PromptCacheLife } from "@waifucave/clover-agent-sdk";
+import { promptCacheChoiceFor, promptCacheLifeOf, type WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { NothingToCompactError } from "./compaction/seam.ts";
 import { contextFit, contextUsage, type CountedTool } from "./context/usage.ts";
 import { ESTIMATE_CHARS_PER_TOKEN, ESTIMATE_MARGIN, WinterProviderResolutionError, classifySwitch, replaysNatively, isServerToolBlockType, estimateTextTokens, estimateValueTokens, fitBudgetTokens, fitVerdict, isWinterBookkeepingItem, reasoningBlockItems, separateReasoningBlocks, withinImageBudget, type FitVerdict } from "@waifucave/clover-provider-runtime";
@@ -717,6 +718,12 @@ export function promptCacheTtlFor(config: { promptCacheTtl?: "5m" | "1h" }): "5m
   return config.promptCacheTtl === "1h" ? "1h" : "5m";
 }
 
+/** 0.0.154: `RuntimeConfig.promptCacheLife` as a time in seconds; `undefined` is the maker's default, and so is a value that is no time. */
+export function promptCacheUpToSecondsFor(config: Pick<RuntimeConfig, "promptCacheLife">): number | undefined {
+  const upTo = typeof config.promptCacheLife === "object" && config.promptCacheLife !== null ? config.promptCacheLife.upToSeconds : undefined;
+  return typeof upTo === "number" && Number.isFinite(upTo) && upTo > 0 ? upTo : undefined;
+}
+
 /**
  * WS-23: the cache-routing key for one conversation -- the session id, and for a subagent the session
  * id plus its agent id (a child's prefix is its own, so sharing the parent's key would only mix two
@@ -815,6 +822,8 @@ export interface ModelDescription {
   maxOutputTokens?: number;
   /** WS-23 (reasoning-state, decision 9): `false` when the row reads no images (its input modalities omit them). Absent: unknown, read as yes. */
   readsImages?: boolean;
+  /** 0.0.154: the row's prompt-cache record, as `promptCacheLifeOf` reads it. */
+  cache?: Pick<WinterModelDescriptor, "providerId" | "promptCache">;
   /** 0.0.80: the row's hand-set class (`strength`) for the file tools' read-before-edit rule. Absent: weak. */
   strength?: "strong" | "medium" | "weak";
   /**
@@ -877,6 +886,11 @@ export interface ProviderRequest {
   cacheKey?: string;
   /** A fork: the key of the conversation it began as a copy of (`TurnRequest.cacheGroup`). */
   cacheGroup?: string;
+  /** 0.0.154: the message breakpoints' life, and the life asked for by `prompt_cache_options.ttl` (`TurnRequest`): set only where the session asks for a longer life and the model's row offers one. */
+  messageCacheTtl?: TurnRequest["messageCacheTtl"];
+  promptCacheOption?: TurnRequest["promptCacheOption"];
+  /** 0.0.154: a subagent's main conversation (`TurnRequest.cacheSession`). */
+  cacheSession?: string;
   /** WS-23 (midconv): the callable subset of `tools` on this request (OpenAI `allowed_tools`); see `TurnRequest.allowedTools`. */
   allowedTools?: string[];
   /** WS-23 (midconv): the conversation carries mid-conversation tool changes -- the opt-in rides every request (`TurnRequest.toolChanges`). */
@@ -1142,6 +1156,8 @@ export interface ProviderUsage {
   cacheWriteTokens?: number;
   /** WS-23: the 1-hour-lifetime SUBSET of `cacheWriteTokens` (provider-runtime's `usage` event says why). */
   cacheWrite1hTokens?: number;
+  /** 0.0.154: the 12-hour SUBSET of `cacheWriteTokens` (OpenAI), for the cost alone. */
+  cacheWrite12hTokens?: number;
   /** WS-23: the provider's own verdict on where this request's prefix diverged from the previous one. */
   cacheMiss?: { type: string; missedInputTokens?: number };
   /** WS-23: replayed thinking blocks the provider dropped (Anthropic's `input_transformations`). */
@@ -6740,6 +6756,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   const mcpControlTouched = new Set<string>();
   /** `context_usage`: what the session's context holds, or null while no request was laid out. */
   let contextUsageOnControl: (() => Promise<ContextUsage | null>) | undefined;
+  /** `prompt_cache_life`: how long this conversation's cache lives on the model it runs on. */
+  let promptCacheLifeOnControl: (() => PromptCacheLife) | undefined;
   let compactOnControl: ((instructions: string | null) => Promise<{ ok: true; summary: string; retainedCount: number } | { ok: false; error: string; code?: "nothing_to_compact" }>) | undefined;
   /** True while the RUNNING turn is one a task notification started (no host input produced it). */
   let turnStartedByNotification = false;
@@ -7541,6 +7559,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
               (usage) => output.write({ type: "control_response", requestId: cf.requestId, ok: true, payload: { usage } }),
               (err: unknown) => output.write({ type: "control_response", requestId: cf.requestId, ok: false, error: { code: "context_usage_failed", message: err instanceof Error ? err.message : String(err) } }),
             );
+            continue;
+          }
+          // CLOVER: `prompt_cache_life` (`Query.promptCacheLife`), payload-free. Answered at once, from the catalog alone.
+          if (cf.subtype === "prompt_cache_life") {
+            const life = promptCacheLifeOnControl?.();
+            output.write(life !== undefined ? { type: "control_response", requestId: cf.requestId, ok: true, payload: { life } } : { type: "control_response", requestId: cf.requestId, ok: false, error: { code: "not_ready", message: "the session has not started yet" } });
             continue;
           }
           if (cf.subtype === "clear_queued_input") {
@@ -8502,7 +8526,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       ...(currentModel !== undefined ? { model: currentModel } : {}),
       ...(plan.topLevel !== undefined ? { effort: plan.topLevel } : {}),
       ...(config.thinking !== undefined ? { thinking: config.thinking } : {}),
-      ...(promptCacheTtlFor(config) === "1h" ? { cacheTtl: "1h" as const } : {}),
+      ...cacheLifeFields(),
       cacheKey: promptCacheKeyFor(config),
       ...forkCacheGroup(),
     };
@@ -9447,7 +9471,22 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // (`toolNotOfferedRefusal`, below). Undefined until the first request of this run.
   let offeredThisRequest: ReadonlySet<string> | undefined;
   /** A fork's request begins with what its parent sent: the provider is asked for the parent's cache, not for one of the fork's own. */
-  const forkCacheGroup = (): { cacheGroup?: string } => (exactRequestLayout?.cacheKey === undefined ? {} : { cacheGroup: exactRequestLayout.cacheKey });
+  const forkCacheGroup = (): { cacheGroup?: string; cacheSession?: string } => ({
+    ...(exactRequestLayout?.cacheKey === undefined ? {} : { cacheGroup: exactRequestLayout.cacheKey }),
+    ...(config.agentId === undefined ? {} : { cacheSession: config.sessionId }),
+  });
+  // 0.0.154: the life this conversation's cache is asked to have (`Options.promptCacheLife`). A fork takes its parent's -- it reads
+  // the parent's very entry -- and any other subagent the maker's default, since it doesn't pause.
+  const cacheLifeUpToSeconds = exactRequestLayout !== undefined ? exactRequestLayout.cacheLifeUpToSeconds : config.agentId === undefined ? promptCacheUpToSecondsFor(config) : undefined;
+  const systemCacheTtl = exactRequestLayout !== undefined ? (exactRequestLayout.systemCacheTtl ?? "5m") : promptCacheTtlFor(config);
+  /** The request fields that ask for it, by the LIVE model's own row: a model without a longer life is asked for nothing. */
+  const cacheLifeFields = (): Pick<ProviderRequest, "cacheTtl" | "messageCacheTtl" | "promptCacheOption"> => {
+    const choice = cacheLifeUpToSeconds === undefined ? undefined : promptCacheChoiceFor(currentModelDescription()?.cache, cacheLifeUpToSeconds, engineClock?.());
+    if (choice?.ask === "cache_control.ttl" && choice.id === "1h") return { cacheTtl: "1h", messageCacheTtl: { rolling: "1h" } };
+    return { ...(systemCacheTtl === "1h" ? { cacheTtl: "1h" as const } : {}), ...(choice?.ask === "prompt_cache_options.ttl" ? { promptCacheOption: choice.id } : {}) };
+  };
+  const cacheLifeNow = () => promptCacheLifeOf(currentModelDescription()?.cache, { ...(cacheLifeUpToSeconds !== undefined ? { upToSeconds: cacheLifeUpToSeconds } : {}), ...(engineClock !== undefined ? { at: engineClock() } : {}) });
+  promptCacheLifeOnControl = () => ({ ...(currentModel !== undefined ? { model: currentModel } : {}), ...cacheLifeNow() });
   const providerToolSpecs = (): ProviderToolSpec[] => {
     // SDK 0.0.16 (P16-7): a fork's own exact tool pool -- the PARENT's last advertised specs
     // verbatim (names, order AND schemas), never this run's own `advertisedPartition`/gate render.
@@ -9596,7 +9635,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     const ownNewest = [...messages].reverse().find((m) => m.role === "assistant" && m.origin !== undefined && owns(m));
     const at = ownNewest?.uuid !== undefined ? sessionChain.get(ownNewest.uuid)?.recordedAt : undefined;
     if (at === undefined) return true;
-    const ttlMs = promptCacheTtlFor(config) === "1h" ? 60 * 60_000 : 5 * 60_000;
+    // 0.0.154: the model's own life, not five minutes for every model.
+    const ttlMs = Math.max(cacheLifeNow().lifeSeconds, systemCacheTtl === "1h" ? 3600 : 0) * 1000;
     return (engineClock?.() ?? new Date()).getTime() - Date.parse(at) > ttlMs;
   };
 
@@ -10554,6 +10594,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           userContext: context.userContext,
           tools: toolSpecs,
           cacheKey: promptCacheKeyFor(config),
+          ...(cacheLifeUpToSeconds !== undefined ? { cacheLifeUpToSeconds } : {}),
+          ...(systemCacheTtl === "1h" ? { systemCacheTtl } : {}),
         });
         // E1c: in the default mode the request leaves in wire names (`group__tool`) and its answer comes back in today's
         // names before anything reads it (exec/top-level.ts). Off: `undefined`, and the request is untouched.
@@ -10589,7 +10631,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             // `config.effort` directly -- a `set_effort` moves the live level.
             ...(effortPlan.topLevel !== undefined ? { effort: effortPlan.topLevel } : {}),
             ...(config.thinking !== undefined ? { thinking: config.thinking } : {}),
-            ...(promptCacheTtlFor(config) === "1h" ? { cacheTtl: "1h" as const } : {}),
+            ...cacheLifeFields(),
             cacheDiagnostics: { previousMessageId: lastMainResponse !== undefined && lastMainResponse.modelKey === (currentProviderIdentity?.modelKey ?? currentModel) ? lastMainResponse.id : null },
             cacheKey: promptCacheKeyFor(config),
             ...forkCacheGroup(),

@@ -139,6 +139,9 @@
         "promptCacheKey": {
           "$ref": "#/$defs/evidenceBoolean"
         },
+        "promptCache": {
+          "$ref": "#/$defs/evidencePromptCache"
+        },
         "midConversationToolChanges": {
           "$ref": "#/$defs/evidenceMidConversationToolChanges"
         },
@@ -527,6 +530,88 @@
         }
       }
     },
+    "evidencePromptCache": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/evidenceBase"
+        }
+      ],
+      "properties": {
+        "source": {
+          "const": "official-doc"
+        },
+        "value": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "how",
+            "life"
+          ],
+          "properties": {
+            "how": {
+              "enum": [
+                "automatic",
+                "marks"
+              ]
+            },
+            "life": {
+              "$ref": "#/$defs/promptCacheLife"
+            },
+            "longer": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/promptCacheChoice"
+              }
+            },
+            "minPrefixTokens": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "changes": {
+              "type": "array",
+              "minItems": 1,
+              "description": "Announced terms, each in force from its own instant on, earliest first.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "from",
+                  "how",
+                  "life"
+                ],
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$"
+                  },
+                  "how": {
+                    "enum": [
+                      "automatic",
+                      "marks"
+                    ]
+                  },
+                  "life": {
+                    "$ref": "#/$defs/promptCacheLife"
+                  },
+                  "longer": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/promptCacheChoice"
+                    }
+                  },
+                  "minPrefixTokens": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "evidenceReadableState": {
       "allOf": [
         {
@@ -702,6 +787,90 @@
           }
         }
       }
+    },
+    "promptCacheChoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seconds",
+        "basis",
+        "id",
+        "ask"
+      ],
+      "description": "A longer life a request can ask for.",
+      "properties": {
+        "id": {
+          "enum": [
+            "5m",
+            "30m",
+            "1h",
+            "12h"
+          ]
+        },
+        "ask": {
+          "enum": [
+            "cache_control.ttl",
+            "prompt_cache_options.ttl"
+          ]
+        },
+        "seconds": {
+          "$ref": "#/$defs/promptCacheLifeSeconds"
+        },
+        "basis": {
+          "enum": [
+            "minimum",
+            "typical"
+          ]
+        },
+        "atMostSeconds": {
+          "$ref": "#/$defs/promptCacheLifeSeconds"
+        },
+        "renewedByRead": {
+          "type": "boolean"
+        },
+        "writeInputMultiplier": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "promptCacheLife": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How long a prompt cache lives, as the maker states it; an absent field is 'not stated'.",
+      "dependentRequired": {
+        "seconds": [
+          "basis"
+        ],
+        "basis": [
+          "seconds"
+        ]
+      },
+      "properties": {
+        "seconds": {
+          "$ref": "#/$defs/promptCacheLifeSeconds"
+        },
+        "basis": {
+          "enum": [
+            "minimum",
+            "typical"
+          ]
+        },
+        "atMostSeconds": {
+          "$ref": "#/$defs/promptCacheLifeSeconds"
+        },
+        "renewedByRead": {
+          "type": "boolean"
+        },
+        "writeInputMultiplier": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "promptCacheLifeSeconds": {
+      "type": "integer",
+      "minimum": 1
     }
   }
 }

@@ -220,6 +220,49 @@ export interface PricingTier {
   cacheWritePerMTokUsd?: number;
 }
 
+/** How long a prompt cache lives, as the maker states it. A field that is absent is "not stated", never a guess. */
+export interface PromptCacheLife {
+  /** The stated life in seconds: what a caller may count on (`basis: "minimum"`) or will usually find (`"typical"`). ABSENT when the maker states neither. */
+  seconds?: number;
+  /** Present exactly with `seconds`. */
+  basis?: "minimum" | "typical";
+  /** The longest an entry is kept, where the maker states one. Never something to count on. */
+  atMostSeconds?: number;
+  /** Whether reading an entry starts its life again. */
+  renewedByRead?: boolean;
+  /** What writing the cache costs, as a multiple of the plain input price. Absent: `pricing` says it, or there is no charge. */
+  writeInputMultiplier?: number;
+}
+
+/** A longer life a request can ask for. */
+export interface PromptCacheChoice extends PromptCacheLife {
+  seconds: number;
+  basis: "minimum" | "typical";
+  /** The maker's own word for it, sent as it stands. */
+  id: "5m" | "30m" | "1h" | "12h";
+  /** The request field that asks for it. */
+  ask: "cache_control.ttl" | "prompt_cache_options.ttl";
+}
+
+export interface PromptCacheTerms {
+  /** `automatic`: the maker finds the prefix itself. `marks`: only what the request marks is kept. */
+  how: "automatic" | "marks";
+  /** What a request gets that asks for nothing. */
+  life: PromptCacheLife;
+  /** Lives a request can ask for on this row's own wire, shortest first. */
+  longer?: PromptCacheChoice[];
+  /** The shortest prompt prefix that is cached, in tokens. */
+  minPrefixTokens?: number;
+}
+
+/**
+ * What a row's prompt cache is. `changes` holds terms the maker has announced, each from its own instant on (earliest
+ * first): `promptCacheTermsAt` picks the ones in force, so an announced change needs no new release on its day.
+ */
+export interface PromptCache extends PromptCacheTerms {
+  changes?: Array<PromptCacheTerms & { from: string }>;
+}
+
 /**
  * WS-13c §2: where a slot's ranking and its description came from.
  *
@@ -358,6 +401,11 @@ export interface WinterModelDescriptor {
    * the only meaningful value; absent sends no key.
    */
   promptCacheKey?: CapabilityEvidence<boolean>;
+  /**
+   * 0.0.154: how this row's prompt cache works, how long it lives and what other lives a request can ask for. From the
+   * maker's own page (`overlay/prompt-cache.json`). ABSENT: not looked up. Read it through `promptCacheLifeOf`.
+   */
+  promptCache?: CapabilityEvidence<PromptCache>;
   /**
    * WS-23 (midconv): the model takes MID-CONVERSATION TOOL CHANGES BY REFERENCE -- a `role: "system"`
    * message carrying `tool_addition` / `tool_removal` blocks that name a tool `tools` declares, so what

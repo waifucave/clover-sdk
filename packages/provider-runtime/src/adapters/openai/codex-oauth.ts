@@ -235,7 +235,12 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
     if (auth.material.kind !== "oauth") throw new CodexAuthRefusal(`codex-oauth needs an oauth credential, not "${auth.material.kind}"`);
     tokens = auth.material;
     const inputOptions: ResponsesInputOptions = { toolResultImages: toolResultImagesFor("codex-oauth") };
-    const body = buildResponsesBody(req, reasoning, descriptor, { requireToolFields: true, ...inputOptions });
+    // 0.0.154: which cache a request belongs to, as the vendor's own client says it: every agent under a conversation goes
+    // under the MAIN one's id, in the header and in the body, with a thread of its own (codex-rs `core/src/client.rs` at
+    // f8cc658d46: `responses_session_id`, `session_derived_cache_key`). A lifetime is never asked of this backend.
+    const cacheShared = req.cacheSession ?? req.cacheGroup;
+    const { promptCacheOption: _life, ...cached } = { ...req, ...(cacheShared !== undefined ? { cacheGroup: cacheShared } : {}) };
+    const body = buildResponsesBody(cached, reasoning, descriptor, { requireToolFields: true, ...inputOptions });
     // 0.0.108: a faster mode's tier goes out only where THIS account's own model list shows it for the model; otherwise
     // the request runs at standard speed and its usage says why.
     let speedNote: string | undefined;
@@ -250,7 +255,7 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
     plan = {
       model: req.model,
       url: `${endpoint.baseUrl}/responses`,
-      headers: codexHeaders(endpoint.policy, tokens, ctx, options, req.cacheKey, req.cacheGroup),
+      headers: codexHeaders(endpoint.policy, tokens, ctx, options, req.cacheKey, cacheShared),
       endpoint,
       ctx,
       options,
@@ -294,7 +299,7 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
             };
           }
           queue.push({ type: "auth_status", isAuthenticating: false, output: ["codex token refreshed"] });
-          return codexHeaders(endpoint.policy, tokens, ctx, options, req.cacheKey, req.cacheGroup);
+          return codexHeaders(endpoint.policy, tokens, ctx, options, req.cacheKey, cacheShared);
         } catch (err) {
           queue.push({ type: "auth_status", isAuthenticating: false, error: err instanceof Error ? err.message : String(err) });
           return undefined;
@@ -468,7 +473,7 @@ function withSocketBeta(headers: Record<string, string>): Record<string, string>
 
 function codexCacheHeaders(cacheKey: string | undefined, cacheGroup?: string): Record<string, string> {
   if (cacheKey === undefined || cacheKey.length === 0) return {};
-  // A fork asks for its parent's cache (`TurnRequest.cacheGroup`), under a thread of its own.
+  // A subagent goes under its main conversation, a fork under its parent's cache; the thread is always its own.
   return { "session-id": cacheGroup ?? cacheKey, "thread-id": cacheKey, "x-client-request-id": cacheKey };
 }
 

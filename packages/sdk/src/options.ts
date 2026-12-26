@@ -864,6 +864,16 @@ export interface Options {
    * host's choice; resolved runtime-side, so absent is byte-identical to before.
    */
   promptCacheTtl?: "5m" | "1h";
+  /**
+   * CLOVER, additive (0.0.154): how long the provider keeps this conversation's cached prompt, its instructions AND its messages.
+   * `"default"` (and absent) is the maker's own life, and the requests are then what they always were. `{ upToSeconds }` asks for
+   * the longest life the running model offers up to that time: `3600` is Claude's hour and leaves OpenAI's thirty minutes alone,
+   * `43200` is OpenAI's twelve hours too. A longer life costs more to write (Claude's hour 2x the input price instead of 1.25x), so
+   * it pays for a conversation that pauses. A model that offers none is asked for nothing, and a switch of model is followed.
+   * A fork (`forkSubagent`) takes the life of the conversation it began in; every other subagent has the default.
+   * `Query.promptCacheLife()` says what came of it.
+   */
+  promptCacheLife?: "default" | { upToSeconds: number };
   // DISCLOSED WINTER option (RULING P5-A): host-declared workspace trust. Default false — a
   // repository must never self-trust (WS-07 §3.2), and nothing infers this from `settingSources`.
   // It sits ABOVE the pinned per-tier filter, never underneath it: capture (1) proved the pinned

@@ -84,7 +84,8 @@ import {
   type OpenAiAdapterOptions,
   type ReasoningPlan,
   type ResolvedEndpoint,
-  normalizedPromptUsage,
+  promptCacheOptionsField,
+  promptUsageOf,
 } from "./shared.ts";
 
 export const OPENAI_CHAT_BASE_URL = "https://api.openai.com/v1";
@@ -825,6 +826,7 @@ export function buildChatBody(
     ...(req.maxOutputTokens !== undefined ? { [budgetField]: req.maxOutputTokens } : {}),
     // 2026-10-29: the replayed reasoning is read only when asked for (see `chatPreserveThinkingFor`).
     ...(opts.preserveThinking === true && reasoning.enabled ? { preserve_thinking: true } : {}),
+    ...promptCacheOptionsField(req),
   };
 }
 
@@ -867,7 +869,7 @@ export class ChatStreamMapper {
 
   constructor(
     private readonly captureExposedReasoning: boolean,
-    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; reportedCost?: boolean } = {},
+    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; reportedCost?: boolean; promptCacheOption?: TurnRequest["promptCacheOption"] } = {},
   ) {}
 
   /** One piece of exposed reasoning: accumulated for the replay, streamed to the host as it arrives. */
@@ -927,13 +929,10 @@ export class ChatStreamMapper {
     const usage = payload.usage;
     if (usage !== null && typeof usage === "object") {
       const u = usage as { prompt_tokens?: unknown; completion_tokens?: unknown; prompt_tokens_details?: unknown; prompt_cache_hit_tokens?: unknown; completion_tokens_details?: unknown; cost?: unknown };
-      const details = u.prompt_tokens_details !== null && typeof u.prompt_tokens_details === "object" ? (u.prompt_tokens_details as { cached_tokens?: unknown }).cached_tokens : undefined;
-      // 0.0.56 (W5): OpenRouter's `prompt_tokens_details.cache_write_tokens` -- "tokens written to cache,
-      // returned only for models with explicit caching and cache write pricing"
-      // (https://openrouter.ai/docs/use-cases/usage-accounting) -- a subset of `prompt_tokens`, like the reads.
-      const written = u.prompt_tokens_details !== null && typeof u.prompt_tokens_details === "object" ? (u.prompt_tokens_details as { cache_write_tokens?: unknown }).cache_write_tokens : undefined;
-      // DeepSeek reports its cache hits under its own name; both are the same accounting fact.
-      const cached = typeof details === "number" ? details : typeof u.prompt_cache_hit_tokens === "number" ? u.prompt_cache_hit_tokens : undefined;
+      // 0.0.56 (W5): `prompt_tokens_details.cache_write_tokens` -- OpenRouter: "tokens written to cache, returned only for
+      // models with explicit caching and cache write pricing" (https://openrouter.ai/docs/use-cases/usage-accounting) -- a
+      // subset of `prompt_tokens`, like the reads. DeepSeek reports its cache hits under its own name.
+      const hits = typeof u.prompt_cache_hit_tokens === "number" ? u.prompt_cache_hit_tokens : undefined;
       // WS-24 (I-2): `completion_tokens_details.reasoning_tokens` -- the chat-completions dialect's
       // own name for the SAME fact `responses.ts`'s `output_tokens_details.reasoning_tokens` reports
       // (DeepSeek's `deepseek-reasoner` and any other row that documents it over this wire). A SUBSET
@@ -944,8 +943,10 @@ export class ChatStreamMapper {
           : undefined;
       // Review r1 finding 5: `prompt_tokens` is the TOTAL prompt (DeepSeek's hit + miss included), and
       // the cached count a subset of it -- normalized to the seam's non-cached `inputTokens`.
-      const prompt = normalizedPromptUsage(typeof u.prompt_tokens === "number" ? u.prompt_tokens : 0, cached);
-      const cacheWrite = typeof written === "number" && written > 0 ? Math.min(written, prompt.inputTokens) : undefined;
+      const prompt = promptUsageOf(typeof u.prompt_tokens === "number" ? u.prompt_tokens : 0, u.prompt_tokens_details, {
+        ...(hits !== undefined ? { cached: hits } : {}),
+        ...(this.opts.promptCacheOption !== undefined ? { asked: this.opts.promptCacheOption } : {}),
+      });
       // 0.0.56 (W5): OpenRouter's own cost for the request -- "Cost in credits", and "OpenRouter uses a
       // credit system where the base currency is US dollars" (https://openrouter.ai/docs/faq). Read only on
       // the OpenRouter connection: another server's `cost` field promises no unit.
@@ -953,7 +954,6 @@ export class ChatStreamMapper {
       events.push({
         type: "usage",
         ...prompt,
-        ...(cacheWrite !== undefined ? { inputTokens: prompt.inputTokens - cacheWrite, cacheWriteTokens: cacheWrite } : {}),
         outputTokens: typeof u.completion_tokens === "number" ? u.completion_tokens : 0,
         ...(typeof reasoning === "number" ? { reasoningTokens: reasoning } : {}),
         ...(cost !== undefined ? { reportedCostUsd: cost } : {}),
@@ -1202,7 +1202,7 @@ export async function* chatTurn(
     return;
   }
 
-  const mapper = new ChatStreamMapper(captureExposed, { captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, reportedCost: ctx.connection.providerId === "openrouter" });
+  const mapper = new ChatStreamMapper(captureExposed, { captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
   try {
     for await (const sse of parseSse(response.body, {
       stallTimeoutMs: ctx.stallTimeoutMs,
