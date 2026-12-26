@@ -27,6 +27,7 @@
 //     `tool_call_*` triple. WS-13 §9 forbids dropping it silently, so it is a typed refusal.
 
 import { completeToolRounds } from "../tool-rounds.ts";
+import { completeToolInput } from "../tool-input.ts";
 import { streamFailure } from "../../errors.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createHash } from "node:crypto";
@@ -907,7 +908,7 @@ export class ResponsesStreamMapper {
   /** item_id -> call_id, so an arguments delta (which carries only the item id) can name its call. */
   private readonly callIdByItem = new Map<string, string>();
   private readonly callIdByIndex = new Map<number, string>();
-  private readonly calls = new Map<string, { name?: string; args: string; closed: boolean }>();
+  private readonly calls = new Map<string, { name?: string; args: string; closed: boolean; damaged?: boolean }>();
   private readonly finishedItems = new Set<string>();
   private readonly textItems = new Set<string | number>();
   private completed = false;
@@ -916,7 +917,7 @@ export class ResponsesStreamMapper {
     if (this.completed) return [];
     const payload = parseSseJson(data);
     if (payload === undefined) {
-      if (data.trim() && [...this.calls.values()].some((call) => !call.closed)) return this.invalidCall("a function argument frame was interrupted");
+      if (data.trim()) for (const call of this.calls.values()) if (!call.closed) call.damaged = true;
       return [];
     }
     const type = typeof payload.type === "string" ? payload.type : "";
@@ -1038,7 +1039,7 @@ export class ResponsesStreamMapper {
     const index = typeof payload.output_index === "number" ? payload.output_index : undefined;
     const byItem = itemId ? this.callIdByItem.get(itemId) : undefined;
     const byIndex = index !== undefined ? this.callIdByIndex.get(index) : undefined;
-    const id = typeof item.call_id === "string" ? item.call_id : byItem ?? byIndex;
+    const id = typeof item.call_id === "string" && item.call_id ? item.call_id : byItem ?? byIndex ?? itemId;
     if (!id || (byItem && byItem !== id) || (byIndex && byIndex !== id)) return this.invalidCall("the response did not identify a unique function call");
     if (itemId) this.callIdByItem.set(itemId, id);
     if (index !== undefined) this.callIdByIndex.set(index, id);
@@ -1057,12 +1058,13 @@ export class ResponsesStreamMapper {
     if (!done) return events;
     if (!call.name) return this.invalidCall("the response never named the function");
     const full = typeof item.arguments === "string" ? item.arguments : item.arguments != null ? JSON.stringify(item.arguments) : "";
-    if (full) {
-      if (!full.startsWith(call.args)) return this.invalidCall("the completed function arguments disagree with the streamed input");
-      const tail = full.slice(call.args.length);
+    if (full && !completeToolInput(call.args)) {
+      const tail = remainingInput(call.args, full);
+      if (tail === undefined) return this.invalidCall("the completed function arguments disagree with the streamed input");
       if (tail) events.push({ type: "tool_call_delta", id, argumentsJsonDelta: tail });
-      call.args = full;
+      call.args += tail;
     }
+    if (call.damaged && !completeToolInput(call.args)) return this.invalidCall("a function argument frame was interrupted");
     call.closed = true;
     events.push({ type: "tool_call_end", id });
     return events;
@@ -1071,12 +1073,17 @@ export class ResponsesStreamMapper {
   private onArguments(payload: Record<string, unknown>): ProviderEvent[] {
     const byItem = typeof payload.item_id === "string" ? this.callIdByItem.get(payload.item_id) : undefined;
     const byIndex = typeof payload.output_index === "number" ? this.callIdByIndex.get(payload.output_index) : undefined;
-    const id = byItem ?? byIndex;
+    let id = byItem ?? byIndex;
+    if (!id && payload.item_id == null && payload.output_index == null) {
+      const open = [...this.calls].filter(([, call]) => !call.closed);
+      if (open.length === 1) id = open[0]![0];
+    }
     const call = id && this.calls.get(id);
     if (!id || !call || (byIndex && byIndex !== id)) return this.invalidCall("the response sent arguments without a matching function call");
     const full = typeof payload.arguments === "string" ? payload.arguments : undefined;
-    if (full && !full.startsWith(call.args)) return this.invalidCall("the completed arguments disagree with the streamed input");
-    const delta = full !== undefined ? full.slice(call.args.length) : typeof payload.delta === "string" ? payload.delta : "";
+    if (full !== undefined && completeToolInput(call.args)) return [];
+    const delta = full !== undefined ? remainingInput(call.args, full) : typeof payload.delta === "string" ? payload.delta : "";
+    if (delta === undefined) return this.invalidCall("the completed arguments disagree with the streamed input");
     if (!delta) return [];
     if (call.closed) return this.invalidCall("the response sent more arguments after closing a function call");
     call.args += delta;
@@ -1188,8 +1195,14 @@ export class ResponsesStreamMapper {
     }
     const reason = (record.incomplete_details as { reason?: unknown } | undefined)?.reason;
     if (reason === "content_filter") this.sawRefusal = true;
-    if (!this.sawRefusal && reason !== "max_output_tokens" && (Array.from(this.calls.values()).some((c) => !c.closed) || this.openedSearches.size > 0)) {
-      return this.invalidCall("the response ended with an unfinished tool call");
+    if (!this.sawRefusal && reason !== "max_output_tokens") {
+      if (this.openedSearches.size) return this.invalidCall("the response ended with an unfinished tool search");
+      for (const [id, call] of this.calls) {
+        if (call.closed) continue;
+        if (!call.name || !completeToolInput(call.args)) return this.invalidCall("the response ended with an unfinished tool call");
+        call.closed = true;
+        events.push({ type: "tool_call_end", id });
+      }
     }
 
     // THE COMPLETION EVENT IS THE ONLY SOURCE OF NATIVE STATE. Emitted once, complete, in output
@@ -1265,6 +1278,26 @@ export class ResponsesStreamMapper {
     };
   }
 
+}
+
+// A complete streamed object already reached the host and wins over a reserialized copy.
+// For an unfinished prefix only append a matching suffix. Whitespace inside strings matters.
+function remainingInput(prefix: string, full: string): string | undefined {
+  if (full.startsWith(prefix)) return full.slice(prefix.length);
+  let j = 0, quoted = false, escaped = false;
+  for (let i = 0; i < prefix.length; i++) {
+    const ch = prefix[i]!;
+    if (!quoted) {
+      if (/\s/.test(ch)) continue;
+      while (j < full.length && /\s/.test(full[j]!)) j++;
+    }
+    if (full[j++] !== ch) return undefined;
+    if (escaped) escaped = false;
+    else if (ch === "\\" && quoted) escaped = true;
+    else if (ch === '"') quoted = !quoted;
+  }
+  const suffix = full.slice(j);
+  return completeToolInput(prefix + suffix) ? suffix : undefined;
 }
 
 function itemOf(payload: Record<string, unknown>): Record<string, unknown> | undefined {

@@ -113,8 +113,7 @@ for (const [providerId, adapter] of Object.entries(surfaces)) {
       const broken = wire.replace(/(data: .*?(?:tool_calls|content_block_start|output_item\.added).*?\r\n\r\n)/, '$1data: {"delta":\r\n\r\n');
       expect(broken).not.toBe(wire);
       const damaged = await runWithProviderTransport(async () => new Response(broken), () => collect(adapter.streamTurn({ model: "fixture", messages: [{ role: "user", content: "go" }] }, ctx)));
-      const completeChat = providerId === "openrouter" || providerId === "local";
-      expect(damaged.filter((e) => e.type === "done" || e.type === "error").map((e) => e.type)).toEqual([completeChat ? "done" : "error"]);
+      expect(damaged.filter((e) => e.type === "done" || e.type === "error").map((e) => e.type)).toEqual([providerId === "anthropic" ? "error" : "done"]);
     }
     for (const mode of ["cut", "failed", "unfinished"] as const) {
       const failed = await read(mode);
@@ -156,7 +155,7 @@ function answer(provider: string, mode: Mode): Uint8Array {
   }
   if (provider === "openai" || provider === "azure-openai") {
     const item = { type: "function_call", id: "fc", call_id: "c", name: "Read" };
-    return sse({ type: "response.output_item.added", item }, { type: "response.function_call_arguments.delta", item_id: "fc", delta: JSON.stringify(args) },
+    return sse({ type: "response.output_item.added", item }, { type: "response.function_call_arguments.delta", item_id: "fc", delta: mode === "unfinished" ? '{"path":' : JSON.stringify(args) },
       ...(complete ? [{ type: "response.output_item.done", item: { ...item, arguments: JSON.stringify(args) } }] : []),
       ...(failed ? [{ type: "response.failed", response: error }] : []), ...(cut ? [] : [{ type: "response.completed", response: {} }]));
   }

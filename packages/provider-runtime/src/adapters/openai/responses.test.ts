@@ -393,7 +393,55 @@ describe("ResponsesStreamMapper", () => {
     ]);
   });
 
-  test("neither an open call nor contradictory completed arguments can become a successful turn", () => {
+  test("complete streamed JSON wins once over a formatted, reordered or incomplete final copy", () => {
+    const item = { type: "function_call", call_id: "c", id: "fc", name: "Read" };
+    const json = '{"path":"a b","depth":2}';
+    for (const final of ['{ "depth": 2, "path" : "a b" }', '{"path":"a']) {
+      const m = new ResponsesStreamMapper();
+      const events = [
+        ...drive(m, [{ type: "response.output_item.added", item }, { type: "response.function_call_arguments.delta", item_id: "fc", delta: json.slice(0, 8) }]),
+        ...m.map(""), ...m.map("{bad"),
+        ...drive(m, [
+          { type: "response.function_call_arguments.delta", item_id: "fc", delta: json.slice(8) },
+          { type: "response.function_call_arguments.done", item_id: "fc", arguments: final },
+          { type: "response.output_item.done", item: { ...item, arguments: final } },
+          { type: "response.completed", response: {} },
+        ]),
+      ];
+      expect(events.filter((e) => e.type === "tool_call_delta").map((e) => e.argumentsJsonDelta).join("")).toBe(json);
+      expect(events.filter((e) => e.type === "tool_call_end")).toHaveLength(1);
+      expect(events.at(-1)).toEqual({ type: "done", stopReason: "tool_use" });
+    }
+  });
+
+  test("a message boundary closes a complete call, while an ambiguous fragment cannot choose between two calls", () => {
+    const item = { type: "function_call", call_id: "c", id: "fc", name: "Read" };
+    const events = drive(new ResponsesStreamMapper(), [
+      { type: "response.output_item.added", item }, { type: "response.function_call_arguments.delta", delta: "{}" },
+      { type: "response.completed", response: {} },
+    ]);
+    expect(events.slice(-2)).toEqual([{ type: "tool_call_end", id: "c" }, { type: "done", stopReason: "tool_use" }]);
+    const ambiguous = drive(new ResponsesStreamMapper(), [
+      { type: "response.output_item.added", item }, { type: "response.output_item.added", item: { ...item, id: "fc2", call_id: "c2" } },
+      { type: "response.function_call_arguments.delta", delta: "{}" }, { type: "response.completed", response: {} },
+    ]);
+    expect(ambiguous.at(-1)?.type).toBe("error");
+  });
+
+  test("a matching suffix tolerates formatting outside strings only", () => {
+    const item = { type: "function_call", call_id: "c", id: "fc", name: "Read" };
+    for (const path of ["a b", "ab"]) {
+      const events = drive(new ResponsesStreamMapper(), [
+        { type: "response.output_item.added", item },
+        { type: "response.function_call_arguments.delta", item_id: "fc", delta: '{ "path" : "a b' },
+        { type: "response.output_item.done", item: { ...item, arguments: JSON.stringify({ path }) } },
+        { type: "response.completed", response: {} },
+      ]);
+      expect(events.at(-1)?.type).toBe(path === "a b" ? "done" : "error");
+    }
+  });
+
+  test("neither a partial open call nor contradictory completed arguments can become a successful turn", () => {
     const item = { type: "function_call", call_id: "c", id: "fc", name: "Read" };
     for (const output of [[], [{ ...item, arguments: '{"x":2}' }]]) {
       const events = drive(new ResponsesStreamMapper(), [
