@@ -17,3 +17,13 @@ test("Monitor persistent and Workflow requests share their actual process limits
   expect(() => hostCodeExecutionLimitsFor("Monitor", { timeout_ms: Infinity })).toThrow("not admitted");
   expect(() => hostCodeExecutionLimitsFor("unknown", {})).toThrow("unsupported");
 });
+
+test("only background Bash without an explicit timeout gets no deadline", () => {
+  const limits = (timeout?: unknown) => hostCodeExecutionLimitsFor("Bash", { run_in_background: true, timeout });
+  expect(limits()).toEqual({ timeoutMs: 0, maxStreamedBytes: DEFAULT_MAX_STREAMED_BYTES });
+  expect(limits(0.5).timeoutMs).toBe(1);
+  expect(limits(900_000).timeoutMs).toBe(900_000);
+  expect(limits(9_000_000).timeoutMs).toBe(7_200_000);
+  for (const bad of [0, -1, null, "1000", NaN, Infinity]) expect(() => limits(bad)).toThrow("not admitted");
+  for (const flag of [false, 1, "true"]) expect(hostCodeExecutionLimitsFor("Bash", { run_in_background: flag }).timeoutMs).toBe(120_000);
+});

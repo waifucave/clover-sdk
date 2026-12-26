@@ -1,8 +1,6 @@
 // The `<sandbox_violations>` block is a macOS Seatbelt feature. The Linux Cowork guest runs the SAME
 // Bash executor (`guest/process-tools.ts`'s `guestBash`, reached first from `bashExecutor`) and
-// advertises the Bash description an engine renders on a host without `sandbox-exec`; both must stay
-// byte-identical to what they were before the block existed. The goldens below were captured from
-// origin/main 5183d3a9 (the commit this feature branched from), not computed from the code under test.
+// advertises the Bash description an engine renders on a host without `sandbox-exec`; the block must never reach either surface.
 import { describe, expect, test } from "bun:test";
 import type { RuntimeConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
 import { createGuestFileSession } from "../guest/file-session.ts";
@@ -21,10 +19,10 @@ const GOLDEN_GUEST_FAILURE = {
   output: "partial out\n[stderr]\nopen: Operation not permitted\n[Exit code: 1; cwd changes apply to this command only]",
   isError: true,
 };
-// origin/main 5183d3a9: the Bash description with no sandbox section -- what an engine advertises
+// The shared Bash description with no sandbox section -- what an engine advertises
 // where `sandbox-exec` does not exist (engine.ts's `bashSandboxFacts` returns undefined there).
 const GOLDEN_UNSANDBOXED_DESCRIPTION =
-  "Fresh shell per call; cwd changes persist only within allowed working directories; env exports do not persist. run_in_background returns a background task. Recognized read-only forms are built-in pre-approvals.";
+  "Fresh shell per call; cwd changes persist only within allowed working directories; env exports do not persist. Where supported, run_in_background returns a task with no time limit unless you set timeout in milliseconds (max 2 hours). Recognized read-only forms are built-in pre-approvals.";
 
 function guestExecutor() {
   const authority = { workspaceId: "workspace", sessionId: "guest", incarnationId: "boot", leaseEpoch: 1, configRevision: 2, grantRevision: 3, policyRevision: 4 };
@@ -95,13 +93,13 @@ describe("the Linux guest's Bash is untouched by the macOS <sandbox_violations> 
     }
   });
 
-  test("the no-sandbox Bash description is byte-identical to origin/main", () => {
+  test("the no-sandbox Bash description contains only the shared text", () => {
     expect(bashDescriptionFor(undefined)).toBe(GOLDEN_UNSANDBOXED_DESCRIPTION);
   });
 
   // Runs where the guest runs: a host with no `sandbox-exec` (Linux CI). There the engine advertises
   // no sandbox section at all, so the evidence line added to that section never reaches the guest.
-  test.if(!isSandboxAvailable())("on a host without sandbox-exec the engine advertises exactly the origin/main description", async () => {
+  test.if(!isSandboxAvailable())("on a host without sandbox-exec the engine advertises exactly the shared description", async () => {
     expect(await advertisedBashDescription()).toBe(GOLDEN_UNSANDBOXED_DESCRIPTION);
   });
 });

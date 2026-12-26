@@ -69,7 +69,7 @@ export const BASH_CANONICAL_NAME = "Bash";
 
 /** The static, sandbox-agnostic description -- what a session with no sandbox advertises, and what any reader outside a session sees. */
 export const BASH_DESCRIPTION =
-  "Fresh shell per call; cwd changes persist only within allowed working directories; env exports do not persist. run_in_background returns a background task. Recognized read-only forms are built-in pre-approvals.";
+  "Fresh shell per call; cwd changes persist only within allowed working directories; env exports do not persist. Where supported, run_in_background returns a task with no time limit unless you set timeout in milliseconds (max 2 hours). Recognized read-only forms are built-in pre-approvals.";
 
 export const BASH_SANDBOX_HEADING = "## Bash command sandbox";
 
@@ -155,7 +155,7 @@ stub({
     type: "object",
     properties: {
       command: { type: "string" },
-      timeout: { type: "number", description: "ms; 2 min default, 10 min ordinary ceiling, declaration caps at 600000" },
+      timeout: { type: "number", description: "Milliseconds. Foreground defaults to 2 min, max 10 min. Background has no default limit, max 2 hours if set." },
       description: { type: "string" },
       run_in_background: { type: "boolean" },
       // claude's own field text, verbatim (E3). The override still never bypasses permission policy:
