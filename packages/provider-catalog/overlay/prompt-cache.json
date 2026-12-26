@@ -928,6 +928,98 @@
         "meta/muse-spark-1.3-contributor",
         "meta/muse-wonder-1.0"
       ]
+    },
+    "bedrock-claude-from-512-tokens": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cachePoint.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 512
+      },
+      "source": "official-doc",
+      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "bedrock/global.anthropic.claude-fable-5-2",
+        "bedrock/global.anthropic.claude-haiku-5-5",
+        "bedrock/global.anthropic.claude-opus-5-5",
+        "bedrock/global.anthropic.claude-opus-5-6",
+        "bedrock/global.anthropic.claude-sonnet-5-5",
+        "bedrock/global.anthropic.claude-sonnet-5-6"
+      ]
+    },
+    "bedrock-claude-from-1024-tokens": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cachePoint.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 1024
+      },
+      "source": "official-doc",
+      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; Sonnet 4.5: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "bedrock/anthropic.claude-sonnet-4-5",
+        "bedrock/anthropic.claude-sonnet-4-6"
+      ]
+    },
+    "bedrock-claude-from-4096-tokens": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cachePoint.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 4096
+      },
+      "source": "official-doc",
+      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "bedrock/anthropic.claude-haiku-4-5",
+        "bedrock/anthropic.claude-opus-4-6",
+        "bedrock/anthropic.claude-opus-4-7"
+      ]
     }
   }
 }

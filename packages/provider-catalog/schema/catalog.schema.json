@@ -62,7 +62,7 @@
       "description": "A longer life a request can ask for.",
       "properties": {
         "id": { "enum": ["5m", "30m", "1h", "12h"] },
-        "ask": { "enum": ["cache_control.ttl", "prompt_cache_options.ttl"] },
+        "ask": { "enum": ["cache_control.ttl", "cachePoint.ttl", "prompt_cache_options.ttl"] },
         "seconds": { "$ref": "#/$defs/promptCacheLifeSeconds" },
         "basis": { "enum": ["minimum", "typical"] },
         "atMostSeconds": { "$ref": "#/$defs/promptCacheLifeSeconds" },

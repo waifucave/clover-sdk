@@ -94,7 +94,7 @@ export const WINTER_IDENTITY_HEADER_NAMES: readonly string[] = ["Client-Agent"];
 export const PROMPT_CACHE_HOW = ["automatic", "marks"] as const;
 export const PROMPT_CACHE_BASES = ["minimum", "typical"] as const;
 export const PROMPT_CACHE_LIFE_IDS = ["5m", "30m", "1h", "12h"] as const;
-export const PROMPT_CACHE_ASKS = ["cache_control.ttl", "prompt_cache_options.ttl"] as const;
+export const PROMPT_CACHE_ASKS = ["cache_control.ttl", "cachePoint.ttl", "prompt_cache_options.ttl"] as const;
 
 /** 2026-12-10: the values a provider row's `websocket` and `continuity` may take (the schema restates both). */
 export const PROVIDER_WEBSOCKET_MODES = ["responses"] as const;

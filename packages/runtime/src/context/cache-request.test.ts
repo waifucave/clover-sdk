@@ -77,7 +77,7 @@ describe("a conversation's cache life (0.0.154)", () => {
 
   test("up to an hour: Claude is asked for it, instructions and messages, on every request", async () => {
     const hour = { cacheTtl: "1h", messageCacheTtl: { rolling: "1h" }, promptCacheOption: undefined };
-    expect(await asks("anthropic/claude-opus-5-5", { upToSeconds: 3600 })).toEqual([hour, hour] as never);
+    for (const model of ["anthropic/claude-opus-5-5", "bedrock/global.anthropic.claude-opus-5-6"]) expect(await asks(model, { upToSeconds: 3600 })).toEqual([hour, hour] as never);
   });
 
   test("up to an hour asks GPT, Gemini, a ChatGPT plan and a maker that states no life for nothing", async () => {

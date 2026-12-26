@@ -810,6 +810,7 @@
         "ask": {
           "enum": [
             "cache_control.ttl",
+            "cachePoint.ttl",
             "prompt_cache_options.ttl"
           ]
         },

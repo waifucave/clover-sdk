@@ -9482,7 +9482,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   /** The request fields that ask for it, by the LIVE model's own row: a model without a longer life is asked for nothing. */
   const cacheLifeFields = (): Pick<ProviderRequest, "cacheTtl" | "messageCacheTtl" | "promptCacheOption"> => {
     const choice = cacheLifeUpToSeconds === undefined ? undefined : promptCacheChoiceFor(currentModelDescription()?.cache, cacheLifeUpToSeconds, engineClock?.());
-    if (choice?.ask === "cache_control.ttl" && choice.id === "1h") return { cacheTtl: "1h", messageCacheTtl: { rolling: "1h" } };
+    if ((choice?.ask === "cache_control.ttl" || choice?.ask === "cachePoint.ttl") && choice.id === "1h") return { cacheTtl: "1h", messageCacheTtl: { rolling: "1h" } };
     return { ...(systemCacheTtl === "1h" ? { cacheTtl: "1h" as const } : {}), ...(choice?.ask === "prompt_cache_options.ttl" ? { promptCacheOption: choice.id } : {}) };
   };
   const cacheLifeNow = () => promptCacheLifeOf(currentModelDescription()?.cache, { ...(cacheLifeUpToSeconds !== undefined ? { upToSeconds: cacheLifeUpToSeconds } : {}), ...(engineClock !== undefined ? { at: engineClock() } : {}) });

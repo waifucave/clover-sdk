@@ -69,6 +69,8 @@ import { BEDROCK_SERVICE, signRequest } from "./sigv4.ts";
 import { winterIdentityHeaders, winterUserAgent, type IdentityHeaderLookup } from "../../identity.ts";
 import { WINTER_IDENTITY_HEADERS } from "../privileged-headers.ts";
 import { containsImage } from "../content-blocks.ts";
+import { LOOKBACK_MARGIN_POSITIONS } from "../anthropic/messages.ts";
+import { resolveCacheTtls, type CacheTtl, type ResolvedCacheTtls } from "../cache-ttl.ts";
 
 export const BEDROCK_ADAPTER_ID = "winter.bedrock-converse";
 export const BEDROCK_ADAPTER_VERSION = "1";
@@ -521,10 +523,52 @@ function thinkingFields(thinking: TurnRequest["thinking"], descriptor: WinterMod
 
 export interface BedrockRequestBody {
   messages: Array<{ role: string; content: BedrockBlock[] }>;
-  system?: Array<{ text: string }>;
+  system?: BedrockBlock[];
   inferenceConfig?: BedrockBlock;
   toolConfig?: BedrockBlock;
   additionalModelRequestFields?: BedrockBlock;
+}
+
+// --- prompt caching (0.0.155) -------------------------------------------------------------------------
+//
+// "Requests without cache controls aren't cached" (Claude on Bedrock,
+// https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html, read 2026-12-26): the whole conversation is
+// then paid for again at every call. A checkpoint is a block of its own, `{ cachePoint: { type: "default", ttl? } }`,
+// after what it caches, in `system` and in a message's `content`; four at most; tools, system and messages count
+// together towards the model's minimum, and a prompt under it is simply not cached. The hour comes before five minutes,
+// as at Anthropic (`resolveCacheTtls` refuses the other order). Same places as the Anthropic adapter: the system blocks,
+// the end of the conversation, and the previous request's end once more than the lookback's reach has been added.
+
+const MAX_CACHE_POINTS = 4;
+
+const cachePoint = (ttl: CacheTtl): BedrockBlock => ({ cachePoint: { type: "default", ...(ttl === "1h" ? { ttl } : {}) } });
+
+/** A request is marked when it comes in the cache layout (`systemBlocks`) and its row says this model caches only what is marked. */
+function cachingByMarks(req: TurnRequest, descriptor: WinterModelDescriptor | undefined): boolean {
+  return req.systemBlocks !== undefined && descriptor?.promptCaching?.value === true && descriptor.promptCache?.value.how === "marks";
+}
+
+/** Blocks after message `from` up to and including `to`; a run of tool calls or of tool results counts once. */
+function positionsAfter(messages: ReadonlyArray<{ content: BedrockBlock[] }>, from: number, to: number): number {
+  let count = 0, previous: string | undefined;
+  for (const message of messages.slice(from + 1, to + 1)) {
+    for (const block of message.content) {
+      const kind = Object.keys(block)[0];
+      if ((kind === "toolUse" || kind === "toolResult") && kind === previous) continue;
+      previous = kind;
+      count++;
+    }
+  }
+  return count;
+}
+
+/** The conversation with its checkpoints: at its end, and where the previous request ended when that is out of the lookback's reach. */
+function withCachePoints(messages: ReturnType<typeof toBedrockMessages>, budget: number, ttls: ResolvedCacheTtls): ReturnType<typeof toBedrockMessages> {
+  const tail = messages.length - 1;
+  if (budget < 1 || messages[tail]?.role !== "user") return messages;
+  const marked = new Map([[tail, ttls.rolling]]);
+  if (budget > 1 && tail >= 2 && positionsAfter(messages, tail - 2, tail) > LOOKBACK_MARGIN_POSITIONS) marked.set(tail - 2, ttls.lookback);
+  return messages.map((message, m) => (marked.has(m) ? { ...message, content: [...message.content, cachePoint(marked.get(m)!)] } : message));
 }
 
 /** Builds the shared Converse/ConverseStream body. Every refusal this can raise happens before a socket is opened. */
@@ -577,10 +621,18 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
     ...(mappedEffort !== undefined ? effortField : {}),
   };
   const toolChoice = toolChoiceOf(req.toolChoice, descriptor?.unsupportedParameters ?? []);
+  const systemBlocks = cachingByMarks(req, descriptor) ? req.systemBlocks!.filter((block) => block.text.length > 0) : undefined;
+  const systemMarks = systemBlocks?.filter((block) => block.cacheScope !== null).length ?? 0;
+  const ttls = systemBlocks === undefined ? undefined : resolveCacheTtls(req, systemMarks > 0);
+  const system: BedrockBlock[] =
+    systemBlocks !== undefined ? systemBlocks.flatMap((block) => (block.cacheScope !== null ? [{ text: block.text }, cachePoint(ttls!.system)] : [{ text: block.text }]))
+    : req.system !== undefined && req.system.length > 0 ? [{ text: req.system }]
+    : [];
+  const messages = toBedrockMessages(req.messages, req.model);
 
   return {
-    messages: toBedrockMessages(req.messages, req.model),
-    ...(req.system !== undefined && req.system.length > 0 ? { system: [{ text: req.system }] } : {}),
+    messages: ttls === undefined ? messages : withCachePoints(messages, MAX_CACHE_POINTS - systemMarks, ttls),
+    ...(system.length > 0 ? { system } : {}),
     ...(req.maxOutputTokens !== undefined ? { inferenceConfig: { maxTokens: req.maxOutputTokens } } : {}),
     ...(tools.length > 0
       ? {
@@ -758,14 +810,17 @@ class ConverseFold {
       }
 
       case "metadata": {
-        const usage = payload.usage as { inputTokens?: unknown; outputTokens?: unknown; cacheReadInputTokens?: unknown; cacheWriteInputTokens?: unknown } | undefined;
+        const usage = payload.usage as { inputTokens?: unknown; outputTokens?: unknown; cacheReadInputTokens?: unknown; cacheWriteInputTokens?: unknown; cacheDetails?: unknown } | undefined;
         if (usage !== undefined) {
+          // The writes by life: `cacheDetails: [{ ttl: "1h" | "5m", inputTokens }]` (API_runtime_CacheDetail).
+          const hour = Array.isArray(usage.cacheDetails) ? (usage.cacheDetails as Array<{ ttl?: unknown; inputTokens?: unknown } | null>).find((d) => d?.ttl === "1h")?.inputTokens : undefined;
           out.push({
             type: "usage",
             inputTokens: typeof usage.inputTokens === "number" ? usage.inputTokens : 0,
             outputTokens: typeof usage.outputTokens === "number" ? usage.outputTokens : 0,
             ...(typeof usage.cacheReadInputTokens === "number" ? { cacheReadTokens: usage.cacheReadInputTokens } : {}),
             ...(typeof usage.cacheWriteInputTokens === "number" ? { cacheWriteTokens: usage.cacheWriteInputTokens } : {}),
+            ...(typeof hour === "number" && hour > 0 ? { cacheWrite1hTokens: hour } : {}),
           });
         }
         break;

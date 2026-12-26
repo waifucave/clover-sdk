@@ -88334,6 +88334,13 @@
         "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html (read 2026-09-27): \"Max output tokens: 64K\" — stated as \"64K\" directly on AWS's own Bedrock model card",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
       }
     },
     {
@@ -88394,6 +88401,13 @@
         "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html (read 2026-09-27): \"Max output tokens: 128K\"",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
       }
     },
     {
@@ -88454,6 +88468,13 @@
         "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-7.html (read 2026-09-27): \"Max output tokens: 128K\"",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
       }
     },
     {
@@ -88565,6 +88586,13 @@
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
         }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
       }
     },
     {
@@ -88676,6 +88704,13 @@
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
         }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
       }
     },
     {
@@ -88787,6 +88822,13 @@
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
         }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
       }
     },
     {
@@ -88898,6 +88940,13 @@
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
         }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
       }
     },
     {
@@ -89009,6 +89058,13 @@
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
         }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
       }
     },
     {
@@ -89119,6 +89175,13 @@
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
         }
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
       }
     },
     {
@@ -89179,6 +89242,13 @@
         "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html (read 2026-09-27): \"Max output tokens: 64K\"",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
       }
     },
     {
@@ -89239,6 +89309,13 @@
         "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html (read 2026-09-27): \"Max output tokens: 128K\"",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+        "observedAt": "2026-12-26T00:00:00Z",
+        "confidence": "declared"
       }
     },
     {
