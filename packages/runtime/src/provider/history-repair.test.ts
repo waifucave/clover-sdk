@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import type { ProviderMessageLike } from "@waifucave/clover-provider-runtime";
 import { rebuildProviderHistory, type DialectEntry } from "../store/resume.ts";
-import { capture, checkBody, wireContext, wireNames } from "./history-check.test-support.ts";
+import { buildRequestMessages } from "../context/request-layout.ts";
+import { capture, checkBody, checked, wireContext, wireNames } from "./history-check.test-support.ts";
 
 const call = (id: string, name = "Read") => ({ type: "tool_use" as const, id, name, input: {} });
 const result = (tool_use_id: string, content: string) => ({ type: "tool_result" as const, tool_use_id, content });
@@ -13,6 +14,24 @@ const damaged: ProviderMessageLike[] = [
   { role: "assistant", content: [call("private_a")] },
   { role: "user", content: "next" },
 ];
+
+test("a note on the first reply of a split batch does not replace the second reply with an interruption", async () => {
+  const entries: DialectEntry[] = [
+    { type: "user", uuid: "u", parentUuid: null, message: { role: "user", content: "begin" } },
+    { type: "assistant", uuid: "a", parentUuid: "u", message: { role: "assistant", content: [call("a"), call("b", "Write")] } },
+    { type: "user", uuid: "r1", parentUuid: "a", message: { role: "user", content: [result("a", "first"), { type: "text", text: "note" }] } },
+    { type: "user", uuid: "r2", parentUuid: "r1", message: { role: "user", content: [result("b", "already saved")] } },
+  ];
+  const restored = rebuildProviderHistory(entries);
+  expect(restored.uuids).toEqual(["u", "a", "r1", "r2"]);
+  const messages = buildRequestMessages(restored.messages);
+  for (const w of wireNames) {
+    const body = await checked(w, { model: "fixture", messages });
+    expect(JSON.stringify(body)).toContain("already saved");
+    expect(JSON.stringify(body)).toContain("note");
+    expect(JSON.stringify(body)).not.toContain("[interrupted]");
+  }
+});
 for (const wire of wireNames) {
   test(wire + " repairs incomplete rounds on the request copy and logs only repair kinds", async () => {
     const before = structuredClone(damaged);

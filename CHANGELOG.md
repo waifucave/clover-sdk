@@ -6,6 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Reopening a parallel batch keeps later tool results even if the first result came with a note.
+
 - When Gemini takes over during a tool loop, it receives the documented marker for calls imported from another model. The original model's saved state is unchanged.
 
 - An empty reply or an answer cut after reasoning no longer leaves empty text or an isolated reasoning item on later requests. Empty tool results still answer their calls.

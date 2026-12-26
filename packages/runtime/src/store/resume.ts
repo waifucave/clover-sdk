@@ -703,6 +703,14 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
   const keptUuids: string[] = [];
   const pending = new Set<string>();
   let resultsStarted = false;
+  const moreResults = (after: number): boolean => {
+    for (let i = after + 1; i < messages.length; i++) {
+      const m = messages[i]!;
+      if (m.meta !== undefined || m.content.length === 0) continue;
+      return m.role !== "assistant" && Array.isArray(m.content) && m.content.some((b) => b.type === "tool_result");
+    }
+    return false;
+  };
   const closeInterrupted = () => {
     resultsStarted = false;
     if (pending.size === 0) return;
@@ -721,7 +729,7 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
     const hasResults = blocks.some((block) => block.type === "tool_result");
     // Claude stores a parallel batch as adjacent assistant entries; collect all of them before
     // closing the round. A user message with real results can also carry ordinary text.
-    if ((calls.length > 0 && resultsStarted) || (message.role !== "assistant" && !hasResults && message.role !== "tool")) closeInterrupted();
+    if ((calls.length > 0 && resultsStarted) || (message.role === "user" && !hasResults && message.meta === undefined && message.content.length > 0)) closeInterrupted();
     for (const block of calls) if (block.type === "tool_use") pending.add(block.id);
     if (hasResults) {
       // Only a call in the open round can receive a result, and only once.
@@ -733,8 +741,8 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
       resultsStarted = true;
     }
     keptUuids.push(uuids[index]!);
-    if (hasResults && message.role === "user" && blocks.some((block) => block.type !== "tool_result") && pending.size > 0) {
-      // A mixed Claude user entry finishes the result round and carries ordinary input too.
+    if (hasResults && message.role === "user" && blocks.some((block) => block.type !== "tool_result") && pending.size > 0 && !moreResults(index)) {
+      // Only the last result entry closes a batch. An earlier one may already carry text.
       // Complete its results before that input, preserving all persisted content verbatim.
       balanced.push({ ...message, content: [
         ...blocks.filter((block) => block.type === "tool_result"),
