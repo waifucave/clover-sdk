@@ -7,6 +7,8 @@ import type { RuntimeConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
 import { createInMemoryChannel } from "../protocol/channel.ts";
 import { promptCacheKeyFor, promptCacheTtlFor, runEngine, type EngineOptions, type ProviderRequest, type ProviderTurn } from "../engine.ts";
 import { stubExecutor } from "../provider/mock.ts";
+import { loadCatalog } from "@waifucave/clover-provider-catalog";
+import { describeCatalogModel } from "../production-wiring.ts";
 
 async function drive(opts: { config?: Partial<RuntimeConfig>; prompts: string[]; generate?: (req: ProviderRequest, index: number) => ProviderTurn; engine?: Partial<EngineOptions> }) {
   const requests: ProviderRequest[] = [];
@@ -62,6 +64,61 @@ describe("the system prompt's cache lifetime (WS-23 item 6)", () => {
     const usage = results[0]!["usage"] as { cache_creation_input_tokens: number; cache_creation: { ephemeral_1h_input_tokens: number; ephemeral_5m_input_tokens: number } };
     expect(usage.cache_creation_input_tokens).toBe(248);
     expect(usage.cache_creation).toEqual({ ephemeral_1h_input_tokens: 100, ephemeral_5m_input_tokens: 148 });
+  });
+});
+
+describe("a conversation's cache life (0.0.154)", () => {
+  const catalog = loadCatalog();
+  const engine = { describeModel: (model: string, providerId?: string) => describeCatalogModel(catalog, model, providerId) } as Partial<EngineOptions>;
+  const lifeFields = (r: ProviderRequest) => ({ cacheTtl: r.cacheTtl, messageCacheTtl: r.messageCacheTtl, promptCacheOption: r.promptCacheOption });
+  const nothing = { cacheTtl: undefined, messageCacheTtl: undefined, promptCacheOption: undefined };
+  const asks = async (model: string, promptCacheLife?: RuntimeConfig["promptCacheLife"]) =>
+    (await drive({ config: { model, ...(promptCacheLife !== undefined ? { promptCacheLife } : {}) }, prompts: ["one", "two"], engine })).requests.map(lifeFields);
+
+  test("up to an hour: Claude is asked for it, instructions and messages, on every request", async () => {
+    const hour = { cacheTtl: "1h", messageCacheTtl: { rolling: "1h" }, promptCacheOption: undefined };
+    expect(await asks("anthropic/claude-opus-5-5", { upToSeconds: 3600 })).toEqual([hour, hour] as never);
+  });
+
+  test("up to an hour asks GPT, Gemini, a ChatGPT plan and a maker that states no life for nothing", async () => {
+    for (const model of ["openai/gpt-6.2-sol", "google/gemini-4-carbon", "codex-oauth/gpt-6.3-astra", "xai/grok-4.7"]) expect(await asks(model, { upToSeconds: 3600 })).toEqual([nothing, nothing]);
+  });
+
+  test("up to twelve hours asks GPT for them, never a ChatGPT plan", async () => {
+    const half = { ...nothing, promptCacheOption: "12h" };
+    expect(await asks("openai/gpt-6.2-sol", { upToSeconds: 43_200 })).toEqual([half, half] as never);
+    expect(await asks("codex-oauth/gpt-6.3-astra", { upToSeconds: 43_200 })).toEqual([nothing, nothing]);
+  });
+
+  test("absent and `default` add no field at all", async () => {
+    for (const life of [undefined, "default"] as const) {
+      const { requests } = await drive({ config: life === undefined ? {} : { promptCacheLife: life }, prompts: ["one"], engine });
+      for (const field of ["cacheTtl", "messageCacheTtl", "promptCacheOption", "cacheSession"]) expect([life, field, field in requests[0]!]).toEqual([life, field, false]);
+    }
+  });
+
+  test("a subagent asks for the default and names its main conversation", async () => {
+    const { requests } = await drive({ config: { agentId: "agent-1", promptCacheLife: { upToSeconds: 3600 } }, prompts: ["one"], engine });
+    expect(lifeFields(requests[0]!)).toEqual(nothing);
+    expect([requests[0]!.cacheKey, requests[0]!.cacheSession]).toEqual(["ws23-cache-session:agent-1", "ws23-cache-session"]);
+  });
+
+  test("`prompt_cache_life` answers with the running model's life", async () => {
+    const ask = async (model: string, upToSeconds?: number) => {
+      const { host, runtime } = createInMemoryChannel();
+      const done = runEngine({ config: { sessionId: "cache-life-control", cwd: "/winter-fixture", model, ...(upToSeconds !== undefined ? { promptCacheLife: { upToSeconds } } : {}) }, input: runtime.input, output: runtime.output, provider: { async generate() { return { kind: "text", text: "ok" }; } }, tools: stubExecutor, ...engine } as EngineOptions);
+      const frames: WinterFrame[] = [];
+      const reader = (async () => { for await (const f of host.input) frames.push(f); })();
+      host.output.write({ type: "user", text: "hello" });
+      host.output.write({ type: "control_request", requestId: "life", subtype: "prompt_cache_life", payload: undefined });
+      host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
+      await done;
+      await reader;
+      return (frames.find((f) => f.type === "control_response" && f.requestId === "life") as unknown as { payload: { life: unknown } }).payload.life;
+    };
+    expect(await ask("anthropic/claude-opus-5-5", 3600)).toMatchObject({ model: "anthropic/claude-opus-5-5", lifeSeconds: 3600, stated: true, asked: { id: "1h", by: "cache_control.ttl" } });
+    expect(await ask("openai/gpt-6.2-sol", 3600)).toMatchObject({ lifeSeconds: 1800, stated: true });
+    expect(await ask("codex-oauth/gpt-6.3-astra")).toEqual({ model: "codex-oauth/gpt-6.3-astra", lifeSeconds: 1800, stated: false });
   });
 });
 

@@ -283,6 +283,11 @@ export interface TurnRequest {
    */
   messageCacheTtl?: { rolling?: "5m" | "1h"; lookback?: "5m" | "1h" };
   /**
+   * 0.0.154: the life asked for with `prompt_cache_options.ttl` (OpenAI's Responses API, OpenRouter, Kimi, Qwen), in the maker's
+   * own word. Set only where the row's `promptCache` record offers it on this wire; ABSENT sends no such field.
+   */
+  promptCacheOption?: "5m" | "30m" | "1h" | "12h";
+  /**
    * WS-23: Anthropic's cache diagnostics opt-in -- the PREVIOUS main-loop response's id, or `null` on
    * a session's first request ("pass `previous_message_id: null` to opt in without a prior message to
    * compare against", https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics). GA,
@@ -302,6 +307,11 @@ export interface TurnRequest {
    * `session-id`) and nowhere else: `cacheKey` still says which conversation this is.
    */
   cacheGroup?: string;
+  /**
+   * 0.0.154: a subagent's MAIN conversation (its session id). Read by the Codex backend alone, whose own client sends the
+   * main session's id for every agent under it, as `session-id` and as `prompt_cache_key`, and the agent's own as the thread's.
+   */
+  cacheSession?: string;
   /**
    * WS-23 (midconv): the names the model may call on THIS request when that is a strict subset of
    * `tools` -- OpenAI's `tool_choice: {"type": "allowed_tools", …}`, which restricts the callable set
@@ -399,6 +409,8 @@ export type ProviderEvent =
       cacheReadTokens?: number;
       cacheWriteTokens?: number;
       cacheWrite1hTokens?: number;
+      /** 0.0.154: the part of `cacheWriteTokens` written for 12 hours (OpenAI). A subset, as `cacheWrite1hTokens` is. */
+      cacheWrite12hTokens?: number;
       cacheMiss?: { type: string; missedInputTokens?: number };
       thinkingBlocksDropped?: number;
       /**

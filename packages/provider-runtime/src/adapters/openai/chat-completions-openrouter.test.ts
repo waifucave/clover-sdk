@@ -167,6 +167,25 @@ describe("W5: OpenRouter's reported cost and cache writes", () => {
   });
 });
 
+describe("0.0.154: a longer cache life over Chat Completions (Kimi, Qwen, OpenAI through OpenRouter)", () => {
+  // https://platform.kimi.ai/docs/guide/context-caching: `"prompt_cache_options": {"mode": "implicit", "ttl": "1h"}`
+  test("the life asked for goes out as `prompt_cache_options`; without one there is no such field", () => {
+    const req = { model: "kimi-k3.1-pro", messages: [{ role: "user" as const, content: "hi" }] };
+    const plain = { wantsEncryptedContent: false, enabled: false };
+    const kimi = catalog.models.find((m) => m.key === "moonshot/kimi-k3.1-pro");
+    expect(buildChatBody({ ...req, promptCacheOption: "1h" }, plain, kimi, false, {})["prompt_cache_options"]).toEqual({ mode: "implicit", ttl: "1h" });
+    expect(buildChatBody(req, plain, kimi, false, {})).not.toHaveProperty("prompt_cache_options");
+  });
+
+  test("written tokens: by life where the answer tells them apart, else all of the life that was asked for", () => {
+    const usageOf = (details: Record<string, unknown>, asked?: "1h" | "12h") =>
+      new ChatStreamMapper(false, asked === undefined ? {} : { promptCacheOption: asked }).map(JSON.stringify({ choices: [], usage: { prompt_tokens: 1000, completion_tokens: 1, prompt_tokens_details: details } })).find((e) => e.type === "usage");
+    expect(usageOf({ cached_tokens: 0, cache_write_tokens: 900 }, "1h")).toMatchObject({ inputTokens: 100, cacheWriteTokens: 900, cacheWrite1hTokens: 900 });
+    expect(usageOf({ cache_write_tokens: 900, cache_write_tokens_details: { ttl_30m_tokens: 600, ttl_12h_tokens: 300 } }, "12h")).toMatchObject({ cacheWriteTokens: 900, cacheWrite12hTokens: 300 });
+    expect(usageOf({ cache_write_tokens: 900 })).toEqual({ type: "usage", inputTokens: 100, cacheWriteTokens: 900, outputTokens: 1 });
+  });
+});
+
 describe("W7: reasoning_details", () => {
   test("streamed fragments of one block (same index and type) join into the non-streaming shape", () => {
     const acc = new ReasoningDetailsAccumulator();

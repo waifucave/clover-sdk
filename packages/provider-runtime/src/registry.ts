@@ -14,6 +14,7 @@
 // resolver. What this module guarantees is that a resolution either produces a fully-identified
 // model or a TYPED refusal — never a silent default (WS-13 §9: no routing, no substitution).
 
+import { promptCacheTermsAt } from "@waifucave/clover-provider-catalog";
 import type { ModelPricing, PricingTier, WinterCatalog, WinterModelDescriptor, WinterProviderDescriptor } from "@waifucave/clover-provider-catalog";
 import type { ProviderAdapter } from "./types.ts";
 
@@ -140,6 +141,8 @@ export interface UsageForCost {
   cacheWriteTokens?: number;
   /** WS-23: the 1-hour-lifetime SUBSET of `cacheWriteTokens` (never added on top of it). */
   cacheWrite1hTokens?: number;
+  /** 0.0.154: the 12-hour SUBSET of `cacheWriteTokens` (OpenAI). */
+  cacheWrite12hTokens?: number;
   /**
    * 0.0.56 (W5): what the PROVIDER says the request cost, in USD -- OpenRouter's `usage.cost` (the
    * `usage` event's `reportedCostUsd`). Carried through to the result beside the estimate, never in
@@ -200,7 +203,7 @@ export const ONE_HOUR_CACHE_WRITE_INPUT_MULTIPLIER = 2;
  * Cache tokens with no cache rate are priced at the INPUT rate rather than free: pricing them at
  * zero would silently under-report, and the basis stays `"list"` because a real list price was used.
  */
-export function estimateCostUsd(usage: UsageForCost, descriptor: WinterModelDescriptor | undefined): CostEstimate {
+export function estimateCostUsd(usage: UsageForCost, descriptor: WinterModelDescriptor | undefined, at: Date = new Date()): CostEstimate {
   const reported = typeof usage.reportedCostUsd === "number" && Number.isFinite(usage.reportedCostUsd) && usage.reportedCostUsd >= 0 ? { reportedCostUsd: usage.reportedCostUsd } : {};
   const evidence = descriptor?.pricing;
   // R6-9 words the rule as "`official-doc` evidence → `costBasis: \"list\"`", and it is taken
@@ -216,6 +219,11 @@ export function estimateCostUsd(usage: UsageForCost, descriptor: WinterModelDesc
   // WS-23: the 1-hour share is a SUBSET of the writes, clamped so a malformed report cannot price
   // tokens twice or negatively.
   const cacheWrite1h = Math.min(Math.max(usage.cacheWrite1hTokens ?? 0, 0), cacheWrite);
+  const cacheWrite12h = Math.min(Math.max(usage.cacheWrite12hTokens ?? 0, 0), cacheWrite - cacheWrite1h);
+  // 0.0.154: a longer life is written at the price its own maker states (the row's `promptCache`), and a default write whose
+  // price the row's `pricing` doesn't hold at the one its terms state from this day on (an announced change).
+  const terms = descriptor?.promptCache === undefined ? undefined : promptCacheTermsAt(descriptor.promptCache.value, at);
+  const writeTimes = (id: string): number | undefined => terms?.longer?.find((choice) => choice.id === id)?.writeInputMultiplier;
   // 0.0.56 (W4): a long-context tier, when the row has them and the whole prompt reaches one, prices the
   // ENTIRE request (every direction, cache rates included); a flat row is priced exactly as before.
   const tier = pricingTierFor(evidence.value, usage.inputTokens + cacheRead + cacheWrite);
@@ -224,8 +232,9 @@ export function estimateCostUsd(usage: UsageForCost, descriptor: WinterModelDesc
     perMillion(usage.inputTokens, pricing.inputPerMTokUsd) +
     perMillion(usage.outputTokens, pricing.outputPerMTokUsd) +
     perMillion(cacheRead, pricing.cacheReadPerMTokUsd ?? pricing.inputPerMTokUsd) +
-    perMillion(cacheWrite - cacheWrite1h, pricing.cacheWritePerMTokUsd ?? pricing.inputPerMTokUsd) +
-    perMillion(cacheWrite1h, pricing.inputPerMTokUsd * ONE_HOUR_CACHE_WRITE_INPUT_MULTIPLIER);
+    perMillion(cacheWrite - cacheWrite1h - cacheWrite12h, pricing.cacheWritePerMTokUsd ?? pricing.inputPerMTokUsd * (terms?.life.writeInputMultiplier ?? 1)) +
+    perMillion(cacheWrite1h, pricing.inputPerMTokUsd * (writeTimes("1h") ?? ONE_HOUR_CACHE_WRITE_INPUT_MULTIPLIER)) +
+    perMillion(cacheWrite12h, pricing.inputPerMTokUsd * (writeTimes("12h") ?? 1));
   return { costUsd, costBasis: "list", ...(tier.minPromptTokens !== undefined ? { pricingTierMinPromptTokens: tier.minPromptTokens } : {}), ...reported };
 }
 

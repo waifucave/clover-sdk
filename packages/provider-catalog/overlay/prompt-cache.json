@@ -1,0 +1,933 @@
+{
+  "$comment": "HAND-AUTHORED: how each maker's prompt cache works, read on the maker's own page (`sourceRef`), with the exact rows it is stated for. What a page does not state is LEFT OUT, never filled with a guess: the careful value a host reckons with lives in `src/prompt-cache.ts` alone. `longer` names only lives that this row's own wire can ask for. An announced change goes into `changes` with its date.",
+  "records": {
+    "claude-from-512-tokens": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cache_control.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 512
+      },
+      "source": "official-doc",
+      "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching ; OpenRouter passes both lives on: https://openrouter.ai/docs/guides/best-practices/prompt-caching",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "anthropic/claude-fable-5",
+        "anthropic/claude-fable-5-1",
+        "anthropic/claude-fable-5-2",
+        "anthropic/claude-fable-5-2-fast",
+        "anthropic/claude-haiku-5-5",
+        "anthropic/claude-opus-5",
+        "anthropic/claude-opus-5-5",
+        "anthropic/claude-opus-5-5-fast",
+        "anthropic/claude-opus-5-6",
+        "anthropic/claude-sonnet-5-5",
+        "anthropic/claude-sonnet-5-6",
+        "console/claude-fable-5",
+        "console/claude-fable-5-1",
+        "console/claude-fable-5-2",
+        "console/claude-fable-5-2-fast",
+        "console/claude-haiku-5-5",
+        "console/claude-opus-5",
+        "console/claude-opus-5-5",
+        "console/claude-opus-5-5-fast",
+        "console/claude-opus-5-6",
+        "console/claude-sonnet-5-5",
+        "console/claude-sonnet-5-6",
+        "openrouter/anthropic/claude-fable-5.1",
+        "openrouter/anthropic/claude-fable-5.2",
+        "openrouter/anthropic/claude-haiku-5.5",
+        "openrouter/anthropic/claude-opus-5",
+        "openrouter/anthropic/claude-opus-5.5",
+        "openrouter/anthropic/claude-opus-5.6",
+        "openrouter/anthropic/claude-sonnet-5.5",
+        "openrouter/anthropic/claude-sonnet-5.6"
+      ]
+    },
+    "claude-from-1024-tokens": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cache_control.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 1024
+      },
+      "source": "official-doc",
+      "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching ; OpenRouter passes both lives on: https://openrouter.ai/docs/guides/best-practices/prompt-caching",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "anthropic/claude-opus-4.8",
+        "anthropic/claude-sonnet-4.6",
+        "anthropic/claude-sonnet-5",
+        "console/claude-opus-4.8",
+        "console/claude-sonnet-4.6",
+        "console/claude-sonnet-5",
+        "openrouter/anthropic/claude-sonnet-5"
+      ]
+    },
+    "claude-from-2048-tokens": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cache_control.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 2048
+      },
+      "source": "official-doc",
+      "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "anthropic/claude-opus-4.7",
+        "console/claude-opus-4.7"
+      ]
+    },
+    "claude-from-4096-tokens": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cache_control.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 4096
+      },
+      "source": "official-doc",
+      "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "anthropic/claude-haiku-4-5-20251001",
+        "anthropic/claude-haiku-4.5",
+        "anthropic/claude-opus-4.5",
+        "anthropic/claude-opus-4.6",
+        "console/claude-haiku-4-5-20251001",
+        "console/claude-haiku-4.5",
+        "console/claude-opus-4.5",
+        "console/claude-opus-4.6"
+      ]
+    },
+    "claude-prefix-not-stated": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cache_control.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ]
+      },
+      "source": "official-doc",
+      "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (the page no longer lists this model in its table of shortest prefixes)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "anthropic/claude-sonnet-4.5",
+        "console/claude-sonnet-4.5"
+      ]
+    },
+    "openai-gpt-5.6-and-later": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "seconds": 1800,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "longer": [
+          {
+            "id": "12h",
+            "ask": "prompt_cache_options.ttl",
+            "seconds": 43200,
+            "basis": "minimum",
+            "renewedByRead": false,
+            "writeInputMultiplier": 2.5
+          }
+        ],
+        "minPrefixTokens": 1024
+      },
+      "source": "official-doc",
+      "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching#cache-lifetime (the 12 hours: Responses API)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "openai/gpt-5.6",
+        "openai/gpt-5.6-luna",
+        "openai/gpt-5.6-luna-fast",
+        "openai/gpt-5.6-sol",
+        "openai/gpt-5.6-sol-fast",
+        "openai/gpt-5.6-terra",
+        "openai/gpt-5.6-terra-fast",
+        "openai/gpt-6-astra",
+        "openai/gpt-6-astra-fast",
+        "openai/gpt-6-astra-ultrafast",
+        "openai/gpt-6-luna",
+        "openai/gpt-6-luna-fast",
+        "openai/gpt-6-sol",
+        "openai/gpt-6-sol-fast",
+        "openai/gpt-6.1-sol",
+        "openai/gpt-6.1-sol-fast",
+        "openai/gpt-6.1-sol-ultrafast",
+        "openai/gpt-6.1-terra",
+        "openai/gpt-6.1-terra-fast",
+        "openai/gpt-6.2-astra",
+        "openai/gpt-6.2-astra-fast",
+        "openai/gpt-6.2-astra-ultrafast",
+        "openai/gpt-6.2-sol",
+        "openai/gpt-6.2-sol-fast",
+        "openai/gpt-6.2-sol-ultrafast",
+        "openai/gpt-6.3-astra",
+        "openai/gpt-6.3-astra-fast"
+      ]
+    },
+    "openai-gpt-5.6-and-later-openrouter": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "seconds": 1800,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "longer": [
+          {
+            "id": "12h",
+            "ask": "prompt_cache_options.ttl",
+            "seconds": 43200,
+            "basis": "minimum",
+            "renewedByRead": false,
+            "writeInputMultiplier": 2.5
+          }
+        ],
+        "minPrefixTokens": 1024
+      },
+      "source": "official-doc",
+      "sourceRef": "https://openrouter.ai/docs/guides/best-practices/prompt-caching ; https://developers.openai.com/api/docs/guides/prompt-caching",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "openrouter/openai/gpt-5.6-luna",
+        "openrouter/openai/gpt-5.6-sol",
+        "openrouter/openai/gpt-5.6-terra",
+        "openrouter/openai/gpt-6-astra",
+        "openrouter/openai/gpt-6-luna",
+        "openrouter/openai/gpt-6-sol",
+        "openrouter/openai/gpt-6.1-sol",
+        "openrouter/openai/gpt-6.1-terra",
+        "openrouter/openai/gpt-6.2-astra",
+        "openrouter/openai/gpt-6.2-astra-pro",
+        "openrouter/openai/gpt-6.2-sol",
+        "openrouter/openai/gpt-6.2-sol-pro",
+        "openrouter/openai/gpt-6.3-astra"
+      ]
+    },
+    "azure-gpt-5.6-and-later": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "seconds": 1800,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "minPrefixTokens": 1024
+      },
+      "source": "official-doc",
+      "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching (12 hours only on some Responses deployments, so it is not offered here)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "azure-openai/gpt-5.6-luna",
+        "azure-openai/gpt-5.6-sol",
+        "azure-openai/gpt-5.6-terra",
+        "azure-openai/gpt-6-astra",
+        "azure-openai/gpt-6-luna",
+        "azure-openai/gpt-6-sol",
+        "azure-openai/gpt-6.1-sol",
+        "azure-openai/gpt-6.1-terra",
+        "azure-openai/gpt-6.2-astra",
+        "azure-openai/gpt-6.2-sol",
+        "azure-openai/gpt-6.3-astra"
+      ]
+    },
+    "openai-gpt-5.5": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "seconds": 1800,
+          "basis": "typical",
+          "atMostSeconds": 86400
+        }
+      },
+      "source": "official-doc",
+      "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching#prompt-cache-retention",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "openai/gpt-5.5",
+        "openai/gpt-5.5-fast"
+      ]
+    },
+    "openai-24h-retention": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "seconds": 1800,
+          "basis": "typical",
+          "atMostSeconds": 86400
+        }
+      },
+      "source": "official-doc",
+      "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching#prompt-cache-retention (the default for an organisation without zero data retention; with it, 5 to 10 idle minutes)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "openai/gpt-4.1",
+        "openai/gpt-4.1-fast",
+        "openai/gpt-5",
+        "openai/gpt-5-fast",
+        "openai/gpt-5.1",
+        "openai/gpt-5.1-fast",
+        "openai/gpt-5.2",
+        "openai/gpt-5.2-fast",
+        "openai/gpt-5.4",
+        "openai/gpt-5.4-fast"
+      ]
+    },
+    "openai-in-memory": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "seconds": 300,
+          "basis": "typical",
+          "atMostSeconds": 3600,
+          "renewedByRead": true
+        }
+      },
+      "source": "official-doc",
+      "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching#prompt-cache-retention",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "openai/gpt-4.1-mini",
+        "openai/gpt-4.1-mini-fast",
+        "openai/gpt-4.1-nano",
+        "openai/gpt-4o",
+        "openai/gpt-4o-2024-11-20",
+        "openai/gpt-4o-fast",
+        "openai/gpt-4o-mini",
+        "openai/gpt-4o-mini-fast",
+        "openai/gpt-5.3-codex",
+        "openai/gpt-5.3-codex-fast",
+        "openai/gpt-5.4-mini",
+        "openai/gpt-5.4-mini-fast",
+        "openai/gpt-5.4-nano",
+        "openai/o3",
+        "openai/o3-fast",
+        "openai/o3-mini",
+        "openai/o4-mini"
+      ]
+    },
+    "azure-gpt-5.5": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "atMostSeconds": 86400
+        }
+      },
+      "source": "official-doc",
+      "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching#prompt-cache-retention",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "azure-openai/gpt-5.5"
+      ]
+    },
+    "azure-in-memory": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "seconds": 300,
+          "basis": "typical",
+          "atMostSeconds": 3600,
+          "renewedByRead": true
+        }
+      },
+      "source": "official-doc",
+      "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching#prompt-cache-retention (the default of GPT-5.4 and older)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "azure-openai/gpt-4.1",
+        "azure-openai/gpt-4.1-mini",
+        "azure-openai/gpt-4.1-nano",
+        "azure-openai/gpt-4o",
+        "azure-openai/gpt-4o-mini",
+        "azure-openai/gpt-5",
+        "azure-openai/gpt-5-codex",
+        "azure-openai/gpt-5-mini",
+        "azure-openai/gpt-5-nano",
+        "azure-openai/gpt-5-pro",
+        "azure-openai/gpt-5.1",
+        "azure-openai/gpt-5.1-codex",
+        "azure-openai/gpt-5.1-codex-max",
+        "azure-openai/gpt-5.1-codex-mini",
+        "azure-openai/gpt-5.2",
+        "azure-openai/gpt-5.2-codex",
+        "azure-openai/gpt-5.3-codex",
+        "azure-openai/gpt-5.4",
+        "azure-openai/gpt-5.4-mini",
+        "azure-openai/gpt-5.4-nano",
+        "azure-openai/gpt-5.4-pro"
+      ]
+    },
+    "chatgpt-plan": {
+      "value": {
+        "how": "automatic",
+        "life": {}
+      },
+      "source": "official-doc",
+      "sourceRef": "https://github.com/openai/codex/blob/f8cc658d4616a071489aa0d2d67a04b57cb20412/codex-rs/core/src/client.rs (the client asks for no life unless a turn names one; no page states what the backend keeps)",
+      "confidence": "unknown",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "codex-oauth/gpt-5.6-luna",
+        "codex-oauth/gpt-5.6-sol",
+        "codex-oauth/gpt-5.6-terra",
+        "codex-oauth/gpt-6-astra",
+        "codex-oauth/gpt-6-astra-fast",
+        "codex-oauth/gpt-6-astra-ultrafast",
+        "codex-oauth/gpt-6-luna",
+        "codex-oauth/gpt-6-luna-fast",
+        "codex-oauth/gpt-6-sol",
+        "codex-oauth/gpt-6-sol-fast",
+        "codex-oauth/gpt-6.1-sol",
+        "codex-oauth/gpt-6.1-sol-fast",
+        "codex-oauth/gpt-6.1-sol-ultrafast",
+        "codex-oauth/gpt-6.1-terra",
+        "codex-oauth/gpt-6.1-terra-fast",
+        "codex-oauth/gpt-6.2-astra",
+        "codex-oauth/gpt-6.2-astra-fast",
+        "codex-oauth/gpt-6.2-astra-ultrafast",
+        "codex-oauth/gpt-6.2-sol",
+        "codex-oauth/gpt-6.2-sol-fast",
+        "codex-oauth/gpt-6.2-sol-ultrafast",
+        "codex-oauth/gpt-6.3-astra",
+        "codex-oauth/gpt-6.3-astra-fast"
+      ]
+    },
+    "gemini-4": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "atMostSeconds": 86400
+        },
+        "minPrefixTokens": 4096,
+        "changes": [
+          {
+            "from": "2027-01-12T00:00:00Z",
+            "how": "automatic",
+            "life": {
+              "seconds": 300,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 1.25
+            },
+            "minPrefixTokens": 4096
+          }
+        ]
+      },
+      "source": "official-doc",
+      "sourceRef": "https://ai.google.dev/gemini-api/docs/caching#gemini-4-caching-pricing-changes",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "google-openai/gemini-4-argon",
+        "google-openai/gemini-4-carbon",
+        "google-openai/gemini-4-hydrogen",
+        "google-openai/gemini-4-neon",
+        "google-openai/gemini-helium",
+        "google/gemini-4-argon",
+        "google/gemini-4-carbon",
+        "google/gemini-4-hydrogen",
+        "google/gemini-4-neon",
+        "google/gemini-helium"
+      ]
+    },
+    "gemini-3-from-4096-tokens": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "atMostSeconds": 86400
+        },
+        "minPrefixTokens": 4096
+      },
+      "source": "official-doc",
+      "sourceRef": "https://ai.google.dev/gemini-api/docs/caching#implicit-caching",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "google-openai/gemini-3.1-pro-preview",
+        "google-openai/gemini-3.6-flash",
+        "google-openai/gemini-3.8-flash",
+        "google/gemini-3.1-pro-preview",
+        "google/gemini-3.6-flash",
+        "google/gemini-3.8-flash"
+      ]
+    },
+    "gemini-earlier": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "atMostSeconds": 86400
+        }
+      },
+      "source": "official-doc",
+      "sourceRef": "https://ai.google.dev/gemini-api/docs/caching#implicit-caching",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "google-openai/gemini-2.5-flash",
+        "google-openai/gemini-2.5-flash-lite",
+        "google-openai/gemini-2.5-pro",
+        "google-openai/gemini-3-flash-preview",
+        "google-openai/gemini-3.1-flash-lite",
+        "google-openai/gemini-3.5-flash",
+        "google-openai/gemini-3.5-flash-lite",
+        "google-openai/gemini-3.7-flash",
+        "google/gemini-2.5-flash",
+        "google/gemini-2.5-flash-lite",
+        "google/gemini-2.5-pro",
+        "google/gemini-3-flash-preview",
+        "google/gemini-3.1-flash-lite",
+        "google/gemini-3.5-flash",
+        "google/gemini-3.5-flash-lite",
+        "google/gemini-3.7-flash"
+      ]
+    },
+    "kimi-k3": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "prompt_cache_options.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ]
+      },
+      "source": "official-doc",
+      "sourceRef": "https://platform.kimi.ai/docs/guide/context-caching (an entry keeps the life of its first write)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "moonshot/kimi-k3",
+        "moonshot/kimi-k3.1-pro"
+      ]
+    },
+    "kimi-k3-messages": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1
+        }
+      },
+      "source": "official-doc",
+      "sourceRef": "https://platform.kimi.ai/docs/guide/context-caching (on the Messages API the hour is asked for by a top-level `cache_control`, which this wire does not send)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "moonshot-anthropic/kimi-k3",
+        "moonshot-anthropic/kimi-k3.1-pro"
+      ]
+    },
+    "qwen4-chat": {
+      "value": {
+        "how": "automatic",
+        "life": {},
+        "longer": [
+          {
+            "id": "5m",
+            "ask": "prompt_cache_options.ttl",
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          {
+            "id": "1h",
+            "ask": "prompt_cache_options.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 1024
+      },
+      "source": "official-doc",
+      "sourceRef": "https://docs.qwencloud.com/developer-guides/run-and-scale/explicit-cache-qwen4#ttl (asking for nothing leaves the implicit cache, whose life is indeterminate)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "alibaba/qwen4-35b-a3b",
+        "alibaba/qwen4-max",
+        "qwen-cloud/qwen4-35b-a3b",
+        "qwen-cloud/qwen4-max"
+      ]
+    },
+    "qwen4-messages": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cache_control.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 1024
+      },
+      "source": "official-doc",
+      "sourceRef": "https://docs.qwencloud.com/developer-guides/run-and-scale/explicit-cache-qwen4#ttl",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "alibaba-anthropic/qwen4-35b-a3b",
+        "alibaba-anthropic/qwen4-max"
+      ]
+    },
+    "qwen-messages": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true
+        },
+        "minPrefixTokens": 1024
+      },
+      "source": "official-doc",
+      "sourceRef": "https://docs.qwencloud.com/developer-guides/run-and-scale/context-cache#explicit-cache",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "alibaba-anthropic/qwen3.6-flash",
+        "alibaba-anthropic/qwen3.7-max",
+        "alibaba-anthropic/qwen3.7-plus",
+        "alibaba-anthropic/qwen3.8-flash",
+        "alibaba-anthropic/qwen3.8-max"
+      ]
+    },
+    "qwen-implicit": {
+      "value": {
+        "how": "automatic",
+        "life": {},
+        "minPrefixTokens": 1024
+      },
+      "source": "official-doc",
+      "sourceRef": "https://docs.qwencloud.com/developer-guides/run-and-scale/context-cache#implicit-cache (the life is indeterminate)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "alibaba/qwen3.6-flash",
+        "alibaba/qwen3.7-flash",
+        "alibaba/qwen3.7-max",
+        "alibaba/qwen3.7-plus",
+        "alibaba/qwen3.8-2.4t-a95b",
+        "alibaba/qwen3.8-flash",
+        "alibaba/qwen3.8-max",
+        "qwen-cloud/qwen3.7-flash",
+        "qwen-cloud/qwen3.8-2.4t-a95b",
+        "qwen-cloud/qwen3.8-flash"
+      ]
+    },
+    "deepseek": {
+      "value": {
+        "how": "automatic",
+        "life": {}
+      },
+      "source": "official-doc",
+      "sourceRef": "https://api-docs.deepseek.com/guides/kv_cache (best effort; cleared a few hours to a few days after its last use)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "deepseek-anthropic/deepseek-flash",
+        "deepseek-anthropic/deepseek-v4-pro",
+        "deepseek/deepseek-flash",
+        "deepseek/deepseek-v4-pro"
+      ]
+    },
+    "groq": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "atMostSeconds": 7200,
+          "renewedByRead": true
+        }
+      },
+      "source": "official-doc",
+      "sourceRef": "https://console.groq.com/docs/prompt-caching (gone after two hours without use; hits are not guaranteed before that)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "groq/openai/gpt-oss-120b",
+        "groq/openai/gpt-oss-20b",
+        "groq/openai/gpt-oss-safeguard-20b"
+      ]
+    },
+    "cerebras": {
+      "value": {
+        "how": "automatic",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "atMostSeconds": 3600
+        }
+      },
+      "source": "official-doc",
+      "sourceRef": "https://inference-docs.cerebras.ai/capabilities/prompt-caching",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "cerebras/gemma-4-31b",
+        "cerebras/gpt-oss-120b",
+        "cerebras/inkling-2-small",
+        "cerebras/qwen-3.8-27b",
+        "cerebras/zai-glm-4.7"
+      ]
+    },
+    "fireworks": {
+      "value": {
+        "how": "automatic",
+        "life": {}
+      },
+      "source": "official-doc",
+      "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching (several minutes to several hours, by model and load)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "fireworks/deepseek-v4-flash",
+        "fireworks/deepseek-v4-pro",
+        "fireworks/deepseek-v4p1-flash",
+        "fireworks/deepseek-v4p1-flash-1214",
+        "fireworks/ember-1",
+        "fireworks/glm-5p1",
+        "fireworks/glm-5p3",
+        "fireworks/glm-5p3-flash",
+        "fireworks/gpt-oss-120b",
+        "fireworks/gpt-oss-20b",
+        "fireworks/hy4-flash",
+        "fireworks/inkling-2-small",
+        "fireworks/kimi-k2p5",
+        "fireworks/kimi-k2p6",
+        "fireworks/kimi-k3",
+        "fireworks/kimi-k3p1-pro",
+        "fireworks/minimax-m2p5",
+        "fireworks/minimax-m2p7",
+        "fireworks/minimax-m3",
+        "fireworks/minimax-m3p1-flash",
+        "fireworks/minimax-m4",
+        "fireworks/muse-spark-open",
+        "fireworks/qwen3p6-plus",
+        "fireworks/qwen3p8-max",
+        "fireworks/qwen4-max"
+      ]
+    },
+    "xai": {
+      "value": {
+        "how": "automatic",
+        "life": {}
+      },
+      "source": "official-doc",
+      "sourceRef": "https://docs.x.ai/developers/advanced-api-usage/prompt-caching/best-practices (an entry can go at any time)",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "xai/grok-4.20-0309-non-reasoning",
+        "xai/grok-4.20-0309-reasoning",
+        "xai/grok-4.20-multi-agent-0309",
+        "xai/grok-4.3",
+        "xai/grok-4.5",
+        "xai/grok-4.6",
+        "xai/grok-4.7",
+        "xai/grok-build-0.1"
+      ]
+    },
+    "mistral": {
+      "value": {
+        "how": "automatic",
+        "life": {}
+      },
+      "source": "official-doc",
+      "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "mistral/codestral-2508",
+        "mistral/codestral-latest",
+        "mistral/ministral-14b-2512",
+        "mistral/ministral-3b-2512",
+        "mistral/ministral-8b-2512",
+        "mistral/mistral-5-flash",
+        "mistral/mistral-5-nano",
+        "mistral/mistral-large-2512",
+        "mistral/mistral-large-4",
+        "mistral/mistral-large-latest",
+        "mistral/mistral-medium-3-5",
+        "mistral/mistral-medium-latest",
+        "mistral/mistral-small-2603",
+        "mistral/mistral-small-latest",
+        "mistral/zai-glm-5-3",
+        "mistral/zai-glm-5-3-flash",
+        "mistral/zai-glm-5-4"
+      ]
+    },
+    "zai": {
+      "value": {
+        "how": "automatic",
+        "life": {}
+      },
+      "source": "official-doc",
+      "sourceRef": "https://docs.z.ai/guides/capabilities/cache",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "zai/glm-4.5",
+        "zai/glm-4.5-air",
+        "zai/glm-4.6",
+        "zai/glm-4.7",
+        "zai/glm-4.7-flashx",
+        "zai/glm-5",
+        "zai/glm-5.1",
+        "zai/glm-5.2",
+        "zai/glm-5.3",
+        "zai/glm-5.3-flash",
+        "zai/glm-5.3-flashx",
+        "zai/glm-5.3-flashx-legal",
+        "zai/glm-5.4"
+      ]
+    },
+    "minimax": {
+      "value": {
+        "how": "automatic",
+        "life": {}
+      },
+      "source": "official-doc",
+      "sourceRef": "https://platform.minimax.io/docs/api-reference/text-prompt-caching",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "minimax/MiniMax-M3",
+        "minimax/MiniMax-M3.1-Flash",
+        "minimax/MiniMax-M4",
+        "minimax/MiniMax-M4-Highspeed"
+      ]
+    },
+    "meta": {
+      "value": {
+        "how": "automatic",
+        "life": {}
+      },
+      "source": "official-doc",
+      "sourceRef": "https://dev.meta.ai/docs/prompt-caching",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "meta/muse-ember-1.0",
+        "meta/muse-ember-1.1",
+        "meta/muse-spark-1.1",
+        "meta/muse-spark-1.2",
+        "meta/muse-spark-1.2-contributor",
+        "meta/muse-spark-1.3",
+        "meta/muse-spark-1.3-contributor",
+        "meta/muse-wonder-1.0"
+      ]
+    }
+  }
+}

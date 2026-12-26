@@ -785,6 +785,7 @@ describe("WS-13c: the two assemblers agree byte-for-byte on the real layers", ()
     const overlayModels = (await read("../../overlay/models.json"))["models"] as never[];
     const overlayFamilies = (await read("../../overlay/families.json"))["families"] as never[];
     const pricingPatches = (await read("../../overlay/pricing.json"))["pricing"] as never;
+    const promptCache = (await read("../../overlay/prompt-cache.json")) as never;
     const layer = await read("../../generated/upstream-layer.json");
     const pin = (await read("../../UPSTREAM.json"))["upstream"] as never;
 
@@ -794,6 +795,7 @@ describe("WS-13c: the two assemblers agree byte-for-byte on the real layers", ()
       pin,
       overlayFamilies,
       pricingPatches,
+      promptCache,
     );
     expect(JSON.stringify(viaMerge)).toBe(JSON.stringify(buildCatalog().catalog));
     // ...and the thing that makes the comparison worth making: the stamp actually ran.

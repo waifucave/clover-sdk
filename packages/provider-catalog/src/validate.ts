@@ -90,6 +90,12 @@ const FAMILY_STATUSES: readonly ModelFamilyDescriptor["status"][] = ["candidate"
  */
 export const WINTER_IDENTITY_HEADER_NAMES: readonly string[] = ["Client-Agent"];
 
+/** 0.0.154: the closed words of a row's `promptCache` (the schema restates them). */
+export const PROMPT_CACHE_HOW = ["automatic", "marks"] as const;
+export const PROMPT_CACHE_BASES = ["minimum", "typical"] as const;
+export const PROMPT_CACHE_LIFE_IDS = ["5m", "30m", "1h", "12h"] as const;
+export const PROMPT_CACHE_ASKS = ["cache_control.ttl", "prompt_cache_options.ttl"] as const;
+
 /** 2026-12-10: the values a provider row's `websocket` and `continuity` may take (the schema restates both). */
 export const PROVIDER_WEBSOCKET_MODES = ["responses"] as const;
 export const PROVIDER_CONTINUITY_MODES = ["previous-response", "message-threads"] as const;
@@ -172,6 +178,11 @@ export const CATALOG_VOCABULARIES = {
   // the row, discovered by whoever is furthest from the change. Being a member here is what makes
   // the "every vocabulary is covered" test DEMAND a parity case for it.
   identityHeaderNames: WINTER_IDENTITY_HEADER_NAMES,
+  // 0.0.154: a row's prompt cache.
+  promptCacheHow: PROMPT_CACHE_HOW,
+  promptCacheBases: PROMPT_CACHE_BASES,
+  promptCacheLifeIds: PROMPT_CACHE_LIFE_IDS,
+  promptCacheAsks: PROMPT_CACHE_ASKS,
   // 2026-12-10: the Responses WebSocket mode and the continuity mechanism (provider rows).
   providerWebsocketModes: PROVIDER_WEBSOCKET_MODES,
   providerContinuityModes: PROVIDER_CONTINUITY_MODES,
@@ -421,6 +432,60 @@ function checkVariantBases(errs: Errors, rows: readonly unknown[], pathOf: (i: n
     const base = byProvider.get(row["providerId"])?.get(of);
     if (base === undefined) errs.add(`${pathOf(i)}.variant.of`, `no row ${JSON.stringify(of)} of provider ${JSON.stringify(row["providerId"])} for this variant to be a mode of`, "variant-base-missing");
     else if (base["variant"] !== undefined) errs.add(`${pathOf(i)}.variant.of`, `${JSON.stringify(of)} is itself a variant; a variant's base is an ordinary row`, "variant-base-missing");
+  });
+}
+
+function checkPromptCacheLife(errs: Errors, v: unknown, path: string, extra: readonly string[] = []): void {
+  if (!isRecord(v)) return errs.add(path, `expected a prompt cache life, got ${describe(v)}`);
+  for (const k of ["seconds", "atMostSeconds"]) if (v[k] !== undefined && !isPositiveInt(v[k])) errs.add(`${path}.${k}`, `expected a positive integer when present, got ${describe(v[k])}`);
+  if ((v["seconds"] === undefined) !== (v["basis"] === undefined)) errs.add(`${path}.basis`, "a life in seconds and its basis go together");
+  if (v["basis"] !== undefined && !(PROMPT_CACHE_BASES as readonly unknown[]).includes(v["basis"])) errs.add(`${path}.basis`, `unknown basis ${describe(v["basis"])} — allowed: ${PROMPT_CACHE_BASES.join(", ")}`);
+  if (isPositiveInt(v["seconds"]) && isPositiveInt(v["atMostSeconds"]) && (v["atMostSeconds"] as number) < (v["seconds"] as number)) errs.add(`${path}.atMostSeconds`, "shorter than the stated life");
+  if (v["renewedByRead"] !== undefined && typeof v["renewedByRead"] !== "boolean") errs.add(`${path}.renewedByRead`, `expected a boolean, got ${describe(v["renewedByRead"])}`);
+  if (v["writeInputMultiplier"] !== undefined && !isFiniteNonNegative(v["writeInputMultiplier"])) errs.add(`${path}.writeInputMultiplier`, `expected a finite non-negative number, got ${describe(v["writeInputMultiplier"])}`);
+  for (const k of Object.keys(v)) if (!["seconds", "basis", "atMostSeconds", "renewedByRead", "writeInputMultiplier", ...extra].includes(k)) errs.add(`${path}.${k}`, "unknown key");
+}
+
+function checkPromptCacheTerms(errs: Errors, v: Record<string, unknown>, path: string, extra: readonly string[]): void {
+  if (!(PROMPT_CACHE_HOW as readonly unknown[]).includes(v["how"])) errs.add(`${path}.how`, `unknown way ${describe(v["how"])} — allowed: ${PROMPT_CACHE_HOW.join(", ")}`);
+  checkPromptCacheLife(errs, v["life"], `${path}.life`);
+  if (v["minPrefixTokens"] !== undefined && !isPositiveInt(v["minPrefixTokens"])) errs.add(`${path}.minPrefixTokens`, `expected a positive integer when present, got ${describe(v["minPrefixTokens"])}`);
+  const longer = v["longer"];
+  if (longer !== undefined) {
+    if (!Array.isArray(longer) || longer.length === 0) errs.add(`${path}.longer`, `expected a non-empty array when present, got ${describe(longer)}`);
+    else {
+      let previous = isRecord(v["life"]) && isPositiveInt(v["life"]["seconds"]) ? (v["life"]["seconds"] as number) : 0;
+      longer.forEach((choice: unknown, i: number) => {
+        const cp = `${path}.longer[${i}]`;
+        checkPromptCacheLife(errs, choice, cp, ["id", "ask"]);
+        if (!isRecord(choice)) return;
+        if (!(PROMPT_CACHE_LIFE_IDS as readonly unknown[]).includes(choice["id"])) errs.add(`${cp}.id`, `unknown life ${describe(choice["id"])} — allowed: ${PROMPT_CACHE_LIFE_IDS.join(", ")}`);
+        if (!(PROMPT_CACHE_ASKS as readonly unknown[]).includes(choice["ask"])) errs.add(`${cp}.ask`, `unknown request field ${describe(choice["ask"])} — allowed: ${PROMPT_CACHE_ASKS.join(", ")}`);
+        if (!isPositiveInt(choice["seconds"])) errs.add(`${cp}.seconds`, "a life that can be asked for states its seconds");
+        else if ((choice["seconds"] as number) <= previous) errs.add(`${cp}.seconds`, "lives go from the shortest to the longest, all longer than the default");
+        else previous = choice["seconds"] as number;
+      });
+    }
+  }
+  for (const k of Object.keys(v)) if (!["how", "life", "longer", "minPrefixTokens", ...extra].includes(k)) errs.add(`${path}.${k}`, "unknown key");
+}
+
+function checkPromptCache(errs: Errors, v: unknown, path: string): void {
+  if (!isRecord(v)) return errs.add(path, `expected a prompt cache record, got ${describe(v)}`);
+  checkPromptCacheTerms(errs, v, path, ["changes"]);
+  const changes = v["changes"];
+  if (changes === undefined) return;
+  if (!Array.isArray(changes) || changes.length === 0) return errs.add(`${path}.changes`, `expected a non-empty array when present, got ${describe(changes)}`);
+  let previous = Number.NEGATIVE_INFINITY;
+  changes.forEach((change: unknown, i: number) => {
+    const cp = `${path}.changes[${i}]`;
+    if (!isRecord(change)) return errs.add(cp, `expected prompt cache terms, got ${describe(change)}`);
+    checkPromptCacheTerms(errs, change, cp, ["from"]);
+    const from = change["from"];
+    const at = typeof from === "string" && ISO_INSTANT_RE.test(from) ? Date.parse(from) : Number.NaN;
+    if (Number.isNaN(at)) errs.add(`${cp}.from`, `expected an ISO-8601 instant, got ${describe(from)}`);
+    else if (at <= previous) errs.add(`${cp}.from`, "changes go from the earliest to the latest");
+    else previous = at;
   });
 }
 
@@ -926,6 +991,8 @@ function checkModel(errs: Errors, v: unknown, path: string): void {
   checkEvidence(errs, v["deferredToolLoading"], `${path}.deferredToolLoading`, evidenceBoolean, false);
   checkEvidence(errs, v["midConversationSystem"], `${path}.midConversationSystem`, evidenceBoolean, false);
   checkEvidence(errs, v["promptCacheKey"], `${path}.promptCacheKey`, evidenceBoolean, false);
+  checkEvidence(errs, v["promptCache"], `${path}.promptCache`, (val, p) => checkPromptCache(errs, val, p), false);
+  if (isRecord(v["promptCache"]) && v["promptCache"]["source"] !== "official-doc") errs.add(`${path}.promptCache.source`, "a prompt cache's terms come from the maker's own page: expected official-doc");
   // WS-23 (midconv): the two Anthropic tool-change betas, each a closed `{beta}` vocabulary.
   const betaOnly = (vocabulary: readonly string[], what: string) => (val: unknown, p: string) => {
     if (!isRecord(val)) return errs.add(p, `expected {beta}, got ${describe(val)}`);

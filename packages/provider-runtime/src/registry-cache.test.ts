@@ -2,7 +2,7 @@
 // the row's own cache-write rate.
 import { describe, expect, test } from "bun:test";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
-import { stampFamilyFields } from "@waifucave/clover-provider-catalog";
+import { loadCatalog, stampFamilyFields } from "@waifucave/clover-provider-catalog";
 import { estimateCostUsd, ONE_HOUR_CACHE_WRITE_INPUT_MULTIPLIER } from "./registry.ts";
 
 const row = (): WinterModelDescriptor =>
@@ -26,6 +26,33 @@ const row = (): WinterModelDescriptor =>
     ],
     [],
   )[0]!;
+
+describe("a longer cache life is priced by its own maker (0.0.154)", () => {
+  const shipped = (key: string) => loadCatalog().models.find((m) => m.key === key)!;
+  const million = { inputTokens: 0, outputTokens: 0, cacheWriteTokens: 1_000_000 };
+  /** Under the long prompts' own price tier. */
+  const tenth = { inputTokens: 0, outputTokens: 0, cacheWriteTokens: 100_000 };
+
+  test("OpenAI: thirty minutes 1.25x, twelve hours 2.5x the input price", () => {
+    const sol = shipped("openai/gpt-6.2-sol");
+    expect(estimateCostUsd(tenth, sol).costUsd).toBeCloseTo(0.25, 10);
+    expect(estimateCostUsd({ ...tenth, cacheWrite12hTokens: 100_000 }, sol).costUsd).toBeCloseTo(0.5, 10);
+    expect(estimateCostUsd({ ...tenth, cacheWrite12hTokens: 40_000 }, sol).costUsd).toBeCloseTo(0.06 * 2.5 + 0.04 * 5, 10);
+  });
+
+  test("Kimi: the default life at the input price, the hour at twice it", () => {
+    const kimi = shipped("moonshot/kimi-k3.1-pro");
+    expect(estimateCostUsd(million, kimi).costUsd).toBeCloseTo(2, 10);
+    expect(estimateCostUsd({ ...million, cacheWrite1hTokens: 1_000_000 }, kimi).costUsd).toBeCloseTo(4, 10);
+  });
+
+  // The rule alone: Google's answers don't name written tokens (read 2026-12-26), so no session's cost shows this yet.
+  test("Gemini 4: a write costs what plain input does until 12 January 2027, and 1.25x from then on", () => {
+    const carbon = shipped("google/gemini-4-carbon");
+    expect(estimateCostUsd(million, carbon, new Date("2027-01-11T00:00:00Z")).costUsd).toBeCloseTo(4, 10);
+    expect(estimateCostUsd(million, carbon, new Date("2027-01-12T00:00:00Z")).costUsd).toBeCloseTo(5, 10);
+  });
+});
 
 describe("1-hour cache writes (WS-23 item 6)", () => {
   test("the 1-hour share of the writes costs 2x input; the rest the row's own 5-minute write rate", () => {

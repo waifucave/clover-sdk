@@ -17,6 +17,10 @@ export type {
   ModelVariant,
   ModelStrength,
   PricingTier,
+  PromptCache,
+  PromptCacheChoice,
+  PromptCacheLife,
+  PromptCacheTerms,
   ModelStatus,
   ProviderAuthKind,
   ProviderProtocol,
@@ -32,6 +36,9 @@ export type {
 // 0.0.80: each model's class for the read-before-edit rule, set by hand per canonical model.
 export { MODEL_STRENGTHS } from "./types.ts";
 export { MODEL_STRENGTH, strengthOfCanonicalModel } from "./model-strength.ts";
+// 0.0.154: how long a conversation's prompt cache lives.
+export { ASSUMED_CHATGPT_PLAN_CACHE_LIFE_SECONDS, CAREFUL_PROMPT_CACHE_LIFE_SECONDS, promptCacheChoiceFor, promptCacheLifeOf, promptCacheTermsAt } from "./prompt-cache.ts";
+export type { PromptCacheLifeAnswer } from "./prompt-cache.ts";
 export { CATALOG_VOCABULARIES, scanForSecrets, validateCatalog, validateCatalogRows } from "./validate.ts";
 // Clover A-M1: the catalog row schema every model plugin's rows follow, pinned and versioned.
 export { CATALOG_ROW_SCHEMA, CATALOG_ROW_SCHEMA_ID, CATALOG_ROW_SCHEMA_SHA256, CATALOG_ROW_SCHEMA_VERSION, buildCatalogRowSchema, canonicalJson } from "./row.ts";

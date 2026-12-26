@@ -67,7 +67,8 @@ import {
   type OpenAiAdapterOptions,
   type ReasoningPlan,
   type ResolvedEndpoint,
-  normalizedPromptUsage,
+  promptCacheOptionsField,
+  promptUsageOf,
   DEFAULT_HEADER_TIMEOUT_MS,
   DEFAULT_STREAM_BODY_BYTES,
 } from "./shared.ts";
@@ -642,6 +643,7 @@ export function buildResponsesBody(
     // it too -- the vendor's own client sets it to the session id on every request. `store: false`
     // above is unchanged: this routes to a warm cache, it keeps nothing server-side.
     ...(req.cacheKey !== undefined && descriptor?.promptCacheKey?.value === true ? { prompt_cache_key: req.cacheGroup ?? req.cacheKey } : {}),
+    ...promptCacheOptionsField(req),
   };
 }
 
@@ -1136,7 +1138,6 @@ export class ResponsesStreamMapper {
     const usage = record.usage;
     if (usage !== null && typeof usage === "object") {
       const u = usage as { input_tokens?: unknown; output_tokens?: unknown; input_tokens_details?: unknown; output_tokens_details?: unknown };
-      const cached = u.input_tokens_details !== null && typeof u.input_tokens_details === "object" ? (u.input_tokens_details as { cached_tokens?: unknown }).cached_tokens : undefined;
       // WS-24 (follow-up 1): `output_tokens_details.reasoning_tokens` -- shipped by every Responses
       // row (openai, codex-oauth and xai's API-key row, which all stream through this mapper), a
       // SUBSET of `output_tokens` the vendor already counts once. Absent when the row omits it.
@@ -1145,7 +1146,8 @@ export class ResponsesStreamMapper {
       // the seam's convention (types.ts) is Anthropic's -- non-cached input, cache read disjoint.
       events.push({
         type: "usage",
-        ...normalizedPromptUsage(typeof u.input_tokens === "number" ? u.input_tokens : 0, typeof cached === "number" ? cached : undefined),
+        // 0.0.154: and the tokens written to the cache, which the vendor bills at a rate of their own.
+        ...promptUsageOf(typeof u.input_tokens === "number" ? u.input_tokens : 0, u.input_tokens_details),
         outputTokens: typeof u.output_tokens === "number" ? u.output_tokens : 0,
         ...(typeof reasoning === "number" ? { reasoningTokens: reasoning } : {}),
       });

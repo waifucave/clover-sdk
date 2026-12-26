@@ -4,6 +4,15 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- The catalog states how long each maker keeps a prompt cache: new optional field `promptCache` on a model row (`overlay/prompt-cache.json`), read on each maker's own page. How the cache works, its life and whether a read renews it, the longer lives a request can ask for with the price of writing them, the shortest prompt that is cached, and an announced change with its date (Gemini 4, 12 January 2027). What a page doesn't state is left out. A record is on 318 rows; the others haven't been looked up.
+- `Options.promptCacheLife`: `"default"`, or `{ upToSeconds }` for the longest life the running model offers up to that time, for a conversation's instructions and its messages. `3600` is Claude's hour and leaves GPT's thirty minutes alone. A fork takes the life of the conversation it began in, every other subagent has the default, and a switch of model is followed. Without the option a request is what it was. `promptCacheTtl` keeps its meaning (the instructions alone).
+- `Query.promptCacheLife()` says how long the running conversation's cache lives, and whether the maker states it. `promptCacheLifeOf(row)` of `@waifucave/clover-provider-catalog` gives the same for a conversation that isn't open. A ChatGPT plan states nothing: thirty minutes are reckoned with, which is an assumption and is marked as one.
+- Cost: a write for an hour or for twelve is counted at its maker's own price. OpenAI's written tokens (`cache_write_tokens`) are read on the Responses API: from GPT-5.6 on they cost 1.25 times the input price and were counted as plain input, so the cost of such a session was shown too low. They also appear as `cache_creation_input_tokens` in the usage.
+- The Codex backend: a subagent's requests go under its main conversation's id (`session-id` and `prompt_cache_key`), with its own as the thread's, as OpenAI's own client sends them.
+- After a switch back to a model, its earlier tool list is taken up again while that model's own cache still lives (GPT: thirty minutes). It was five minutes for every model.
+
 ## 0.0.153
 
 - A fork (`Options.forkSubagent`) asks the provider for its parent's cache. Its requests begin with the bytes its parent sent, but they carried a cache key of their own, which OpenAI and the Codex backend send to another cache. New optional field `TurnRequest.cacheGroup`: the parent's key, sent as `prompt_cache_key` and as Codex's `session-id`; `cacheKey` still says which conversation it is (`thread-id`, the WebSocket, a conversation header). Anthropic's requests are unchanged. Checked on the requests only: whether more tokens are answered from the cache was not measured.

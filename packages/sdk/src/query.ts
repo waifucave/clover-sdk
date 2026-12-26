@@ -1,4 +1,5 @@
 import type { ContextUsage } from "./context-usage.ts";
+import type { PromptCacheLife } from "./prompt-cache-life.ts";
 import { RUNTIME_CONTEXT_SUBTYPE, RUNTIME_CONTEXT_VERSION, parseRuntimeContextRequest, parseRuntimeContextSnapshot } from "./runtime-context.ts";
 import { claimGuidedQuery, closeGuidedQuery, assertGuidedQueryCorrelation, assertGuidedQueryClaimActive, type GuidedQueryClaim, type GuidedQueryCorrelation, type GuidedQueryPreparation } from "./guided-query-preparation.ts";
 import { retireGuidedGuestTicket, spendGuidedGuestTicket } from "./guided-guest-attestation.ts";
@@ -253,6 +254,15 @@ export interface Query extends AsyncGenerator<SdkMessage> {
    * OPTIONAL on the interface for the same reason as `compact`; every `Query` this package returns has it, and it rejects on a runtime that predates it.
    */
   contextUsage?(): Promise<ContextUsage | null>;
+  /**
+   * CLOVER, additive (0.0.154): how long the prompt cache of this conversation lives on the model it runs on now, as the requests
+   * really ask for it (`Options.promptCacheLife`). It reads the catalog and starts no request. `stated: false`: the maker says
+   * nothing, and `lifeSeconds` is a careful value of ours. For a conversation that isn't open, `promptCacheLifeOf` of
+   * `@waifucave/clover-provider-catalog` gives the same answer from the model's row.
+   *
+   * OPTIONAL on the interface for the same reason as `compact`; it rejects on a runtime that predates it.
+   */
+  promptCacheLife?(): Promise<PromptCacheLife>;
   /**
    * WS-25 -- reconnect ONE MCP server now (the runtime's `mcp_reconnect` control subtype), and resolve
    * once it is connected; rejects when the reconnect fails or leaves the server `failed`/`needs-auth`.
@@ -1334,6 +1344,7 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     ...(options.contextWindowTokens !== undefined ? { contextWindowTokens: options.contextWindowTokens } : {}),
     ...(options.compactionThreshold !== undefined ? { compactionThreshold: options.compactionThreshold } : {}),
     ...(options.promptCacheTtl !== undefined ? { promptCacheTtl: options.promptCacheTtl } : {}),
+    ...(options.promptCacheLife !== undefined ? { promptCacheLife: options.promptCacheLife } : {}),
     ...(options.trustedWorkspace !== undefined ? { trustedWorkspace: options.trustedWorkspace } : {}),
     ...(options.plansDirectory !== undefined ? { plansDirectory: options.plansDirectory } : {}),
     ...(options.outputStyle !== undefined ? { outputStyle: options.outputStyle } : {}),
@@ -2122,6 +2133,11 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
   gen.contextUsage = async () => {
     const payload = await sendControlRequest("context_usage", undefined);
     return (payload as { usage?: ContextUsage | null } | null | undefined)?.usage ?? null;
+  };
+  gen.promptCacheLife = async () => {
+    const life = ((await sendControlRequest("prompt_cache_life", undefined)) as { life?: PromptCacheLife } | null | undefined)?.life;
+    if (life === undefined) throw new Error("the runtime gave no prompt cache life");
+    return life;
   };
   // WS-25: the pinned `reconnectMcpServer(serverName)` over the runtime's existing `mcp_reconnect`
   // subtype (payload `{ serverName }`, rpc/mcp-control.ts). Rejects with the runtime's own error when the

@@ -1111,3 +1111,32 @@ export function normalizedPromptUsage(promptTokens: number, cachedTokens: number
   const cached = Math.max(0, Math.min(cachedTokens, promptTokens));
   return { inputTokens: promptTokens - cached, cacheReadTokens: cached };
 }
+
+const count = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0);
+
+/**
+ * 0.0.154: the prompt's tokens apart -- plain, read from the cache, written to it -- from a usage object whose details name
+ * them (`input_tokens_details` / `prompt_tokens_details`: `cached_tokens`, `cache_write_tokens`, and by life
+ * `cache_write_tokens_details.ttl_1h_tokens` / `ttl_12h_tokens`). The total holds all three, so the seam's `inputTokens` is
+ * what is left. `asked`: the life this request asked for, which is every write's where the answer doesn't tell them apart (Kimi).
+ */
+export function promptUsageOf(
+  promptTokens: number,
+  details: unknown,
+  opts: { cached?: number; asked?: TurnRequest["promptCacheOption"] } = {},
+): { inputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number; cacheWrite1hTokens?: number; cacheWrite12hTokens?: number } {
+  const d = (details !== null && typeof details === "object" ? details : {}) as { cached_tokens?: unknown; cache_write_tokens?: unknown; cache_write_tokens_details?: unknown };
+  const prompt = normalizedPromptUsage(promptTokens, typeof d.cached_tokens === "number" ? d.cached_tokens : opts.cached);
+  const written = Math.min(count(d.cache_write_tokens), prompt.inputTokens);
+  if (written === 0) return prompt;
+  const byLife = d.cache_write_tokens_details as { ttl_1h_tokens?: unknown; ttl_12h_tokens?: unknown } | null | undefined;
+  const told = byLife !== null && typeof byLife === "object";
+  const hour = Math.min(told ? count(byLife.ttl_1h_tokens) : opts.asked === "1h" ? written : 0, written);
+  const half = Math.min(told ? count(byLife.ttl_12h_tokens) : opts.asked === "12h" ? written : 0, written - hour);
+  return { ...prompt, inputTokens: prompt.inputTokens - written, cacheWriteTokens: written, ...(hour > 0 ? { cacheWrite1hTokens: hour } : {}), ...(half > 0 ? { cacheWrite12hTokens: half } : {}) };
+}
+
+/** 0.0.154: the request field that asks for a longer cache life; nothing where none is asked for. */
+export function promptCacheOptionsField(req: Pick<TurnRequest, "promptCacheOption">): { prompt_cache_options?: { mode: "implicit"; ttl: string } } {
+  return req.promptCacheOption === undefined ? {} : { prompt_cache_options: { mode: "implicit", ttl: req.promptCacheOption } };
+}

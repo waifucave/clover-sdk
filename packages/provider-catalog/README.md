@@ -26,6 +26,12 @@ entirely at that tier -- Claude Haiku 5.5's "over 100,000 tokens" prices, OpenRo
 `min_prompt_tokens` overrides. A row without tiers is flat-priced, as before.
 `@waifucave/clover-provider-runtime`'s `estimateCostUsd` applies them.
 
+**Prompt caches.** `promptCache.value` is what the maker states about its prompt cache: `how` it works (`automatic` or `marks`),
+the `life` a plain request gets, the `longer` lives a request can ask for (with the request field and the price of a write as a
+multiple of the input price), `minPrefixTokens`, and announced `changes` with their date. A number that is missing is not
+stated by the maker. Read it through `promptCacheLifeOf(row, { upToSeconds?, at? })`, which always gives a time to reckon with
+and says in `stated` whether it is the maker's.
+
 ## Install
 
 This package is published to **two registries**, and which one you want depends on who you are.

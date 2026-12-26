@@ -46,6 +46,7 @@ export interface AssembledUsage {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
   cacheWrite1hTokens?: number;
+  cacheWrite12hTokens?: number;
   cacheMiss?: { type: string; missedInputTokens?: number };
   thinkingBlocksDropped?: number;
   reasoningTokens?: number;
@@ -308,6 +309,7 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
             ...(event.cacheReadTokens !== undefined ? { cacheReadTokens: event.cacheReadTokens } : {}),
             ...(event.cacheWriteTokens !== undefined ? { cacheWriteTokens: event.cacheWriteTokens } : {}),
             ...(event.cacheWrite1hTokens !== undefined ? { cacheWrite1hTokens: event.cacheWrite1hTokens } : {}),
+            ...(event.cacheWrite12hTokens !== undefined ? { cacheWrite12hTokens: event.cacheWrite12hTokens } : {}),
             ...(event.cacheMiss !== undefined ? { cacheMiss: event.cacheMiss } : {}),
             ...(event.thinkingBlocksDropped !== undefined ? { thinkingBlocksDropped: event.thinkingBlocksDropped } : {}),
             ...(event.reasoningTokens !== undefined ? { reasoningTokens: event.reasoningTokens } : {}),

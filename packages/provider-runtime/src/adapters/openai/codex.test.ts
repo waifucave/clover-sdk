@@ -11,6 +11,7 @@ import { base64Url, buildAuthorizeUrl, decodeAccountId, generatePkce } from "./p
 import { QuotaManager, quotaEvent } from "./quota.ts";
 import { codexCredentialRef, createCodexOauthAdapter } from "./codex-oauth.ts";
 import { descriptor, testContext } from "./testing.ts";
+import { loadCatalog, type WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createMemoryCredentialStore } from "../../credentials/memory.ts";
 import type { ProviderEvent, TurnRequest } from "../../types.ts";
 
@@ -258,15 +259,16 @@ describe("the Codex backend's cache affinity rides headers (WS-23 midconv fix ro
   // codex-rs: "ChatGPT derives cache affinity from the Responses session-id header" (core/src/client.rs:599-600);
   // it sends session-id, thread-id and x-client-request-id on every request. Live, Winter's codex requests
   // (which sent none of them) read `cached_tokens: 0` on every turn while api.openai.com cached normally.
-  async function headersFor(req: Partial<TurnRequest>): Promise<Record<string, string>> {
-    const seen: Record<string, string>[] = [];
+  const headersFor = async (req: Partial<TurnRequest>): Promise<Record<string, string>> => (await sentFor(req)).headers;
+  async function sentFor(req: Partial<TurnRequest>, descriptors: () => WinterModelDescriptor | undefined = () => undefined): Promise<{ headers: Record<string, string>; body: Record<string, unknown> }> {
+    const seen: Array<{ headers: Record<string, string>; body: Record<string, unknown> }> = [];
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
-      fetch(request) {
+      async fetch(request) {
         const headers: Record<string, string> = {};
         request.headers.forEach((value, name) => (headers[name.toLowerCase()] = name.toLowerCase() === "authorization" ? "***" : value));
-        seen.push(headers);
+        seen.push({ headers, body: (await request.json()) as Record<string, unknown> });
         const frames = [
           { type: "response.created", response: { id: "r", model: "gpt-5.6-sol" } },
           { type: "response.completed", response: { id: "r", status: "completed", usage: { input_tokens: 1, output_tokens: 1 }, output: [] } },
@@ -276,7 +278,7 @@ describe("the Codex backend's cache affinity rides headers (WS-23 midconv fix ro
     });
     try {
       const ref = { kind: "keychain" as const, account: "codex-oauth:acct", service: "com.winter.test.hermetic" };
-      const adapter = createCodexOauthAdapter({ generatedBaseUrl: `http://127.0.0.1:${server.port}`, descriptors: () => undefined });
+      const adapter = createCodexOauthAdapter({ generatedBaseUrl: `http://127.0.0.1:${server.port}`, descriptors });
       const ctx = { ...testContext({ providerId: "codex-oauth" }), credentials: createMemoryCredentialStore([[ref, { kind: "oauth", accessToken: "fixture-token", accountId: "acct", expiresAt: Date.now() + 3_600_000 }]]), authRef: ref };
       for await (const _event of adapter.streamTurn({ model: "gpt-5.6-sol", messages: [{ role: "user", content: "hi" }], ...req }, ctx)) void _event;
       return seen[0]!;
@@ -297,6 +299,20 @@ describe("the Codex backend's cache affinity rides headers (WS-23 midconv fix ro
     expect(headers["session-id"]).toBe("session-7");
     expect(headers["thread-id"]).toBe("session-7:agent-1");
     expect(headers["x-client-request-id"]).toBe("session-7:agent-1");
+  });
+
+  // The vendor's own client (codex-rs `core/src/client.rs` at f8cc658d46, read 2026-12-26): `responses_session_id` and
+  // `session_derived_cache_key` are the root session's id for every agent under it, `thread-id` the agent's own.
+  test("0.0.154: a subagent goes under its main conversation, in the header and in the body, with a thread of its own", async () => {
+    const row = loadCatalog().models.find((m) => m.key === "codex-oauth/gpt-5.6-sol")!;
+    for (const cacheGroup of [undefined, "session-7:agent-1"]) {
+      const { headers, body } = await sentFor({ cacheKey: "session-7:agent-2", cacheSession: "session-7", ...(cacheGroup !== undefined ? { cacheGroup } : {}) }, () => row);
+      expect([headers["session-id"], headers["thread-id"], headers["x-client-request-id"], body["prompt_cache_key"]]).toEqual(["session-7", "session-7:agent-2", "session-7:agent-2", "session-7"]);
+    }
+  });
+
+  test("0.0.154: this backend is never asked for a cache life", async () => {
+    expect((await sentFor({ cacheKey: "session-7", promptCacheOption: "12h" })).body).not.toHaveProperty("prompt_cache_options");
   });
 
   test("without a key, none of them (as before)", async () => {
