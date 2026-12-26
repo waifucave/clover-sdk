@@ -179,6 +179,7 @@ export function registerDefaultChildEngineFactory(opts: DefaultChildEngineFactor
       ...(config.reservedMcpServerNames !== undefined ? { parentReservedMcpServerNames: config.reservedMcpServerNames } : {}),
       ...(config.mcpServerInstructions !== undefined ? { parentMcpServerInstructions: config.mcpServerInstructions } : {}),
       ...(config.legacyToolNames !== undefined ? { parentLegacyToolNames: config.legacyToolNames } : {}),
+      ...(config.promptCacheSharedWith !== undefined ? { parentPromptCacheSharedWith: config.promptCacheSharedWith } : {}),
       // Phase 5 Task 8: see this interface's own fields for why each is a real gap.
       ...(opts.systemPromptAssembler !== undefined ? { systemPromptAssembler: opts.systemPromptAssembler } : {}),
       ...(opts.skillRuntime !== undefined ? { skillRuntime: opts.skillRuntime } : {}),

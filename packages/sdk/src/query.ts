@@ -1345,6 +1345,7 @@ function queryImplementation(args: { prompt: string | AsyncIterable<string>; opt
     ...(options.compactionThreshold !== undefined ? { compactionThreshold: options.compactionThreshold } : {}),
     ...(options.promptCacheTtl !== undefined ? { promptCacheTtl: options.promptCacheTtl } : {}),
     ...(options.promptCacheLife !== undefined ? { promptCacheLife: options.promptCacheLife } : {}),
+    ...(options.promptCacheSharedWith !== undefined ? { promptCacheSharedWith: options.promptCacheSharedWith } : {}),
     ...(options.trustedWorkspace !== undefined ? { trustedWorkspace: options.trustedWorkspace } : {}),
     ...(options.plansDirectory !== undefined ? { plansDirectory: options.plansDirectory } : {}),
     ...(options.outputStyle !== undefined ? { outputStyle: options.outputStyle } : {}),
