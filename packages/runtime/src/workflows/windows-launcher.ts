@@ -1,23 +1,20 @@
 // Trusted Windows launcher. Only the engine's executable and (in development) its bundled
 // entry go in the private staging directory. The script itself travels on stdin. The
 // AppContainer has no capabilities and inherits just the three bridge handles. Its one
-// process belongs to a kill-on-close job from creation. No profile or machine setup.
+// process belongs to a kill-on-close job from creation. The profile belongs to this run alone.
 export const WINDOWS_LAUNCHER = String.raw`
-$ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-try {
-  Add-Type -TypeDefinition @'
 using System;
 using System.IO;
 using System.Text;
-using System.ComponentModel;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Runtime.InteropServices;
 
 public static class ScriptWorker {
   [DllImport("userenv.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
-  static extern int DeriveAppContainerSidFromAppContainerName(string name, out IntPtr sid);
+  static extern int CreateAppContainerProfile(string name, string display, string description, IntPtr capabilities, uint count, out IntPtr sid);
+  [DllImport("userenv.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+  static extern int DeleteAppContainerProfile(string name);
   [DllImport("kernel32.dll", SetLastError=true)]
   static extern IntPtr CreateJobObject(IntPtr attributes, string name);
   [DllImport("kernel32.dll", SetLastError=true)]
@@ -34,6 +31,7 @@ public static class ScriptWorker {
   static extern bool DuplicateHandle(IntPtr source, IntPtr h, IntPtr dest, out IntPtr duplicate, int access, bool inherit, int options);
   [DllImport("kernel32.dll", SetLastError=true)] static extern uint WaitForSingleObject(IntPtr h, uint timeout);
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetExitCodeProcess(IntPtr h, out int code);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool TerminateJobObject(IntPtr job, uint code);
 
   [StructLayout(LayoutKind.Sequential)]
   struct Startup {
@@ -65,11 +63,22 @@ public static class ScriptWorker {
     return result;
   }
 
-  public static int Run(string directory, string arguments) {
+  public static int Main() {
+    string name = "ScriptWorker." + Guid.NewGuid().ToString("N");
+    try {
+      IntPtr sid;
+      var hr = CreateAppContainerProfile(name, name, name, IntPtr.Zero, 0, out sid);
+      if (hr != 0) throw new Exception("Windows couldn't create the worker profile (" + hr + ")");
+      try { return Run(Environment.GetEnvironmentVariable("WORKER_FOLDER"), Environment.GetEnvironmentVariable("WORKER_ARGS"), sid); }
+      finally { DeleteAppContainerProfile(name); }
+    } catch (Exception e) {
+      Console.Error.WriteLine("Windows couldn't start the isolated script worker: " + e.GetBaseException().Message);
+      return 77;
+    }
+  }
+
+  static int Run(string directory, string arguments, IntPtr sid) {
     if (IntPtr.Size != 8) throw new Exception("The worker requires 64-bit Windows.");
-    IntPtr sid;
-    int hr = DeriveAppContainerSidFromAppContainerName("ScriptWorker." + Guid.NewGuid().ToString("N"), out sid);
-    if (hr != 0) throw new Exception("Windows couldn't create the worker identity (" + hr + ")");
     var identity = new SecurityIdentifier(sid);
     var root = new DirectoryInfo(directory);
     var acl = root.GetAccessControl();
@@ -105,6 +114,7 @@ public static class ScriptWorker {
     Attr(si.attrs, 0x2000E, childPolicy, 4);
 
     string exe = Path.Combine(directory, "worker.exe");
+    if (!File.Exists(exe)) throw new Exception("The staged worker is missing.");
     string system = Environment.GetEnvironmentVariable("SystemRoot");
     string environment = "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0\0SystemRoot=" + system + "\0WINDIR=" + system + "\0\0";
     var cmd = new StringBuilder("\"" + exe + "\" " + arguments);
@@ -112,16 +122,21 @@ public static class ScriptWorker {
     // CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT
     Require(CreateProcessW(exe, cmd, IntPtr.Zero, IntPtr.Zero, true, 0x08080400,
       Marshal.StringToHGlobalUni(environment), directory, ref si, out pi), "starting the isolated worker");
-    Require(WaitForSingleObject(pi.process, UInt32.MaxValue) == 0, "waiting for the worker");
+    // A normal stop lets the launcher remove its profile. If the launcher itself
+    // is ended, closing the job still stops its worker.
+    string stop = Path.Combine(directory, "stop");
+    uint status;
+    while ((status = WaitForSingleObject(pi.process, 100)) == 258) {
+      if (File.Exists(stop)) {
+        Require(TerminateJobObject(job, 1), "stopping the worker");
+        status = WaitForSingleObject(pi.process, UInt32.MaxValue);
+        break;
+      }
+    }
+    Require(status == 0, "waiting for the worker");
     int code;
     Require(GetExitCodeProcess(pi.process, out code), "worker result");
     return code;
   }
-}
-'@
-  exit ([ScriptWorker]::Run($env:WORKER_FOLDER, $env:WORKER_ARGS))
-} catch {
-  [Console]::Error.WriteLine("Windows couldn't start the isolated script worker: " + $_.Exception.GetBaseException().Message)
-  exit 77
 }
 `;

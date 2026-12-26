@@ -72,7 +72,10 @@ each session needs its own JavaScript realm: run one session per Bun `Worker`.
 - `@waifucave/clover-agent-runtime/embedded` — `runEmbeddedSession(...)`, one session with every
   process global (argv, env, stdio, exit) as a parameter.
 - `@waifucave/clover-agent-runtime/workflow-worker` — the Workflow tool's sandboxed worker entry,
-  for a host that routes its own binary's argv to it.
+  for a host that routes its own binary's argv to it. On Windows the worker starts in a fresh
+  AppContainer with no capabilities and a one-process job. `windowsWorkerConfined()` checks the
+  running process before the bridge reads input. Hosts can use that same check at their own entry.
+  The parent evaluates each tool call and agent request under the session's permissions.
 - `@waifucave/clover-agent-runtime/version` — `RUNTIME_VERSION`, with no other imports. A host
   should check that it equals the wrapper's `SDK_VERSION` before it runs a session.
 

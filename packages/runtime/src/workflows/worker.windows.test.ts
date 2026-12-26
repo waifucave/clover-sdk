@@ -8,7 +8,7 @@ import { execCellAvailable } from "../exec/cell.ts";
 import { fakeStructuredOutputSeam } from "../structured/seam.ts";
 import type { ChildHandle } from "../subagents/child-handle.ts";
 import { realWorkerSpawner, WorkflowRuntime } from "./runtime.ts";
-import { workflowSandboxAvailable } from "./sandbox.ts";
+import { setHostWorkflowWorkerCommand, workflowSandboxAvailable } from "./sandbox.ts";
 import { fakeWorkflowRunHost } from "./seam.ts";
 import { windowsWorkerConfined, workflowWorkerMain } from "./subprocess-entry.ts";
 import { PassThrough } from "node:stream";
@@ -68,4 +68,19 @@ describe.skipIf(process.platform !== "win32")("Windows script workers", () => {
       expect(started).toEqual(["a", "b"]);
     } finally { runtime.killWorkerForTest(runId); cleanup(); }
   }, 90_000);
+
+  test("a compiled worker runs under the same Windows launcher and refuses a bare start", async () => {
+    const { dir, cleanup } = makeDir();
+    const file = join(dir, "script host.exe");
+    const args = ["__workflow-worker", "--bridge"];
+    const restore = setHostWorkflowWorkerCommand({ file, args });
+    try {
+      const build = Bun.spawnSync([process.execPath, "build", "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", join(import.meta.dir, "../main.ts"), "--outfile", file], { env: { ...process.env } });
+      expect(build.exitCode, build.stderr.toString().slice(-800)).toBe(0);
+      const plain = Bun.spawnSync([file, ...args], { cwd: dir, stdin: "ignore", env: { ...process.env } });
+      expect([plain.exitCode, plain.stdout.length]).toEqual([77, 0]);
+      const run = await runExec({ cwd: dir, spawner: realWorkerSpawner(), rounds: [{ exec: { code: 'text("hello", 3 + 4)' } }], timeoutMs: 60_000 });
+      expect(run.resultText(1)).toBe("hello 7");
+    } finally { restore(); cleanup(); }
+  }, 120_000);
 });

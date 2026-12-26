@@ -12,10 +12,24 @@ import type { WorkerCommand } from "./sandbox.ts";
 import { WINDOWS_LAUNCHER } from "./windows-launcher.ts";
 
 const system = () => process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows";
-const powershell = () => join(system(), "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+const compiler = () => join(system(), "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
 
 export function windowsWorkerAvailable(): boolean {
-  return process.platform === "win32" && (process.arch === "x64" || process.arch === "arm64") && typeof Bun !== "undefined" && existsSync(powershell());
+  return process.platform === "win32" && (process.arch === "x64" || process.arch === "arm64") && typeof Bun !== "undefined" && existsSync(compiler());
+}
+
+// Windows' own .NET Framework compiler. Only this constant is compiled. Keep the
+// launcher outside the folder granted to the AppContainer.
+async function buildLauncher(dir: string): Promise<string> {
+  const file = join(dir, "launch.exe");
+  await writeFile(join(dir, "launch.cs"), WINDOWS_LAUNCHER, { flag: "wx" });
+  const built = Bun.spawn([compiler(), "/nologo", "/target:exe", "/out:launch.exe", "launch.cs"], {
+    cwd: dir, windowsHide: true, stdin: "ignore", stdout: "pipe", stderr: "pipe",
+    env: { SystemRoot: system(), WINDIR: system(), TEMP: dir, TMP: dir, PATH: join(system(), "System32") },
+  });
+  const [code, out, err] = await Promise.all([built.exited, new Response(built.stdout).text(), new Response(built.stderr).text()]);
+  if (code !== 0) throw new Error("Windows couldn't prepare the script launcher: " + (out + err).slice(0, 400));
+  return file;
 }
 
 // The executable in a packaged host already contains the entry. Under Bun, bundle the
@@ -40,17 +54,18 @@ export function windowsWorker(command: WorkerCommand, tail: (stream: NodeJS.Read
   const exit: Array<(code: number | null) => void> = [];
   const failed: Array<(error: Error) => void> = [];
   let child: ChildProcess | undefined;
-  let stopped = false;
+  let stopped = false, stopFile: string | undefined;
   let last: (() => string | undefined) | undefined;
   const launch = async () => {
-    const directory = await mkdtemp(join(tmpdir(), "script-worker-"));
+    const rootDir = await mkdtemp(join(tmpdir(), "script-worker-"));
     try {
+      const directory = await mkdtemp(join(rootDir, "bridge-"));
+      stopFile = join(directory, "stop");
+      const launcher = await buildLauncher(rootDir);
       const args = await stage(command, directory);
-      if (stopped) return;
+      if (stopped) { for (const cb of exit) cb(null); return; }
       const root = system();
-      const p = child = spawn(powershell(), [
-        "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(WINDOWS_LAUNCHER, "utf16le").toString("base64"),
-      ], {
+      const p = child = spawn(launcher, [], {
         cwd: directory, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
         env: {
           SystemRoot: root, WINDIR: root, TEMP: tmpdir(), TMP: tmpdir(), PATH: join(root, "System32"),
@@ -76,7 +91,7 @@ export function windowsWorker(command: WorkerCommand, tail: (stream: NodeJS.Read
       stdout.end();
       // The job closes with the launcher. Windows can still hold the executable
       // for a moment while it finishes tearing the process down.
-      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+      await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
     }
   };
   void launch().catch((e: unknown) => {
@@ -87,6 +102,13 @@ export function windowsWorker(command: WorkerCommand, tail: (stream: NodeJS.Read
   return {
     stdin, stdout, lastStderrLine: () => last?.(),
     onExit: (cb) => exit.push(cb), onError: (cb) => failed.push(cb),
-    kill: () => { stopped = true; child?.kill("SIGKILL"); },
+    kill: () => {
+      if (stopped) return;
+      stopped = true;
+      if (child && stopFile) {
+        void writeFile(stopFile, "").catch(() => child?.kill("SIGKILL"));
+        setTimeout(() => child?.kill("SIGKILL"), 5_000).unref();
+      }
+    },
   };
 }

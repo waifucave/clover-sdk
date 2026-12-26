@@ -228,7 +228,7 @@ export function workflowSandboxAvailable(): boolean {
 
 /** Why `workflowSandboxAvailable()` is false, as the refusal text a caller shows. */
 export function workflowSandboxUnavailableMessage(): string {
-  if (process.platform === "win32") return "Scripts need a 64-bit Windows environment with Windows PowerShell to start their isolated worker.";
+  if (process.platform === "win32") return "Scripts need 64-bit Windows with .NET Framework to start their isolated worker.";
   if (process.platform === "linux") {
     const probe = linuxConfinementProbe();
     const why = probe.available ? (linuxLauncherProblem() ?? "the confinement is available") : probe.reason;
