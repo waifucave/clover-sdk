@@ -53,6 +53,21 @@ const ctx = (baseUrl: string, local?: boolean): ProviderContext => ({
   log: () => {},
 });
 
+test("the Messages API key uses the host's own header and never adds the Console beta", async () => {
+  const policy = createEndpointPolicy("https://messages.example.test", { generated: true });
+  if (!policy.ok) throw new Error(policy.reason);
+  for (const providerId of ["anthropic", "deepseek-anthropic", "meta-anthropic", "zai-anthropic", "zai-coding-anthropic", "zhipu-anthropic"]) {
+    const context = ctx("https://messages.example.test");
+    context.connection.providerId = providerId;
+    context.credentials = { ...noCredentials, get: async () => ({ kind: "api-key", key: "fixture" }) };
+    const headers = await buildHeaders(context, undefined, policy.policy, {}, true);
+    const bearer = ["meta-anthropic", "zai-anthropic", "zai-coding-anthropic"].includes(providerId);
+    expect(headers.authorization === "Bearer fixture").toBe(bearer);
+    expect(headers["x-api-key"] === "fixture").toBe(!bearer);
+    expect(headers["anthropic-beta"]).toBeUndefined();
+  }
+});
+
 describe("toWireMessages", () => {
   test("a `tool` role becomes a `user` message -- the wire has no tool role", () => {
     expect(toWireMessages([{ role: "tool", content: [{ type: "tool_result", tool_use_id: "c1", content: "out" }] }])).toEqual([

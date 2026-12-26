@@ -1590,7 +1590,13 @@ export async function buildHeaders(ctx: ProviderContext, bodyBetas: string | rea
     ...applyPrivilegedHeaders(policy, {}),
   };
   if (material !== null) {
-    if (material.kind === "api-key") headers["x-api-key"] = material.key;
+    if (material.kind === "api-key") {
+      // These hosts document the Messages protocol with bearer authentication for a model API key.
+      // https://dev.meta.ai/docs/protocols/messages and https://docs.z.ai/devpack/tool/claude
+      const id = ctx.connection.providerId;
+      if (id === "meta-anthropic" || id === "zai-anthropic" || id === "zai-coding-anthropic") headers.authorization = `Bearer ${material.key}`;
+      else headers["x-api-key"] = material.key;
+    }
     else if (material.kind === "bearer") headers["authorization"] = `Bearer ${material.token}`;
     else if (material.kind === "oauth") headers["authorization"] = `Bearer ${material.accessToken}`;
     else throw capabilityRefusal(`the Anthropic Messages adapter cannot authenticate with credential material of kind "${material.kind}"`);
