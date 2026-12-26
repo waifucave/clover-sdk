@@ -365,6 +365,47 @@ describe("ResponsesStreamMapper", () => {
     expect(events.filter((e) => e.type === "tool_call_delta")).toEqual([{ type: "tool_call_delta", id: "call_1", argumentsJsonDelta: '{"a":1}' }]);
   });
 
+  test("a complete call or message received only at the end survives exactly once", () => {
+    const item = { type: "function_call", id: "fc", call_id: "c", name: "Read", arguments: '{"x":1}' };
+    const message = { type: "message", id: "m", content: [{ type: "output_text", text: "once" }] };
+    const end = { type: "response.completed", response: { output: [message, item] } };
+    for (const prefix of [[], [{ type: "response.output_item.done", item: message }, { type: "response.output_item.done", item }]]) {
+      expect(drive(new ResponsesStreamMapper(), [...prefix, end, end])).toEqual([
+        { type: "text_delta", text: "once" }, { type: "tool_call_start", id: "c", name: "Read" },
+        { type: "tool_call_delta", id: "c", argumentsJsonDelta: item.arguments }, { type: "tool_call_end", id: "c" },
+        { type: "done", stopReason: "tool_use" },
+      ]);
+    }
+  });
+
+  test("index-only deltas, a late name and a complete arguments event produce one input", () => {
+    const item = { type: "function_call", call_id: "c", id: "fc" };
+    const events = drive(new ResponsesStreamMapper(), [
+      { type: "response.output_item.added", output_index: 2, item },
+      { type: "response.function_call_arguments.delta", output_index: 2, delta: '{"n":' },
+      { type: "response.function_call_arguments.done", item_id: "fc", arguments: '{"n":42}' },
+      { type: "response.output_item.done", item: { ...item, name: "Read", arguments: '{"n":42}' } },
+      { type: "response.completed", response: {} },
+    ]);
+    expect(events).toEqual([
+      { type: "tool_call_start", id: "c", name: "Read" }, { type: "tool_call_delta", id: "c", argumentsJsonDelta: '{"n":42}' },
+      { type: "tool_call_end", id: "c" }, { type: "done", stopReason: "tool_use" },
+    ]);
+  });
+
+  test("neither an open call nor contradictory completed arguments can become a successful turn", () => {
+    const item = { type: "function_call", call_id: "c", id: "fc", name: "Read" };
+    for (const output of [[], [{ ...item, arguments: '{"x":2}' }]]) {
+      const events = drive(new ResponsesStreamMapper(), [
+        { type: "response.output_item.added", item },
+        { type: "response.function_call_arguments.delta", item_id: "fc", delta: '{"n":' },
+        { type: "response.completed", response: { output } },
+      ]);
+      expect(events.at(-1)).toMatchObject({ type: "error", error: { retryable: false } });
+      expect(events.some((e) => e.type === "done")).toBe(false);
+    }
+  });
+
   test("`max_output_tokens` incompleteness becomes stopReason `max_tokens`, and a refusal becomes `refusal`", () => {
     const truncated = drive(new ResponsesStreamMapper(), [{ type: "response.completed", response: { incomplete_details: { reason: "max_output_tokens" } } }]);
     expect(truncated.at(-1)).toEqual({ type: "done", stopReason: "max_tokens" });

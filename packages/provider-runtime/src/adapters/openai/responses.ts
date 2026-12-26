@@ -897,14 +897,21 @@ export class ResponsesStreamMapper {
   private readonly reportedUnrepresentable = new Set<string>();
   /** item_id -> call_id, so an arguments delta (which carries only the item id) can name its call. */
   private readonly callIdByItem = new Map<string, string>();
-  /** call_ids whose arguments arrived as deltas — the final item must not re-send them. */
-  private readonly streamedArguments = new Set<string>();
+  private readonly callIdByIndex = new Map<number, string>();
+  private readonly calls = new Map<string, { name?: string; args: string; closed: boolean }>();
+  private readonly finishedItems = new Set<string>();
+  private readonly textItems = new Set<string | number>();
   private completed = false;
 
   map(data: string): ProviderEvent[] {
+    if (this.completed) return [];
     const payload = parseSseJson(data);
     if (payload === undefined) return [];
     const type = typeof payload.type === "string" ? payload.type : "";
+    if (payload.error != null || (payload.response as { error?: unknown } | null)?.error != null) {
+      this.completed = true;
+      return [{ type: "error", error: streamFailure(payload) }];
+    }
     // The DESCRIPTOR's terminator, checked before the fixed table: a row that declares its own
     // completion event is honoured, and every row that declares none lands on the `"response.completed"`
     // default this resolver returns, which is the same literal the table used to hard-code.
@@ -914,8 +921,13 @@ export class ResponsesStreamMapper {
         return this.onCreated(payload);
       case "response.output_text.delta": {
         const delta = typeof payload.delta === "string" ? payload.delta : "";
+        if (delta) this.textItems.add(typeof payload.item_id === "string" ? payload.item_id : typeof payload.output_index === "number" ? payload.output_index : "anonymous");
         return delta.length > 0 ? [{ type: "text_delta", text: delta }] : [];
       }
+      case "response.refusal.delta":
+      case "response.refusal.done":
+        this.sawRefusal = true;
+        return [];
       case "response.reasoning_summary_text.delta": {
         const delta = typeof payload.delta === "string" ? payload.delta : "";
         // A provider-produced SUMMARY. It rides the sidecar and the Winter-only frame, never
@@ -940,7 +952,8 @@ export class ResponsesStreamMapper {
       case "response.output_item.added":
         return this.onItemAdded(payload);
       case "response.function_call_arguments.delta":
-        return this.onArgumentsDelta(payload);
+      case "response.function_call_arguments.done":
+        return this.onArguments(payload);
       case "response.output_item.done":
         return this.onItemDone(payload);
       case "response.incomplete":
@@ -1000,30 +1013,74 @@ export class ResponsesStreamMapper {
     }
     if (isUnrepresentableCall(itemType)) return this.unrepresentable(itemType, item);
     if (itemType !== "function_call") return [];
-    const callId = typeof item.call_id === "string" ? item.call_id : typeof item.id === "string" ? item.id : undefined;
-    const name = this.fullName(item);
-    if (callId === undefined || name === undefined) {
-      return [{ type: "error", error: { code: "bad_request", message: "the provider opened a function call with no call id or name, which cannot be represented as a tool call", retryable: false } }];
-    }
-    if (typeof item.id === "string") this.callIdByItem.set(item.id, callId);
-    this.sawToolCall = true;
-    return [{ type: "tool_call_start", id: callId, name }];
+    return this.functionCall(payload, item, false);
   }
 
-  private onArgumentsDelta(payload: Record<string, unknown>): ProviderEvent[] {
-    const delta = typeof payload.delta === "string" ? payload.delta : "";
-    if (delta.length === 0) return [];
-    const itemId = typeof payload.item_id === "string" ? payload.item_id : undefined;
-    const callId = itemId !== undefined ? this.callIdByItem.get(itemId) : undefined;
-    if (callId === undefined) return [];
-    this.streamedArguments.add(callId);
-    return [{ type: "tool_call_delta", id: callId, argumentsJsonDelta: delta }];
+  private invalidCall(message: string): ProviderEvent[] {
+    this.completed = true;
+    return [{ type: "error", error: { code: "bad_request", message, retryable: false } }];
+  }
+
+  private functionCall(payload: Record<string, unknown>, item: Record<string, unknown>, done: boolean): ProviderEvent[] {
+    const itemId = typeof item.id === "string" ? item.id : undefined;
+    const index = typeof payload.output_index === "number" ? payload.output_index : undefined;
+    const byItem = itemId ? this.callIdByItem.get(itemId) : undefined;
+    const byIndex = index !== undefined ? this.callIdByIndex.get(index) : undefined;
+    const id = typeof item.call_id === "string" ? item.call_id : byItem ?? byIndex;
+    if (!id || (byItem && byItem !== id) || (byIndex && byIndex !== id)) return this.invalidCall("the response did not identify a unique function call");
+    if (itemId) this.callIdByItem.set(itemId, id);
+    if (index !== undefined) this.callIdByIndex.set(index, id);
+    const call = this.calls.get(id) ?? { args: "", closed: false };
+    const name = this.fullName(item);
+    if (name && call.name && name !== call.name) return this.invalidCall("the function name changed during the response");
+    if (call.closed) return [];
+    this.calls.set(id, call);
+    const events: ProviderEvent[] = [];
+    if (!call.name && name) {
+      this.sawToolCall = true;
+      call.name = name;
+      events.push({ type: "tool_call_start", id, name });
+      if (call.args) events.push({ type: "tool_call_delta", id, argumentsJsonDelta: call.args });
+    }
+    if (!done) return events;
+    if (!call.name) return this.invalidCall("the response never named the function");
+    const full = typeof item.arguments === "string" ? item.arguments : item.arguments != null ? JSON.stringify(item.arguments) : "";
+    if (full) {
+      if (!full.startsWith(call.args)) return this.invalidCall("the completed function arguments disagree with the streamed input");
+      const tail = full.slice(call.args.length);
+      if (tail) events.push({ type: "tool_call_delta", id, argumentsJsonDelta: tail });
+      call.args = full;
+    }
+    call.closed = true;
+    events.push({ type: "tool_call_end", id });
+    return events;
+  }
+
+  private onArguments(payload: Record<string, unknown>): ProviderEvent[] {
+    const byItem = typeof payload.item_id === "string" ? this.callIdByItem.get(payload.item_id) : undefined;
+    const byIndex = typeof payload.output_index === "number" ? this.callIdByIndex.get(payload.output_index) : undefined;
+    const id = byItem ?? byIndex;
+    const call = id && this.calls.get(id);
+    if (!id || !call || (byIndex && byIndex !== id)) return this.invalidCall("the response sent arguments without a matching function call");
+    const full = typeof payload.arguments === "string" ? payload.arguments : undefined;
+    if (full && !full.startsWith(call.args)) return this.invalidCall("the completed arguments disagree with the streamed input");
+    const delta = full !== undefined ? full.slice(call.args.length) : typeof payload.delta === "string" ? payload.delta : "";
+    if (!delta) return [];
+    if (call.closed) return this.invalidCall("the response sent more arguments after closing a function call");
+    call.args += delta;
+    return call.name ? [{ type: "tool_call_delta", id, argumentsJsonDelta: delta }] : [];
   }
 
   private onItemDone(payload: Record<string, unknown>): ProviderEvent[] {
     const item = itemOf(payload);
     if (item === undefined) return [];
     const itemType = typeof item.type === "string" ? item.type : "";
+    // A final response often repeats the entire output array. Never replay a completed item.
+    const key = typeof item.id === "string" ? item.id : typeof item.call_id === "string" ? item.call_id : typeof payload.output_index === "number" ? `#${payload.output_index}` : undefined;
+    if (key !== undefined) {
+      if (this.finishedItems.has(key)) return [];
+      this.finishedItems.add(key);
+    }
 
     if (itemType === "reasoning") {
       // ONLY items with non-empty `encrypted_content` are replayable — a summary-only reasoning item
@@ -1055,6 +1112,7 @@ export class ResponsesStreamMapper {
         this.sawToolCall = true;
         events.push({ type: "tool_call_start", id: callId, name: this.tools.toolSearchName! });
       }
+      this.openedSearches.delete(callId);
       const args = typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {});
       if (args.length > 0) events.push({ type: "tool_call_delta", id: callId, argumentsJsonDelta: args });
       events.push({ type: "tool_call_end", id: callId });
@@ -1063,21 +1121,14 @@ export class ResponsesStreamMapper {
 
     if (isUnrepresentableCall(itemType)) return this.unrepresentable(itemType, item);
 
-    if (itemType === "function_call") {
-      const callId = typeof item.call_id === "string" ? item.call_id : undefined;
-      if (callId === undefined) return [];
-      const events: ProviderEvent[] = [];
-      if (!this.streamedArguments.has(callId)) {
-        // The provider sent the complete item and no deltas (the codex backend's own behaviour). The
-        // fold accumulates deltas, so the whole argument string is handed over as one.
-        const args = typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {});
-        if (args.length > 0) events.push({ type: "tool_call_delta", id: callId, argumentsJsonDelta: args });
-      }
-      events.push({ type: "tool_call_end", id: callId });
-      return events;
-    }
+    if (itemType === "function_call") return this.functionCall(payload, item, true);
 
-    if (itemType === "message") this.noteRefusal(item);
+    if (itemType === "message") {
+      this.noteRefusal(item);
+      if (Array.isArray(item.content) && !this.textItems.has("anonymous") && !this.textItems.has(item.id as string) && !this.textItems.has(payload.output_index as number)) {
+        return item.content.flatMap((p) => p?.type === "output_text" && typeof p.text === "string" && p.text ? [{ type: "text_delta" as const, text: p.text }] : []);
+      }
+    }
     return [];
   }
 
@@ -1116,6 +1167,19 @@ export class ResponsesStreamMapper {
     const response = payload.response;
     const record = response !== null && typeof response === "object" ? (response as Record<string, unknown>) : {};
 
+    if (Array.isArray(record.output)) {
+      for (const [output_index, item] of record.output.entries()) {
+        const tail = this.onItemDone({ output_index, item });
+        if (tail.some((e) => e.type === "error")) return tail;
+        events.push(...tail);
+      }
+    }
+    const reason = (record.incomplete_details as { reason?: unknown } | undefined)?.reason;
+    if (reason === "content_filter") this.sawRefusal = true;
+    if (!this.sawRefusal && reason !== "max_output_tokens" && (Array.from(this.calls.values()).some((c) => !c.closed) || this.openedSearches.size > 0)) {
+      return this.invalidCall("the response ended with an unfinished tool call");
+    }
+
     // THE COMPLETION EVENT IS THE ONLY SOURCE OF NATIVE STATE. Emitted once, complete, in output
     // order — the order §5.3 requires them to be replayed in.
     if (this.reasoningItems.length > 0) {
@@ -1145,13 +1209,7 @@ export class ResponsesStreamMapper {
       });
     }
 
-    // A refusal can also arrive only in the final response object (a non-streamed message part).
-    const output = record.output;
-    if (Array.isArray(output)) for (const item of output) if (item !== null && typeof item === "object") this.noteRefusal(item as Record<string, unknown>);
-
-    const incomplete = record.incomplete_details;
-    const incompleteReason = incomplete !== null && typeof incomplete === "object" ? (incomplete as { reason?: unknown }).reason : undefined;
-    const stopReason = this.sawRefusal ? "refusal" : incompleteReason === "max_output_tokens" ? "max_tokens" : this.sawToolCall ? "tool_use" : "end_turn";
+    const stopReason = this.sawRefusal ? "refusal" : reason === "max_output_tokens" ? "max_tokens" : this.sawToolCall ? "tool_use" : "end_turn";
     events.push({ type: "done", stopReason });
     return events;
   }

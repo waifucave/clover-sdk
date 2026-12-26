@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Responses keeps text and tool calls delivered only in the final answer, joins a missing argument suffix once and stops on conflicting or unfinished calls.
 - Chat Completions and local models keep parallel calls separate when indices are missing, accept a late tool name and use only the first answer. An ambiguous fragment ends the turn before a tool can run.
 - A malformed request refused on a Responses socket is no longer repeated over HTTP. Errors inside an answer carry the provider's reason and stop the stream once.
 - A refused request keeps its HTTP status if the connection closes during the explanation. Fast mode stops on account and billing limits.
