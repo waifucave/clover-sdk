@@ -11,7 +11,7 @@ import { createResponsesAdapter } from "./adapters/openai/responses.ts";
 import { collect, testContext } from "./adapters/openai/testing.ts";
 import { createMemoryCredentialStore } from "./credentials/memory.ts";
 import { runWithProviderTransport } from "./http.ts";
-import { foldProviderStream } from "./stream-assembler.ts";
+import { assembledToMessage, foldProviderStream } from "./stream-assembler.ts";
 import type { ProviderAdapter } from "./types.ts";
 
 const options = { descriptors: () => undefined, retry: { maxRetries: 1, sleep: async () => {} } };
@@ -82,6 +82,39 @@ for (const [providerId, adapter] of Object.entries(surfaces)) {
     expect(events.filter((e) => e.type === "tool_call_start")).toHaveLength(1);
     expect(events.filter((e) => e.type === "tool_call_end")).toHaveLength(1);
     expect(events.filter((e) => e.type === "done")).toHaveLength(1);
+    if (turn.kind !== "tool_use") throw new Error("expected a call");
+    const id = turn.calls[0]!.id;
+    const assistant = assembledToMessage(turn, { providerId, modelKey: providerId + "/fixture", family: adapter.family });
+    const bodies: Record<string, unknown>[] = [];
+    await runWithProviderTransport(async (_url, init) => {
+      bodies.push(JSON.parse(await new Response(init.body).text()));
+      return new Response(null, { status: 400 });
+    }, () => collect(adapter.streamTurn({ model: "fixture", messages: [
+      { role: "user", content: "go" }, assistant,
+      { role: "tool", content: [{ type: "tool_result", tool_use_id: id, content: "read result" }] },
+    ] }, ctx)));
+    expect(bodies).toHaveLength(1);
+    const body = bodies[0]!;
+    if (providerId === "anthropic") {
+      expect(body.messages).toMatchObject([{}, { content: [{ type: "tool_use", id, input: args }] }, { content: [{ type: "tool_result", tool_use_id: id }] }]);
+    } else if (providerId === "bedrock") {
+      expect(body.messages).toMatchObject([{}, { content: [{ toolUse: { toolUseId: id, input: args } }] }, { content: [{ toolResult: { toolUseId: id } }] }]);
+    } else if (providerId === "google" || providerId === "vertex") {
+      expect(body.contents).toMatchObject([{}, { parts: [{ functionCall: { name: "Read", args } }] }, { parts: [{ functionResponse: { name: "Read" } }] }]);
+    } else if (providerId === "openai" || providerId === "azure-openai") {
+      expect(body.input).toMatchObject([{}, { type: "function_call", call_id: id, arguments: JSON.stringify(args) }, { type: "function_call_output", call_id: id }]);
+    } else {
+      expect(body.messages).toMatchObject([{}, { tool_calls: [{ id, function: { name: "Read", arguments: JSON.stringify(args) } }] }, { role: "tool", tool_call_id: id }]);
+    }
+    expect(JSON.stringify(body).split("read result")).toHaveLength(2);
+    if (providerId !== "bedrock" && providerId !== "google" && providerId !== "vertex") {
+      // A broken event can be followed by valid closing markers from the gateway.
+      const wire = new TextDecoder().decode(answer(providerId, "complete"));
+      const broken = wire.replace(/(data: .*?(?:tool_calls|content_block_start|output_item\.added).*?\r\n\r\n)/, '$1data: {"delta":\r\n\r\n');
+      expect(broken).not.toBe(wire);
+      const damaged = await runWithProviderTransport(async () => new Response(broken), () => collect(adapter.streamTurn({ model: "fixture", messages: [{ role: "user", content: "go" }] }, ctx)));
+      expect(damaged.filter((e) => e.type === "done" || e.type === "error").map((e) => e.type)).toEqual(["error"]);
+    }
     for (const mode of ["cut", "failed", "unfinished"] as const) {
       const failed = await read(mode);
       expect(failed.filter((e) => e.type === "done" || e.type === "error").map((e) => e.type)).toEqual(["error"]);

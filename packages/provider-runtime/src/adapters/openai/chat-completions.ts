@@ -907,7 +907,11 @@ export class ChatStreamMapper {
     if (this.completed) return [];
     if (isStreamTerminator(data)) return this.finalize();
     const payload = parseSseJson(data);
-    if (payload === undefined) return [];
+    if (payload === undefined) {
+      // Dropping a damaged data frame here can turn a nonempty call into a valid-looking {}.
+      if (data.trim() && this.order.length && !this.stopReason) return this.fail("a tool argument frame was interrupted", "network");
+      return [];
+    }
     const events: ProviderEvent[] = [];
 
     // A provider may report an error INSIDE a 200 stream rather than as a status.

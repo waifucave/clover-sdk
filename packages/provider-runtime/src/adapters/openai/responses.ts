@@ -906,7 +906,10 @@ export class ResponsesStreamMapper {
   map(data: string): ProviderEvent[] {
     if (this.completed) return [];
     const payload = parseSseJson(data);
-    if (payload === undefined) return [];
+    if (payload === undefined) {
+      if (data.trim() && [...this.calls.values()].some((call) => !call.closed)) return this.invalidCall("a function argument frame was interrupted");
+      return [];
+    }
     const type = typeof payload.type === "string" ? payload.type : "";
     if (payload.error != null || (payload.response as { error?: unknown } | null)?.error != null) {
       this.completed = true;
