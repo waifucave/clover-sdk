@@ -1121,24 +1121,28 @@ export class ChatStreamMapper {
         const occupant = this.callsByIndex.get(slot);
         if (known && explicit !== undefined && occupant && known !== occupant) return this.fail("a tool fragment names two calls");
         let call = known ?? occupant;
-        if (!known && explicit === undefined && this.callsByIndex.size > 1 && toolCalls.length !== this.callsByIndex.size && (!name || !id)) {
-          return this.fail("a tool fragment did not identify which call it belonged to");
-        }
-        if (!known && explicit === undefined && id && name && call &&
-            (completeToolInput(call.args) || (this.callsByIndex.size > 1 && toolCalls.length !== this.callsByIndex.size))) {
+        // An indexless, separately identified opening may precede the previous call's arguments.
+        // Keep both addresses for later fragments. Never guess which of two calls an anonymous
+        // continuation belongs to just because one was the most recent.
+        const noPosition = explicit === undefined && this.callsByIndex.size > 1 && toolCalls.length !== this.callsByIndex.size;
+        const wholeAnonymous = !id && !!name && completeToolInput(delta);
+        if (!known && noPosition && !(id && name) && !wholeAnonymous) return this.fail("a tool fragment did not identify which call it belonged to");
+        const anotherOpening = id && name && !delta && call?.name && !call.args;
+        if (!known && explicit === undefined && call && (noPosition || anotherOpening || (name && (id || wholeAnonymous) && completeToolInput(call.args)))) {
+          if (anotherOpening) call.needsObject = true;
           call = undefined;
           slot = this.order.length;
           while (this.callsByIndex.has(slot)) slot++;
         }
         // A new named call can reuse a finished slot. A different id on a continuation
         // belongs to the existing slot and never replaces the id used for its reply.
-        if (!known && call && id && name && completeToolInput(call.args)) call = undefined;
+        if (!known && call && name && (id || wholeAnonymous) && completeToolInput(call.args)) call = undefined;
         if (!call) {
           if (!id && !name) return this.fail("the provider opened a tool call without an id or name");
           // Nine alphanumerics also fit older Mistral tokenizers.
           let callId = id;
           while (!callId || this.callsById.has(callId)) callId = crypto.randomUUID().replaceAll("-", "").slice(0, 9);
-          call = { id: callId, name: "", args: "", started: false, needsObject: !id };
+          call = { id: callId, name: "", args: "", started: false, needsObject: !id || !!anotherOpening || occupant !== undefined };
           this.callsByIndex.set(slot, call);
           this.callsById.set(callId, call);
           this.order.push(call);

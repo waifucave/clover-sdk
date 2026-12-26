@@ -263,6 +263,21 @@ describe("ChatStreamMapper", () => {
     expect(events.at(-1)).toEqual({ type: "done", stopReason: "tool_use" });
   });
 
+  test("indexless openings keep their own later fragments and anonymous complete calls keep distinct reply ids", () => {
+    const piece = (id: string, name: string, args: string) => ({ choices: [{ delta: { tool_calls: [{ id, function: { name, arguments: args } }] } }] });
+    const events = drive(new ChatStreamMapper(false), [
+      piece("a", "Read", ""), piece("b", "List", ""), piece("b", "", '{"path":"b"}'), piece("a", "", '{"path":"a"}'),
+      piece("", "Read", '{"path":"c"}'), piece("", "Read", '{"path":"d"}'), "[DONE]",
+    ]);
+    const ids = events.filter((e) => e.type === "tool_call_start").map((e) => e.id);
+    expect(new Set(ids).size).toBe(4);
+    expect(ids.slice(0, 2)).toEqual(["a", "b"]);
+    expect(events.filter((e) => e.type === "tool_call_delta").map((e) => [e.id, JSON.parse(e.argumentsJsonDelta).path])).toEqual([["b", "b"], ["a", "a"], [ids[2], "c"], [ids[3], "d"]]);
+    expect(events.at(-1)).toEqual({ type: "done", stopReason: "tool_use" });
+    const ambiguous = drive(new ChatStreamMapper(false), [piece("a", "Read", ""), piece("b", "List", ""), piece("", "", "{}"), "[DONE]"]);
+    expect(ambiguous.at(-1)?.type).toBe("error");
+  });
+
   test("a named call without an id gets a portable id, with split or growing names sent once", () => {
     for (const names of [["Re", "ad"], ["R", "Re", "Read"]]) {
       const events = drive(new ChatStreamMapper(false), [
