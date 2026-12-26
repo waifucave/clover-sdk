@@ -53,7 +53,7 @@
 import { cacheControlFor, resolveCacheTtls, type CacheTtl } from "../cache-ttl.ts";
 import type { WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
-import { boundedFetch, ProviderRequestError } from "../../http.ts";
+import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
 import { isBillingErrorBody, normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
@@ -2022,14 +2022,15 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             // a full create, then the request exactly as without threads) at once, outside the retry
             // budget. Anything the ladder does not take is thrown below as before.
             if (!res.ok && !speedLimited && thread.kind !== "plain") {
-              const text = await res.text();
+              const text = await readRefusalBody(res);
               const tooLong = isAnthropicPromptTooLong(res.status, text);
               if (thread.fallBack(res.status, text, tooLong, (entry) => ctx.log({ kind: entry.kind, providerId: ctx.connection.providerId, model: req.model, detail: entry.detail }))) continue;
               const normalized = normalizeHttpError(res.status, res.headers, text);
               throw tooLong ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : new ProviderRequestError(normalized);
             }
             if (!speedLimited) break;
-            const limited = normalizeHttpError(res.status, res.headers, await res.text());
+            const limited = normalizeHttpError(res.status, res.headers, await readRefusalBody(res));
+            if (!limited.retryable) throw new ProviderRequestError(limited);
             if (!waitedForSpeed && limited.retryAfterMs !== undefined && limited.retryAfterMs <= FAST_RETRY_MAX_MS) {
               waitedForSpeed = true;
               if (!(await sleepFor(limited.retryAfterMs, signal))) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
@@ -2043,7 +2044,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             ctx.log({ kind: "provider.speed_fallback", providerId: ctx.connection.providerId, model: req.model, detail: { status: res.status } });
           }
           if (!res.ok) {
-            const text = await res.text();
+            const text = await readRefusalBody(res);
             const normalized = normalizeHttpError(res.status, res.headers, text);
             // WS-23: the context-overflow 400 is TYPED here, where the full body is still in hand, so
             // the engine's reactive compaction reads a flag rather than re-parsing a capped message.

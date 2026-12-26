@@ -41,7 +41,7 @@
 //      to the model from a tool that was never called.
 import type { GeminiThinkingLevel, WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
-import { boundedFetch, ProviderRequestError } from "../../http.ts";
+import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
 import { normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
@@ -708,7 +708,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
             policy: prepared.policy,
             signal,
           });
-          if (!res.ok) throw new ProviderRequestError(normalizeHttpError(res.status, res.headers, await res.text()));
+          if (!res.ok) throw new ProviderRequestError(normalizeHttpError(res.status, res.headers, await readRefusalBody(res)));
           policy.commit();
           return res;
         },

@@ -96,6 +96,16 @@ export class ProviderBodyLimitError extends ProviderRequestError {
   }
 }
 
+/** Once a refusal has arrived, a torn diagnostic body must not turn a permanent 4xx into a network retry. */
+export async function readRefusalBody(response: Response): Promise<string> {
+  try {
+    return await response.text();
+  } catch (err) {
+    if (err instanceof ProviderBodyLimitError || (err instanceof Error && err.name === "AbortError")) throw err;
+    return "";
+  }
+}
+
 export interface BoundedFetchInit extends Omit<RequestInit, "redirect" | "signal"> {
   /** Milliseconds allowed for RESPONSE HEADERS to arrive. Cleared once they do. */
   timeoutMs: number;

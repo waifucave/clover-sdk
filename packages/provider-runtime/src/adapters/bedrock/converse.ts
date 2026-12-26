@@ -60,7 +60,7 @@ import type {
 } from "../../types.ts";
 import { CREDENTIAL_HEADER_NAMES, applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
 import { THINKING_ENABLED_NEEDS_BUDGET } from "../refusals.ts";
-import { ProviderRequestError, boundedFetch } from "../../http.ts";
+import { ProviderRequestError, boundedFetch, readRefusalBody } from "../../http.ts";
 import { ProviderStallError, normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
@@ -1146,7 +1146,7 @@ async function* streamBedrockTurn(req: TurnRequest, ctx: ProviderContext, deps: 
             signal: controller.signal,
           });
           if (!res.ok) {
-            const text = await res.text();
+            const text = await readRefusalBody(res);
             throw new ProviderRequestError(normalizeBedrockError(res.status, res.headers, text, secrets));
           }
           // THE COMMIT POINT. Everything after this is final — including an exception FRAME, which

@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- A refused request keeps its HTTP status if the connection closes during the explanation. Fast mode stops on account and billing limits.
 - A busy provider's millisecond or fractional wait and Google's retry delay are honoured before the next attempt.
 
 - A compaction no longer cuts a tool round in two. A tool list kept beside the transcript was counted as one of its entries, so the kept part could begin with a result whose call was gone, and the provider refused that request and every later one. A session that was cut this way repairs itself when it is next opened.

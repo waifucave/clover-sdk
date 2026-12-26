@@ -79,6 +79,15 @@ async function openaiTurn(url: string, model: string): Promise<ProviderEvent[]> 
 const usageOf = (events: ProviderEvent[]) => events.find((e): e is Extract<ProviderEvent, { type: "usage" }> => e.type === "usage");
 
 describe("OpenAI's fast and ultrafast rows (0.0.108)", () => {
+  test("an exhausted account never resends a fast request at either speed", async () => {
+    for (const code of ["insufficient_quota", "usage_limit_reached"]) {
+      const s = start(() => Response.json({ error: { code } }, { status: 429 }));
+      const events = await openaiTurn(s.url, "gpt-6.2-sol-fast");
+      expect(s.bodies).toHaveLength(1);
+      expect(events.at(-1)).toMatchObject({ type: "error", error: { providerCode: code, retryable: false } });
+    }
+  });
+
   test("the fast row sends its base model with service_tier \"fast\"; the base row sends no tier", async () => {
     const s = start(() => okStream("priority"));
     await openaiTurn(s.url, "gpt-6.2-sol-fast");

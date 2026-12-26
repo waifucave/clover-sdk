@@ -89,6 +89,13 @@ async function run(url: string, model: string): Promise<ProviderEvent[]> {
 const usageOf = (events: ProviderEvent[]) => events.find((e): e is Extract<ProviderEvent, { type: "usage" }> => e.type === "usage");
 
 describe("a faster mode's row on the Messages wire (0.0.108)", () => {
+  test("a billing refusal ends the request even on a fast row", async () => {
+    const s = start([() => Response.json({ error: { type: "billing_error" } }, { status: 429 }), ok]);
+    const events = await run(s.url, "claude-opus-5-5-fast");
+    expect(s.seen).toHaveLength(1);
+    expect(events.at(-1)).toMatchObject({ type: "error", error: { code: "billing", retryable: false } });
+  });
+
   test("the fast row sends its BASE model id with speed: \"fast\"; the base row sends neither", () => {
     const fast = buildRequestBody(request("claude-opus-5-5-fast"), findDescriptor(catalog, "anthropic", "claude-opus-5-5-fast"), {});
     expect(fast["model"]).toBe("claude-opus-5-5");
