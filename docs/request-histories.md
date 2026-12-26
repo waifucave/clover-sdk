@@ -24,6 +24,8 @@ The [Agents SDK guide](https://github.com/openai/openai-agents-python/blob/main/
 
 ## Google generateContent and Vertex
 
+For an imported trace without a native signature, Google's [transfer instructions](https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures) specify a fixed marker. Apply it only to the first imported call in an active step with a known different origin. Keep native signatures unchanged.
+
 - [Content and parts](https://ai.google.dev/api/caching) carry user and model turns. Group calls on the model turn and all responses at the start of the following user turn in call order. Match function names because this mapping does not use a wire call ID. Arguments and response are objects. Empty output still has a response object. [Multimodal results](https://ai.google.dev/gemini-api/docs/function-calling) can carry nested image parts on recent models. Older models get images after all results.
 - [Thought signatures](https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures) stay attached to their own part. Gemini 3 and later validate the first call in each step of the current turn. Parallel calls share that first signature. A signed empty text part can be meaningful. The [Vertex guide](https://cloud.google.com/vertex-ai/generative-ai/docs/multimodal/function-calling) recommends names beginning with a letter or underscore, then letters, digits, dots, underscores or hyphens up to 64 characters. The Gemini REST declaration allows up to 128 and also colons. Use an object parameter schema.
 

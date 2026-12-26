@@ -21,13 +21,14 @@ import { checked, providerIds, wireNames, wires, type Wire } from "./history-che
 import "./mock.ts";
 
 const renderer = createHistoryRenderer(createRegistry(fixtureCatalog([], [])));
-const identity = (wire: Wire) => ({ providerId: providerIds[wire], modelKey: providerIds[wire] + "/fixture", family: wires[wire].family, continuationDomain: "test-" + wire });
+const model = (wire: Wire) => wire === "google" || wire === "vertex" ? "gemini-3-fixture" : "fixture";
+const identity = (wire: Wire) => ({ providerId: providerIds[wire], modelKey: providerIds[wire] + "/" + model(wire), family: wires[wire].family, continuationDomain: "test-" + wire });
 
 function request(w: Wire, input: ProviderRequest, history: ProviderMessage[]): TurnRequest {
   const messages = renderer.render(history, new Map(), { ...identity(w), readableState: "none", readsImages: w !== "local" });
   const { sink: _sink, signal: _signal, effort, thinking, messageCacheTtl, promptCacheOption, toolChoice, ...fields } = input;
   return {
-    ...fields, model: "fixture", messages,
+    ...fields, model: model(w), messages,
     ...(effort !== undefined ? { effort } : {}), ...(thinking !== undefined ? { thinking } : {}),
     ...(messageCacheTtl ? { messageCacheTtl } : {}), ...(promptCacheOption ? { promptCacheOption } : {}), ...(toolChoice ? { toolChoice } : {}),
   };
@@ -76,6 +77,7 @@ async function life(seed: number) {
       // Every ordered pair and back. Render the same snapshot independently
       // for each target: a switch cannot alter the next native replay.
       if (step === "parallel" && round === 1) {
+        if (w !== "chat" && w !== "local") assert(JSON.stringify(live).includes("signature-" + w), "native replay on " + w);
         for (const other of wireNames) {
           const away = await checked(other, request(other, input, input.messages));
           assert.deepEqual(await checked(other, request(other, input, disk)), away);
@@ -127,7 +129,7 @@ async function life(seed: number) {
           const signature = "signature-" + w;
           const items = w === "google" || w === "vertex" ? [{ partIndex: 0, kind: "function-call", callId: calls[0]!.id, signature }]
             : w === "bedrock" ? [{ reasoningContent: { reasoningText: { text: "plan", signature } } }]
-            : wires[w].protocol === "openai-responses" ? [{ type: "reasoning", summary: [], encrypted_content: signature }] : [];
+            : wires[w].protocol === "openai-responses" || w === "azure" ? [{ type: "reasoning", summary: [], encrypted_content: signature }] : [];
           return { kind: "tool_use", calls, usage: { inputTokens: step === "long" ? 9300 + round : 10, outputTokens: 1 },
             ...(w === "messages" ? { thinking: { blocks: [{ type: "thinking", thinking: "plan", signature }] } } : {}),
             ...(items.length ? { nativeState: { family: wires[w].family, continuationDomain: identity(w).continuationDomain, items } } : {}) };

@@ -304,6 +304,10 @@ interface SerializeResult {
  * endpoint rejects.
  */
 export function toContents(messages: ProviderMessageLike[], opts: { functionResponseParts?: boolean } = {}): SerializeResult {
+  return serializeContents(messages, opts);
+}
+
+function serializeContents(messages: ProviderMessageLike[], opts: { functionResponseParts?: boolean; transferTo?: { providerId: string; modelKey: string } }): SerializeResult {
   // INCREMENTAL, not a pre-pass over the whole history, and the difference is a live bug rather than
   // a style choice. This family's `functionCall` carries no id, so Winter mints one -- and a
   // per-stream counter re-mints the same first id on every turn. A flat pre-pass map is therefore
@@ -315,6 +319,7 @@ export function toContents(messages: ProviderMessageLike[], opts: { functionResp
   // because either one alone leaves the other's failure mode reachable.)
   const names = new Map<string, string>();
   const entries: GoogleEntryBuckets[] = [];
+  const imported = new Set<WirePart>();
   let droppedForeignReasoning = 0;
 
   for (const message of messages) {
@@ -374,10 +379,14 @@ export function toContents(messages: ProviderMessageLike[], opts: { functionResp
         case "tool_use": {
           names.set(block.id, block.name);
           const signature = items.find((i) => i.callId === block.id)?.signature;
-          entry.rest.push({
+          const part: WirePart = {
             functionCall: { name: block.name, args: typeof block.input === "object" && block.input !== null ? block.input : {} },
             ...(signature !== undefined ? { thoughtSignature: signature } : {}),
-          });
+          };
+          entry.rest.push(part);
+          const origin = message.origin;
+          if (signature === undefined && opts.transferTo && origin &&
+            (origin.providerId !== opts.transferTo.providerId || origin.modelKey !== opts.transferTo.modelKey)) imported.add(part);
           break;
         }
         case "tool_result": {
@@ -433,6 +442,18 @@ export function toContents(messages: ProviderMessageLike[], opts: { functionResp
     .map((entry) => ({ role: entry.role, parts: [...entry.results, ...entry.followUps, ...entry.decorations, ...entry.rest] }))
     .filter((entry) => entry.parts.length > 0);
 
+  // Gemini 3+ validates the first call of each step since the last ordinary
+  // user input. For transferred traces Google specifies a fixed marker.
+  // Never synthesize a model signature or replace one the model returned.
+  // https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures
+  if (imported.size) {
+    for (let i = contents.length - 1; i >= 0; i--) {
+      const { role, parts } = contents[i]!;
+      if (role === "user" && !parts.some((p) => p.functionResponse)) break;
+      const first = parts.find((p) => p.functionCall);
+      if (first && imported.has(first)) first.thoughtSignature = "context_engineering_is_the_way_to_go";
+    }
+  }
   return { contents, droppedForeignReasoning };
 }
 
@@ -602,7 +623,12 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     throw capabilityRefusal(`thinking budget ${budget} does not fit inside maxOutputTokens ${declaredMax}; the budget must be strictly smaller`);
   }
 
-  const { contents, droppedForeignReasoning } = toContents(req.messages, { functionResponseParts: geminiTakesFunctionResponseParts(req.model) });
+  const recent = geminiTakesFunctionResponseParts(req.model);
+  const providerId = ctx.connection.providerId;
+  const { contents, droppedForeignReasoning } = serializeContents(req.messages, {
+    functionResponseParts: recent,
+    ...(recent ? { transferTo: { providerId, modelKey: descriptor?.key ?? `${providerId}/${req.model}` } } : {}),
+  });
   // ONE EVENT PER DROPPED BLOCK, so the COUNT is the number of events rather than a number wedged
   // into a field named `bytes`. `ProviderContext.log`'s shape is frozen (`{kind, providerId, model?,
   // bytes?}`) and has no count field; misusing the byte field would put a block count into whatever

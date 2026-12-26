@@ -273,6 +273,29 @@ const http = (f: Fake): Recorded[] => f.recorded.filter((r) => r.transport === "
 // --- rows ---------------------------------------------------------------------------------------------------
 
 describe("Responses WebSocket mode: continuity", () => {
+  test("a missing result is repaired before the socket delta, and a new prefix sends no stale call", async () => {
+    const ws = fake({ script: toolRound });
+    const adapter = adapterFor(ws);
+    const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
+    await turn(adapter, history);
+    const reply = history.pop()!;
+    const id = (reply.content as Array<{ tool_use_id: string }>)[0]!.tool_use_id;
+    history.push({ role: "user", content: "continue" });
+    await turn(adapter, history);
+    await turn(adapter, [{ role: "user", content: "summary" }, reply, { role: "user", content: "next" }]);
+    const frames = wsFrames(ws);
+    expect(frames).toHaveLength(3);
+    expect(frames[1]!.body["previous_response_id"]).toBe("resp_ws_1");
+    expect(frames[1]!.body["input"]).toEqual([
+      { type: "function_call_output", call_id: id, output: "[interrupted]" },
+      { type: "message", role: "user", content: [{ type: "input_text", text: "continue" }] },
+    ]);
+    expect(frames[2]!.body["previous_response_id"]).toBeUndefined();
+    expect(JSON.stringify(frames[2]!.context)).not.toContain(id);
+    expect(JSON.stringify(frames[2]!.context)).toContain("summary");
+    expect(http(ws)).toHaveLength(0);
+  });
+
   test("chained turns send only the new items, with previous_response_id, and store stays false on every frame", async () => {
     const ws = fake({ script: toolRound });
     const ref = fake({ script: toolRound });

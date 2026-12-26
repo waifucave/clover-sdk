@@ -305,5 +305,13 @@ export async function capture(wire: Wire, req: TurnRequest, ctx = wireContext(wi
 export async function checked(wire: Wire, req: TurnRequest): Promise<Row> {
   const body = await capture(wire, req);
   checkBody(wire, body, req.resumesPausedTurn);
+  if ((wire === "google" || wire === "vertex") && /gemini-(?:[3-9]|\d{2,}|helium)/i.test(req.model)) {
+    for (const turn of list(body.contents).reverse()) {
+      const parts = list(turn.parts);
+      if (turn.role === "user" && !parts.some((p) => p.functionResponse)) break;
+      const first = parts.find((p) => p.functionCall);
+      if (first) string(first.thoughtSignature);
+    }
+  }
   return body;
 }

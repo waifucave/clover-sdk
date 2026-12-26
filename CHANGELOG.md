@@ -6,6 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- When Gemini takes over during a tool loop, it receives the documented marker for calls imported from another model. The original model's saved state is unchanged.
+
 - An empty reply or an answer cut after reasoning no longer leaves empty text or an isolated reasoning item on later requests. Empty tool results still answer their calls.
 
 - Switching to Messages, Bedrock Converse or Mistral can replay calls with IDs from a different provider. A compatible ID is used for both the call and its reply without changing the saved conversation.
