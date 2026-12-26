@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## 0.0.160
+## Unreleased
 
 - Google's live transcription sends its key in the request header, never in the address, and also works through a host's own connection.
 - When a provider rejects the shape of an earlier exchange before answering, the session can send a simpler copy and remember the accepted form. Compaction uses the same repair. No tool runs again and the saved conversation stays intact.
@@ -30,6 +30,9 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Compacting again after reopening or forking keeps the same prompts and replies in order. Resuming at a named entry also restores the messages kept across an earlier compaction.
 - A tool call with unreadable JSON arguments gets an error result without running the tool or its hooks. Other complete calls in the batch can still finish.
 - Compaction keeps parallel calls stored in separate entries together, even when their results share a message with ordinary text. Changing effort also leaves those results beside their calls.
+
+## 0.0.160
+
 - A tool that returned a picture and then failed no longer stops the conversation. Claude takes only text in a failed result, so the picture now follows the results of that turn. Conversations that already hold such a result go on. The same on Bedrock.
 
 ## 0.0.159
