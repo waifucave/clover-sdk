@@ -66,6 +66,39 @@ describe("canonicalWindowsPath", () => {
   });
 });
 
+describe("file rules on a remote share in a Windows session with no sandbox", () => {
+  const place = {
+    cwd: "C:\\work", home: "C:\\Users\\me", windows: true, windowsShares: true,
+    canonical: (p: string) => p.replace(/^Z:/i, "\\\\storage\\team\\notes"),
+    localVolume: () => false,
+  };
+  const one = (pattern: string) => [{ pattern, entry: pattern }];
+  const blocked = "//UNC/storage/team/notes/private/**";
+  const file = "\\\\storage\\team\\notes\\private\\draft.txt";
+
+  test("a share rule holds for its UNC and mapped spellings, and the drive's rule holds on the share", () => {
+    for (const path of [file, "//STORAGE/Team/notes/private/draft.txt", "\\\\?\\UNC\\storage\\team\\notes\\private\\draft.txt", "Z:\\private\\draft.txt"]) {
+      for (const rule of [blocked, "//Z:/private/**", "//**/draft.txt"]) {
+        expect(matchFileRulesGrouped(one(rule), path, place, "denyAsk")).toBe(rule);
+      }
+    }
+    expect(matchFileRulesGrouped(one(blocked), "\\\\storage\\team\\notes\\open.txt", place, "denyAsk")).toBeNull();
+    expect(matchFileRulesGrouped(one(blocked), file, place, "allow")).toBe(blocked);
+    expect(matchFileRulesGrouped(one("//Z:/private/**"), file, place, "allow")).toBeNull();
+    expect(windowsFileRulePlacementNotice(blocked)).toBeUndefined();
+  });
+
+  test("a share without a matching rule is open; an unverified or local share, a device and a sandboxed call are refused", () => {
+    expect(matchFileRulesGrouped([], file, place, "denyAsk")).toBeNull();
+    for (const p of ["\\\\localhost\\team\\a", "\\\\storage\\C$\\a", "\\\\.\\pipe\\name", "\\\\?\\Volume{1}\\a", "\\\\storage"]) {
+      expect(() => matchFileRulesGrouped([], p, place, "denyAsk")).toThrow(WindowsPathNotJudgeable);
+    }
+    expect(() => matchFileRulesGrouped([], file, { ...place, localVolume: () => true }, "denyAsk")).toThrow(WindowsPathNotJudgeable);
+    expect(() => matchFileRulesGrouped([], file, { ...place, windowsShares: false }, "denyAsk")).toThrow(WindowsPathNotJudgeable);
+    expect(() => matchFileRulesGrouped([], file, { ...place, canonical: () => "C:\\work\\other" }, "denyAsk")).toThrow(WindowsPathNotJudgeable);
+  });
+});
+
 // The Windows branch of `matchFileRulesGrouped` itself, with the platform and the canonical lookup injected (it runs on any OS; the real junction test below runs only on Windows).
 describe("matchFileRulesGrouped on Windows", () => {
   const ROOT = "C:\\root";

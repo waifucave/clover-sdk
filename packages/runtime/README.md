@@ -6,6 +6,17 @@ that the compiled `winter` binary runs. Most hosts never install this package â€
 
 This package is for a host that wants to run sessions **in its own process** instead. It is Bun-only.
 
+## Windows network folders
+
+When the host explicitly sets `sandbox.enabled` to `false`, the file tools can use a remote share such as
+`\\storage\team\notes`. Write a rule for that folder as `Read(//UNC/storage/team/notes/**)`. A deny also applies
+through a mapped drive. A deny on a mapped drive such as `Read(//Z:/notes/**)` is checked when the same
+folder is named by its share path. A rule for every folder, such as `Read(//**/.env)`, applies there too.
+
+The runtime still refuses device paths, shares pointing back to this environment, and shares whose volume it
+cannot identify. A sandboxed session gets no new access. These rules apply to file tools. A command run
+without a sandbox has the access of the Windows account that runs it.
+
 ## Install
 
 This package is published to **two registries**, and which one you want depends on who you are.

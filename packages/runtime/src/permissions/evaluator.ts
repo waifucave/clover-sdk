@@ -322,6 +322,8 @@ export interface EvaluationContext {
   cwd: string;
   /** Judge Windows paths (the platform, injectable for tests); the running platform when absent. */
   windows?: boolean;
+  /** The session explicitly runs without a command sandbox. Only its file tools can judge remote Windows shares. */
+  windowsShares?: boolean;
   /**
    * Does this Bash call's `dangerouslyDisableSandbox` actually take it OUT of a sandbox it would
    * otherwise run in? (dist-session fixes, lane C C3 -- the call would be sandboxed without the flag
@@ -1134,7 +1136,7 @@ function findMatchingFileRuleEntry(
     // settings-source root through to matchFileRulesGrouped's per-candidate anchor resolution.
     candidates.push({ entry, pattern: entry.rule.specifier.source, ...(entry.sourceDir !== undefined ? { sourceDir: entry.sourceDir } : {}) });
   }
-  if (candidates.length === 0) return undefined;
+  if (candidates.length === 0 && !ctx.windowsShares) return undefined;
 
   const absPath = resolveTargetPath(path, ctx.cwd);
   const target = resolveRealTarget(absPath);
@@ -1149,7 +1151,7 @@ function findMatchingFileRuleEntry(
   // composer, reused here rather than invented fresh: it does not by itself defeat an otherwise-full
   // allow match, and it cannot by itself manufacture a deny match.
   const chainTarget = resolveSymlinkTargetChain(absPath);
-  const matchAt = (candidatePath: string): SourcedRuleEntry | null => matchFileRulesGrouped(candidates, candidatePath, { cwd: ctx.cwd, home: ctx.home }, direction);
+  const matchAt = (candidatePath: string): SourcedRuleEntry | null => matchFileRulesGrouped(candidates, candidatePath, rulePlace(ctx, call), direction);
   if (direction === "allow") {
     // Fix round 5 (promoted minor, the re-review of 57e7fef..20b623e): when the raw candidate path
     // does not match an allow rule, its TRUSTED-SYMLINK-ALIASED spelling is tried too, as Claude Code
@@ -1464,6 +1466,10 @@ function ruleNamesSameFile(pattern: string, sourceDir: string | undefined, targe
   return abs !== undefined && firstSameFile(target, [abs]) !== undefined;
 }
 
+function rulePlace(ctx: EvaluationContext, call: PermissionCall) {
+  return { cwd: ctx.cwd, home: ctx.home, windowsShares: ctx.windowsShares === true && fileRuleKindFor(call.toolName) !== undefined };
+}
+
 function findFileDenyBlockingEdit(call: PermissionCall, ctx: EvaluationContext): SourcedRuleEntry | undefined {
   const candidatePaths = extractCandidateWritePaths(call, ctx);
   if (candidatePaths.length === 0) return undefined;
@@ -1502,9 +1508,9 @@ function findFileDenyBlockingEdit(call: PermissionCall, ctx: EvaluationContext):
       // function's own header already discloses it is Winter-only.
       const chainTarget = resolveSymlinkTargetChain(absPath);
       return (
-        matchesSingleFileRulePattern(pattern, absPath, { cwd: ctx.cwd, home: ctx.home }, "denyAsk") ||
-        matchesSingleFileRulePattern(pattern, target, { cwd: ctx.cwd, home: ctx.home }, "denyAsk") ||
-        (chainTarget !== undefined && matchesSingleFileRulePattern(pattern, chainTarget, { cwd: ctx.cwd, home: ctx.home }, "denyAsk")) ||
+        matchesSingleFileRulePattern(pattern, absPath, rulePlace(ctx, call), "denyAsk") ||
+        matchesSingleFileRulePattern(pattern, target, rulePlace(ctx, call), "denyAsk") ||
+        (chainTarget !== undefined && matchesSingleFileRulePattern(pattern, chainTarget, rulePlace(ctx, call), "denyAsk")) ||
         ruleNamesSameFile(pattern, entry.sourceDir, target, ctx)
       );
     };
@@ -1541,7 +1547,7 @@ function crashCheckEditRulesDuringRead(rules: SourcedRuleSet, call: PermissionCa
   const path = typeof rawPath === "string" ? rawPath : rawPath === undefined && (call.toolName === "Glob" || call.toolName === "Grep") ? "." : undefined;
   if (path === undefined) return;
   const pool = ctx.allowManagedPermissionRulesOnly ? rules.entries.filter((e) => e.source === "managed") : rules.entries;
-  const opts = { cwd: ctx.cwd, home: ctx.home };
+  const opts = rulePlace(ctx, call);
 
   function candidatesFor(behavior: PermissionBehavior): FileRuleCandidate<SourcedRuleEntry>[] {
     const out: FileRuleCandidate<SourcedRuleEntry>[] = [];

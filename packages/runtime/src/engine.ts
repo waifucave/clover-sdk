@@ -4126,6 +4126,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     return {
       policy: policyStateStore.getState(),
       cwd: currentCwd,
+      ...(process.platform === "win32" && config.sandbox?.enabled === false && sessionSandbox.enabled === false ? { windowsShares: true } : {}),
       ...(signal !== undefined ? { signal } : {}),
       sessionRoot,
       home: permissionHome,
