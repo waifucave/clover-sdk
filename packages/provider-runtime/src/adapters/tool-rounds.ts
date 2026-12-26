@@ -78,9 +78,15 @@ function portableIds(req: TurnRequest, ctx: ProviderContext, target?: Target): T
  * an old call from a later turn or execute anything to recover a missing result.
  */
 export function completeToolRounds(req: TurnRequest, ctx: ProviderContext, target?: Target): TurnRequest {
-  const messages = req.messages;
+  // Empty assistant entries contribute no wire turn. In particular one
+  // between the replies of a split batch cannot end it early. A signed
+  // continuation with no visible text still belongs to its serializer.
+  const messages = req.messages.filter((m) =>
+    m.role !== "assistant" || m.nativeState !== undefined || m.decoration !== undefined ||
+    (typeof m.content === "string" ? m.content.length > 0 : m.content.some((b) => b.type !== "text" || b.text.length > 0)));
   const out: ProviderMessageLike[] = [];
-  let changed = false;
+  let changed = messages.length !== req.messages.length;
+  if (changed) ctx.log({ kind: "provider.request.empty-assistant", providerId: ctx.connection.providerId });
   const report = (kind: "unanswered-call" | "unmatched-result" | "result-order") => {
     changed = true;
     ctx.log({ kind: "provider.request." + kind, providerId: ctx.connection.providerId });
@@ -137,6 +143,6 @@ export function completeToolRounds(req: TurnRequest, ctx: ProviderContext, targe
   if (!changed) return portableIds(req, ctx, target);
   // An isolated orphan with no conversation at all is still a caller error.
   // Never invent an instruction just to have something to send.
-  if (!out.length) throw new ProviderRequestError({ code: "capability", retryable: false, message: "The only tool_result has no matching tool_use and there is no other input." });
+  if (!out.length) throw new ProviderRequestError({ code: "capability", retryable: false, message: messages.length ? "A tool_result has no matching tool_use and there is no other input." : "The conversation has no input." });
   return portableIds({ ...req, messages: out }, ctx, target);
 }

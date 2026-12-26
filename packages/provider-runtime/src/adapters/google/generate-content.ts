@@ -363,6 +363,8 @@ export function toContents(messages: ProviderMessageLike[], opts: { functionResp
           // one text part per message, so the first text-keyed item is the one that belongs here.
           const signature = textItems[textOrdinal]?.signature;
           textOrdinal++;
+          // A signed empty part is a continuation token in its own right.
+          if (!block.text.length && signature === undefined) break;
           entry.rest.push({ text: block.text, ...(signature !== undefined ? { thoughtSignature: signature } : {}) });
           break;
         }

@@ -359,6 +359,7 @@ function userContentParts(blocks: ReturnType<typeof asBlocks>, decoration?: stri
   if (decoration !== undefined) parts.push({ type: "text", text: decoration });
   for (const block of blocks) {
     if (block.type === "text") {
+      if (block.text.length === 0) continue;
       text += text.length > 0 ? `\n${block.text}` : block.text;
       parts.push({ type: "text", text: block.text });
     } else if (block.type === "image") {
@@ -583,6 +584,7 @@ export function mapChatMessages(
       const details = opts.replayReasoningDetails === true ? replayableReasoningDetails((message.nativeState?.items ?? []).filter(isReasoningDetailsItem).flatMap((i) => i.details)) : [];
       // 2026-10-29: Mistral's ThinkChunks, the same renderer guarantee again.
       const thinkChunks = opts.replayThinkChunks === true ? (message.nativeState?.items ?? []).filter(isThinkChunksItem).flatMap((i) => i.chunks) : [];
+      if (!text && !toolCalls.length && !exposed && !details.length && !thinkChunks.length) continue;
       // WS-21 fix round 24: CONSECUTIVE assistant messages become ONE wire message. claude writes a
       // parallel tool batch as one transcript entry per call, so a history rebuilt from its
       // transcript carries the batch as N one-call assistant messages followed by N results. This

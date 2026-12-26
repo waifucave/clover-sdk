@@ -302,7 +302,13 @@ export function mapResponsesInput(messages: readonly ProviderMessageLike[], opts
     }
     if (carriesToolResults && contentParts.length > 0 && carriesToolResultsAt(messages, messageIndex + 1)) carried = [...contentParts];
     else if (contentParts.length > 0) out.push({ type: "message", role: wireRole, content: contentParts });
-    if (layout !== undefined) out.push(...interleaveWithLayout(vendorItems, out.splice(ownStart), layout));
+    // A turn cut after reasoning but before its message or call has no
+    // following item to replay. It cannot borrow one from a later turn.
+    // Keep the sidecar (and all complete turns) intact.
+    if (out.length === ownStart && vendorItems.length && vendorItems.every((item) => (item as { type?: string } | null)?.type === "reasoning")) {
+      out.length = outBefore;
+      opts.onOrphanReasoning?.();
+    } else if (layout !== undefined) out.push(...interleaveWithLayout(vendorItems, out.splice(ownStart), layout));
     // "after-user": the waiting update lands right after the user message it was placed before --
     // Codex's position (the tail of `input`, behind the prompt). Only a HUMAN message counts, never a
     // tool output.
@@ -331,6 +337,7 @@ export const CONFIGURATION_UPDATE_PLACEMENT: "before-user" | "after-user" = "bef
 
 /** WS-23 (midconv): request-mapping knobs the probe script (and tests) can override. */
 export interface ResponsesInputOptions {
+  onOrphanReasoning?: () => void;
   /** Defaults to `CONFIGURATION_UPDATE_PLACEMENT`. */
   configurationUpdatePlacement?: "before-user" | "after-user";
   /** The row documents client tool search: ToolSearch calls and results take the native items (needs `tools`). */
@@ -621,6 +628,7 @@ export function buildResponsesBody(
     ...(variant?.field === "service_tier" ? { service_tier: variant.value } : {}),
     ...(req.system !== undefined && req.system.length > 0 ? { instructions: req.system } : {}),
     input: mapResponsesInput(req.messages, {
+      ...(opts.onOrphanReasoning !== undefined ? { onOrphanReasoning: opts.onOrphanReasoning } : {}),
       ...(opts.configurationUpdatePlacement !== undefined ? { configurationUpdatePlacement: opts.configurationUpdatePlacement } : {}),
       ...(opts.toolResultImages !== undefined ? { toolResultImages: opts.toolResultImages } : {}),
       ...(clientToolSearch ? { clientToolSearch: true, tools: req.tools } : {}),
@@ -1770,7 +1778,10 @@ export async function* responsesTurn(
       identity: identityForTurn(options, ctx, req.cacheKey),
       userSupplied: ctx.connection.headers,
     });
-    const inputOptions: ResponsesInputOptions = { toolResultImages: toolResultImagesFor(ctx.connection.providerId) };
+    const inputOptions: ResponsesInputOptions = {
+      toolResultImages: toolResultImagesFor(ctx.connection.providerId),
+      onOrphanReasoning: () => ctx.log({ kind: "provider.request.orphan-reasoning", providerId: ctx.connection.providerId }),
+    };
     plan = { model: req.model, url: urlFor(endpoint.baseUrl), headers, endpoint, ctx, options, body: JSON.stringify(buildResponsesBody(req, reasoning, descriptor, inputOptions)), streamTools: responsesStreamTools(req, descriptor) };
     if (websocket !== undefined) {
       const socket = responsesSocketFor(websocket, { req, ctx, options, descriptor, endpoint, url: plan.url, headers, inputOptions });

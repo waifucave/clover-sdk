@@ -236,7 +236,10 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
     if (auth.material === null) throw new CodexAuthRefusal("not signed in to a ChatGPT account — run the host's codex sign-in");
     if (auth.material.kind !== "oauth") throw new CodexAuthRefusal(`codex-oauth needs an oauth credential, not "${auth.material.kind}"`);
     tokens = auth.material;
-    const inputOptions: ResponsesInputOptions = { toolResultImages: toolResultImagesFor("codex-oauth") };
+    const inputOptions: ResponsesInputOptions = {
+      toolResultImages: toolResultImagesFor("codex-oauth"),
+      onOrphanReasoning: () => ctx.log({ kind: "provider.request.orphan-reasoning", providerId: ctx.connection.providerId }),
+    };
     // 0.0.154: which cache a request belongs to, as the vendor's own client says it: every agent under a conversation goes
     // under the MAIN one's id, in the header and in the body, with a thread of its own (codex-rs `core/src/client.rs` at
     // f8cc658d46: `responses_session_id`, `session_derived_cache_key`). A lifetime is never asked of this backend.

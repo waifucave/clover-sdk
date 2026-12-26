@@ -221,6 +221,7 @@ function referenceNames(block: Record<string, unknown>): string[] {
 }
 
 function toWireBlocks(block: ContentBlockLike, referable: Referable): Record<string, unknown>[] {
+  if (block.type === "text" && !block.text.length) return [];
   if (block.type === "tool_result") return toolResultWireBlocks(block, referable);
   if (block.type !== "tool_reference") return [toWireBlock(block, referable)];
   // WS-23: no longer a refusal. A `tool_reference` whose tool this request declares deferred is
@@ -293,7 +294,7 @@ function toolResultWireBlocks(block: Extract<ContentBlockLike, { type: "tool_res
   if (references.length === 0 && nestedReferences.length === 0) {
     // Every reference it held named a tool that is gone: say so rather than send an empty result.
     const emptied = Array.isArray(block.content) && block.content.some((b) => b.type === "tool_reference") && innerBlocks.length === 0;
-    return [{ type: "tool_result", tool_use_id: block.tool_use_id, content: emptied ? TOOL_REFERENCES_REMOVED_TEXT : inner, ...flags }];
+    return [{ type: "tool_result", tool_use_id: block.tool_use_id, content: emptied ? TOOL_REFERENCES_REMOVED_TEXT : inner.length ? inner : "", ...flags }];
   }
   const displaced = innerBlocks.filter((b) => b["type"] !== "tool_reference");
   return [{ type: "tool_result", tool_use_id: block.tool_use_id, content: [...nestedReferences, ...references], ...flags }, ...displaced];
