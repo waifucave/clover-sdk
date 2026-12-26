@@ -51,6 +51,7 @@
 //      -- the same order a consumer would have seen, since every retry precedes the stream by
 //      construction.
 import { completeToolRounds } from "../tool-rounds.ts";
+import { completeToolInput } from "../tool-input.ts";
 import { cacheControlFor, resolveCacheTtls, type CacheTtl } from "../cache-ttl.ts";
 import type { WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
@@ -1615,9 +1616,21 @@ interface OpenBlock {
   data: string | undefined;
   toolId: string | undefined;
   initialInput?: string;
-  hasInputDelta?: boolean;
+  inputJson?: string;
+  damaged?: boolean;
   /** 0.0.47: this thinking/redacted block's live `reasoning_progress` key, when it opened one. */
   progress?: string;
+}
+
+/** Some compatible hosts put the whole input in the start block. A streaming host instead
+ * sends an empty placeholder there, which cannot stand in for a missing argument stream. */
+function* closeMessageTool(block: OpenBlock, requireObject: boolean): Generator<ProviderEvent> {
+  if (block.type !== "tool_use" || !block.toolId) return;
+  if (requireObject && !completeToolInput(block.inputJson || block.initialInput || "")) {
+    throw new ProviderRequestError(malformed("the tool block ended before the input was complete"));
+  }
+  if (!block.inputJson && block.initialInput) yield { type: "tool_call_delta", id: block.toolId, argumentsJsonDelta: block.initialInput };
+  yield { type: "tool_call_end", id: block.toolId };
 }
 
 /**
@@ -1762,6 +1775,7 @@ async function openCommittedStream(stream: AsyncGenerator<SseEvent>): Promise<{ 
     } catch {
       return { frames: stream, buffered };
     }
+    if (!payload || typeof payload !== "object") return { frames: stream, buffered };
     const type = typeof payload["type"] === "string" ? payload["type"] : sse.event;
     if (type === "message_start") continue;
     if (type === "error") {
@@ -2115,7 +2129,13 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
         let payload: Record<string, unknown>;
         try {
           payload = JSON.parse(sse.data) as Record<string, unknown>;
+          if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("expected an event object");
         } catch {
+          const tools = [...blocks.values()].filter((b) => b.type === "tool_use");
+          if (tools.length && (!sse.event || sse.event === "content_block_delta")) {
+            for (const tool of tools) tool.damaged = true;
+            continue;
+          }
           yield { type: "error", error: malformed(`an unparseable ${sse.event ?? "unnamed"} frame`) };
           return;
         }
@@ -2167,10 +2187,8 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             const index = typeof payload["index"] === "number" ? payload["index"] : -1;
             const block = (payload["content_block"] ?? {}) as Record<string, unknown>;
             const blockType = typeof block["type"] === "string" ? block["type"] : "text";
-            if (blocks.has(index)) {
-              yield { type: "error", error: malformed("a second block opened at an occupied index") };
-              return;
-            }
+            const previous = blocks.get(index);
+            if (previous) yield* closeMessageTool(previous, true);
             // A block this adapter does not surface is missing from the runtime's copy of the reply.
             if (blockType !== "text" && blockType !== "thinking" && blockType !== "redacted_thinking" && blockType !== "tool_use") holder.fold.markOpaque();
             const open: OpenBlock = {
@@ -2226,7 +2244,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
                 yield { type: "error", error: malformed("tool input without a matching open call") };
                 return;
               }
-              if (delta["partial_json"]) open.hasInputDelta = true;
+              open.inputJson = (open.inputJson ?? "") + delta["partial_json"];
               yield { type: "tool_call_delta", id: open.toolId, argumentsJsonDelta: delta["partial_json"] };
             }
             break;
@@ -2264,8 +2282,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
               if (captureEvent === "message-stop") heldThinking.push(block);
               else yield { type: "native_thinking_block", block };
             } else if (open.type === "tool_use" && open.toolId !== undefined) {
-              if (open.initialInput && !open.hasInputDelta) yield { type: "tool_call_delta", id: open.toolId, argumentsJsonDelta: open.initialInput };
-              yield { type: "tool_call_end", id: open.toolId };
+              yield* closeMessageTool(open, open.damaged === true);
             }
             break;
           }
@@ -2284,10 +2301,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             break;
           }
           case "message_stop":
-            if (stopReason !== "max_tokens" && stopReason !== "refusal" && [...blocks.values()].some((b) => b.type === "tool_use")) {
-              yield { type: "error", error: malformed("the message ended before a tool block closed") };
-              return;
-            }
+            for (const open of blocks.values()) yield* closeMessageTool(open, stopReason !== "max_tokens" && stopReason !== "refusal");
             if (toolIds.size && stopReason === "end_turn") stopReason = "tool_use";
             sawMessageStop = true;
             // WS-23 CAVEAT: a row that defers its capture to `message_stop` releases its thinking blocks

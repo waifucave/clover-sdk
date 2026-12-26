@@ -113,7 +113,9 @@ for (const [providerId, adapter] of Object.entries(surfaces)) {
       const broken = wire.replace(/(data: .*?(?:tool_calls|content_block_start|output_item\.added).*?\r\n\r\n)/, '$1data: {"delta":\r\n\r\n');
       expect(broken).not.toBe(wire);
       const damaged = await runWithProviderTransport(async () => new Response(broken), () => collect(adapter.streamTurn({ model: "fixture", messages: [{ role: "user", content: "go" }] }, ctx)));
-      expect(damaged.filter((e) => e.type === "done" || e.type === "error").map((e) => e.type)).toEqual([providerId === "anthropic" ? "error" : "done"]);
+      expect(damaged.filter((e) => e.type === "done" || e.type === "error").map((e) => e.type)).toEqual(["done"]);
+      const recovered = await foldProviderStream((async function* () { yield* damaged; })());
+      expect(recovered).toMatchObject({ kind: "tool_use", calls: [{ name: "Read", input: args }] });
     }
     for (const mode of ["cut", "failed", "unfinished"] as const) {
       const failed = await read(mode);
@@ -137,7 +139,7 @@ function answer(provider: string, mode: Mode): Uint8Array {
     const frames = [
       converseStreamEvent("messageStart", { role: "assistant" }),
       converseStreamEvent("contentBlockStart", { ...at, start: { toolUse: { toolUseId: "c", name: "Read" } } }),
-      converseStreamEvent("contentBlockDelta", { ...at, delta: { toolUse: { input: JSON.stringify(args) } } }),
+      converseStreamEvent("contentBlockDelta", { ...at, delta: { toolUse: { input: mode === "unfinished" ? '{"path":' : JSON.stringify(args) } } }),
     ];
     if (complete) frames.push(converseStreamEvent("contentBlockStop", at));
     if (failed) frames.push(converseStreamException("validationException", { message: "Invalid input" }));
@@ -145,7 +147,8 @@ function answer(provider: string, mode: Mode): Uint8Array {
     return concatFrames(frames);
   }
   if (provider === "anthropic") {
-    return sse({ type: "message_start", message: {} }, { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "c", name: "Read", input: args } },
+    return sse({ type: "message_start", message: {} }, { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "c", name: "Read", input: mode === "unfinished" ? {} : args } },
+      ...(mode === "unfinished" ? [{ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"path":' } }] : []),
       ...(complete ? [{ type: "content_block_stop", index: 0 }] : []), ...(failed ? [{ type: "error", ...error }] : []),
       ...(cut ? [] : [{ type: "message_delta", delta: { stop_reason: "end_turn" } }, { type: "message_stop" }]));
   }
@@ -161,4 +164,45 @@ function answer(provider: string, mode: Mode): Uint8Array {
   }
   return sse({ choices: [{ delta: { tool_calls: [{ id: "c", function: { ...(complete || failed || cut ? { name: "Read" } : {}), arguments: JSON.stringify(args) } }] } }] },
     ...(failed ? [error] : []), ...(cut ? [] : [{ choices: [{ delta: {}, finish_reason: "tool_calls" }] }]));
+}
+
+for (const provider of ["anthropic", "bedrock"] as const) {
+  test(`${provider} closes an intact call once at message end, even with late or missing block stop and a damaged delta`, async () => {
+    for (const close of ["missing", "late", "normal"]) {
+      for (const input of ["complete", "partial", "empty"]) {
+        const fragments = input === "empty" ? [] : input === "partial" ? ['{"path":'] : ['{"path":', '"雪🌿"}'];
+        const at = { contentBlockIndex: 0 };
+        const aws = (event: string, value: unknown) => converseStreamEvent(event, value);
+        const sse = (value: object) => `data: ${JSON.stringify(value)}\n\n`;
+        const stop = sse({ type: "content_block_stop", index: 0 });
+        const bytes = provider === "bedrock" ? concatFrames([
+          aws("messageStart", { role: "assistant" }),
+          aws("contentBlockStart", { ...at, start: { toolUse: { toolUseId: "c", name: "Read" } } }),
+          ...fragments.slice(0, 1).map((part) => aws("contentBlockDelta", { ...at, delta: { toolUse: { input: part } } })),
+          aws("contentBlockDelta", null),
+          ...fragments.slice(1).map((part) => aws("contentBlockDelta", { ...at, delta: { toolUse: { input: part } } })),
+          ...(close === "normal" ? [aws("contentBlockStop", at)] : []),
+          aws("messageStop", { stopReason: "tool_use" }),
+          ...(close === "late" ? [aws("contentBlockStop", at)] : []),
+        ]) : new TextEncoder().encode([
+          sse({ type: "message_start", message: {} }),
+          sse({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "c", name: "Read", input: {} } }),
+          ...fragments.slice(0, 1).map((partial_json) => sse({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json } })),
+          'data: \n\ndata: null\n\nevent: content_block_delta\ndata: {broken\n\n',
+          ...fragments.slice(1).map((partial_json) => sse({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json } })),
+          close === "normal" ? stop : "", sse({ type: "message_stop" }), close === "late" ? stop : "",
+        ].join(""));
+        const events = await runWithProviderTransport(async () => new Response(bytes.slice()),
+          () => collect(surfaces[provider]!.streamTurn({ model: "fixture", messages: [{ role: "user", content: "go" }] }, context(provider))));
+        const turn = foldProviderStream((async function* () { yield* events; })());
+        if (input === "complete") {
+          expect(await turn).toMatchObject({ kind: "tool_use", calls: [{ id: "c", name: "Read", input: args }] });
+          expect(events.filter((e) => e.type === "tool_call_end")).toHaveLength(1);
+        } else {
+          await expect(turn).rejects.toThrow();
+          expect(events.some((e) => e.type === "done")).toBe(false);
+        }
+      }
+    }
+  });
 }

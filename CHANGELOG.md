@@ -12,7 +12,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Meta and Z.AI Messages use the documented bearer header for a model API key.
 - Azure OpenAI accepts a v1 base URL directly for model listing, credential checks and Responses. A resource key uses the same header on all three.
 - DeepSeek, Mistral and GLM requests use the host's output limit field even on reasoning models. Mistral receives only the stream flag its chat API declares.
-- Messages, Converse and Gemini stop on incomplete tool blocks. A Messages host can supply the input on the opening block, and Gemini uses just one candidate.
+- Messages and Converse accept complete inputs even if the host misses a block close. A Messages host can supply the input on the opening block, and Gemini uses just one candidate.
 - Responses keeps text and tool calls delivered only in the final answer. A complete streamed input survives a reformatted final copy or a missing item close. A partial input still needs a matching suffix.
 - Chat Completions and local models keep parallel calls separate when indices are missing, accept a late tool name and use only the first answer. An ambiguous fragment ends the turn before a tool can run.
 - A malformed request refused on a Responses socket is no longer repeated over HTTP. Errors inside an answer carry the provider's reason and stop the stream once.
