@@ -28,6 +28,9 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Compacting again after reopening or forking keeps the same prompts and replies in order. Resuming at a named entry also restores the messages kept across an earlier compaction.
 - A tool call with unreadable JSON arguments gets an error result without running the tool or its hooks. Other complete calls in the batch can still finish.
 - Compaction keeps parallel calls stored in separate entries together, even when their results share a message with ordinary text. Changing effort also leaves those results beside their calls.
+- A tool that returned a picture and then failed no longer stops the conversation. Claude takes only text in a failed result, so the picture now follows the results of that turn. Conversations that already hold such a result go on. The same on Bedrock.
+
+## 0.0.159
 
 - A compaction no longer cuts a tool round in two. A tool list kept beside the transcript was counted as one of its entries, so the kept part could begin with a result whose call was gone, and the provider refused that request and every later one. A session that was cut this way repairs itself when it is next opened.
 - A compaction keeps as many of the person's turns as it says: the engine's own tool-list entries no longer count as turns.

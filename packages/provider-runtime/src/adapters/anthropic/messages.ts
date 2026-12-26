@@ -257,6 +257,9 @@ function toWireBlock(block: ContentBlockLike, referable: Referable = NOTHING_REF
   }
 }
 
+/** The text of a failed result that held none (`toolResultWireBlocks`). */
+const FAILED_RESULT_SHOWS_TEXT = "The tool call failed. What it had returned follows.";
+
 /**
  * One engine `tool_result` -> the wire blocks it becomes: the result itself, then -- only for a result
  * that carries `tool_reference` blocks -- the content it can no longer hold.
@@ -295,10 +298,23 @@ function toolResultWireBlocks(block: Extract<ContentBlockLike, { type: "tool_res
   if (references.length === 0 && nestedReferences.length === 0) {
     // Every reference it held named a tool that is gone: say so rather than send an empty result.
     const emptied = Array.isArray(block.content) && block.content.some((b) => b.type === "tool_reference") && innerBlocks.length === 0;
+    // A FAILED result may hold text alone ("all content must be type `text` if `is_error` is true", a 400 for the whole
+    // conversation, now and on every later turn). What a call showed before it failed is worth seeing all the same: it follows
+    // the results of its turn, and says whose it is.
+    const shown = isError ? innerBlocks.filter((b) => b["type"] !== "text") : [];
+    if (shown.length > 0) {
+      const text = innerBlocks.filter((b) => b["type"] === "text");
+      return [
+        { type: "tool_result", tool_use_id: block.tool_use_id, content: text.length > 0 ? text : FAILED_RESULT_SHOWS_TEXT, ...flags },
+        { type: "text", text: `What the failed tool call ${block.tool_use_id} had returned:` },
+        ...shown,
+      ];
+    }
     return [{ type: "tool_result", tool_use_id: block.tool_use_id, content: emptied ? TOOL_REFERENCES_REMOVED_TEXT : inner.length ? inner : "", ...flags }];
   }
   const displaced = innerBlocks.filter((b) => b["type"] !== "tool_reference");
-  return [{ type: "tool_result", tool_use_id: block.tool_use_id, content: [...nestedReferences, ...references], ...flags }, ...displaced];
+  // References are no text either, so this one can't be marked as failed: the words that follow it say so.
+  return [{ type: "tool_result", tool_use_id: block.tool_use_id, content: [...nestedReferences, ...references] }, ...displaced];
 }
 
 function normalizeContent(content: string | ContentBlockLike[], referable: Referable = NOTHING_REFERABLE): Record<string, unknown>[] {
