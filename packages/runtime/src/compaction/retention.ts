@@ -14,12 +14,10 @@
 // tool-role results answering them) lands on the same side of the cut, whole.
 //
 // ONE DEGRADATION, deliberately narrow (see selectRetention). A single long agentic turn is exactly
-// where a context window actually fills, and it has only ONE turn start -- so a turn-start-only rule
-// could never compact the case it exists for. When (and only when) the history holds no more than
-// one turn start, the cut degrades to ROUND starts: an assistant message, which is still a boundary
-// that keeps every tool round whole.
+// where a context window actually fills. When a turn-start cut is impossible, use
+// round starts inside that turn once it alone has more than a window of rounds.
 import type { ContentBlock, ProviderMessage } from "../engine.ts";
-import { isToolBookkeeping } from "../context/tool-epoch.ts";
+import { isPrompt } from "../context/prompt.ts";
 
 /** R5-4's own default: the last four user/assistant pairs. An option on the controller. */
 export const DEFAULT_RETAINED_PAIRS = 4;
@@ -40,25 +38,6 @@ export interface RetentionPlan {
 
 function blocksOf(message: ProviderMessage): ContentBlock[] {
   return typeof message.content === "string" ? [] : message.content;
-}
-
-/**
- * A conversational turn opens at a user PROMPT. A `user` message whose blocks are all `tool_result`
- * is a tool-result carrier, not a prompt: the engine puts those on `role: "tool"` today, but the
- * WIRE shape does carry them as user messages (WS-03 §8), so a future producer that reused the role
- * here must not make every tool round look like a fresh conversational turn. Neither is the engine's own
- * tool-list entry, which no provider is sent: counted as a turn it would push a real one out of what is kept.
- */
-function isTurnStart(message: ProviderMessage): boolean {
-  if (message.role !== "user" || isToolBookkeeping(message)) return false;
-  const blocks = blocksOf(message);
-  if (blocks.length === 0) return true;
-  return !blocks.every((b) => b.type === "tool_result");
-}
-
-/** A round opens at an assistant message -- the fallback boundary for a single long agentic turn. */
-function isRoundStart(message: ProviderMessage): boolean {
-  return message.role === "assistant";
 }
 
 function indicesWhere(messages: readonly ProviderMessage[], predicate: (m: ProviderMessage) => boolean): number[] {
@@ -83,22 +62,24 @@ export function selectRetention(messages: readonly ProviderMessage[], opts: Rete
   const nothingFolded: RetentionPlan = { foldable: false, retained: [...messages], summarized: [] };
   if (messages.length === 0) return nothingFolded;
 
-  const turnStarts = indicesWhere(messages, isTurnStart);
+  const turnStarts = indicesWhere(messages, isPrompt);
 
   // The normal case: cut at the `pairs`-th turn start from the end. A cut of 0 (or no such start)
   // means the requested window already covers everything -- there is nothing older to fold, and
   // shrinking the window silently would retain less than the caller asked for.
+  const lastPrompt = turnStarts.at(-1) ?? 0;
   if (turnStarts.length > 1) {
     const cut = nthFromEnd(turnStarts, pairs);
-    if (cut === undefined || cut === 0) return nothingFolded;
-    return { foldable: true, retained: messages.slice(cut), summarized: messages.slice(0, cut) };
+    if (cut !== undefined && cut > 0) return { foldable: true, retained: messages.slice(cut), summarized: messages.slice(0, cut) };
   }
 
-  // The degradation: at most one turn start, so "N pairs" is unsatisfiable by construction and a
-  // turn-start cut can only ever be 0. Fall back to round starts INSIDE the turn -- `pairs` now
-  // counts tool rounds. Still never a `tool` message: the boundary is the assistant message that
-  // opened the round, so its results ride along with it.
-  const roundStarts = indicesWhere(messages, isRoundStart).filter((i) => i > 0);
+  // After the first compaction exactly N prompts can remain while the final
+  // turn keeps growing. Only fall back when that turn itself fills the window.
+  // Otherwise the prior prompts would count against the current turn's rounds.
+  // A transcript can store the blocks of ONE reply (including parallel calls) as
+  // adjacent assistant entries. Only the first one opens a round.
+  const roundStarts = indicesWhere(messages, (m) => m.role === "assistant").filter((i) => i > lastPrompt && messages[i - 1]!.role !== "assistant");
+  if (turnStarts.length > 1 && roundStarts.length <= pairs) return nothingFolded;
   const cut = nthFromEnd(roundStarts, pairs);
   if (cut === undefined) return nothingFolded;
   return { foldable: true, retained: messages.slice(cut), summarized: messages.slice(0, cut) };

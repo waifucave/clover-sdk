@@ -21,6 +21,7 @@ import { registerMcpServerTools, registerTool, replaceExecutor, unregisterMcpSer
 import { createFakeMcpServerStateSource } from "../mcp/state.ts";
 import { fakeAnthropicCatalog, startAnthropicFake } from "./anthropic-fake.test-support.ts";
 import { fakeResponsesCatalog, startResponsesFake, type ResponsesFakeAnswer } from "./responses-fake.test-support.ts";
+import { checkBody } from "./history-check.test-support.ts";
 import "../tools/impl/index.ts";
 
 type Step = { user: string } | { act: () => void } | { control: string; payload: unknown };
@@ -131,6 +132,7 @@ describe("the cached prefix on the wire through mid-session changes (WS-23 midco
       });
       expect(isErrorResult(frames)).toEqual([false, false, false, false]);
       const reqs = fake.requests.filter((r) => r.path === "/v1/messages");
+      for (const r of reqs) checkBody("messages", r.body);
       expect(reqs).toHaveLength(4);
       const [first] = reqs;
       for (const r of reqs) {
@@ -186,6 +188,7 @@ describe("the cached prefix on the wire through mid-session changes (WS-23 midco
       ],
     });
     const reqs = fake.requests.filter((r) => r.path === "/v1/messages");
+    for (const r of reqs) checkBody("messages", r.body);
     expect(reqs).toHaveLength(2);
     const [before, after] = reqs.map((r) => r.body["tools"] as Block[]);
     expect(JSON.stringify(after!.slice(0, before!.length))).toBe(JSON.stringify(before));
@@ -228,6 +231,7 @@ describe("the cached prefix on the wire through mid-session changes (WS-23 midco
     });
     expect(isErrorResult(frames)).toEqual([false, false]);
     const reqs = fake.requests.filter((r) => r.path.endsWith("/responses"));
+    for (const r of reqs) checkBody("responses", r.body);
     expect(reqs).toHaveLength(4);
     const tools = reqs[0]!.body["tools"] as Block[];
     expect(tools.some((t) => t["type"] === "tool_search" && t["execution"] === "client")).toBe(true);
@@ -295,6 +299,7 @@ describe("the cached prefix on the wire through mid-session changes (WS-23 midco
       ],
     });
     const reqs = fake.requests.filter((r) => r.path.endsWith("/responses"));
+    for (const r of reqs) checkBody("responses", r.body);
     expect(reqs).toHaveLength(5);
     const inputs = reqs.map((r) => r.body["input"] as Block[]);
     // Every request is a byte prefix of the next, through both registry changes.
@@ -348,6 +353,7 @@ describe("the cached prefix on the wire through mid-session changes (WS-23 midco
       console.error = original;
       expect(isErrorResult(frames)).toEqual([false, false, false]);
       const reqs = fake.requests.filter((r) => r.path.endsWith("/responses"));
+      for (const r of reqs) checkBody("responses", r.body);
       // one / two (restricted, refused) / two again (no restriction) / three (no restriction).
       expect(reqs.map((r) => (r.body["tool_choice"] as { type?: string } | string))).toEqual(["auto", expect.objectContaining({ type: "allowed_tools" }), "auto", "auto"]);
       // The allowed list never names the tool search (live L1).
@@ -411,6 +417,7 @@ describe("the cached prefix on the wire through mid-session changes (WS-23 midco
       });
       console.error = original;
       const reqs = fake.requests.filter((r) => r.path.endsWith("/responses"));
+      for (const r of reqs) checkBody("responses", r.body);
       // one / "now call it" (refused) / its retry (sent: the tool call) / the round after the denied call / three.
       expect(reqs.map((r) => (typeof r.body["tool_choice"] === "string" ? r.body["tool_choice"] : "allowed_tools"))).toEqual(["auto", "allowed_tools", "auto", "auto", "auto"]);
       expect(frames.some((f) => f.type === "control_request" && (f as { subtype?: unknown }).subtype === "permission")).toBe(true);

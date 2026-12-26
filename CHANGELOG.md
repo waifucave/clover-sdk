@@ -17,6 +17,16 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A malformed request refused on a Responses socket is no longer repeated over HTTP. Errors inside an answer carry the provider's reason and stop the stream once.
 - A refused request keeps its HTTP status if the connection closes during the explanation. Fast mode stops on account and billing limits.
 - A busy provider's millisecond or fractional wait and Google's retry delay are honoured before the next attempt.
+- Reopening a parallel batch keeps later tool results even if the first result came with a note.
+- When Gemini takes over during a tool loop, it receives the documented marker for calls imported from another model. The original model's saved state is unchanged.
+- An empty reply or an answer cut after reasoning no longer leaves empty text or an isolated reasoning item on later requests. Empty tool results still answer their calls.
+- Switching to Messages, Bedrock Converse or Mistral can replay calls with IDs from a different provider. A compatible ID is used for both the call and its reply without changing the saved conversation.
+- A long sequence of tools can compact more than once in the same turn, even when earlier prompts still fill the retention window.
+- A saved conversation now sends the same summary before and after reopening. The next compaction carries that summary forward once, so details survive restarts.
+- When a conversation has an extra tool result or a missing reply, reopening and sending can continue. Requests keep each real result with its call, mark unanswered calls interrupted, and report repair kinds without logging the conversation.
+- Compacting again after reopening or forking keeps the same prompts and replies in order. Resuming at a named entry also restores the messages kept across an earlier compaction.
+- A tool call with unreadable JSON arguments gets an error result without running the tool or its hooks. Other complete calls in the batch can still finish.
+- Compaction keeps parallel calls stored in separate entries together, even when their results share a message with ordinary text. Changing effort also leaves those results beside their calls.
 
 - A compaction no longer cuts a tool round in two. A tool list kept beside the transcript was counted as one of its entries, so the kept part could begin with a result whose call was gone, and the provider refused that request and every later one. A session that was cut this way repairs itself when it is next opened.
 - A compaction keeps as many of the person's turns as it says: the engine's own tool-list entries no longer count as turns.

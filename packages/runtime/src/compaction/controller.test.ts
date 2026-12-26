@@ -6,6 +6,7 @@
 import { test, expect, describe } from "bun:test";
 import { createContextAccountant, type ProviderMessage, type ProviderRequest, type Provider, type ProviderTurn } from "../engine.ts";
 import { createCompactionController, DEFAULT_COMPACTION_THRESHOLD } from "./controller.ts";
+import { copyForCompaction, summaryMessage, summaryText } from "./summary-message.ts";
 import { TRANSCRIPT_NOTE_PREFIX, transcriptNote, WINTER_SUMMARY_INSTRUCTION, withoutTranscriptNote } from "./summarizer.ts";
 
 const user = (text: string): ProviderMessage => ({ role: "user", content: text });
@@ -312,6 +313,21 @@ describe("compaction/controller.ts -- compact()", () => {
     await expect(
       createCompactionController().compact({ messages: longConversation(), trigger: "auto", customInstructions: null, accountant: createContextAccountant({ limit: 1000 }), provider: exploding }),
     ).rejects.toThrow("provider is down");
+  });
+
+  test("a fresh controller carries a stored summary once, without mistaking a prompt for one", async () => {
+    const text = summaryText("first pass");
+    for (const stored of [true, false]) {
+      const first = stored ? summaryMessage(text) : user(text);
+      const { provider, requests } = recordingProvider("second pass");
+      const result = await createCompactionController({ retainedPairs: 1 }).compact({
+        messages: [first, ...longConversation()].map(copyForCompaction), trigger: "manual", customInstructions: null,
+        accountant: createContextAccountant(), provider,
+      });
+      const summarized = JSON.stringify(requests[0]!.messages).includes("first pass");
+      expect(summarized).toBe(!stored);
+      expect(result.summary).toBe(stored ? "first pass\n\nsecond pass" : "second pass");
+    }
   });
 
   test("a PRIOR summary is carried forward VERBATIM and never re-summarized", async () => {

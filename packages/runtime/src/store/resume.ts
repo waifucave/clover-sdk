@@ -30,6 +30,7 @@ import type { ProviderMessage, ContentBlock } from "../engine.ts";
 // header comment above and task-10-report.md).
 import type { SessionStore, SessionStoreEntry } from "@waifucave/clover-agent-sdk";
 import { attachmentMessage } from "../context/attachments.ts";
+import { summaryMessage } from "../compaction/summary-message.ts";
 
 // Whole-branch review Minor 1 (extends the T9-nit carry, WS-03 §11): official taxonomy-building
 // still needs to check whether the real Anthropic SDK collapses "not_found"/"ambiguous" into one
@@ -514,8 +515,22 @@ export function truncateAt(entries: DialectEntry[], opts: { atUuid: string; drop
 // a real one, and both must round-trip verbatim to preserve the tool_use/tool_result pairing
 // invariant on the very next provider request.
 export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessage[] {
-  if (entries.length === 0) return [];
-  const byUuid = buildUuidIndex(entries);
+  return rebuildProviderHistory(entries).messages;
+}
+
+// An interrupted result created on opening has no entry in the transcript. A
+// subsequent compaction keeps its call and reopening recreates the marker.
+const repairedResults = new WeakSet<ContentBlock[]>();
+export function isRepairedResult(message: ProviderMessage): boolean {
+  return Array.isArray(message.content) && repairedResults.has(message.content);
+}
+
+/** Rebuild the writer's UUID list in the same pass and order as the messages.
+ * The selected ancestry determines the tip and eligible siblings. A named resume
+ * also needs the earlier entries referenced by a null-parent compact boundary. */
+export function rebuildProviderHistory(entries: DialectEntry[], file = entries): { messages: ProviderMessage[]; uuids: string[] } {
+  if (entries.length === 0) return { messages: [], uuids: [] };
+  const byUuid = buildUuidIndex(file);
   const leafUuid = entries[entries.length - 1]!.uuid; // file order is append order — the last entry is always the current tip
   const lineage = ancestryChain(byUuid, leafUuid);
 
@@ -613,7 +628,12 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
   const recoveredLineage = recoverParallelToolResults(effectiveLineage, entries);
 
   const messages: ProviderMessage[] = [];
+  const uuids: string[] = [];
   for (const e of recoveredLineage) {
+    const append = (message: ProviderMessage): void => {
+      messages.push(message);
+      uuids.push(e.uuid);
+    };
     // SDK 0.0.16 (P16-5/P16-6): a persisted ATTACHMENT comes back as the same meta user message the
     // live engine appended -- rendered from its payload by the one renderer (context/attachments.ts),
     // so the folds see it and nothing is re-announced. A type Winter has no renderer for (claude's own
@@ -621,7 +641,7 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
     if (e.type === "attachment") {
       if (e.attachment !== undefined) {
         const rebuilt = attachmentMessage(e.attachment);
-        if (rebuilt !== undefined) messages.push(rebuilt);
+        if (rebuilt !== undefined) append(rebuilt);
       }
       continue;
     }
@@ -644,12 +664,12 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
     // message before any uuid exists for it.
     if (e.type === "user" || e.type === "compact_summary") {
       if (Array.isArray(content) && (content.length === 0 || content.every((b) => isRecord(b) && b.type === "tool_result"))) {
-        messages.push({ role: "tool", content: content as ContentBlock[] });
+        append({ role: "tool", content: content as ContentBlock[] });
       } else if (typeof content === "string") {
-        messages.push({ role: "user", content });
+        append(e.isCompactSummary || e.type === "compact_summary" ? summaryMessage(content) : { role: "user", content });
       } else if (Array.isArray(content)) {
         // A prompt with pictures keeps its text and image blocks together on resume.
-        messages.push({ role: "user", content: content as ContentBlock[] });
+        append({ role: "user", content: content as ContentBlock[] });
       }
     } else if (e.type === "assistant") {
       // W18-13c (probe P6): claude writes a failed call as a synthetic `isApiErrorMessage: true`
@@ -667,9 +687,9 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
       // -- an old transcript without the fields rebuilds byte-identically.
       const effortFields = { ...(e.effort !== undefined ? { effort: e.effort } : {}), ...(e.perTurnEffort !== undefined ? { perTurnEffort: e.perTurnEffort } : {}) };
       if (Array.isArray(content) && content.length === 1 && isRecord(content[0]) && content[0]!.type === "text" && typeof content[0]!.text === "string") {
-        messages.push({ role: "assistant", content: content[0]!.text as string, uuid: e.uuid, ...modelField, ...effortFields });
+        append({ role: "assistant", content: content[0]!.text as string, uuid: e.uuid, ...modelField, ...effortFields });
       } else if (Array.isArray(content)) {
-        messages.push({ role: "assistant", content: content as ContentBlock[], uuid: e.uuid, ...modelField, ...effortFields });
+        append({ role: "assistant", content: content as ContentBlock[], uuid: e.uuid, ...modelField, ...effortFields });
       }
     }
     // Unknown entry types are skipped for provider context — never fed to a real provider.
@@ -680,28 +700,49 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
   // turn as well as at EOF, since the append-only transcript keeps that interrupted round after
   // a resumed conversation has continued. Existing (including recovered parallel) results win.
   const balanced: ProviderMessage[] = [];
+  const keptUuids: string[] = [];
   const pending = new Set<string>();
   let resultsStarted = false;
+  const moreResults = (after: number): boolean => {
+    for (let i = after + 1; i < messages.length; i++) {
+      const m = messages[i]!;
+      if (m.meta !== undefined || m.content.length === 0) continue;
+      return m.role !== "assistant" && Array.isArray(m.content) && m.content.some((b) => b.type === "tool_result");
+    }
+    return false;
+  };
   const closeInterrupted = () => {
     resultsStarted = false;
     if (pending.size === 0) return;
-    balanced.push({ role: "tool", content: [...pending].map((id) => ({
+    const content: ContentBlock[] = [...pending].map((id) => ({
       type: "tool_result", tool_use_id: id, content: "[interrupted]", interrupted: true,
-    })) });
+    }));
+    // The controller receives shallow copies of the messages.
+    repairedResults.add(content);
+    balanced.push({ role: "tool", content });
     pending.clear();
   };
-  for (const message of messages) {
-    const blocks = Array.isArray(message.content) ? message.content : [];
+  for (const [index, original] of messages.entries()) {
+    let message = original;
+    let blocks = Array.isArray(message.content) ? message.content : [];
     const calls = message.role === "assistant" ? blocks.filter((block) => block.type === "tool_use") : [];
-    const results = blocks.filter((block) => block.type === "tool_result");
+    const hasResults = blocks.some((block) => block.type === "tool_result");
     // Claude stores a parallel batch as adjacent assistant entries; collect all of them before
     // closing the round. A user message with real results can also carry ordinary text.
-    if ((calls.length > 0 && resultsStarted) || (calls.length === 0 && results.length === 0 && message.role !== "tool")) closeInterrupted();
+    if ((calls.length > 0 && resultsStarted) || (message.role === "user" && !hasResults && message.meta === undefined && message.content.length > 0)) closeInterrupted();
     for (const block of calls) if (block.type === "tool_use") pending.add(block.id);
-    for (const block of results) if (block.type === "tool_result") pending.delete(block.tool_use_id);
-    if (results.length > 0) resultsStarted = true;
-    if (results.length > 0 && message.role === "user" && blocks.some((block) => block.type !== "tool_result") && pending.size > 0) {
-      // A mixed Claude user entry finishes the result round and carries ordinary input too.
+    if (hasResults) {
+      // Only a call in the open round can receive a result, and only once.
+      // Preserve text and pictures sharing an entry with an orphan.
+      const kept = blocks.filter((b) => b.type !== "tool_result" || pending.delete(b.tool_use_id));
+      if (kept.length === 0) continue;
+      if (kept.length !== blocks.length) message = { ...message, content: kept };
+      blocks = kept;
+      resultsStarted = true;
+    }
+    keptUuids.push(uuids[index]!);
+    if (hasResults && message.role === "user" && blocks.some((block) => block.type !== "tool_result") && pending.size > 0 && !moreResults(index)) {
+      // Only the last result entry closes a batch. An earlier one may already carry text.
       // Complete its results before that input, preserving all persisted content verbatim.
       balanced.push({ ...message, content: [
         ...blocks.filter((block) => block.type === "tool_result"),
@@ -713,7 +754,7 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
     } else balanced.push(message);
   }
   closeInterrupted();
-  return balanced;
+  return { messages: balanced, uuids: keptUuids };
 }
 
 /**
