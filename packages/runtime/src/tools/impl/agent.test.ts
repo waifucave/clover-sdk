@@ -155,11 +155,11 @@ describe("Agent tool: input validation (cheap, before any spawn work)", () => {
     expect(capturedReq?.isolation).toBeUndefined();
   });
 
-  test("Error: this session cannot start agents. Continue the work here. -> a legible, non-crashing error", async () => {
+  test("a session without a child launcher tells the model to continue here", async () => {
     const { ctx } = makeCtx({}); // spawnChild omitted entirely
     const result = await agentExecutor.execute({ description: "d", prompt: "p", run_in_background: false }, ctx);
     expect(result.isError).toBe(true);
-    expect(result.output).toBe("no spawnChild capability configured");
+    expect(result.output).toBe("Error: this session cannot start agents. Continue the work here.");
   });
 
   test("unknown subagent_type -> claude's not-found text with the available list, spawnChild never called", async () => {
