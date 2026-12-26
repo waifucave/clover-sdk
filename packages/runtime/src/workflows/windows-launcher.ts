@@ -80,7 +80,10 @@ public static class ScriptWorker {
   // this one worker, without touching the user's interactive desktop or its ACL.
   static Security PrivateObject(SecurityIdentifier worker, string access) {
     string user = WindowsIdentity.GetCurrent().User.Value;
-    string sddl = "D:P(A;;GA;;;" + user + ")(A;;" + access + ";;;" + worker.Value + ")(A;;" + access + ";;;RC)S:(ML;;NW;;;LW)";
+    // USER32 initializes with the package groups and the restricted-code SID.
+    // This ACL belongs only to the ephemeral, noninteractive objects.
+    string sddl = "D:P(A;;GA;;;" + user + ")(A;;" + access + ";;;" + worker.Value + ")"
+      + "(A;;" + access + ";;;AC)(A;;" + access + ";;;S-1-15-2-2)(A;;0xf037f;;;RC)S:(ML;;NW;;;LW)";
     Security sa = new Security();
     sa.size = Marshal.SizeOf(sa);
     int bytes;
@@ -160,12 +163,14 @@ public static class ScriptWorker {
     string data = Marshal.PtrToStringUni(local);
     Marshal.FreeCoTaskMem(local);
     string temp = Path.Combine(data, "Temp");
-    string environment = "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0\0LOCALAPPDATA=" + data + "\0PATH=" + Path.Combine(system, "System32")
-      + "\0SystemRoot=" + system + "\0TEMP=" + temp + "\0TMP=" + temp + "\0WINDIR=" + system + "\0\0";
+    string environment = "APPDATA=" + data + "\0BUN_RUNTIME_TRANSPILER_CACHE_PATH=0\0LOCALAPPDATA=" + data
+      + "\0PATH=" + Path.Combine(system, "System32") + "\0SystemDrive=" + Path.GetPathRoot(system).TrimEnd('\\')
+      + "\0SystemRoot=" + system + "\0TEMP=" + temp + "\0TMP=" + temp + "\0USERPROFILE=" + data + "\0WINDIR=" + system + "\0\0";
     var cmd = new StringBuilder("\"" + exe + "\" " + arguments);
     ProcessInfo pi;
-    // CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT
-    Require(CreateProcessW(exe, cmd, IntPtr.Zero, IntPtr.Zero, true, 0x08080400,
+    // Only the three redirected pipes. No console or console host in the one-process job.
+    // DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT
+    Require(CreateProcessW(exe, cmd, IntPtr.Zero, IntPtr.Zero, true, 0x00080408,
       Marshal.StringToHGlobalUni(environment), directory, ref si, out pi), "starting the isolated worker");
     // A normal stop lets the launcher remove its profile. If the launcher itself
     // is ended, closing the job still stops its worker.
