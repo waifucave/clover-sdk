@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.158
 
 - Command answers keep the exit line and report sandbox exceptions without repeating the ordinary sandbox label. Time limits, cuts and saved output now say how long, how much and where to continue. Read resumes at the first unfinished line after a character cut.
 - Grep adds the total rows found before pagination, counting files in count mode and including context in content mode. A scan that timed out or skipped oversized files gives a lower bound. Hosts filtering hits should omit the total on filtered pages.
