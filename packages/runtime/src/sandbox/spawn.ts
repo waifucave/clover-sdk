@@ -446,6 +446,7 @@ export interface RunCommandOptions {
   /** Real, existing, already-canonicalized directory to spawn the shell in. */
   cwd: string;
   env: NodeJS.ProcessEnv;
+  /** Milliseconds. Zero means no deadline. Output limits and explicit stops still apply. */
   timeoutMs: number;
   signal?: AbortSignal;
   /**
@@ -1855,7 +1856,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
   let violationMonitor: ViolationMonitor | undefined;
   if (violationTag !== undefined) {
     violationMonitor = await startViolationMonitor(violationTag, {
-      lifetimeSeconds: Math.ceil(opts.timeoutMs / 1000) + VIOLATION_STREAM_MARGIN_SECONDS,
+      lifetimeSeconds: opts.timeoutMs === 0 ? 0 : Math.ceil(opts.timeoutMs / 1000) + VIOLATION_STREAM_MARGIN_SECONDS,
       ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
     });
   }
@@ -2011,7 +2012,7 @@ async function runCommandLocallyBody(opts: RunCommandOptions, closeOwned: () => 
     }
 
     let timedOut = false;
-    const timer = setTimeout(() => {
+    const timer = opts.timeoutMs === 0 ? undefined : setTimeout(() => {
       timedOut = true;
       killGroup();
     }, opts.timeoutMs);

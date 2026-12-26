@@ -33,6 +33,7 @@ import { linuxConfineMain } from "./workflows/linux-confinement.ts";
 // installShutdownSignalHandlers's own header below for why this needs its OWN synchronous, frame-free
 // door rather than reusing engine.ts's ordinary teardown sweep.
 import { killAllTaskProcessGroups } from "./tools/impl/background-task-runtime.ts";
+import { stopViolationReaders } from "./sandbox/violations.ts";
 import { sweepLinuxRuns } from "./sandbox/linux-runs.ts";
 import { liveProcessGroups } from "./process-groups.ts";
 
@@ -116,6 +117,7 @@ function installShutdownSignalHandlers(): void {
       } catch {
         /* never throws */
       }
+      stopViolationReaders();
       process.removeAllListeners(signal);
       try {
         process.kill(process.pid, signal);
@@ -308,6 +310,7 @@ if (process.argv.includes(WORKFLOW_WORKER_ARGV_FLAG)) {
 // arrive at any point in this process's lifetime, including before `runEngine` itself even starts
 // (session resolution, provider wiring), so the handler must be live from the very first line.
 installShutdownSignalHandlers();
+process.once("exit", stopViolationReaders);
 // The parent's death stops the session, mid-turn included (see `stopOnParentDeath`).
 const parentGone = new AbortController();
 let sessionPhase: "running" | "idle" | "ending" = "idle";

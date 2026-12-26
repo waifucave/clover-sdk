@@ -69,7 +69,7 @@ export interface ShellTasksDeps {
 export interface ExecCommandInput {
   cmd: string;
   workdir?: string;
-  /** The command's own timeout, ms (default 2 min, at most 10). */
+  /** Milliseconds. Foreground defaults to 2 min, max 10 min. Background has no default limit, max 2 hours if set. */
   timeout?: number;
   description?: string;
   run_in_background?: boolean;

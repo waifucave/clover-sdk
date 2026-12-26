@@ -39,12 +39,10 @@
 // A stream that cannot confirm in `VIOLATION_STREAM_READY_TIMEOUT_MS` is killed and the command runs
 // without a block -- never a failed command. NO ORPHANS: the stream is its own process group,
 // recorded in the process-group ledger (an embedded session's host reaps it if the Worker dies), and
-// `log stream --timeout` ends it by itself at the command's timeout plus a margin even if every
-// parent is SIGKILLed (a stream filtered on a unique tag never writes, so it would never see SIGPIPE).
-// Nothing runs while idle: a stream lives exactly as long as its command.
-// Disclosed limits: one extra `log` process (and two `logger` lines in the unified log) per sandboxed
-// command, for as long as it runs (a background command: up to its own timeout, ten minutes at most); the host Code broker path (`runBrokeredCommand`) builds its profile in the host
-// and reports no violations.
+// `log stream --timeout` bounds its life even if every parent is SIGKILLed (an idle stream never
+// sees SIGPIPE). For a command without a deadline we renew that subscription every ten minutes,
+// briefly overlapping two readers until the new one confirms. They share one bounded report.
+// The host Code broker builds its profile in the host and reports no violations.
 //
 // NOISE -- every sandboxed process hits the same harmless denials at start-up (`true`, `whoami`,
 // `mktemp` and `ls /nonexistent` all produced them), so a block built from them would tell the model
@@ -309,6 +307,8 @@ export interface ViolationStreamProcess {
 
 /** How the monitor starts its two helpers. Replaceable for tests only. */
 export interface ViolationMonitorSpawners {
+  /** Test clock for renewal of a command with no deadline. */
+  renewAfterMs?: number;
   /** Start `log stream` with these arguments, as its own process group. */
   stream(args: readonly string[]): ViolationStreamProcess;
   /** Put one message in the unified log (`logger`); fire and forget. */
@@ -372,11 +372,60 @@ export interface ViolationMonitor {
 /**
  * Start `tag`'s stream and resolve once it has echoed its canary -- or `undefined` (stream killed)
  * when it cannot: no `log`, a refusal, `readyTimeoutMs` passed, or `signal` aborted. Never throws.
- * The caller spawns its command only after this resolves, and must `stop` or `drain` the monitor.
+ * A zero lifetime renews finite readers until the caller stops, settles or drains the monitor.
  */
 export async function startViolationMonitor(
   tag: string,
   opts: { lifetimeSeconds: number; readyTimeoutMs?: number; signal?: AbortSignal },
+): Promise<ViolationMonitor | undefined> {
+  const budget = { collector: new SandboxViolationCollector(tag), bytes: 0 };
+  if (opts.lifetimeSeconds !== 0) return subscribe(tag, opts, budget);
+
+  // The reader must have a finite OS timeout even for a server that may never exit.
+  // Subscribe before retiring the old reader. Duplicate denials collapse in the collector.
+  const renewAfterMs = spawners.renewAfterMs ?? 600_000;
+  const lifetimeSeconds = Math.ceil(renewAfterMs / 1000) + VIOLATION_STREAM_MARGIN_SECONDS;
+  const first = await subscribe(tag, { ...opts, lifetimeSeconds }, budget);
+  if (!first) return undefined;
+  let current = first;
+  let timer: ReturnType<typeof setTimeout>;
+  const ending = new AbortController();
+  const renew = async () => {
+    if (budget.bytes > VIOLATION_READ_MAX_BYTES || ending.signal.aborted) return;
+    const next = await subscribe(tag, { lifetimeSeconds, signal: ending.signal }, budget);
+    if (ending.signal.aborted || budget.bytes > VIOLATION_READ_MAX_BYTES) return next?.stop();
+    if (!next) {
+      budget.collector.markTruncated();
+      return;
+    }
+    current.stop();
+    current = next;
+    timer = setTimeout(renew, renewAfterMs);
+  };
+  timer = setTimeout(renew, renewAfterMs);
+  const end = () => {
+    clearTimeout(timer);
+    ending.abort();
+  };
+  return {
+    tag,
+    stop() { end(); current.stop(); },
+    drain() { end(); return current.drain(); },
+    settle() { end(); return current.settle(); },
+  };
+}
+
+// A spawned runtime can exit synchronously, before the command's close handler drains its
+// reader. Include readers still waiting for their first canary or renewing a subscription.
+const activeReaders = new Set<() => void>();
+export function stopViolationReaders(): void {
+  for (const stop of activeReaders) stop();
+}
+
+async function subscribe(
+  tag: string,
+  opts: { lifetimeSeconds: number; readyTimeoutMs?: number; signal?: AbortSignal },
+  budget: { collector: SandboxViolationCollector; bytes: number },
 ): Promise<ViolationMonitor | undefined> {
   if (!TAG_SHAPE.test(tag) || opts.signal?.aborted) return undefined;
   const canaryMessage = `${tag}-ready`;
@@ -389,11 +438,10 @@ export async function startViolationMonitor(
   }
   // WS-24's ledger: an embedded session's host SIGKILLs this group if the Worker dies first.
   let releaseGroup = proc.pid !== undefined ? trackProcessGroup(proc.pid, "command") : () => {};
-  const collector = new SandboxViolationCollector(tag);
+  const { collector } = budget;
   let closed = false;
   let killed = false;
   let ready = false;
-  let bytes = 0;
   let pending = "";
   let canaryTimer: ReturnType<typeof setInterval> | undefined;
   let onReady: (() => void) | undefined;
@@ -404,7 +452,7 @@ export async function startViolationMonitor(
   const kill = () => {
     if (canaryTimer !== undefined) clearInterval(canaryTimer);
     canaryTimer = undefined;
-    if (killed) return;
+    if (killed || closed) return;
     killed = true;
     try {
       proc.kill("SIGKILL");
@@ -412,7 +460,9 @@ export async function startViolationMonitor(
       /* already gone */
     }
   };
+  activeReaders.add(kill);
   const markClosed = () => {
+    activeReaders.delete(kill);
     if (closed) return;
     closed = true;
     if (canaryTimer !== undefined) clearInterval(canaryTimer);
@@ -468,8 +518,8 @@ export async function startViolationMonitor(
       sendCanary();
       canaryTimer = setInterval(sendCanary, VIOLATION_CANARY_INTERVAL_MS);
     }
-    bytes += Buffer.byteLength(chunk, "utf8");
-    if (bytes > VIOLATION_READ_MAX_BYTES) {
+    budget.bytes += Buffer.byteLength(chunk, "utf8");
+    if (budget.bytes > VIOLATION_READ_MAX_BYTES) {
       collector.markTruncated();
       kill();
       onActivity?.();

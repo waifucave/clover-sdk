@@ -397,6 +397,40 @@ describe("startViolationMonitor", () => {
     expect(await startViolationMonitor("not a tag!", { lifetimeSeconds: 7 })).toBeUndefined();
   });
 
+  test("an unlimited command renews finite readers, shares denials and stops a pending renewal", async () => {
+    const streams: FakeStream[] = [];
+    const restore = setViolationMonitorSpawnersForTest({
+      renewAfterMs: 20,
+      stream(args) {
+        const stream = new FakeStream(args);
+        streams.push(stream);
+        setImmediate(() => stream.stdout.write("header\n"));
+        return stream;
+      },
+      canary(message) {
+        // Leave the third reader awaiting readiness when the command ends.
+        if (streams.length < 3) setImmediate(() => streams.at(-1)!.line(message));
+      },
+    });
+    const monitor = await startViolationMonitor(TAG, { lifetimeSeconds: 0 });
+    try {
+      streams[0]!.line(m("Sandbox: bash(1) deny(1) file-write-create /first"));
+      for (let i = 0; i < 100 && streams.length < 3; i++) await sleep(10);
+      expect(streams).toHaveLength(3);
+      expect(streams[0]!.closed).toBe(true);
+      expect(streams[1]!.closed).toBe(false);
+      for (const stream of streams) expect(stream.args.slice(4, 6)).toEqual(["--timeout", "6"]);
+      streams[1]!.line(m("Sandbox: bash(1) deny(1) file-write-create /last"));
+      const report = await monitor!.drain();
+      expect(report.writes?.map(w => w.path)).toEqual(["/first", "/last"]);
+      expect(streams.every(s => s.closed)).toBe(true);
+      expect(streams).toHaveLength(3);
+    } finally {
+      monitor?.stop();
+      restore();
+    }
+  });
+
   test("the stream is in the process-group ledger exactly while it lives", async () => {
     const log = fakeLog({ echoOn: 1 });
     try {

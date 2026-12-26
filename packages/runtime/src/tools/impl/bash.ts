@@ -1,4 +1,4 @@
-import { BASH_CEILING_TIMEOUT_MS as CEILING_TIMEOUT_MS, resolveBashTimeout as resolveTimeout } from "../../sandbox/execution-limits.ts";
+import { BASH_CEILING_TIMEOUT_MS as CEILING_TIMEOUT_MS, resolveBashTimeout as resolveTimeout, resolveBackgroundBashTimeout } from "../../sandbox/execution-limits.ts";
 import { guestBash } from "../../guest/process-tools.ts";
 // Task 3 (Lane C): the Bash tool executor (WS-06 §3.2, WS-12 §6). Wires the sandbox mechanism
 // (../../sandbox/{profile,spawn}.ts) behind the pinned Bash contract: fresh shell per call, env
@@ -112,7 +112,7 @@ function parseBashInput(input: unknown): BashInput | { error: string } {
 }
 
 // ---------------------------------------------------------------------------------------------
-// WS-12 §6.2: timeouts. Default 2 min; ordinary ceiling AND the input declaration cap are the SAME
+// WS-12 §6.2: foreground timeouts. Default 2 min; ordinary ceiling AND the input declaration cap are the SAME
 // number, 600000ms (WS-06 §3.2/WS-12 §6.2) -- the descriptor's own JSON Schema (tools/descriptors/
 // bash.ts, not this lane's file) does not encode a numeric `maximum` today, so this executor
 // enforces the ceiling defensively regardless of what the declaration says. Effective-bounds env
@@ -650,7 +650,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   const perCommand = await withPerCommandSandbox(ctx, buildRunCommandOptions(input, ctx), { command: input.command, background: true, ...(input.dangerouslyDisableSandbox !== undefined ? { dangerouslyDisableSandbox: input.dangerouslyDisableSandbox } : {}) });
   if (!perCommand.ok) return { output: `Error: ${perCommand.reason}`, isError: true };
   const { signal: _turnSignal, ...runOptions } = perCommand.options;
-  const timeoutMs = resolveTimeout(input.timeout);
+  const timeoutMs = resolveBackgroundBashTimeout(input.timeout);
 
   // Pre-flight the SAME checks runCommand performs internally, synchronously, BEFORE creating the
   // background task or returning "started" to the model -- a config/availability problem must

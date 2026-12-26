@@ -6,6 +6,7 @@ import { HOST_CODE_PROCESS_SUBTYPES as operations, type HostCodeProcessStart, ty
 import { createHostCodeProcessRegistration, type HostCodeCanonicalContext } from "./host-code-broker.ts";
 import { installHostCodeProcessClient, type HostCodeProcessClient } from "./host-code-process.ts";
 import { brokeredWorkflowWorker } from "../workflows/host-code-worker.ts";
+import { hostCodeExecutionLimitsFor } from "./execution-limits.ts";
 import { runCommand, runCommandLocally } from "./spawn.ts";
 import { createFixtureHostOutput } from "./fixtures/host-output.ts";
 import { startTracking, resetBackgroundTaskRuntimeForTest } from "../tools/impl/background-task-runtime.ts";
@@ -31,6 +32,20 @@ function fixture(resolver?: (request:HostCodeProcessStart)=>Promise<HostCodeCano
   return{dir,control,context,canonical,registration,start,poll,terminal};
 }
 describe.skipIf(process.platform!=="darwin")("trusted host Code broker, disposable native processes",()=>{
+  test("only the host's canonical background policy can remove a command deadline", async () => {
+    for (const background of [true, false]) {
+      const limits = hostCodeExecutionLimitsFor("Bash", background ? { run_in_background: true } : { timeout: 50 });
+      const f = fixture(async (request): Promise<HostCodeCanonicalContext> => {
+        const canonical = f.canonical(request);
+        return { ...canonical, commandOptions: { ...canonical.commandOptions, ...limits } };
+      });
+      const request = f.start({ command: "sleep 0.25", timeoutMs: 0 });
+      const { handle } = await f.registration.handle(operations.start, request, f.context) as HostCodeProcessStartReply;
+      const { reply } = await f.terminal(handle);
+      expect(reply.exit?.timedOut).toBe(!background);
+      if (background) expect(reply.exit?.code).toBe(0);
+    }
+  });
   test("missing protected output capability refuses execution before side effects",async()=>{
     const f=fixture();const registration=createHostCodeProcessRegistration({generationId:"generation",resolveCurrentContext:async request=>f.canonical(request)});cleanup.push(()=>registration.stopAll());
     const marker=join(f.dir,"unbounded-must-not-run");
