@@ -3,13 +3,43 @@
 import { describe, expect, test } from "bun:test";
 import { AZURE_PREVIEW_API_VERSION, azureProfile, azureRouting, azureTurnUrl, createAzureOpenAIAdapter } from "./azure.ts";
 import { createLocalOpenAIAdapter } from "./local.ts";
-import { testContext } from "./testing.ts";
+import { collect, testContext, testDiscoveryContext } from "./testing.ts";
+import { runWithProviderTransport } from "../../http.ts";
 
 const BASE = "https://my-resource.openai.azure.test";
 /** These fixtures exercise ADDRESSING, so the descriptor lookup is the explicit unlisted one (ruling on finding I3). */
 const NO_OPTIONS = { descriptors: (): undefined => undefined };
 
 describe("azure routing: refused rather than defaulted", () => {
+  test("a v1 base selects Responses, discovery and the probe without repeating the path or adding a date", async () => {
+    const adapter = createAzureOpenAIAdapter(NO_OPTIONS);
+    const calls: string[] = [];
+    const opts = { providerId: "azure-openai", baseUrl: "http://127.0.0.1:9321/openai/v1/", local: true };
+    const ctx = testContext(opts);
+    await runWithProviderTransport(async (url, init) => {
+      const headers = new Headers(init.headers);
+      expect(headers.has("api-key")).toBe(true);
+      expect(headers.has("authorization")).toBe(false);
+      calls.push(url);
+      return url.endsWith("/responses")
+        ? new Response('data: {"type":"response.completed","response":{}}\n\n')
+        : Response.json({ data: [{ id: "fixture" }] });
+    }, async () => {
+      const events = await collect(adapter.streamTurn({ model: "fixture", messages: [] }, ctx));
+      expect(events.at(-1)?.type).toBe("done");
+      await adapter.listModels(testDiscoveryContext(opts));
+      expect((await adapter.validateCredential(ctx.authRef, ctx)).ok).toBe(true);
+    });
+    expect(calls).toEqual(["responses", "models", "models"].map((path) => opts.baseUrl + path));
+  });
+
+  test("explicit v1 and preview accept both resource and SDK bases", () => {
+    for (const url of [BASE, BASE + "/openai/v1/"]) {
+      expect(azureTurnUrl(url, azureRouting(testContext({ baseUrl: url, apiVersion: "v1" }), NO_OPTIONS))).toBe(BASE + "/openai/v1/responses");
+      expect(azureTurnUrl(url, azureRouting(testContext({ baseUrl: url, apiVersion: "preview" }), NO_OPTIONS))).toBe(BASE + "/openai/v1/responses?api-version=preview");
+    }
+  });
+
   test("a missing `api-version` is a typed refusal — Winter will not guess which surface you meant", () => {
     expect(() => azureRouting(testContext({ baseUrl: BASE, deployment: "gpt41" }), NO_OPTIONS)).toThrow(/apiVersion/);
   });

@@ -1792,7 +1792,7 @@ export async function* responsesTurn(
     ];
     assertWithinLimits(req, descriptor, parametersInPlay);
     const endpoint = resolveEndpoint(ctx, options, fallbackBaseUrl);
-    const auth = await resolveAuth(ctx, "bearer");
+    const auth = await resolveAuth(ctx, options.authStyle ?? "bearer");
     if (auth.material === null && !endpoint.policy.local) {
       throw capabilityRefusal(`no credential is configured for provider "${ctx.connection.providerId}" — an OpenAI-family endpoint that is not a declared local installation needs one`);
     }

@@ -11,10 +11,8 @@
 //     `/openai/v1` surface, which speaks Responses and takes the model in the body like every other
 //     OpenAI endpoint.
 //
-//   `api-version` IS MANDATORY ON EVERY CALL, and it is a QUERY parameter. That is why
-//     `evaluateEndpoint` refuses a query string on a STORED endpoint but `evaluateRedirect` permits
-//     one on a live request URL — Task 2 recorded Azure as one of the two providers that cannot be
-//     called at all without it.
+//   The general availability v1 endpoint is versioned by its path. Dated and preview endpoints
+//     still take an api-version query. https://learn.microsoft.com/azure/ai-foundry/openai/api-version-lifecycle
 //
 //   AUTH IS EITHER A KEY OR AN ENTRA BEARER. A resource key rides Azure's own `api-key` header; a
 //     Microsoft Entra token arrives as `{ kind: "bearer" }` and rides `Authorization`. Both are
@@ -37,7 +35,7 @@ import { buildHeaders, capabilitiesFrom, capabilityRefusal, errorEvent, fetchOpe
 export const AZURE_PREVIEW_API_VERSION = "preview";
 
 export interface AzureAdapterOptions extends OpenAiAdapterOptions {
-  /** Used when the connection profile names none. A host that configures neither gets a typed refusal. */
+  /** Used when the connection profile names none and the endpoint does not already specify v1. */
   defaultApiVersion?: string;
   /**
    * 2026-12-11: the Responses WebSocket mode on the PREVIEW surface only (`apiVersion: "preview"`): the socket goes to
@@ -57,18 +55,18 @@ interface AzureRouting {
 /**
  * Reads the routing facts off the connection profile, refusing rather than defaulting.
  *
- * A missing `api-version` is a refusal because Azure rejects every call without one — guessing a
- * version would silently pin the operator to a surface they never chose. A missing `deployment` is a
- * refusal only on the classic path, where it IS the address.
+ * A full /openai/v1 base explicitly selects that surface. A resource root still requires a
+ * version. A missing deployment is a refusal only on the classic path, where it is the address.
  */
 export function azureRouting(ctx: ProviderContext, options: AzureAdapterOptions): AzureRouting {
-  const apiVersion = ctx.connection.apiVersion ?? options.defaultApiVersion;
+  const v1Base = /\/openai\/v1\/*$/.test(ctx.connection.baseUrl ?? "");
+  const apiVersion = ctx.connection.apiVersion ?? (v1Base ? "v1" : options.defaultApiVersion);
   if (apiVersion === undefined || apiVersion.length === 0) {
-    throw capabilityRefusal(`azure-openai needs \`connection.apiVersion\`: every Azure OpenAI call carries an \`api-version\` query parameter, and Winter will not guess which surface you meant`);
+    throw capabilityRefusal("azure-openai needs connection.apiVersion or an endpoint ending in /openai/v1");
   }
   const preview = apiVersion === AZURE_PREVIEW_API_VERSION;
   const deployment = ctx.connection.deployment;
-  if (!preview && (deployment === undefined || deployment.length === 0)) {
+  if (!preview && apiVersion !== "v1" && (deployment === undefined || deployment.length === 0)) {
     throw capabilityRefusal(`azure-openai needs \`connection.deployment\`: on the classic api-version surface the deployment name IS the address of the model`);
   }
   return { apiVersion, preview, ...(deployment !== undefined ? { deployment } : {}) };
@@ -76,11 +74,11 @@ export function azureRouting(ctx: ProviderContext, options: AzureAdapterOptions)
 
 /** The turn URL for a routing. `deployment` is percent-encoded: it is untrusted profile input going into a path. */
 export function azureTurnUrl(baseUrl: string, routing: AzureRouting): string {
-  const url =
-    routing.preview
-      ? new URL(`${baseUrl}/openai/v1/responses`)
-      : new URL(`${baseUrl}/openai/deployments/${encodeURIComponent(routing.deployment ?? "")}/chat/completions`);
-  url.searchParams.set("api-version", routing.apiVersion);
+  const base = azureModelsBase(baseUrl, routing);
+  const url = routing.preview || routing.apiVersion === "v1"
+    ? new URL(`${base}/responses`)
+    : new URL(`${base}/deployments/${encodeURIComponent(routing.deployment ?? "")}/chat/completions`);
+  if (routing.apiVersion !== "v1") url.searchParams.set("api-version", routing.apiVersion);
   return url.toString();
 }
 
@@ -100,9 +98,7 @@ export function createAzureOpenAIAdapter(options: AzureAdapterOptions): Provider
       const endpoint = resolveEndpoint(ctx, withAuthStyle);
       const auth = await resolveAuth(ctx, withAuthStyle.authStyle ?? "azure-api-key");
       const headers = buildHeaders({ policy: endpoint.policy, protocol: { accept: "application/json", ...auth.headers }, identity: identityFor(options, ctx), userSupplied: ctx.connection.headers });
-      // `api-version` rides the PROBE too. Without it Azure answers 400 on every call, which
-      // normalized to `network` and reported a perfectly valid key as unreachable.
-      return validateViaModels(ref, ctx, { ...endpoint, baseUrl: azureModelsBase(endpoint.baseUrl, routing) }, headers, withAuthStyle, auth.material !== null, { "api-version": routing.apiVersion });
+      return validateViaModels(ref, ctx, { ...endpoint, baseUrl: azureModelsBase(endpoint.baseUrl, routing) }, headers, withAuthStyle, auth.material !== null, azureQuery(routing));
     },
 
     async listModels(ctx: DiscoveryContext): Promise<ModelCatalogResult> {
@@ -110,9 +106,7 @@ export function createAzureOpenAIAdapter(options: AzureAdapterOptions): Provider
       const endpoint = resolveEndpoint(ctx, withAuthStyle);
       const auth = await resolveAuth(ctx, withAuthStyle.authStyle ?? "azure-api-key");
       const headers = buildHeaders({ policy: endpoint.policy, protocol: { accept: "application/json", ...auth.headers }, identity: identityFor(options, ctx), userSupplied: ctx.connection.headers });
-      // `api-version` rides EVERY discovery page too — a paged walk that dropped it would 400 on
-      // page two only, which is the worst possible place to find out.
-      return fetchOpenAiModels(ctx, { ...endpoint, baseUrl: azureModelsBase(endpoint.baseUrl, routing) }, headers, withAuthStyle, { "api-version": routing.apiVersion });
+      return fetchOpenAiModels(ctx, { ...endpoint, baseUrl: azureModelsBase(endpoint.baseUrl, routing) }, headers, withAuthStyle, azureQuery(routing));
     },
 
     streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
@@ -128,9 +122,14 @@ export function createAzureOpenAIAdapter(options: AzureAdapterOptions): Provider
   };
 }
 
-/** Discovery lives under `/openai` on the classic surface and `/openai/v1` on the preview one. */
+function azureQuery(routing: AzureRouting): Record<string, string> {
+  return routing.apiVersion === "v1" ? {} : { "api-version": routing.apiVersion };
+}
+
+/** Accept a resource root or the base URL copied from the provider's examples. */
 function azureModelsBase(baseUrl: string, routing: AzureRouting): string {
-  return routing.preview ? `${baseUrl}/openai/v1` : `${baseUrl}/openai`;
+  const root = baseUrl.replace(/\/+$/, "").replace(/\/openai(?:\/v1)?$/, "");
+  return routing.preview || routing.apiVersion === "v1" ? `${root}/openai/v1` : `${root}/openai`;
 }
 
 /**
@@ -149,7 +148,7 @@ async function* azureTurn(req: TurnRequest, ctx: ProviderContext, options: Azure
     yield errorEvent(err);
     return;
   }
-  if (routing.preview) {
+  if (routing.preview || routing.apiVersion === "v1") {
     yield* responsesTurn(req, ctx, options, undefined, (baseUrl) => azureTurnUrl(baseUrl, routing), {}, options.websocket ?? {});
     return;
   }
