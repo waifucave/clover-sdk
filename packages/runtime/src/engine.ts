@@ -11003,6 +11003,11 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // finish it (splitting a large write if it has to). Counted as a round like any other, so
       // `maxTurns` still bounds a model that keeps overrunning.
       const truncatedByOutputLimit = turn.stopReason === "max_tokens";
+      // The stream fold preserves broken JSON under this marker, even when the
+      // provider ended normally. It is never executable input, including for
+      // prefetched hooks and tools with no required fields.
+      const malformedArguments = (input: unknown): boolean =>
+        typeof input === "object" && input !== null && Object.hasOwn(input, "__winter_unparsed_arguments");
       // SDK 0.0.40: EACH CALL'S RESULT REACHES THE HOST WHEN THAT CALL FINISHES -- one `user` frame per
       // result block, written as soon as the call is done (after its PostToolUse hooks and any
       // `updatedToolOutput` replacement, so the frame carries the final block, and after every hook the
@@ -11306,6 +11311,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         }
         if (truncatedByOutputLimit) {
           record({ type: "tool_result", tool_use_id: call.id, content: OUTPUT_LIMIT_TRUNCATED_CALL_TEXT, is_error: true });
+          return "next";
+        }
+        if (malformedArguments(call.input)) {
+          record({ type: "tool_result", tool_use_id: call.id, content: "This call did not run. Send it again with complete, valid JSON arguments.", is_error: true });
           return "next";
         }
         // --- Phase 5 Task 3 (R5-10): the host-generated StructuredOutput tool -----------------------
@@ -11828,6 +11837,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       else turnSignalForPrefetch?.addEventListener("abort", abortPrefetch, { once: true });
       const prefetchedOutcomes: Array<{ call: PermissionCall; settled: Promise<unknown>; done: boolean }> = [];
       const prefetchGatingHooks = (emitted: (typeof turn.calls)[number]): void => {
+        if (malformedArguments(emitted.input)) return;
         const resolvedName = currentToolName(emitted.name);
         const call = resolvedName !== emitted.name ? { ...emitted, name: resolvedName } : emitted;
         if (structuredOutputActive && call.name === STRUCTURED_OUTPUT_TOOL_NAME) return;
