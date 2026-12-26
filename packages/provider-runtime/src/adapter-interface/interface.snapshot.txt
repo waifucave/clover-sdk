@@ -69,6 +69,38 @@ export interface PricingTier {
     cacheWritePerMTokUsd?: number;
 }
 
+// packages/provider-catalog/src/types.ts PromptCache
+export interface PromptCache extends PromptCacheTerms {
+    changes?: Array<PromptCacheTerms & {
+        from: string;
+    }>;
+}
+
+// packages/provider-catalog/src/types.ts PromptCacheChoice
+export interface PromptCacheChoice extends PromptCacheLife {
+    seconds: number;
+    basis: "minimum" | "typical";
+    id: "5m" | "30m" | "1h" | "12h";
+    ask: "cache_control.ttl" | "prompt_cache_options.ttl";
+}
+
+// packages/provider-catalog/src/types.ts PromptCacheLife
+export interface PromptCacheLife {
+    seconds?: number;
+    basis?: "minimum" | "typical";
+    atMostSeconds?: number;
+    renewedByRead?: boolean;
+    writeInputMultiplier?: number;
+}
+
+// packages/provider-catalog/src/types.ts PromptCacheTerms
+export interface PromptCacheTerms {
+    how: "automatic" | "marks";
+    life: PromptCacheLife;
+    longer?: PromptCacheChoice[];
+    minPrefixTokens?: number;
+}
+
 // packages/provider-catalog/src/types.ts ProviderProtocol
 export type ProviderProtocol = "openai-responses" | "openai-chat-completions" | "anthropic-messages" | "google-generate-content" | "bedrock-converse" | "azure-openai" | "custom";
 
@@ -121,6 +153,7 @@ export interface WinterModelDescriptor {
     deferredToolLoading?: CapabilityEvidence<boolean>;
     midConversationSystem?: CapabilityEvidence<boolean>;
     promptCacheKey?: CapabilityEvidence<boolean>;
+    promptCache?: CapabilityEvidence<PromptCache>;
     midConversationToolChanges?: CapabilityEvidence<{
         beta: "mid-conversation-tool-changes-2026-07-01";
     }>;
@@ -481,6 +514,7 @@ export type ProviderEvent = {
     cacheReadTokens?: number;
     cacheWriteTokens?: number;
     cacheWrite1hTokens?: number;
+    cacheWrite12hTokens?: number;
     cacheMiss?: {
         type: string;
         missedInputTokens?: number;
@@ -618,11 +652,13 @@ export interface TurnRequest {
         rolling?: "5m" | "1h";
         lookback?: "5m" | "1h";
     };
+    promptCacheOption?: "5m" | "30m" | "1h" | "12h";
     cacheDiagnostics?: {
         previousMessageId: string | null;
     };
     cacheKey?: string;
     cacheGroup?: string;
+    cacheSession?: string;
     allowedTools?: string[];
     toolChanges?: true;
     resumesPausedTurn?: true;

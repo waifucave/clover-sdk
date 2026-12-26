@@ -10,7 +10,9 @@
 import { describe, test, expect, afterEach } from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { WinterFrame, RuntimeConfig, ProtocolSdkMessage as SdkMessage } from "@waifucave/clover-agent-sdk";
-import { runEngine, type Provider, type ProviderMessage, type ProviderToolSpec } from "../engine.ts";
+import { loadCatalog } from "@waifucave/clover-provider-catalog";
+import { describeCatalogModel } from "../production-wiring.ts";
+import { runEngine, type EngineOptions, type Provider, type ProviderMessage, type ProviderToolSpec } from "../engine.ts";
 import { createInMemoryChannel } from "../protocol/channel.ts";
 import { registerTool, unregisterToolForTest, type ToolExecutionContext } from "../tools/registry.ts";
 import { scriptedProvider } from "../provider/mock.ts";
@@ -175,6 +177,46 @@ describe("SDK 0.0.16 (P16-7): a fork's request is the parent's own captured layo
     // (`assemblePrompt`'s own exact-mode short-circuit never calls it at all).
     expect(assembleCallCount()).toBe(1);
     expect(userContextCallCount()).toBe(1);
+  });
+
+  test("0.0.154: a fork asks for the cache life of the chat it began in; an ordinary subagent beside it for the default", async () => {
+    registerSpawnProbe();
+    const catalog = loadCatalog();
+    const describeModel = (model: string, providerId?: string) => describeCatalogModel(catalog, model, providerId);
+    const asked: Array<{ agent: boolean; fork: boolean; ttl: unknown; session: string | undefined }> = [];
+    const child: Provider = {
+      async generate(req) {
+        asked.push({ agent: true, fork: req.cacheGroup !== undefined, ttl: req.messageCacheTtl, session: req.cacheSession });
+        return { kind: "text", text: "child done" };
+      },
+    };
+    registerChildEngineFactory(createChildEngineFactory({ provider: child, describeModel } as ChildEngineFactoryDeps));
+    const config = baseConfig({ model: "anthropic/claude-opus-5-5", promptCacheLife: { upToSeconds: 3600 } });
+    const { host, runtime } = createInMemoryChannel();
+    const scripted = scriptedProvider([
+      { kind: "tool_use", calls: [{ id: "spawn-1", name: SPAWN_PROBE, input: { parentToolUseId: "spawn-1", prompt: "look", runInBackground: false, fork: true } }] },
+      { kind: "tool_use", calls: [{ id: "spawn-2", name: SPAWN_PROBE, input: { parentToolUseId: "spawn-2", prompt: "look", runInBackground: false } }] },
+      { kind: "text", text: "done" },
+    ]);
+    const parent: Provider = {
+      async generate(req) {
+        asked.push({ agent: false, fork: false, ttl: req.messageCacheTtl, session: req.cacheSession });
+        return scripted.generate(req);
+      },
+    };
+    const done = runEngine({ config, input: runtime.input, output: runtime.output, provider: parent, describeModel } as EngineOptions);
+    host.output.write({ type: "user", text: "go" });
+    host.output.write({ type: "control_request", requestId: "end-1", subtype: "end_input", payload: undefined });
+    await drain(host.input);
+    expect(await done).toBe(0);
+    const hour = { rolling: "1h" };
+    expect(asked).toEqual([
+      { agent: false, fork: false, ttl: hour, session: undefined },
+      { agent: true, fork: true, ttl: hour, session: config.sessionId },
+      { agent: false, fork: false, ttl: hour, session: undefined },
+      { agent: true, fork: false, ttl: undefined, session: config.sessionId },
+      { agent: false, fork: false, ttl: hour, session: undefined },
+    ]);
   });
 
   test("fork's own history: [parent's history minus the unanswered assistant message] + [clone: only this fork's own tool_use] + [tool_result(placeholder) + directive, merged into one message]", async () => {

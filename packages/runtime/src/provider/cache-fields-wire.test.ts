@@ -13,14 +13,15 @@ import type { RuntimeConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
 import { createMemoryCredentialStore } from "@waifucave/clover-provider-runtime";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { createInMemoryChannel } from "../protocol/channel.ts";
-import { runEngine, type Provider } from "../engine.ts";
+import { runEngine, type EngineOptions, type Provider } from "../engine.ts";
+import { describeCatalogModel } from "../production-wiring.ts";
 import { stubExecutor } from "./mock.ts";
 import { buildSessionProvider } from "./session-provider.ts";
 import { createSystemPromptAssembler } from "../context/assembler.ts";
 import { fakeAnthropicCatalog, startAnthropicFake } from "./anthropic-fake.test-support.ts";
 import { SCENARIO_MODELS, startScenarioFake } from "./scenario-fake.ts";
 
-async function drive(config: RuntimeConfig, provider: Provider, identity: { providerId: string; modelKey: string; family: string }, prompts: string[], home: string): Promise<void> {
+async function drive(config: RuntimeConfig, provider: Provider, identity: { providerId: string; modelKey: string; family: string }, prompts: string[], home: string, describeModel?: EngineOptions["describeModel"]): Promise<void> {
   const { host, runtime } = createInMemoryChannel();
   const done = runEngine({
     config,
@@ -28,6 +29,7 @@ async function drive(config: RuntimeConfig, provider: Provider, identity: { prov
     output: runtime.output,
     provider,
     tools: stubExecutor,
+    ...(describeModel !== undefined ? { describeModel } : {}),
     providerIdentity: identity,
     // The real assembler, so the Anthropic request carries cache-marked system blocks.
     systemPromptAssembler: createSystemPromptAssembler({ home, settings: () => ({}) }),
@@ -69,6 +71,43 @@ describe("the prompt-cache fields on the wire (WS-23 items 6, 8, 9)", () => {
       expect(system.filter((b) => b.cache_control !== undefined).every((b) => b.cache_control!["ttl"] === "1h")).toBe(true);
       expect(fake.requests[0]!.body["diagnostics"]).toEqual({ previous_message_id: null });
       expect(fake.requests[1]!.body["diagnostics"]).toEqual({ previous_message_id: "msg_fake" });
+    } finally {
+      await fake.close();
+      rmSync(cwd, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("0.0.154, Anthropic: a life of up to an hour is asked for on every breakpoint, instructions and messages, with a legacy `promptCacheTtl: \"5m\"` beside it", async () => {
+    const model = "anthropic/claude-opus-5-5";
+    const fake = await startAnthropicFake(() => ({ blocks: [{ type: "text", text: "ok" }], stopReason: "end_turn" }));
+    const cwd = mkdtempSync(join(tmpdir(), "winter-cache-life-cwd-"));
+    const home = mkdtempSync(join(tmpdir(), "winter-cache-life-home-"));
+    const marks = (body: Record<string, unknown>): Array<string | undefined> =>
+      [...(body["system"] as Array<{ cache_control?: { ttl?: string } }>), ...(body["messages"] as Array<{ content: unknown }>).flatMap((m) => (Array.isArray(m.content) ? (m.content as Array<{ cache_control?: { ttl?: string } }>) : []))]
+        .filter((block) => block.cache_control !== undefined)
+        .map((block) => block.cache_control!.ttl);
+    try {
+      const catalog = fakeAnthropicCatalog(fake.url, [model]);
+      const run = async (sessionId: string, extra: Partial<RuntimeConfig>): Promise<Record<string, unknown>[]> => {
+        const before = fake.requests.length;
+        const config = { sessionId, cwd, model, persistSession: false, provider: { providerId: "anthropic", authRef: { kind: "inline", value: "fixture" }, connection: { baseUrl: fake.url, local: true } }, ...extra } as RuntimeConfig;
+        const wiring = buildSessionProvider({ config, env: {}, catalog, credentials: createMemoryCredentialStore() });
+        await drive(config, wiring.provider, { providerId: wiring.identity!.providerId, modelKey: wiring.identity!.modelKey, family: "anthropic" }, ["one", "two"], home, (id, providerId) => describeCatalogModel(catalog, id, providerId));
+        return fake.requests.slice(before).map((r) => r.body);
+      };
+      for (const extra of [{}, { promptCacheTtl: "5m" as const }]) {
+        const bodies = await run("cache-life-hour", { promptCacheLife: { upToSeconds: 3600 }, ...extra });
+        expect(bodies).toHaveLength(2);
+        for (const body of bodies) {
+          expect(marks(body).length).toBeGreaterThan(1);
+          expect(new Set(marks(body))).toEqual(new Set(["1h"]));
+        }
+      }
+      // The default session's requests are the ones it always sent: the same bytes, with the option absent or `default`.
+      const plain = await run("cache-life-same", {});
+      expect(new Set(plain.flatMap(marks))).toEqual(new Set([undefined]));
+      expect(JSON.stringify(await run("cache-life-same", { promptCacheLife: "default" }))).toBe(JSON.stringify(plain));
     } finally {
       await fake.close();
       rmSync(cwd, { recursive: true, force: true });
