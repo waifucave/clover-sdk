@@ -834,7 +834,8 @@ export function buildChatBody(
 
 interface PendingCall {
   id: string;
-  name: string;
+  name?: string;
+  pending: string;
 }
 
 /**
@@ -850,6 +851,8 @@ export class ChatStreamMapper {
   private exposed = "";
   private completed = false;
   private readonly callsByIndex = new Map<number, PendingCall>();
+  private readonly indexById = new Map<string, number>();
+  private sawContent = false;
   private readonly order: number[] = [];
   /**
    * 0.0.47: the live reasoning block a run of `reasoning_content` deltas is streaming into, if one is
@@ -950,24 +953,31 @@ export class ChatStreamMapper {
       });
     }
 
+    // The request asks for one answer. Alternatives have independent text and tool slot numbers.
     const choices = Array.isArray(payload.choices) ? payload.choices : [];
-    for (const choice of choices) {
-      if (choice === null || typeof choice !== "object") continue;
+    const primary = choices.find((c) => c?.index === 0) ?? choices.find((c) => c != null && c.index == null);
+    if (this.stopReason === undefined && primary !== undefined) {
+      const choice = primary;
       const record = choice as { delta?: unknown; finish_reason?: unknown; message?: unknown };
-      events.push(...this.mapDelta(record.delta));
+      events.push(...this.mapDelta(record.delta ?? (!this.sawContent ? record.message : undefined)));
+      if (events.some((e) => e.type === "text_delta" || e.type === "thinking_exposed_delta") || this.order.length > 0) this.sawContent = true;
+      if (this.completed) return events;
       // 0.0.56 (W7): a chunk that carries the COMPLETE message (the non-streaming shape,
       // `choices[].message.reasoning_details`) instead of a delta -- taken only when no delta carried any,
       // so the same entries are never counted twice.
-      if (this.opts.captureReasoningDetails === true && !this.sawDeltaDetails && record.message !== null && typeof record.message === "object") {
+      if (record.delta != null && this.opts.captureReasoningDetails === true && !this.sawDeltaDetails && record.message !== null && typeof record.message === "object") {
         this.details.add((record.message as { reasoning_details?: unknown }).reasoning_details);
       }
       const finish = record.finish_reason;
       if (typeof finish === "string" && finish.length > 0) {
+        if (finish === "error") return [...events, ...this.fail("the provider ended the answer with an error", "server")];
+        if (finish === "tool_calls" && this.order.length === 0) return [...events, ...this.fail("the provider ended with tool_calls but sent no calls")];
         for (const index of this.order) {
           const call = this.callsByIndex.get(index);
-          if (call !== undefined) events.push({ type: "tool_call_end", id: call.id });
+          if (!call?.name) return [...events, ...this.fail("the provider never named a tool call")];
+          events.push({ type: "tool_call_end", id: call.id });
         }
-        this.stopReason = finish === "tool_calls" ? "tool_use" : finish === "length" ? "max_tokens" : finish === "content_filter" ? "refusal" : "end_turn";
+        this.stopReason = finish === "length" ? "max_tokens" : finish === "content_filter" ? "refusal" : this.order.length > 0 ? "tool_use" : "end_turn";
       }
     }
     return events;
@@ -977,11 +987,17 @@ export class ChatStreamMapper {
   finish(): ProviderEvent[] {
     if (this.completed) return [];
     if (this.stopReason !== undefined) return this.finalize();
-    return [{ type: "error", error: { code: "network", message: "the provider's stream ended before any finish_reason — the turn is incomplete", retryable: false } }];
+    return this.fail("the provider's stream ended before any finish_reason — the turn is incomplete", "network");
+  }
+
+  private fail(message: string, code: "capability" | "network" | "server" = "capability"): ProviderEvent[] {
+    this.completed = true;
+    return [{ type: "error", error: { code, message, retryable: false } }];
   }
 
   private finalize(): ProviderEvent[] {
     if (this.completed) return [];
+    if (!this.started || (this.order.length > 0 && !this.stopReason)) return this.finish();
     this.completed = true;
     const events: ProviderEvent[] = [];
     this.closeReasoning(events);
@@ -1003,6 +1019,12 @@ export class ChatStreamMapper {
     if (items.length > 0) events.push({ type: "native_state", items });
     events.push({ type: "done", stopReason: this.stopReason ?? "end_turn" });
     return events;
+  }
+
+  private nextIndex(): number {
+    let index = this.order.length;
+    while (this.callsByIndex.has(index)) index++;
+    return index;
   }
 
   private mapDelta(delta: unknown): ProviderEvent[] {
@@ -1045,40 +1067,43 @@ export class ChatStreamMapper {
     const toolCalls = record.tool_calls;
     if (Array.isArray(toolCalls) && toolCalls.length > 0) this.closeReasoning(events);
     if (Array.isArray(toolCalls)) {
-      for (const fragment of toolCalls) {
+      for (const [position, fragment] of toolCalls.entries()) {
         if (fragment === null || typeof fragment !== "object") continue;
         const f = fragment as { index?: unknown; id?: unknown; function?: unknown; extra_content?: unknown };
-        const index = typeof f.index === "number" ? f.index : 0;
+        const id = typeof f.id === "string" && f.id.trim() ? f.id : undefined;
+        const explicit = typeof f.index === "number" && Number.isSafeInteger(f.index) && f.index >= 0 ? f.index : undefined;
+        const known = id === undefined ? undefined : this.indexById.get(id);
+        if (known !== undefined && explicit !== undefined && known !== explicit) return this.fail("a tool call changed slots during the answer");
+        if (explicit === undefined && !id && toolCalls.length !== this.order.length && this.order.length > 1) return this.fail("a tool fragment did not identify which call it belonged to");
+        // A whole array without indices is positional. A single continuation without an id
+        // or index can only be attributed when there is exactly one call.
+        const index = explicit ?? known ?? (id ? this.nextIndex() : toolCalls.length === 1 ? this.order[0] ?? 0 : this.order[position] ?? position);
         const fn = f.function !== null && typeof f.function === "object" ? (f.function as { name?: unknown; arguments?: unknown }) : {};
-        const existing = this.callsByIndex.get(index);
-        if (existing === undefined) {
-          const id = typeof f.id === "string" && f.id.length > 0 ? f.id : undefined;
-          const name = typeof fn.name === "string" && fn.name.length > 0 ? fn.name : undefined;
-          if (id === undefined || name === undefined) {
-            // A NEW call slot with no identity is a tool invocation this adapter cannot express.
-            // Assembling it under an invented id would hand the caller a call the model never named.
-            events.push({
-              type: "error",
-              error: {
-                code: "capability",
-                message: `the provider opened tool call slot ${index} with no id or function name, so the call cannot be represented — Winter fails the turn rather than dropping it silently (WS-13 §9)`,
-                retryable: false,
-              },
-            });
-            continue;
-          }
-          this.callsByIndex.set(index, { id, name });
+        const name = typeof fn.name === "string" && fn.name.trim() ? fn.name : undefined;
+        let call = this.callsByIndex.get(index);
+        if (!call) {
+          if (!id) return this.fail("the provider opened a tool call with no id");
+          call = { id, pending: "" };
+          this.callsByIndex.set(index, call);
+          this.indexById.set(id, index);
           this.order.push(index);
-          events.push({ type: "tool_call_start", id, name });
         }
-        const call = this.callsByIndex.get(index);
+        if ((id && call.id !== id) || (name && call.name && name !== call.name)) return this.fail("a tool slot was reused for a different call");
+        if (name && !call.name) {
+          call.name = name;
+          events.push({ type: "tool_call_start", id: call.id, name });
+          if (call.pending) events.push({ type: "tool_call_delta", id: call.id, argumentsJsonDelta: call.pending });
+          call.pending = "";
+        }
         // 2026-10-29: the call's `extra_content`, on whichever of its fragments carries it -- kept whole
         // and only on the connection that defines it. Never surfaced: it is opaque continuation state.
         if (call !== undefined && this.opts.captureToolCallExtraContent === true && f.extra_content !== null && typeof f.extra_content === "object" && !Array.isArray(f.extra_content)) {
           this.extraByIndex.set(index, f.extra_content as Record<string, unknown>);
         }
-        if (call !== undefined && typeof fn.arguments === "string" && fn.arguments.length > 0) {
-          events.push({ type: "tool_call_delta", id: call.id, argumentsJsonDelta: fn.arguments });
+        if (fn.arguments != null && typeof fn.arguments !== "string") return this.fail("the tool arguments were not a JSON string");
+        if (typeof fn.arguments === "string" && fn.arguments.length > 0) {
+          if (!call.name) call.pending += fn.arguments;
+          else events.push({ type: "tool_call_delta", id: call.id, argumentsJsonDelta: fn.arguments });
         }
       }
     }

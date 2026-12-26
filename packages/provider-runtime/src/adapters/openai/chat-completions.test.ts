@@ -204,6 +204,42 @@ describe("ChatStreamMapper", () => {
     expect(events.at(-1)).toEqual({ type: "done", stopReason: "tool_use" });
   });
 
+  test("a late name keeps the opening JSON, and missing indices on separate calls do not splice them together", () => {
+    const events = drive(new ChatStreamMapper(false), [
+      { choices: [{ delta: { tool_calls: [{ id: "a", function: { arguments: '{"x":' } }] } }] },
+      { choices: [{ delta: { tool_calls: [{ function: { name: "Read", arguments: "2}" } }] } }] },
+      { choices: [{ delta: { tool_calls: [{ id: "b", function: { name: "List", arguments: "{}" } }] }, finish_reason: "stop" }] },
+      { choices: [{ delta: { content: "extra" }, finish_reason: "stop" }] }, "[DONE]", "[DONE]",
+    ]);
+    expect(events.slice(1)).toEqual([
+      { type: "tool_call_start", id: "a", name: "Read" },
+      { type: "tool_call_delta", id: "a", argumentsJsonDelta: '{"x":' },
+      { type: "tool_call_delta", id: "a", argumentsJsonDelta: "2}" },
+      { type: "tool_call_start", id: "b", name: "List" },
+      { type: "tool_call_delta", id: "b", argumentsJsonDelta: "{}" },
+      { type: "tool_call_end", id: "a" }, { type: "tool_call_end", id: "b" }, { type: "done", stopReason: "tool_use" },
+    ]);
+  });
+
+  test("one choice, even when the second arrives first. No repeated final text", () => {
+    const events = drive(new ChatStreamMapper(false), [
+      { choices: [{ index: 1, delta: { content: "other" } }, { index: 0, delta: { content: "one" } }] },
+      { choices: [{ message: { content: "one" }, finish_reason: "stop" }] }, "[DONE]",
+    ]);
+    expect(events.filter((e) => e.type === "text_delta")).toEqual([{ type: "text_delta", text: "one" }]);
+  });
+
+  test("an ambiguous or unfinished call fails once even when followed by a terminator", () => {
+    const a = { index: 0, id: "a", function: { name: "Read", arguments: '{"x":' } };
+    const b = { ...a, id: "b" };
+    for (const fragments of [[[a]], [[a], [b]], [[a, { ...b, index: 1 }], [{ function: { arguments: "2}" } }]]]) {
+      const mapper = new ChatStreamMapper(false);
+      const events = drive(mapper, [...fragments.map((tool_calls) => ({ choices: [{ delta: { tool_calls } }] })), "[DONE]"]);
+      expect(events.filter((e) => e.type === "error" || e.type === "done").map((e) => e.type)).toEqual(["error"]);
+      expect(mapper.finish()).toEqual([]);
+    }
+  });
+
   test("a NEW call slot with no id or name is an error, never an invented call (WS-13 §9)", () => {
     const events = drive(new ChatStreamMapper(false), [{ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: "{}" } }] } }] }]);
     expect(events.filter((e) => e.type === "error")).toHaveLength(1);
