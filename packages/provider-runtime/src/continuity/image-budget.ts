@@ -31,21 +31,19 @@ const MiB = 1024 * 1024;
  * The budget for a request target. Each number is the provider's documented limit, or a margin under it
  * where the documented limit also covers the request's text:
  *
- * - Claude on Anthropic's own API (`anthropic`, `console`): "100 per request on the API, for models with a
- *   200k-token context window", "600 per request on the API, for all other models", and a 32 MB request
- *   limit for standard endpoints (https://platform.claude.com/docs/en/build-with-claude/vision, "Request
- *   limits"). 24 MiB of image data leaves 8 MB for everything else. A row whose context window is not
+ * - Claude on Anthropic's own API (`anthropic`, `console`): 100 images for a 200k context, 600 on
+ *   larger models, 128 MB per request (https://platform.claude.com/docs/en/build-with-claude/vision).
+ *   Retain the conservative 24 MiB budget for image data. A row whose context window is not
  *   known gets the safe 100.
  * - Other Anthropic-dialect endpoints (DeepSeek, Kimi, MiniMax, Z.ai and the rest of the
  *   `*-anthropic` providers): they speak the Messages API but publish none of Claude's limits, so the
  *   conservative default below, not Claude's.
  * - `bedrock`: "You can include up to 20 images" per Converse message, each at most 3.75 MB
- *   (https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Message.html), and Claude's
- *   request limit on Bedrock is below the API's 32 MB (same vision page). 20 images and 14 MiB, applied
+ *   (https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Message.html). 20 images and 14 MiB, applied
  *   per request, which also covers a merged user turn.
- * - `google` (Gemini, Vertex): "Inline image data limits your total request size (text prompts, system
- *   instructions, and inline bytes) to 20MB" (https://ai.google.dev/gemini-api/docs/image-understanding).
- *   14 MiB of image data; no count limit of ours (the bytes bind first).
+ * - `google` (Gemini, Vertex): 3,600 images on https://ai.google.dev/gemini-api/docs/image-understanding,
+ *   3,000 images and documents on https://cloud.google.com/vertex-ai/generative-ai/docs/multimodal/image-understanding.
+ *   Keep 14 MiB of inline image data for compatibility with smaller endpoints.
  * - `mistral` and `codestral` (Mistral's API): "The maximum number images per request via API is 8"
  *   (Mistral's vision FAQ, https://docs.mistral.ai/capabilities/vision/). 8 images, and the default 20 MiB.
  * - `openai` (OpenAI's own API): "Up to 512 MB total payload per request", "Up to 1,500 images per
@@ -63,7 +61,7 @@ export function imageBudgetFor(target: { family: string; providerId?: string; co
   if (provider === "anthropic" || provider === "console") return { maxImages: target.contextWindow !== undefined && target.contextWindow > 200_000 ? 600 : 100, maxBytes: 24 * MiB };
   if (target.family === "anthropic") return conservative;
   if (target.family === "bedrock") return { maxImages: 20, maxBytes: 14 * MiB };
-  if (target.family === "google") return { maxImages: Number.MAX_SAFE_INTEGER, maxBytes: 14 * MiB };
+  if (target.family === "google") return { maxImages: provider === "google" ? 3600 : 3000, maxBytes: 14 * MiB };
   if (provider === "openai") return { maxImages: 1500, maxBytes: 256 * MiB };
   if (provider === "azure-openai") return { maxImages: 50, maxBytes: 20 * MiB };
   return conservative;

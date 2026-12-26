@@ -43,6 +43,8 @@ import { completeToolRounds } from "../tool-rounds.ts";
 import type { GeminiThinkingLevel, WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
+import { withHistoryRecovery } from "../history-recovery.ts";
+import { historyRequestError } from "../history-refusal.ts";
 import { normalizeHttpError, normalizeThrown, streamFailure } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
@@ -737,7 +739,10 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
             policy: prepared.policy,
             signal,
           });
-          if (!res.ok) throw new ProviderRequestError(normalizeHttpError(res.status, res.headers, await readRefusalBody(res)));
+          if (!res.ok) {
+            const text = await readRefusalBody(res);
+            throw historyRequestError(normalizeHttpError(res.status, res.headers, text), text);
+          }
           policy.commit();
           return res;
         },
@@ -924,7 +929,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
     family: "google",
     protocol: "google-generate-content",
 
-    streamTurn,
+    streamTurn: withHistoryRecovery("google", streamTurn),
 
     async countTokens(req: TurnRequest, ctx: ProviderContext): Promise<number> {
       const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);

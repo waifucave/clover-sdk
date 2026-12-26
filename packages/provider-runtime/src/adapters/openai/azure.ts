@@ -24,6 +24,7 @@
 //     generated default and therefore no privileged header on this surface at all. The catalog row
 //     is `experimental` (R6-A); promoting it is Lane X's, on the corpus.
 
+import { withHistoryRecovery } from "../history-recovery.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
 import { chatTurn } from "./chat-completions.ts";
@@ -109,9 +110,9 @@ export function createAzureOpenAIAdapter(options: AzureAdapterOptions): Provider
       return fetchOpenAiModels(ctx, { ...endpoint, baseUrl: azureModelsBase(endpoint.baseUrl, routing) }, headers, withAuthStyle, azureQuery(routing));
     },
 
-    streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
+    streamTurn: withHistoryRecovery("openai", (req, ctx) => {
       return azureTurn(req, ctx, withAuthStyle);
-    },
+    }),
 
     mapEffort(effort: TurnRequest["effort"], model: WinterModelDescriptor) {
       const mapped = mapEffortAgainst(effort, model);

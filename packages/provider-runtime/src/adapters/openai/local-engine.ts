@@ -9,6 +9,7 @@
 // A model the engine hasn't is refused before anything starts, and what stops the engine (too little memory, nothing
 // installed) comes back in plain words, never retried. A small model on a slow processor reads a long prompt for
 // minutes, so the waits here are longer than a provider's.
+import { withHistoryRecovery } from "../history-recovery.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { LocalEngineError } from "../../local-engine/engine.ts";
 import { sharedLocalEngineUrl } from "../../local-engine/shared.ts";
@@ -66,7 +67,7 @@ export function createLocalEngineAdapter(options: ChatTurnOptions): ProviderAdap
       return listing.listModels({ ...ctx, connection: await connected(ctx.connection) });
     },
 
-    async *streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
+    streamTurn: withHistoryRecovery("openai", async function* (req, ctx) {
       let connection: ConnectionProfile;
       try {
         connection = await connected(ctx.connection);
@@ -81,7 +82,7 @@ export function createLocalEngineAdapter(options: ChatTurnOptions): ProviderAdap
           yield { type: "error", error: { ...event.error, code: "capability", message: wordsOf(event.error.message), retryable: false } };
         } else yield event;
       }
-    },
+    }),
 
     // The rows state no effort (the engine answers without thinking first), so one is refused as for every such row.
     mapEffort: (effort: TurnRequest["effort"], model: WinterModelDescriptor) => listing.mapEffort(effort, model),

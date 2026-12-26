@@ -7,6 +7,7 @@ import {
   runWithProviderTransport, type ProviderAdapter, type TurnRequest, type ProviderContext,
 } from "@waifucave/clover-provider-runtime";
 import { testContext } from "@waifucave/clover-provider-runtime/testing";
+import { parseImageDimensions } from "../tools/image-prep.ts";
 
 const options = { descriptors: () => undefined };
 export const wires = {
@@ -96,6 +97,118 @@ function tools(body: Row, wire: Wire) {
 
 function dataUrl(url: unknown) {
   assert.match(string(url), /^data:image\/(jpeg|png|gif|webp);base64,.+/);
+}
+
+// Keep vendor limits independent of the runtime's (usually smaller) budgets.
+// Only the documented endpoints inherit a limit. See docs/request-histories.md.
+const MiB = 1024 ** 2;
+const limits: Partial<Record<Wire, { images?: number; bytes?: number; source: string }>> = {
+  messages: { images: 600, bytes: 128 * MiB, source: "https://platform.claude.com/docs/en/build-with-claude/vision" },
+  responses: { images: 1500, bytes: 512 * MiB, source: "https://developers.openai.com/api/docs/guides/images-vision" },
+  chat: { images: 1500, bytes: 512 * MiB, source: "https://developers.openai.com/api/docs/guides/images-vision" },
+  azure: { images: 50, source: "https://learn.microsoft.com/en-us/azure/foundry/openai/quotas-limits" },
+  google: { images: 3600, bytes: 100 * MiB, source: "https://ai.google.dev/gemini-api/docs/image-understanding" },
+  vertex: { images: 3000, source: "https://cloud.google.com/vertex-ai/generative-ai/docs/multimodal/image-understanding" },
+};
+
+/** Walk content only. A function input or JSON result may itself contain keys like "image" or "cache_control". */
+function combinations(wire: Wire, body: Row, contextWindow?: number) {
+  const rule = limits[wire];
+  if (rule?.bytes) assert(Buffer.byteLength(JSON.stringify(body)) <= rule.bytes, rule.source);
+  const bedrock = wire === "bedrock";
+  const claude = wire === "messages";
+  // https://platform.claude.com/docs/en/build-with-claude/thinking/reference/tool-use
+  const thinking = bedrock && body.additionalModelRequestFields ? record(body.additionalModelRequestFields).thinking : body.thinking;
+  const choice = bedrock && body.toolConfig ? record(body.toolConfig).toolChoice : body.tool_choice;
+  if (thinking && record(thinking).type === "enabled") {
+    const budget = record(thinking).budget_tokens;
+    const max = bedrock ? (body.inferenceConfig && record(body.inferenceConfig).maxTokens) : body.max_tokens;
+    assert(typeof budget === "number" && Number.isInteger(budget) && budget >= 1024 && (max === undefined || budget < Number(max)), "thinking budget");
+    if (choice) assert(bedrock ? !!record(choice).auto : record(choice).type === "auto", "forced tool with extended thinking");
+  }
+  // https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+  // https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html
+  let marks = 0, short = false;
+  function cache(part: Row, nested = false) {
+    const marker = part.cache_control ?? part.cachePoint;
+    if (!marker) return;
+    assert(!nested && part.type !== "thinking" && part.type !== "redacted_thinking" && part.text !== "", "uncacheable block");
+    assert(++marks <= 4, "cache breakpoint count");
+    if (record(marker).ttl === "1h") assert(!short, "long cache lifetime follows short");
+    else short = true;
+  }
+  if (Array.isArray(body.tools)) for (const t of list(body.tools, 0)) cache(t);
+  if (bedrock && body.toolConfig) for (const t of list(record(body.toolConfig).tools)) cache(t);
+  if (Array.isArray(body.system)) for (const p of list(body.system, 0)) cache(p);
+  let images = 0, documents = 0, longest = 0, fileBytes = 0;
+  const rows = list(body.messages ?? body.contents ?? body.input);
+  for (const m of rows) {
+    const start = images, before = documents;
+    const visual = (data: unknown, mime: unknown) => {
+      images++;
+      const encoded = string(data);
+      if (claude || bedrock) {
+        assert.equal(m.role, "user");
+        assert(encoded.length <= (bedrock ? 5 : 10) * MiB, "image size");
+        const size = parseImageDimensions(string(mime), Buffer.from(encoded, "base64"));
+        if (size) longest = Math.max(longest, size.width, size.height);
+      }
+    };
+    const content = m.parts ?? m.content ?? m.output;
+    if (!Array.isArray(content)) continue;
+    const parts = list(content, 0);
+    function inspect(p: Row, nested: boolean) {
+      cache(p, nested);
+      if (p.type === "image") {
+        const src = record(p.source);
+        visual(src.data, src.media_type);
+      } else if (p.image) {
+        const image = record(p.image);
+        visual(record(image.source).bytes, "image/" + string(image.format));
+      } else if (p.inlineData) {
+        const inline = record(p.inlineData);
+        // https://ai.google.dev/gemini-api/docs/files
+        if (inline.mimeType === "application/pdf") {
+          documents++;
+          if (wire === "google") assert(Buffer.byteLength(string(inline.data), "base64") <= 50 * MiB);
+        }
+        else visual(inline.data, inline.mimeType);
+      } else if (p.type === "input_image" || p.type === "image_url") images++;
+      else if (p.type === "input_file" && typeof p.file_data === "string" && wire === "responses") {
+        // https://developers.openai.com/api/docs/guides/file-inputs
+        const bytes = Buffer.byteLength(p.file_data.slice(p.file_data.indexOf(",") + 1), "base64");
+        fileBytes += bytes;
+        assert(bytes < 50 * MiB && fileBytes <= 50 * MiB, "file input budget");
+      }
+      else if (p.type === "document" || p.document) {
+        assert.equal(m.role, "user");
+        documents++;
+        if (bedrock) assert(Buffer.byteLength(string(record(record(p.document).source).bytes), "base64") <= 4.5 * MiB, "document size");
+      }
+      const result = p.toolResult ?? p.functionResponse ?? (p.type === "tool_result" ? p : undefined);
+      if (!result) return;
+      const r = record(result);
+      const inner = r.parts ?? r.content;
+      if (Array.isArray(inner)) for (const child of list(inner)) {
+        // Client tool failures, including failed screenshots. The Messages
+        // restriction is also pinned by the observed validation in 2d5d46d4.
+        if (r.is_error === true) assert.equal(child.type, "text", "failed result must be text");
+        if (r.status === "error") assert(typeof child.text === "string" && !child.image && !child.document, "failed result must be text");
+        inspect(child, true);
+      }
+    }
+    for (const p of parts) inspect(p, false);
+    // https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Message.html
+    if (bedrock) {
+      assert(images - start <= 20 && documents - before <= 5, "Converse message media count");
+      if (documents > before) assert(parts.some(p => typeof p.text === "string" && p.text.trim().length), "document needs accompanying text");
+    }
+  }
+  cache(body);
+  const count = wire === "vertex" ? images + documents : images;
+  const ceiling = claude && contextWindow !== undefined && contextWindow <= 200_000 ? 100 : rule?.images;
+  if (ceiling !== undefined) assert(count <= ceiling, rule!.source);
+  if (claude || bedrock) assert(longest <= (images + (bedrock ? documents : 0) > 20 ? 3000 : 8000), "image dimensions");
 }
 function openAI(body: Row, wire: Wire) {
   const chat = wire === "chat" || wire === "local";
@@ -208,20 +321,28 @@ function blocks(body: Row, wire: Wire, paused: boolean) {
     previous = role;
     const parts = list(google ? m.parts : m.content);
     const answers: string[] = [];
-    let images = 0;
     const media = (p: Row) => {
       if (p.text !== undefined) {
         if (p.text === "" && google) string(p.thoughtSignature);
         else string(p.text);
+      } else if (bedrock && p.document) {
+        const doc = record(p.document);
+        string(doc.name);
+        string(doc.format);
+        string(record(doc.source).bytes);
       } else if (bedrock) {
         const image = record(p.image);
         assert(["jpeg", "png", "gif", "webp"].includes(string(image.format)));
         assert(Buffer.byteLength(string(record(image.source).bytes), "base64") <= 3.75 * 1024 ** 2);
-        images++;
       } else if (google) {
         const data = record(p.inlineData);
-        assert.match(string(data.mimeType), /^image\/(jpeg|png|webp|heic|heif)$/);
+        assert.match(string(data.mimeType), /^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/);
         string(data.data);
+      } else if (p.type === "document") {
+        const src = record(p.source);
+        assert.equal(src.media_type, "application/pdf");
+        assert.equal(src.type, "base64");
+        string(src.data);
       } else {
         assert.equal(p.type, "image");
         const src = record(p.source);
@@ -254,10 +375,12 @@ function blocks(body: Row, wire: Wire, paused: boolean) {
           record(r.response);
           if (r.parts) for (const part of list(r.parts)) media(part);
         } else if (typeof r.content !== "string") {
-          const content = list(r.content, bedrock ? 1 : 0);
+          const content = list(r.content);
+          // https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool
           if (content.some((b) => b.type === "tool_reference")) for (const b of content) {
             assert.equal(b.type, "tool_reference");
             name(b.tool_name, wire);
+            assert(list(body.tools).some(t => t.name === b.tool_name), "undeclared reference");
           }
           else for (const b of content) media(b);
         } else assert(!bedrock);
@@ -272,7 +395,6 @@ function blocks(body: Row, wire: Wire, paused: boolean) {
         if (!r.redactedContent) string(record(r.reasoningText).signature);
       } else media(p);
     }
-    assert(images <= 20);
     if (role === "user") {
       assert.deepEqual(answers, calls, "missing, misplaced or out-of-order results");
       calls = [];
@@ -282,8 +404,9 @@ function blocks(body: Row, wire: Wire, paused: boolean) {
   if (!paused) assert.equal(previous, "user");
 }
 
-export function checkBody(wire: Wire, body: Row, paused = false): void {
+export function checkBody(wire: Wire, body: Row, paused = false, contextWindow?: number): void {
   tools(body, wire);
+  combinations(wire, body, contextWindow);
   if (["messages", "bedrock", "google", "vertex"].includes(wire)) blocks(body, wire, paused);
   else openAI(body, wire);
 }
