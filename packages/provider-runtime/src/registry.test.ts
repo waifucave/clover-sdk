@@ -415,7 +415,7 @@ describe("estimateCostUsd (R6-H)", () => {
   // for the cohort with `official-doc` prices read from the vendors' own pages. The replacement is
   // the invariant that survives it, proven END TO END through the real committed catalog rather
   // than a hand-built descriptor: a row the overlay priced reports `list`, and every other row —
-  // extracted, gateway, native-cloud, subscription or local — still reports 0/`unknown`.
+  // extracted, gateway, subscription or local — still reports 0/`unknown`.
   test("an overlay-PRICED row reports `list`; every other row still reports 0 / `unknown`", () => {
     let pricedRows = 0;
     for (const model of catalog.models) {
