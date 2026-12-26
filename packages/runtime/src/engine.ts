@@ -129,6 +129,7 @@ import { createStreamFrameSink } from "./provider/stream-frames.ts";
 // engine.
 import { AGENT_MODEL_SLOTS_BLOCK, AGENT_MODEL_SLOTS_MARKER, AGENT_TOOL_CANONICAL_NAME, renderAgentModelSchema, type SlotProviderResolution } from "./provider/slots.ts";
 import { attachContinuationChain } from "./store/continuation-attach.ts";
+import { isRepairedResult } from "./store/resume.ts";
 import type { FrameSource, FrameSink } from "./protocol/channel.ts";
 import { StartTrackingQueue } from "./protocol/channel.ts";
 import { createRpcBridge } from "./rpc/bridge.ts";
@@ -8636,7 +8637,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         preTokens: result.preTokens,
         durationMs: Date.now() - startedAt,
         summary: result.summary,
-        retainedCount: result.retained.filter((m) => m.meta === undefined || !sidecarBookkeeping.has(m.meta.attachment)).length,
+        retainedCount: result.retained.filter((m) => !isRepairedResult(m) && (m.meta === undefined || !sidecarBookkeeping.has(m.meta.attachment))).length,
       };
       try {
         boundaryWrite = (await store.recordCompactBoundary(boundaryRecord)) ?? undefined;

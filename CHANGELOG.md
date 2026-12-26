@@ -6,6 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Compacting again after reopening or forking keeps the same prompts and replies in order. Resuming at a named entry also restores the messages kept across an earlier compaction.
+
 - A tool call with unreadable JSON arguments gets an error result without running the tool or its hooks. Other complete calls in the batch can still finish.
 
 - Compaction keeps parallel calls stored in separate entries together, even when their results share a message with ordinary text. Changing effort also leaves those results beside their calls.

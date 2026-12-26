@@ -514,8 +514,22 @@ export function truncateAt(entries: DialectEntry[], opts: { atUuid: string; drop
 // a real one, and both must round-trip verbatim to preserve the tool_use/tool_result pairing
 // invariant on the very next provider request.
 export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessage[] {
-  if (entries.length === 0) return [];
-  const byUuid = buildUuidIndex(entries);
+  return rebuildProviderHistory(entries).messages;
+}
+
+// An interrupted result created on opening has no entry in the transcript. A
+// subsequent compaction keeps its call and reopening recreates the marker.
+const repairedResults = new WeakSet<ProviderMessage>();
+export function isRepairedResult(message: ProviderMessage): boolean {
+  return repairedResults.has(message);
+}
+
+/** Rebuild the writer's UUID list in the same pass and order as the messages.
+ * The selected ancestry determines the tip and eligible siblings. A named resume
+ * also needs the earlier entries referenced by a null-parent compact boundary. */
+export function rebuildProviderHistory(entries: DialectEntry[], file = entries): { messages: ProviderMessage[]; uuids: string[] } {
+  if (entries.length === 0) return { messages: [], uuids: [] };
+  const byUuid = buildUuidIndex(file);
   const leafUuid = entries[entries.length - 1]!.uuid; // file order is append order — the last entry is always the current tip
   const lineage = ancestryChain(byUuid, leafUuid);
 
@@ -613,7 +627,12 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
   const recoveredLineage = recoverParallelToolResults(effectiveLineage, entries);
 
   const messages: ProviderMessage[] = [];
+  const uuids: string[] = [];
   for (const e of recoveredLineage) {
+    const append = (message: ProviderMessage): void => {
+      messages.push(message);
+      uuids.push(e.uuid);
+    };
     // SDK 0.0.16 (P16-5/P16-6): a persisted ATTACHMENT comes back as the same meta user message the
     // live engine appended -- rendered from its payload by the one renderer (context/attachments.ts),
     // so the folds see it and nothing is re-announced. A type Winter has no renderer for (claude's own
@@ -621,7 +640,7 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
     if (e.type === "attachment") {
       if (e.attachment !== undefined) {
         const rebuilt = attachmentMessage(e.attachment);
-        if (rebuilt !== undefined) messages.push(rebuilt);
+        if (rebuilt !== undefined) append(rebuilt);
       }
       continue;
     }
@@ -644,12 +663,12 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
     // message before any uuid exists for it.
     if (e.type === "user" || e.type === "compact_summary") {
       if (Array.isArray(content) && (content.length === 0 || content.every((b) => isRecord(b) && b.type === "tool_result"))) {
-        messages.push({ role: "tool", content: content as ContentBlock[] });
+        append({ role: "tool", content: content as ContentBlock[] });
       } else if (typeof content === "string") {
-        messages.push({ role: "user", content });
+        append({ role: "user", content });
       } else if (Array.isArray(content)) {
         // A prompt with pictures keeps its text and image blocks together on resume.
-        messages.push({ role: "user", content: content as ContentBlock[] });
+        append({ role: "user", content: content as ContentBlock[] });
       }
     } else if (e.type === "assistant") {
       // W18-13c (probe P6): claude writes a failed call as a synthetic `isApiErrorMessage: true`
@@ -667,9 +686,9 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
       // -- an old transcript without the fields rebuilds byte-identically.
       const effortFields = { ...(e.effort !== undefined ? { effort: e.effort } : {}), ...(e.perTurnEffort !== undefined ? { perTurnEffort: e.perTurnEffort } : {}) };
       if (Array.isArray(content) && content.length === 1 && isRecord(content[0]) && content[0]!.type === "text" && typeof content[0]!.text === "string") {
-        messages.push({ role: "assistant", content: content[0]!.text as string, uuid: e.uuid, ...modelField, ...effortFields });
+        append({ role: "assistant", content: content[0]!.text as string, uuid: e.uuid, ...modelField, ...effortFields });
       } else if (Array.isArray(content)) {
-        messages.push({ role: "assistant", content: content as ContentBlock[], uuid: e.uuid, ...modelField, ...effortFields });
+        append({ role: "assistant", content: content as ContentBlock[], uuid: e.uuid, ...modelField, ...effortFields });
       }
     }
     // Unknown entry types are skipped for provider context — never fed to a real provider.
@@ -685,9 +704,11 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
   const closeInterrupted = () => {
     resultsStarted = false;
     if (pending.size === 0) return;
-    balanced.push({ role: "tool", content: [...pending].map((id) => ({
+    const repair: ProviderMessage = { role: "tool", content: [...pending].map((id) => ({
       type: "tool_result", tool_use_id: id, content: "[interrupted]", interrupted: true,
-    })) });
+    })) };
+    repairedResults.add(repair);
+    balanced.push(repair);
     pending.clear();
   };
   for (const message of messages) {
@@ -713,7 +734,7 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
     } else balanced.push(message);
   }
   closeInterrupted();
-  return balanced;
+  return { messages: balanced, uuids };
 }
 
 /**
