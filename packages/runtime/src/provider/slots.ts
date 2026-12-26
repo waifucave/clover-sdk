@@ -331,10 +331,6 @@ function resolveCanonical(input: CanonicalResolutionInput): SlotProviderResoluti
   const wouldServe: Array<{ key: string; providerId: string; why: string }> = [];
   const survivors: WinterModelDescriptor[] = [];
   for (const row of candidates) {
-    if (matchesProfile && !matchesProfile(row)) {
-      wouldServe.push({ key: row.key, providerId: row.providerId, why: "another Bedrock inference profile" });
-      continue;
-    }
     // Step 4 FIRST: a pin is a statement about which provider, so a pinned-out row is reported as
     // pinned out rather than as "no credential" — which would be a false claim about the user's
     // configuration.
@@ -351,6 +347,10 @@ function resolveCanonical(input: CanonicalResolutionInput): SlotProviderResoluti
     }
     if (!providerEnabled(row.providerId)) {
       wouldServe.push({ key: row.key, providerId: row.providerId, why: "disabled in settings" });
+      continue;
+    }
+    if (matchesProfile && !matchesProfile(row)) {
+      wouldServe.push({ key: row.key, providerId: row.providerId, why: "another Bedrock inference profile" });
       continue;
     }
     survivors.push(row);

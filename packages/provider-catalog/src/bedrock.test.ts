@@ -20,7 +20,7 @@ test("Converse profiles, limits, cache thresholds and USD per million tokens mat
     ["fable-5-1", "global us", 1000, 128, 512, 10, 0.25],
     ["mythos-5-1", "global us", 1000, 128, 512, 10, 0.25],
     ["opus-5", "global us eu au in local", 1000, 128, 512, 5, 0.5],
-    ["sonnet-5", "global us eu au in local", 1000, 128, 512, 2, 0.2],
+    ["sonnet-5", "global us eu au in local", 1000, 128, 1024, 2, 0.2],
     ["fable-5", "global us", 1000, 128, 512, 10, 1],
     ["opus-4-8", "global us eu au jp", 1000, 128, 1024, 5, 0.5],
     ["opus-4-7", "global us eu au jp auto", 1000, 128, 4096, 5, 0.5],
@@ -40,7 +40,7 @@ test("Converse profiles, limits, cache thresholds and USD per million tokens mat
         id, "claude-" + slug.replace(/-(\d)-(\d)$/, "-$1.$2"), contextK * 1000, outputK * 1000,
       ]);
       expect(m.reasoning?.continuationDomain?.value).toEqual([m.key]);
-      expect(m.promptCache?.value.minPrefixTokens).toBe(min);
+      expect([id, m.promptCache?.value.minPrefixTokens]).toEqual([id, min]);
       expect(m.promptCache?.value.longer?.[0]?.writeInputMultiplier).toBe(slug === "opus-4-1" ? undefined : 2);
       const price = m.pricing!.value;
       const ratio = prefix === "global" || slug === "opus-4-1" ? 1 : 1.1;
