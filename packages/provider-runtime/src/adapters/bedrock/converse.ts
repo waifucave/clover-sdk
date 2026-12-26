@@ -403,8 +403,11 @@ function mapContent(message: ProviderMessageLike, imagesInResult: boolean): Bedr
           // Both spellings are an error on the wire: `is_error` (a real executor error, R-S4) and the
           // engine's synthetic `error` marker (a thrown/abandoned call), which this mapper used to drop.
           const isError = (block as { is_error?: unknown }).is_error === true || (block as { error?: unknown }).error === true;
-          out.push({ toolResult: { toolUseId: block.tool_use_id, content: toolResultContent(block.content, imagesInResult), status: isError ? "error" : "success" } });
-          if (!imagesInResult && Array.isArray(block.content)) {
+          // Claude takes text alone in a failed result, on Bedrock as on its own API: the images follow it, as they do for a model
+          // that takes none in any result.
+          const imagesHere = imagesInResult && !isError;
+          out.push({ toolResult: { toolUseId: block.tool_use_id, content: toolResultContent(block.content, imagesHere), status: isError ? "error" : "success" } });
+          if (!imagesHere && Array.isArray(block.content)) {
             const images = block.content.filter((b): b is Extract<ContentBlockLike, { type: "image" }> => b.type === "image");
             if (images.length > 0) {
               followUp.push({ text: images.length === 1 ? `The image returned by tool call ${block.tool_use_id}:` : `The ${images.length} images returned by tool call ${block.tool_use_id}:` });
