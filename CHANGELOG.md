@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Mixed line endings no longer join two streamed events. A gateway that returns an error page instead of a stream is identified as such.
 - Meta and Z.AI Messages use the documented bearer header for a model API key.
 - Azure OpenAI accepts a v1 base URL directly for model listing, credential checks and Responses. A resource key uses the same header on all three.
 - DeepSeek, Mistral and GLM requests use the host's output limit field even on reasoning models. Mistral receives only the stream flag its chat API declares.
