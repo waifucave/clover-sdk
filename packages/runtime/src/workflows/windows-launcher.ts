@@ -34,7 +34,17 @@ public static class ScriptWorker {
   [DllImport("kernel32.dll", SetLastError=true)] static extern uint WaitForSingleObject(IntPtr h, uint timeout);
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetExitCodeProcess(IntPtr h, out int code);
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool TerminateJobObject(IntPtr job, uint code);
+  [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+  static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string text, int revision, out IntPtr descriptor, out int size);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+  static extern IntPtr CreateWindowStationW(string name, int flags, uint access, ref Security attributes);
+  [DllImport("user32.dll", SetLastError=true)]
+  static extern bool SetProcessWindowStation(IntPtr station);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+  static extern IntPtr CreateDesktopW(string name, IntPtr device, IntPtr mode, uint flags, uint access, ref Security attributes);
 
+  [StructLayout(LayoutKind.Sequential)]
+  struct Security { public int size; public IntPtr descriptor; public int inherit; }
   [StructLayout(LayoutKind.Sequential)]
   struct Startup {
     public int size;
@@ -63,6 +73,29 @@ public static class ScriptWorker {
     IntPtr result, self = GetCurrentProcess();
     Require(DuplicateHandle(self, GetStdHandle(id), self, out result, 0, true, 2), "bridge stream");
     return result;
+  }
+
+  // USER32 also initializes in a console application. A service's window station
+  // is not available at low integrity. Make an invisible station and desktop for
+  // this one worker, without touching the user's interactive desktop or its ACL.
+  static Security PrivateObject(SecurityIdentifier worker, string access) {
+    string user = WindowsIdentity.GetCurrent().User.Value;
+    string sddl = "D:P(A;;GA;;;" + user + ")(A;;" + access + ";;;" + worker.Value + ")(A;;" + access + ";;;RC)S:(ML;;NW;;;LW)";
+    Security sa = new Security();
+    sa.size = Marshal.SizeOf(sa);
+    int bytes;
+    Require(ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, out sa.descriptor, out bytes), "private desktop permissions");
+    return sa;
+  }
+  static IntPtr PrivateDesktop(SecurityIdentifier worker) {
+    string name = "ScriptStation" + Guid.NewGuid().ToString("N");
+    var stationAcl = PrivateObject(worker, "0x20327");
+    var desktopAcl = PrivateObject(worker, "0xf01ff");
+    IntPtr station = CreateWindowStationW(name, 0, 0xf037f, ref stationAcl);
+    Require(station != IntPtr.Zero, "worker window station");
+    Require(SetProcessWindowStation(station), "selecting worker window station");
+    Require(CreateDesktopW("Default", IntPtr.Zero, IntPtr.Zero, 0, 0xf01ff, ref desktopAcl) != IntPtr.Zero, "worker desktop");
+    return Marshal.StringToHGlobalUni(name + "\\Default");
   }
 
   public static int Main() {
@@ -96,6 +129,7 @@ public static class ScriptWorker {
 
     Startup si = new Startup();
     si.size = Marshal.SizeOf(si);
+    si.desktop = PrivateDesktop(identity);
     si.flags = 0x100; // STARTF_USESTDHANDLES
     si.input = Stdio(-10); si.output = Stdio(-11); si.error = Stdio(-12);
     IntPtr bytes = IntPtr.Zero;
