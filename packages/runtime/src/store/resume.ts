@@ -583,7 +583,8 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
               return found !== undefined ? [found] : [];
             });
             if (claudePreservedInOrder.length === 0) return summaryAndAfter;
-            return summaryEntry !== undefined ? [summaryEntry, ...claudePreservedInOrder, ...restAfterSummary] : [...claudePreservedInOrder, ...restAfterSummary];
+            const whole = withOpeningCalls(claudePreservedInOrder, byUuid);
+            return summaryEntry !== undefined ? [summaryEntry, ...whole, ...restAfterSummary] : [...whole, ...restAfterSummary];
           }
 
           const meta = isRecord(boundary.compact_metadata) ? boundary.compact_metadata : undefined;
@@ -602,7 +603,7 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
           const byUuidBefore = new Map(before.map((e) => [e.uuid, e] as const));
           const anchor = anchorUuid !== undefined ? byUuidBefore.get(anchorUuid) : before.filter((e) => e.type === "compact_summary").at(-1);
           const preservedInOrder = preserved !== undefined && Array.isArray(preserved.uuids) ? (preserved.uuids as unknown[]).flatMap((u) => (typeof u === "string" ? [byUuidBefore.get(u)] : [])).filter((e): e is DialectEntry => e !== undefined) : [];
-          const head = [...(anchor !== undefined ? [anchor] : []), ...preservedInOrder];
+          const head = [...(anchor !== undefined ? [anchor] : []), ...withOpeningCalls(preservedInOrder, byUuid)];
           return [...head, ...lineage.slice(lastBoundaryIndex + 1)];
         })();
 
@@ -713,4 +714,43 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
   }
   closeInterrupted();
   return balanced;
+}
+
+/**
+ * The segment a compaction kept, beginning at a whole tool round. Up to 0.0.158 a boundary could name one entry too
+ * many (a tool-epoch entry kept in the sidecar was counted as one of the transcript's), so the kept segment began with
+ * a tool result whose call was summarized away. Every provider refuses that request, and each later one with it. The
+ * entries before it, back to the call, are taken from the file; without them the results are left out.
+ */
+function withOpeningCalls(kept: readonly DialectEntry[], byUuid: ReadonlyMap<string, DialectEntry>): DialectEntry[] {
+  const blocksOf = (e: DialectEntry): Record<string, unknown>[] => (Array.isArray(e.message?.content) ? (e.message.content as unknown[]).filter(isRecord) : []);
+  const missing = new Set<string>();
+  const called = new Set<string>();
+  const add = (e: DialectEntry): void => {
+    for (const b of blocksOf(e)) if (b.type === "tool_use" && typeof b.id === "string") called.add(b.id);
+  };
+  for (const e of kept) {
+    add(e);
+    for (const b of blocksOf(e)) if (b.type === "tool_result" && typeof b.tool_use_id === "string" && !called.has(b.tool_use_id)) missing.add(b.tool_use_id);
+  }
+  if (missing.size === 0) return [...kept];
+
+  const before: DialectEntry[] = [];
+  const seen = new Set(kept.map((e) => e.uuid));
+  for (let e = byUuid.get(kept[0]!.parentUuid ?? ""); e !== undefined && !seen.has(e.uuid) && missing.size > 0; e = byUuid.get(e.parentUuid ?? "")) {
+    seen.add(e.uuid);
+    before.unshift(e);
+    for (const b of blocksOf(e)) {
+      if (b.type === "tool_result" && typeof b.tool_use_id === "string") missing.add(b.tool_use_id);
+      else if (b.type === "tool_use" && typeof b.id === "string") missing.delete(b.id);
+    }
+  }
+  if (missing.size === 0) return [...before, ...kept];
+  // The call is nowhere in the file: its result can't be sent, and the summary has what became of it.
+  return kept.flatMap((e) => {
+    const content = blocksOf(e);
+    if (!content.some((b) => b.type === "tool_result" && missing.has(String(b.tool_use_id)))) return [e];
+    const rest = content.filter((b) => b.type !== "tool_result" || !missing.has(String(b.tool_use_id)));
+    return rest.length === 0 ? [] : [{ ...e, message: { ...e.message, content: rest } } as DialectEntry];
+  });
 }

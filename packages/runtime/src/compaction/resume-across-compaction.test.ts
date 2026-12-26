@@ -19,6 +19,7 @@ import { runEngine, type Provider, type ProviderTurn } from "../engine.ts";
 import { isCompactionSummaryRequest as isSummaryRequest, transcriptNote } from "./summarizer.ts";
 import { stubExecutor } from "../provider/mock.ts";
 import { resolveEngineSession, CLAUDE_COMPACT_SUMMARY_PREAMBLE } from "../store/dialect.ts";
+import { rebuildProviderMessages, type DialectEntry } from "../store/resume.ts";
 import { createCompactionController } from "./controller.ts";
 import type { CompactionController, CompactionInput, CompactionResult } from "./seam.ts";
 
@@ -338,3 +339,110 @@ describe("rider 17: a controller that returns the FULL INPUT is refused, and the
     }
   });
 });
+
+// A tool-epoch entry is kept in the sidecar, not in the transcript. Counted among the transcript's kept entries, it moved the
+// boundary one entry too early: into the middle of a tool round, whose result then stood without its call on every later request.
+describe("a compaction keeps whole tool rounds", () => {
+  const unpaired = (messages: readonly { content: unknown }[]): string[] => {
+    const called = new Set<string>();
+    return messages.flatMap((m) => (Array.isArray(m.content) ? (m.content as { type: string; id?: string; tool_use_id?: string }[]) : []).flatMap((b) => {
+      if (b.type === "tool_use") called.add(b.id!);
+      return b.type === "tool_result" && !called.has(b.tool_use_id!) ? [b.tool_use_id!] : [];
+    }));
+  };
+
+  test("with a tool list kept in the sidecar the resumed history is the live one, no result without its call", async () => {
+    const home = mkdtempSync(join(tmpdir(), "winter-whole-rounds-"));
+    try {
+      const cwd = join(home, "work"), sessionId = "sess-whole-rounds";
+      const model = "anthropic/claude-opus-5-5";
+      const results: CompactionResult[] = [];
+      /** One process of the session. */
+      const run = async (resume: boolean, users: string[], pairs: number, full: boolean) => {
+        const resolved = await resolveEngineSession({ config: { sessionId: resume ? "fresh" : sessionId, cwd, model, winterHome: home, contextWindowTokens: 1000, allowedTools: ["test_tool"], ...(resume ? { resume: sessionId } : {}) }, resolveWinterHome: () => home, env: {} });
+        const { host, runtime } = createInMemoryChannel();
+        const asked: string[] = [];
+        let counted = 0;
+        const done = runEngine({
+          config: resolved.config, input: runtime.input, output: runtime.output, tools: stubExecutor, compactionController: spyOn(createCompactionController({ retainedPairs: pairs }), results),
+          providerIdentity: { providerId: "anthropic", modelKey: model, family: "anthropic" },
+          describeModel: () => ({ wire: { deferredToolLoading: true, toolChanges: "reference" } }),
+          provider: {
+            async generate(input): Promise<ProviderTurn> {
+              if (isSummaryRequest(input)) return { kind: "text", text: "THE SUMMARY" };
+              expect(unpaired(input.messages)).toEqual([]);
+              const last = input.messages.filter((m) => m.role === "user" && typeof m.content === "string" && users.includes(m.content)).at(-1)!.content as string;
+              const usage = { inputTokens: full ? 930 + ++counted : 10, outputTokens: 0 };
+              if (asked.includes(last)) return { kind: "text", text: `done ${last}`, usage };
+              asked.push(last);
+              return { kind: "tool_use", calls: [{ id: `toolu_${last}`, name: "test_tool", input: {} }], usage };
+            },
+          },
+          ...(resolved.initialMessages !== undefined ? { initialMessages: resolved.initialMessages } : {}),
+          ...(resolved.store !== undefined ? { store: resolved.store } : {}),
+        });
+        // One at a time: what is sent during a turn joins that turn.
+        let ended = 0;
+        const reader = (async () => { for await (const f of host.input) if (f.type === "data" && (f.message as { type?: string }).type === "result") ended++; })();
+        for (const [i, text] of users.entries()) {
+          host.output.write({ type: "user", text });
+          for (let n = 0; n < 2000 && ended <= i; n++) await new Promise((r) => setTimeout(r, 2));
+          expect(ended).toBe(i + 1);
+        }
+        host.output.write({ type: "control_request", requestId: "r", subtype: "end_input", payload: undefined });
+        await done;
+        await reader;
+      };
+      await run(false, ["one", "two"], 2, false);
+      // The second process compacts again and again. Each time the tool list is opened anew, so from the second on such an entry is inside what is kept.
+      await run(true, ["three", "four", "five"], 2, true);
+      expect(results.length).toBeGreaterThan(1);
+
+      const resumed = await resolveEngineSession({ config: { sessionId: "fresh", cwd, model, winterHome: home, resume: sessionId }, resolveWinterHome: () => home, env: {} });
+      expect(unpaired(resumed.initialMessages)).toEqual([]);
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      const raw = (await store.load({ projectKey: compatibilityKeys(cwd).transcriptProjectKey, sessionId })) ?? [];
+      const boundaries = raw.filter((e) => (e as { subtype?: string }).subtype === "compact_boundary") as unknown as { compactMetadata: { preservedMessages?: { uuids: string[] } } }[];
+      expect(boundaries).toHaveLength(results.length);
+      for (const [i, boundary] of boundaries.entries()) {
+        const kept = (boundary.compactMetadata.preservedMessages?.uuids ?? []).map((uuid) => raw.find((e) => (e as { uuid?: string }).uuid === uuid) as unknown as { message: { content: unknown } });
+        // The entries the boundary names are the messages that were kept, from the first one on: two whole turns.
+        const live = results[i]!.retained.filter((m) => m.meta === undefined);
+        expect(kept).toHaveLength(live.length);
+        expect(kept[0]!.message.content).toEqual(live[0]!.content);
+        expect(live.filter((m) => m.role === "user")).toHaveLength(2);
+      }
+      expect(results.some((r) => r.retained.some((m) => m.meta?.attachment.type === "tool_epoch"))).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  const entry = (uuid: string, parentUuid: string | null, rest: Record<string, unknown>) => ({ uuid, parentUuid, sessionId: "s", timestamp: "2026-12-26T00:00:00.000Z", ...rest }) as unknown as DialectEntry;
+  const said = (uuid: string, parentUuid: string, content: unknown) => entry(uuid, parentUuid, { type: "user", message: { role: "user", content } });
+  const called = (uuid: string, parentUuid: string, ...ids: string[]) => entry(uuid, parentUuid, { type: "assistant", message: { role: "assistant", content: ids.map((id) => ({ type: "tool_use", id, name: "Read", input: {} })) } });
+  const result = (uuid: string, parentUuid: string, id: string) => said(uuid, parentUuid, [{ type: "tool_result", tool_use_id: id, content: "ok" }]);
+  const cut = (uuids: string[]) => [
+    entry("b", null, { type: "system", subtype: "compact_boundary", logicalParentUuid: "u2", compactMetadata: { trigger: "auto", preTokens: 1, preservedMessages: { anchorUuid: "sum", uuids } } }),
+    entry("sum", "b", { type: "user", isCompactSummary: true, message: { role: "user", content: "THE SUMMARY" } }),
+    said("next", "sum", "go on"),
+  ];
+
+  test("a transcript that an older version cut inside a round begins at the round's call", () => {
+    const before = [entry("u0", null, { type: "user", message: { role: "user", content: "old" } }), called("a1", "u0", "x"), result("r1", "a1", "x"), said("u2", "r1", "newer")];
+    const messages = rebuildProviderMessages([...before, ...cut(["r1", "u2"])]);
+    expect(messages.map((m) => m.role)).toEqual(["user", "assistant", "tool", "user", "user"]);
+    expect(unpaired(messages)).toEqual([]);
+    expect(JSON.stringify(messages)).not.toContain("old");
+  });
+
+  test("calls made together come back together; a result whose call the file doesn't have is left out", () => {
+    const together = [entry("u0", null, { type: "user", message: { role: "user", content: "old" } }), called("a1", "u0", "x"), called("a2", "a1", "y"), result("r1", "a2", "x"), result("r2", "r1", "y"), said("u2", "r2", "newer")];
+    const both = rebuildProviderMessages([...together, ...cut(["r2", "u2"])]);
+    expect(unpaired(both)).toEqual([]);
+    expect(JSON.stringify(both)).toContain('"id":"x"');
+    const alone = rebuildProviderMessages([entry("r2", null, { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "y", content: "ok" }] } }), said("u2", "r2", "newer"), ...cut(["r2", "u2"])]);
+    expect(alone.map((m) => m.content)).toEqual([expect.stringContaining("THE SUMMARY"), "newer", "go on"]);
+  });
+});
+
