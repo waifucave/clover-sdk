@@ -20,7 +20,7 @@ import type { RuntimeConfig, WinterFrame, ProtocolSdkMessage as SdkMessage } fro
 import { encodeFrame, splitFrames } from "@waifucave/clover-agent-sdk";
 import { inMemoryProcess } from "./testing.ts";
 import { personFloorOf } from "./sandbox/person-floor.ts";
-import { buildProductionWiring, assertEffectiveSettings, withAutoSkillPermissions } from "./production-wiring.ts";
+import { buildProductionWiring, assertEffectiveSettings, withAutoSkillPermissions, describeCatalogModel } from "./production-wiring.ts";
 import { runCommand } from "./sandbox/spawn.ts";
 import { parseRule } from "./permissions/grammar.ts";
 import { splitDenyPathsByGlobShape, globDenyEntriesOf } from "./permissions/file-rules.ts";
@@ -161,6 +161,16 @@ describe("T8 production wiring: the guards it carries", () => {
     }
   });
 
+  test("0.0.154: describeModel carries the row's prompt-cache record; an unlisted model has none, a ChatGPT plan's row without a record the provider alone", () => {
+    const catalog = loadCatalog();
+    const listed = catalog.models.find((m) => m.key === "anthropic/claude-opus-5-5")!;
+    expect(describeCatalogModel(catalog, listed.key)?.cache).toEqual({ providerId: "anthropic", promptCache: listed.promptCache! });
+    expect(describeCatalogModel(catalog, "winter-test/echo")?.cache).toBeUndefined();
+    const models = catalog.models.map(({ promptCache: _record, ...row }) => row);
+    expect(describeCatalogModel({ ...catalog, models }, "codex-oauth/gpt-6.3-astra")?.cache).toEqual({ providerId: "codex-oauth" });
+    expect(describeCatalogModel({ ...catalog, models }, listed.key)).not.toHaveProperty("cache");
+  });
+
   test("SDK 0.0.16: describeModel names a catalog model by its display name (key, provider id or alias); an unlisted model gets none", async () => {
     const wiring = await buildProductionWiring({
       config: { sessionId: "s", cwd, model: "winter-test/echo", winterHome: home, settingSources: [] },
@@ -172,7 +182,12 @@ describe("T8 production wiring: the guards it carries", () => {
       expect(wiring.engineOptions.describeModel(row.key)?.displayName).toBe(row.displayName);
       // WS-23: the same lookup carries the row's effort vocabulary and its catalog-evidenced wire
       // features, so the engine's request layout keys on the row the adapter reads.
-      expect(wiring.engineOptions.describeModel("anthropic/claude-opus-5-5")).toEqual({
+      // `cache`, the row's prompt-cache record, has a row of its own below.
+      const described = (key: string) => {
+        const { cache: _cache, ...rest } = wiring.engineOptions.describeModel(key)!;
+        return rest;
+      };
+      expect(described("anthropic/claude-opus-5-5")).toEqual({
         displayName: "Claude Opus 5.5",
         efforts: ["low", "medium", "high", "xhigh", "max"],
         defaultEffort: "medium",
@@ -191,7 +206,7 @@ describe("T8 production wiring: the guards it carries", () => {
       // system messages and inline tool changes -- on both first-party providers, with its own default
       // effort (`high`). No `undeclaredToolCalls`: that is live-probe evidence only, and no probe has run on it.
       for (const providerId of ["anthropic", "console"]) {
-        expect(wiring.engineOptions.describeModel(`${providerId}/claude-sonnet-5-5`)).toEqual({
+        expect(described(`${providerId}/claude-sonnet-5-5`)).toEqual({
           displayName: "Claude Sonnet 5.5",
           efforts: ["low", "medium", "high", "xhigh", "max"],
           defaultEffort: "high",
