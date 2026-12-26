@@ -647,10 +647,7 @@ export function rebuildProviderMessages(entries: DialectEntry[]): ProviderMessag
       } else if (typeof content === "string") {
         messages.push({ role: "user", content });
       } else if (Array.isArray(content)) {
-        // Not producible by this engine today (a user entry's content is always either plain text
-        // or a — possibly empty — batch of tool_result blocks), but WS-05 §5.1's wider corpus
-        // allows richer user content — pass through rather than silently dropping an
-        // unrecognized-but-real shape.
+        // A prompt with pictures keeps its text and image blocks together on resume.
         messages.push({ role: "user", content: content as ContentBlock[] });
       }
     } else if (e.type === "assistant") {

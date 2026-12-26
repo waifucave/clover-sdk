@@ -1644,6 +1644,8 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     return resolveSlotToProvider({
       catalog: slotCatalog,
       active: activeSlotSet(currentModelKey),
+      currentModelKey: currentModelKey ?? providerWiring.resolved?.modelKey ?? config.model,
+      bedrockRegion: config.provider?.connection?.region,
       requested,
       hasCredential: credentialPresent,
       providerEnabled,
@@ -1929,6 +1931,8 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
                 resolveSlot: (canonicalModelId, provider) => {
                   const result = resolveSlotToProvider({
                     catalog: slotCatalog,
+                    currentModelKey: currentModelKey ?? providerWiring.resolved?.modelKey ?? config.model,
+                    bedrockRegion: config.provider?.connection?.region,
                     active: { family: "", source: "custom", slots: [{ name: LISTING_PROBE_SLOT_NAME, canonicalModelId, description: "", reason: "" }] },
                     requested: LISTING_PROBE_SLOT_NAME,
                     hasCredential: credentialPresent,

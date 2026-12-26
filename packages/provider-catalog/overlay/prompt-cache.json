@@ -951,12 +951,17 @@
         "minPrefixTokens": 512
       },
       "source": "official-doc",
-      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; what a write costs, for five minutes and for the hour: AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json",
+      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; what a write costs, for five minutes and for the hour: AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json · Claude Fable 5.1 https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html · Claude Fable 5 https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html · Claude Mythos 5.1 https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-1.html · Claude Mythos 5.2 https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-2.html · Claude Opus 5 https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z",
       "rows": [
+        "bedrock/global.anthropic.claude-fable-5",
+        "bedrock/global.anthropic.claude-fable-5-1",
         "bedrock/global.anthropic.claude-fable-5-2",
         "bedrock/global.anthropic.claude-haiku-5-5",
+        "bedrock/global.anthropic.claude-mythos-5-1",
+        "bedrock/global.anthropic.claude-mythos-5-2",
+        "bedrock/global.anthropic.claude-opus-5",
         "bedrock/global.anthropic.claude-opus-5-5",
         "bedrock/global.anthropic.claude-opus-5-6",
         "bedrock/global.anthropic.claude-sonnet-5-5",
@@ -985,12 +990,14 @@
         "minPrefixTokens": 1024
       },
       "source": "official-doc",
-      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; what a write costs, for five minutes and for the hour: AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json ; Sonnet 4.5: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html",
+      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; what a write costs, for five minutes and for the hour: AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json ; Sonnet 4.5: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html · Claude Sonnet 5 https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html · Claude Opus 4.8 https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-8.html",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z",
       "rows": [
         "bedrock/anthropic.claude-sonnet-4-5",
-        "bedrock/anthropic.claude-sonnet-4-6"
+        "bedrock/anthropic.claude-sonnet-4-6",
+        "bedrock/global.anthropic.claude-opus-4-8",
+        "bedrock/global.anthropic.claude-sonnet-5"
       ]
     },
     "bedrock-claude-from-4096-tokens": {
@@ -1015,13 +1022,33 @@
         "minPrefixTokens": 4096
       },
       "source": "official-doc",
-      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; what a write costs, for five minutes and for the hour: AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json",
+      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html (requests without cache controls aren't cached; the hour by `cachePoint.ttl`) ; what a write costs, for five minutes and for the hour: AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json · Claude Opus 4.5 https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z",
       "rows": [
         "bedrock/anthropic.claude-haiku-4-5",
         "bedrock/anthropic.claude-opus-4-6",
-        "bedrock/anthropic.claude-opus-4-7"
+        "bedrock/anthropic.claude-opus-4-7",
+        "bedrock/global.anthropic.claude-opus-4-5-20251101-v1:0"
+      ]
+    },
+    "bedrock-claude-opus-4-1": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "minPrefixTokens": 1024
+      },
+      "source": "official-doc",
+      "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html and https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json",
+      "confidence": "declared",
+      "observedAt": "2026-12-26T00:00:00Z",
+      "rows": [
+        "bedrock/us.anthropic.claude-opus-4-1-20250805-v1:0"
       ]
     }
   }

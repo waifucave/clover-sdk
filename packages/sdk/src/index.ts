@@ -139,6 +139,8 @@ export type {
   SdkMessage as ProtocolSdkMessage,
   InitFrame,
   UserFrame,
+  PromptInput,
+  PromptImage,
   DataFrame,
   ControlRequestFrame,
   ControlResponseFrame,

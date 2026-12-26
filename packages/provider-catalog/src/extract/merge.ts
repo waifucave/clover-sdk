@@ -22,6 +22,7 @@
 // ever emits `official-doc`, `live-probe`, `verified`, `pricing`, or `classifierEligible` — those
 // are overlay-only, by construction rather than by discipline.
 
+import { expandBedrockProfiles } from "./bedrock-claude.ts";
 import type {
   AdmissionTier,
   CapabilityEvidence,
@@ -1007,10 +1008,10 @@ export function mergeLayers(
   const overlayProviderIds = new Set(overlay.providers.map((p) => p.id));
   const overlayModelKeys = new Set(overlay.models.map((m) => m.key));
   const providers = [...upstream.providers.filter((p) => !overlayProviderIds.has(p.id)), ...overlay.providers];
-  const merged = applyPromptCacheRecords(
+  const merged = expandBedrockProfiles(applyPromptCacheRecords(
     applyPricingPatches([...upstream.models.filter((m) => !overlayModelKeys.has(m.key)), ...overlay.models], pricingPatches),
     promptCache,
-  );
+  ), overlayModelKeys);
   providers.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   merged.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const sortedFamilies = [...families].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

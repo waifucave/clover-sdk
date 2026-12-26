@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { createRegistry, createBedrockConverseAdapter, signRequest, winterUserAgent } from "@waifucave/clover-provider-runtime";
 import { THINKING_ENABLED_NEEDS_BUDGET } from "@waifucave/clover-provider-runtime/testing";
 // `adapterAsProvider`/`foldProviderStream` stay relative (review r1 Critical-2): `winter-agent-runtime`
@@ -22,6 +23,33 @@ import {
 // The corpus RUN, plus the live fixtures that are not corpus questions: the guard on the fake's own
 // signature check, the two sides of R6-L, the streaming/non-streaming equivalence, and the
 // cross-chunk decode. Every one of them asserts on the fake's recorded request.
+
+describe("Bedrock inference profiles", () => {
+  test("saved and explicit choices send the signed profile path, and Sonnet 4.6 enforces 64K", async () => {
+    const saved = "anthropic.claude-haiku-4-5";
+    const haiku = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
+    const sonnet = "eu.anthropic.claude-sonnet-4-6";
+    const ok = () => eventStreamResponse(textTurnFrames("done"));
+    const fake = await startBedrockFake({ scenarios: { [haiku]: ok, [sonnet]: ok } });
+    try {
+      const { models } = loadCatalog();
+      const harness = (id: string) => createBedrockHarness(fake, { descriptor: models.find((m) => m.key === `bedrock/${id}`)! });
+      await harness(saved).events({}, saved);
+      expect(fake.requests[0]?.path).toBe(`/model/${encodeURIComponent(haiku)}/converse-stream`);
+      const { adapter, ctx } = harness(sonnet);
+      const call = (maxOutputTokens: number) => foldProviderStream(adapter.streamTurn({
+        model: sonnet, messages: [{ role: "user", content: "hi" }], maxOutputTokens,
+      }, { ...ctx, connection: { ...ctx.connection, region: "eu-central-1" } }));
+      expect((await call(64000)).kind).toBe("text");
+      expect(fake.requests[1]?.path).toBe(`/model/${sonnet}/converse-stream`);
+      await expect(call(64001)).rejects.toThrow("64000");
+      expect(fake.requests).toHaveLength(2);
+      expect(fake.signatures.map((s) => [s.region, s.verified])).toEqual([["us-east-1", true], ["eu-central-1", true]]);
+    } finally {
+      await fake.close();
+    }
+  });
+});
 
 describe("Bedrock Converse: WS-13b honest identity", () => {
   test("every request carries Winter's OWN user-agent, and the fake's SigV4 check still passes with it in the signed set", async () => {
