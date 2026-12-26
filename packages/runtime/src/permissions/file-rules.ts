@@ -785,6 +785,8 @@ export function shareOnALocalVolume(unc: string, o: { statDev?: (p: string) => n
   if (o.statDev === undefined && process.platform !== "win32") return false;
   let dev: number;
   try { dev = (o.statDev ?? ((p: string) => statSync(p).dev))(unc); } catch { return false; }
+  // Some storage reports zero in place of a volume serial. It identifies no local disk.
+  if (!dev) return false;
   if (o.localSerials !== undefined) return o.localSerials().has(dev);
   if (localVolumeSerials().has(dev)) return true;
   // A miss: the list may be older than a volume just mounted; read it again once it is a few seconds old (a share elsewhere misses every time, and must
@@ -855,23 +857,17 @@ interface FileRulePlace {
   /** Only the explicitly unsandboxed session's file calls. */
   windowsShares?: boolean;
   /** Volume facts injected by the platform-independent matcher tests. */
-  localVolume?: (root: string) => boolean;
+  volume?: Parameters<typeof shareOnALocalVolume>[1];
 }
 
-/** Match only an ordinary, demonstrably remote file share. The share root exists even for a
- *  Write of a new file. A missing volume identity is not evidence that the disk is remote. */
+/** Only positive evidence of a local share holds it back. A missing serial or a failed
+ *  volume lookup leaves the share's name and any drive spellings for the rules to judge. */
 function checkedShare(path: string, opts: FileRulePlace) {
   const unc = win32.normalize(path);
   const match = /^\\\\([^\\]+)\\([^\\]+)(?:\\(.*))?$/.exec(unc);
   if (!match || /[/:*?"<>|]|[. ]$/.test(match[1]!) || /[/:*?"<>|]|[. ]$/.test(match[2]!) || /^(?:pipe|mailslot|ipc\$)$/i.test(match[2]!)) throw new WindowsPathNotJudgeable();
   const root = "\\\\" + match[1] + "\\" + match[2] + "\\";
-  const sameVolume = opts.localVolume ?? ((p: string) => {
-    try {
-      const serials = localVolumeSerials();
-      const dev = statSync(p).dev;
-      return !dev || serials.size === 0 || serials.has(dev);
-    } catch { return true; }
-  });
+  const sameVolume = (p: string) => shareOnALocalVolume(p, opts.volume);
   if (windowsShareIsLocal(root, undefined, { sameVolume })) throw new WindowsPathNotJudgeable();
   const rest = (match[3] ?? "").split("\\").map((part) => part.replace(/[. ]+$/, "")).join("/");
   return { unc, key: "UNC/" + match[1] + "/" + match[2] + (rest ? "/" + rest : ""), rest };
@@ -880,6 +876,13 @@ function checkedShare(path: string, opts: FileRulePlace) {
 const WINDOWS_SHARE_GROUP = "\0windows-share";
 const WINDOWS_DRIVE_GROUP = "\0windows-drive";
 const WINDOWS_DRIVELESS_GROUP = "\0windows-driveless";
+
+/** When the file itself cannot be reached, distinguish that from a rule on the file. */
+export function windowsNetworkFileError(error: unknown): string | undefined {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return code && /^(ETIMEDOUT|ENETDOWN|ENETUNREACH|EHOSTDOWN|EHOSTUNREACH|ENOTCONN|ECONNRESET|ECONNREFUSED)$/.test(code)
+    ? "Windows couldn't reach the network folder. Check the connection and try again." : undefined;
+}
 
 /** Windows: a path with each name cut at its first colon after the drive (`C:\\a\\b.txt:s:$DATA` -> `C:\\a\\b.txt`): a colon in a Windows name is a stream. */
 export function withoutWindowsStreams(path: string): string {

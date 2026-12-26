@@ -21,6 +21,7 @@ import {
   resetLocalVolumeSerialsForTest,
   shareOnALocalVolume,
   windowsShareIsLocal,
+  windowsNetworkFileError,
   withoutWindowsStreams,
   type FileRuleCandidate,
 } from "./file-rules.ts";
@@ -70,7 +71,7 @@ describe("file rules on a remote share in a Windows session with no sandbox", ()
   const place = {
     cwd: "C:\\work", home: "C:\\Users\\me", windows: true, windowsShares: true,
     canonical: (p: string) => p.replace(/^Z:/i, "\\\\storage\\team\\notes"),
-    localVolume: () => false,
+    volume: { statDev: () => 11, localSerials: () => new Set([7]) },
   };
   const one = (pattern: string) => [{ pattern, entry: pattern }];
   const blocked = "//UNC/storage/team/notes/private/**";
@@ -88,12 +89,36 @@ describe("file rules on a remote share in a Windows session with no sandbox", ()
     expect(windowsFileRulePlacementNotice(blocked)).toBeUndefined();
   });
 
-  test("a share without a matching rule is open; an unverified or local share, a device and a sandboxed call are refused", () => {
+  for (const [why, facts] of [
+    ["the storage reports zero", { statDev: () => 0, localSerials: () => new Set([0, 7]) }],
+    ["the local volume list is empty", { statDev: () => 7, localSerials: () => new Set<number>() }],
+    ["the share doesn't answer the volume lookup", { statDev: () => { throw Object.assign(new Error("offline"), { code: "ETIMEDOUT" }); }, localSerials: () => new Set([7]) }],
+  ] as const) {
+    test(why + ": judge both the share and its drive letter by name", () => {
+      const access = { ...place, volume: facts };
+      for (const prefix of ["Z:", "\\\\storage\\team\\notes"]) {
+        for (const rule of [blocked, "//Z:/private/**", "//**/draft.txt"]) {
+          expect(matchFileRulesGrouped(one(rule), prefix + "\\private\\draft.txt", access, "denyAsk")).toBe(rule);
+          expect(matchFileRulesGrouped(one(rule), prefix + "\\open.txt", access, "denyAsk")).toBeNull();
+        }
+      }
+    });
+  }
+
+  test("a timeout opening the file is a connection error, not a file rule", () => {
+    const timeout = Object.assign(new Error("offline"), { code: "ETIMEDOUT" });
+    const offline = { ...place, volume: { statDev: () => { throw timeout; } } };
+    expect(matchFileRulesGrouped(one(blocked), "\\\\storage\\team\\open.txt", offline, "denyAsk")).toBeNull();
+    expect(windowsNetworkFileError(timeout)).toBe("Windows couldn't reach the network folder. Check the connection and try again.");
+    expect(windowsNetworkFileError(new WindowsPathNotJudgeable())).toBeUndefined();
+  });
+
+  test("a share without a matching rule is open; a local share, a device and a sandboxed call are refused", () => {
     expect(matchFileRulesGrouped([], file, place, "denyAsk")).toBeNull();
     for (const p of ["\\\\localhost\\team\\a", "\\\\storage\\C$\\a", "\\\\.\\pipe\\name", "\\\\?\\Volume{1}\\a", "\\\\storage"]) {
       expect(() => matchFileRulesGrouped([], p, place, "denyAsk")).toThrow(WindowsPathNotJudgeable);
     }
-    expect(() => matchFileRulesGrouped([], file, { ...place, localVolume: () => true }, "denyAsk")).toThrow(WindowsPathNotJudgeable);
+    expect(() => matchFileRulesGrouped([], file, { ...place, volume: { ...place.volume, statDev: () => 7 } }, "denyAsk")).toThrow(WindowsPathNotJudgeable);
     expect(() => matchFileRulesGrouped([], file, { ...place, windowsShares: false }, "denyAsk")).toThrow(WindowsPathNotJudgeable);
     expect(() => matchFileRulesGrouped([], file, { ...place, canonical: () => "C:\\work\\other" }, "denyAsk")).toThrow(WindowsPathNotJudgeable);
   });

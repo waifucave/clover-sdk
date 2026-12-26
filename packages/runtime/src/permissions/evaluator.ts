@@ -51,6 +51,7 @@ import {
   canonicalizeTrustedSymlinkPath,
   FileRuleCompileError,
   WindowsPathNotJudgeable,
+  windowsNetworkFileError,
   isRawDevicePath,
   startsWithDevicePrefix,
   type FileRuleCandidate,
@@ -2437,6 +2438,8 @@ export async function evaluate(call: PermissionCall, ctx: EvaluationContext): Pr
     // at: a link swapped for a file, a folder removed): the call is denied, never the turn ended. Fail closed.
     const code = (err as { code?: unknown } | null)?.code;
     if (err instanceof Error && typeof code === "string" && /^E[A-Z]+$/.test(code)) {
+      const offline = rulePlace(ctx, call).windowsShares ? windowsNetworkFileError(err) : undefined;
+      if (offline) return { decision: "deny", mechanism: "crash", policyVersion: ctx.policy.version, message: offline };
       return {
         decision: "deny",
         mechanism: "crash",

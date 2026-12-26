@@ -13,8 +13,9 @@ When the host explicitly sets `sandbox.enabled` to `false`, the file tools can u
 through a mapped drive. A deny on a mapped drive such as `Read(//Z:/notes/**)` is checked when the same
 folder is named by its share path. A rule for every folder, such as `Read(//**/.env)`, applies there too.
 
-The runtime still refuses device paths, shares pointing back to this environment, and shares whose volume it
-cannot identify. A sandboxed session gets no new access. These rules apply to file tools. A command run
+The runtime still refuses device paths and shares known to point back to this environment. When the storage
+doesn't report a volume number, rules still apply to the share and its known drive letters. An offline folder
+reports a file error. A sandboxed session gets no new access. These rules apply to file tools. A command run
 without a sandbox has the access of the Windows account that runs it.
 
 ## Install
