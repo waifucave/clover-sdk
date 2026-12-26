@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.154
 
 - The catalog states how long each maker keeps a prompt cache: new optional field `promptCache` on a model row (`overlay/prompt-cache.json`), read on each maker's own page. How the cache works, its life and whether a read renews it, the longer lives a request can ask for with the price of writing them, the shortest prompt that is cached, and an announced change with its date (Gemini 4, 12 January 2027). What a page doesn't state is left out. A record is on 318 rows; the others haven't been looked up.
 - `Options.promptCacheLife`: `"default"`, or `{ upToSeconds }` for the longest life the running model offers up to that time, for a conversation's instructions and its messages. `3600` is Claude's hour and leaves GPT's thirty minutes alone. A fork takes the life of the conversation it began in, every other subagent has the default, and a switch of model is followed. Without the option a request is what it was. `promptCacheTtl` keeps its meaning (the instructions alone).
