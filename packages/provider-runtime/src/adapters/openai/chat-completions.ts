@@ -1172,7 +1172,7 @@ export async function* chatTurn(
     });
     url = urlFor(endpoint);
     body = JSON.stringify(
-      buildChatBody(completeToolRounds(req, ctx), reasoning, descriptor, captureExposed, {
+      buildChatBody(completeToolRounds(req, ctx, "chat"), reasoning, descriptor, captureExposed, {
         toolResultImages: chatToolResultImagesFor(ctx.connection.providerId),
         replayReasoningDetails: captureDetails,
         replayToolCallExtraContent: captureExtraContent,

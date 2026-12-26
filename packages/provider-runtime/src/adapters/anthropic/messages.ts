@@ -1891,7 +1891,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
     const endpoint = resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
     const parts: RequestBodyParts = {};
-    req = completeToolRounds(req, ctx);
+    req = completeToolRounds(req, ctx, "messages");
     const body = buildRequestBody(
       req,
       descriptor,
@@ -2324,7 +2324,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     async countTokens(req: TurnRequest, ctx: ProviderContext): Promise<number> {
       const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
       const endpoint = resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
-      const body = buildRequestBody(completeToolRounds(req, ctx), descriptor, opts, "count");
+      const body = buildRequestBody(completeToolRounds(req, ctx, "messages"), descriptor, opts, "count");
       const headers = await buildHeaders(ctx, [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)], endpoint.policy, opts, true, identityForTurn(ctx, req.cacheKey));
       const res = await boundedFetch(`${endpoint.base}/v1/messages/count_tokens`, {
         method: "POST",

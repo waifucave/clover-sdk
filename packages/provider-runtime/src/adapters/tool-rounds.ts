@@ -1,5 +1,6 @@
 import type { ContentBlockLike, ProviderContext, ProviderMessageLike, TurnRequest } from "../types.ts";
 import { ProviderRequestError } from "../http.ts";
+import { createHash } from "node:crypto";
 
 type Result = Extract<ContentBlockLike, { type: "tool_result" }>;
 
@@ -11,6 +12,62 @@ function carriesResults(message: ProviderMessageLike): boolean {
   return (message.role === "user" || message.role === "tool") && blocks(message).some((b) => b.type === "tool_result");
 }
 
+type Target = "messages" | "converse" | "chat";
+
+/** Some other wire's ID can contain dots, slashes, or an entire namespace.
+ * Name both halves alike, keeping the real ID everywhere except this request.
+ * Reserve legal IDs before assigning aliases so a valid call never moves. */
+function portableIds(req: TurnRequest, ctx: ProviderContext, target?: Target): TurnRequest {
+  const providerId = ctx.connection.providerId;
+  const mistral = target === "chat" && (providerId === "mistral" || providerId === "codestral");
+  const pattern = target === "messages" ? /^[\w-]+$/ : target === "converse" ? /^[\w.:-]{1,64}$/ : mistral ? /^[A-Za-z0-9]{9}$/ : undefined;
+  if (!pattern) return req;
+  const reserved = new Set<string>();
+  const replace = new Set<string>();
+  const nativeMistral = (m: ProviderMessageLike) => mistral && (!m.origin || m.origin.providerId === providerId);
+  for (const m of req.messages) {
+    if (m.role !== "assistant") continue;
+    for (const b of blocks(m)) {
+      if (b.type !== "tool_use") continue;
+      // Older Mistral tokenizers accept only nine alphanumerics. Newer ones
+      // admit other IDs too, so leave a model's own IDs untouched.
+      if (pattern.test(b.id) || nativeMistral(m)) reserved.add(b.id);
+      else replace.add(b.id);
+    }
+  }
+  if (!replace.size) return req;
+  const aliases = new Map<string, string>();
+  for (const id of replace) {
+    let alias: string, n = 0;
+    do {
+      const digest = createHash("sha256").update(JSON.stringify([id, n++])).digest("hex");
+      alias = mistral ? digest.slice(0, 9) : "call_" + digest.slice(0, 24);
+    } while (reserved.has(alias));
+    aliases.set(id, alias);
+    reserved.add(alias);
+  }
+  ctx.log({ kind: "provider.request.tool-id-adapted", providerId });
+  const pending = new Map<string, string>();
+  const messages = req.messages.map((m) => {
+    if (typeof m.content === "string") return m;
+    const content = m.content.map((b) => {
+      if (b.type === "tool_use" && aliases.has(b.id) && !nativeMistral(m)) {
+        const id = aliases.get(b.id)!;
+        pending.set(b.id, id);
+        return { ...b, id };
+      }
+      if (b.type === "tool_result" && pending.has(b.tool_use_id)) {
+        const id = pending.get(b.tool_use_id)!;
+        pending.delete(b.tool_use_id);
+        return { ...b, tool_use_id: id };
+      }
+      return b;
+    });
+    return { ...m, content };
+  });
+  return { ...req, messages };
+}
+
 /**
  * The last common representation before serialization, including before thread
  * and WebSocket prefix comparisons. Only for full inputs, never a socket delta
@@ -20,7 +77,7 @@ function carriesResults(message: ProviderMessageLike): boolean {
  * entry per result. An ID is meaningful inside that batch only. Do not satisfy
  * an old call from a later turn or execute anything to recover a missing result.
  */
-export function completeToolRounds(req: TurnRequest, ctx: ProviderContext): TurnRequest {
+export function completeToolRounds(req: TurnRequest, ctx: ProviderContext, target?: Target): TurnRequest {
   const messages = req.messages;
   const out: ProviderMessageLike[] = [];
   let changed = false;
@@ -77,9 +134,9 @@ export function completeToolRounds(req: TurnRequest, ctx: ProviderContext): Turn
       if (rest.length || m.decoration) out.push({ ...m, role: "user", content: rest });
     }
   }
-  if (!changed) return req;
+  if (!changed) return portableIds(req, ctx, target);
   // An isolated orphan with no conversation at all is still a caller error.
   // Never invent an instruction just to have something to send.
   if (!out.length) throw new ProviderRequestError({ code: "capability", retryable: false, message: "The only tool_result has no matching tool_use and there is no other input." });
-  return { ...req, messages: out };
+  return portableIds({ ...req, messages: out }, ctx, target);
 }

@@ -1109,7 +1109,7 @@ async function* streamBedrockTurn(req: TurnRequest, ctx: ProviderContext, deps: 
     mappedEffort = typeof mapped.value === "string" ? mapped.value : undefined;
   }
 
-  const body = new TextEncoder().encode(JSON.stringify(buildConverseBody(completeToolRounds(req, ctx), descriptor, mappedEffort)));
+  const body = new TextEncoder().encode(JSON.stringify(buildConverseBody(completeToolRounds(req, ctx, "converse"), descriptor, mappedEffort)));
 
   const base = runtimeBase(ctx, region, deps.options.vendorBaseUrl);
   const policy = policyFor(base, ctx);

@@ -17,6 +17,7 @@ Checked 2026-12-26. [The test reader](../packages/runtime/src/provider/history-c
 ## Chat Completions and the local engine
 
 - [Chat](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) has no general alternating-role rule. System or developer instructions, user messages, assistant replies and tool replies have separate shapes. A call-bearing assistant can omit text. Each call needs one adjacent tool reply with its exact `tool_call_id`. Neither OpenAI mapping assumes a universal ID length. For portable function definitions use JSON Schema objects and 1–64 letters, digits, underscores or hyphens. Tool replies may contain text parts or strings. Images follow the batch as user content. Compatible hosts may add reasoning fields or allow richer results.
+- [Mistral's validator](https://github.com/mistralai/mistral-common/blob/main/src/mistral_common/protocol/instruct/validator.py) requires exactly nine alphanumeric characters on older tokenizers. Version 13 and later accept longer IDs. On a switch into Mistral or Codestral the request uses portable IDs for foreign calls. Native IDs stay as issued.
 - The [local engine](../packages/provider-runtime/src/adapters/openai/local-engine.ts) uses the same Chat serializer, including the tool ordering and JSON arguments. Templates, context and image support depend on the installed model. The fixture intercepts the configured door, without launching a model.
 
 ## Google generateContent and Vertex

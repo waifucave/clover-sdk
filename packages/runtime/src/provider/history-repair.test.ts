@@ -42,3 +42,31 @@ test("reopening removes only the extra results, even outside a compaction", () =
   expect(JSON.stringify(rebuilt.messages)).toContain("keep me");
   expect(rebuilt.uuids).toEqual(["0", "1", "2", "3", "4", "5"]);
 });
+
+test("foreign call IDs remain distinct and paired on a switch to Messages or Converse and back", async () => {
+  const ids = ["functions.Read:0", "functions/Read:0", "a".repeat(90), "b".repeat(64), "native_1"];
+  const messages: ProviderMessageLike[] = [
+    { role: "user", content: "begin" },
+    { role: "assistant", content: ids.map((id) => call(id)) },
+    { role: "tool", content: ids.map((id, i) => result(id, String(i))) },
+  ];
+  const req = { model: "fixture", messages };
+  const original = await capture("responses", req);
+  for (const w of ["messages", "bedrock"] as const) {
+    const body = await capture(w, req);
+    checkBody(w, body);
+    expect(await capture(w, structuredClone(req))).toEqual(body);
+    expect(JSON.stringify(body)).toContain("native_1");
+    expect(JSON.stringify(body)).toContain("b".repeat(64));
+    expect(JSON.stringify(body)).not.toContain("functions/Read:0");
+    expect(await capture("responses", req)).toEqual(original);
+  }
+  const ctx = wireContext("chat");
+  ctx.connection.providerId = "mistral";
+  messages[1]!.origin = { providerId: "openai", modelKey: "openai/fixture", family: "openai" };
+  const body = await capture("chat", req, ctx);
+  checkBody("chat", body);
+  const calls = (body.messages as { tool_calls: { id: string }[] }[])[1]!.tool_calls;
+  for (const c of calls) expect(c.id).toMatch(/^[a-zA-Z0-9]{9}$/);
+  expect(new Set(calls.map((c) => c.id)).size).toBe(ids.length);
+});

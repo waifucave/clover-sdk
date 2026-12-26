@@ -6,6 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Switching to Messages, Bedrock Converse or Mistral can replay calls with IDs from a different provider. A compatible ID is used for both the call and its reply without changing the saved conversation.
+
 - A long sequence of tools can compact more than once in the same turn, even when earlier prompts still fill the retention window.
 
 - A saved conversation now sends the same summary before and after reopening. The next compaction carries that summary forward once, so details survive restarts.
