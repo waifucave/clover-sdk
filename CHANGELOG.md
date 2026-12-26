@@ -12,6 +12,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Cost: a write for an hour or for twelve is counted at its maker's own price. OpenAI's written tokens (`cache_write_tokens`) are read on the Responses API: from GPT-5.6 on they cost 1.25 times the input price and were counted as plain input, so the cost of such a session was shown too low. They also appear as `cache_creation_input_tokens` in the usage.
 - The Codex backend: a subagent's requests go under its main conversation's id (`session-id` and `prompt_cache_key`), with its own as the thread's, as OpenAI's own client sends them.
 - After a switch back to a model, its earlier tool list is taken up again while that model's own cache still lives (GPT: thirty minutes). It was five minutes for every model.
+- Claude on Amazon Bedrock is cached. Its instructions, the conversation's end and, after a long tool round, the end of the request before get a checkpoint (`cachePoint`), four at most, for five minutes or for the hour a conversation asks for. Bedrock caches Claude only where a request says so, and none did, so a conversation was paid for whole at every call. The hour's written tokens are read from the answer's `cacheDetails`. The current Claude rows on Bedrock say that they cache and how; `cachePoint.ttl` is a new word for how a longer life is asked for. Nova is sent as before.
 
 ## 0.0.153
 
