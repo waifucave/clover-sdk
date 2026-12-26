@@ -6,7 +6,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
-- A damaged event inside a function call stops the turn even if the gateway sends a normal ending afterwards.
+- Chat accepts complete calls with changing or missing ids, reused slots, split names or a missing finish reason before the end marker. A text answer survives a stray tool finish.
+- A damaged event inside a function call cannot turn incomplete arguments into a runnable call.
 - Mixed line endings no longer join two streamed events. A gateway that returns an error page instead of a stream is identified as such.
 - Meta and Z.AI Messages use the documented bearer header for a model API key.
 - Azure OpenAI accepts a v1 base URL directly for model listing, credential checks and Responses. A resource key uses the same header on all three.

@@ -48,6 +48,7 @@
 // `reasoning_content` field Mistral does not define.
 
 import { completeToolRounds } from "../tool-rounds.ts";
+import { completeToolInput } from "../tool-input.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
@@ -843,16 +844,18 @@ export function buildChatBody(
 
 interface PendingCall {
   id: string;
-  name?: string;
-  pending: string;
+  name: string;
+  args: string;
+  started: boolean;
+  needsObject: boolean;
+  extra?: Record<string, unknown>;
 }
 
 /**
  * Chat Completions SSE chunks -> Winter's normalized events.
  *
- * ARGUMENTS ARE ASSEMBLED BY `index`, NOT BY ID: only the FIRST fragment of a call carries its `id`
- * and `function.name`; every later fragment carries the index alone. An adapter keyed on id would
- * drop every continuation fragment and produce empty arguments for every call — silently.
+ * The slot normally identifies fragments. Some hosts rotate ids inside a slot or reuse it
+ * after a whole call, so the ordered calls and their signatures live independently of slots.
  */
 export class ChatStreamMapper {
   private started = false;
@@ -860,9 +863,11 @@ export class ChatStreamMapper {
   private exposed = "";
   private completed = false;
   private readonly callsByIndex = new Map<number, PendingCall>();
-  private readonly indexById = new Map<string, number>();
+  private readonly callsById = new Map<string, PendingCall>();
   private sawContent = false;
-  private readonly order: number[] = [];
+  private readonly order: PendingCall[] = [];
+  private readonly waiting: Array<{ call: PendingCall; delta?: string }> = [];
+  private sawText = false;
   /**
    * 0.0.47: the live reasoning block a run of `reasoning_content` deltas is streaming into, if one is
    * open. This dialect has no reasoning block of its own: a block opens with the first reasoning delta
@@ -874,14 +879,12 @@ export class ChatStreamMapper {
   /** 0.0.56 (W7): the turn's `reasoning_details`, joined from their streamed fragments. */
   private readonly details = new ReasoningDetailsAccumulator();
   private sawDeltaDetails = false;
-  /** 2026-10-29: each call slot's `extra_content` (Gemini's thought signature), as received. */
-  private readonly extraByIndex = new Map<number, Record<string, unknown>>();
   /** 2026-10-29: the turn's Mistral `ThinkChunk`s, joined from their streamed fragments. */
   private readonly thinkChunks = new ThinkChunkAccumulator();
 
   constructor(
     private readonly captureExposedReasoning: boolean,
-    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; reportedCost?: boolean; promptCacheOption?: TurnRequest["promptCacheOption"] } = {},
+    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; reportedCost?: boolean; promptCacheOption?: TurnRequest["promptCacheOption"]; tools?: TurnRequest["tools"] } = {},
   ) {}
 
   /** One piece of exposed reasoning: accumulated for the replay, streamed to the host as it arrives. */
@@ -911,8 +914,7 @@ export class ChatStreamMapper {
     if (isStreamTerminator(data)) return this.finalize();
     const payload = parseSseJson(data);
     if (payload === undefined) {
-      // Dropping a damaged data frame here can turn a nonempty call into a valid-looking {}.
-      if (data.trim() && this.order.length && !this.stopReason) return this.fail("a tool argument frame was interrupted", "network");
+      if (data.trim() && !this.stopReason) for (const call of this.order) call.needsObject = true;
       return [];
     }
     const events: ProviderEvent[] = [];
@@ -973,6 +975,7 @@ export class ChatStreamMapper {
       const choice = primary;
       const record = choice as { delta?: unknown; finish_reason?: unknown; message?: unknown };
       events.push(...this.mapDelta(record.delta ?? (!this.sawContent ? record.message : undefined)));
+      if (events.some((e) => e.type === "text_delta")) this.sawText = true;
       if (events.some((e) => e.type === "text_delta" || e.type === "thinking_exposed_delta") || this.order.length > 0) this.sawContent = true;
       if (this.completed) return events;
       // 0.0.56 (W7): a chunk that carries the COMPLETE message (the non-streaming shape,
@@ -984,13 +987,9 @@ export class ChatStreamMapper {
       const finish = record.finish_reason;
       if (typeof finish === "string" && finish.length > 0) {
         if (finish === "error") return [...events, ...this.fail("the provider ended the answer with an error", "server")];
-        if (finish === "tool_calls" && this.order.length === 0) return [...events, ...this.fail("the provider ended with tool_calls but sent no calls")];
-        for (const index of this.order) {
-          const call = this.callsByIndex.get(index);
-          if (!call?.name) return [...events, ...this.fail("the provider never named a tool call")];
-          events.push({ type: "tool_call_end", id: call.id });
-        }
+        if (finish === "tool_calls" && !this.order.length && !this.sawText) return [...events, ...this.fail("the provider ended with tool_calls but sent no calls")];
         this.stopReason = finish === "length" ? "max_tokens" : finish === "content_filter" ? "refusal" : this.order.length > 0 ? "tool_use" : "end_turn";
+        events.push(...this.closeCalls());
       }
     }
     return events;
@@ -1010,9 +1009,16 @@ export class ChatStreamMapper {
 
   private finalize(): ProviderEvent[] {
     if (this.completed) return [];
-    if (!this.started || (this.order.length > 0 && !this.stopReason)) return this.finish();
-    this.completed = true;
+    if (!this.started) return this.finish();
     const events: ProviderEvent[] = [];
+    if (this.order.length && !this.stopReason) {
+      // [DONE] is a message boundary even if the host omitted finish_reason. Bare EOF isn't.
+      this.stopReason = "tool_use";
+      for (const call of this.order) call.needsObject = true;
+      events.push(...this.closeCalls());
+      if (this.completed) return events;
+    }
+    this.completed = true;
     this.closeReasoning(events);
     // Captured at COMPLETION, once, whole — the same rule the Responses surface follows, for the
     // same reason: a partial copy replayed on the next turn is a request the provider rejects.
@@ -1021,11 +1027,7 @@ export class ChatStreamMapper {
     const details = this.opts.captureReasoningDetails === true ? this.details.complete : [];
     if (details.length > 0) items.push({ type: "winter.reasoning_details", details } satisfies ReasoningDetailsItem);
     const calls: ToolCallExtraContentItem["calls"] = [];
-    for (const index of this.order) {
-      const call = this.callsByIndex.get(index);
-      const extra = this.extraByIndex.get(index);
-      if (call !== undefined && extra !== undefined) calls.push({ id: call.id, extra_content: extra });
-    }
+    for (const call of this.order) if (call.extra) calls.push({ id: call.id, extra_content: call.extra });
     if (calls.length > 0) items.push({ type: "winter.tool_call_extra_content", calls } satisfies ToolCallExtraContentItem);
     const chunks = this.opts.captureThinkChunks === true ? this.thinkChunks.complete : [];
     if (chunks.length > 0) items.push({ type: "winter.think_chunks", chunks } satisfies ThinkChunksItem);
@@ -1034,16 +1036,39 @@ export class ChatStreamMapper {
     return events;
   }
 
-  private nextIndex(): number {
-    let index = this.order.length;
-    while (this.callsByIndex.has(index)) index++;
-    return index;
+  private closeCalls(): ProviderEvent[] {
+    for (const call of this.order) {
+      if (!call.name) return this.fail("the provider never named a tool call");
+      if (call.needsObject && this.stopReason === "tool_use" && !completeToolInput(call.args)) return this.fail("the provider left the tool input incomplete", "network");
+    }
+    return [...this.flushCalls(true), ...this.order.map(({ id }) => ({ type: "tool_call_end" as const, id }))];
+  }
+
+  // A start cannot be renamed once shown. Stream known, unambiguous names immediately and
+  // hold only the uncertain suffix of the event sequence while names are still arriving.
+  private flushCalls(final: boolean): ProviderEvent[] {
+    const events: ProviderEvent[] = [];
+    let consumed = 0;
+    for (const { call, delta } of this.waiting) {
+      if (delta !== undefined) events.push({ type: "tool_call_delta", id: call.id, argumentsJsonDelta: delta });
+      else {
+        if (!final && (!this.opts.tools?.some((t) => t.name === call.name) || this.opts.tools.some((t) => t.name !== call.name && t.name.startsWith(call.name)))) break;
+        call.started = true;
+        events.push({ type: "tool_call_start", id: call.id, name: call.name });
+      }
+      consumed++;
+    }
+    this.waiting.splice(0, consumed);
+    return events;
   }
 
   private mapDelta(delta: unknown): ProviderEvent[] {
     if (delta === null || typeof delta !== "object") return [];
     const record = delta as { content?: unknown; reasoning_content?: unknown; reasoning?: unknown; tool_calls?: unknown; reasoning_details?: unknown };
     const events: ProviderEvent[] = [];
+    if (this.waiting.length && (record.content || record.reasoning || record.reasoning_content) && this.waiting.every(({ call }) => call.name)) {
+      events.push(...this.flushCalls(true));
+    }
     // 0.0.56 (W7): accumulated, never surfaced -- opaque continuation state (signatures, encrypted data).
     if (this.opts.captureReasoningDetails === true && record.reasoning_details !== undefined && record.reasoning_details !== null) {
       this.sawDeltaDetails = true;
@@ -1085,39 +1110,58 @@ export class ChatStreamMapper {
         const f = fragment as { index?: unknown; id?: unknown; function?: unknown; extra_content?: unknown };
         const id = typeof f.id === "string" && f.id.trim() ? f.id : undefined;
         const explicit = typeof f.index === "number" && Number.isSafeInteger(f.index) && f.index >= 0 ? f.index : undefined;
-        const known = id === undefined ? undefined : this.indexById.get(id);
-        if (known !== undefined && explicit !== undefined && known !== explicit) return this.fail("a tool call changed slots during the answer");
-        if (explicit === undefined && !id && toolCalls.length !== this.order.length && this.order.length > 1) return this.fail("a tool fragment did not identify which call it belonged to");
-        // A whole array without indices is positional. A single continuation without an id
-        // or index can only be attributed when there is exactly one call.
-        const index = explicit ?? known ?? (id ? this.nextIndex() : toolCalls.length === 1 ? this.order[0] ?? 0 : this.order[position] ?? position);
         const fn = f.function !== null && typeof f.function === "object" ? (f.function as { name?: unknown; arguments?: unknown }) : {};
-        const name = typeof fn.name === "string" && fn.name.trim() ? fn.name : undefined;
-        let call = this.callsByIndex.get(index);
+        const name = typeof fn.name === "string" && fn.name.trim() ? fn.name : "";
+        const args = fn.arguments;
+        if (args != null && typeof args !== "string" && (typeof args !== "object" || Array.isArray(args))) return this.fail("the tool input was not a JSON object");
+        const delta = typeof args === "string" ? args : args == null ? "" : JSON.stringify(args);
+        const known = id ? this.callsById.get(id) : undefined;
+        let slot = explicit ?? position;
+        if (explicit === undefined && toolCalls.length === 1 && this.callsByIndex.size === 1) slot = this.callsByIndex.keys().next().value!;
+        const occupant = this.callsByIndex.get(slot);
+        if (known && explicit !== undefined && occupant && known !== occupant) return this.fail("a tool fragment names two calls");
+        let call = known ?? occupant;
+        if (!known && explicit === undefined && this.callsByIndex.size > 1 && toolCalls.length !== this.callsByIndex.size && (!name || !id)) {
+          return this.fail("a tool fragment did not identify which call it belonged to");
+        }
+        if (!known && explicit === undefined && id && name && call &&
+            (completeToolInput(call.args) || (this.callsByIndex.size > 1 && toolCalls.length !== this.callsByIndex.size))) {
+          call = undefined;
+          slot = this.order.length;
+          while (this.callsByIndex.has(slot)) slot++;
+        }
+        // A new named call can reuse a finished slot. A different id on a continuation
+        // belongs to the existing slot and never replaces the id used for its reply.
+        if (!known && call && id && name && completeToolInput(call.args)) call = undefined;
         if (!call) {
-          if (!id) return this.fail("the provider opened a tool call with no id");
-          call = { id, pending: "" };
-          this.callsByIndex.set(index, call);
-          this.indexById.set(id, index);
-          this.order.push(index);
+          if (!id && !name) return this.fail("the provider opened a tool call without an id or name");
+          // Nine alphanumerics also fit older Mistral tokenizers.
+          let callId = id;
+          while (!callId || this.callsById.has(callId)) callId = crypto.randomUUID().replaceAll("-", "").slice(0, 9);
+          call = { id: callId, name: "", args: "", started: false, needsObject: !id };
+          this.callsByIndex.set(slot, call);
+          this.callsById.set(callId, call);
+          this.order.push(call);
+          this.waiting.push({ call });
+        } else if (id && !known) {
+          call.needsObject = true;
+          this.callsById.set(id, call);
         }
-        if ((id && call.id !== id) || (name && call.name && name !== call.name)) return this.fail("a tool slot was reused for a different call");
-        if (name && !call.name) {
-          call.name = name;
-          events.push({ type: "tool_call_start", id: call.id, name });
-          if (call.pending) events.push({ type: "tool_call_delta", id: call.id, argumentsJsonDelta: call.pending });
-          call.pending = "";
+        if (name && name !== call.name) {
+          if (call.started) return this.fail("a tool slot was reused for a different call");
+          if (call.name && !name.startsWith(call.name)) {
+            if (completeToolInput(call.args) && delta) return this.fail("a tool slot was reused without a new id");
+            call.name += name;
+          } else call.name = name;
         }
-        // 2026-10-29: the call's `extra_content`, on whichever of its fragments carries it -- kept whole
-        // and only on the connection that defines it. Never surfaced: it is opaque continuation state.
-        if (call !== undefined && this.opts.captureToolCallExtraContent === true && f.extra_content !== null && typeof f.extra_content === "object" && !Array.isArray(f.extra_content)) {
-          this.extraByIndex.set(index, f.extra_content as Record<string, unknown>);
+        if (this.opts.captureToolCallExtraContent && f.extra_content !== null && typeof f.extra_content === "object" && !Array.isArray(f.extra_content)) {
+          call.extra = f.extra_content as Record<string, unknown>;
         }
-        if (fn.arguments != null && typeof fn.arguments !== "string") return this.fail("the tool arguments were not a JSON string");
-        if (typeof fn.arguments === "string" && fn.arguments.length > 0) {
-          if (!call.name) call.pending += fn.arguments;
-          else events.push({ type: "tool_call_delta", id: call.id, argumentsJsonDelta: fn.arguments });
+        if (delta) {
+          call.args += delta;
+          this.waiting.push({ call, delta });
         }
+        events.push(...this.flushCalls(false));
       }
     }
     return events;
@@ -1231,7 +1275,7 @@ export async function* chatTurn(
     return;
   }
 
-  const mapper = new ChatStreamMapper(captureExposed, { captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
+  const mapper = new ChatStreamMapper(captureExposed, { tools: req.tools, captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
   try {
     for await (const sse of parseSse(response.body, {
       stallTimeoutMs: ctx.stallTimeoutMs,

@@ -245,7 +245,51 @@ describe("ChatStreamMapper", () => {
     }
   });
 
-  test("a NEW call slot with no id or name is an error, never an invented call (WS-13 §9)", () => {
+  test("a rotating fragment id does not replace the first id, and complete calls can share slot zero", () => {
+    const calls = [
+      { id: "a", function: { name: "Read", arguments: '{"path":' } },
+      { id: "a2", function: { name: "Read", arguments: '"a"' } },
+      { id: "a3", function: { arguments: "}" } },
+      { id: "b", function: { name: "Read", arguments: '{"path":"b"}' } },
+      { id: "c", function: { name: "List", arguments: "{}" } },
+    ];
+    const events = drive(new ChatStreamMapper(false), [
+      ...calls.map((f) => ({ choices: [{ delta: { tool_calls: [{ ...f, index: 0 }] } }] })),
+      "[DONE]",
+    ]);
+    expect(events.filter((e) => e.type === "tool_call_start").map((e) => [e.id, e.name])).toEqual([["a", "Read"], ["b", "Read"], ["c", "List"]]);
+    expect(events.filter((e) => e.type === "tool_call_end").map((e) => e.id)).toEqual(["a", "b", "c"]);
+    expect(events.filter((e) => e.type === "tool_call_delta" && e.id === "a").map((e) => "argumentsJsonDelta" in e && e.argumentsJsonDelta).join("")).toBe('{"path":"a"}');
+    expect(events.at(-1)).toEqual({ type: "done", stopReason: "tool_use" });
+  });
+
+  test("a named call without an id gets a portable id, with split or growing names sent once", () => {
+    for (const names of [["Re", "ad"], ["R", "Re", "Read"]]) {
+      const events = drive(new ChatStreamMapper(false), [
+        ...names.map((name, i) => ({ choices: [{ delta: { tool_calls: [{ index: 0, function: { name, arguments: i === 0 ? "{" : i === names.length - 1 ? "}" : "" } }] } }] })),
+        "[DONE]",
+      ]);
+      const starts = events.filter((e) => e.type === "tool_call_start");
+      expect(starts).toHaveLength(1);
+      expect(starts[0]!.id).toMatch(/^[a-zA-Z0-9]{9}$/);
+      expect(starts[0]!.name).toBe("Read");
+      expect(events.filter((e) => e.type === "tool_call_delta" || e.type === "tool_call_end").map((e) => e.id)).toEqual(Array(3).fill(starts[0]!.id));
+    }
+  });
+
+  test("a late empty or broken frame is harmless only with complete input, and text wins over a stray tool finish", () => {
+    const mapper = new ChatStreamMapper(false);
+    const text = drive(mapper, [{ choices: [{ delta: { content: "ok" }, finish_reason: "tool_calls" }] }, "[DONE]"]);
+    expect(text.slice(1)).toEqual([{ type: "text_delta", text: "ok" }, { type: "done", stopReason: "end_turn" }]);
+    for (const complete of [true, false]) {
+      const m = new ChatStreamMapper(false);
+      const chunk = (f: object) => JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, ...f }] } }] });
+      const events = [chunk({ id: "a", function: { name: "Read", arguments: '{"x":' } }), "", "{bad", chunk({ function: { arguments: complete ? "1}" : "1" } }), "[DONE]"].flatMap((data) => m.map(data));
+      expect(events.at(-1)?.type).toBe(complete ? "done" : "error");
+    }
+  });
+
+  test("a NEW call slot with neither id nor name is an error (WS-13 §9)", () => {
     const events = drive(new ChatStreamMapper(false), [{ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: "{}" } }] } }] }]);
     expect(events.filter((e) => e.type === "error")).toHaveLength(1);
     expect(events.find((e) => e.type === "error")?.type === "error" ? (events.find((e) => e.type === "error") as { error: { code: string } }).error.code : "").toBe("capability");

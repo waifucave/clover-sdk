@@ -113,7 +113,8 @@ for (const [providerId, adapter] of Object.entries(surfaces)) {
       const broken = wire.replace(/(data: .*?(?:tool_calls|content_block_start|output_item\.added).*?\r\n\r\n)/, '$1data: {"delta":\r\n\r\n');
       expect(broken).not.toBe(wire);
       const damaged = await runWithProviderTransport(async () => new Response(broken), () => collect(adapter.streamTurn({ model: "fixture", messages: [{ role: "user", content: "go" }] }, ctx)));
-      expect(damaged.filter((e) => e.type === "done" || e.type === "error").map((e) => e.type)).toEqual(["error"]);
+      const completeChat = providerId === "openrouter" || providerId === "local";
+      expect(damaged.filter((e) => e.type === "done" || e.type === "error").map((e) => e.type)).toEqual([completeChat ? "done" : "error"]);
     }
     for (const mode of ["cut", "failed", "unfinished"] as const) {
       const failed = await read(mode);
