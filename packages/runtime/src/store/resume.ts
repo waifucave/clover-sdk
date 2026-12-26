@@ -30,6 +30,7 @@ import type { ProviderMessage, ContentBlock } from "../engine.ts";
 // header comment above and task-10-report.md).
 import type { SessionStore, SessionStoreEntry } from "@waifucave/clover-agent-sdk";
 import { attachmentMessage } from "../context/attachments.ts";
+import { summaryMessage } from "../compaction/summary-message.ts";
 
 // Whole-branch review Minor 1 (extends the T9-nit carry, WS-03 §11): official taxonomy-building
 // still needs to check whether the real Anthropic SDK collapses "not_found"/"ambiguous" into one
@@ -665,7 +666,7 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
       if (Array.isArray(content) && (content.length === 0 || content.every((b) => isRecord(b) && b.type === "tool_result"))) {
         append({ role: "tool", content: content as ContentBlock[] });
       } else if (typeof content === "string") {
-        append({ role: "user", content });
+        append(e.isCompactSummary || e.type === "compact_summary" ? summaryMessage(content) : { role: "user", content });
       } else if (Array.isArray(content)) {
         // A prompt with pictures keeps its text and image blocks together on resume.
         append({ role: "user", content: content as ContentBlock[] });

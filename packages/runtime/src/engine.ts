@@ -110,6 +110,7 @@ import type { ContinuityEndpoint, MessageOrigin, ProviderNativeState, SystemProm
 import type { ContextUsage, PromptCacheLife } from "@waifucave/clover-agent-sdk";
 import { promptCacheChoiceFor, promptCacheLifeOf, type WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { NothingToCompactError } from "./compaction/seam.ts";
+import { copyForCompaction, summaryMessage, summaryText } from "./compaction/summary-message.ts";
 import { contextFit, contextUsage, type CountedTool } from "./context/usage.ts";
 import { ESTIMATE_CHARS_PER_TOKEN, ESTIMATE_MARGIN, WinterProviderResolutionError, classifySwitch, replaysNatively, isServerToolBlockType, estimateTextTokens, estimateValueTokens, fitBudgetTokens, fitVerdict, isWinterBookkeepingItem, reasoningBlockItems, separateReasoningBlocks, withinImageBudget, type FitVerdict } from "@waifucave/clover-provider-runtime";
 export type { MessageOrigin, ProviderNativeState };
@@ -8573,7 +8574,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     let result: CompactionResult;
     try {
       result = await compactionController.compact({
-        messages: messages.map((m) => ({ ...m })),
+        messages: messages.map(copyForCompaction),
         trigger,
         customInstructions: effectiveInstructions.length > 0 ? effectiveInstructions : null,
         accountant: contextAccountant,
@@ -8651,7 +8652,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (before !== undefined) contextFitNow = contextFit(before);
     contextCounted = undefined;
     messages.length = 0;
-    messages.push({ role: "user", content: result.summary }, ...result.retained);
+    messages.push(boundaryWrite === undefined ? { role: "user", content: result.summary } : summaryMessage(summaryText(result.summary)), ...result.retained);
     // WS-23 (reasoning-state): bookkeeping waiting for its reply is persisted only if the compacted
     // history still holds it (a tool epoch the summary replaced is gone for good).
     const kept = new Set(messages.flatMap((m) => (m.meta !== undefined ? [m.meta.attachment] : [])));

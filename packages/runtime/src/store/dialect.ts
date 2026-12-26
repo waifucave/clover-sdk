@@ -24,6 +24,7 @@ import { assertProtectedStoreConfig, createProtectedRuntimeStore, type OpenedPro
 import { durableOperationGuard, guardedDurableMethods, type DurableOperationGuard } from "./durable-authority.ts";
 import { heldInputJournalPath, openHeldInputJournal, type HeldInputJournal } from "../guest/held-input-journal.ts";
 import type { CompactBoundaryRecord, CompactBoundaryWriteResult } from "../compaction/seam.ts";
+import { summaryText } from "../compaction/summary-message.ts";
 import { resolveProjectDirName } from "../paths/project-dir-name.ts";
 import { restoreTasksLater } from "../tools/task-graph-restore.ts";
 import { findContinueTarget, findResumeTarget, truncateAt, toDialectEntries, rebuildProviderHistory, ResumeTargetError } from "./resume.ts";
@@ -432,8 +433,7 @@ export function compactBoundaryEntry(opts: {
 //     pre-compaction non-preserved text excluded), `resume.ts`'s own rebuild (unit-tested), and
 //     `toClaudeReady`'s legacy-compaction translation (already carried `preserved_messages` ->
 //     `preservedMessages` since S6 -- this fix changes nothing there, only proves it explicitly).
-export const CLAUDE_COMPACT_SUMMARY_PREAMBLE =
-  "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.";
+export { CLAUDE_COMPACT_SUMMARY_PREAMBLE } from "../compaction/summary-message.ts";
 
 /**
  * Fix round 1 (controller ruling, LOAD-BEARING): the live engine's in-memory history and a cold
@@ -534,7 +534,7 @@ export function claudeCompactSummaryEntry(opts: {
     type: "user",
     ...base,
     uuid: opts.uuid ?? base.uuid,
-    message: { role: "user", content: `${CLAUDE_COMPACT_SUMMARY_PREAMBLE}\n\n${opts.summary}` },
+    message: { role: "user", content: summaryText(opts.summary) },
     isCompactSummary: true,
     isVisibleInTranscriptOnly: true,
   };

@@ -16,6 +16,7 @@ import { DEFAULT_COMPACTION_THRESHOLD } from "@waifucave/clover-agent-sdk";
 import { preTokensFor, type CompactionController, type CompactionInput, type CompactionResult } from "./seam.ts";
 import { isProviderTurnError, type ContextAccountant, type ProviderMessage } from "../engine.ts";
 import { DEFAULT_RETAINED_PAIRS, evidencedToolNames, selectRetention } from "./retention.ts";
+import { carriedSummary } from "./summary-message.ts";
 import { buildSummaryInstruction, CARRIED_SUMMARY_NOTE, redactForSummary, retainedExchangesNote, summarize, summarizeOverPrefix, WINTER_PREFIX_SUMMARY_INSTRUCTION, WINTER_SUMMARY_INSTRUCTION, withoutTranscriptNote } from "./summarizer.ts";
 
 export { DEFAULT_COMPACTION_THRESHOLD };
@@ -73,10 +74,8 @@ export function createCompactionController(opts: CompactionControllerOptions = {
   // the model. After a compaction the engine's history begins with `{role:"user", content: summary}`,
   // which is what the identity check below recognises.
   //
-  // DISCLOSED LIMIT: this is per-controller state, so a RESUMED session (whose rebuilt history opens
-  // with a summary this object never produced) re-summarizes that summary once. Recognising it
-  // durably needs either a marker inside the model-readable summary text or a store-side signal --
-  // both spine decisions, raised in the task report rather than invented here.
+  // Persisted sessions have the transcript's summary marker. Remember the bare
+  // text too for in-memory hosts without a transcript.
   let lastSummary: string | null = null;
 
   return {
@@ -102,7 +101,7 @@ export function createCompactionController(opts: CompactionControllerOptions = {
       // Taking it off first also keeps the round-start degradation reachable after a compaction: a
       // long agentic turn plus a summary looks like two turns and would never take that path.
       const head = input.messages[0];
-      const carried = lastSummary !== null && head !== undefined && head.role === "user" && head.content === lastSummary ? lastSummary : null;
+      const carried = head?.role === "user" ? carriedSummary(head) ?? (head.content === lastSummary ? lastSummary : null) : null;
       const body: ProviderMessage[] = carried === null ? [...input.messages] : input.messages.slice(1);
 
       const plan = selectRetention(body, { pairs });
