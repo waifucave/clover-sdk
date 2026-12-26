@@ -286,7 +286,10 @@ describe("spawnEmbeddedWorker (one Worker per session)", () => {
     // The tool result rides the failure message: CI's log showed only `is_error: true` last time.
     expect(toolResult?.message.content[0]?.is_error ?? false, JSON.stringify(toolResult?.message.content[0]?.content)).toBe(false);
     expect(JSON.stringify(toolResult?.message.content[0]?.content)).toContain("winter-t8-lanec");
-    expect(JSON.stringify(toolResult?.message.content[0]?.content)).toContain(isSandboxAvailable() ? "[sandbox: sandboxed]" : "[sandbox: config-disabled]");
+    const output = JSON.stringify(toolResult?.message.content[0]?.content);
+    expect(output).toContain("[exit 0]");
+    if (isSandboxAvailable()) expect(output).not.toContain("[sandbox:");
+    else expect(output).toContain("[sandbox: config-disabled]");
     expect(resultOf(messages)?.result).toBe("lane c done");
   }, 30_000);
 

@@ -7,7 +7,7 @@
 // `stampFamilyFields` the build pipeline uses, so `modelFamily`/`canonicalModelId` in this file
 // cannot drift from what a real catalog carries.
 import { describe, expect, test } from "bun:test";
-import { SLOT_NAME_RE, stampFamilyFields } from "@waifucave/clover-provider-catalog";
+import { SLOT_NAME_RE, loadCatalog, stampFamilyFields } from "@waifucave/clover-provider-catalog";
 import type { ModelFamilyDescriptor, WinterCatalog, WinterModelDescriptor, WinterProviderDescriptor } from "@waifucave/clover-provider-catalog";
 import { computeActiveSlotSet, renderAgentModelSchema, resolveSlotToProvider, type CredentialPresence } from "./slots.ts";
 
@@ -290,6 +290,23 @@ describe("renderAgentModelSchema", () => {
 // --- resolveSlotToProvider -----------------------------------------------------------------------
 
 describe("resolveSlotToProvider (WS-13c §4)", () => {
+  test("Claude on Bedrock defaults to global and keeps an explicit geography for a slot", () => {
+    const catalog = loadCatalog();
+    const choose = (requested: string, currentModelKey: string, bedrockRegion = "us-east-1") => resolveSlotToProvider({
+      catalog, requested, currentModelKey, bedrockRegion,
+      active: computeActiveSlotSet({ catalog, currentModelKey, customSlots: undefined }),
+      hasCredential: (id) => id === "bedrock" ? "present" : "absent", providerEnabled: () => true, preferredProviders: [],
+    });
+    expect(choose("haiku", "bedrock/global.anthropic.claude-opus-5-6")).toMatchObject({ modelKey: "bedrock/global.anthropic.claude-haiku-5-5" });
+    expect(choose("haiku", "bedrock/us.anthropic.claude-opus-5-6")).toMatchObject({ modelKey: "bedrock/us.anthropic.claude-haiku-5-5" });
+    const eu = "bedrock/eu.anthropic.claude-sonnet-5-5";
+    expect(choose("fable", eu, "eu-west-1")).toMatchObject({ modelKey: "bedrock/eu.anthropic.claude-fable-5-2" });
+    expect(choose("opus", eu, "eu-west-1")).toMatchObject({ ok: false, code: "slot-unservable" });
+    expect(choose("bedrock/global.anthropic.claude-opus-5-6", eu)).toMatchObject({ modelKey: "bedrock/global.anthropic.claude-opus-5-6" });
+    expect(choose("haiku", "bedrock/anthropic.claude-sonnet-5-5", "eu-west-2")).toMatchObject({ modelKey: "bedrock/anthropic.claude-haiku-5-5" });
+    expect(choose("claude-haiku-4.5", "bedrock/anthropic.claude-sonnet-5-5", "eu-west-2")).toMatchObject({ ok: false, code: "slot-unservable" });
+  });
+
   const base = { catalog, preferredProviders: [] as string[], providerEnabled: () => true };
   const gptSession = (): ReturnType<typeof computeActiveSlotSet> => computeActiveSlotSet({ catalog, currentModelKey: "openai/gpt-6-astra", customSlots: undefined });
 

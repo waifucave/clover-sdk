@@ -10,7 +10,7 @@ import { createSessionReadState } from "../read-state.ts";
 import { configureBackgroundTaskRoot, resetBackgroundTaskRootForTest } from "../background-tasks.ts";
 import { resetBackgroundTaskRuntimeForTest, getTask, stopSessionShellTasks, resolveBackgroundOutcome } from "./background-task-runtime.ts";
 import { taskStopExecutor } from "./task-stop.ts";
-import { parseBashInput, resolveTimeout, extractBashPaths, computeWritableRoots, buildRunCommandOptions } from "./bash.ts";
+import { capOutput, formatForegroundResult, parseBashInput, resolveTimeout, extractBashPaths, computeWritableRoots, buildRunCommandOptions } from "./bash.ts";
 import { buildSeatbeltProfile, canonicalizePath } from "../../sandbox/profile.ts";
 import type { SessionTempDirPaths } from "../../paths/temp.ts";
 
@@ -324,14 +324,28 @@ describe("extractBashPaths (P2-T11 carry)", () => {
 // ---------------------------------------------------------------------------------------------
 // Real end-to-end executor behavior (darwin-gated -- this dev box has sandbox-exec).
 // ---------------------------------------------------------------------------------------------
+test("each cut names the saved stream and counts only original characters", () => {
+  const ctx = fakeCtx();
+  const stdout = capOutput(ctx, "stdout", "x".repeat(30001), true);
+  const stderr = capOutput(ctx, "stderr", "x".repeat(4001), false);
+  const parts = { stdout, stderr, exitCode: 2, timedOut: false, aborted: false, streamKilled: false, timeoutMs: 120000, posture: "sandboxed", sandboxOverrideRequested: false };
+  const output = formatForegroundResult(parts);
+  expect(output).toContain(`[stdout: 30000 of 30001 characters shown. Full output: ${stdout.saved!.path}]`);
+  expect(output).toContain("1 of 4001 characters left out here");
+  expect(output).toEndWith(`[stderr: 4000 of 4001 characters shown. Full output: ${stderr.saved!.path}]\n[exit 2]`);
+  expect(readFileSync(stderr.saved!.path, "utf8")).toBe("x".repeat(4001));
+  expect(formatForegroundResult({ ...parts, timedOut: true })).toEndWith("[stopped after 2 min, its time limit]");
+  expect(formatForegroundResult({ ...parts, sandboxOverrideRequested: true })).toEndWith("[exit 2]\n[sandbox: sandboxed, override-requested]");
+});
+
 describe("Bash executor (real sandboxed spawn)", () => {
-  t("runs a command, reports stdout and exit 0, and shows the sandbox posture", async () => {
+  t("reports stdout and exit 0 without repeating the default sandbox posture", async () => {
     const ctx = fakeCtx();
     const res = await bash()({ command: "echo hello-winter" }, ctx);
     expect(res.isError).toBeFalsy();
     expect(res.output).toContain("hello-winter");
     expect(res.output).toContain("[exit 0]");
-    expect(res.output).toContain("[sandbox: sandboxed]");
+    expect(res.output).not.toContain("[sandbox: sandboxed]");
   });
 
   t("stdout and stderr are shown separately, not merged (§6.4 retirement delta)", async () => {
@@ -372,7 +386,7 @@ describe("Bash executor (real sandboxed spawn)", () => {
   t("a command that exceeds its timeout is killed and reported", async () => {
     const ctx = fakeCtx();
     const res = await bash()({ command: "sleep 5", timeout: 300 }, ctx);
-    expect(res.output).toMatch(/timed out/);
+    expect(res.output).toContain("[stopped after 0.3 s, its time limit]");
     expect(res.isError).toBeFalsy();
   });
 
@@ -583,8 +597,8 @@ describe("Bash executor (real sandboxed spawn)", () => {
     t("large SUCCESSFUL stdout is capped at ~30k chars with a persisted-output path", async () => {
       const ctx = fakeCtx();
       const res = await bash()({ command: "yes x | head -c 40000" }, ctx);
-      expect(res.output).toContain("[stdout truncated");
-      const m = /full output: (\S+)\]/.exec(res.output);
+      expect(res.output).toContain("[stdout: 30000 of 40000 characters shown.");
+      const m = /Full output: (.+)\]/.exec(res.output);
       expect(m).not.toBeNull();
       const persisted = readFileSync(m![1]!, "utf8");
       expect(persisted.length).toBeGreaterThan(30_000);
@@ -594,8 +608,9 @@ describe("Bash executor (real sandboxed spawn)", () => {
       const ctx = fakeCtx();
       const res = await bash()({ command: "yes x | head -c 40000; exit 1" }, ctx);
       expect(res.output).toContain("[exit 1]");
-      expect(res.output).toContain("excerpt");
-      const m = /full output: (\S+)\]/.exec(res.output);
+      expect(res.output).toContain("36000 of 40000 characters left out here");
+      expect(res.output).toContain("[stdout: 4000 of 40000 characters shown.");
+      const m = /Full output: (.+)\]/.exec(res.output);
       expect(m).not.toBeNull();
       expect(readFileSync(m![1]!, "utf8").length).toBeGreaterThan(30_000);
     });
@@ -643,11 +658,11 @@ describe("Bash executor (real sandboxed spawn)", () => {
       expect(notif.summary).toBe('Background command "echo hi" completed (exit code 0)');
     });
 
-    t("an ordinary sandboxed background call reports [sandbox: sandboxed] in the started message; the notification summary is the pinned wording", async () => {
+    t("an ordinary sandboxed background call omits the routine label and keeps the notification summary", async () => {
       const frames: BackgroundTaskMessage[] = [];
       const ctx = fakeCtx({ emitFrame: (f) => frames.push(f) });
       const res = await bash()({ command: "echo hi", run_in_background: true }, ctx);
-      expect(res.output).toContain("[sandbox: sandboxed]");
+      expect(res.output).not.toContain("[sandbox: sandboxed]");
       for (let i = 0; i < 50 && !frames.some((f) => f.subtype === "task_notification"); i++) {
         await new Promise((r) => setTimeout(r, 50));
       }
@@ -799,7 +814,7 @@ describe("Bash executor (real sandboxed spawn)", () => {
       for (let i = 0; i < 60 && !frames.some((f) => f.subtype === "task_notification"); i++) await new Promise((r) => setTimeout(r, 50));
       const notif = frames.find((f) => f.subtype === "task_notification") as { status: string; summary: string };
       expect(notif.status).toBe("failed");
-      expect(notif.summary).toBe('Background command "slow" failed');
+      expect(notif.summary).toBe('Background command "slow" stopped after 0.2 s, its time limit');
     });
 
     t("foreground calls never touch the background task registry/output dir", async () => {

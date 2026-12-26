@@ -93,6 +93,7 @@ export type { SlotNameResolution } from "./families.ts";
 // from `generated/rejections.json` + `generated/catalog.json` -- see tag-renames.ts's own header.
 export { CATALOG_TAG_RENAMES } from "./tag-renames.ts";
 export { modelEnded, successorOf } from "./successor.ts";
+export { bedrockInferenceId, bedrockModelForRegion } from "./bedrock.ts";
 
 import type { WinterCatalog } from "./types.ts";
 import { validateCatalog } from "./validate.ts";

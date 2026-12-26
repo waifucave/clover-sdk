@@ -2,22 +2,24 @@
 // wire for a session, a turn, a tool call with a permission request, a cancel, config options and a resume.
 import { describe, expect, test } from "bun:test";
 import { RpcPeer } from "./jsonrpc.ts";
-import { mcpServersOf, serveAcpAgent, toolKindOf, type AcpQuery } from "./agent.ts";
+import { mcpServersOf, serveAcpAgent, toolKindOf, type AcpQueryFn } from "./agent.ts";
+import type { PromptInput } from "../protocol/frames.ts";
 
 type CanUseTool = (name: string, input: Record<string, unknown>, o: { signal: AbortSignal; toolUseID: string }) => Promise<{ behavior: string; message?: string }>;
 
 /** A scripted `query()`: each input plays the next script entry; a `tool` step asks `canUseTool` first. */
 function fakeQuery(script: ((ctl: { ask: CanUseTool; signal: AbortSignal }) => AsyncGenerator<unknown>)[]) {
-  const seen: { options?: Record<string, unknown>; calls: string[] } = { calls: [] };
-  const fn = (args: { prompt: AsyncIterable<string>; options: Record<string, unknown> }): AcpQuery => {
+  const seen: { options?: Record<string, unknown>; calls: string[]; inputs: PromptInput[] } = { calls: [], inputs: [] };
+  const fn: AcpQueryFn = (args) => {
     seen.options = args.options;
     let abort = new AbortController();
     const ask = args.options["canUseTool"] as CanUseTool;
     async function* run(): AsyncGenerator<unknown> {
       yield { type: "system", subtype: "init", session_id: args.options["sessionId"] ?? args.options["resume"], model: "fake-model", permissionMode: "default" };
       let i = 0;
-      for await (const text of args.prompt) {
-        seen.calls.push(`prompt:${text}`);
+      for await (const input of args.prompt) {
+        seen.inputs.push(input);
+        seen.calls.push(`prompt:${typeof input === "string" ? input : input.text}`);
         const step = script[i++];
         abort = new AbortController();
         if (step) yield* step({ ask, signal: abort.signal });
@@ -59,6 +61,23 @@ function connect(query: ReturnType<typeof fakeQuery>["fn"], answer: (params: Rec
 }
 
 describe("the coding agent over ACP", () => {
+  test("pictures reach the first prompt and later prompts, including a picture alone", async () => {
+    const q = fakeQuery([]);
+    const { client, server } = connect(q.fn);
+    const init = await client.request("initialize", { protocolVersion: 1 });
+    expect(init).toMatchObject({ agentCapabilities: { promptCapabilities: { image: true, audio: false } } });
+    await client.request("session/new", { cwd: "/work", mcpServers: [] });
+    const send = (prompt: unknown[]) => client.request("session/prompt", { sessionId: "sess-1", prompt });
+    const png = { mimeType: "image/png", data: "AQID" };
+    const jpeg = { mimeType: "image/jpeg", data: "BAUG" };
+    await send([{ type: "text", text: "Compare" }, { type: "image", ...png }, { type: "image", ...jpeg }]);
+    await send([{ type: "image", ...jpeg }]);
+    await expect(send([{ type: "image", mimeType: "image/png" }])).rejects.toThrow("mimeType and data");
+    await send([{ type: "text", text: "Continue" }]);
+    expect(q.seen.inputs).toEqual([{ text: "Compare", images: [png, jpeg] }, { text: "", images: [jpeg] }, "Continue"]);
+    await server.close();
+  });
+
   test("a call that was refused counts as failed, as one that ended in an error does: it did nothing", async () => {
     const q = fakeQuery([
       async function* () {
@@ -215,14 +234,14 @@ describe("the coding agent over ACP", () => {
     let up = false;
     const works = fakeQuery([]);
     const logged: string[] = [];
-    const query = (args: { prompt: AsyncIterable<string>; options: Record<string, unknown> }): AcpQuery => {
+    const query: AcpQueryFn = (args) => {
       if (up) return works.fn(args);
       const gen = (async function* (): AsyncGenerator<unknown> {
         await new Promise((r) => setTimeout(r, 5));
         throw Object.assign(new Error("runtime exited before init"), { reason: "the session is in use" });
       })();
       const gone = async (): Promise<never> => { throw new Error("the runtime has ended"); };
-      return Object.assign(gen, { interrupt: gone, setModel: gone, setPermissionMode: gone, supportedModels: gone }) as unknown as AcpQuery;
+      return Object.assign(gen, { interrupt: gone, setModel: gone, setPermissionMode: gone, supportedModels: gone });
     };
     let client!: RpcPeer;
     const server = serveAcpAgent({ query, agentInfo: { name: "x", version: "0" }, write: (l) => queueMicrotask(() => client.feed(new TextEncoder().encode(l))), newId: () => "sess-1", log: (l) => logged.push(l) });

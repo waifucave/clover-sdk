@@ -56,11 +56,10 @@ export function loadMemoryIndex(memoryDir: string): string | null {
 function memoryGuidance(memoryDir: string, instructionsFile: string): string {
   const indexPath = join(memoryDir, MEMORY_INDEX_BASENAME);
   return [
-    `Auto-memory for this project lives at ${memoryDir}. The directory is created on demand and there are no memory tools: read and write it with the ordinary file tools, exactly like any other directory.`,
-    `${indexPath} is the INDEX, and only its first ${MEMORY_INDEX_MAX_LINES} lines / ${Math.round(MEMORY_INDEX_MAX_BYTES / 1024)} KB are loaded into a session's context, when the session starts. Keep every index entry to one line; the substance belongs in the topic file it points at, which you can read on demand when it turns out to matter.`,
-    `To record something worth having in a LATER session -- a standing preference, a correction you were given, a durable constraint of this project -- write it to its own \`<slug>.md\` in that directory and add a one-line pointer to the index: \`- [<slug>](<slug>.md) — <one-line summary>\`.`,
-    "Revise a fact by rewriting its file and its index line, never by adding a near-duplicate under a new name; remove both once it stops being true. An index full of stale near-duplicates is worse than an empty one, because it costs the same and misleads.",
-    `Do not record what the repository already records. Code, configuration, documentation and ${instructionsFile} are durable on their own; memory is for what is true about this project or this user and lives nowhere in the tree.`,
+    `Auto-memory for this project lives at ${memoryDir}. It is created on demand. Use ordinary file tools.`,
+    `${indexPath} is the index. Only the first ${MEMORY_INDEX_MAX_LINES} lines or ${Math.round(MEMORY_INDEX_MAX_BYTES / 1024)} KB, whichever comes first, load at session start. Read that file for the rest and follow relevant links.`,
+    "Keep durable preferences, corrections and project constraints in separate `<slug>.md` files there. Add one index line per file: `- [<slug>](<slug>.md) — <one-line summary>`.",
+    `Update the file and its index entry together. Remove both when obsolete. Avoid duplicates and facts already in the code, configuration, documentation or ${instructionsFile}.`,
   ].join("\n\n");
 }
 

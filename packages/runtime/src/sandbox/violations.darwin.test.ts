@@ -96,7 +96,7 @@ const SLOW = 30_000;
 
 describe("the Bash tool shows a failed sandboxed command's own Seatbelt denials (real sandbox-exec + log stream)", () => {
   t(
-    "a denied write: the block names the refused file-write and its path, between the output and the [exit]/[sandbox] tail",
+    "a denied write: the block names the refused file-write and its path, between the output and the exit line",
     async () => {
       const cwd = dir("winter-violations-cwd-");
       const outside = dir("winter-violations-outside-");
@@ -107,9 +107,9 @@ describe("the Bash tool shows a failed sandboxed command's own Seatbelt denials 
       expect(block).toBeDefined();
       expect(block).toContain(`bash deny(1) file-write-create ${target}`);
       const lines = output.split("\n");
-      expect(lines.at(-1)).toBe("[sandbox: sandboxed]");
-      expect(lines.at(-2)).toBe("[exit 1]");
-      expect(lines.at(-3)).toBe("</sandbox_violations>");
+      expect(lines.at(-1)).toBe("[exit 1]");
+      expect(lines.at(-2)).toBe("</sandbox_violations>");
+      expect(lines).not.toContain("[sandbox: sandboxed]");
       expect(output.indexOf("Operation not permitted")).toBeLessThan(output.indexOf("<sandbox_violations>"));
     },
     SLOW,

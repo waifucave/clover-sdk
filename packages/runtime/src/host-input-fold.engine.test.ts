@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { encodeFrame, splitFrames, WinterCompatibilitySessionStore, compatibilityKeys, type ControlRequestFrame, type RuntimeConfig, type RuntimeHooksConfig, type WinterFrame } from "@waifucave/clover-agent-sdk";
+import { encodeFrame, splitFrames, WinterCompatibilitySessionStore, compatibilityKeys, type ControlRequestFrame, type RuntimeConfig, type RuntimeHooksConfig, type WinterFrame, type PromptImage } from "@waifucave/clover-agent-sdk";
 import { buildSessionAddress } from "@waifucave/clover-agent-sdk/messaging";
 import { createInMemoryChannel } from "./protocol/channel.ts";
 import { runEngine, type ContentBlock, type EngineOptions, type ProviderMessage, type ProviderRequest, type ProviderTurn, type Provider } from "./engine.ts";
@@ -46,7 +46,7 @@ interface Recorded {
 }
 
 interface Host {
-  push(text: string): void;
+  push(text: string, images?: PromptImage[]): void;
   control(subtype: string, requestId: string): void;
 }
 
@@ -75,7 +75,7 @@ async function drive(opts: {
   const recorded: Recorded = { requests: [], frames: [], attachments: [], userEntries: [], promptHooks: [] };
   const { host, runtime } = createInMemoryChannel();
   const hostApi: Host = {
-    push: (text) => host.output.write({ type: "user", text }),
+    push: (text, images) => host.output.write({ type: "user", text, ...(images ? { images } : {}) }),
     control: (subtype, requestId) => host.output.write({ type: "control_request", requestId, subtype, payload: undefined }),
   };
   const done = runEngine({
@@ -149,6 +149,27 @@ const allText = (req: ProviderRequest): string => req.messages.flatMap(textsOf).
 const lastText = (req: ProviderRequest): string => textsOf(req.messages[req.messages.length - 1] as ProviderMessage | undefined).join("\n");
 
 describe("a host input sent mid-turn is folded at the next tool round", () => {
+  test("a picture queued during a tool round keeps its own turn ahead of later text", async () => {
+    const recorded = await drive({
+      prompt: "A", results: 3,
+      script: async (_req, i, host) => {
+        if (i === 0) {
+          host.push("B", [{ mimeType: "image/png", data: "AQID" }]);
+          host.push("C");
+          await tick();
+          return readCall("c1");
+        }
+        return { kind: "text", text: "done" };
+      },
+    });
+    expect(foldFrames(recorded.frames)).toHaveLength(0);
+    expect(recorded.requests).toHaveLength(4);
+    expect(recorded.requests[2]!.messages.at(-1)!.content).toEqual([
+      { type: "text", text: "B" }, { type: "image", source: { type: "base64", media_type: "image/png", data: "AQID" } },
+    ]);
+    expect(lastText(recorded.requests[3]!)).toBe("C");
+  });
+
   test("one push: the model sees it after the tool result, the turn has ONE result, and the host is told before the next request", async () => {
     let signalledBeforeRecorded: boolean | undefined;
     const recorded = await drive({

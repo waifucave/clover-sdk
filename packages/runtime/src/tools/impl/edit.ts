@@ -109,10 +109,10 @@ const editExecutor: ToolExecutor = {
       // 0.0.77: resolve ONCE to the real file, check THAT, then read and write it through ONE verified
       // descriptor (tools/no-follow-write.ts): the file read is the file written, and a link or a folder
       // swapped in after the check can't redirect either.
-      if (lstatOrMissing(resolvedPath) === undefined) return errorResult(`"${resolvedPath}" does not exist -- Edit can only modify an existing file`);
+      if (lstatOrMissing(resolvedPath) === undefined) return errorResult(`"${resolvedPath}" does not exist. Check the path or use Write to create a file.`);
       const plan = planWrite(resolvedPath, { followLeafLink: true, createParents: false });
-      if (plan.existing === undefined) return errorResult(`"${resolvedPath}" does not exist -- Edit can only modify an existing file`);
-      if (plan.existing.isDirectory()) return errorResult(`"${resolvedPath}" is a directory, not a file`);
+      if (plan.existing === undefined) return errorResult(`"${resolvedPath}" does not exist. Check the path or use Write to create a file.`);
+      if (plan.existing.isDirectory()) return errorResult(`"${resolvedPath}" is a directory. Choose a file inside it.`);
       if (!plan.existing.isFile()) return errorResult(`"${resolvedPath}" is not a regular file`);
       checkPlannedTarget(plan, ctx, ["read", "write"]);
       const target = openPlanned(plan, { mode: "existing", refuseHardLinks: refuseHardLinks(ctx) });
@@ -142,7 +142,7 @@ const editExecutor: ToolExecutor = {
         note = decision.note;
         const withNote = (message: string) => (note !== undefined ? `${message}\n\n${note}` : message);
 
-        if (occurrences === 0) return errorResult(withNote(`old_string not found in "${resolvedPath}"`));
+        if (occurrences === 0) return errorResult(withNote(`old_string not found in "${resolvedPath}". Nothing changed. Read the current text and match it exactly.`));
         if (occurrences > 1 && !parsed.replace_all) {
           return errorResult(withNote(`old_string appears ${occurrences} times in "${resolvedPath}" -- pass replace_all:true, or include more surrounding context to make it unique`));
         }

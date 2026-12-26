@@ -111,11 +111,11 @@ describe("Search: rendering", () => {
     wire("s-cap");
     const long = "x".repeat(SEARCH_ANSWER_CHARS + 10);
     const cut = await run("s-cap", { query: "q" }, fakeFetch(() => json({ answer: long, citations: [{ title: "t", url: "https://a.example.com/" }] })));
-    expect(cut.output.startsWith("x".repeat(SEARCH_ANSWER_CHARS) + "\n\n[answer truncated]")).toBe(true);
+    expect(cut.output.startsWith("x".repeat(SEARCH_ANSWER_CHARS) + "\n\n[answer cut at 24000 of 24010 characters. Ask a narrower question.]")).toBe(true);
     const many = Array.from({ length: 20 }, (_, i) => ({ title: "t".repeat(2000), url: `https://a${i}.example.com/` }));
     const capped = await run("s-cap", { query: "q" }, fakeFetch(() => json({ answer: "y".repeat(SEARCH_ANSWER_CHARS), citations: many })));
-    expect(capped.output.length).toBe(SEARCH_TOTAL_OUTPUT_CHARS + "\n\n[truncated]".length);
-    expect(capped.output.endsWith("\n\n[truncated]")).toBe(true);
+    const full = "y".repeat(SEARCH_ANSWER_CHARS) + "\n\nSources:\n" + many.map((c, i) => `${i + 1}. ${c.title}\n   ${c.url}`).join("\n");
+    expect(capped.output).toBe(full.slice(0, SEARCH_TOTAL_OUTPUT_CHARS) + `\n\n[cut at 30000 of ${full.length} characters. Narrow the search.]`);
   });
 });
 

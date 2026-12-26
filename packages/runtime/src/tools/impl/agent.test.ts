@@ -155,11 +155,11 @@ describe("Agent tool: input validation (cheap, before any spawn work)", () => {
     expect(capturedReq?.isolation).toBeUndefined();
   });
 
-  test("no spawnChild capability configured -> a legible, non-crashing error", async () => {
+  test("a session without a child launcher tells the model to continue here", async () => {
     const { ctx } = makeCtx({}); // spawnChild omitted entirely
     const result = await agentExecutor.execute({ description: "d", prompt: "p", run_in_background: false }, ctx);
     expect(result.isError).toBe(true);
-    expect(result.output).toBe("no spawnChild capability configured");
+    expect(result.output).toBe("Error: this session cannot start agents. Continue the work here.");
   });
 
   test("unknown subagent_type -> claude's not-found text with the available list, spawnChild never called", async () => {
@@ -703,6 +703,7 @@ describe("Agent tool: background spawn (run_in_background:true, WS-06 §3.5 / WS
     const initial = readFileSync(outputFile, "utf8");
     expect(initial).toContain("proj/parent-1/subagents/agent-child-1.jsonl");
     expect(initial).toContain("child-1");
+    expect(initial).toContain("Read it after the agent finishes for the full output.");
 
     resolveResult({ status: "failed", content: "it broke" });
     await new Promise((r) => setTimeout(r, 20));
@@ -979,11 +980,13 @@ describe("Agent tool: spawn-surface parity (research §A4/§A7/§A8, R-S5)", () 
     expect(Object.keys(parsed).sort()).toEqual(["agentId", "canReadOutputFile", "description", "message", "outputFile", "prompt", "status", "taskId"]);
     expect(parsed).toMatchObject({ status: "async_launched", agentId: "child-1", description: "scan repo", prompt: "look around", canReadOutputFile: true });
     const message = parsed["message"] as string;
-    expect(message).toContain('SendMessage with to: "child-1"');
+    expect(message).toContain("SendMessage with to set to agentId");
+    expect(message).toContain("TaskStop with task_id set to taskId");
     expect(message).toContain("notified automatically when it finishes");
     expect(message).toContain("Do not guess at or describe its results");
-    expect(message).toContain(`Do not read or tail that file while the agent is still running`);
-    expect(message).toContain(String(parsed["outputFile"]));
+    expect(message).toContain("Do not read or tail outputFile while the agent is running");
+    expect(parsed["outputFile"]).toBeTruthy();
+    expect(message).not.toContain(String(parsed["outputFile"]));
 
     const noRead = await agentExecutor.execute({ description: "scan", prompt: "p", run_in_background: true }, { ...ctx, advertisedToolNames: () => ["Agent"] });
     const parsedNoRead = JSON.parse(noRead.output) as { canReadOutputFile: boolean; message: string };

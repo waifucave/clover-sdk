@@ -28,7 +28,7 @@ export const CURRENCY_RE = /(?:[$€£]\s?\d)|(?:\d\s?(?:usd|dollars?)\b)/i;
  */
 const NAMESPACE_PREFIXES = ["models/", "anthropic/", "openai/", "google/", "deepseek/", "deepseek-ai/", "meta-llama/", "meta/", "qwen/", "x-ai/", "xai/", "moonshot/", "moonshotai/", "zai-org/", "z-ai/", "minimax/", "mistralai/", "nvidia/", "cline-pass/", "hf:", "aphrodite/"] as const;
 /** Bedrock region and vendor prefixes. `openai.` joins them for `bedrock/openai.gpt-oss-120b-1:0` (R-6c-14). */
-const BEDROCK_PREFIXES = ["us.", "eu.", "apac.", "global.", "anthropic.", "openai."] as const;
+const BEDROCK_PREFIXES = ["us.", "eu.", "apac.", "global.", "ca.anthropic.", "au.anthropic.", "jp.anthropic.", "in.anthropic.", "anthropic.", "openai."] as const;
 
 /** The vendor's model identity with the provider's spelling removed (WS-13c §1, R13c-2). Deterministic; a per-row overlay `canonicalModelId` overrides it. */
 export function canonicalModelIdOf(upstreamId: string): string {
@@ -56,6 +56,7 @@ export function canonicalModelIdOf(upstreamId: string): string {
   }
   // `-v1:0` AND the bare `-1:0` Bedrock writes on non-Anthropic rows (`openai.gpt-oss-120b-1:0`).
   id = id.replace(/-(?:v)?\d+:\d+$/, "");
+  if (id === "claude-opus-4-6-v1") id = "claude-opus-4-6";
   if (id.startsWith("zai-glm")) id = id.slice("zai-".length);
   // "claude-haiku-4-5-20251001" -> "claude-haiku-4.5-20251001": single-digit groups joined by "-" are one dotted version.
   id = id.replace(/-(\d)-(\d)(?=-|$)/g, "-$1.$2");

@@ -121,7 +121,7 @@ function siteIconsFor(pageUrl: string, iconUrl: string | undefined): Pick<ToolRe
 
 function capResult(text: string): string {
   if (text.length <= RESULT_CAP) return text;
-  return `${text.slice(0, RESULT_CAP)}\n\n[Result truncated at ${RESULT_CAP.toLocaleString("en-US")} characters.]`;
+  return `${text.slice(0, RESULT_CAP)}\n\n[cut at ${RESULT_CAP} of ${text.length} characters. Try a narrower question or a smaller page.]`;
 }
 
 // Content classification is `@waifucave/clover-web`'s `classifyContentType`. Fidelity #10

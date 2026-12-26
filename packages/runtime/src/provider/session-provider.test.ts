@@ -954,6 +954,21 @@ describe("T10 wiring: hermetic credentials", () => {
 // evidence, so a test that priced one and expected `undefined` would pass on a wiring that had never
 // heard of `pricingBasis` at all -- green for the wrong reason. Both rows below therefore carry
 // REAL list pricing, and the ONLY difference between the two assertions is the basis.
+test("Bedrock session cost follows the actual profile and signing Region", () => {
+  const cost = (id: string, region: string) => {
+    const model = `bedrock/${id}`;
+    const wiring = buildSessionProvider({
+      config: baseConfig({ model, provider: { providerId: "bedrock", connection: { region }, authRef: { kind: "none" } } }),
+      env: {}, credentials: createMemoryCredentialStore(),
+    });
+    return wiring.priceUsage(model, { inputTokens: 1_000_000, outputTokens: 0 })?.costUsd;
+  };
+  expect(cost("anthropic.claude-opus-4-6", "eu-west-1")).toBe(5.5);
+  expect(cost("anthropic.claude-opus-4-6", "ap-northeast-1")).toBe(5);
+  expect(cost("us.anthropic.claude-opus-5-6", "us-gov-west-1")).toBe(4.8);
+  expect(cost("us.anthropic.claude-opus-5-6", "us-east-1")).toBe(4.4);
+});
+
 describe("WS-13b: a subscription-priced row never feeds R6-H cost", () => {
   const priced = (basis: WinterProviderDescriptor["pricingBasis"]): ReturnType<typeof buildSessionProvider> => {
     const provider: WinterProviderDescriptor = { ...testProvider({ id: "seat", adapterId: "winter.openai-responses", family: "openai", api: "https://seat.example" }), pricingBasis: basis };

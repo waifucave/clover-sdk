@@ -107,7 +107,7 @@ const writeExecutor: ToolExecutor = {
       let target: OpenedTarget;
 
       if (plan.existing !== undefined) {
-        if (plan.existing.isDirectory()) return errorResult(`"${resolvedPath}" is a directory, not a file`);
+        if (plan.existing.isDirectory()) return errorResult(`"${resolvedPath}" is a directory. Include a filename in file_path.`);
         if (!plan.existing.isFile()) return errorResult(`"${resolvedPath}" is not a regular file`);
         checkPlannedTarget(plan, ctx, ["read"]);
         target = openPlanned(plan, { mode: "existing", refuseHardLinks: refuseHardLinks(ctx) });

@@ -58,14 +58,15 @@ export function isCompactionSummaryRequest(req: Pick<ProviderRequest, "system" |
 export const CARRIED_SUMMARY_NOTE = "The conversation above begins with an earlier summary, which is kept verbatim; summarize only what happened after it.";
 
 /**
- * 2026-10-07 (claude parity; claude's interface string, verbatim): the paragraph a summary ENDS with when
+ * The paragraph a summary ENDS with when
  * the session can read its own durable transcript, naming that file -- the summary replaced the older
  * part of the conversation, but the transcript still holds every word of it. The engine decides whether
  * it applies (a main session with a durable store whose tool pool offers `Read`) and hands the finished
  * sentence in as `CompactionInput.transcriptNote`; the controller appends it, and strips it again from a
  * summary it carries forward, so one summary never holds two.
  */
-export const TRANSCRIPT_NOTE_PREFIX =
+export const TRANSCRIPT_NOTE_PREFIX = "For exact details from before compaction, use Read on the transcript: ";
+const LEGACY_TRANSCRIPT_NOTE_PREFIX =
   "If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: ";
 
 export function transcriptNote(transcriptPath: string): string {
@@ -74,9 +75,12 @@ export function transcriptNote(transcriptPath: string): string {
 
 /** `summary` without the transcript note it ends with, if it ends with one. */
 export function withoutTranscriptNote(summary: string): string {
-  const at = summary.lastIndexOf(`\n\n${TRANSCRIPT_NOTE_PREFIX}`);
-  if (at >= 0 && !summary.slice(at + 2).includes("\n")) return summary.slice(0, at);
-  return summary.startsWith(TRANSCRIPT_NOTE_PREFIX) && !summary.includes("\n") ? "" : summary;
+  const at = summary.lastIndexOf("\n\n");
+  const last = at < 0 ? summary : summary.slice(at + 2);
+  if (!last.includes("\n") && (last.startsWith(TRANSCRIPT_NOTE_PREFIX) || last.startsWith(LEGACY_TRANSCRIPT_NOTE_PREFIX))) {
+    return at < 0 ? "" : summary.slice(0, at);
+  }
+  return summary;
 }
 
 /**

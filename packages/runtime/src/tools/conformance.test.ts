@@ -622,7 +622,7 @@ const WS12_11: ConformanceRow[] = [
       { file: "../permissions/sandbox-escape.test.ts", testName: "dontAsk: an unsanctioned escape is DENIED, no prompt" },
       { file: "../permissions/evaluator.test.ts", testName: "a deny rule targeting Bash still wins outright (stage 2)" },
       { file: "./impl/bash.test.ts", testName: "a background override call reports override-requested in the started message; the notification summary follows the pinned wording instead" },
-      { file: "./impl/bash.test.ts", testName: "an ordinary sandboxed background call reports [sandbox: sandboxed] in the started message; the notification summary is the pinned wording" },
+      { file: "./impl/bash.test.ts", testName: "an ordinary sandboxed background call omits the routine label and keeps the notification summary" },
     ],
     note:
       "RULING P3-J (the override as mandatory interaction, ahead of the allow rules and even under bypass) is SUPERSEDED by the pinned claude 0.3.250 Bash checkPermissions (dist-session fixes, lane C C3): the ordinary evaluation decides, a MODE allow of an escape is escalated to an ask (\"Run outside of the sandbox\"), a RULE allow is not, and bypass turns the ask into an allow. The host requirement on top: an escape no rule sanctions reaches canUseTool in auto and plan too. Task-frames parity (2026-09-17 contract §4 \"Summary wording\"): the pin's own task_notification.summary carries no sandbox note at all, so the override's visibility lives on the started-message surface alone.",
@@ -709,7 +709,7 @@ const WS12_11: ConformanceRow[] = [
       { file: "../sandbox/spawn.test.ts", testName: "matchCommand, not the (possibly wrapped) command, is what excludedCommands matches against" },
       { file: "../sandbox/spawn.test.ts", testName: "negative control: the same wrapped command WITHOUT matchCommand is NOT excluded" },
       { file: "./impl/bash.test.ts", testName: "excludedCommands matches the model's RAW command, not bash.ts's own pwd-capture wrapper" },
-      { file: "./impl/bash.test.ts", testName: "an ordinary sandboxed background call reports [sandbox: sandboxed] in the started message; the notification summary is the pinned wording" },
+      { file: "./impl/bash.test.ts", testName: "an ordinary sandboxed background call omits the routine label and keeps the notification summary" },
     ],
   },
   {

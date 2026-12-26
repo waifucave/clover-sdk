@@ -45,6 +45,7 @@ describe("AskUserQuestion (task-7 brief, tool-surface-only)", () => {
     expect(result.output).toContain("received no");
     expect(result.output).toContain("answers");
     expect(result.output.toLowerCase()).toContain("host");
+    expect(result.output).toContain("Ask the user directly in chat and wait for their reply.");
   });
 
   test("answered single-select matching a declared option -> no otherResponse, unanswered empty", async () => {

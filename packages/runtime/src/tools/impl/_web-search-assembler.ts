@@ -107,7 +107,10 @@ export function renderWebSearchToolResultCapped(query: string, items: readonly W
   if (full.length <= cap) return full;
   let kept = items;
   while (kept.length > 0 && renderWebSearchToolResult(query, kept).length > cap) kept = kept.slice(0, -1);
-  return renderWebSearchToolResult(query, kept);
+  // Preserve the same whole items and the mandatory footer. Use any spare room for the count.
+  const plain = renderWebSearchToolResult(query, kept);
+  const note = `[Showing ${kept.length} of ${items.length} items. Narrow the search for more.]\n`;
+  return plain.length + note.length <= cap ? plain.slice(0, -REMINDER.length) + note + REMINDER : plain;
 }
 
 /** Both stages composed, capped -- what `impl/web-search.ts` calls instead of slicing the finished string. */

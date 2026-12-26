@@ -201,9 +201,7 @@ function writeAgentTaskStub(outputPath: string, handle: ChildHandle): void {
   try {
     writeInFolder(
       outputPath,
-      `Background agent task (agentId ${handle.record.id}) is running.\n` +
-        `Its durable transcript is the authoritative record: ${handle.record.transcript}\n` +
-        `Read that file directly for the child's real output; this stub is never rewritten with a growing copy (WS-12 §7.2).\n`,
+      `Background agent task (agentId ${handle.record.id}) started.\nTranscript: ${handle.record.transcript}\nRead it after the agent finishes for the full output.\n`,
       "replace",
     );
   } catch {
@@ -304,13 +302,12 @@ function debugLog(ctx: ToolExecutionContext, line: string): void {
  */
 function backgroundLaunchResult(args: { agentId: string; taskId: string; description: string; prompt: string; outputFile: string; canReadOutputFile: boolean }): ToolResultPayload {
   const guidance = [
-    `Agent launched in the background ("${args.description}").`,
-    `agentId: ${args.agentId} -- an internal identifier; do not show it to the user. To give this agent more instructions, or to continue it after it finishes, use SendMessage with to: "${args.agentId}". To cancel it, use TaskStop with task_id: "${args.taskId}".`,
-    "It is running now, and you will be notified automatically when it finishes. Do not guess at or describe its results before that notification arrives, and do not repeat the work it is doing.",
+    "Keep agentId internal. To direct or resume the agent, use SendMessage with to set to agentId. To cancel, use TaskStop with task_id set to taskId.",
+    "You will be notified automatically when it finishes. Do not guess at or describe its results beforehand or duplicate its work.",
     args.canReadOutputFile
-      ? `Its output is being recorded at ${args.outputFile}. Do not read or tail that file while the agent is still running -- wait for the notification. Until then, work only on things that do not overlap with this agent's task, or briefly tell the user what you launched and end your turn.`
-      : "Briefly tell the user what you launched and end your turn; the agent's result will arrive in a later message.",
-  ].join("\n");
+      ? "Do not read or tail outputFile while the agent is running. Work on unrelated tasks or briefly tell the user what you launched and end your turn."
+      : "Briefly tell the user what you launched and end your turn.",
+  ].join(" ");
   return {
     output: JSON.stringify({
       status: "async_launched",
@@ -387,7 +384,7 @@ export const agentExecutor: ToolExecutor = {
     // comment): "Lane C's own tools/impl/agent.ts (the one production caller) is expected to treat
     // an absent method as 'no child-spawn capability configured for this run'".
     if (!ctx.session.spawnChild) {
-      return { output: "no spawnChild capability configured", isError: true };
+      return { output: "Error: this session cannot start agents. Continue the work here.", isError: true };
     }
 
     const env = ctx.env ?? process.env;

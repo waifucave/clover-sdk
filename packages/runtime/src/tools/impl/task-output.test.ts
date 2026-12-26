@@ -94,7 +94,8 @@ describe("TaskOutput executor", () => {
     writeFileSync(outputPath, "x".repeat(40_000));
     startTracking({ taskId: "big", kind: "bash", outputPath, description: "d" });
     const res = await taskOutput()({ task_id: "big", block: false, timeout: 0 }, ctx);
-    expect(res.output).toContain("truncated at 30000 chars");
+    expect(res.output).toContain("cut at 30000 of 40000 characters. Read the file named below.");
+    expect(res.output.split(outputPath)).toHaveLength(2);
     expect(res.output).toContain(outputPath);
   });
 

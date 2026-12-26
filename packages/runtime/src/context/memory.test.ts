@@ -89,6 +89,8 @@ describe("context/memory.ts -- the # auto memory section (0.0.16: guidance in th
     expect(section.startsWith("# auto memory\n\n")).toBe(true);
     expect(section).toContain(dir);
     expect(section).toContain(String(MEMORY_INDEX_MAX_LINES));
+    expect(section).toContain("25 KB, whichever comes first");
+    expect(section).toContain("Read that file for the rest");
     expect(section).not.toContain("<system-reminder>");
   });
 

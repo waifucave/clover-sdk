@@ -111,7 +111,7 @@ describe("Edit -- input validation", () => {
     try {
       const result = await editExecutor().execute({ file_path: "missing.txt", old_string: "a", new_string: "b" }, makeCtx(dir));
       expect(result.isError).toBe(true);
-      expect(result.output).toContain("does not exist");
+      expect(result.output).toContain("does not exist. Check the path or use Write to create a file.");
     } finally {
       cleanup();
     }
@@ -221,6 +221,7 @@ describe("Edit -- match-count semantics", () => {
       const result = await editExecutor().execute({ file_path: "a.txt", old_string: "nope", new_string: "x" }, makeCtx(dir, { readState: state }));
       expect(result.isError).toBe(true);
       expect(result.output).toContain("not found");
+      expect(result.output).toContain("Nothing changed. Read the current text and match it exactly.");
     } finally {
       cleanup();
     }

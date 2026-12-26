@@ -1,3 +1,4 @@
+import { timeLimitWords } from "../../duration-words.ts";
 import { BASH_CEILING_TIMEOUT_MS as CEILING_TIMEOUT_MS, resolveBashTimeout as resolveTimeout, resolveBackgroundBashTimeout } from "../../sandbox/execution-limits.ts";
 import { guestBash } from "../../guest/process-tools.ts";
 // Task 3 (Lane C): the Bash tool executor (WS-06 §3.2, WS-12 §6). Wires the sandbox mechanism
@@ -334,7 +335,7 @@ function cleanupPwdFile(pwdFile: string): void {
 // ---------------------------------------------------------------------------------------------
 interface CappedOutput {
   text: string;
-  persistedPath?: string;
+  saved?: { path: string; shown: number; total: number };
 }
 
 function persistOverflowOutput(ctx: ToolExecutionContext, stream: "stdout" | "stderr", text: string): string {
@@ -347,13 +348,14 @@ function capOutput(ctx: ToolExecutionContext, stream: "stdout" | "stderr", raw: 
   if (raw.length === 0) return { text: "" };
   if (success) {
     if (raw.length <= INLINE_CAP) return { text: raw };
-    return { text: raw.slice(0, INLINE_CAP), persistedPath: persistOverflowOutput(ctx, stream, raw) };
+    return { text: raw.slice(0, INLINE_CAP), saved: { path: persistOverflowOutput(ctx, stream, raw), shown: INLINE_CAP, total: raw.length } };
   }
   if (raw.length <= FAILURE_EXCERPT_CHARS * 2) return { text: raw };
   const persistedPath = persistOverflowOutput(ctx, stream, raw);
   const head = raw.slice(0, FAILURE_EXCERPT_CHARS);
   const tail = raw.slice(-FAILURE_EXCERPT_CHARS);
-  return { text: `${head}\n... [excerpt -- see persisted output for the full body] ...\n${tail}`, persistedPath };
+  const shown = head.length + tail.length;
+  return { text: `${head}\n... [${raw.length - shown} of ${raw.length} characters left out here] ...\n${tail}`, saved: { path: persistedPath, shown, total: raw.length } };
 }
 
 // WS-12 §4: "the result MUST record the sandbox-override state." Shared by the foreground result
@@ -393,6 +395,7 @@ export function protectedPathsNote(unheld: readonly string[] | undefined, quaran
 }
 
 function formatSandboxAnnotation(posture: string, sandboxOverrideRequested: boolean): string {
+  if (posture === "sandboxed" && !sandboxOverrideRequested) return "";
   const overrideNote = sandboxOverrideRequested && posture !== "override-requested" ? ", override-requested" : "";
   return `[sandbox: ${posture}${overrideNote}]`;
 }
@@ -425,27 +428,30 @@ function formatForegroundResult(parts: {
   /**
    * The run's own `<sandbox_violations>` block (`sandbox/violations.ts`), or absent/empty for
    * none. Placed after the (already capped) output so no excerpt can cut it, and before the
-   * `[exit N]` / `[sandbox: ...]` tail, which stays the last two lines.
+   * status line and any exceptional sandbox note.
    */
   sandboxViolations?: string;
   /** Linux: the protected paths the sandbox couldn't hold, and what was moved aside from them (`protectedPathsNote`). */
   protectedNote?: string;
 }): string {
   const lines: string[] = [];
-  lines.push(parts.stdout.text.length > 0 ? parts.stdout.text : "(no stdout)");
-  if (parts.stdout.persistedPath) lines.push(`[stdout truncated; full output: ${parts.stdout.persistedPath}]`);
-  if (parts.stderr.text.length > 0) {
-    lines.push("[stderr]");
-    lines.push(parts.stderr.text);
-    if (parts.stderr.persistedPath) lines.push(`[stderr truncated; full output: ${parts.stderr.persistedPath}]`);
+  for (const stream of ["stdout", "stderr"] as const) {
+    const { text, saved } = parts[stream];
+    if (stream === "stderr") {
+      if (!text) continue;
+      lines.push("[stderr]");
+    }
+    lines.push(text || "(no stdout)");
+    if (saved) lines.push(`[${stream}: ${saved.shown} of ${saved.total} characters shown. Full output: ${saved.path}]`);
   }
   if (parts.sandboxViolations) lines.push(parts.sandboxViolations);
   if (parts.protectedNote) lines.push(parts.protectedNote);
   if (parts.streamKilled) lines.push("[streamed output exceeded 5GB, killed]");
   if (parts.aborted) lines.push("[aborted]");
-  else if (parts.timedOut) lines.push(`[timed out after ${parts.timeoutMs}ms, killed]`);
+  else if (parts.timedOut) lines.push(`[${timeLimitWords(parts.timeoutMs)}]`);
   else lines.push(`[exit ${parts.exitCode}]`);
-  lines.push(formatSandboxAnnotation(parts.posture, parts.sandboxOverrideRequested));
+  const sandbox = formatSandboxAnnotation(parts.posture, parts.sandboxOverrideRequested);
+  if (sandbox) lines.push(sandbox);
   return lines.join("\n");
 }
 
@@ -781,7 +787,9 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
         status: outcome.status,
         endTime: Date.now(),
         notification: {
-          summary: outcome.status === "stopped" ? killedTaskSummary("bash", description) : bashBackgroundSummary(description, outcome.status, outcome.exitCode),
+          summary: outcome.status === "stopped" ? killedTaskSummary("bash", description) : result.timedOut
+            ? `Background command "${description}" ${timeLimitWords(timeoutMs)}`
+            : bashBackgroundSummary(description, outcome.status, outcome.exitCode),
           ...(outcome.status !== "stopped" && result.sandboxViolations !== undefined ? { sandboxNote: sandboxViolationsNote(result.sandboxViolations, outcome.status === "completed"), ...(result.sandboxViolations.writes !== undefined ? { stoppedWrites: result.sandboxViolations.writes } : {}) } : {}),
         },
       });
@@ -826,7 +834,9 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   const backgroundUnheld = decision.posture === "sandboxed" ? protectedPathsNote(linuxUnheldProtectedPaths(sandboxRunInputs(ctx)), undefined, startReport ?? {}) : "";
   return {
     structured: { task_id: taskId, output_file: outputPath },
-    output: `background task ${taskId} started\noutput_file: ${outputPath}\n${backgroundUnheld !== "" ? `${backgroundUnheld}\n` : ""}${formatSandboxAnnotation(decision.posture, decision.sandboxOverrideRequested)}\nRead or grep that file for output as it accumulates; TaskStop stops it.`,
+    output: [`background task ${taskId} started`, `output_file: ${outputPath}`, backgroundUnheld,
+      formatSandboxAnnotation(decision.posture, decision.sandboxOverrideRequested),
+      "Read or grep that file for output as it accumulates; TaskStop stops it."].filter(Boolean).join("\n"),
   };
 }
 

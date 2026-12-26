@@ -221,13 +221,11 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
     windowHasInvalid = !isUtf8(window);
   }
 
-  let anyLineTruncated = false;
   const windowed: string[] = [];
   for (let i = startIdx; i < endIdx; i++) {
     const line = lines[i] ?? "";
     if (line.length > LINE_TRUNCATE_LENGTH) {
       windowed.push(line.slice(0, LINE_TRUNCATE_LENGTH) + "…[line truncated]");
-      anyLineTruncated = true;
     } else {
       windowed.push(line);
     }
@@ -260,14 +258,15 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
   // (offset=2001 on a 2500-line file: reachedEnd is true, but startIdx!==0).
   const shownBody = body; // before any footer is added
   const reachedEnd = endIdx >= totalLines;
-  const isPartial = !hasExplicitLimit && !reachedEnd;
-  if (isPartial) {
-    const nextOffset = endIdx + 1;
-    body += `\n\n[PARTIAL: showing lines ${offset}-${endIdx} of ${totalLines} total lines in ${basename(target)}. Call again with offset=${nextOffset} to continue.]`;
+  if (shownEnd < endIdx) {
+    // The character cap can fall inside a line. Continue from that line, even in the last window.
+    body += `\n\n[PARTIAL: ${body.length} characters shown. Continue with offset=${shownEnd + 1} of ${totalLines} lines.]`;
+  } else if (!hasExplicitLimit && !reachedEnd) {
+    body += `\n\n[PARTIAL: showing lines ${offset}-${endIdx} of ${totalLines} total lines in ${basename(target)}. Call again with offset=${endIdx + 1} to continue.]`;
   }
-  if (anyLineTruncated) {
-    body += `\n[one or more lines exceeded ${LINE_TRUNCATE_LENGTH} characters and were truncated]`;
-  }
+  let leftOut = 0;
+  for (let i = startIdx; i < shownEnd; i++) leftOut += Math.max(0, (lines[i]?.length ?? 0) - LINE_TRUNCATE_LENGTH);
+  if (leftOut) body += `\n[${leftOut} characters omitted beyond column ${LINE_TRUNCATE_LENGTH}. Split long lines in a copy before reading it.]`;
   // Only the bytes of the text actually shown: a line cut at LINE_TRUNCATE_LENGTH, or the lines after the MAX_RESULT_CHARS cut, count nothing.
   if (raw !== undefined && windowHasInvalid) {
     const shownLines = shownBody.split("\n");
@@ -357,7 +356,7 @@ function nbText(source: string | string[] | undefined): string {
   return Array.isArray(source) ? source.join("") : source;
 }
 function nbCap(s: string): string {
-  return s.length <= NB_OUTPUT_CAP ? s : s.slice(0, NB_OUTPUT_CAP) + `\n[output truncated at ${NB_OUTPUT_CAP} chars]`;
+  return s.length <= NB_OUTPUT_CAP ? s : s.slice(0, NB_OUTPUT_CAP) + `\n[output cut at ${NB_OUTPUT_CAP} of ${s.length} characters. Export the cell output to a text file to read more.]`;
 }
 
 // Renders one notebook into text and image parts: text is grouped per run of consecutive non-image
@@ -521,10 +520,10 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
     st = statSync(target);
   } catch (error) {
     if (error instanceof Error && error.name === "HostCodeProtectionError") return { output: `Error: ${error.message}`, isError: true };
-    return { output: `Error: file not found: ${input.file_path}`, isError: true };
+    return { output: `Error: file not found: ${input.file_path}. Check the path and working folder.`, isError: true };
   }
   if (st.isDirectory()) {
-    return { output: `Error: ${input.file_path} is a directory -- Read cannot read a directory`, isError: true };
+    return { output: `Error: ${input.file_path} is a directory. Choose a file inside it.`, isError: true };
   }
 
   const usedWindow = input.offset !== undefined || input.limit !== undefined || input.pages !== undefined;

@@ -69,6 +69,14 @@ describe("the capped render", () => {
     expect(renderWebSearchToolResultCapped("q", items, full.length - 1)).toBe(renderWebSearchToolResult("q", ["first", "second"]));
   });
 
+  test("a cut reports the retained items when it fits alongside the reminder", () => {
+    const items = ["first", "x".repeat(500)];
+    const answer = renderWebSearchToolResultCapped("q", items, 250);
+    expect(answer.length).toBeLessThanOrEqual(250);
+    expect(answer).toContain("first");
+    expect(answer).toEndWith(`[Showing 1 of 2 items. Narrow the search for more.]\n${REMINDER}`);
+  });
+
   test("a cap below the zero-item floor still returns the zero-item render", () => {
     expect(renderWebSearchToolResultCapped("q", ["a"], 5)).toBe(renderWebSearchToolResult("q", []));
     expect(assembleWebSearchOutputCapped("q", [{ type: "text", text: "a" }], 5)).toBe(renderWebSearchToolResult("q", []));
