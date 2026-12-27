@@ -31,6 +31,7 @@
 // `KeyedFetchError` with a closed `code`, and none carries a key, a token or a response body. Nothing
 // here logs.
 import type { KeyedFetch, KeyedFetchInit, KeyedFetchOptions } from "./types.ts";
+import { networkAddresses, turnActivity, TurnPools } from "../turn-pool.ts";
 import { hostAllowed, isLoopbackHost, parseNetworkHosts } from "./network-hosts.ts";
 import { DEFAULT_KEYED_IDLE_TIMEOUT_MS, KeyedFetchError, checkedAuthEntries, clampKeyedIdleTimeoutMs, currentToken, keyHeaderValue, pickAuthEntry, raceAbort, type CheckedAuthEntry, type KeyedAuthEntry, type KeyedToken } from "./keyed-rules.ts";
 
@@ -62,6 +63,7 @@ export interface KeyedFetchConfig {
 }
 
 const DEFAULT_MAX_REDIRECTS = 5;
+const pools = new TurnPools();
 /** Re-arms the watchdog on every chunk read from `source` (the upload side). */
 function tapUpload(source: ReadableStream<Uint8Array>, onChunk: () => void): ReadableStream<Uint8Array> {
   const reader = source.getReader();
@@ -197,15 +199,25 @@ export function createKeyedFetch(config: KeyedFetchConfig): KeyedFetch {
         }
         arm();
         let response: Response;
+        let onData: (() => void) | undefined;
         try {
           const requestInit: RequestInit & { duplex?: "half" } = { method, headers: sent, redirect: "manual", signal: controller.signal };
-          // A close header alone still allows Bun to borrow an idle socket.
-          if (sent.get("connection")?.toLowerCase() === "close") requestInit.keepalive = false;
+          const connection = sent.get("connection")?.toLowerCase();
           if (body !== undefined && body !== null) {
             requestInit.body = body as BodyInit;
             if (streamedBody) requestInit.duplex = "half";
           }
-          response = await platformFetch(url.toString(), requestInit);
+          const target = url.toString();
+          if (connection === "keep-alive" || connection === "close") {
+            const addresses = isLoopbackHost(url) ? undefined : networkAddresses();
+            response = await pools.send(url.origin, addresses, connection === "close", options => {
+              const hop = { ...requestInit, ...options };
+              onData = turnActivity(hop);
+              return platformFetch(target, hop);
+            });
+          } else {
+            response = await platformFetch(target, requestInit);
+          }
         } catch (err) {
           throw failure(err);
         }
@@ -266,6 +278,7 @@ export function createKeyedFetch(config: KeyedFetchConfig): KeyedFetch {
             let chunk: Awaited<ReturnType<typeof reader.read>>;
             try {
               chunk = await reader.read();
+              onData?.();
             } catch (err) {
               finish();
               streamController.error(failure(err));

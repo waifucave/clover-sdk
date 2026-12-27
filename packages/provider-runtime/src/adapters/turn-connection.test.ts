@@ -20,8 +20,9 @@ test("losing all original addresses twice ends a silent attempt early and retrie
   const samples = [["first"], ["second"], ["second"]];
   const watch = (local: boolean) => watchTurnNetwork(local, () => samples.shift() ?? ["second"], 5);
   const order: string[] = [];
+  const sessions = new Set<unknown>();
   const response = await runWithProviderTransport(async (_, request) => {
-    expect(request.keepalive).toBe(false);
+    if ("session" in request) sessions.add(request.session);
     order.push("sent");
     if (order.length > 1) return new Response("answer");
     return new Promise<Response>((_, reject) => {
@@ -32,6 +33,7 @@ test("losing all original addresses twice ends a silent attempt early and retrie
     });
   }, () => withRetry(n => fetchTurn(ctx, retry, n, url, init, watch), retry, () => order.push("retry")));
   expect(order).toEqual(["sent", "aborted", "retry", "sent"]);
+  expect(sessions.size).toBe(2);
   expect(await response.text()).toBe("answer");
   expect(logs).toEqual([{
     kind: "provider.request.connection", providerId: "openai",

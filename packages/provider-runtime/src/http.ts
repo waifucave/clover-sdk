@@ -1,4 +1,5 @@
-// Bounded, policy-enforcing HTTP. FROZEN as of P6 T2's merge (R6-12); Clover A-M2 added the transport hook only.
+// Bounded, policy-enforcing HTTP. Policy frozen as of P6 T2's merge (R6-12).
+// The transport hook sends each hop; turnActivity only timestamps existing body reads.
 //
 // WS-13 §13's per-request floor, in one place so no adapter has to re-implement it:
 // cancellation, timeouts, connection and body limits, manual redirects with revalidation, and no
@@ -20,6 +21,7 @@
 //     silence is the stall watchdog's job (`parseSse`, `providerStallTimeoutMs`).
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { turnActivity } from "./turn-pool.ts";
 import type { ProviderError } from "./types.ts";
 import { stripCredentialHeaders, type EndpointPolicy } from "./endpoint-policy.ts";
 
@@ -128,7 +130,7 @@ function policyRefusal(reason: string): ProviderRequestError {
  * simply does `await res.text()` with no way to cancel at all. The listener is re-attached here for
  * the body's lifetime instead, so `interrupt` reaches a streaming read and a buffering one alike.
  */
-function capBody(body: ReadableStream<Uint8Array>, maxBodyBytes: number, signal: AbortSignal | undefined, abortHop: () => void = () => {}): ReadableStream<Uint8Array> {
+function capBody(body: ReadableStream<Uint8Array>, maxBodyBytes: number, signal: AbortSignal | undefined, abortHop: () => void, onData?: () => void): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   let seen = 0;
   let onAbort: (() => void) | undefined;
@@ -161,6 +163,7 @@ function capBody(body: ReadableStream<Uint8Array>, maxBodyBytes: number, signal:
     },
     async pull(controller) {
       const { done, value } = await reader.read();
+      onData?.();
       if (done) {
         detach();
         controller.close();
@@ -264,7 +267,7 @@ export async function boundedFetch(url: string, init: BoundedFetchInit): Promise
     const location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
     if (location === null) {
       if (response.body === null) return response;
-      return new Response(capBody(response.body, maxBodyBytes, signal, () => controller.abort()), {
+      return new Response(capBody(response.body, maxBodyBytes, signal, () => controller.abort(), turnActivity(init)), {
         status: response.status,
         statusText: response.statusText,
         headers: response.headers,

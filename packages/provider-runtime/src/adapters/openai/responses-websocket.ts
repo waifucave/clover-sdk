@@ -59,7 +59,8 @@ import type { EndpointPolicy } from "../../endpoint-policy.ts";
 import { ProviderBodyLimitError, providerTransportActive } from "../../http.ts";
 import { providerSocketDoor, type ProviderSocketDoor, type ProviderWebSocketLike } from "../../socket-transport.ts";
 import type { ContentBlockLike, ProviderContext, ProviderEvent, ProviderMessageLike } from "../../types.ts";
-import { logTurnConnection, networkAddresses, watchTurnNetwork } from "../turn-connection.ts";
+import { logTurnConnection, watchTurnNetwork } from "../turn-connection.ts";
+import { lostNetwork, networkAddresses } from "../../turn-pool.ts";
 
 /** Construction options for the mode. Absent fields take the defaults below. */
 export interface ResponsesWebSocketOptions {
@@ -302,6 +303,7 @@ function abortError(): Error {
 
 class ResponsesSocket {
   closed = false;
+  addresses: string[] | undefined;
   readonly openedAt = Date.now();
   private readonly frames: string[] = [];
   private wake: (() => void) | undefined;
@@ -559,9 +561,9 @@ export class ResponsesSocketTurn {
     // The conversation delta belongs to this socket. After a network
     // change discard both before sending anything on the old connection.
     const addresses = this.req.endpoint.policy.local ? undefined : networkAddresses();
-    const identity = JSON.stringify([this.socketUrl, Object.entries(named).sort(), addresses]);
+    const identity = JSON.stringify([this.socketUrl, Object.entries(named).sort()]);
     const current = this.chain.socket;
-    if (current !== undefined && (current.closed || this.chain.socketIdentity !== identity || Date.now() - current.openedAt >= this.limits.maxConnectionAgeMs)) closeChainSocket(this.chain);
+    if (current !== undefined && (current.closed || this.chain.socketIdentity !== identity || lostNetwork(current.addresses, addresses) || Date.now() - current.openedAt >= this.limits.maxConnectionAgeMs)) closeChainSocket(this.chain);
     if (this.chain.socket !== undefined) return true;
     const start = performance.now();
     const opened = await ResponsesSocket.open(this.socketUrl, handshakeHeaders(this.req.headers), this.limits.connectTimeoutMs, this.req.signal, this.door);
@@ -580,6 +582,7 @@ export class ResponsesSocketTurn {
       }
       return false;
     }
+    socket.addresses = addresses;
     socket.onBytes = this.req.onBytes;
     this.chain.socket = socket;
     this.chain.socketIdentity = identity;

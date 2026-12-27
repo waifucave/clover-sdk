@@ -1,19 +1,9 @@
-import os from "node:os";
 import { boundedFetch, ProviderRequestError, type BoundedFetchInit } from "../http.ts";
 import type { RetryPolicy } from "../retry.ts";
 import type { ProviderContext } from "../types.ts";
+import { freshTurn, lostNetwork, networkAddresses, TurnPools } from "../turn-pool.ts";
 
-// Keep addresses in memory only. Link-local addresses can outlive a change of
-// Wi-Fi and say nothing about the path to a remote model.
-export function networkAddresses(): string[] | undefined {
-  try {
-    return Object.values(os.networkInterfaces()).flatMap(list => (list ?? [])
-      .filter(a => !a.internal && !/^(?:169\.254\.|fe[89ab][0-9a-f]:)/i.test(a.address))
-      .map(a => a.address)).sort();
-  } catch {
-    return undefined;
-  }
-}
+const pools = new TurnPools();
 
 // Silence alone cannot distinguish a slow model from a lost POST. Shorten
 // the wait only when *all* original addresses disappeared and stayed gone
@@ -24,8 +14,7 @@ export function watchTurnNetwork(local: boolean, read = networkAddresses, interv
   const lost = new AbortController();
   let missing = false;
   const timer = setInterval(() => {
-    const now = read();
-    const gone = now !== undefined && !initial.some(address => now.includes(address));
+    const gone = lostNetwork(initial, read());
     if (missing && gone) {
       clearInterval(timer);
       lost.abort();
@@ -33,7 +22,7 @@ export function watchTurnNetwork(local: boolean, read = networkAddresses, interv
     missing = gone;
   }, intervalMs);
   timer.unref?.();
-  return { signal: lost.signal, stop: () => clearInterval(timer) };
+  return { initial, signal: lost.signal, stop: () => clearInterval(timer) };
 }
 
 // Only diagnostics created here may pass the default plugin logger. In
@@ -55,21 +44,23 @@ export function logTurnConnection(
   log(event);
 }
 
-/** Generation POSTs only. Bun's keepalive:false bypasses the idle pool even
- * on the first attempt after a network switch. Connection: close alone would
- * still pick an idle socket, and each retry could pick another stale one. */
+/** Generation POSTs only. Retries get a new pool even after a retryable HTTP status. */
 export async function fetchTurn(
   ctx: ProviderContext, policy: RetryPolicy, attempt: number, url: string, init: BoundedFetchInit,
   watchNetwork = watchTurnNetwork,
 ): Promise<Response> {
   const start = performance.now();
   const watch = watchNetwork(init.policy.local);
+  // An empty list cannot start a watch, but it does rule out a previous
+  // network. An unavailable interface table (undefined) proves nothing.
+  const addresses = watch?.initial ?? (init.policy.local ? undefined : networkAddresses());
   try {
-    return await boundedFetch(url, {
+    return await pools.send(init.policy.origin, addresses, attempt > 1, options => boundedFetch(url, {
       ...init,
-      keepalive: false,
+      ...options,
+      ...(attempt > 1 && { [freshTurn]: true }),
       ...(watch && { signal: init.signal ? AbortSignal.any([init.signal, watch.signal]) : watch.signal }),
-    });
+    }));
   } catch (err) {
     if (init.signal?.aborted || !(err instanceof ProviderRequestError)) throw err;
     const changed = watch?.signal.aborted && err.code === "aborted";

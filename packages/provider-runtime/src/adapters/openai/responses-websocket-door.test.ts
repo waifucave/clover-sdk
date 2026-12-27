@@ -198,21 +198,25 @@ const errorsOf = (events: ProviderEvent[]): ProviderEvent[] => events.filter((e)
 // --- rows ----------------------------------------------------------------------------------------------------
 
 describe("a plugin's Responses turns through the socket door", () => {
-  test("a network change replaces the idle socket and sends the full history on the new one", async () => {
+  test("a partial address change keeps the delta; losing all original addresses starts a new socket with full history", async () => {
     const fake = startFake();
     const adapter = codexPlugin();
     const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
-    let address = "192.0.2.1";
+    let addresses = ["192.0.2.1", "192.0.2.3"];
     const interfaces = spyOn(os, "networkInterfaces").mockImplementation(() => ({
-      wifi: [{ address, family: "IPv4", internal: false, netmask: "255.255.255.0", cidr: null, mac: "00:00:00:00:00:00" }],
+      wifi: addresses.map(address => ({ address, family: "IPv4" as const, internal: false, netmask: "255.255.255.0", cidr: null, mac: "00:00:00:00:00:00" })),
     }));
     try {
       expect(errorsOf(await turn(adapter, codexContext(fake), history))).toEqual([]);
-      address = "192.0.2.2";
+      addresses = ["192.0.2.1", "192.0.2.2"];
+      expect(errorsOf(await turn(adapter, codexContext(fake), history))).toEqual([]);
+      expect(fake.handshakes).toHaveLength(1);
+      expect(fake.ws()[1]!.body["previous_response_id"]).toBe("resp_ws_1");
+      addresses = ["192.0.2.2"];
       expect(errorsOf(await turn(adapter, codexContext(fake), history))).toEqual([]);
       expect(fake.handshakes).toHaveLength(2);
-      expect(fake.ws()[1]!.body["previous_response_id"]).toBeUndefined();
-      expect(fake.ws()[1]!.body["input"]).toHaveLength(3);
+      expect(fake.ws()[2]!.body["previous_response_id"]).toBeUndefined();
+      expect(fake.ws()[2]!.body["input"]).toHaveLength(5);
     } finally {
       interfaces.mockRestore();
     }
