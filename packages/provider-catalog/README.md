@@ -35,7 +35,7 @@ or `bedrock/eu.anthropic.claude-sonnet-5-5`. The AWS connection still needs a so
 model; the place is the connection's `location`: `global`, `us`, `eu` or a region (`project` is needed too). The catalog holds the
 global prices, `vertexClaudeModelForLocation(row, location)` gives a place's. `vertexClaudeLocations(row)` lists where Google
 serves a model: 4.7 and later at `global`, `us` and `eu`, the older ones at `global` and a few regions. A model that isn't served
-in the connection's place is refused before a request (`vertexClaudeRefusal(row, location)` has the words).
+in the connection's place is refused before a request (`vertexClaudeRefusal(row, location)` has the words). The [table](../../docs/vertex-claude.md) has them all.
 
 **Prompt caches.** `promptCache.value` is what the maker states about its prompt cache: `how` it works (`automatic` or `marks`),
 the `life` a plain request gets, the `longer` lives a request can ask for (with the request field and the price of a write as a

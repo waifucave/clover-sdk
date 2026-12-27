@@ -21,6 +21,7 @@
     "src/corpus/google.ts",
     "src/corpus/openai.ts",
     "src/corpus/vertex.ts",
+    "src/corpus/vertex-anthropic.ts",
     "src/corpus/openai-scenarios.ts"
   ]
 }

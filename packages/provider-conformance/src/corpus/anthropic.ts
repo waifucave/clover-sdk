@@ -30,8 +30,8 @@ import { stampFamilyFields } from "@waifucave/clover-provider-catalog";
 import { createRegistry, createMemoryCredentialStore, discoverModels, createAnthropicMessagesAdapter } from "@waifucave/clover-provider-runtime";
 import type { ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "@waifucave/clover-provider-runtime";
 import { foldProviderStream, type FoldedProviderTurn } from "../../../runtime/src/provider/bridge.ts";
-import { anthropicError, anthropicFakeRoutes, anthropicSseFrames, anthropicTurnResponse, assertAnthropicRequest, anthropicBody, messageBlocks, flattenBlockTypes } from "../fakes/anthropic-messages.ts";
-import { jsonResponse, sseResponse, stalledResponse, requestsTo, type FakeRoute, type FakeServer } from "../fakes/server.ts";
+import { anthropicError, anthropicFakeRoutes, anthropicSseFrames, anthropicTurnResponse, assertAnthropicRequest, anthropicBody, messageBlocks, flattenBlockTypes, type AnthropicRequestExpectation } from "../fakes/anthropic-messages.ts";
+import { jsonResponse, sseResponse, stalledResponse, requestsTo, type FakeRoute, type FakeServer, type RecordedRequest } from "../fakes/server.ts";
 import type { CorpusCaseId, CorpusCaseImpl } from "./runner.ts";
 
 // --- the lane's test catalog ------------------------------------------------------------------------
@@ -343,19 +343,41 @@ export function anthropicCorpusRoutes(): FakeRoute[] {
 
 // --- the cases ------------------------------------------------------------------------------------------
 
-export function anthropicCorpusCases(): Partial<Record<CorpusCaseId, CorpusCaseImpl>> {
-  const adapter = testAnthropicAdapter();
-  const ctxFor = (fake: FakeServer): ProviderContext => testContext(fake.url);
+/** What differs where the same dialect has another host (`vertex-anthropic.ts`): the sign-in, the URL and the list of models. */
+export interface AnthropicCorpusConfig {
+  adapter: ProviderAdapter;
+  context: (fake: FakeServer, over?: Partial<ProviderContext>) => ProviderContext;
+  catalog: WinterCatalog;
+  providerId: string;
+  /** The turns the fake was asked for, each as the Messages API would have got it. */
+  turns: (fake: FakeServer) => RecordedRequest[];
+  assertRequest: (recorded: RecordedRequest, expected: AnthropicRequestExpectation) => void;
+  discovery: "live" | "unsupported";
+}
+
+const ownApi = (): AnthropicCorpusConfig => ({
+  adapter: testAnthropicAdapter(),
+  context: (fake, over) => testContext(fake.url, over),
+  catalog: testAnthropicCatalog(),
+  providerId: "anthropic",
+  turns: (fake) => requestsTo(fake, "/v1/messages"),
+  assertRequest: assertAnthropicRequest,
+  discovery: "live",
+});
+
+export function anthropicCorpusCases(config: AnthropicCorpusConfig = ownApi()): Partial<Record<CorpusCaseId, CorpusCaseImpl>> {
+  const { adapter, turns } = config;
+  const ctxFor = (fake: FakeServer): ProviderContext => config.context(fake);
   const lastRequest = (fake: FakeServer) => {
-    const requests = requestsTo(fake, "/v1/messages");
+    const requests = turns(fake);
     const last = requests[requests.length - 1];
-    assert(last !== undefined, "the fake received no /v1/messages request at all");
+    assert(last !== undefined, "the fake received no turn at all");
     return last;
   };
 
   return {
     "serialization-and-headers": async ({ fake, model: id }) => {
-      const before = fake.requests.length;
+      const before = turns(fake).length;
       await foldTurn(
         adapter,
         {
@@ -367,8 +389,8 @@ export function anthropicCorpusCases(): Partial<Record<CorpusCaseId, CorpusCaseI
         },
         ctxFor(fake),
       );
-      assert(fake.requests.length === before + 1, "exactly one request should have been sent");
-      assertAnthropicRequest(lastRequest(fake), {
+      assert(turns(fake).length === before + 1, "exactly one request should have been sent");
+      config.assertRequest(lastRequest(fake), {
         model: id,
         system: "winter-system",
         stream: true,
@@ -434,17 +456,17 @@ export function anthropicCorpusCases(): Partial<Record<CorpusCaseId, CorpusCaseI
       );
       const recorded = lastRequest(fake);
       // The wire has NO tool role: a tool result rides a `user` message, in the family's own shape.
-      assertAnthropicRequest(recorded, { roles: ["user", "assistant", "user"], blockTypes: ["text", "tool_use", "tool_result"] });
+      config.assertRequest(recorded, { roles: ["user", "assistant", "user"], blockTypes: ["text", "tool_use", "tool_result"] });
       eq(messageBlocks(recorded, 2), [{ type: "tool_result", tool_use_id: "call_1", content: "file body" }], "the replayed tool_result block");
     },
 
     "cancel-pre-header": async ({ fake }) => {
-      const before = fake.requests.length;
+      const before = turns(fake).length;
       const controller = new AbortController();
       controller.abort();
       const err = await foldFailure(adapter, { model: ANTHROPIC_MODELS.main, messages: [user("go")], signal: controller.signal }, ctxFor(fake));
       assert(/aborted/.test(err.message), `expected an aborted failure, saw ${err.message}`);
-      assert(fake.requests.length === before, "an abort BEFORE the first byte must not reach the provider at all");
+      assert(turns(fake).length === before, "an abort BEFORE the first byte must not reach the provider at all");
     },
 
     "cancel-mid-stream": async ({ fake }) => {
@@ -487,7 +509,7 @@ export function anthropicCorpusCases(): Partial<Record<CorpusCaseId, CorpusCaseI
     },
 
     "error-timeout": async ({ fake }) => {
-      const stallCtx = testContext(fake.url, { stallTimeoutMs: 150 });
+      const stallCtx = config.context(fake, { stallTimeoutMs: 150 });
       const err = await foldFailure(adapter, { model: ANTHROPIC_MODELS.stall, messages: [user("go")] }, stallCtx);
       assert(/\(stall\)/.test(err.message), `expected a typed stall, saw ${err.message}`);
     },
@@ -523,9 +545,9 @@ export function anthropicCorpusCases(): Partial<Record<CorpusCaseId, CorpusCaseI
 
       // ...and NOTHING is replayed once the first byte was consumed: a stream that dies mid-turn
       // produces exactly ONE request, never a second attempt.
-      const before = requestsTo(fake, "/v1/messages").length;
+      const before = turns(fake).length;
       await foldFailure(adapter, { model: ANTHROPIC_MODELS.dropAfterBlocks, messages: [user("go")] }, ctxFor(fake));
-      eq(requestsTo(fake, "/v1/messages").length - before, 1, "a mid-stream failure must never be replayed");
+      eq(turns(fake).length - before, 1, "a mid-stream failure must never be replayed");
     },
 
     "effort-mapping": async ({ fake }) => {
@@ -534,10 +556,10 @@ export function anthropicCorpusCases(): Partial<Record<CorpusCaseId, CorpusCaseI
 
       // An effort the model's row does not verify is refused BEFORE the request -- proved by the
       // request count, which is the only way to tell "rejected before" from "rejected after".
-      const before = requestsTo(fake, "/v1/messages").length;
+      const before = turns(fake).length;
       const err = await foldFailure(adapter, { model: ANTHROPIC_MODELS.noEfforts, messages: [user("go")], effort: "high" }, ctxFor(fake));
       assert(/no effort vocabulary/.test(err.message), `expected a vocabulary refusal, saw ${err.message}`);
-      eq(requestsTo(fake, "/v1/messages").length, before, "an unverified effort must never reach the wire");
+      eq(turns(fake).length, before, "an unverified effort must never reach the wire");
     },
 
     "opaque-continuation": async ({ fake }) => {
@@ -577,14 +599,14 @@ export function anthropicCorpusCases(): Partial<Record<CorpusCaseId, CorpusCaseI
     },
 
     "limit-rejection": async ({ fake }) => {
-      const before = requestsTo(fake, "/v1/messages").length;
+      const before = turns(fake).length;
       const err = await foldFailure(
         adapter,
         { model: ANTHROPIC_MODELS.capped, messages: [user("go")], thinking: { type: "enabled", budgetTokens: 4096 } },
         ctxFor(fake),
       );
       assert(/does not fit inside max_tokens/.test(err.message), `expected a limit refusal, saw ${err.message}`);
-      eq(requestsTo(fake, "/v1/messages").length, before, "an over-limit request must never reach the wire");
+      eq(turns(fake).length, before, "an over-limit request must never reach the wire");
     },
 
     "vision-where-advertised": async ({ fake }) => {
@@ -592,29 +614,36 @@ export function anthropicCorpusCases(): Partial<Record<CorpusCaseId, CorpusCaseI
       await foldTurn(adapter, { model: ANTHROPIC_MODELS.main, messages: [{ role: "user", content: [image] }] }, ctxFor(fake));
       eq(messageBlocks(lastRequest(fake), 0), [{ type: "image", source: { type: "base64", media_type: "image/png", data: "aGVsbG8=" } }], "the image block in the family's own shape");
 
-      const before = requestsTo(fake, "/v1/messages").length;
+      const before = turns(fake).length;
       const err = await foldFailure(adapter, { model: ANTHROPIC_MODELS.noVision, messages: [{ role: "user", content: [image] }] }, ctxFor(fake));
       assert(/does not advertise image input/.test(err.message), `expected a vision refusal, saw ${err.message}`);
-      eq(requestsTo(fake, "/v1/messages").length, before, "an unadvertised modality must never reach the wire");
+      eq(turns(fake).length, before, "an unadvertised modality must never reach the wire");
     },
 
     "discovery-edge-cases": async ({ fake }) => {
-      const result = await discoverModels(adapter, { ...testContext(fake.url), limits: { maxBytes: 256 * 1024, maxItems: 50, timeoutMs: 3_000 } });
+      if (config.discovery === "unsupported") {
+        const none = await discoverModels(adapter, { ...ctxFor(fake), limits: { maxBytes: 64 * 1024, maxItems: 10, timeoutMs: 2_000 } });
+        eq(none.models, [], "a host with no model list returns no models");
+        assert(none.partial, "absence must be reported as PARTIAL, never as removal");
+        assert(none.warnings.some((w) => /not authoritative/i.test(w)), "the reason must be stated, not implied");
+        return;
+      }
+      const result = await discoverModels(adapter, { ...ctxFor(fake), limits: { maxBytes: 256 * 1024, maxItems: 50, timeoutMs: 3_000 } });
       eq(result.models.map((m) => m.id), ["claude-sonnet-5", "claude-haiku-4-5", "claude-opus-4-1"], "the paginated, deduped, validated model list");
       assert(result.warnings.some((w) => /duplicate/.test(w)), "a duplicate id is reported rather than silently kept twice");
       assert(result.warnings.some((w) => /no usable id/.test(w)), "a malformed row is dropped and counted");
 
-      const bounded = await discoverModels(adapter, { ...testContext(fake.url), limits: { maxBytes: 256 * 1024, maxItems: 2, timeoutMs: 3_000 } });
+      const bounded = await discoverModels(adapter, { ...ctxFor(fake), limits: { maxBytes: 256 * 1024, maxItems: 2, timeoutMs: 3_000 } });
       assert(bounded.models.length <= 2, "the item bound is enforced");
       assert(bounded.partial, "a truncated catalog is reported as PARTIAL, never as removal");
     },
 
     "identity-across-resume": async ({ fake }) => {
-      const catalog = testAnthropicCatalog();
+      const { catalog, providerId } = config;
       const identity = () => {
         const registry = createRegistry(catalog);
         registry.register(adapter);
-        const resolved = registry.resolve({ model: ANTHROPIC_MODELS.main, provider: { providerId: "anthropic" } });
+        const resolved = registry.resolve({ model: ANTHROPIC_MODELS.main, provider: { providerId } });
         assert(!(resolved instanceof Error), "the model should resolve");
         return { providerId: resolved.providerId, modelKey: resolved.modelKey, providerModelId: resolved.providerModelId, adapterId: resolved.adapterId, adapterVersion: adapter.version, continuationDomain: resolved.continuationDomain, catalogVersion: resolved.catalogVersion };
       };
@@ -622,22 +651,22 @@ export function anthropicCorpusCases(): Partial<Record<CorpusCaseId, CorpusCaseI
       // A "resume" rebuilds the registry from the same catalog -- the identity must be identical.
       eq(identity(), before, "the resolved identity across a resume");
 
-      const requestsBefore = requestsTo(fake, "/v1/messages").length;
+      const requestsBefore = turns(fake).length;
       await foldTurn(adapter, { model: before.providerModelId, messages: [user("one")] }, ctxFor(fake));
       await foldTurn(adapter, { model: before.providerModelId, messages: [user("two")] }, ctxFor(fake));
-      const sent = requestsTo(fake, "/v1/messages").slice(requestsBefore).map((r) => anthropicBody(r)["model"]);
+      const sent = turns(fake).slice(requestsBefore).map((r) => anthropicBody(r)["model"]);
       eq(sent, [ANTHROPIC_MODELS.main, ANTHROPIC_MODELS.main], "the same wire model id on both turns");
     },
 
     "no-silent-tool-dropping": async ({ fake }) => {
-      const before = requestsTo(fake, "/v1/messages").length;
+      const before = turns(fake).length;
       const err = await foldFailure(
         adapter,
         { model: ANTHROPIC_MODELS.noTools, messages: [user("go")], tools: [{ name: "Read", description: "read", inputSchema: { type: "object" } }] },
         ctxFor(fake),
       );
       assert(/cannot be sent natively/.test(err.message), `expected a capability-negotiation failure, saw ${err.message}`);
-      eq(requestsTo(fake, "/v1/messages").length, before, "the tools are never dropped and the turn sent as plain chat");
+      eq(turns(fake).length, before, "the tools are never dropped and the turn sent as plain chat");
     },
   };
 }
