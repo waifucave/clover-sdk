@@ -42,6 +42,7 @@ import { containsImage } from "../content-blocks.ts";
 import { conversationIdHeaders, winterIdentityHeaders, winterUserAgent, type ConversationHeaderLookup, type IdentityHeaderLookup } from "../../identity.ts";
 import { applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
 import { ProviderRequestError, boundedFetch, readRefusalBody } from "../../http.ts";
+import { fetchTurn } from "../turn-connection.ts";
 import { historyRequestError } from "../history-refusal.ts";
 import { normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { createRetryPolicy, withRetry, type RetryPolicy, type RetryPolicyOptions } from "../../retry.ts";
@@ -799,7 +800,7 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
   return withRetry(
     async (attempt) => {
       await plan.beforeAttempt?.(attempt);
-      let response = await boundedFetch(plan.url, {
+      let response = await fetchTurn(plan.ctx, policy, attempt, plan.url, {
         method: "POST",
         headers,
         body,
@@ -815,7 +816,7 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
           // instead of being left half-read behind us.
           void response.body?.cancel().catch(() => {});
           headers = recovered;
-          response = await boundedFetch(plan.url, {
+          response = await fetchTurn(plan.ctx, policy, attempt, plan.url, {
             method: "POST",
             headers,
             body,
@@ -835,7 +836,7 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
           throw refusal;
         }
         body = next;
-        response = await boundedFetch(plan.url, {
+        response = await fetchTurn(plan.ctx, policy, attempt, plan.url, {
           method: "POST",
           headers,
           body,

@@ -6,6 +6,9 @@ import { serve, type Server } from "bun";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { createMemoryCredentialStore } from "../credentials/memory.ts";
 import type { RetryPolicyOptions } from "../retry.ts";
+import { createKeyedFetch } from "../adapter-interface/keyed-fetch.ts";
+import { keyedTransport } from "../adapter-interface/keyed-bridge.ts";
+import { runWithProviderTransport } from "../http.ts";
 import type { CredentialMaterial, ProviderAdapter, ProviderContext, ProviderEvent } from "../types.ts";
 import { createAnthropicMessagesAdapter } from "./anthropic/messages.ts";
 import { createBedrockConverseAdapter } from "./bedrock/converse.ts";
@@ -19,7 +22,7 @@ const named = (payload: { type: string } & Record<string, unknown>): string => `
 
 interface Family {
   name: string;
-  adapter: (retry: RetryPolicyOptions) => ProviderAdapter;
+  adapter: (retry: RetryPolicyOptions, timeoutMs?: number) => ProviderAdapter;
   connection: ProviderContext["connection"];
   model: string;
   key?: CredentialMaterial;
@@ -33,7 +36,7 @@ interface Family {
 const FAMILIES: Family[] = [
   {
     name: "Anthropic messages",
-    adapter: (retry) => createAnthropicMessagesAdapter({ catalog: loadCatalog(), retry }),
+    adapter: (retry, requestTimeoutMs) => createAnthropicMessagesAdapter({ catalog: loadCatalog(), retry, ...(requestTimeoutMs !== undefined && { requestTimeoutMs }) }),
     connection: { providerId: "anthropic" },
     endsWhenLeft: true,
     model: "claude-sonnet-5",
@@ -48,7 +51,7 @@ const FAMILIES: Family[] = [
   },
   {
     name: "Bedrock",
-    adapter: (retry) => createBedrockConverseAdapter({ descriptors: () => undefined, retry }),
+    adapter: (retry, timeoutMs) => createBedrockConverseAdapter({ descriptors: () => undefined, retry, ...(timeoutMs !== undefined && { timeoutMs }) }),
     connection: { providerId: "bedrock", region: "us-east-1" },
     stopped: "done",
     endsWhenLeft: true,
@@ -69,7 +72,7 @@ const FAMILIES: Family[] = [
   },
   {
     name: "Google",
-    adapter: (retry) => createGoogleGenerateContentAdapter({ catalog: loadCatalog(), retry }),
+    adapter: (retry, requestTimeoutMs) => createGoogleGenerateContentAdapter({ catalog: loadCatalog(), retry, ...(requestTimeoutMs !== undefined && { requestTimeoutMs }) }),
     connection: { providerId: "google" },
     endsWhenLeft: true,
     model: "made-up",
@@ -79,7 +82,7 @@ const FAMILIES: Family[] = [
   },
   {
     name: "OpenAI Responses",
-    adapter: (retry) => createResponsesAdapter({ descriptors: () => undefined, retry }),
+    adapter: (retry, headerTimeoutMs) => createResponsesAdapter({ descriptors: () => undefined, retry, ...(headerTimeoutMs !== undefined && { headerTimeoutMs }) }),
     connection: { providerId: "openai" },
     model: "made-up",
     answer: () =>
@@ -90,7 +93,7 @@ const FAMILIES: Family[] = [
   },
   {
     name: "Chat completions",
-    adapter: (retry) => createChatCompletionsAdapter({ descriptors: () => undefined, retry }),
+    adapter: (retry, headerTimeoutMs) => createChatCompletionsAdapter({ descriptors: () => undefined, retry, ...(headerTimeoutMs !== undefined && { headerTimeoutMs }) }),
     connection: { providerId: "openai" },
     model: "made-up",
     answer: () =>
@@ -123,16 +126,16 @@ function start(family: Family, busy: number): { url: string; asked: () => number
   return { url: `http://127.0.0.1:${server.port}`, asked: () => asked };
 }
 
-function turn(family: Family, url: string, retry: RetryPolicyOptions, signal?: AbortSignal): AsyncIterable<ProviderEvent> {
+function turn(family: Family, url: string, retry: RetryPolicyOptions, signal?: AbortSignal, log: ProviderContext["log"] = () => {}, timeoutMs?: number): AsyncIterable<ProviderEvent> {
   const ref = { kind: "keychain" as const, account: "fixture" };
   const ctx: ProviderContext = {
     connection: { ...family.connection, baseUrl: url, local: true },
     credentials: createMemoryCredentialStore(family.key === undefined ? [] : [[ref, family.key]]),
     authRef: family.key === undefined ? { kind: "inline", value: "fixture" } : ref,
     stallTimeoutMs: 2_000,
-    log: () => {},
+    log,
   };
-  return family.adapter(retry).streamTurn({ model: family.model, messages: [{ role: "user", content: "hi" }], ...(signal !== undefined ? { signal } : {}) }, ctx);
+  return family.adapter(retry, timeoutMs).streamTurn({ model: family.model, messages: [{ role: "user", content: "hi" }], ...(signal !== undefined ? { signal } : {}) }, ctx);
 }
 
 /** A wait that is over once `told()` was called: a retry that is told only after its wait never gets there. */
@@ -160,6 +163,53 @@ const text = (events: ProviderEvent[]): string => events.flatMap((e) => (e.type 
 
 for (const family of FAMILIES) {
   describe(`${family.name}: a retry is told when it happens`, () => {
+    test("a silent first POST, then a slow answer on a fresh socket, bypassing the idle pool", async () => {
+      const idle = new Set<number>();
+      const posts: number[] = [];
+      const server = serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        async fetch(req, srv) {
+          const port = srv.requestIP(req)!.port;
+          await req.text();
+          if (req.method === "GET") {
+            idle.add(port);
+            return new Response("ready");
+          }
+          posts.push(port);
+          if (idle.has(port) || posts.length === 1) {
+            await new Promise<void>(resolve => req.signal.addEventListener("abort", () => resolve(), { once: true }));
+          } else {
+            await Bun.sleep(50);
+          }
+          return new Response(family.answer(), { headers: { "content-type": family.key === undefined ? "text/event-stream" : "application/vnd.amazon.eventstream" } });
+        },
+      });
+      servers.push(server);
+      const url = server.url.origin;
+      const logs: Parameters<ProviderContext["log"]>[0][] = [];
+      const events: ProviderEvent[] = [];
+      const run = async () => {
+        await (await fetch(url)).text();
+        for await (const event of turn(family, url, { maxRetries: 1, random: () => 0 }, undefined, e => logs.push(e), 250)) events.push(event);
+      };
+      // Exercise the plugin hop as well as native fetch.
+      if (family.connection.providerId === "google") {
+        const keyed = createKeyedFetch({ hosts: [server.url.host] });
+        await runWithProviderTransport(keyedTransport(keyed, undefined, undefined), run);
+      } else await run();
+      expect(posts).toHaveLength(2);
+      expect(new Set([...idle, ...posts]).size).toBe(3);
+      expect(text(events)).toBe("hello there");
+      expect(events.filter(e => e.type === "retry")).toHaveLength(1);
+      const failed = logs.filter(e => e.kind === "provider.request.connection");
+      expect(failed).toEqual([{
+        kind: "provider.request.connection", providerId: family.connection.providerId,
+        detail: { reason: "no_headers", elapsedMs: expect.any(Number), attempt: 1, next: "retry" },
+      }]);
+      expect(failed[0]!.detail!.elapsedMs).toBeGreaterThanOrEqual(200);
+    });
+
     test("each one before its wait is over and before the next request, then the answer whole", async () => {
       const server = start(family, 2);
       const wait = heldWait();
@@ -189,7 +239,8 @@ for (const family of FAMILIES) {
       await servers.pop()!.stop(true);
       const wait = heldWait();
       const events: ProviderEvent[] = [];
-      for await (const event of turn(family, server.url, { maxRetries: 2, random: () => 0, sleep: wait.sleep })) {
+      const logs: Parameters<ProviderContext["log"]>[0][] = [];
+      for await (const event of turn(family, server.url, { maxRetries: 2, random: () => 0, sleep: wait.sleep }, undefined, e => logs.push(e))) {
         events.push(event);
         if (event.type === "retry") wait.told();
       }
@@ -198,6 +249,7 @@ for (const family of FAMILIES) {
       expect(events[0]).toMatchObject({ attempt: 1, maxRetries: 2 });
       expect(events[0]).not.toHaveProperty("errorStatus");
       expect(events[2]).toMatchObject({ error: { code: "network" } });
+      expect(logs.filter(e => e.kind === "provider.request.connection").map(e => e.detail?.next)).toEqual(["retry", "retry", "stop"]);
     });
 
     test("a turn stopped while a retry waits ends there, with no further request", async () => {

@@ -352,10 +352,10 @@ export async function runEmbeddedSession(opts: EmbeddedSessionOptions): Promise<
       provider: {
         ...(opts.linuxSessionAdmission !== undefined ? { guestProvider: linuxSessionBindings(opts.linuxSessionAdmission).provider } : {}),
         testProviders: resolveNamespacedTestProvider,
-        // Only this bounded, content-free diagnostic belongs on the session's
+        // Only these bounded, content-free diagnostics belong on the session's
         // warning channel. In particular do not print arbitrary provider errors.
         log: event => {
-          if (event.kind === "provider.request.history-repair") writeErr(`winter: ${JSON.stringify(event)}\n`);
+          if (event.kind === "provider.request.history-repair" || event.kind === "provider.request.connection") writeErr(`winter: ${JSON.stringify(event)}\n`);
         },
         ...(env["HOME"] !== undefined ? { home: env["HOME"] } : {}),
         // R6-7: a getter, because `attachContinuationChain` re-attaches it after the run starts.

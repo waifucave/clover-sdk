@@ -56,6 +56,7 @@ import { cacheControlFor, resolveCacheTtls, type CacheTtl } from "../cache-ttl.t
 import type { WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
+import { fetchTurn } from "../turn-connection.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { historyRequestError } from "../history-refusal.ts";
 import { isBillingErrorBody, normalizeHttpError, normalizeThrown } from "../../errors.ts";
@@ -2048,13 +2049,13 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     try {
       // A retry is told as it happens, before its wait (`../../pump.ts`): never kept back until the provider answers.
       opened = yield* pumpProviderEvents((emit) => withRetry(
-        async () => {
+        async (attempt) => {
           // M-8: the stream log counts the COMMITTED attempt's bytes, not every abandoned retry's too.
           bytes = 0;
           let res: Response;
           for (;;) {
             const sent = thread.request(body, headers);
-            res = await boundedFetch(`${endpoint.base}/v1/messages`, {
+            res = await fetchTurn(ctx, policy, attempt, `${endpoint.base}/v1/messages`, {
               method: "POST",
               headers: sent.headers,
               body: JSON.stringify(sent.body),

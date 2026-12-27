@@ -199,6 +199,8 @@ export function createKeyedFetch(config: KeyedFetchConfig): KeyedFetch {
         let response: Response;
         try {
           const requestInit: RequestInit & { duplex?: "half" } = { method, headers: sent, redirect: "manual", signal: controller.signal };
+          // A close header alone still allows Bun to borrow an idle socket.
+          if (sent.get("connection")?.toLowerCase() === "close") requestInit.keepalive = false;
           if (body !== undefined && body !== null) {
             requestInit.body = body as BodyInit;
             if (streamedBody) requestInit.duplex = "half";

@@ -5,7 +5,8 @@
 // are reached only through the keyed fetch's and keyed socket's seams, which send them to that fake.
 //
 // Nothing here proves the mode against a real ChatGPT account or Azure resource.
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import os from "node:os";
 import { connect as netConnect, type Socket } from "node:net";
 import { loadCatalog, modelPluginForProvider } from "@waifucave/clover-provider-catalog";
 import { createKeyedFetch } from "../../adapter-interface/keyed-fetch.ts";
@@ -197,6 +198,26 @@ const errorsOf = (events: ProviderEvent[]): ProviderEvent[] => events.filter((e)
 // --- rows ----------------------------------------------------------------------------------------------------
 
 describe("a plugin's Responses turns through the socket door", () => {
+  test("a network change replaces the idle socket and sends the full history on the new one", async () => {
+    const fake = startFake();
+    const adapter = codexPlugin();
+    const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
+    let address = "192.0.2.1";
+    const interfaces = spyOn(os, "networkInterfaces").mockImplementation(() => ({
+      wifi: [{ address, family: "IPv4", internal: false, netmask: "255.255.255.0", cidr: null, mac: "00:00:00:00:00:00" }],
+    }));
+    try {
+      expect(errorsOf(await turn(adapter, codexContext(fake), history))).toEqual([]);
+      address = "192.0.2.2";
+      expect(errorsOf(await turn(adapter, codexContext(fake), history))).toEqual([]);
+      expect(fake.handshakes).toHaveLength(2);
+      expect(fake.ws()[1]!.body["previous_response_id"]).toBeUndefined();
+      expect(fake.ws()[1]!.body["input"]).toHaveLength(3);
+    } finally {
+      interfaces.mockRestore();
+    }
+  });
+
   test("two plugin turns of one conversation share ONE socket, and the second chains (the per-call placeholder is not the socket's identity)", async () => {
     const fake = startFake();
     const adapter = codexPlugin();

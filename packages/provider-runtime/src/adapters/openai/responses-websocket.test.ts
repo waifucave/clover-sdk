@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { foldProviderStream } from "../../stream-assembler.ts";
 import { runWithProviderTransport } from "../../http.ts";
-import type { ProviderAdapter, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
+import type { ProviderAdapter, ProviderContext, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
 import { createResponsesAdapter, type ResponsesAdapterOptions } from "./responses.ts";
 import { createShippedAdapters } from "../index.ts";
 import { closeResponsesWebSockets, responsesSocketStateForTest } from "./responses-websocket.ts";
@@ -227,8 +227,8 @@ function request(messages: ProviderMessageLike[], over: Partial<TurnRequest> = {
 }
 
 /** One turn as the engine runs it: stream, fold, and append the assistant message (stream order) and the tool results. */
-async function turn(adapter: ProviderAdapter, history: ProviderMessageLike[], over: Partial<TurnRequest> = {}, result = "ok"): Promise<ProviderEvent[]> {
-  const events = await collect(adapter.streamTurn(request(history, over), testContext()));
+async function turn(adapter: ProviderAdapter, history: ProviderMessageLike[], over: Partial<TurnRequest> = {}, result = "ok", ctx = testContext()): Promise<ProviderEvent[]> {
+  const events = await collect(adapter.streamTurn(request(history, over), ctx));
   const folded = await foldProviderStream(
     (async function* () {
       yield* events;
@@ -540,9 +540,14 @@ describe("Responses WebSocket mode: fallbacks", () => {
     const ws = fake({ script: (n) => (n === 0 ? { ...toolRound(n), silentOnSocket: true } : toolRound(n)) });
     const a = adapterFor(ws, { headerTimeoutMs: 300 });
     const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
+    const logs: Parameters<ProviderContext["log"]>[0][] = [];
     const started = performance.now();
-    const events = await turn(a, history);
+    const events = await turn(a, history, {}, "ok", testContext({ logs }));
     const took = performance.now() - started;
+    expect(logs.filter(e => e.kind === "provider.request.connection")).toEqual([{
+      kind: "provider.request.connection", providerId: "openai",
+      detail: { reason: "no_first_event", elapsedMs: expect.any(Number), attempt: 1, next: "http" },
+    }]);
     expect(events.some((e) => e.type === "done")).toBe(true);
     expect(took).toBeGreaterThanOrEqual(250);
     expect(took).toBeLessThan(3_000);

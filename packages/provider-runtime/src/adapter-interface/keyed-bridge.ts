@@ -116,6 +116,8 @@ function withoutSentinel(url: string, init: HeadersInit | undefined, sentinel: s
 export function keyedTransport(fetch: KeyedFetch, sentinel: string | undefined, authName: string | undefined): ProviderTransport {
   return async (url, init) => {
     const { plain, carried } = withoutSentinel(url, init.headers, sentinel);
+    // The keyed request carries headers through the host, not fetch options.
+    if (init.keepalive === false) plain["connection"] = "close";
     const keyedInit: KeyedFetchInit = { method: init.method ?? "GET", headers: plain, body: await keyedBody(init.body), ...(init.signal ? { signal: init.signal } : {}) };
     try {
       return await fetch(url, keyedInit, carried && authName !== undefined ? { auth: authName } : { auth: false });

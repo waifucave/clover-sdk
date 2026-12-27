@@ -58,7 +58,8 @@ import { ProviderStallError, streamFailure } from "../../errors.ts";
 import type { EndpointPolicy } from "../../endpoint-policy.ts";
 import { ProviderBodyLimitError, providerTransportActive } from "../../http.ts";
 import { providerSocketDoor, type ProviderSocketDoor, type ProviderWebSocketLike } from "../../socket-transport.ts";
-import type { ContentBlockLike, ProviderEvent, ProviderMessageLike } from "../../types.ts";
+import type { ContentBlockLike, ProviderContext, ProviderEvent, ProviderMessageLike } from "../../types.ts";
+import { logTurnConnection, networkAddresses, watchTurnNetwork } from "../turn-connection.ts";
 
 /** Construction options for the mode. Absent fields take the defaults below. */
 export interface ResponsesWebSocketOptions {
@@ -148,6 +149,7 @@ function trimSlash(url: string): string {
 /** What `responsesTurn` knows when it decides whether a turn may go over the socket. */
 export interface SocketTurnRequest {
   providerId: string;
+  log: ProviderContext["log"];
   cacheKey: string | undefined;
   /** The resolved endpoint: its base, whether it is the adapter's generated one, and its policy. */
   endpoint: { baseUrl: string; generated: boolean; policy: EndpointPolicy };
@@ -554,10 +556,14 @@ export class ResponsesSocketTurn {
   private async ensureSocket(): Promise<boolean> {
     // Through a door, the headers without the call's credential placeholder (a fresh value per call) name the socket.
     const named = this.door !== undefined ? this.door.identity(this.req.headers) : this.req.headers;
-    const identity = `${this.socketUrl}\u0000${JSON.stringify(Object.entries(named).sort())}`;
+    // The conversation delta belongs to this socket. After a network
+    // change discard both before sending anything on the old connection.
+    const addresses = this.req.endpoint.policy.local ? undefined : networkAddresses();
+    const identity = JSON.stringify([this.socketUrl, Object.entries(named).sort(), addresses]);
     const current = this.chain.socket;
     if (current !== undefined && (current.closed || this.chain.socketIdentity !== identity || Date.now() - current.openedAt >= this.limits.maxConnectionAgeMs)) closeChainSocket(this.chain);
     if (this.chain.socket !== undefined) return true;
+    const start = performance.now();
     const opened = await ResponsesSocket.open(this.socketUrl, handshakeHeaders(this.req.headers), this.limits.connectTimeoutMs, this.req.signal, this.door);
     // 401 or 403 on the handshake: a stale token, which only the HTTP path renews. THIS turn runs over HTTP; the
     // conversation is not marked and nothing is counted, so the next turn tries the socket with the token then current.
@@ -568,7 +574,10 @@ export class ResponsesSocketTurn {
     if (socket === undefined) {
       // Refused, failed or timed out before `open` (Bun reports a refused upgrade only as an error before
       // `open`): HTTP for the rest of this conversation. An abort is not a refusal.
-      if (!aborted) this.chain.httpOnly = true;
+      if (!aborted) {
+        this.chain.httpOnly = true;
+        logTurnConnection(this.req.log, this.req.providerId, start, "socket_open_failed", "http", this.sends + 1);
+      }
       return false;
     }
     socket.onBytes = this.req.onBytes;
@@ -589,27 +598,48 @@ export class ResponsesSocketTurn {
     return this.input.slice(base);
   }
 
+  private sends = 0;
   private async sendAndWait(delta: unknown[] | undefined): Promise<FirstFrame> {
+    const start = performance.now();
+    const attempt = ++this.sends;
+    const closed = (): FirstFrame => {
+      closeChainSocket(this.chain);
+      if (!this.req.signal?.aborted) logTurnConnection(this.req.log, this.req.providerId, start, "socket_closed", attempt === 1 ? "reconnect" : "http", attempt);
+      return { ok: false, reason: "closed" };
+    };
     const socket = this.chain.socket;
-    if (socket === undefined || socket.closed) return { ok: false, reason: "closed" };
+    if (socket === undefined || socket.closed) return closed();
     socket.resetTurn();
     const parsedRest = JSON.parse(this.rest) as Record<string, unknown>;
     const previous = delta !== undefined ? this.chain.last?.responseId : undefined;
     const frame = JSON.stringify({ type: "response.create", ...parsedRest, ...(previous !== undefined ? { previous_response_id: previous } : {}), input: delta ?? this.input });
     this.sent = { bytes: Buffer.byteLength(frame), chained: previous !== undefined, items: (delta ?? this.input).length };
-    if (!socket.send(frame)) return { ok: false, reason: "closed" };
+    if (!socket.send(frame)) {
+      // A refused send (e.g. a frame over the door's limit) did not
+      // reach the wire. Opening a second socket cannot make it fit.
+      closeChainSocket(this.chain);
+      if (!this.req.signal?.aborted) logTurnConnection(this.req.log, this.req.providerId, start, "socket_send_failed", "http", attempt);
+      return { ok: false, reason: "other" };
+    }
     this.inFlight = true;
     let text: string | undefined;
+    const watch = watchTurnNetwork(this.req.endpoint.policy.local);
     try {
-      text = await socket.next(this.req.headerTimeoutMs, this.req.signal, () => new Error("no first event in time"));
+      const signal = watch && this.req.signal ? AbortSignal.any([this.req.signal, watch.signal]) : watch?.signal ?? this.req.signal;
+      text = await socket.next(this.req.headerTimeoutMs, signal, () => new Error("no first event in time"));
     } catch {
       // A timeout or an abort before anything streamed: the response may still be running.
       closeChainSocket(this.chain);
-      return { ok: false, reason: this.req.signal?.aborted === true ? "other" : "silent" };
+      if (this.req.signal?.aborted) return { ok: false, reason: "other" };
+      const changed = watch?.signal.aborted;
+      logTurnConnection(this.req.log, this.req.providerId, start, changed ? "network_changed" : "no_first_event", "http", attempt);
+      return { ok: false, reason: changed ? "other" : "silent" };
+    } finally {
+      watch?.stop();
     }
     if (text === undefined) {
       this.inFlight = false;
-      return { ok: false, reason: "closed" };
+      return closed();
     }
     const parsed = parseFrame(text);
     if (parsed !== undefined && parsed["type"] === "error") {

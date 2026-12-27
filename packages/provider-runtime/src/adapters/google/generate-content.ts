@@ -43,6 +43,7 @@ import { completeToolRounds } from "../tool-rounds.ts";
 import type { GeminiThinkingLevel, WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
+import { fetchTurn } from "../turn-connection.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { historyRequestError } from "../history-refusal.ts";
 import { normalizeHttpError, normalizeThrown, streamFailure } from "../../errors.ts";
@@ -729,8 +730,8 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
     try {
       // A retry is told as it happens, before its wait (`../../pump.ts`): never kept back until the provider answers.
       response = yield* pumpProviderEvents((emit) => withRetry(
-        async () => {
-          const res = await boundedFetch(prepared.url, {
+        async (attempt) => {
+          const res = await fetchTurn(ctx, policy, attempt, prepared.url, {
             method: "POST",
             headers: prepared.headers,
             body: JSON.stringify(prepared.body),
