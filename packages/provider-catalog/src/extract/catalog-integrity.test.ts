@@ -374,7 +374,7 @@ describe("2026-12-23 refresh", () => {
       "bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0 2027-04-08",
       "console/claude-opus-4.5 2027-01-22", "google-openai/gemini-3.1-flash-lite 2027-05-07", "google/gemini-3.1-flash-lite 2027-05-07",
       "openai/gpt-4.1 2027-01-14", "openai/gpt-4.1-mini 2027-01-14", "openai/gpt-4o 2027-01-14", "openai/gpt-4o-2024-11-20 2027-01-14", "openai/gpt-4o-mini 2027-01-14",
-      "openai/gpt-5.1 2027-04-01", "openai/gpt-5.3-codex 2027-04-01", "openai/gpt-5.4-nano 2027-04-01", "vertex/gemini-3.6-flash 2027-01-28", "vertex/gemini-3.7-flash 2027-01-28",
+      "openai/gpt-5.1 2027-04-01", "openai/gpt-5.3-codex 2027-04-01", "openai/gpt-5.4-nano 2027-04-01", "vertex-anthropic/claude-haiku-4-5@20251001 2027-02-28", "vertex/gemini-3.6-flash 2027-01-28", "vertex/gemini-3.7-flash 2027-01-28",
     ]);
   });
 
@@ -443,6 +443,7 @@ describe("pricing (R6-H, R6-9)", () => {
       // 2026-10-29 refresh: regenerated after adding GPT-6.1 Terra, Kimi K3.1 Pro, MiniMax M3.1 Flash, Gemini 4 Argon and the OpenRouter-discovered current models; every new price is the serving provider's own page or public list (CNY at 0.149).
       // 2026-12-23 refresh: regenerated after adding the current models of every vendor; every new price is the serving provider's own page or public list.
       // 2026-12-26: Amazon Bedrock's rows, from AWS's own price list.
+      // 2026-12-27: Claude on Google Cloud, from Google's own price list.
       "agnes/agnes-2.5-flash",
       "aimlapi/gpt-4o",
       "alibaba-anthropic/qwen3-coder-next",
@@ -1408,6 +1409,21 @@ describe("pricing (R6-H, R6-9)", () => {
       "together/thinkingmachines/Inkling-2-Small",
       "together/zai-org/GLM-5.3",
       "together/zai-org/GLM-5.3-Flash",
+      "vertex-anthropic/claude-fable-5",
+      "vertex-anthropic/claude-fable-5-1",
+      "vertex-anthropic/claude-fable-5-2",
+      "vertex-anthropic/claude-haiku-4-5@20251001",
+      "vertex-anthropic/claude-haiku-5-5",
+      "vertex-anthropic/claude-opus-4-6",
+      "vertex-anthropic/claude-opus-4-7",
+      "vertex-anthropic/claude-opus-4-8",
+      "vertex-anthropic/claude-opus-5",
+      "vertex-anthropic/claude-opus-5-5",
+      "vertex-anthropic/claude-opus-5-6",
+      "vertex-anthropic/claude-sonnet-4-6",
+      "vertex-anthropic/claude-sonnet-5",
+      "vertex-anthropic/claude-sonnet-5-5",
+      "vertex-anthropic/claude-sonnet-5-6",
       "wafer/DeepSeek-V4-Pro",
       "wafer/DeepSeek-V4.1-Flash",
       "wafer/DeepSeek-V4.1-Flash-1214",
@@ -1521,6 +1537,8 @@ describe("pricing (R6-H, R6-9)", () => {
       "openai/gpt-6.2-sol-ultrafast",
       "openai/gpt-6.3-astra-fast",
       "openai/o3-fast",
+      "vertex-anthropic/claude-fable-5-2-fast",
+      "vertex-anthropic/claude-opus-5-6-fast",
     ]);
     for (const model of priced) {
       const pricing = model.pricing!;
@@ -1669,6 +1687,7 @@ describe("standing floors", () => {
       openrouter: "winter.openai-chat-completions",
       deepseek: "winter.openai-chat-completions",
       bedrock: "winter.bedrock-converse",
+      "vertex-anthropic": "winter.vertex-anthropic",
     };
     for (const [id, adapterId] of Object.entries(expected)) {
       expect([id, catalog.providers.find((p) => p.id === id)?.adapterId]).toEqual([id, adapterId]);

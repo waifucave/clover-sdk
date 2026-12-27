@@ -254,6 +254,7 @@ export const ADAPTER_PROTOCOL: Readonly<Record<string, ProviderProtocol>> = {
   "winter.anthropic-messages": "anthropic-messages",
   "winter.google-generate-content": "google-generate-content",
   "winter.vertex-gemini": "google-generate-content",
+  "winter.vertex-anthropic": "anthropic-messages",
   "winter.bedrock-converse": "bedrock-converse",
 };
 

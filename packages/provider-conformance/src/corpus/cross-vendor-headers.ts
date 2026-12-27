@@ -56,6 +56,8 @@ export const DIALECT_PROTOCOL_HEADERS: Readonly<Record<string, readonly string[]
   // The Anthropic Messages dialect. `anthropic-version` is mandatory on every request and
   // `anthropic-beta` carries the protocol opt-ins (the D20 OAuth beta among them).
   "winter.anthropic-messages": ["anthropic-version", "anthropic-beta"],
+  // Claude on Google Cloud takes the version in the body and the opt-ins in this one header.
+  "winter.vertex-anthropic": ["anthropic-beta"],
   // The codex backend's Responses surface "cannot be spoken to without" `OpenAI-Beta`
   // (`codex-oauth.ts`'s own words). `codex-oauth` also OWNS the `openai-` prefix above; this entry
   // is what would keep the protocol header honest if that ownership were ever narrowed.

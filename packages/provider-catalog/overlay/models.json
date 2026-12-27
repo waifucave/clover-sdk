@@ -155374,6 +155374,3317 @@
       "unsupportedParameters": [],
       "status": "deprecated",
       "$comment": "2026-12-23 refresh: status `deprecated`: https://api.synthetic.new/openai/v1/models and https://dev.synthetic.new/docs/api/models (read 2026-12-23): no longer offered."
+    },
+    {
+      "key": "vertex-anthropic/claude-fable-5-2",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-fable-5-2",
+      "displayName": "Claude Fable 5.2 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Capabilities, supported: Function calling; the `tool_choice` any/tool it refuses are the model's own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Claude Models on Google Cloud (Google managed) for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai: \"A request is nearly identical to a Messages API request\"): a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-fable-5-2"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-27) — supported platforms include Claude Models on Google Cloud (Google managed); a changed prefix gives this model a 400 there, and the beta's `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops the block instead. https://platform.claude.com/docs/en/api/beta-headers: Google takes beta names in one `anthropic-beta` header",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-27) — beta on Claude Models on Google Cloud (Google managed); its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — tool changes by reference: Claude Models on Google Cloud (Google managed) takes this beta, on the models that take system messages. It doesn't take `inline-tools-2026-09-15`, so this row has no `inlineToolDefinitions`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/fable-5-2/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 8,
+          "outputPerMTokUsd": 40,
+          "cacheReadPerMTokUsd": 0.2,
+          "cacheWritePerMTokUsd": 10
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Fable 5.2, Global, USD per 1M tokens: input $8, output $40, cache hit $0.2, cache write $10 for five minutes and $16 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-fable-5-2-fast",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-fable-5-2-fast",
+      "displayName": "Claude Fable 5.2 fast (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Capabilities, supported: Function calling; the `tool_choice` any/tool it refuses are the model's own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-2 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Claude Models on Google Cloud (Google managed) for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai: \"A request is nearly identical to a Messages API request\"): a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-fable-5-2",
+            "vertex-anthropic/claude-fable-5-2-fast"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-27) — supported platforms include Claude Models on Google Cloud (Google managed); a changed prefix gives this model a 400 there, and the beta's `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops the block instead. https://platform.claude.com/docs/en/api/beta-headers: Google takes beta names in one `anthropic-beta` header",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-27) — beta on Claude Models on Google Cloud (Google managed); its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — tool changes by reference: Claude Models on Google Cloud (Google managed) takes this beta, on the models that take system messages. It doesn't take `inline-tools-2026-09-15`, so this row has no `inlineToolDefinitions`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/fable-5-2/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 16,
+          "outputPerMTokUsd": 80,
+          "cacheReadPerMTokUsd": 0.4,
+          "cacheWritePerMTokUsd": 20
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fast-mode (read 2026-12-27), \"Pricing\": \"Priced at 2x the standard-speed token rates across all token types (input, output, 5-minute and 1-hour cache write, and cache hit tokens)\"; the standard rates: https://cloud.google.com/model-garden/partner-models/pricing, Claude Fable 5.2, Global. `us` and `eu` cost 1.1 times this.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "canonicalModelId": "claude-fable-5.2",
+      "variant": {
+        "value": {
+          "of": "claude-fable-5-2",
+          "label": "fast",
+          "field": "speed",
+          "value": "fast"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fast-mode (read 2026-12-27) — `\"speed\": \"fast\"` in the body, the base model's id in the URL, no beta header; at global, us and eu. Its limit is a 429 of its own quota.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      }
+    },
+    {
+      "key": "vertex-anthropic/claude-fable-5-1",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-fable-5-1",
+      "displayName": "Claude Fable 5.1 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-1 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-1 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-1 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-1 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-1 (read 2026-12-27): Capabilities, supported: Function calling; the `tool_choice` any/tool it refuses are the model's own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-1 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-1 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Claude Models on Google Cloud (Google managed) for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai: \"A request is nearly identical to a Messages API request\"): a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-fable-5-1"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-27) — supported platforms include Claude Models on Google Cloud (Google managed); a changed prefix gives this model a 400 there, and the beta's `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops the block instead. https://platform.claude.com/docs/en/api/beta-headers: Google takes beta names in one `anthropic-beta` header",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-27) — beta on Claude Models on Google Cloud (Google managed); its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — tool changes by reference: Claude Models on Google Cloud (Google managed) takes this beta, on the models that take system messages. It doesn't take `inline-tools-2026-09-15`, so this row has no `inlineToolDefinitions`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 10,
+          "outputPerMTokUsd": 50,
+          "cacheReadPerMTokUsd": 0.25,
+          "cacheWritePerMTokUsd": 12.5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Fable 5.1, Global, USD per 1M tokens: input $10, output $50, cache hit $0.25, cache write $12.5 for five minutes and $20 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-fable-5",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-fable-5",
+      "displayName": "Claude Fable 5 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Claude Models on Google Cloud (Google managed) for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-fable-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — tool changes by reference: Claude Models on Google Cloud (Google managed) takes this beta, on the models that take system messages. It doesn't take `inline-tools-2026-09-15`, so this row has no `inlineToolDefinitions`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 10,
+          "outputPerMTokUsd": 50,
+          "cacheReadPerMTokUsd": 1,
+          "cacheWritePerMTokUsd": 12.5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Fable 5, Global, USD per 1M tokens: input $10, output $50, cache hit $1, cache write $12.5 for five minutes and $20 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled"
+      ],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-opus-5-6",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-opus-5-6",
+      "displayName": "Claude Opus 5.6 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "$comment": "Google answers 403 (\"requires data sharing\") until the project shares this model's prompts and answers with Anthropic, or has zero data retention approved for it (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai, \"Data retention\"). Nothing the request can say changes that.",
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Capabilities, supported: Function calling; the `tool_choice` any/tool it refuses are the model's own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Claude Models on Google Cloud (Google managed) for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai: \"A request is nearly identical to a Messages API request\"): a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — thinking blocks go back in every turn, unchanged; the same on Claude Models on Google Cloud (Google managed)",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-opus-5-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-27) — supported platforms include Claude Models on Google Cloud (Google managed); a changed prefix gives this model a 400 there, and the beta's `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops the block instead. https://platform.claude.com/docs/en/api/beta-headers: Google takes beta names in one `anthropic-beta` header",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-27) — beta on Claude Models on Google Cloud (Google managed); its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — tool changes by reference: Claude Models on Google Cloud (Google managed) takes this beta, on the models that take system messages. It doesn't take `inline-tools-2026-09-15`, so this row has no `inlineToolDefinitions`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 4,
+          "outputPerMTokUsd": 20,
+          "cacheReadPerMTokUsd": 0.2,
+          "cacheWritePerMTokUsd": 5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Opus 5.6, Global, USD per 1M tokens: input $4, output $20, cache hit $0.2, cache write $5 for five minutes and $8 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-opus-5-6-fast",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-opus-5-6-fast",
+      "displayName": "Claude Opus 5.6 fast (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Capabilities, supported: Function calling; the `tool_choice` any/tool it refuses are the model's own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-6 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Claude Models on Google Cloud (Google managed) for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai: \"A request is nearly identical to a Messages API request\"): a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — thinking blocks go back in every turn, unchanged; the same on Claude Models on Google Cloud (Google managed)",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-opus-5-6",
+            "vertex-anthropic/claude-opus-5-6-fast"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-27) — supported platforms include Claude Models on Google Cloud (Google managed); a changed prefix gives this model a 400 there, and the beta's `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops the block instead. https://platform.claude.com/docs/en/api/beta-headers: Google takes beta names in one `anthropic-beta` header",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-27) — beta on Claude Models on Google Cloud (Google managed); its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — tool changes by reference: Claude Models on Google Cloud (Google managed) takes this beta, on the models that take system messages. It doesn't take `inline-tools-2026-09-15`, so this row has no `inlineToolDefinitions`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-6/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 8,
+          "outputPerMTokUsd": 40,
+          "cacheReadPerMTokUsd": 0.4,
+          "cacheWritePerMTokUsd": 10
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fast-mode (read 2026-12-27), \"Pricing\": \"Priced at 2x the standard-speed token rates across all token types (input, output, 5-minute and 1-hour cache write, and cache hit tokens)\"; the standard rates: https://cloud.google.com/model-garden/partner-models/pricing, Claude Opus 5.6, Global. `us` and `eu` cost 1.1 times this.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "canonicalModelId": "claude-opus-5.6",
+      "variant": {
+        "value": {
+          "of": "claude-opus-5-6",
+          "label": "fast",
+          "field": "speed",
+          "value": "fast"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fast-mode (read 2026-12-27) — `\"speed\": \"fast\"` in the body, the base model's id in the URL, no beta header; at global, us and eu. Its limit is a 429 of its own quota.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      }
+    },
+    {
+      "key": "vertex-anthropic/claude-opus-5-5",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-opus-5-5",
+      "displayName": "Claude Opus 5.5 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-5 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-5 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-5 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-5 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-5 (read 2026-12-27): Capabilities, supported: Function calling; the `tool_choice` any/tool it refuses are the model's own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-5 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5-5 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Claude Models on Google Cloud (Google managed) for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai: \"A request is nearly identical to a Messages API request\"): a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — thinking blocks go back in every turn, unchanged; the same on Claude Models on Google Cloud (Google managed)",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-opus-5-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-27) — supported platforms include Claude Models on Google Cloud (Google managed); a changed prefix gives this model a 400 there, and the beta's `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops the block instead. https://platform.claude.com/docs/en/api/beta-headers: Google takes beta names in one `anthropic-beta` header",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-27) — beta on Claude Models on Google Cloud (Google managed); its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — tool changes by reference: Claude Models on Google Cloud (Google managed) takes this beta, on the models that take system messages. It doesn't take `inline-tools-2026-09-15`, so this row has no `inlineToolDefinitions`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 4,
+          "outputPerMTokUsd": 20,
+          "cacheReadPerMTokUsd": 0.2,
+          "cacheWritePerMTokUsd": 5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Opus 5.5, Global, USD per 1M tokens: input $4, output $20, cache hit $0.2, cache write $5 for five minutes and $8 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-opus-5",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-opus-5",
+      "displayName": "Claude Opus 5 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-5 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai: \"A request is nearly identical to a Messages API request\"): a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — thinking blocks go back in every turn, unchanged; the same on Claude Models on Google Cloud (Google managed)",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-opus-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-27) — beta on Claude Models on Google Cloud (Google managed); its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — tool changes by reference: Claude Models on Google Cloud (Google managed) takes this beta, on the models that take system messages. It doesn't take `inline-tools-2026-09-15`, so this row has no `inlineToolDefinitions`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 5,
+          "outputPerMTokUsd": 25,
+          "cacheReadPerMTokUsd": 0.5,
+          "cacheWritePerMTokUsd": 6.25
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Opus 5, Global, USD per 1M tokens: input $5, output $25, cache hit $0.5, cache write $6.25 for five minutes and $10 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
+      ],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-opus-4-8",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-opus-4-8",
+      "displayName": "Claude Opus 4.8 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-8 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-8 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-8 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-8 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-8 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-8 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-8 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-opus-4-8"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — tool changes by reference: Claude Models on Google Cloud (Google managed) takes this beta, on the models that take system messages. It doesn't take `inline-tools-2026-09-15`, so this row has no `inlineToolDefinitions`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 5,
+          "outputPerMTokUsd": 25,
+          "cacheReadPerMTokUsd": 0.5,
+          "cacheWritePerMTokUsd": 6.25
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Opus 4.8, Global, USD per 1M tokens: input $5, output $25, cache hit $0.5, cache write $6.25 for five minutes and $10 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled"
+      ],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-opus-4-7",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-opus-4-7",
+      "displayName": "Claude Opus 4.7 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-7 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-7 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-7 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-7 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-7 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-7 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-7 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-opus-4-7"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 5,
+          "outputPerMTokUsd": 25,
+          "cacheReadPerMTokUsd": 0.5,
+          "cacheWritePerMTokUsd": 6.25
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Opus 4.7, Global, USD per 1M tokens: input $5, output $25, cache hit $0.5, cache write $6.25 for five minutes and $10 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled"
+      ],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-opus-4-6",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-opus-4-6",
+      "displayName": "Claude Opus 4.6 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-6 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-6 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-6 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-6 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-6 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-6 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/opus-4-6 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-opus-4-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 5,
+          "outputPerMTokUsd": 25,
+          "cacheReadPerMTokUsd": 0.5,
+          "cacheWritePerMTokUsd": 6.25
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Opus 4.6, Global, USD per 1M tokens: input $5, output $25, cache hit $0.5, cache write $6.25 for five minutes and $10 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-sonnet-5-6",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-sonnet-5-6",
+      "displayName": "Claude Sonnet 5.6 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-6 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-6 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-6 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-6 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-6 (read 2026-12-27): Capabilities, supported: Function calling; the `tool_choice` any/tool it refuses are the model's own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-6 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-6 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Claude Models on Google Cloud (Google managed) for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai: \"A request is nearly identical to a Messages API request\"): a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — thinking blocks go back in every turn, unchanged; the same on Claude Models on Google Cloud (Google managed)",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-sonnet-5-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-27) — supported platforms include Claude Models on Google Cloud (Google managed); a changed prefix gives this model a 400 there, and the beta's `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops the block instead. https://platform.claude.com/docs/en/api/beta-headers: Google takes beta names in one `anthropic-beta` header",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-27) — beta on Claude Models on Google Cloud (Google managed); its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — tool changes by reference: Claude Models on Google Cloud (Google managed) takes this beta, on the models that take system messages. It doesn't take `inline-tools-2026-09-15`, so this row has no `inlineToolDefinitions`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 2,
+          "outputPerMTokUsd": 10,
+          "cacheReadPerMTokUsd": 0.1,
+          "cacheWritePerMTokUsd": 2.5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Sonnet 5.6, Global, USD per 1M tokens: input $2, output $10, cache hit $0.1, cache write $2.5 for five minutes and $4 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-sonnet-5-5",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-sonnet-5-5",
+      "displayName": "Claude Sonnet 5.5 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-5 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-5 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-5 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-5 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-5 (read 2026-12-27): Capabilities, supported: Function calling; the `tool_choice` any/tool it refuses are the model's own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-5 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5-5 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Claude Models on Google Cloud (Google managed) for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai: \"A request is nearly identical to a Messages API request\"): a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — thinking blocks go back in every turn, unchanged; the same on Claude Models on Google Cloud (Google managed)",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-sonnet-5-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-27) — supported platforms include Claude Models on Google Cloud (Google managed); a changed prefix gives this model a 400 there, and the beta's `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops the block instead. https://platform.claude.com/docs/en/api/beta-headers: Google takes beta names in one `anthropic-beta` header",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-27) — beta on Claude Models on Google Cloud (Google managed); its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — tool changes by reference: Claude Models on Google Cloud (Google managed) takes this beta, on the models that take system messages. It doesn't take `inline-tools-2026-09-15`, so this row has no `inlineToolDefinitions`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 2,
+          "outputPerMTokUsd": 10,
+          "cacheReadPerMTokUsd": 0.1,
+          "cacheWritePerMTokUsd": 2.5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Sonnet 5.5, Global, USD per 1M tokens: input $2, output $10, cache hit $0.1, cache write $2.5 for five minutes and $4 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-sonnet-5",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-sonnet-5",
+      "displayName": "Claude Sonnet 5 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-5 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai: \"A request is nearly identical to a Messages API request\"): a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — thinking blocks go back in every turn, unchanged; the same on Claude Models on Google Cloud (Google managed)",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-sonnet-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 2,
+          "outputPerMTokUsd": 10,
+          "cacheReadPerMTokUsd": 0.2,
+          "cacheWritePerMTokUsd": 2.5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Sonnet 5, Global, USD per 1M tokens: input $2, output $10, cache hit $0.2, cache write $2.5 for five minutes and $4 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled"
+      ],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-sonnet-4-6",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-sonnet-4-6",
+      "displayName": "Claude Sonnet 4.6 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-4-6 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-4-6 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-4-6 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-4-6 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-4-6 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-4-6 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/sonnet-4-6 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-sonnet-4-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 3,
+          "outputPerMTokUsd": 15,
+          "cacheReadPerMTokUsd": 0.3,
+          "cacheWritePerMTokUsd": 3.75
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Sonnet 4.6, Global, USD per 1M tokens: input $3, output $15, cache hit $0.3, cache write $3.75 for five minutes and $6 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-haiku-5-5",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-haiku-5-5",
+      "displayName": "Claude Haiku 5.5 (Google Cloud)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-5-5 (read 2026-12-27): Maximum input tokens: 1,000,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-5-5 (read 2026-12-27): Maximum output tokens: 128,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-5-5 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-5-5 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-5-5 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-5-5 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-5-5 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive lists this model there",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — a thinking block's text is a summary, never the raw chain of thought; available on Claude Models on Google Cloud (Google managed) for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — `display` takes \"summarized\" and \"omitted\"",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai: \"A request is nearly identical to a Messages API request\"): a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — thinking blocks go back in every turn, unchanged; the same on Claude Models on Google Cloud (Google managed)",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-haiku-5-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-27) — supported platforms include Claude Models on Google Cloud (Google managed); a changed prefix gives this model a 400 there, and the beta's `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops the block instead. https://platform.claude.com/docs/en/api/beta-headers: Google takes beta names in one `anthropic-beta` header",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-27) — beta on Claude Models on Google Cloud (Google managed); its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed) lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-27) — tool changes by reference: Claude Models on Google Cloud (Google managed) takes this beta, on the models that take system messages. It doesn't take `inline-tools-2026-09-15`, so this row has no `inlineToolDefinitions`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5 — the model's own rule, as on the Claude API: a conversation ends on a user turn",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.1,
+          "outputPerMTokUsd": 0.5,
+          "cacheReadPerMTokUsd": 0.01,
+          "cacheWritePerMTokUsd": 0.125,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 100000,
+              "inputPerMTokUsd": 0.5,
+              "outputPerMTokUsd": 2.5,
+              "cacheReadPerMTokUsd": 0.05,
+              "cacheWritePerMTokUsd": 0.625
+            }
+          ]
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Haiku 5.5, Global, USD per 1M tokens: input $0.1, output $0.5, cache hit $0.01, cache write $0.125 for five minutes and $0.2 for an hour. From 100,000 input tokens on (\"longer than or equal to 100k tokens\"; Anthropic and AWS write \"over\"): $0.5, $2.5, $0.05, $0.625 and $1. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
+      ],
+      "status": "candidate"
+    },
+    {
+      "key": "vertex-anthropic/claude-haiku-4-5@20251001",
+      "providerId": "vertex-anthropic",
+      "upstreamId": "claude-haiku-4-5@20251001",
+      "displayName": "Claude Haiku 4.5 (Google Cloud)",
+      "aliases": [
+        "claude-haiku-4-5"
+      ],
+      "endpoints": [
+        "chat"
+      ],
+      "$comment": "THE ID: Anthropic's table gives `claude-haiku-4-5@20251001` (https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai, \"API model IDs\"; its migration steps say to write `@` before a snapshot's date), Google's card gives `claude-haiku-4-5`. Google's own page on partner models says \"Use the full Model ID including the version date where applicable\", so the dated one is the wire id, which also keeps the snapshot fixed, and the short one is an alias.",
+      "contextWindow": {
+        "value": 200000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-4-5 (read 2026-12-27): Maximum input tokens: 200,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-4-5 (read 2026-12-27): Maximum output tokens: 64,000",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-4-5 (read 2026-12-27): Inputs: text, images, PDF. https://platform.claude.com/docs/en/build-with-claude/vision: on Claude Models on Google Cloud (Google managed) an image is sent as base64 only, which is the one form the adapter has.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-4-5 (read 2026-12-27): Outputs: Text",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-4-5 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-4-5 (read 2026-12-27): Capabilities, supported: Function calling",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/tool-use (read 2026-12-27) — `disable_parallel_tool_use` is there to turn it off; https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai lists tool use as supported",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-4-5 (read 2026-12-27): Capabilities, supported: Prompt caching. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/prompt-caching",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models. https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-4-5: Capabilities, supported: Extended thinking; https://platform.claude.com/docs/en/build-with-claude/extended-thinking: Haiku 4.5 takes a manual budget only",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "opaque-provider-state",
+        "continuationDomain": {
+          "value": [
+            "vertex-anthropic/claude-haiku-4-5@20251001"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-27) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Claude Models on Google Cloud (Google managed) is \"Your Google Cloud project\": never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-27T00:00:00Z"
+        }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-27) — availability on Claude Models on Google Cloud (Google managed): all models; supportedModels lists this one; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 1,
+          "outputPerMTokUsd": 5,
+          "cacheReadPerMTokUsd": 0.1,
+          "cacheWritePerMTokUsd": 1.25
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.google.com/model-garden/partner-models/pricing (read 2026-12-27) — Claude Haiku 4.5, Global, USD per 1M tokens: input $1, output $5, cache hit $0.1, cache write $1.25 for five minutes and $2 for an hour. `us`, `eu` and single regions cost 1.1 times this: `vertexClaudeModelForLocation`.",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
+      "status": "candidate",
+      "endsOn": {
+        "value": "2027-02-28",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-4-5 (read 2026-12-27): \"Retirement Date: February 28, 2027\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-27T00:00:00Z"
+      },
+      "successor": {
+        "value": "claude-haiku-5-5",
+        "source": "official-doc",
+        "sourceRef": "https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/haiku-5-5 (read 2026-12-27) — the current Haiku; Google's page names no replacement",
+        "confidence": "inferred",
+        "observedAt": "2026-12-27T00:00:00Z"
+      }
     }
   ]
 }
