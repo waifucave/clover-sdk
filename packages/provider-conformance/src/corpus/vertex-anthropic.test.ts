@@ -1,7 +1,7 @@
 // Claude on Google Cloud, on the wire: the Messages corpus over Vertex's URL and sign-in, and what only this host has.
 import { afterEach, describe, expect, test } from "bun:test";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
-import { createMemoryCredentialStore, createVertexAnthropicAdapter, vertexEndpointUrl } from "@waifucave/clover-provider-runtime";
+import { createMemoryCredentialStore, createRegistry, createVertexAnthropicAdapter, vertexEndpointUrl } from "@waifucave/clover-provider-runtime";
 import type { ProviderContext } from "@waifucave/clover-provider-runtime";
 import { anthropicBody, anthropicError, anthropicFakeRoutes, anthropicTurnResponse } from "../fakes/anthropic-messages.ts";
 import { errorResponse, jsonResponse, noRequestContains, requestsTo, withFake, type FakeServer } from "../fakes/server.ts";
@@ -36,7 +36,7 @@ describe("Claude on Google Cloud: the Messages corpus", () => {
       const report = await runAdapterCorpus({ adapter: "winter.vertex-anthropic", fake, model: ANTHROPIC_MODELS.main, cases: vertexAnthropicCorpusCases(harness) });
       if (!report.ok) throw new Error(formatCorpusReport(report));
       expect(report.outcomes.filter((o) => o.status !== "passed")).toEqual([]);
-      noRequestContains(fake, VERTEX_TEST_ACCESS_TOKEN);
+      expect(noRequestContains(fake, VERTEX_TEST_ACCESS_TOKEN)).toBe(true);
     });
   }, 30_000);
 });
@@ -132,6 +132,14 @@ describe("Claude on Google Cloud: what the shipped rows send", () => {
     });
   });
 
+  test("Haiku 4.5's short name reaches the same row and the same id", () => {
+    const registry = createRegistry(loadCatalog());
+    registry.register(shipped());
+    const resolved = registry.resolve({ model: "claude-haiku-4-5", provider: { providerId: "vertex-anthropic" } });
+    if (resolved instanceof Error) throw resolved;
+    expect([resolved.modelKey, resolved.providerModelId]).toEqual(["vertex-anthropic/claude-haiku-4-5@20251001", "claude-haiku-4-5@20251001"]);
+  });
+
   test("fast mode is a field of the body at the base model's address, without a beta; at its limit the turn goes on at standard speed", async () => {
     const limited = () => errorResponse(429, { error: { code: 429, message: "Quota exceeded for fast mode", status: "RESOURCE_EXHAUSTED" } }, { "retry-after": "600" });
     await onVertex(answers({ [OPUS]: [ok(), limited(), ok()] }), async (fake, harness) => {
@@ -203,7 +211,7 @@ describe("Claude on Google Cloud: the sign-in", () => {
       await foldTurn(adapter, { model: OPUS, messages: hi }, vertexAnthropicContext(harness, fake.url));
       await foldTurn(adapter, { model: OPUS, messages: hi }, vertexAnthropicContext(harness, fake.url));
       expect([requestsTo(fake, "/token").length, vertexAnthropicTurns(fake).length, harness.verified.length]).toEqual([1, 2, 1]);
-      noRequestContains(fake, "PRIVATE KEY");
+      expect(noRequestContains(fake, "PRIVATE KEY")).toBe(true);
     });
   });
 

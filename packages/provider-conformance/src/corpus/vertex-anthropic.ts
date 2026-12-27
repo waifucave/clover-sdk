@@ -91,6 +91,7 @@ export function vertexAnthropicCorpusCases(harness: VertexHarness, adapter: Prov
     catalog: testVertexAnthropicCatalog(),
     providerId: "vertex-anthropic",
     turns: vertexAnthropicTurns,
+    isSignIn: (recorded) => recorded.path === "/token",
     assertRequest: assertVertexAnthropicRequest,
     discovery: "unsupported",
   });
