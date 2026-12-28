@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.162
 
 - Claude on Google Cloud: provider `vertex-anthropic`, with the sign-in Gemini on Vertex uses and a place on the connection (`global`, `us`, `eu` or a region). Fifteen models and two fast modes, each with its limits, cache rules and the price of its place. See the [table](docs/vertex-claude.md).
 - Gemini on Vertex reaches Google's `global`, `us` and `eu` places at their own addresses. An access token its host has renewed is used from the next request on.
