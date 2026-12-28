@@ -296,6 +296,11 @@ export function normalizeBedrockError(status: number, headers: Headers, body: st
   // now applies the same rule internally for the code IT parses.)
   const providerCode = bedrockErrorCode(headers, body);
   const base = normalizeHttpError(status, headers, body, secrets);
+  // Bedrock's CommonErrors also lists ThrottlingException under HTTP
+  // 400. Only the explicit pre-stream exception can override that status.
+  if (status === 400 && providerCode === "ThrottlingException" && base.code === "bad_request" && !base.contextOverflow && !base.imageOverflow) {
+    return { ...base, providerCode, code: "rate_limit", retryable: true, message: "Bedrock is limiting requests. Try again later or switch models." };
+  }
   return providerCode !== undefined ? { ...base, providerCode } : base;
 }
 

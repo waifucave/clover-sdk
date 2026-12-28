@@ -321,6 +321,14 @@ describe("mapBedrockEffort", () => {
 });
 
 describe("bedrockErrorCode / normalizeBedrockError", () => {
+  test("a Bedrock ThrottlingException with HTTP 400 is a temporary limit, not a bad prompt", () => {
+    const headers = new Headers({ "retry-after": "3" });
+    expect(normalizeBedrockError(400, headers, '{"__type":"ThrottlingException"}')).toMatchObject({
+      code: "rate_limit", retryable: true, retryAfterMs: 3000, status: 400, providerCode: "ThrottlingException",
+    });
+    expect(normalizeBedrockError(400, headers, '{"__type":"ValidationException"}')).toMatchObject({ code: "bad_request", retryable: false });
+  });
+
   test("the code comes from x-amzn-errortype, with its trailing namespace stripped", () => {
     const headers = new Headers({ "x-amzn-errortype": "ThrottlingException:http://internal.amazon.com/coral/x" });
     expect(bedrockErrorCode(headers, "")).toBe("ThrottlingException");
