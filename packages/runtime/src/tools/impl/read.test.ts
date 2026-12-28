@@ -139,6 +139,14 @@ describe("Read (Phase 3, Lane A, Task 4)", () => {
   });
 
   describe("plain text", () => {
+    test("Read rejects fractions and the first offset past the file", async () => {
+      const file_path = join(dir, "a.txt");
+      writeFileSync(file_path, "one\ntwo");
+      for (const range of [{ offset: 3 }, { offset: 1.5 }, { limit: 0.5 }, { limit: 1.5 }]) {
+        expect((await runRead({ file_path, ...range }, makeCtx(dir))).isError).toBe(true);
+      }
+    });
+
     test("reads a whole small file verbatim and records a COMPLETE read", async () => {
       const p = join(dir, "a.txt");
       writeFileSync(p, "line1\nline2\nline3");

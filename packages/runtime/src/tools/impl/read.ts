@@ -197,16 +197,16 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
   const totalLines = lines.length;
 
   const offset = input.offset ?? 1;
-  if (offset < 1) return { output: `Error: offset must be >= 1 (got ${offset})`, isError: true };
+  if (!Number.isSafeInteger(offset) || offset < 1) return { output: `Error: offset must be an integer >= 1 (got ${offset})`, isError: true };
   const startIdx = offset - 1;
-  if (startIdx > totalLines) {
+  if (startIdx >= totalLines) {
     return { output: `Error: offset ${offset} is beyond ${basename(target)}'s ${totalLines} line${totalLines === 1 ? "" : "s"}`, isError: true };
   }
 
   const hasExplicitLimit = input.limit !== undefined;
   const effectiveLimit = input.limit ?? DEFAULT_LINE_LIMIT;
-  if (hasExplicitLimit && effectiveLimit < 1) {
-    return { output: `Error: limit must be >= 1 (got ${effectiveLimit})`, isError: true };
+  if (hasExplicitLimit && (!Number.isSafeInteger(effectiveLimit) || effectiveLimit < 1)) {
+    return { output: `Error: limit must be an integer >= 1 (got ${effectiveLimit})`, isError: true };
   }
   const endIdx = Math.min(startIdx + effectiveLimit, totalLines);
 
