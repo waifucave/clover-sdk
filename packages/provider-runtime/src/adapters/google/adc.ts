@@ -18,7 +18,7 @@
 //
 // NOTHING HERE LOGS, RETURNS OR THROWS A TOKEN. A failure names the status and the service-account's
 // client email (a non-secret locator, exactly as `redactMaterial` treats it) and nothing more.
-import { boundedFetch, ProviderRequestError } from "../../http.ts";
+import { fetchDocument, readRefusalBody, ProviderRequestError } from "../../http.ts";
 import { normalizeHttpError } from "../../errors.ts";
 import { createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
 import type { CredentialMaterial } from "../../types.ts";
@@ -142,7 +142,7 @@ export function createServiceAccountTokenSource(
     );
 
     exchanges++;
-    const res = await boundedFetch(material.tokenUri, {
+    const res = await fetchDocument(material.tokenUri, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }).toString(),
@@ -151,7 +151,7 @@ export function createServiceAccountTokenSource(
       policy: endpointPolicy,
       ...(signal !== undefined ? { signal } : {}),
     });
-    const text = await res.text();
+    const text = res.ok ? await res.text() : await readRefusalBody(res);
     if (!res.ok) {
       // `normalizeHttpError` already scrubs a credential-shaped body wholesale, and the message it
       // builds names the status and a bounded snippet -- never the assertion that was sent.

@@ -19,7 +19,7 @@
 // straight into a `CredentialStore`.
 
 import { createEndpointPolicy } from "../../endpoint-policy.ts";
-import { ProviderRequestError, boundedFetch } from "../../http.ts";
+import { ProviderRequestError, fetchDocument, readRefusalBody } from "../../http.ts";
 import { winterUserAgent } from "../../identity.ts";
 import type { LoginConfig, OAuthTokens } from "../openai/pkce.ts";
 
@@ -78,7 +78,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 async function postForm(url: string, fields: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> }> {
   const built = createEndpointPolicy(new URL(url).origin, { generated: true });
   if (!built.ok) throw new ProviderRequestError({ code: "capability", message: built.reason, retryable: false });
-  const response = await boundedFetch(url, {
+  const response = await fetchDocument(url, {
     method: "POST",
     // WS-13b: Winter names itself on the device request and on every poll, in the HEADER as well as
     // in `identity`. The form field is what the vendor's flow reads; the user-agent is what its
@@ -89,7 +89,7 @@ async function postForm(url: string, fields: Record<string, string>): Promise<{ 
     maxBodyBytes: 512 * 1024,
     timeoutMs: 30_000,
   });
-  const text = await response.text().catch(() => "");
+  const text = response.ok ? await response.text() : await readRefusalBody(response);
   let body: Record<string, unknown> = {};
   try {
     const parsed: unknown = JSON.parse(text);

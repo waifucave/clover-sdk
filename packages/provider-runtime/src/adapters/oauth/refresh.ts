@@ -28,7 +28,7 @@
 
 import { CredentialResolutionError, redactRef } from "../../credentials/types.ts";
 import { createEndpointPolicy } from "../../endpoint-policy.ts";
-import { boundedFetch } from "../../http.ts";
+import { fetchDocument } from "../../http.ts";
 import { winterUserAgent } from "../../identity.ts";
 import type { CredentialMaterial, CredentialRef, CredentialStore } from "../../types.ts";
 
@@ -128,7 +128,7 @@ async function performRefresh(input: RefreshOauthMaterialInput): Promise<OauthMa
 
   const fields = { grant_type: "refresh_token", client_id: clientId, refresh_token: existing.refreshToken, ...(input.extraFields ?? {}) };
   const asJson = input.bodyEncoding === "json";
-  const response = await boundedFetch(tokenUrl, {
+  const response = await fetchDocument(tokenUrl, {
     method: "POST",
     // WS-13b: a token endpoint is a vendor request like any other, so Winter names itself here too.
     // Lanes A2/O build their flows on this helper; an identity that stopped at the chat endpoint
@@ -141,7 +141,7 @@ async function performRefresh(input: RefreshOauthMaterialInput): Promise<OauthMa
   });
   if (!response.ok) {
     // Drained, never read into the message: a rejected-grant body quotes the grant it rejected.
-    await response.text().catch(() => "");
+    void response.body?.cancel().catch(() => {});
     throw new CredentialResolutionError("io", `oauth refresh for ${where} failed with HTTP ${response.status}`);
   }
 

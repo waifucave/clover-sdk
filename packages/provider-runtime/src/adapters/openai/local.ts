@@ -23,7 +23,7 @@
 
 import { withHistoryRecovery } from "../history-recovery.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
-import { boundedFetch } from "../../http.ts";
+import { fetchDocument } from "../../http.ts";
 import type { CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
 import { chatTurn, type ChatTurnOptions } from "./chat-completions.ts";
 import { responsesTurn } from "./responses.ts";
@@ -117,14 +117,14 @@ interface OllamaTag {
  * `/v1` and the native surface does not. Same origin means `boundedFetch`'s first-hop rule still
  * holds, so this is not a hole in the endpoint policy.
  */
-async function fetchOllamaTags(ctx: DiscoveryContext, endpoint: { baseUrl: string; policy: Parameters<typeof boundedFetch>[1]["policy"] }, headers: Record<string, string>, options: LocalAdapterOptions): Promise<ModelCatalogResult> {
+async function fetchOllamaTags(ctx: DiscoveryContext, endpoint: { baseUrl: string; policy: Parameters<typeof fetchDocument>[1]["policy"] }, headers: Record<string, string>, options: LocalAdapterOptions): Promise<ModelCatalogResult> {
   const url = `${new URL(endpoint.baseUrl).origin}/api/tags`;
-  const response = await boundedFetch(url, {
+  const response = await fetchDocument(url, {
     method: "GET",
     headers,
     policy: endpoint.policy,
     maxBodyBytes: ctx.limits.maxBytes,
-    timeoutMs: options.headerTimeoutMs ?? DEFAULT_HEADER_TIMEOUT_MS,
+    timeoutMs: Math.min(ctx.limits.timeoutMs, options.headerTimeoutMs ?? DEFAULT_HEADER_TIMEOUT_MS),
     ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
   });
   if (!response.ok) throw await httpErrorFrom(response);

@@ -230,7 +230,17 @@ function transportError(err: unknown, callerAborted: boolean, timedOut: boolean,
   return new ProviderRequestError({ code: "network", message: err instanceof Error ? err.message : String(err), retryable: true });
 }
 
-export async function boundedFetch(url: string, init: BoundedFetchInit): Promise<Response> {
+export function boundedFetch(url: string, init: BoundedFetchInit): Promise<Response> {
+  return fetchResponse(url, init, false);
+}
+
+/** JSON operations have no stream reader to enforce a stall timeout. Allow
+ * their own header budget again for the document, never for a generation. */
+export function fetchDocument(url: string, init: BoundedFetchInit): Promise<Response> {
+  return fetchResponse(url, init, true);
+}
+
+async function fetchResponse(url: string, init: BoundedFetchInit, document: boolean): Promise<Response> {
   const maxRedirects = init.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
   // `body` and `method` are pulled OUT of the spread: a redirect can change either, and spreading
   // `requestInit` verbatim across a hop would silently re-add the original of each.
@@ -298,7 +308,7 @@ export async function boundedFetch(url: string, init: BoundedFetchInit): Promise
     const location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
     if (location === null) {
       if (response.body === null) return response;
-      const deadlineMs = response.ok ? undefined : Math.min(timeoutMs, REFUSAL_BODY_MS);
+      const deadlineMs = response.ok ? (document ? timeoutMs : undefined) : Math.min(timeoutMs, REFUSAL_BODY_MS);
       return new Response(capBody(response.body, maxBodyBytes, signal, () => controller.abort(), turnActivity(init), deadlineMs), {
         status: response.status,
         statusText: response.statusText,

@@ -62,7 +62,7 @@ import type {
 } from "../../types.ts";
 import { CREDENTIAL_HEADER_NAMES, applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
 import { THINKING_ENABLED_NEEDS_BUDGET } from "../refusals.ts";
-import { ProviderRequestError, boundedFetch, readRefusalBody } from "../../http.ts";
+import { ProviderRequestError, fetchDocument, readRefusalBody } from "../../http.ts";
 import { fetchTurn } from "../turn-connection.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { historyRequestError } from "../history-refusal.ts";
@@ -1012,7 +1012,7 @@ export function createBedrockConverseAdapter(options: BedrockAdapterOptions): Be
     const policy = policyFor(base, ctx);
     const url = `${base.url}${path}`;
     const { headers, secrets } = await signedRequest(ctx, policy, "GET", url, new Uint8Array(0), region);
-    const response = await boundedFetch(url, {
+    const response = await fetchDocument(url, {
       method: "GET",
       headers,
       timeoutMs: Math.min(timeoutMs, ctx.limits.timeoutMs),
@@ -1025,7 +1025,7 @@ export function createBedrockConverseAdapter(options: BedrockAdapterOptions): Be
 
   async function foundationModels(ctx: DiscoveryContext): Promise<Array<{ modelId: string; modelName?: string; inputModalities?: string[]; responseStreamingSupported?: boolean }>> {
     const { response, secrets } = await callControlPlane(ctx, "/foundation-models");
-    const text = await response.text();
+    const text = response.ok ? await response.text() : await readRefusalBody(response);
     if (!response.ok) throw new ProviderRequestError(normalizeBedrockError(response.status, response.headers, text, secrets));
     let parsed: unknown;
     try {
