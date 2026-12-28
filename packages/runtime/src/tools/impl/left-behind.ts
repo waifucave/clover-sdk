@@ -39,13 +39,14 @@ export function adoptLeftBehind(left: LeftBehind, input: { command: string; desc
   const escaped = left.escaped === true;
   const description = `Left running by: ${input.description}${escaped ? " (one escaped the process holder)" : ""}`;
   const emitter = { emitFrame: ctx.emitFrame, sessionId: ctx.sessionId };
-  startTracking({
+  const task = startTracking({
     taskId, kind: "bash", outputPath, description, command: input.command, isBackgrounded: true, adopted: true,
     stopOwnedProcess: () => left.stop(),
     ...(ctx.toolUseId !== undefined ? { toolUseId: ctx.toolUseId } : {}),
     ...(ctx.agentId !== undefined ? { ownerAgentId: ctx.agentId } : {}),
     emitter,
   });
+  if (ctx.taskOutputRoot !== undefined) task.hostOnly = true;
   const changed = () => {
     try {
       ctx.emitFrame({ type: "system", subtype: "background_tasks_changed", tasks: listRunningTasks().map(toBackgroundTasksChangedEntry), uuid: randomUUID(), session_id: ctx.sessionId });

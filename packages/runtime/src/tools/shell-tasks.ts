@@ -278,7 +278,6 @@ export function createShellTasks(deps: ShellTasksDeps): ShellTasks {
       if (structured === undefined) throw new ShellTaskError(errorText(result.output));
       if (structured.task_id !== undefined && structured.output_file !== undefined) {
         // The kit's commands tell its sink, never the runtime's model queue.
-        markTaskHostOnly(structured.task_id);
         return { task_id: structured.task_id, output_file: structured.output_file };
       }
       return { output: structured.output ?? "", exit_code: structured.exit_code ?? null, wall_time_seconds: Math.round((clock.now() - started) / 10) / 100 };

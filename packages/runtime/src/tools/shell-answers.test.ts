@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync, readFileSync } from "node:fs";
 import { resetBackgroundTaskRootForTest } from "./background-tasks.ts";
+import { clearNotificationQueue, notificationQueueFor } from "../subagents/notification-queue.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createShellTasks, type ShellSpawner, type ShellTasks } from "./shell-tasks.ts";
@@ -12,12 +13,21 @@ let kit: ShellTasks;
 let root: string;
 function setup(spawner: ShellSpawner) {
   root = realpathSync(mkdtempSync(join(tmpdir(), "shell-answers-")));
-  kit = createShellTasks({ cwd: root, outputDir: root, sandboxSettings: { enabled: false }, spawner });
+  kit = createShellTasks({ cwd: root, sessionId: root, outputDir: root, sandboxSettings: { enabled: false }, spawner });
 }
 afterEach(() => {
   kit.dispose();
+  clearNotificationQueue(root);
   resetBackgroundTaskRuntimeForTest();
   rmSync(root, { recursive: true, force: true });
+});
+
+test("an immediately completed shell kit task does not also notify the model", async () => {
+  setup(async () => done);
+  await kit.exec_command({ cmd: "example", run_in_background: true });
+  for (let i = 0; i < 100 && kit.list().length; i++) await Bun.sleep(5);
+  expect(kit.list()).toEqual([]);
+  expect(notificationQueueFor(root).drainFor()).toHaveLength(0);
 });
 
 test("stdout and stderr each keep UTF-8 characters split between chunks", async () => {
@@ -46,4 +56,5 @@ test("a standalone command's surviving child has an output file in the kit", asy
   expect(child?.output_file).toBe(join(root, "tasks", child!.task_id + ".output"));
   for (let i = 0; i < 100 && kit.list().length; i++) await Bun.sleep(5);
   expect(readFileSync(child!.output_file, "utf8")).toBe("child");
+  expect(notificationQueueFor(root).drainFor()).toHaveLength(0);
 });
