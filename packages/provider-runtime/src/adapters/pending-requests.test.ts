@@ -63,3 +63,27 @@ test("Bedrock applies the generation stall budget to non-streaming Converse too"
   const events = await stalled(() => collect(adapter.streamTurn(request, context("bedrock"))));
   expect(events).toMatchObject([{ type: "error", error: { code: "stall", retryable: false } }]);
 });
+
+test("a device login does not sleep past its deadline and then poll", async () => {
+  const { runDeviceCodeFlow } = await import("./oauth/device-code.ts");
+  for (const expired of [false, true]) {
+    const states: boolean[] = [];
+    let sends = 0;
+    const err = await runWithProviderTransport(async () => {
+      sends++;
+      if (sends === 1) return Response.json({
+        device_code: "fixture", user_code: "fixture", verification_uri: "https://example.invalid", interval: 0,
+        expires_in: expired ? 0 : 60,
+      });
+      return Response.json({ error: "expired_token" }, { status: 400 });
+    }, () => runDeviceCodeFlow({
+      clientId: "fixture", scope: "fixture", identity: { field: "referrer", value: "fixture" },
+      deviceCodeUrl: "https://example.invalid/device", tokenUrl: "https://example.invalid/token",
+      timeoutMs: 30, pollIntervalMs: 80, onAuthStatus: s => states.push(s.isAuthenticating),
+    }).catch(e => e));
+    expect(sends).toBe(1);
+    expect(err).toMatchObject({ code: "auth", retryable: false });
+    expect(err.message).toMatch(/timed out|expired/i);
+    expect(states.at(-1)).toBe(false);
+  }
+});

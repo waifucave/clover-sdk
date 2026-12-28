@@ -54,6 +54,7 @@ interface DeviceCodeResponse {
   verification_uri?: unknown;
   verification_uri_complete?: unknown;
   interval?: unknown;
+  expires_in?: unknown;
 }
 
 interface TokenResponse {
@@ -75,7 +76,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  * elsewhere. Returns the parsed body AND the status, because RFC 8628 puts `authorization_pending`
  * and `slow_down` in a 400 body — a status-only reading cannot tell "still waiting" from "denied".
  */
-async function postForm(url: string, fields: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> }> {
+async function postForm(url: string, fields: Record<string, string>, signal?: AbortSignal): Promise<{ status: number; body: Record<string, unknown> }> {
   const built = createEndpointPolicy(new URL(url).origin, { generated: true });
   if (!built.ok) throw new ProviderRequestError({ code: "capability", message: built.reason, retryable: false });
   const response = await fetchDocument(url, {
@@ -88,6 +89,7 @@ async function postForm(url: string, fields: Record<string, string>): Promise<{ 
     policy: built.policy,
     maxBodyBytes: 512 * 1024,
     timeoutMs: 30_000,
+    ...(signal ? { signal } : {}),
   });
   const text = response.ok ? await response.text() : await readRefusalBody(response);
   let body: Record<string, unknown> = {};
@@ -152,21 +154,39 @@ export async function runDeviceCodeFlow(cfg: DeviceCodeConfig): Promise<OAuthTok
   const vendorIntervalMs = typeof payload.interval === "number" && payload.interval >= 0 ? payload.interval * 1000 : undefined;
   let intervalMs = Math.max(vendorIntervalMs ?? 0, cfg.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS);
   const slowDownStepMs = cfg.slowDownStepMs ?? DEFAULT_SLOW_DOWN_STEP_MS;
-  const deadline = Date.now() + (cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const lifetime = typeof payload.expires_in === "number" && Number.isFinite(payload.expires_in) ? payload.expires_in * 1000 : Infinity;
+  const deadline = Date.now() + Math.min(lifetime, cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const timedOut = (): never => {
+    const message = "The device login timed out. Start sign-in again to get a new code.";
+    cfg.onAuthStatus?.({ isAuthenticating: false, error: message });
+    throw new ProviderRequestError({ code: "auth", message, retryable: false });
+  };
 
   for (;;) {
-    if (Date.now() >= deadline) {
-      cfg.onAuthStatus?.({ isAuthenticating: false, error: "the device login timed out" });
-      throw new ProviderRequestError({ code: "auth", message: "the device login timed out before the code was approved", retryable: false });
-    }
-    await sleep(intervalMs);
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return timedOut();
+    await sleep(Math.min(intervalMs, remaining));
+    const budget = deadline - Date.now();
+    if (budget <= 0 || intervalMs >= remaining) return timedOut();
 
-    const poll = await postForm(cfg.tokenUrl, {
-      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-      device_code: deviceCode,
-      client_id: cfg.clientId,
-      ...identityField,
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), budget);
+    let poll: Awaited<ReturnType<typeof postForm>>;
+    try {
+      poll = await postForm(cfg.tokenUrl, {
+        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+        device_code: deviceCode,
+        client_id: cfg.clientId,
+        ...identityField,
+      }, controller.signal);
+    } catch (error) {
+      if (controller.signal.aborted) return timedOut();
+      cfg.onAuthStatus?.({ isAuthenticating: false, error: "Could not check the device login. Check the connection and try again." });
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (Date.now() >= deadline) return timedOut();
     const body = poll.body as TokenResponse;
 
     if (typeof body.access_token === "string" && body.access_token.length > 0) {
