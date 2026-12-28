@@ -22,6 +22,12 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+test("a synchronous launch failure leaves no running command", async () => {
+  setup(() => { throw new Error("runner unavailable"); });
+  await expect(kit.exec_command({ cmd: "example", run_in_background: true })).rejects.toThrow("runner unavailable");
+  expect(kit.list()).toEqual([]);
+});
+
 test("an immediately completed shell kit task does not also notify the model", async () => {
   setup(async () => done);
   await kit.exec_command({ cmd: "example", run_in_background: true });

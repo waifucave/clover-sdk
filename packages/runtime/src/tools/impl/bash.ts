@@ -729,7 +729,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   let startReport: RunCommandStartReport | undefined;
   let spawned!: () => void;
   const hasSpawned = new Promise<void>((r) => { spawned = r; });
-  const completion = (ctx.shellRunner ?? runCommand)({
+  const options: Parameters<typeof runCommand>[0] = {
     ...runOptions,
     command: input.command,
     timeoutMs,
@@ -751,7 +751,18 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
     },
     onStdout: (c) => outStream.write(c),
     onStderr: (c) => outStream.write(c),
-  });
+  };
+  let completion: Promise<RunCommandResult>;
+  try {
+    completion = (ctx.shellRunner ?? runCommand)(options);
+  } catch (error) {
+    // A host runner may throw before it returns a promise. No start frame
+    // has been sent yet, so undo the provisional registration.
+    removeTask(taskId);
+    outStream.end();
+    perCommand.release();
+    throw error;
+  }
 
   ctx.emitFrame({
     type: "system",
