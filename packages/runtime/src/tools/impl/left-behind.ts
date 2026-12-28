@@ -20,7 +20,7 @@ export function adoptLeftBehind(left: LeftBehind, input: { command: string; desc
   let taskId: string;
   let outputPath: string;
   try {
-    ({ taskId, outputPath } = createBackgroundTask("bash"));
+    ({ taskId, outputPath } = createBackgroundTask("bash", ctx.taskOutputRoot));
   } catch {
     // No task root configured (a bare engine): a row without an output file still lets TaskStop reach them.
     taskId = randomUUID();
@@ -33,6 +33,7 @@ export function adoptLeftBehind(left: LeftBehind, input: { command: string; desc
     out = outputPath !== "" ? openTaskOutputStream(outputPath) : undefined;
   } catch {
     out = undefined;
+    outputPath = "";
   }
   left.onOutput((chunk) => out?.write(chunk));
   const escaped = left.escaped === true;
@@ -62,8 +63,9 @@ export function adoptLeftBehind(left: LeftBehind, input: { command: string; desc
     /* as above */
   }
   changed();
-  void left.done.then(() => {
-    out?.end();
+  void left.done.then(async () => {
+    const stream = out;
+    if (stream) await new Promise<void>((resolve) => stream.end(() => resolve()));
     if (getTask(taskId)?.status !== "running") return; // stopped first: its own door already said so
     // An escape the holder saw only later (once everything it could stop had ended) is said here.
     const tail = left.escaped === true && !escaped ? `; ${ESCAPED_NOTE}` : "";

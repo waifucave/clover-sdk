@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, readFileSync } from "node:fs";
+import { resetBackgroundTaskRootForTest } from "./background-tasks.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createShellTasks, type ShellSpawner, type ShellTasks } from "./shell-tasks.ts";
@@ -30,4 +31,19 @@ test("stdout and stderr each keep UTF-8 characters split between chunks", async 
     return done;
   });
   expect(await kit.exec_command({ cmd: "example" })).toMatchObject({ output: "🌍\né" });
+});
+
+test("a standalone command's surviving child has an output file in the kit", async () => {
+  resetBackgroundTaskRootForTest();
+  let finish!: () => void;
+  const ended = new Promise<void>((resolve) => { finish = resolve; });
+  setup(async () => ({ ...done, leftBehind: {
+    pid: 1, stop: finish, done: ended, onOutput: (write) => write(Buffer.from("child")),
+  } }));
+  await kit.exec_command({ cmd: "example" });
+  const [child] = kit.list();
+  finish();
+  expect(child?.output_file).toBe(join(root, "tasks", child!.task_id + ".output"));
+  for (let i = 0; i < 100 && kit.list().length; i++) await Bun.sleep(5);
+  expect(readFileSync(child!.output_file, "utf8")).toBe("child");
 });
