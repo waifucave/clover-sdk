@@ -74,17 +74,17 @@ function resolveOutputPath(taskId: string, ctx: ToolExecutionContext): string | 
   return realFallback.startsWith(realTasksDir + sep) ? fallback : undefined;
 }
 
-async function waitForTerminal(taskId: string, timeoutMs: number): Promise<void> {
+async function waitForTerminal(taskId: string, timeoutMs: number, signal?: AbortSignal): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   // An UNTRACKED task (registry has no record -- see resolveOutputPath's own fallback) has no
   // observable status in this phase; blocking on it would wait out the full timeout for no reason,
   // so this returns immediately rather than polling nothing (WS-06 §7.3: the task store, not this
   // tool, owns durable lifecycle -- an untracked task's live status is a real, accepted gap here).
   if (!getTask(taskId)) return;
-  while (Date.now() < deadline) {
+  while (!signal?.aborted && Date.now() < deadline) {
     const t = getTask(taskId);
     if (!t || t.status !== "running") return;
-    await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, Math.min(50, deadline - Date.now())));
   }
 }
 
@@ -106,7 +106,8 @@ const taskOutputExecutor: ToolExecutor = {
 
     const { effective: effectiveTimeout, wasClamped } = resolveClampedTimeout(parsed.timeout);
     if (parsed.block) {
-      await waitForTerminal(parsed.task_id, effectiveTimeout);
+      await waitForTerminal(parsed.task_id, effectiveTimeout, ctx.signal);
+      if (ctx.signal?.aborted) return { output: "Error: TaskOutput wait interrupted.", isError: true };
     }
 
     const outputPath = resolveOutputPath(parsed.task_id, ctx);
