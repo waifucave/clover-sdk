@@ -142,7 +142,7 @@ function parseInput(raw: unknown): GrepInput {
     ["head_limit", headLimit],
     ["offset", offset],
   ] as const) {
-    if (value !== undefined && typeof value !== "number") throw new Error(`${key} must be a number`);
+    if (value !== undefined && (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)) throw new Error(`${key} must be a non-negative integer`);
   }
   // T8 rider ("Grep negative head_limit/offset validation"): a bare `typeof !== "number"` check
   // (above) lets a NEGATIVE value straight through -- `head_limit: -5`/`offset: -1` would otherwise
@@ -372,83 +372,85 @@ interface ScanOptions {
   onlyMatch: boolean;
   multiline: boolean;
 }
-interface PerFileResult {
-  matchedCount: number; // non-multiline: distinct matching LINES; multiline: distinct MATCHES
-  contentRows: GrepContentRow[];
+// Count all hits for total, but only build the requested page.
+interface ContentPage {
+  offset: number;
+  take: number;
+  total: number;
+  rows: GrepContentRow[];
 }
 
-function scanFileLineByLine(file: string, text: string, opts: ScanOptions): PerFileResult {
-  const lines = text.split("\n");
-  const testRe = new RegExp(opts.pattern, opts.caseInsensitive ? "i" : "");
-  const matchedIdx: number[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (testRe.test(lines[i] ?? "")) matchedIdx.push(i);
-  }
-  if (matchedIdx.length === 0) return { matchedCount: 0, contentRows: [] };
-
-  const rowKind = new Map<number, boolean>(); // lineIndex -> isMatch
-  for (const i of matchedIdx) rowKind.set(i, true);
-  for (const i of matchedIdx) {
-    for (let c = i - opts.before; c <= i + opts.after; c++) {
-      if (c < 0 || c >= lines.length || rowKind.has(c)) continue;
-      rowKind.set(c, false);
-    }
-  }
-
-  const orderedIdx = [...rowKind.keys()].sort((a, b) => a - b);
-  const globalRe = new RegExp(opts.pattern, "g" + (opts.caseInsensitive ? "i" : ""));
-  const contentRows: GrepContentRow[] = [];
-  for (const idx of orderedIdx) {
-    const isMatch = rowKind.get(idx) === true;
-    const lineText = lines[idx] ?? "";
-    if (isMatch && opts.onlyMatch) {
-      globalRe.lastIndex = 0;
-      const found = [...lineText.matchAll(globalRe)];
-      const matches = found.length > 0 ? found.map((m) => m[0]) : [lineText];
-      for (const matchedText of matches) {
-        contentRows.push({ file, text: matchedText, match: true, ...(opts.showLineNumbers ? { line: idx + 1 } : {}) });
-      }
-    } else {
-      contentRows.push({ file, text: lineText, ...(isMatch ? { match: true as const } : {}), ...(opts.showLineNumbers ? { line: idx + 1 } : {}) });
-    }
-  }
-  return { matchedCount: matchedIdx.length, contentRows };
+function selected(page: ContentPage): boolean {
+  return page.total++ >= page.offset && page.rows.length < page.take;
 }
 
-function scanFileMultiline(file: string, text: string, opts: ScanOptions): PerFileResult {
-  const re = new RegExp(opts.pattern, "gs" + (opts.caseInsensitive ? "i" : ""));
-  const matches = [...text.matchAll(re)];
-  if (matches.length === 0) return { matchedCount: 0, contentRows: [] };
-
-  const lineStartOffsets: number[] = [0];
-  for (let i = 0; i < text.length; i++) if (text[i] === "\n") lineStartOffsets.push(i + 1);
-  const lineOf = (charIdx: number): number => {
-    let lo = 0;
-    let hi = lineStartOffsets.length - 1;
-    let ans = 0;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (lineStartOffsets[mid]! <= charIdx) {
-        ans = mid;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    return ans;
+function scanFileLineByLine(file: string, text: string, opts: ScanOptions, mode: OutputMode, page: ContentPage): number {
+  const re = new RegExp(opts.pattern, opts.caseInsensitive ? "i" : "");
+  const only = mode === "content" && opts.onlyMatch ? new RegExp(re.source, re.flags + "g") : undefined;
+  const emit = (line: number, value: string, match: boolean) => {
+    if (selected(page)) page.rows.push({ file, text: value, ...(match ? { match: true as const } : {}), ...(opts.showLineNumbers ? { line } : {}) });
   };
-
-  const lines = text.split("\n");
-  const contentRows: GrepContentRow[] = [];
-  for (const m of matches) {
-    const startIdx = m.index ?? 0;
-    const lastCharIdx = m[0].length > 0 ? startIdx + m[0].length - 1 : startIdx;
-    const startLine = lineOf(startIdx);
-    const endLine = lineOf(lastCharIdx);
-    const displayText = opts.onlyMatch ? m[0] : lines.slice(startLine, endLine + 1).join("\n");
-    contentRows.push({ file, text: displayText, match: true, ...(opts.showLineNumbers ? { line: startLine + 1 } : {}) });
+  let count = 0;
+  let line = 0;
+  let lastShown = 0;
+  let afterThrough = 0;
+  // A ring of preceding lines lets us merge overlapping context windows in order.
+  const before: string[] = [];
+  for (let start = 0; start < text.length; ) {
+    const nl = text.indexOf("\n", start);
+    const end = nl === -1 ? text.length : nl;
+    const value = text.slice(start, nl > start && text.charCodeAt(nl - 1) === 13 ? nl - 1 : end);
+    start = end + 1;
+    line++;
+    if (re.test(value)) {
+      count++;
+      if (mode === "files_with_matches") return count;
+      if (mode === "count") continue;
+      for (let i = Math.max(lastShown + 1, line - opts.before); i < line; i++) emit(i, before[i % opts.before]!, false);
+      if (only) {
+        for (const match of value.matchAll(only)) emit(line, match[0], true);
+      } else {
+        emit(line, value, true);
+      }
+      lastShown = line;
+      afterThrough = line + opts.after;
+    } else if (mode === "content") {
+      if (line <= afterThrough) {
+        emit(line, value, false);
+        lastShown = line;
+      } else if (opts.before > 0) {
+        before[line % opts.before] = value;
+      }
+    }
   }
-  return { matchedCount: matches.length, contentRows };
+  return count;
+}
+
+function scanFileMultiline(file: string, text: string, opts: ScanOptions, mode: OutputMode, page: ContentPage): number {
+  const re = new RegExp(opts.pattern, "gs" + (opts.caseInsensitive ? "i" : ""));
+  let count = 0;
+  let line = 1;
+  let lineStart = 0;
+  let nextBreak = text.indexOf("\n");
+  for (const match of text.matchAll(re)) {
+    count++;
+    if (mode === "files_with_matches") return count;
+    if (mode !== "content" || !selected(page)) continue;
+    const start = match.index!;
+    while (nextBreak !== -1 && nextBreak < start) {
+      line++;
+      lineStart = nextBreak + 1;
+      nextBreak = text.indexOf("\n", lineStart);
+    }
+    let value = match[0];
+    if (!opts.onlyMatch) {
+      const last = start + Math.max(0, value.length - 1);
+      const end = nextBreak >= last || nextBreak === -1 ? nextBreak : text.indexOf("\n", last);
+      value = text.slice(lineStart, end === -1 ? text.length : end);
+    }
+    page.rows.push({ file, text: value, match: true, ...(opts.showLineNumbers ? { line } : {}) });
+  }
+  return count;
 }
 
 // --- dispatch ------------------------------------------------------------------------------------
@@ -538,7 +540,10 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
 
   const matchingFiles: string[] = [];
   const counts: Record<string, number> = {};
-  const allContentRows: GrepContentRow[] = [];
+  const headLimitInput = input.head_limit ?? 250;
+  const offsetInput = input.offset ?? 0;
+  const take = headLimitInput === 0 ? Infinity : headLimitInput;
+  const content: ContentPage = { offset: offsetInput, take, total: 0, rows: [] };
   const deadline = Date.now() + SCAN_DEADLINE_MS;
   let scanTruncatedByDeadline = false;
   let skippedOversized = 0;
@@ -574,23 +579,13 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
     }
     if (looksBinary(buf)) continue;
 
-    let result: PerFileResult;
-    try {
-      const text = buf.toString("utf8");
-      result = scanOpts.multiline ? scanFileMultiline(file, text, scanOpts) : scanFileLineByLine(file, text, scanOpts);
-    } catch {
-      continue;
-    }
-    if (result.matchedCount === 0) continue;
+    const scan = scanOpts.multiline ? scanFileMultiline : scanFileLineByLine;
+    const count = scan(file, buf.toString("utf8"), scanOpts, mode, content);
+    if (count === 0 || mode === "content") continue;
 
     matchingFiles.push(file);
-    counts[file] = result.matchedCount;
-    if (mode === "content") allContentRows.push(...result.contentRows);
+    counts[file] = count;
   }
-
-  const headLimitInput = input.head_limit ?? 250;
-  const offsetInput = input.offset ?? 0;
-  const take = headLimitInput === 0 ? Infinity : headLimitInput;
 
   // Fix round 1: a file skipped for being oversized means this scan's OWN view of "what matches"
   // is incomplete regardless of how many rows happen to fit under head_limit -- `truncated` must
@@ -602,7 +597,7 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
   }
 
   const page = {
-    total: mode === "content" ? allContentRows.length : matchingFiles.length,
+    total: mode === "content" ? content.total : matchingFiles.length,
     limit: headLimitInput, offset: offsetInput, skippedOversized,
     ...(scanTruncatedByDeadline ? { timedOut: true as const } : {}),
   };
@@ -616,8 +611,8 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
     for (const f of shown) shownCounts[f] = counts[f]!;
     result = { mode, counts: shownCounts, truncated, ...page };
   } else {
-    const { shown, truncated } = paginate(allContentRows);
-    result = { mode, content: shown, truncated, ...page };
+    const truncated = scanTruncatedByDeadline || skippedOversized > 0 || content.total > offsetInput + content.rows.length;
+    result = { mode, content: content.rows, truncated, ...page };
   }
 
   return { output: JSON.stringify(result) };
