@@ -3,8 +3,8 @@ import { guestToolUnsupported } from "../../guest/file-session.ts";
 // Deprecated in favor of `Read` on the task's output file (model-readable per WS-06 §3.5's own
 // "Read supersedes TaskOutput") -- Winter preserves the tool for pinned compatibility and the file
 // as the primary path. Shares the background-task-runtime.ts registry with bash.ts/monitor.ts.
-import { existsSync } from "node:fs";
-import { readInFolder } from "../no-follow-write.ts";
+import { existsSync, readSync } from "node:fs";
+import { withFolderReader } from "../no-follow-write.ts";
 import { join, sep } from "node:path";
 import "../descriptors/task-output.ts";
 import { replaceExecutor, type ToolExecutor, type ToolExecutionContext } from "../registry.ts";
@@ -114,18 +114,27 @@ const taskOutputExecutor: ToolExecutor = {
       return { output: `Error: TaskOutput: unknown task_id "${parsed.task_id}". Use the task id from the launch result.`, isError: true };
     }
 
-    let content: string;
+    let capped: string;
     try {
       // 0.0.77: never through a link a sandboxed command put at `tasks/` or at the file (no-follow-write.ts).
-      content = readInFolder(outputPath).toString("utf8");
+      capped = withFolderReader(outputPath, (fd, size) => {
+        const bytes = Buffer.alloc(Math.min(size, INLINE_CAP * 4));
+        let n = 0;
+        while (n < bytes.length) {
+          const got = readSync(fd, bytes, n, bytes.length - n, n);
+          if (!got) break;
+          n += got;
+        }
+        const content = bytes.toString("utf8", 0, n);
+        if (content.length <= INLINE_CAP) return content;
+        const shown = content.slice(0, INLINE_CAP).replace(/[\uD800-\uDBFF]$/, "");
+        const cut = n < size ? `${shown.length} characters shown from ${size} bytes` : `cut at ${shown.length} of ${content.length} characters`;
+        return `${shown}\n[${cut}. Read the file named below.]`;
+      });
     } catch {
       return { output: `Error: TaskOutput: output file for task_id "${parsed.task_id}" could not be read`, isError: true };
     }
 
-    const capped =
-      content.length > INLINE_CAP
-        ? `${content.slice(0, INLINE_CAP)}\n[cut at ${INLINE_CAP} of ${content.length} characters. Read the file named below.]`
-        : content;
     const status = getTask(parsed.task_id)?.status;
     const lines = [capped.length > 0 ? capped : "(no output yet)"];
     if (status) lines.push(`[task status: ${status}]`);

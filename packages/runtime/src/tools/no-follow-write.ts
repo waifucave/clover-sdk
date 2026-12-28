@@ -520,11 +520,16 @@ export function writeInFolder(path: string, data: string | Uint8Array, how: "app
 
 /** Read a file in a runtime-made folder through one verified descriptor (never through a link planted at it or above it). */
 export function readInFolder(path: string): Buffer {
+  return withFolderReader(path, readAll);
+}
+
+/** Read through the same verified descriptor when only a preview is needed. */
+export function withFolderReader<T>(path: string, read: (fd: number, size: number) => T): T {
   const plan = planInFolder(path);
   if (plan.existing === undefined) throw new NoFollowWriteError("missing", `"${path}" does not exist`);
   const target = openPlanned(plan, { mode: "read", refuseHardLinks: true });
   try {
-    return readAll(target.fd);
+    return read(target.fd, target.stat.size);
   } finally {
     closeTarget(target);
   }
