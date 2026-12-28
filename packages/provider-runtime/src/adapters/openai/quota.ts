@@ -155,18 +155,32 @@ export class QuotaManager {
     return { ...this.totals };
   }
 
-  async acquire(): Promise<void> {
+  async acquire(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) throw new DOMException("Codex request stopped", "AbortError");
     if (this.active < this.maxConcurrent) {
       this.active++;
       return;
     }
-    await new Promise<void>((resolve) => this.waiters.push(resolve));
-    this.active++;
+    await new Promise<void>((resolve, reject) => {
+      const granted = () => {
+        signal?.removeEventListener("abort", cancel);
+        resolve();
+      };
+      const cancel = () => {
+        this.waiters = this.waiters.filter(waiter => waiter !== granted);
+        reject(new DOMException("Codex request stopped", "AbortError"));
+      };
+      this.waiters.push(granted);
+      signal?.addEventListener("abort", cancel, { once: true });
+    });
   }
 
   release(): void {
-    this.active = Math.max(0, this.active - 1);
-    this.waiters.shift()?.();
+    // Hand the slot directly to the next waiter. A new caller must not
+    // take it before the waiting promise's continuation gets to run.
+    const next = this.waiters.shift();
+    if (next) next();
+    else this.active = Math.max(0, this.active - 1);
   }
 
   /** Waits out a known limit window, ABORTABLY: an interrupt must not have to outlast a quota reset. */

@@ -87,3 +87,26 @@ test("a device login does not sleep past its deadline and then poll", async () =
     expect(states.at(-1)).toBe(false);
   }
 });
+
+test("Stop releases a queued Codex turn without waiting for another turn to finish", async () => {
+  const { QuotaManager } = await import("./openai/quota.ts");
+  const { createCodexOauthAdapter } = await import("./openai/codex-oauth.ts");
+  const quota = new QuotaManager({ maxConcurrent: 1 });
+  const ctx = context("codex-oauth");
+  if (ctx.authRef.kind !== "keychain") throw new Error("expected a fixture reference");
+  ctx.credentials = createMemoryCredentialStore([[ctx.authRef, { kind: "oauth", accessToken: "fixture", accountId: "fixture" }]]);
+  const adapter = createCodexOauthAdapter({ ...options, quota });
+  await quota.acquire();
+  const caller = new AbortController();
+  let requests = 0;
+  const waiting = runWithProviderTransport(async () => { requests++; return new Response(null, { status: 400 }); },
+    () => collect(adapter.streamTurn({ ...request, signal: caller.signal }, ctx)));
+  await Bun.sleep(5);
+  caller.abort();
+  const result = await Promise.race([waiting, Bun.sleep(300).then(() => "still waiting")]);
+  quota.release();
+  expect(result).toMatchObject([{ type: "error", error: { code: "aborted", retryable: false } }]);
+  await quota.acquire();
+  quota.release();
+  expect(requests).toBe(0);
+});

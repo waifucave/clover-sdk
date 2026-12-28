@@ -346,10 +346,11 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
   }
 
   try {
-    await quota.acquire();
+    await quota.acquire(req.signal);
   } catch (err) {
     plan.socket?.finish();
-    throw err;
+    yield errorEvent(err);
+    return;
   }
   try {
     for await (const event of streamResponsesTurn(plan, req.signal)) {
