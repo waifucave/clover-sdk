@@ -670,8 +670,9 @@ function toFunctionCallingConfig(choice: NonNullable<TurnRequest["toolChoice"]>)
 
 /** This family's finish reasons -> the seam's five. Every content-policy stop is a `refusal`, which is what makes a blocked turn distinguishable from a completed one. */
 function toStopReason(raw: unknown, sawCall: boolean): "end_turn" | "tool_use" | "max_tokens" | "refusal" {
-  if (raw === "MAX_TOKENS") return "max_tokens";
-  if (raw === "SAFETY" || raw === "RECITATION" || raw === "PROHIBITED_CONTENT" || raw === "BLOCKLIST" || raw === "SPII" || raw === "IMAGE_SAFETY") return "refusal";
+  if (raw === "MAX_TOKENS" || raw === "CONTINUATION") return "max_tokens";
+  if (typeof raw === "string" && ["SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "IMAGE_SAFETY",
+    "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION", "LANGUAGE", "ESCALATION", "PUP_LIMITED_DISABLED"].includes(raw)) return "refusal";
   return sawCall ? "tool_use" : "end_turn";
 }
 
@@ -886,7 +887,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
           }
         }
 
-        if (candidate.finishReason !== undefined && candidate.finishReason !== null) {
+        if (candidate.finishReason && candidate.finishReason !== "FINISH_REASON_UNSPECIFIED") {
           // The stop REASON is read wherever it appears, and for this family it is also the one
           // honourable completion marker -- `googleCompletionMarker` refused anything else before the
           // request was ever built.
@@ -894,7 +895,16 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
             yield { type: "error", error: malformed("the model could not produce a valid function call") };
             return;
           }
-          stopReason = toStopReason(candidate.finishReason, sawCall);
+          const reason = candidate.finishReason;
+          if (reason === "MISSING_THOUGHT_SIGNATURE" || reason === "TOO_MANY_TOOL_CALLS" || reason === "MALFORMED_RESPONSE" || reason === "NO_IMAGE" || reason === "IMAGE_OTHER") {
+            const detail = reason === "MISSING_THOUGHT_SIGNATURE" ? "a thought signature was missing. Start a new conversation or switch back to the original model"
+              : reason === "TOO_MANY_TOOL_CALLS" ? "the model made too many consecutive tool calls. Try a smaller task"
+              : reason === "MALFORMED_RESPONSE" ? "the model returned a malformed response. Try again"
+              : "the model could not generate the requested image. Try again or switch models";
+            yield { type: "error", error: malformed(detail) };
+            return;
+          }
+          stopReason = toStopReason(reason, sawCall);
           finished = true;
         }
       }
