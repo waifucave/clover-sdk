@@ -254,17 +254,20 @@ export async function boundedFetch(url: string, init: BoundedFetchInit): Promise
 
   for (let hop = 0; ; hop++) {
     const controller = new AbortController();
+    // A host may be waiting on its own IPC or credentials and never observe
+    // the signal. Release the caller independently, still signalling the hop.
+    let interrupt!: () => void;
     let timedOut = false;
     let callerAborted = signal?.aborted === true;
     const onCallerAbort = (): void => {
       callerAborted = true;
-      controller.abort();
+      interrupt();
     };
     if (callerAborted) throw transportError(undefined, true, false, timeoutMs);
     signal?.addEventListener("abort", onCallerAbort, { once: true });
     const timer = setTimeout(() => {
       timedOut = true;
-      controller.abort();
+      interrupt();
     }, timeoutMs);
 
     let response: Response;
@@ -272,7 +275,17 @@ export async function boundedFetch(url: string, init: BoundedFetchInit): Promise
       // `body` is spread CONDITIONALLY: exactOptionalPropertyTypes forbids an explicit `undefined`,
       // and a GET carrying `body: undefined` is rejected by the platform anyway.
       const send = transports.getStore() ?? fetch;
-      response = await send(currentUrl, { ...requestInit, method, ...(body !== undefined && body !== null ? { body } : {}), headers, redirect: "manual", signal: controller.signal });
+      response = await new Promise<Response>((resolve, reject) => {
+        interrupt = () => {
+          controller.abort();
+          reject(controller.signal.reason);
+        };
+        const sent = send(currentUrl, { ...requestInit, method, ...(body !== undefined && body !== null ? { body } : {}), headers, redirect: "manual", signal: controller.signal });
+        void sent.then(late => {
+          if (controller.signal.aborted) void late.body?.cancel().catch(() => {});
+          else resolve(late);
+        }, reject);
+      });
     } catch (err) {
       throw transportError(err, callerAborted, timedOut, timeoutMs);
     } finally {
