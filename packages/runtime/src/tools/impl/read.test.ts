@@ -439,6 +439,12 @@ describe("Read (Phase 3, Lane A, Task 4)", () => {
   });
 
   describe("notebooks", () => {
+    test("Read shows the cell_id needed to edit each notebook cell", async () => {
+      const file_path = join(dir, "a.ipynb");
+      writeFileSync(file_path, JSON.stringify({ cells: [{ id: "plot-data", cell_type: "code", source: "show()" }] }));
+      expect((await runRead({ file_path }, makeCtx(dir))).output).toContain("cell_id=plot-data");
+    });
+
     test("a notebook with no image output is plain text (no blocks)", async () => {
       const p = join(dir, "nb.ipynb");
       const nb = { cells: [{ cell_type: "markdown", source: ["# Title"] }, { cell_type: "code", source: "print(1)", outputs: [{ output_type: "stream", text: "1\n" }] }] };

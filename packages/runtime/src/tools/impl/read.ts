@@ -346,6 +346,7 @@ interface NbOutput {
   traceback?: string[];
 }
 interface NbCell {
+  id?: string;
   cell_type?: string;
   source?: string | string[];
   outputs?: NbOutput[];
@@ -394,7 +395,8 @@ function renderNotebookParts(raw: string): RawResultPart[] | undefined {
   nb.cells.forEach((cell, i) => {
     const idx = i + 1;
     const type = cell.cell_type ?? "code";
-    const header = [`[cell ${idx} -- ${type}]`, nbText(cell.source)].filter((p) => p.length > 0).join("\n");
+    const id = typeof cell.id === "string" && cell.id ? ` cell_id=${cell.id}` : "";
+    const header = [`[cell ${idx} -- ${type}${id}]`, nbText(cell.source)].filter((p) => p.length > 0).join("\n");
     if (header.length > 0) pending.push(header);
 
     if (type === "code" && Array.isArray(cell.outputs)) {
