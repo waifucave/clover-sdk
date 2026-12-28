@@ -351,6 +351,8 @@ export interface AnthropicCorpusConfig {
   providerId: string;
   /** The turns the fake was asked for, each as the Messages API would have got it. */
   turns: (fake: FakeServer) => RecordedRequest[];
+  /** A request that only signs in. Everything else the fake got counts as a call. Absent: no request does. */
+  isSignIn?: (recorded: RecordedRequest) => boolean;
   assertRequest: (recorded: RecordedRequest, expected: AnthropicRequestExpectation) => void;
   discovery: "live" | "unsupported";
 }
@@ -377,7 +379,8 @@ export function anthropicCorpusCases(config: AnthropicCorpusConfig = ownApi()): 
 
   return {
     "serialization-and-headers": async ({ fake, model: id }) => {
-      const before = turns(fake).length;
+      const calls = () => fake.requests.filter((r) => config.isSignIn?.(r) !== true).length;
+      const before = calls();
       await foldTurn(
         adapter,
         {
@@ -389,7 +392,7 @@ export function anthropicCorpusCases(config: AnthropicCorpusConfig = ownApi()): 
         },
         ctxFor(fake),
       );
-      assert(turns(fake).length === before + 1, "exactly one request should have been sent");
+      assert(calls() === before + 1, "exactly one request should have been sent");
       config.assertRequest(lastRequest(fake), {
         model: id,
         system: "winter-system",
@@ -461,12 +464,12 @@ export function anthropicCorpusCases(config: AnthropicCorpusConfig = ownApi()): 
     },
 
     "cancel-pre-header": async ({ fake }) => {
-      const before = turns(fake).length;
+      const before = fake.requests.length;
       const controller = new AbortController();
       controller.abort();
       const err = await foldFailure(adapter, { model: ANTHROPIC_MODELS.main, messages: [user("go")], signal: controller.signal }, ctxFor(fake));
       assert(/aborted/.test(err.message), `expected an aborted failure, saw ${err.message}`);
-      assert(turns(fake).length === before, "an abort BEFORE the first byte must not reach the provider at all");
+      assert(fake.requests.length === before, "an abort BEFORE the first byte must not reach the provider at all");
     },
 
     "cancel-mid-stream": async ({ fake }) => {
