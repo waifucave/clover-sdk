@@ -186,7 +186,9 @@ export function withHistoryRecovery(family: Family, send: ProviderAdapter["strea
   return async function* (input, ctx) {
     const providerId = ctx.connection.providerId;
     // cacheGroup/cacheSession can be shared by unrelated forks or children.
-    const session = input.cacheKey ? JSON.stringify([providerId, input.cacheKey]) : undefined;
+    // The next model may accept the original calls, images and signatures.
+    // Keep the accepted repair for a return to the model that required it.
+    const session = input.cacheKey ? JSON.stringify([providerId, input.model, input.cacheKey]) : undefined;
     let plan = session ? accepted.get(session) : undefined;
     let source = plan ? completeToolRounds(input, ctx) : input;
     let request = plan ? { ...source, messages: project(source.messages, plan) } : source;
