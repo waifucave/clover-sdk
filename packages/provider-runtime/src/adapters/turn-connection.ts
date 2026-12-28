@@ -4,6 +4,9 @@ import type { ProviderContext } from "../types.ts";
 import { freshTurn, lostNetwork, networkAddresses, TurnPools } from "../turn-pool.ts";
 
 const pools = new TurnPools();
+// A retry already starts with a new pool. Two consecutive full header
+// deadlines on the same turn rule out a single stale pooled connection.
+const unanswered = new WeakSet<RetryPolicy>();
 
 // Silence alone cannot distinguish a slow model from a lost POST. Shorten
 // the wait only when *all* original addresses disappeared and stayed gone
@@ -55,18 +58,25 @@ export async function fetchTurn(
   // network. An unavailable interface table (undefined) proves nothing.
   const addresses = watch?.initial ?? (init.policy.local ? undefined : networkAddresses());
   try {
-    return await pools.send(init.policy.origin, addresses, attempt > 1, options => boundedFetch(url, {
+    const response = await pools.send(init.policy.origin, addresses, attempt > 1, options => boundedFetch(url, {
       ...init,
       ...options,
       ...(attempt > 1 && { [freshTurn]: true }),
       ...(watch && { signal: init.signal ? AbortSignal.any([init.signal, watch.signal]) : watch.signal }),
     }));
+    unanswered.delete(policy);
+    return response;
   } catch (err) {
     if (init.signal?.aborted || !(err instanceof ProviderRequestError)) throw err;
     const changed = watch?.signal.aborted && err.code === "aborted";
     if (!changed && err.code !== "network" && err.code !== "timeout") throw err;
-    const retry = !policy.committed && attempt <= policy.maxRetries && (changed || err.retryable);
+    const silent = err.code === "timeout" && err.status === undefined && err.retryable;
+    const exhausted = silent && unanswered.has(policy);
+    if (silent) unanswered.add(policy);
+    else unanswered.delete(policy);
+    const retry = !exhausted && !policy.committed && attempt <= policy.maxRetries && (changed || err.retryable);
     logTurnConnection(ctx.log, ctx.connection.providerId, start, changed ? "network_changed" : err.code === "timeout" ? "no_headers" : "network", retry ? "retry" : "stop", attempt);
+    if (exhausted) throw new ProviderRequestError({ code: "timeout", message: "The provider did not answer even on a new connection. Check your connection and try again or switch models.", retryable: false });
     if (changed) throw new ProviderRequestError({ code: "network", message: "network changed before response headers arrived", retryable: true });
     throw err;
   } finally {

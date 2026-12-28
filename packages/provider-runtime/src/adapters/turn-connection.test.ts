@@ -13,6 +13,21 @@ const endpoint = createEndpointPolicy(url, { generated: true });
 if (!endpoint.ok) throw new Error(endpoint.reason);
 const init = { policy: endpoint.policy, timeoutMs: 2_000, maxBodyBytes: 1024, method: "POST" };
 
+test("a silent provider gets one fresh connection, not the whole server retry budget", async () => {
+  const logs: Parameters<ProviderContext["log"]>[0][] = [];
+  const ctx = testContext({ logs });
+  const retry = createRetryPolicy({ sleep: async () => {} });
+  let requests = 0;
+  const error = await runWithProviderTransport(async (_, request) => {
+    requests++;
+    return new Promise<Response>((_, reject) => request.signal!.addEventListener("abort", () => reject(new Error("stopped")), { once: true }));
+  }, () => withRetry(n => fetchTurn(ctx, retry, n, url, { ...init, timeoutMs: 15 }), retry, () => {})).catch(e => e);
+  expect(requests).toBe(2);
+  expect(logs.map(entry => entry.detail?.next)).toEqual(["retry", "stop"]);
+  expect(error).toMatchObject({ code: "timeout", retryable: false });
+  expect(error.message).toMatch(/connection.*try again/i);
+});
+
 test("the header deadline and Stop settle even when a host transport ignores abort", async () => {
   for (const stop of [false, true]) {
     const caller = new AbortController();
