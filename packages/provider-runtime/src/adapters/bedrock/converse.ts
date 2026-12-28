@@ -1206,7 +1206,20 @@ async function* streamBedrockTurn(req: TurnRequest, ctx: ProviderContext, deps: 
     if (!streaming) {
       // NON-STREAMING `Converse`: the completed JSON is replayed through the SAME fold, in the same
       // order the stream would have produced, so a consumer cannot tell which operation answered.
-      const text = await response.text();
+      const reader = response.body?.getReader();
+      if (!reader) throw new ProviderRequestError({ code: "network", message: "Bedrock returned an empty response. Try again.", retryable: false });
+      const decoder = new TextDecoder();
+      let text = "";
+      try {
+        for (;;) {
+          const chunk = await readWithStall(reader.read(), ctx.stallTimeoutMs, controller.signal);
+          if (chunk.done) break;
+          text += decoder.decode(chunk.value, { stream: true });
+        }
+        text += decoder.decode();
+      } finally {
+        void reader.cancel().catch(() => {});
+      }
       let parsed: Record<string, unknown>;
       try {
         parsed = JSON.parse(text) as Record<string, unknown>;
