@@ -139,6 +139,14 @@ describe("Read (Phase 3, Lane A, Task 4)", () => {
   });
 
   describe("plain text", () => {
+    test("Read keeps a character crossing the column cap out of the preview in full", async () => {
+      const file_path = join(dir, "long.txt");
+      writeFileSync(file_path, "a".repeat(1999) + "🌍x");
+      const result = await runRead({ file_path }, makeCtx(dir));
+      expect(result.output).toStartWith("a".repeat(1999) + "…[line truncated]");
+      expect(result.output).toContain("3 characters omitted");
+    });
+
     test("Read rejects fractions and the first offset past the file", async () => {
       const file_path = join(dir, "a.txt");
       writeFileSync(file_path, "one\ntwo");

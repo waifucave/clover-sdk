@@ -136,6 +136,10 @@ const DEFAULT_LINE_LIMIT = 2000;
 const LINE_TRUNCATE_LENGTH = 2000;
 const MAX_RESULT_CHARS = 100_000;
 const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
+function previewLength(line: string): number {
+  if (line.length <= LINE_TRUNCATE_LENGTH) return line.length;
+  return isHighSurrogate(line.charCodeAt(LINE_TRUNCATE_LENGTH - 1)) ? LINE_TRUNCATE_LENGTH - 1 : LINE_TRUNCATE_LENGTH;
+}
 
 // A file that is not text (the rule MOSS applies to a file on another computer, in its words): what a Read shows is
 // judged on its BYTES. A NUL byte in the lines shown means it is not a text file, and the file is refused -- a zip or a
@@ -226,7 +230,7 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
   for (let i = startIdx; i < endIdx; i++) {
     const line = lines[i] ?? "";
     if (line.length > LINE_TRUNCATE_LENGTH) {
-      windowed.push(line.slice(0, LINE_TRUNCATE_LENGTH) + "…[line truncated]");
+      windowed.push(line.slice(0, previewLength(line)) + "…[line truncated]");
     } else {
       windowed.push(line);
     }
@@ -266,7 +270,7 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
     body += `\n\n[PARTIAL: showing lines ${offset}-${endIdx} of ${totalLines} total lines in ${basename(target)}. Call again with offset=${endIdx + 1} to continue.]`;
   }
   let leftOut = 0;
-  for (let i = startIdx; i < shownEnd; i++) leftOut += Math.max(0, (lines[i]?.length ?? 0) - LINE_TRUNCATE_LENGTH);
+  for (let i = startIdx; i < shownEnd; i++) leftOut += lines[i]!.length - previewLength(lines[i]!);
   if (leftOut) body += `\n[${leftOut} characters omitted beyond column ${LINE_TRUNCATE_LENGTH}. Split long lines in a copy before reading it.]`;
   // Only the bytes of the text actually shown: a line cut at LINE_TRUNCATE_LENGTH, or the lines after the MAX_RESULT_CHARS cut, count nothing.
   if (raw !== undefined && windowHasInvalid) {
@@ -276,7 +280,7 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
     for (let k = 0; k < shownLines.length && startIdx + k < endIdx; k++) {
       const nl = raw.indexOf(0x0a, pos);
       const lineEnd = nl === -1 ? raw.length : nl;
-      const shownUnits = Math.min(shownLines[k]!.length, LINE_TRUNCATE_LENGTH);
+      const shownUnits = Math.min(shownLines[k]!.length, previewLength(lines[startIdx + k]!));
       if (lines[startIdx + k]!.slice(0, shownUnits).includes("\ufffd")) unshownBytes += invalidUtf8BytesWithin(raw.subarray(pos, lineEnd), shownUnits);
       pos = lineEnd + 1;
     }
