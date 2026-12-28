@@ -1,15 +1,36 @@
 // Clover A-M2: a code model plugin's handler object (`modelAdapterHandlers`) and its adapter (`familyModelAdapter`),
 // built from the plugin's own manifest entry and catalog file.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { loadCatalog, modelPluginForProvider } from "@waifucave/clover-provider-catalog";
 import { familyModelAdapter, materialOfSecret, modelAdapterHandlers, plainProviderError } from "./plugin-handlers.ts";
 import { ProviderRequestError } from "../http.ts";
+import { createAnthropicMessagesAdapter } from "../adapters/anthropic/messages.ts";
+import { modelAdapterFromProviderAdapter } from "./keyed-bridge.ts";
 import type { ProviderEvent } from "../types.ts";
 import { MODEL_ADAPTER_INTERFACE_VERSION, type ModelAdapter } from "./types.ts";
 
 const sdk = loadCatalog();
 
 describe("a code model plugin's adapter and handlers", () => {
+  test("a failed turn writes one bounded warning without transport or conversation text", async () => {
+    const adapter = createAnthropicMessagesAdapter({ catalog: sdk, retry: { maxRetries: 0 } });
+    const handlers = modelAdapterHandlers(modelAdapterFromProviderAdapter(adapter, { auth: { name: "fixture", material: "api-key" } }));
+    const ctx = { signal: new AbortController().signal, api: { net: { fetch: async () => { throw new Error("transport detail"); } } } };
+    const warnings: string[] = [];
+    const warn = spyOn(console, "warn").mockImplementation(line => { warnings.push(line); });
+    try {
+      const args = { connection: { providerId: "anthropic" }, stallTimeoutMs: 1000, req: { model: "claude-sonnet-5", messages: [{ role: "user" as const, content: "private input" }] } };
+      for await (const event of handlers.streamTurn(args, ctx)) expect(event.type).toBe("error");
+    } finally {
+      warn.mockRestore();
+    }
+    expect(warnings).toHaveLength(1);
+    expect(JSON.parse(warnings[0]!)).toEqual({
+      kind: "provider.request.connection", providerId: "anthropic",
+      detail: { reason: "network", next: "stop", attempt: 1, elapsedMs: expect.any(Number) },
+    });
+  });
+
   test("the family adapter its catalog file names, keyless, describing itself on interface 1", () => {
     const { entry, file } = modelPluginForProvider(sdk, "google");
     const adapter = familyModelAdapter({ pluginId: "clover/model-google", entry: { ...entry, auth: [{ method: "api-key" }] }, catalogFile: file, credential: { keyed: { name: "api-key", material: "api-key" } } });

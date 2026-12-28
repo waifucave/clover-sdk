@@ -330,8 +330,11 @@ describe("validateCatalog — evidence integrity", () => {
     expect(variantsOf("openai/gpt-6.2-sol")).toEqual(["gpt-6.2-sol-fast:service_tier=fast", "gpt-6.2-sol-ultrafast:service_tier=ultrafast"]);
     expect(variantsOf("openai/gpt-6-luna")).toEqual(["gpt-6-luna-fast:service_tier=fast"]);
     expect(variantsOf("codex-oauth/gpt-6.2-sol")).toEqual(["gpt-6.2-sol-fast:service_tier=priority", "gpt-6.2-sol-ultrafast:service_tier=ultrafast"]);
-    // Only Anthropic's and OpenAI's own fast modes: a "priority" tier sold as reliability is no faster mode here.
-    for (const m of shipped.models) if (m.variant !== undefined) expect(["anthropic", "console", "openai", "codex-oauth"]).toContain(m.providerId);
+    // Google Cloud has Opus 5.6's, and not Opus 5.5's.
+    expect(variantsOf("vertex-anthropic/claude-opus-5-6")).toEqual(["claude-opus-5-6-fast:speed=fast"]);
+    expect(variantsOf("vertex-anthropic/claude-opus-5-5")).toEqual([]);
+    // Only Anthropic's (its own API and Google Cloud's) and OpenAI's fast modes: a "priority" tier sold as reliability is no faster mode here.
+    for (const m of shipped.models) if (m.variant !== undefined) expect(["anthropic", "console", "vertex-anthropic", "openai", "codex-oauth"]).toContain(m.providerId);
     for (const m of shipped.models.filter((r) => r.providerId === "codex-oauth" && r.variant !== undefined)) expect(m.variant!.value.accountListed).toBe(true);
     const opusFast = shipped.models.find((m) => m.key === "anthropic/claude-opus-5-5-fast")!;
     expect(opusFast.pricing?.value).toEqual({ inputPerMTokUsd: 8, outputPerMTokUsd: 40, cacheReadPerMTokUsd: 0.4, cacheWritePerMTokUsd: 10 });

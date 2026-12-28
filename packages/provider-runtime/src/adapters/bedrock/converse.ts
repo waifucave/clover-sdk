@@ -63,6 +63,7 @@ import type {
 import { CREDENTIAL_HEADER_NAMES, applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
 import { THINKING_ENABLED_NEEDS_BUDGET } from "../refusals.ts";
 import { ProviderRequestError, boundedFetch, readRefusalBody } from "../../http.ts";
+import { fetchTurn } from "../turn-connection.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { historyRequestError } from "../history-refusal.ts";
 import { ProviderStallError, normalizeHttpError, normalizeThrown } from "../../errors.ts";
@@ -1174,9 +1175,9 @@ async function* streamBedrockTurn(req: TurnRequest, ctx: ProviderContext, deps: 
   try {
     const response = yield* pumpProviderEvents<Response>(async (emit) =>
       withRetry(
-        async () => {
+        async (attempt) => {
           const { headers, secrets } = await deps.signedRequest(ctx, policy, "POST", url, body, region, "application/json");
-          const res = await boundedFetch(url, {
+          const res = await fetchTurn(ctx, retryPolicy, attempt, url, {
             method: "POST",
             headers,
             body,

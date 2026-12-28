@@ -94,6 +94,7 @@ export type { SlotNameResolution } from "./families.ts";
 export { CATALOG_TAG_RENAMES } from "./tag-renames.ts";
 export { modelEnded, successorOf } from "./successor.ts";
 export { bedrockInferenceId, bedrockModelForRegion } from "./bedrock.ts";
+export { VERTEX_CLAUDE_PROVIDER_ID, vertexClaudeLocations, vertexClaudeModelForLocation, vertexClaudeRefusal } from "./vertex.ts";
 
 import type { WinterCatalog } from "./types.ts";
 import { validateCatalog } from "./validate.ts";

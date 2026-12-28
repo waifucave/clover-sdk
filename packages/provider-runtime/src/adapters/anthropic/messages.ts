@@ -56,6 +56,7 @@ import { cacheControlFor, resolveCacheTtls, type CacheTtl } from "../cache-ttl.t
 import type { WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
+import { fetchTurn } from "../turn-connection.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { historyRequestError } from "../history-refusal.ts";
 import { isBillingErrorBody, normalizeHttpError, normalizeThrown } from "../../errors.ts";
@@ -159,7 +160,26 @@ const EFFORT_BUDGET_TOKENS: Readonly<Record<string, number>> = {
   max: 65_536,
 };
 
+/**
+ * Where this dialect is served other than at Anthropic's own API: what differs there, and nothing else. A cloud's
+ * endpoint, its way of naming the model and its sign-in are the transport's; the body, the stream, retries, refusals
+ * and usage stay this file's (`./vertex.ts` is the one transport today, as `../google/vertex.ts` is Gemini's).
+ */
+export interface MessagesTransport {
+  readonly id: string;
+  readonly version: string;
+  /** The endpoint of a call, or a typed refusal when this connection can't serve the model. Called before any other work reaches the network. */
+  endpoint(ctx: ProviderContext, descriptor: WinterModelDescriptor | undefined): { base: string; policy: EndpointPolicy };
+  /** The path and the body of a call, from the body the Messages API would get. */
+  call(ctx: ProviderContext, kind: "messages" | "count_tokens", body: Record<string, unknown>): { path: string; body: Record<string, unknown> };
+  /** The sign-in. Nothing else authenticates a transport's request, and `anthropic-version` isn't sent as a header. */
+  authorization(ctx: ProviderContext): Promise<Record<string, string>>;
+  readonly credentialKinds: readonly CredentialMaterial["kind"][];
+}
+
 export interface AnthropicAdapterOptions {
+  /** Absent: Anthropic's own API and the endpoints that copy it. */
+  transport?: MessagesTransport;
   /** The catalog the descriptor is looked up in. Defaults to the compiled one; injected in tests so a fixture owns its own rows. */
   catalog?: WinterCatalog;
   /** Milliseconds allowed for RESPONSE HEADERS. Not a bound on the generation -- mid-stream silence is `ctx.stallTimeoutMs`'s job. */
@@ -998,9 +1018,9 @@ function resolveToolChoice(toolChoice: NonNullable<TurnRequest["toolChoice"]>, u
  * `claude-*`, and whose own `.` means something this pattern must never touch) all fail to match and
  * pass through byte-identical. This is a Claude-id-SHAPE fix, not a general dot-to-dash transform.
  *
- * SCOPED TO THIS ADAPTER, per the fix-round instruction: bedrock/vertex serve the same models under
- * their OWN id schemes, which this pattern is not written against and would not reliably match -- out
- * of scope here, and this helper has no reason to be shared with either.
+ * SCOPED TO THIS ADAPTER, per the fix-round instruction: Bedrock serves the same models under its OWN id
+ * scheme, which this pattern is not written against and would not reliably match. The `vertex-anthropic`
+ * rows hold Google's ids as they go on the wire (dashed, or with `@<snapshot>`), so it changes none of them.
  */
 export function anthropicWireModelId(id: string): string {
   return id.replace(/^(claude-[a-z]+-\d+)\.(\d+)$/, "$1-$2");
@@ -1534,7 +1554,7 @@ async function resolveFreshMaterial(ctx: ProviderContext): Promise<CredentialMat
  * real or faked HTTP round trip, and `messages.test.ts` asserts it directly.
  */
 export async function buildHeaders(ctx: ProviderContext, bodyBetas: string | readonly (string | undefined)[] | undefined, policy: EndpointPolicy, opts: AnthropicAdapterOptions, json: boolean, identity: Record<string, string> = {}): Promise<Record<string, string>> {
-  const material = await resolveFreshMaterial(ctx);
+  const material = opts.transport === undefined ? await resolveFreshMaterial(ctx) : null;
   // P10a-4, AMENDED (Lane S round 3, Opus review): a `bearer` credential for the `anthropic` provider
   // row (and, WS-23, the `console` row -- `isConsoleProvider`) is honoured ONLY under its own fixed account, `ANTHROPIC_CONSOLE_CREDENTIAL_ACCOUNT`
   // (`anthropic:console`) -- never under `anthropic:default`, the account `winter login
@@ -1605,12 +1625,13 @@ export async function buildHeaders(ctx: ProviderContext, bodyBetas: string | rea
     // through `applyPrivilegedHeaders`. `{}` for every row whose vendor names no such field.
     ...identity,
     ...hostHeaders(policy, ctx.connection.headers),
-    "anthropic-version": ANTHROPIC_API_VERSION,
+    ...(opts.transport === undefined ? { "anthropic-version": ANTHROPIC_API_VERSION } : {}),
     ...(json ? { "content-type": "application/json" } : {}),
     ...(betas.length > 0 ? { "anthropic-beta": betas.join(",") } : {}),
     // This family has no privileged header of its own; the call site exists so the R6-L rule is
     // enforced by code rather than by a comment, and so a later account-scoped header lands here.
     ...applyPrivilegedHeaders(policy, {}),
+    ...(opts.transport !== undefined ? await opts.transport.authorization(ctx) : {}),
   };
   if (material !== null) {
     if (material.kind === "api-key") {
@@ -1915,6 +1936,10 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
   });
   const timeoutMs = opts.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const maxBodyBytes = opts.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+  const transport = opts.transport;
+  const endpointFor = (ctx: ProviderContext, descriptor?: WinterModelDescriptor): Endpoint => transport?.endpoint(ctx, descriptor) ?? resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
+  const callOf = (ctx: ProviderContext, kind: "messages" | "count_tokens", body: Record<string, unknown>): { path: string; body: Record<string, unknown> } =>
+    transport?.call(ctx, kind, body) ?? { path: kind === "messages" ? "/v1/messages" : "/v1/messages/count_tokens", body };
   let loggedThinkingRewrite = false;
   // 2026-12-10: message threads, per conversation key (`./threads.ts`). One book per adapter instance.
   const threads = new MessageThreadBook();
@@ -1933,7 +1958,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     // caller must not cause a credential exchange for a turn that will never be sent.
     if (req.signal?.aborted === true) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
     const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
-    const endpoint = resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
+    const endpoint = endpointFor(ctx, descriptor);
     const parts: RequestBodyParts = {};
     req = completeToolRounds(req, ctx, "messages");
     const body = buildRequestBody(
@@ -2048,16 +2073,17 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     try {
       // A retry is told as it happens, before its wait (`../../pump.ts`): never kept back until the provider answers.
       opened = yield* pumpProviderEvents((emit) => withRetry(
-        async () => {
+        async (attempt) => {
           // M-8: the stream log counts the COMMITTED attempt's bytes, not every abandoned retry's too.
           bytes = 0;
           let res: Response;
           for (;;) {
             const sent = thread.request(body, headers);
-            res = await boundedFetch(`${endpoint.base}/v1/messages`, {
+            const call = callOf(ctx, "messages", sent.body);
+            res = await fetchTurn(ctx, policy, attempt, `${endpoint.base}${call.path}`, {
               method: "POST",
               headers: sent.headers,
-              body: JSON.stringify(sent.body),
+              body: JSON.stringify(call.body),
               timeoutMs,
               maxBodyBytes,
               policy: endpoint.policy,
@@ -2384,8 +2410,8 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
   }
 
   return {
-    id: ANTHROPIC_ADAPTER_ID,
-    version: "1",
+    id: transport?.id ?? ANTHROPIC_ADAPTER_ID,
+    version: transport?.version ?? "1",
     family: "anthropic",
     protocol: "anthropic-messages",
 
@@ -2397,13 +2423,14 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
      */
     async countTokens(req: TurnRequest, ctx: ProviderContext): Promise<number> {
       const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
-      const endpoint = resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
+      const endpoint = endpointFor(ctx, descriptor);
       const body = buildRequestBody(completeToolRounds(req, ctx, "messages"), descriptor, opts, "count");
+      const call = callOf(ctx, "count_tokens", body);
       const headers = await buildHeaders(ctx, [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)], endpoint.policy, opts, true, identityForTurn(ctx, req.cacheKey));
-      const res = await boundedFetch(`${endpoint.base}/v1/messages/count_tokens`, {
+      const res = await boundedFetch(`${endpoint.base}${call.path}`, {
         method: "POST",
         headers,
-        body: JSON.stringify(body),
+        body: JSON.stringify(call.body),
         timeoutMs,
         maxBodyBytes,
         policy: endpoint.policy,
@@ -2439,6 +2466,16 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
         return { ok: false, code: "unsupported", message: err instanceof Error ? err.message : String(err) };
       }
       if (material === null) return { ok: false, code: "missing", message: "the credential reference resolved to nothing" };
+      if (transport !== undefined) {
+        // As Gemini on Vertex: nothing there lists models or checks a sign-in alone, and `ok` for what nothing checked would be a lie.
+        return {
+          ok: false,
+          code: "unsupported",
+          message: transport.credentialKinds.includes(material.kind)
+            ? `the ${transport.id} adapter has no live credential probe; the credential resolves but has not been verified`
+            : `the ${transport.id} adapter cannot validate credential material of kind "${material.kind}"`,
+        };
+      }
       if (material.kind !== "api-key" && material.kind !== "bearer" && material.kind !== "oauth") {
         return { ok: false, code: "unsupported", message: `the Anthropic Messages adapter cannot validate credential material of kind "${material.kind}"` };
       }
@@ -2465,6 +2502,10 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
      * absence must never be read as removal.
      */
     async listModels(ctx: DiscoveryContext): Promise<ModelCatalogResult> {
+      if (transport !== undefined) {
+        // Absence is not removal: `partial` says that this transport can't enumerate, not that it has no models.
+        return { models: [], partial: true, cached: false, warnings: [`the ${transport.id} adapter has no model-list endpoint; the compiled catalog is the only inventory and is NOT authoritative`] };
+      }
       const endpoint = resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
       const headers = await buildHeaders(ctx, undefined, endpoint.policy, opts, false, identityFor(ctx));
       const models: ModelCatalogResult["models"] = [];

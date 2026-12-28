@@ -13,7 +13,9 @@ export {
   mapAnthropicEffort,
   toWireMessages,
 } from "./messages.ts";
-export type { AnthropicAdapterOptions, EffortMapping } from "./messages.ts";
+export type { AnthropicAdapterOptions, EffortMapping, MessagesTransport } from "./messages.ts";
+export { VERTEX_ANTHROPIC_ADAPTER_ID, VERTEX_ANTHROPIC_VERSION, createVertexAnthropicAdapter, vertexAnthropicPath } from "./vertex.ts";
+export type { VertexAnthropicAdapterOptions } from "./vertex.ts";
 // D20 (RETIRED 2026-09-13, P10a-1): the PKCE Console OAuth login is gone for good --
 // `console-oauth.ts`'s banner has the full account. What remains from that file is the credential-naming helper and the `anthropic-beta` value
 // `messages.ts` still sends alongside an `oauth`-kind Anthropic credential's bearer. See

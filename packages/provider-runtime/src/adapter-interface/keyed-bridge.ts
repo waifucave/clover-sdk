@@ -28,6 +28,7 @@
 // with a newer token from the core's refresher, is the only refresh (§3.3).
 import { randomUUID } from "node:crypto";
 import { ProviderRequestError, runWithProviderTransport, type ProviderTransport } from "../http.ts";
+import { freshTurn } from "../turn-pool.ts";
 import { runWithProviderSocket, type ProviderSocketDoor, type ProviderWebSocketLike } from "../socket-transport.ts";
 import type { CredentialMaterial, CredentialRef, CredentialStatus, CredentialStore, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../types.ts";
 import { KEY_HEADERS } from "./keyed-fetch.ts";
@@ -116,6 +117,10 @@ function withoutSentinel(url: string, init: HeadersInit | undefined, sentinel: s
 export function keyedTransport(fetch: KeyedFetch, sentinel: string | undefined, authName: string | undefined): ProviderTransport {
   return async (url, init) => {
     const { plain, carried } = withoutSentinel(url, init.headers, sentinel);
+    // A session cannot cross the host boundary. Pass connection intent
+    // through the existing header channel; the host owns the actual pool.
+    if (init.keepalive === false || freshTurn in init) plain["connection"] = "close";
+    else if ("session" in init) plain["connection"] ??= "keep-alive";
     const keyedInit: KeyedFetchInit = { method: init.method ?? "GET", headers: plain, body: await keyedBody(init.body), ...(init.signal ? { signal: init.signal } : {}) };
     try {
       return await fetch(url, keyedInit, carried && authName !== undefined ? { auth: authName } : { auth: false });

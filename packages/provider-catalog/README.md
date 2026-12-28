@@ -1,6 +1,6 @@
 # `@waifucave/clover-provider-catalog`
 
-Winter's provider and model catalog as inert, validated DATA: 221 provider rows and 1806 model rows
+Winter's provider and model catalog as inert, validated DATA: 222 provider rows and 1823 model rows
 with their endpoints, auth kinds, pricing evidence, admission tier and provenance, plus the validator
 and the vocabularies the JSON Schema restates.
 
@@ -30,6 +30,12 @@ entirely at that tier -- Claude Haiku 5.5's "over 100,000 tokens" prices, OpenRo
 or `bedrock/eu.anthropic.claude-sonnet-5-5`. The AWS connection still needs a source Region.
 `bedrockInferenceId(row.upstreamId, region)` gives the Converse ID. Pass the original catalog row to
 `bedrockModelForRegion(row, region)` for that connection's prices and end date.
+
+**Claude on Google Cloud.** Provider `vertex-anthropic`, apart from `vertex`, which speaks Gemini's dialect. There is one row per
+model; the place is the connection's `location`: `global`, `us`, `eu` or a region (`project` is needed too). The catalog holds the
+global prices, `vertexClaudeModelForLocation(row, location)` gives a place's. `vertexClaudeLocations(row)` lists where Google
+serves a model: 4.7 and later at `global`, `us` and `eu`, the older ones at `global` and a few regions. A model that isn't served
+in the connection's place is refused before a request (`vertexClaudeRefusal(row, location)` has the words). The [table](../../docs/vertex-claude.md) has them all.
 
 **Prompt caches.** `promptCache.value` is what the maker states about its prompt cache: `how` it works (`automatic` or `marks`),
 the `life` a plain request gets, the `longer` lives a request can ask for (with the request field and the price of a write as a

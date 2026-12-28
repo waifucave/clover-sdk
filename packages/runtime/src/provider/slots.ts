@@ -10,7 +10,7 @@
 // worse, into a quiet resolution onto a model nobody asked for) is the exact behaviour the whole
 // spec family forbids.
 import type { FamilySlot, ModelFamilyDescriptor, WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
-import { CLAUDE_FAMILY_ID, OTHER_FAMILY_ID, SLOT_NAME_RE, bedrockInferenceId, canonicalModelIdOf, familyOfModelKey, resolveSlotName, rowsForCanonicalId } from "@waifucave/clover-provider-catalog";
+import { CLAUDE_FAMILY_ID, OTHER_FAMILY_ID, SLOT_NAME_RE, bedrockInferenceId, canonicalModelIdOf, familyOfModelKey, resolveSlotName, rowsForCanonicalId, vertexClaudeRefusal } from "@waifucave/clover-provider-catalog";
 import type { ActiveSlotSet, ModelSlotSetting, SlotView } from "@waifucave/clover-agent-sdk";
 
 /**
@@ -213,6 +213,8 @@ export interface SlotProviderResolutionInput {
   /** A named Bedrock geography applies to Claude slots in this conversation too. */
   currentModelKey?: string | undefined;
   bedrockRegion?: string | undefined;
+  /** The connection's place on Google Cloud: a Claude slot there resolves only to a model Google serves in it. */
+  vertexLocation?: string | undefined;
   active: ActiveSlotSet;
   requested: string;
   hasCredential: (providerId: string) => CredentialPresence;
@@ -351,6 +353,11 @@ function resolveCanonical(input: CanonicalResolutionInput): SlotProviderResoluti
     }
     if (matchesProfile && !matchesProfile(row)) {
       wouldServe.push({ key: row.key, providerId: row.providerId, why: "another Bedrock inference profile" });
+      continue;
+    }
+    const elsewhere = input.vertexLocation === undefined ? undefined : vertexClaudeRefusal(row, input.vertexLocation);
+    if (elsewhere !== undefined) {
+      wouldServe.push({ key: row.key, providerId: row.providerId, why: elsewhere });
       continue;
     }
     survivors.push(row);

@@ -1791,6 +1791,7 @@ export function responsesSocketFor(
   const providerId = ctx.connection.providerId;
   return socketTurnFor(websocket, {
     providerId,
+    log: ctx.log,
     cacheKey: req.cacheKey,
     endpoint: turn.endpoint,
     url: turn.url,

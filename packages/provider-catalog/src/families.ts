@@ -57,6 +57,8 @@ export function canonicalModelIdOf(upstreamId: string): string {
   // `-v1:0` AND the bare `-1:0` Bedrock writes on non-Anthropic rows (`openai.gpt-oss-120b-1:0`).
   id = id.replace(/-(?:v)?\d+:\d+$/, "");
   if (id === "claude-opus-4-6-v1") id = "claude-opus-4-6";
+  // Google Cloud's snapshot, "claude-haiku-4-5@20251001": the same model as its undated id.
+  id = id.replace(/@\d{8}$/, "");
   if (id.startsWith("zai-glm")) id = id.slice("zai-".length);
   // "claude-haiku-4-5-20251001" -> "claude-haiku-4.5-20251001": single-digit groups joined by "-" are one dotted version.
   id = id.replace(/-(\d)-(\d)(?=-|$)/g, "-$1.$2");

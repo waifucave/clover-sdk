@@ -307,6 +307,24 @@ describe("resolveSlotToProvider (WS-13c §4)", () => {
     expect(choose("claude-haiku-4.5", "bedrock/anthropic.claude-sonnet-5-5", "eu-west-2")).toMatchObject({ ok: false, code: "slot-unservable" });
   });
 
+  test("Claude on Google Cloud: a slot reaches the models of the session's place, and says where the others are", () => {
+    const catalog = loadCatalog();
+    const currentModelKey = "vertex-anthropic/claude-opus-5-6";
+    const choose = (requested: string, vertexLocation: string) => resolveSlotToProvider({
+      catalog, requested, currentModelKey, vertexLocation,
+      active: computeActiveSlotSet({ catalog, currentModelKey, customSlots: undefined }),
+      hasCredential: (id) => id === "vertex-anthropic" ? "present" : "absent", providerEnabled: () => true, preferredProviders: [],
+    });
+    for (const place of ["global", "us", "eu"]) {
+      expect(choose("opus", place)).toMatchObject({ modelKey: "vertex-anthropic/claude-opus-5-6" });
+      expect(choose("haiku", place)).toMatchObject({ modelKey: "vertex-anthropic/claude-haiku-5-5" });
+    }
+    const refused = choose("haiku", "us-east5");
+    expect(refused).toMatchObject({ ok: false, code: "slot-unservable" });
+    expect(JSON.stringify(refused)).toContain("Google serves it in global, us and eu");
+    expect(choose("claude-haiku-4.5", "us-east5")).toMatchObject({ modelKey: "vertex-anthropic/claude-haiku-4-5@20251001" });
+  });
+
   const base = { catalog, preferredProviders: [] as string[], providerEnabled: () => true };
   const gptSession = (): ReturnType<typeof computeActiveSlotSet> => computeActiveSlotSet({ catalog, currentModelKey: "openai/gpt-6-astra", customSlots: undefined });
 

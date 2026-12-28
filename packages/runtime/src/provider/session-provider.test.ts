@@ -969,6 +969,24 @@ test("Bedrock session cost follows the actual profile and signing Region", () =>
   expect(cost("us.anthropic.claude-opus-5-6", "us-east-1")).toBe(4.4);
 });
 
+test("Claude on Google Cloud: a session's cost is its place's", () => {
+  const cost = (id: string, location: string, tokens = 1_000_000) => {
+    const model = `vertex-anthropic/${id}`;
+    const wiring = buildSessionProvider({
+      config: baseConfig({ model, provider: { providerId: "vertex-anthropic", connection: { project: "my-project", location }, authRef: { kind: "none" } } }),
+      env: {}, credentials: createMemoryCredentialStore(),
+    });
+    return wiring.priceUsage(model, { inputTokens: tokens, outputTokens: 0 })?.costUsd;
+  };
+  expect(cost("claude-opus-5-6", "global")).toBe(4);
+  expect(cost("claude-opus-5-6", "eu")).toBeCloseTo(4.4, 8);
+  expect(cost("claude-opus-5-6-fast", "us")).toBeCloseTo(8.8, 8);
+  expect(cost("claude-sonnet-4-6", "europe-west1")).toBeCloseTo(3.3, 8);
+  // Haiku 5.5's higher price begins at 100,000 tokens there.
+  expect(cost("claude-haiku-5-5", "global", 99_999)).toBeCloseTo(0.0099999, 10);
+  expect(cost("claude-haiku-5-5", "global", 100_000)).toBeCloseTo(0.05, 10);
+});
+
 describe("WS-13b: a subscription-priced row never feeds R6-H cost", () => {
   const priced = (basis: WinterProviderDescriptor["pricingBasis"]): ReturnType<typeof buildSessionProvider> => {
     const provider: WinterProviderDescriptor = { ...testProvider({ id: "seat", adapterId: "winter.openai-responses", family: "openai", api: "https://seat.example" }), pricingBasis: basis };
