@@ -35,3 +35,19 @@ test("Gemini distinguishes filtered, incomplete and malformed replies from succe
     expect(events.at(-1)).toMatchObject(outcome === "error" ? { type: "error", error: { retryable: false } } : { type: "done", stopReason: outcome });
   }
 });
+
+test("Bedrock malformed output or an absent stop reason is never a successful turn", async () => {
+  const ctx = testContext({ providerId: "bedrock", baseUrl: "http://127.0.0.1:9321", local: true });
+  ctx.connection.region = "us-east-1";
+  if (ctx.authRef.kind !== "keychain") throw new Error("expected a fixture reference");
+  ctx.credentials = createMemoryCredentialStore([[ctx.authRef, { kind: "aws", accessKeyId: "fixture", secretAccessKey: "fixture" }]]);
+  for (const streaming of [true, false]) {
+    const adapter = createBedrockConverseAdapter({ descriptors: () => undefined, streaming: () => streaming });
+    for (const stopReason of ["malformed_tool_use", "malformed_model_output", undefined]) {
+      const events = await runWithProviderTransport(async () => streaming
+        ? new Response(new Uint8Array(converseStreamEvent("messageStop", { stopReason }))) : Response.json({ stopReason }),
+        () => collect(adapter.streamTurn({ model: "fixture", messages: [{ role: "user", content: "go" }] }, ctx)));
+      expect(events.at(-1)).toMatchObject({ type: "error", error: { retryable: false } });
+    }
+  }
+});

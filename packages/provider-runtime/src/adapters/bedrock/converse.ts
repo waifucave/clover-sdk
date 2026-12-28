@@ -756,10 +756,11 @@ class ConverseFold {
       case "guardrail_intervened":
       case "content_filtered":
         return "refusal";
-      // `stop_sequence` ended the turn normally — the model produced a stop string it was given.
-      // `malformed_model_output` / `malformed_tool_use` are ends of turn whose CONTENT is suspect;
-      // reporting them as refusals would tell a caller the model declined, which it did not.
+      case "malformed_model_output":
+      case "malformed_tool_use":
+        throw new ProviderRequestError({ code: "bad_request", message: "Bedrock reported malformed model output. Try again or choose another model.", providerCode: raw, retryable: false });
       default:
+        if (typeof raw !== "string" || !raw) throw new ProviderRequestError({ code: "network", message: "Bedrock left the response incomplete. Try again.", retryable: false });
         return "end_turn";
     }
   }
