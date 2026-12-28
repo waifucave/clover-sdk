@@ -2254,6 +2254,40 @@
       "scope": "llm"
     },
     {
+      "id": "vertex-anthropic",
+      "displayName": "Claude on Google Cloud",
+      "protocols": [
+        "anthropic-messages"
+      ],
+      "authKinds": [
+        "cloud-credential-chain"
+      ],
+      "defaultEndpoints": {},
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.vertex-anthropic",
+      "$comment": "Google serves Claude on Vertex AI (Agent Platform) over the Messages protocol, not GenerateContent, so it can't be rows of `vertex` (generated/rejections.json). The conversation is `winter.anthropic-messages`' code over a transport of its own: the place's host, the model in the URL, Google's sign-in. One row per model; the place is the connection's `location` (`global`, `us`, `eu`, a region), and src/vertex.ts says which model is served where and at what price. NOT the other offering, \"Claude Models on Google Cloud (Anthropic managed)\" at claude.googleapis.com, which has workspaces and an endpoint of its own.",
+      "family": "anthropic",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Built from Google's and Anthropic's own pages; no live request has been made against this endpoint, so the sign-in, the betas and the id of Haiku 4.5 are documented but not proven."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "cloud-credential",
+        "citation": "https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai — Anthropic's own page for Claude on Google Cloud (Google managed), and https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/use-claude, Google's, both read 2026-12-27: a Messages request at `publishers/anthropic/models/<id>:streamRawPredict` with a Google Cloud access token. The credential is the operator's own Google Cloud project.",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
       "id": "vllm",
       "displayName": "vLLM (local)",
       "protocols": [

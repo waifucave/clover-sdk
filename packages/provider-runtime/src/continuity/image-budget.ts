@@ -35,6 +35,9 @@ const MiB = 1024 * 1024;
  *   larger models, 128 MB per request (https://platform.claude.com/docs/en/build-with-claude/vision).
  *   Retain the conservative 24 MiB budget for image data. A row whose context window is not
  *   known gets the safe 100.
+ * - Claude on Google Cloud (`vertex-anthropic`): 30 MB per request (https://platform.claude.com/docs/en/api/overview#request-size-limits)
+ *   and, on Google's page, "up to 100 images in one request" for every model
+ *   (https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/use-claude). 20 MiB leaves room for the text.
  * - Other Anthropic-dialect endpoints (DeepSeek, Kimi, MiniMax, Z.ai and the rest of the
  *   `*-anthropic` providers): they speak the Messages API but publish none of Claude's limits, so the
  *   conservative default below, not Claude's.
@@ -59,6 +62,7 @@ export function imageBudgetFor(target: { family: string; providerId?: string; co
   const conservative: ImageBudget = { maxImages: 20, maxBytes: 20 * MiB };
   if (provider === "mistral" || provider === "codestral") return { maxImages: 8, maxBytes: 20 * MiB };
   if (provider === "anthropic" || provider === "console") return { maxImages: target.contextWindow !== undefined && target.contextWindow > 200_000 ? 600 : 100, maxBytes: 24 * MiB };
+  if (provider === "vertex-anthropic") return { maxImages: 100, maxBytes: 20 * MiB };
   if (target.family === "anthropic") return conservative;
   if (target.family === "bedrock") return { maxImages: 20, maxBytes: 14 * MiB };
   if (target.family === "google") return { maxImages: provider === "google" ? 3600 : 3000, maxBytes: 14 * MiB };

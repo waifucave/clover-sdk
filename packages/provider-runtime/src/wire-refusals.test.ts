@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { createAnthropicMessagesAdapter } from "./adapters/anthropic/messages.ts";
+import { createVertexAnthropicAdapter } from "./adapters/anthropic/vertex.ts";
 import { createBedrockConverseAdapter } from "./adapters/bedrock/converse.ts";
 import { concatFrames, converseStreamEvent, converseStreamException } from "./adapters/bedrock/testing.ts";
 import { createGoogleGenerateContentAdapter } from "./adapters/google/generate-content.ts";
@@ -17,6 +18,7 @@ import type { ProviderAdapter } from "./types.ts";
 const options = { descriptors: () => undefined, retry: { maxRetries: 1, sleep: async () => {} } };
 const surfaces: Record<string, ProviderAdapter> = {
   anthropic: createAnthropicMessagesAdapter(options),
+  "vertex-anthropic": createVertexAnthropicAdapter(options),
   bedrock: createBedrockConverseAdapter(options),
   google: createGoogleGenerateContentAdapter(options),
   vertex: createVertexGeminiAdapter(options),
@@ -32,7 +34,7 @@ function context(providerId: string) {
   if (providerId === "bedrock") {
     ctx.connection.region = "us-east-1";
     ctx.credentials = createMemoryCredentialStore([[ctx.authRef, { kind: "aws", accessKeyId: "fixture", secretAccessKey: "fixture" }]]);
-  } else if (providerId === "vertex") {
+  } else if (providerId === "vertex" || providerId === "vertex-anthropic") {
     Object.assign(ctx.connection, { project: "fixture", location: "us-central1" });
     ctx.credentials = createMemoryCredentialStore([[ctx.authRef, { kind: "gcp-access-token", token: "fixture" }]]);
   }
@@ -95,7 +97,7 @@ for (const [providerId, adapter] of Object.entries(surfaces)) {
     ] }, ctx)));
     expect(bodies).toHaveLength(1);
     const body = bodies[0]!;
-    if (providerId === "anthropic") {
+    if (providerId === "anthropic" || providerId === "vertex-anthropic") {
       expect(body.messages).toMatchObject([{}, { content: [{ type: "tool_use", id, input: args }] }, { content: [{ type: "tool_result", tool_use_id: id }] }]);
     } else if (providerId === "bedrock") {
       expect(body.messages).toMatchObject([{}, { content: [{ toolUse: { toolUseId: id, input: args } }] }, { content: [{ toolResult: { toolUseId: id } }] }]);
@@ -146,7 +148,7 @@ function answer(provider: string, mode: Mode): Uint8Array {
     if (!cut) frames.push(converseStreamEvent("messageStop", { stopReason: "end_turn" }));
     return concatFrames(frames);
   }
-  if (provider === "anthropic") {
+  if (provider === "anthropic" || provider === "vertex-anthropic") {
     return sse({ type: "message_start", message: {} }, { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "c", name: "Read", input: mode === "unfinished" ? {} : args } },
       ...(mode === "unfinished" ? [{ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"path":' } }] : []),
       ...(complete ? [{ type: "content_block_stop", index: 0 }] : []), ...(failed ? [{ type: "error", ...error }] : []),

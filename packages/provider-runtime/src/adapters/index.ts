@@ -27,7 +27,7 @@
 import { GENERIC_ADAPTER_IDS, type WinterCatalog, type WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { ProviderAdapter } from "../types.ts";
 import { conversationHeaderLookup, identityHeaderLookup } from "../identity.ts";
-import { createAnthropicMessagesAdapter } from "./anthropic/index.ts";
+import { createAnthropicMessagesAdapter, createVertexAnthropicAdapter } from "./anthropic/index.ts";
 import { createGoogleGenerateContentAdapter, createVertexGeminiAdapter } from "./google/index.ts";
 import { createBedrockConverseAdapter } from "./bedrock/index.ts";
 import { createResponsesAdapter, createChatCompletionsAdapter, createCodexOauthAdapter, createXaiOauthAdapter } from "./openai/index.ts";
@@ -96,6 +96,7 @@ export const SHIPPED_ADAPTER_IDS = [
   "winter.anthropic-messages",
   "winter.google-generate-content",
   "winter.vertex-gemini",
+  "winter.vertex-anthropic",
   "winter.bedrock-converse",
 ] as const;
 
@@ -200,11 +201,12 @@ export function createShippedAdapters(catalog: WinterCatalog): ProviderAdapter[]
     createLocalOpenAIAdapter({ descriptors: lookup("winter.local-openai"), identityHeaders, id: "winter.local-openai" }),
     // The model this SDK runs itself (provider `local`): the chat adapter's turn, on the engine this computer shares.
     createLocalEngineAdapter({ descriptors: lookup("winter.local-engine"), identityHeaders }),
-    // Lane B — Anthropic Messages, Google GenerateContent, and Vertex over the same wire mapping.
+    // Lane B — Anthropic Messages, Google GenerateContent, and Vertex over each one's wire mapping (Gemini, Claude).
     // These take the CATALOG rather than a lookup (their own option shape) and derive the same rows.
     createAnthropicMessagesAdapter({ catalog }),
     createGoogleGenerateContentAdapter({ catalog }),
     createVertexGeminiAdapter({ catalog }),
+    createVertexAnthropicAdapter({ catalog }),
     // Lane N — Bedrock Converse (experimental).
     createBedrockConverseAdapter({ descriptors: lookup("winter.bedrock-converse"), identityHeaders }),
   ];
@@ -249,10 +251,14 @@ export {
   ANTHROPIC_DEFAULT_BASE_URL,
   ANTHROPIC_DEFAULT_MAX_TOKENS,
   createAnthropicMessagesAdapter,
+  VERTEX_ANTHROPIC_ADAPTER_ID,
+  VERTEX_ANTHROPIC_VERSION,
+  createVertexAnthropicAdapter,
   mapAnthropicEffort,
   toWireMessages,
+  vertexAnthropicPath,
 } from "./anthropic/index.ts";
-export type { AnthropicAdapterOptions } from "./anthropic/index.ts";
+export type { AnthropicAdapterOptions, MessagesTransport, VertexAnthropicAdapterOptions } from "./anthropic/index.ts";
 export {
   GOOGLE_ADAPTER_ID,
   GOOGLE_API_VERSION_PATH,

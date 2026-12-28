@@ -87,6 +87,7 @@ describe("imageBudgetFor: the documented per-request limits", () => {
     for (const providerId of ["deepseek-anthropic", "kimi-coding", "minimax-anthropic", "zai-anthropic"]) {
       expect(imageBudgetFor({ family: "anthropic", providerId, contextWindow: 1_000_000 })).toEqual({ maxImages: 20, maxBytes: 20 * MiB });
     }
+    expect(imageBudgetFor({ family: "anthropic", providerId: "vertex-anthropic", contextWindow: 1_000_000 })).toEqual({ maxImages: 100, maxBytes: 20 * MiB });
     expect(imageBudgetFor({ family: "bedrock", providerId: "bedrock" })).toEqual({ maxImages: 20, maxBytes: 14 * MiB });
     expect(imageBudgetFor({ family: "google", providerId: "google" }).maxBytes).toBe(14 * MiB);
     expect(imageBudgetFor({ family: "openai", providerId: "mistral" })).toEqual({ maxImages: 8, maxBytes: 20 * MiB });

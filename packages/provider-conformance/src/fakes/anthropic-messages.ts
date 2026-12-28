@@ -187,7 +187,11 @@ export function assertAnthropicRequest(recorded: RecordedRequest, expected: Anth
   if (expected.beta !== undefined && recorded.headers["anthropic-beta"] !== expected.beta) {
     fail(`expected anthropic-beta ${expected.beta}, saw ${JSON.stringify(recorded.headers["anthropic-beta"])}`, recorded);
   }
+  assertAnthropicBody(recorded, expected);
+}
 
+/** The body half of the assertion above: the same on every host of this dialect. */
+export function assertAnthropicBody(recorded: RecordedRequest, expected: AnthropicRequestExpectation): void {
   const body = anthropicBody(recorded);
   if (expected.model !== undefined && body["model"] !== expected.model) fail(`expected model ${expected.model}, saw ${JSON.stringify(body["model"])}`, recorded);
   if (expected.stream !== undefined && body["stream"] !== expected.stream) fail(`expected stream ${expected.stream}, saw ${JSON.stringify(body["stream"])}`, recorded);

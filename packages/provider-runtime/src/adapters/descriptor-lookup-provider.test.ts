@@ -21,7 +21,7 @@ import { SHIPPED_ADAPTER_IDS, createShippedAdapters, descriptorLookupForAdapter 
 import { testContext } from "./openai/testing.ts";
 
 /** Adapters whose descriptor lookup the wiring supplies (the Anthropic/Google families derive theirs from the catalog, provider-aware). */
-const LOOKUP_ADAPTERS = SHIPPED_ADAPTER_IDS.filter((id) => !["winter.anthropic-messages", "winter.google-generate-content", "winter.vertex-gemini"].includes(id));
+const LOOKUP_ADAPTERS = SHIPPED_ADAPTER_IDS.filter((id) => !["winter.anthropic-messages", "winter.vertex-anthropic", "winter.google-generate-content", "winter.vertex-gemini"].includes(id));
 
 describe("descriptorLookupForAdapter: keyed by the request's own provider", () => {
   test("the reported case: deepseek's bare `deepseek-v4-flash` is deepseek's row (effort vocabulary includes `max`), alibaba-cn's is alibaba-cn's", () => {
