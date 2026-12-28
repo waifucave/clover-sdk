@@ -22,6 +22,7 @@ import { computeWritableRoots } from "../sandbox-run-inputs.ts";
 // still does not implement any of that itself -- read-deny composition remains the standing
 // evaluator's job, never re-implemented in a tool; this comment is updated in place because it had
 // documented the gap as open.
+import { isUtf8 } from "node:buffer";
 import { existsSync, fstatSync, lstatSync } from "node:fs";
 import { checkPlannedTarget, closeTarget, openPlanned, planWrite, readAll, refuseHardLinks, replaceContents } from "../no-follow-write.ts";
 import { resolve } from "node:path";
@@ -182,9 +183,11 @@ const notebookEditExecutor: ToolExecutor = {
         const decision = evaluateEditRead({ filePath: resolvedPath, currentMtimeMs: stat.mtimeMs, operation: "notebook-edit", ...(ctx.editStrength !== undefined ? { strength: ctx.editStrength } : {}) }, deps);
         if (!decision.eligible) return errorResult(decision.reason);
 
+        const bytes = readAll(opened.fd);
+        if (!isUtf8(bytes)) return errorResult(`"${resolvedPath}" is not valid UTF-8. Editing would change other bytes. Nothing changed.`);
         let notebook: Record<string, unknown>;
         try {
-          notebook = JSON.parse(readAll(opened.fd).toString("utf8")) as Record<string, unknown>;
+          notebook = JSON.parse(bytes.toString("utf8")) as Record<string, unknown>;
         } catch {
           return errorResult(`"${resolvedPath}" is not valid JSON`);
         }
