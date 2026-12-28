@@ -88,6 +88,24 @@ test("a device login does not sleep past its deadline and then poll", async () =
   }
 });
 
+test("a long Codex limit gives a reset time instead of a silent extra wait", async () => {
+  const { QuotaManager } = await import("./openai/quota.ts");
+  const { createCodexOauthAdapter } = await import("./openai/codex-oauth.ts");
+  const waits: number[] = [];
+  const quota = new QuotaManager({ now: () => 1_000, sleep: async ms => { waits.push(ms); } });
+  quota.noteRateLimit(3_600_000);
+  const ctx = context("codex-oauth");
+  if (ctx.authRef.kind !== "keychain") throw new Error("expected a fixture reference");
+  ctx.credentials = createMemoryCredentialStore([[ctx.authRef, { kind: "oauth", accessToken: "fixture", accountId: "fixture" }]]);
+  const adapter = createCodexOauthAdapter({ ...options, quota });
+  let requests = 0;
+  const events = await runWithProviderTransport(async () => { requests++; return new Response(null, { status: 400 }); },
+    () => collect(adapter.streamTurn(request, ctx)));
+  expect(waits).toEqual([]);
+  expect(requests).toBe(0);
+  expect(events.at(-1)).toMatchObject({ type: "error", error: { code: "rate_limit", retryable: false, retryAfterMs: 3_600_000, message: expect.stringMatching(/60 min/) } });
+});
+
 test("Stop releases a queued Codex turn without waiting for another turn to finish", async () => {
   const { QuotaManager } = await import("./openai/quota.ts");
   const { createCodexOauthAdapter } = await import("./openai/codex-oauth.ts");

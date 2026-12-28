@@ -17,6 +17,8 @@
 // become events at all.
 
 import type { ProviderEvent } from "../../types.ts";
+import { ProviderRequestError } from "../../http.ts";
+import { RETRY_AFTER_HONOUR_CEILING_MS } from "../../retry.ts";
 
 /**
  * `resumeAt` is OPTIONAL, and that is the whole of finding I1's fix.
@@ -187,6 +189,14 @@ export class QuotaManager {
   async waitIfLimited(signal?: AbortSignal): Promise<void> {
     const wait = this.limitedUntil - this.now();
     if (wait <= 0 || signal?.aborted === true) return;
+    // The normal retry can wait at most a minute. Don't silently spend
+    // the rest of an hours-long quota window here or send before it ends.
+    if (wait > RETRY_AFTER_HONOUR_CEILING_MS) {
+      throw new ProviderRequestError({
+        code: "rate_limit", retryable: false, status: 429, retryAfterMs: wait,
+        message: `Codex reached its usage limit. Try again in ${Math.ceil(wait / 60_000)} min or switch models.`,
+      });
+    }
     await this.sleep(wait, signal);
   }
 }
