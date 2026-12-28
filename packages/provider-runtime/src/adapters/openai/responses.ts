@@ -911,8 +911,29 @@ export class ResponsesStreamMapper {
   private readonly callIdByIndex = new Map<number, string>();
   private readonly calls = new Map<string, { name?: string; args: string; closed: boolean; damaged?: boolean }>();
   private readonly finishedItems = new Set<string>();
-  private readonly textItems = new Set<string | number>();
+  private readonly textItems = new Map<string | number, Map<number, string>>();
   private completed = false;
+
+  // A final text part repeats the deltas. Only an exact prefix can be
+  // extended without rewriting text already shown. Never deduplicate by
+  // the words themselves: consecutive parts can have identical text.
+  private outputText(id: unknown, index: unknown, part: unknown, text: unknown, final: boolean): ProviderEvent[] {
+    if (typeof text !== "string" || !text) return [];
+    const item = typeof id === "string" ? id : undefined;
+    const position = typeof index === "number" ? index : undefined;
+    const key = typeof part === "number" ? part : 0;
+    const parts = (item !== undefined ? this.textItems.get(item) : undefined)
+      ?? (position !== undefined ? this.textItems.get(position) : undefined)
+      ?? this.textItems.get("anonymous") ?? new Map<number, string>();
+    if (item !== undefined) this.textItems.set(item, parts);
+    if (position !== undefined) this.textItems.set(position, parts);
+    if (item === undefined && position === undefined) this.textItems.set("anonymous", parts);
+    const prefix = parts.get(key) ?? "";
+    if (final && !text.startsWith(prefix)) return [];
+    const delta = final ? text.slice(prefix.length) : text;
+    parts.set(key, prefix + delta);
+    return delta ? [{ type: "text_delta", text: delta }] : [];
+  }
 
   map(data: string): ProviderEvent[] {
     if (this.completed) return [];
@@ -933,11 +954,10 @@ export class ResponsesStreamMapper {
     switch (type) {
       case "response.created":
         return this.onCreated(payload);
-      case "response.output_text.delta": {
-        const delta = typeof payload.delta === "string" ? payload.delta : "";
-        if (delta) this.textItems.add(typeof payload.item_id === "string" ? payload.item_id : typeof payload.output_index === "number" ? payload.output_index : "anonymous");
-        return delta.length > 0 ? [{ type: "text_delta", text: delta }] : [];
-      }
+      case "response.output_text.delta":
+        return this.outputText(payload.item_id, payload.output_index, payload.content_index, payload.delta, false);
+      case "response.output_text.done":
+        return this.outputText(payload.item_id, payload.output_index, payload.content_index, payload.text, true);
       case "response.refusal.delta":
       case "response.refusal.done":
         this.sawRefusal = true;
@@ -1145,8 +1165,8 @@ export class ResponsesStreamMapper {
 
     if (itemType === "message") {
       this.noteRefusal(item);
-      if (Array.isArray(item.content) && !this.textItems.has("anonymous") && !this.textItems.has(item.id as string) && !this.textItems.has(payload.output_index as number)) {
-        return item.content.flatMap((p) => p?.type === "output_text" && typeof p.text === "string" && p.text ? [{ type: "text_delta" as const, text: p.text }] : []);
+      if (Array.isArray(item.content)) {
+        return item.content.flatMap((p, index) => p?.type === "output_text" ? this.outputText(item.id, payload.output_index, index, p.text, true) : []);
       }
     }
     return [];

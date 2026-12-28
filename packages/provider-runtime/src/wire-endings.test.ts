@@ -51,3 +51,18 @@ test("Bedrock malformed output or an absent stop reason is never a successful tu
     }
   }
 });
+
+test("Responses recovers the missing tail of each output part exactly once", () => {
+  const item = { type: "message", id: "m", content: [{ type: "output_text", text: "one " }, { type: "output_text", text: "two" }] };
+  for (const marker of [true, false]) {
+    const mapper = new ResponsesStreamMapper();
+    const events = [
+      { type: "response.output_text.delta", item_id: "m", output_index: 0, content_index: 0, delta: "on" },
+      ...(marker ? [{ type: "response.output_text.done", item_id: "m", output_index: 0, content_index: 0, text: "one " }] : []),
+      { type: "response.output_item.done", output_index: 0, item },
+      { type: "response.completed", response: { output: [item] } },
+    ].flatMap(e => mapper.map(JSON.stringify(e)));
+    expect(events.flatMap(e => e.type === "text_delta" ? e.text : []).join("")).toBe("one two");
+    expect(events.at(-1)).toEqual({ type: "done", stopReason: "end_turn" });
+  }
+});
