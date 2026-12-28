@@ -22,6 +22,7 @@ import { guestBash } from "../../guest/process-tools.ts";
 //   - `$OUTDIR` is now exported into the spawned shell's env alongside `$TMPDIR`, when `ctx.outDir`
 //     is configured (WS-12 §5.3: "The OUTDIR export remains a Winter extension").
 import { randomUUID } from "node:crypto";
+import { StringDecoder } from "node:string_decoder";
 import { readFileSync, statSync, unlinkSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import "../descriptors/bash.ts";
@@ -522,6 +523,8 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
 
   let stdout = "";
   let stderr = "";
+  const stdoutDecoder = new StringDecoder("utf8");
+  const stderrDecoder = new StringDecoder("utf8");
   let result: RunCommandResult;
   try {
     result = await (ctx.shellRunner ?? runCommand)({
@@ -556,10 +559,10 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
         }
       },
       onStdout: (c) => {
-        stdout += c.toString("utf8");
+        stdout += stdoutDecoder.write(c);
       },
       onStderr: (c) => {
-        stderr += c.toString("utf8");
+        stderr += stderrDecoder.write(c);
       },
     });
   } catch (err) {
@@ -572,6 +575,8 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
   clearTimeout(registerTimer);
 
   // A command run in its own `workdir` never moves the session's folder.
+  stdout += stdoutDecoder.end();
+  stderr += stderrDecoder.end();
   if (input.workdir === undefined) carryCwdIfAllowed(pwdFile, ctx);
   cleanupPwdFile(pwdFile);
 
