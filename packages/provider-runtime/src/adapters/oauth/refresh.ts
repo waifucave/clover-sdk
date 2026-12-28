@@ -81,6 +81,13 @@ const DEFAULT_EXPIRES_IN_SECONDS = 3600;
  */
 const inFlightRefreshes = new Map<string, Promise<OauthMaterial>>();
 
+/** Preserve the HTTP verdict for the adapter without retaining a grant body. */
+export class RefreshRefusal extends CredentialResolutionError {
+  constructor(where: string, readonly status: number) {
+    super("io", `oauth refresh for ${where} failed with HTTP ${status}`);
+  }
+}
+
 /**
  * Exchanges the record's refresh token for a fresh access token, PERSISTS the merged material, and
  * returns it.
@@ -142,7 +149,7 @@ async function performRefresh(input: RefreshOauthMaterialInput): Promise<OauthMa
   if (!response.ok) {
     // Drained, never read into the message: a rejected-grant body quotes the grant it rejected.
     void response.body?.cancel().catch(() => {});
-    throw new CredentialResolutionError("io", `oauth refresh for ${where} failed with HTTP ${response.status}`);
+    throw new RefreshRefusal(where, response.status);
   }
 
   let payload: { access_token?: unknown; refresh_token?: unknown; id_token?: unknown; expires_in?: unknown };
