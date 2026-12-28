@@ -1,4 +1,4 @@
-// Side-effect-free shared line diff; host behavior is unchanged.
+// Shared by Edit, Write and apply_patch. The result retains every line.
 export interface DiffLine {
   type: "context" | "add" | "remove";
   oldLineNumber?: number;
@@ -14,53 +14,65 @@ function splitLines(text: string): string[] {
   return text === "" ? [] : text.split("\n");
 }
 
+// Match the maximum middle used by lineChanges. A whole-file table for a one-line
+// edit in a 50,000-line file used to require over two billion entries after saving.
+const MAX_CELLS = 250_000;
+
 export function computeLineDiff(oldText: string, newText: string): DiffLine[] {
   const oldLines = splitLines(oldText);
   const newLines = splitLines(newText);
   const m = oldLines.length;
   const n = newLines.length;
 
-  // dp[i][j] = length of the LCS of oldLines[i..] and newLines[j..].
-  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
-  for (let i = m - 1; i >= 0; i--) {
-    for (let j = n - 1; j >= 0; j--) {
-      const dpRowBelow = dp[i + 1]!;
-      const dpRow = dp[i]!;
-      dpRow[j] = oldLines[i] === newLines[j] ? dpRowBelow[j + 1]! + 1 : Math.max(dpRowBelow[j]!, dpRow[j + 1]!);
-    }
-  }
-
   const result: DiffLine[] = [];
   let i = 0;
   let j = 0;
-  let oldLineNumber = 1;
-  let newLineNumber = 1;
-  while (i < m && j < n) {
-    if (oldLines[i] === newLines[j]) {
-      result.push({ type: "context", oldLineNumber, newLineNumber, content: oldLines[i]! });
-      i++;
-      j++;
-      oldLineNumber++;
-      newLineNumber++;
-    } else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) {
-      result.push({ type: "remove", oldLineNumber, content: oldLines[i]! });
-      i++;
-      oldLineNumber++;
-    } else {
-      result.push({ type: "add", newLineNumber, content: newLines[j]! });
-      j++;
-      newLineNumber++;
+  const keep = () => {
+    result.push({ type: "context", oldLineNumber: i + 1, newLineNumber: j + 1, content: oldLines[i]! });
+    i++;
+    j++;
+  };
+  const remove = () => {
+    result.push({ type: "remove", oldLineNumber: i + 1, content: oldLines[i]! });
+    i++;
+  };
+  const add = () => {
+    result.push({ type: "add", newLineNumber: j + 1, content: newLines[j]! });
+    j++;
+  };
+  while (i < m && j < n && oldLines[i] === newLines[j]) keep();
+  const start = i;
+  let endOld = m;
+  let endNew = n;
+  // Keep the original LCS tie breaking for small diffs (including read-state mapping).
+  if ((m - start) * (n - start) > MAX_CELLS) {
+    while (endOld > start && endNew > start && oldLines[endOld - 1] === newLines[endNew - 1]) {
+      endOld--;
+      endNew--;
     }
   }
-  while (i < m) {
-    result.push({ type: "remove", oldLineNumber, content: oldLines[i]! });
-    i++;
-    oldLineNumber++;
+
+  // For a large rewrite, show the unmatched middle as a replacement. For a
+  // small middle compute its exact LCS in a single bounded, row-major table.
+  const cells = (endOld - start) * (endNew - start);
+  if (cells > 0 && cells <= MAX_CELLS) {
+    const width = endNew - start + 1;
+    const dp = new Uint32Array((endOld - start + 1) * width);
+    for (let a = endOld - 1; a >= start; a--) {
+      for (let b = endNew - 1; b >= start; b--) {
+        const k = (a - start) * width + (b - start);
+        dp[k] = oldLines[a] === newLines[b] ? dp[k + width + 1]! + 1 : Math.max(dp[k + width]!, dp[k + 1]!);
+      }
+    }
+    while (i < endOld && j < endNew) {
+      const k = (i - start) * width + (j - start);
+      if (oldLines[i] === newLines[j]) keep();
+      else if (dp[k + width]! >= dp[k + 1]!) remove();
+      else add();
+    }
   }
-  while (j < n) {
-    result.push({ type: "add", newLineNumber, content: newLines[j]! });
-    j++;
-    newLineNumber++;
-  }
+  while (i < endOld) remove();
+  while (j < endNew) add();
+  while (i < m) keep();
   return result;
 }

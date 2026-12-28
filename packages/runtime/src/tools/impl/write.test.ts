@@ -243,6 +243,27 @@ describe("Write -- overwriting an existing file honors the ladder", () => {
 });
 
 describe("computeLineDiff", () => {
+  test("a small edit in a long file keeps the common tail in place, even when a line repeats", () => {
+    const tail = "same\n".repeat(900);
+    const diff = computeLineDiff("old\n" + tail, "same\nnew\n" + tail);
+    expect(diff.slice(0, 4)).toEqual([
+      { type: "remove", oldLineNumber: 1, content: "old" },
+      { type: "add", newLineNumber: 1, content: "same" },
+      { type: "add", newLineNumber: 2, content: "new" },
+      { type: "context", oldLineNumber: 2, newLineNumber: 3, content: "same" },
+    ]);
+    expect(diff.at(-1)).toEqual({ type: "context", oldLineNumber: 902, newLineNumber: 903, content: "" });
+  });
+
+  test("a broad rewrite can reconstruct both files without a whole-file LCS table", () => {
+    const before = "head\n" + "old\n".repeat(700) + "tail";
+    const after = "head\n" + "new\n".repeat(800) + "tail";
+    const diff = computeLineDiff(before, after);
+    expect(diff.filter((d) => d.type !== "add").map((d) => d.content).join("\n")).toBe(before);
+    expect(diff.filter((d) => d.type !== "remove").map((d) => d.content).join("\n")).toBe(after);
+    expect(diff.filter((d) => d.type === "context").map((d) => d.content)).toEqual(["head", "tail"]);
+  });
+
   test("identical text produces an all-context diff", () => {
     expect(computeLineDiff("a\nb", "a\nb")).toEqual([
       { type: "context", oldLineNumber: 1, newLineNumber: 1, content: "a" },
