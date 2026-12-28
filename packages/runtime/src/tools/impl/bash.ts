@@ -349,12 +349,13 @@ function capOutput(ctx: ToolExecutionContext, stream: "stdout" | "stderr", raw: 
   if (raw.length === 0) return { text: "" };
   if (success) {
     if (raw.length <= INLINE_CAP) return { text: raw };
-    return { text: raw.slice(0, INLINE_CAP), saved: { path: persistOverflowOutput(ctx, stream, raw), shown: INLINE_CAP, total: raw.length } };
+    const text = raw.slice(0, INLINE_CAP).replace(/[\uD800-\uDBFF]$/, "");
+    return { text, saved: { path: persistOverflowOutput(ctx, stream, raw), shown: text.length, total: raw.length } };
   }
   if (raw.length <= FAILURE_EXCERPT_CHARS * 2) return { text: raw };
   const persistedPath = persistOverflowOutput(ctx, stream, raw);
-  const head = raw.slice(0, FAILURE_EXCERPT_CHARS);
-  const tail = raw.slice(-FAILURE_EXCERPT_CHARS);
+  const head = raw.slice(0, FAILURE_EXCERPT_CHARS).replace(/[\uD800-\uDBFF]$/, "");
+  const tail = raw.slice(-FAILURE_EXCERPT_CHARS).replace(/^[\uDC00-\uDFFF]/, "");
   const shown = head.length + tail.length;
   return { text: `${head}\n... [${raw.length - shown} of ${raw.length} characters left out here] ...\n${tail}`, saved: { path: persistedPath, shown, total: raw.length } };
 }
@@ -416,6 +417,10 @@ export function bashBackgroundSummary(description: string, status: "completed" |
 }
 
 
+function savedOutputNote(stream: string, saved: NonNullable<CappedOutput["saved"]>): string {
+  return `[${stream}: ${saved.shown} of ${saved.total} characters shown. Full output: ${saved.path}]`;
+}
+
 function formatForegroundResult(parts: {
   stdout: CappedOutput;
   stderr: CappedOutput;
@@ -443,7 +448,7 @@ function formatForegroundResult(parts: {
       lines.push("[stderr]");
     }
     lines.push(text || "(no stdout)");
-    if (saved) lines.push(`[${stream}: ${saved.shown} of ${saved.total} characters shown. Full output: ${saved.path}]`);
+    if (saved) lines.push(savedOutputNote(stream, saved));
   }
   if (parts.sandboxViolations) lines.push(parts.sandboxViolations);
   if (parts.protectedNote) lines.push(parts.protectedNote);
@@ -639,7 +644,12 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
   const failedRun = !success && !result.timedOut && !result.aborted && !result.streamKilled;
   // E1: what a script's `exec_command` gets -- the command's output and its exit code (`null` for a timeout, a stop or
   // a stream kill). A non-zero exit is an ordinary result there, as in Codex.
-  const scriptOutput = [stdoutCapped.text, ...(stderrCapped.text.length > 0 ? [stderrCapped.text] : [])].join("\n");
+  const scriptOutput = [
+    stdoutCapped.text,
+    ...(stdoutCapped.saved ? [savedOutputNote("stdout", stdoutCapped.saved)] : []),
+    ...(stderrCapped.text.length > 0 ? [stderrCapped.text] : []),
+    ...(stderrCapped.saved ? [savedOutputNote("stderr", stderrCapped.saved)] : []),
+  ].join("\n");
   const structured = { output: scriptOutput, exit_code: result.timedOut || result.aborted || result.streamKilled ? null : result.exitCode };
   return { output: adopted !== undefined ? `${formatted}\n${leftBehindNote(adopted)}` : formatted, ...(failedRun ? { isError: true } : {}), ...(violations?.writes !== undefined ? { stoppedWrites: violations.writes } : {}), structured };
 }

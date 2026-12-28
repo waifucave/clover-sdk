@@ -22,6 +22,20 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+test("a million-line script result names its full output and cuts between characters", async () => {
+  const text = "a".repeat(29_999) + "🌍" + "\nx".repeat(999_999);
+  setup(async (opts) => {
+    opts.onStdout!(Buffer.from(text));
+    return done;
+  });
+  const result = await kit.exec_command({ cmd: "example" });
+  if (!("output" in result)) throw new Error("expected foreground output");
+  const path = /Full output: (.+)\]$/.exec(result.output)?.[1];
+  expect(path).toBeDefined();
+  expect(result.output.split("\n")[0]?.length).toBe(29_999);
+  expect(readFileSync(path!, "utf8") === text).toBe(true);
+});
+
 test("a synchronous launch failure leaves no running command", async () => {
   setup(() => { throw new Error("runner unavailable"); });
   await expect(kit.exec_command({ cmd: "example", run_in_background: true })).rejects.toThrow("runner unavailable");
