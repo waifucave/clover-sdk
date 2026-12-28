@@ -32,6 +32,7 @@ import { completeToolInput } from "../tool-input.ts";
 import { streamFailure } from "../../errors.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { parseSse } from "../../sse.ts";
 import { isWinterBookkeepingItem } from "../../continuity/reasoning-blocks.ts";
 import { ProviderRequestError } from "../../http.ts";
@@ -786,6 +787,13 @@ function partKey(payload: Record<string, unknown>, indexField: "summary_index" |
   return `${item}:${index}`;
 }
 
+// A shorter, damaged final copy is not evidence against intact deltas.
+// Two complete objects, however, must agree regardless of key order.
+function conflictingInput(streamed: string, final: string): boolean {
+  if (streamed === final || !completeToolInput(streamed) || !completeToolInput(final)) return false;
+  return !isDeepStrictEqual(JSON.parse(streamed), JSON.parse(final));
+}
+
 export class ResponsesStreamMapper {
   /** 0.0.108: the completed response's own `service_tier`, when it carried one. */
   serviceTier: string | undefined;
@@ -1067,6 +1075,8 @@ export class ResponsesStreamMapper {
     const call = this.calls.get(id) ?? { args: "", closed: false };
     const name = this.fullName(item);
     if (name && call.name && name !== call.name) return this.invalidCall("the function name changed during the response");
+    const full = typeof item.arguments === "string" ? item.arguments : item.arguments != null ? JSON.stringify(item.arguments) : "";
+    if (done && full && conflictingInput(call.args, full)) return this.invalidCall("the completed function arguments disagree with the streamed input");
     if (call.closed) return [];
     this.calls.set(id, call);
     const events: ProviderEvent[] = [];
@@ -1078,7 +1088,6 @@ export class ResponsesStreamMapper {
     }
     if (!done) return events;
     if (!call.name) return this.invalidCall("the response never named the function");
-    const full = typeof item.arguments === "string" ? item.arguments : item.arguments != null ? JSON.stringify(item.arguments) : "";
     if (full && !completeToolInput(call.args)) {
       const tail = remainingInput(call.args, full);
       if (tail === undefined) return this.invalidCall("the completed function arguments disagree with the streamed input");
@@ -1102,7 +1111,9 @@ export class ResponsesStreamMapper {
     const call = id && this.calls.get(id);
     if (!id || !call || (byIndex && byIndex !== id)) return this.invalidCall("the response sent arguments without a matching function call");
     const full = typeof payload.arguments === "string" ? payload.arguments : undefined;
-    if (full !== undefined && completeToolInput(call.args)) return [];
+    if (full !== undefined && completeToolInput(call.args)) {
+      return conflictingInput(call.args, full) ? this.invalidCall("the completed arguments disagree with the streamed input") : [];
+    }
     const delta = full !== undefined ? remainingInput(call.args, full) : typeof payload.delta === "string" ? payload.delta : "";
     if (delta === undefined) return this.invalidCall("the completed arguments disagree with the streamed input");
     if (!delta) return [];
@@ -1118,7 +1129,11 @@ export class ResponsesStreamMapper {
     // A final response often repeats the entire output array. Never replay a completed item.
     const key = typeof item.id === "string" ? item.id : typeof item.call_id === "string" ? item.call_id : typeof payload.output_index === "number" ? `#${payload.output_index}` : undefined;
     if (key !== undefined) {
-      if (this.finishedItems.has(key)) return [];
+      if (this.finishedItems.has(key)) {
+        // Check the final snapshot against the closed call without emitting
+        // another call or another entry in the reasoning layout.
+        return itemType === "function_call" ? this.functionCall(payload, item, true) : [];
+      }
       this.finishedItems.add(key);
     }
 
