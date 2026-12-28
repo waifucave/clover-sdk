@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 - Claude on Google Cloud: provider `vertex-anthropic`, with the sign-in Gemini on Vertex uses and a place on the connection (`global`, `us`, `eu` or a region). Fifteen models and two fast modes, each with its limits, cache rules and the price of its place. See the [table](docs/vertex-claude.md).
 - Gemini on Vertex reaches Google's `global`, `us` and `eu` places at their own addresses. An access token its host has renewed is used from the next request on.
+- After a change of network, a request to a model no longer waits on a dead connection. Connections are kept for requests that follow each other, and given up after a failed attempt, half a minute without use, or when none of the computer's addresses is left. A running answer isn't touched. Each attempt without an answer leaves one line in the log, without contents.
 
 ## 0.0.161
 
