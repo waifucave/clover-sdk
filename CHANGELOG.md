@@ -27,6 +27,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Hooks: a command hook whose working folder no longer exists fails naming that folder (code `working_folder_missing`) instead of reporting the shell as missing.
 - Plugins: a plugin that settings turn on but that is not installed, and an install registry that cannot be read, are reported in the session's warnings instead of the plugin silently not loading.
 - MCP: a call the server does not answer in time fails saying how many seconds were waited, in place of "Request timed out".
+- Settings: an `env` block that is not a map of names to text (null, a string, a list) is ignored and reported with its file instead of stopping the start or setting stray variables; a value that is not text is left out and named.
 
 ## 0.0.164
 
