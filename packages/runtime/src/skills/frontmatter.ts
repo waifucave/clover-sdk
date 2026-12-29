@@ -81,35 +81,45 @@ export function capBytes(s: string, maxBytes: number): string {
 }
 
 /**
- * The `key: value` lines of a frontmatter block, in file order, each with its whole value: one written as
- * a block (`|` keeps its line breaks, `>` joins its lines) or carried on over more-indented lines is
- * gathered from those lines, and one pair of surrounding quotes is taken off. The lines a value was
- * gathered from are not read again as keys of their own, so a key nested under another is not an entry.
- * This is a reader of flat `key: value` frontmatter, not a YAML parser: anything else is passed over.
+ * The `key: value` lines of a frontmatter block, each with its whole value: one written as a block (`|`
+ * keeps its line breaks, `>` joins its lines) or carried on over more-indented lines is gathered from those
+ * lines, and one pair of surrounding quotes is taken off. A key nested under another (`author` under
+ * `metadata:`) is an entry too, placed before the keys of the level above it: a caller that keeps the last
+ * entry of a name takes the outermost one, and the nested one only when there is no other (a key left empty is placed before all, so it hides none). The lines of a
+ * block value are text, never keys. This is a reader of flat `key: value` frontmatter, not a YAML parser: anything else is passed over.
  */
 export function frontmatterEntries(fm: string): Array<[key: string, value: string]> {
-  const lines = fm.split("\n").map((line) => line.replace(/\r$/, ""));
-  const indentOf = (line: string): number => line.length - line.trimStart().length;
-  const entries: Array<[string, string]> = [];
-  for (let i = 0; i < lines.length; ) {
-    const m = /^(\s*)([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)$/.exec(lines[i]!);
-    if (!m) {
-      i++;
-      continue;
+  const lines = fm.split("\n").map((raw) => {
+    const line = raw.replace(/\r$/, "");
+    const text = line.trim();
+    return { text, indent: line.length - line.trimStart().length, key: /^([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)$/.exec(text) };
+  });
+  const empty: Array<[string, string]> = [];
+  const out: Array<[string, string]> = [];
+  const read = (from: number, to: number): void => {
+    const entries: Array<[string, string]> = [];
+    for (let i = from; i < to; ) {
+      const { key, indent } = lines[i]!;
+      if (!key) {
+        i++;
+        continue;
+      }
+      let next = i + 1;
+      while (next < to && (lines[next]!.text === "" || lines[next]!.indent > indent)) next++;
+      const more = lines.slice(i + 1, next).map((line) => line.text);
+      let value = key[2]!.trim();
+      const block = /^([|>])[+-]?$/.exec(value);
+      if (block === null) read(i + 1, next);
+      if (block) value = more.join(block[1] === "|" ? "\n" : " ").trim();
+      else if (more.some((line) => line !== "")) value = [value, ...more].filter((line) => line !== "").join(" ");
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+      entries.push([key[1]!, value]);
+      i = next;
     }
-    const indent = m[1]!.length;
-    const more: string[] = [];
-    let next = i + 1;
-    for (; next < lines.length && (lines[next]!.trim() === "" || indentOf(lines[next]!) > indent); next++) more.push(lines[next]!.trim());
-    let value = m[3]!.trim();
-    const block = /^([|>])[+-]?$/.exec(value);
-    if (block) value = more.join(block[1] === "|" ? "\n" : " ").trim();
-    else if (more.some((line) => line !== "")) value = [value, ...more].filter((line) => line !== "").join(" ");
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
-    entries.push([m[2]!, value]);
-    i = next;
-  }
-  return entries;
+    for (const entry of entries) (entry[1] === "" ? empty : out).push(entry);
+  };
+  read(0, lines.length);
+  return [...empty, ...out];
 }
 
 /**
