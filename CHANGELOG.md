@@ -62,6 +62,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - MCP: a server whose process exits while connected is reported as failed, with the last it wrote to stderr, and its tools are withdrawn until it is reconnected; the call that met it says so.
 - MCP: a tool result that carries only structured content reaches the model as that JSON instead of as an empty answer.
 - MCP: when a stdio server that fails to connect has printed something other than protocol messages on stdout, the failure quotes the first such line and says where logs belong.
+- MCP: the text of a failed call or connection (an HTTP error page, a JSON-RPC error message) is cut at 10,000 characters, with a note of its full length.
 
 ## 0.0.164
 

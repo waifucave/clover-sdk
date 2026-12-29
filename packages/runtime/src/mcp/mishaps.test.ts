@@ -91,3 +91,71 @@ describe("a stdio MCP server on a bad day", () => {
     }, { timeoutMs: 1500 });
   }, TEST_MS);
 });
+
+// --- Streamable HTTP ---------------------------------------------------------------------------------
+//
+// A hand-written HTTP MCP server on loopback: `initialize`, one `echo` tool, and `onCall` deciding what
+// each `tools/call` gets (given how many calls came before, and the request).
+interface HttpMishap {
+  /** The answer to the n-th `tools/call` (1-based); `undefined` answers normally. */
+  onCall?: (n: number, id: unknown) => Response | undefined;
+  /** Called on every request after `initialize` with its session header; a `Response` is sent instead of the normal answer. */
+  onRequest?: (sessionId: string | null, id: unknown) => Response | undefined;
+  /** The session id each `initialize` hands out. */
+  sessionId?: () => string;
+}
+
+const json = (body: unknown, init: ResponseInit = {}): Response => new Response(JSON.stringify(body), { ...init, headers: { "content-type": "application/json", ...(init.headers as Record<string, string> | undefined) } });
+
+async function withHttpServer<T>(name: string, mishap: HttpMishap, fn: (use: { lifecycle: McpLifecycle; call: () => Promise<ToolResultPayload>; initializes: () => number }) => Promise<T>): Promise<T> {
+  let calls = 0;
+  let initializes = 0;
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(req) {
+      if (req.method !== "POST") return new Response(null, { status: 405 });
+      const message = (await req.json()) as { id?: unknown; method: string };
+      const { id, method } = message;
+      if (method === "initialize") {
+        initializes++;
+        return json({ jsonrpc: "2.0", id, result: { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "http-mishap", version: "1.0.0" } } }, { headers: { "mcp-session-id": mishap.sessionId?.() ?? "session-1" } });
+      }
+      if (id === undefined) return new Response(null, { status: 202 });
+      const early = mishap.onRequest?.(req.headers.get("mcp-session-id"), id);
+      if (early !== undefined) return early;
+      if (method === "tools/list") return json({ jsonrpc: "2.0", id, result: { tools: [{ name: "echo", inputSchema: { type: "object", properties: {} } }] } });
+      if (method === "tools/call") return mishap.onCall?.(++calls, id) ?? json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: "hi" }] } });
+      return json({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
+    },
+  });
+  const lifecycle = createMcpLifecycle({ cwd: process.cwd(), servers: [{ name, origin: "explicit", config: { type: "http", url: `http://127.0.0.1:${server.port}/mcp` } }], envConfig: ENV, elicitationAsk: createElicitationAsker(undefined) });
+  try {
+    void lifecycle.start();
+    await lifecycle.stateSource.waitForPending(undefined, CONNECT_MS);
+    return await fn({ lifecycle, call: () => getRegisteredTool(`mcp__${name}__echo`)!.executor!.execute({}, {} as ToolExecutionContext), initializes: () => initializes });
+  } finally {
+    await lifecycle.dispose();
+    await server.stop(true);
+  }
+}
+
+describe("an HTTP MCP server on a bad day", () => {
+  test("a failed call whose error text is very long reaches the model cut to a bounded length", async () => {
+    const page = `<html>${"E".repeat(500_000)}</html>`;
+    await withHttpServer("longerror", { onCall: () => new Response(page, { status: 502, headers: { "content-type": "text/html" } }) }, async ({ call }) => {
+      const result = await call();
+      expect(result.isError).toBe(true);
+      expect(result.output.length).toBeLessThan(12_000);
+      expect(result.output).toContain("[error text cut: the first 10000 of ");
+    });
+  }, TEST_MS);
+
+  test("a call refused with a very long JSON-RPC error message is cut the same way", async () => {
+    await withHttpServer("longrpc", { onCall: (_n, id) => json({ jsonrpc: "2.0", id, error: { code: -32000, message: "M".repeat(500_000) } }) }, async ({ call }) => {
+      const result = await call();
+      expect(result.isError).toBe(true);
+      expect(result.output.length).toBeLessThan(12_000);
+    });
+  }, TEST_MS);
+});
