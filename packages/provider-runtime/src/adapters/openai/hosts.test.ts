@@ -91,11 +91,16 @@ describe("the output limit a host is told", () => {
     expect(body["max_tokens"] ?? body["max_completion_tokens"]).toBe(16_384);
   });
 
-  test("Novita, which requires `max_tokens`, is given the model's own maximum", async () => {
+  test("Novita, which requires `max_tokens`, is given a maximum it publishes itself", async () => {
     // Required, and lowered to fit the window (https://docs.novita.ai/api-reference/model-apis-llm-create-chat-completion).
-    expect((await sent("novita", "moonshotai/kimi-k2.6"))["max_tokens"]).toBe(262_144);
-    expect((await sent("novita", "moonshotai/kimi-k3.1-pro", { maxOutputTokens: 500 }))["max_tokens"]).toBe(500);
-    expect((await sent("novita", "moonshotai/kimi-k3.1-pro"))["max_tokens"]).toBe(16_384);
+    expect((await sent("novita", "deepseek/deepseek-v4-flash-0731"))["max_tokens"]).toBe(393_216);
+    expect((await sent("novita", "deepseek/deepseek-v4-flash-0731", { maxOutputTokens: 500 }))["max_tokens"]).toBe(500);
+  });
+
+  test("no number of another's is put to Novita", async () => {
+    for (const model of ["deepseek/deepseek-v3.2", "moonshotai/kimi-k3.1-pro", "someone/a-new-model"]) {
+      expect([model, (await sent("novita", model))["max_tokens"]]).toEqual([model, undefined]);
+    }
   });
 
   // `max_tokens`' "default" and "maximum" on each model's own page, docs.api.nvidia.com/nim/reference/<model>-infer.

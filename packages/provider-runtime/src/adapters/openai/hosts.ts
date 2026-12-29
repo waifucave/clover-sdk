@@ -86,10 +86,11 @@ function smallDefault(providerId: string, model: string, descriptor: WinterModel
     // (https://docs.baseten.co/reference/inference-api/chat-completions).
     case "baseten":
       return { gives: 4096, ask: Math.min(32_768, stated ?? 16_384), hostFits: true };
-    // `max_tokens` is required, and lowered to fit the window by default
-    // (https://docs.novita.ai/api-reference/model-apis-llm-create-chat-completion).
+    // `max_tokens` is required, has no other name there, and is lowered to fit the window by default
+    // (https://docs.novita.ai/api-reference/model-apis-llm-create-chat-completion). The page states no bound, so only a
+    // maximum Novita publishes for the model itself is named.
     case "novita":
-      return { gives: 0, ask: stated ?? 16_384, hostFits: true };
+      return descriptor?.maxOutputTokens?.source === "official-doc" ? { gives: 0, ask: descriptor.maxOutputTokens.value, hostFits: true } : undefined;
     default:
       return undefined;
   }
