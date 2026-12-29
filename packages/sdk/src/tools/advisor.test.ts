@@ -79,6 +79,24 @@ describe("createAdvisorToolHandler", () => {
     expect(reviewerThrew.text).toContain("upstream down");
   });
 
+  test("a transcript that is not a list of entries and a reviewer that answers with nothing are ordinary tool errors", async () => {
+    const { reviewer } = scriptedReviewer();
+    const resolveReviewer = () => ({ provider: reviewer, model: "m" });
+    for (const entries of [undefined, null, [{ role: "user" }]]) {
+      const result = await createAdvisorToolHandler({ transcriptSource: { getEntries: () => entries as unknown as TranscriptEntry[] }, resolveReviewer })({});
+      expect(result.isError).toBe(true);
+      expect(result.text).toContain("transcript");
+    }
+    for (const turn of [undefined, null]) {
+      const result = await createAdvisorToolHandler({
+        transcriptSource: { getEntries: () => ENTRIES },
+        resolveReviewer: () => ({ provider: { generate: async () => turn as unknown as AdvisorReviewerTurn }, model: "m" }),
+      })({});
+      expect(result.isError).toBe(true);
+      expect(result.text).toContain("reviewer model failed");
+    }
+  });
+
   test("a NON-TEXT turn is an ordinary tool error -- the advisor has no tool-execution loop", async () => {
     const { reviewer } = scriptedReviewer({ kind: "tool_use" });
     const result = await createAdvisorToolHandler({ transcriptSource: { getEntries: () => ENTRIES }, resolveReviewer: () => ({ provider: reviewer, model: "m" }) })({});

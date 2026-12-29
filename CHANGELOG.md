@@ -14,6 +14,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A blank line in the middle of a transcript is skipped, and a line that is not JSON is reported as a `WinterStoreError` that names the file and the line. Both ended `getSessionMessages` and `forkSession` with a bare parse error.
 - ACP: `RpcPeer.request` with a signal that is already aborted is refused at once and nothing is sent. It was sent and never settled.
 - ACP: an `onNotification` handler that rejects is reported to `onBadLine`, as one that throws is. It was an unhandled rejection.
+- The advisor tool handler answers `{ text, isError: true }` when the transcript source hands back something that is not a list of entries, or the reviewer answers with nothing. It rejected.
 
 ## 0.0.164
 
