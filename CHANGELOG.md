@@ -12,7 +12,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Approval requests retain the affected path and the reason a call needs review when the reviewer cannot answer.
 - Host code now uses the same permission defaults and checks as the session when a saved mode is unknown.
 - A saved permission mode of the wrong type now follows the same plan-mode fallback as an unknown name.
-- When query leaves the permission mode unset, saved settings apply. An unknown mode starts in plan mode with permission checks enabled and a bounded warning.
+- When a `query()` host omits the permission mode, default approvals stay in effect. A saved plan applies, an unknown mode falls back to plan, and other nondefault modes require an explicit choice. The host is notified once when a saved mode is ignored.
 - A session with an unknown saved permission mode starts in plan mode, names the unrecognized value once and leaves settings unchanged.
 - When the configured reviewer is unavailable, auto mode requests approval once for the action. Without approval the action stays blocked.
 - Tool denials keep saved command arguments and path patterns out of the model's explanation. The host still receives the matched rule.

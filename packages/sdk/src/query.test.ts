@@ -191,6 +191,7 @@ test("unset permissionMode and session options are omitted while model and cwd h
   // a default for each when Options doesn't set them, so --config-json always carries a value.
   expect(config.model).toBe("sonnet");
   expect(config).not.toHaveProperty("permissionMode");
+  expect(config.queryPermissionDefault).toBe(true);
   expect(config.cwd).toBe(process.cwd()); // query() runs in THIS same test process — an exact, non-flaky comparison
 });
 

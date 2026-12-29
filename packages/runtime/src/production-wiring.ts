@@ -40,6 +40,7 @@ import { configureLocalEngine, installBrandIdentity } from "@waifucave/clover-pr
 import { resolveSettingsDetailed, filterEscalatingDefaultMode, providerSettingsFrom } from "./settings/resolve.ts";
 import { sourceRule, rawToRuleValue, type SourcedRuleEntry } from "./permissions/ruleset.ts";
 import { validatePermissionRuleString } from "./permissions/grammar.ts";
+import { isPermissionMode } from "./permissions/policy-state.ts";
 import { ruleSandboxPathsOf } from "./permissions/rule-sandbox-paths.ts";
 import type { RuleSource } from "@waifucave/clover-agent-sdk";
 import type { DetailedResolvedSettings } from "./settings/resolve.ts";
@@ -232,6 +233,8 @@ export interface SettingsRuleSeed {
    * `config.permissionMode` still wins, because a file cannot override what the host asked for.
    */
   defaultMode?: string;
+  /** A recognized saved mode withheld for a query that omitted its mode. */
+  ignoredQueryMode?: string;
   /** WS-07 §6.4's veto, from ANY tier. `engine.ts` read `config.permissions` only. */
   disableBypassPermissionsMode?: boolean;
   /** Non-fatal problems, surfaced through `ProductionWiring.warnings`. */
@@ -270,6 +273,14 @@ function isPlainSettings(v: unknown): v is Settings {
 export function buildSettingsRuleSeed(
   resolved: DetailedResolvedSettings,
   opts?: { allowDangerouslySkipPermissions?: boolean; disableBypassPermissionsMode?: boolean; cwd?: string; home?: string },
+): SettingsRuleSeed {
+  return settingsRuleSeedForLaunch(resolved, opts, false);
+}
+
+function settingsRuleSeedForLaunch(
+  resolved: DetailedResolvedSettings,
+  opts: Parameters<typeof buildSettingsRuleSeed>[1],
+  queryPermissionDefault: boolean,
 ): SettingsRuleSeed {
   const entries: SourcedRuleEntry[] = [];
   const directories: Array<{ path: string; source: RuleSource }> = [];
@@ -372,8 +383,14 @@ export function buildSettingsRuleSeed(
   // default that does not apply. An explicit `Options.permissionMode` is untouched either way --
   // it never passes through here.
   const bypassBlocked = opts?.allowDangerouslySkipPermissions !== true || disableBypassPermissionsMode || opts?.disableBypassPermissionsMode === true;
-  const defaultMode = rawDefaultMode === "bypassPermissions" && bypassBlocked ? undefined : rawDefaultMode;
-  if (defaultMode !== rawDefaultMode) {
+  // Only a saved plan may change query's default approvals. Unknown values
+  // still reach the plan fallback and its warning. Keep every rule and veto.
+  const ignoredQueryMode = queryPermissionDefault && rawDefaultMode !== undefined &&
+    isPermissionMode(rawDefaultMode) && rawDefaultMode !== "plan" && rawDefaultMode !== "default"
+    ? rawDefaultMode : undefined;
+  const defaultMode = ignoredQueryMode !== undefined ? "default"
+    : rawDefaultMode === "bypassPermissions" && bypassBlocked ? undefined : rawDefaultMode;
+  if (ignoredQueryMode === undefined && defaultMode !== rawDefaultMode) {
     // NAME THE TIER. `perSource` is ordered highest-precedence-first, so the first tier still
     // declaring the value is the one that won -- and after `filterEscalatingDefaultMode` it can only
     // be user, local or managed. "Ignored" without a file to open sends the operator looking in the
@@ -395,6 +412,7 @@ export function buildSettingsRuleSeed(
     entries,
     directories,
     ...(defaultMode !== undefined ? { defaultMode } : {}),
+    ...(ignoredQueryMode !== undefined ? { ignoredQueryMode } : {}),
     ...(disableBypassPermissionsMode ? { disableBypassPermissionsMode } : {}),
     warnings,
   };
@@ -900,7 +918,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // outputStyle, ...), nothing to do with `apiKeyHelper`, so filtering afterward cannot mask a
   // regression that guard exists to catch.
   const effective = applyHostManagedSettingsFilter(resolved.effective, hostManaged) as Settings;
-  const settingsRules = buildSettingsRuleSeed(resolved, {
+  const settingsRules = settingsRuleSeedForLaunch(resolved, {
     // NEW-3: the two conditions `PolicyStateStore`'s bypass gate throws on, so the seed never hands
     // the engine a mode the engine will refuse. Passed rather than re-derived inside the seed
     // builder, which sees only settings.
@@ -911,7 +929,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     // user, this `home` for user.
     cwd: config.cwd,
     home: winterHome,
-  });
+  }, config.queryPermissionDefault === true && config.permissionMode === undefined);
   // The Read/Edit rules' sandbox paths (see where `mergedSandboxFilesystem` takes them), derived here, before the first
   // source read of the settings' own tiers (skills, MCP lists): the person's rule denies must be in force for those.
   const ruleSandboxPaths = deriveSandboxPathsFromRules(settingsRules.entries, { cwd: config.cwd, home: homedir() });

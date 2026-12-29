@@ -127,8 +127,12 @@ const base = (overrides: Partial<RuntimeConfig> = {}): RuntimeConfig => ({
   ...overrides,
 });
 
-async function querySavedMode(saved: unknown, skipEnabled = false, explicit?: "default") {
-  writeSettings(home, { permissions: { defaultMode: saved, allow: ["Edit", "Write"] } });
+async function querySavedMode(saved: unknown, skipEnabled = false, explicit?: "default" | "acceptEdits", source?: "user" | "local") {
+  const settings = { permissions: { defaultMode: saved, ...(source === undefined ? { allow: ["Edit", "Write"] } : {}) } };
+  if (source === "local") {
+    mkdirSync(join(cwd, ".winter"), { recursive: true });
+    writeFileSync(join(cwd, ".winter", "settings.local.json"), JSON.stringify(settings));
+  } else writeSettings(home, settings);
   const called: string[] = [], asked: string[] = [], warnings: string[] = [];
   let mode: string | undefined;
   const provider = scripted([
@@ -139,7 +143,7 @@ async function querySavedMode(saved: unknown, skipEnabled = false, explicit?: "d
     { kind: "text", text: "done" },
   ]);
   for await (const m of query({ prompt: "update notes", options: {
-    cwd, model: "winter-test/echo", settingSources: ["user"], persistSession: false,
+    cwd, model: "winter-test/echo", settingSources: [source ?? "user"], persistSession: false,
     allowDangerouslySkipPermissions: skipEnabled,
     ...(explicit ? { permissionMode: explicit } : {}),
     canUseTool: async (name) => { asked.push(name); return { behavior: "deny", message: "later" }; },
@@ -156,6 +160,30 @@ async function querySavedMode(saved: unknown, skipEnabled = false, explicit?: "d
 test("query uses a saved mode when omitted and honors an explicit default", async () => {
   expect(await querySavedMode("plan")).toMatchObject({ mode: "plan", asked: ["Edit", "Write"], called: [], warnings: [] });
   expect(await querySavedMode("plan", false, "default")).toMatchObject({ mode: "default", asked: [], called: ["Edit", "Write"], warnings: [] });
+});
+
+for (const saved of ["acceptEdits", "auto", "bypassPermissions", "dontAsk"] as const) {
+  test(`query keeps default and explains a saved ${saved} when the host names no mode`, async () => {
+    for (const source of ["user", "local"] as const) {
+      const result = await querySavedMode(saved, saved === "bypassPermissions", undefined, source);
+      expect(result).toMatchObject({ mode: "default", asked: ["Edit", "Write"], called: [] });
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]).toContain(saved);
+      expect(result.warnings[0]).toContain("host");
+    }
+  });
+}
+
+test("query keeps plan approvals with the skip flag, and explicit modes still win", async () => {
+  expect(await querySavedMode("plan", true, undefined, "user")).toMatchObject({
+    mode: "plan", asked: ["Edit", "Write"], called: [], warnings: [],
+  });
+  expect(await querySavedMode("auto", false, "acceptEdits", "user")).toMatchObject({
+    mode: "acceptEdits", asked: [], called: ["Edit", "Write"], warnings: [],
+  });
+  expect(await querySavedMode("bypassPermissions", false, undefined, "user")).toMatchObject({
+    mode: "default", asked: ["Edit", "Write"], called: [], warnings: [expect.stringContaining("bypassPermissions")],
+  });
 });
 
 test("query treats a number or array in the saved mode as an unknown value", async () => {

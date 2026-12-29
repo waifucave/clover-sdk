@@ -2298,6 +2298,7 @@ export interface EngineSettingsRuleSeed {
   entries: readonly SourcedRuleEntry[];
   directories: ReadonlyArray<{ path: string; source: RuleSource }>;
   defaultMode?: string;
+  ignoredQueryMode?: string;
   disableBypassPermissionsMode?: boolean;
 }
 
@@ -3134,7 +3135,13 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // session." Extracted from the gate above (rather than re-derived from a mode name) because it is
   // the same fact `PolicyStateStore` enforces on every `setMode` -- one answer, two consumers.
   const bypassAvailableToThisSession = bypassGate.allowDangerouslySkipPermissions && !bypassGate.disableBypassPermissionsMode;
-  const policyStateStore = new PolicyStateStore({ mode: initialMode, rules: initialRules }, bypassGate);
+  // A plan inherited by query may add approval requirements, but must never
+  // replace a default-mode prompt with an automatic review or skip it.
+  const inheritedPlan = config.queryPermissionDefault === true && config.permissionMode === undefined && initialMode === "plan";
+  const policyStateStore = new PolicyStateStore({
+    mode: initialMode, rules: initialRules,
+    ...(inheritedPlan ? { autoConfig: { useAutoModeDuringPlan: false } } : {}),
+  }, bypassGate);
   // Task 6: the resolved, fixed-at-startup home directory used for `~`-anchored file rules
   // (WS-07 §3.1). A plain `os.homedir()` read — no WINTER_HOME-style override exists for this at P2
   // (it is the invoking OS user's real home, exactly like every other tool would see it; tests that
@@ -4136,7 +4143,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       sessionRoot,
       home: permissionHome,
       trustedWorkspace,
-      sessionBypassEnabled: allowBypass,
+      sessionBypassEnabled: allowBypass && !inheritedPlan,
       ...(additionalDirectories !== undefined ? { additionalDirectories } : {}),
       // Phase 5 Task 8 (rider 18): every name a skill answers to, out of THIS session's own skill
       // runtime -- keyed exactly as the Skill executor reads it, so a `Skill(...)` rule and the
@@ -6577,6 +6584,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     output.write({ type: "data", ...buildSdkInitMessage() } as Parameters<typeof output.write>[0]);
     if (ruleNoticesStarted) return;
     ruleNoticesStarted = true;
+    if (config.queryPermissionDefault && config.permissionMode === undefined && settingsRules?.ignoredQueryMode !== undefined) {
+      const content = `The saved permission mode "${settingsRules.ignoredQueryMode}" was not applied because the host named no mode. This session uses default permissions.`;
+      output.write({ type: "data", message: { type: "system", subtype: "informational", content, level: "warning", uuid: randomUUID(), session_id: config.sessionId } });
+    }
     if (unknownSavedMode && savedMode !== undefined) {
       const shown = Array.from(savedMode.slice(0, 160)).slice(0, 80).join("");
       const label = JSON.stringify(shown);
