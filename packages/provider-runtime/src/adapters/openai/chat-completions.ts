@@ -861,7 +861,7 @@ interface PendingCall {
  */
 export class ChatStreamMapper {
   private started = false;
-  private stopReason: "end_turn" | "tool_use" | "max_tokens" | "refusal" | undefined;
+  private stopReason: "end_turn" | "tool_use" | "max_tokens" | "refusal" | "model_context_window_exceeded" | undefined;
   private refused = false;
   private exposed = "";
   private completed = false;
@@ -992,7 +992,7 @@ export class ChatStreamMapper {
       if (typeof finish === "string" && finish.length > 0) {
         if (finish === "error") return [...events, ...this.fail("the provider ended the answer with an error", "server")];
         if (finish === "tool_calls" && !this.order.length && !this.sawText) return [...events, ...this.fail("the provider ended with tool_calls but sent no calls")];
-        this.stopReason = this.refused || finish === "content_filter" ? "refusal" : finish === "length" ? "max_tokens" : this.order.length > 0 ? "tool_use" : "end_turn";
+        this.stopReason = this.refused || finish === "content_filter" ? "refusal" : finish === "length" ? "max_tokens" : finish === "model_length" ? "model_context_window_exceeded" : this.order.length > 0 ? "tool_use" : "end_turn";
         events.push(...this.closeCalls());
       }
     }

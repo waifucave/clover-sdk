@@ -371,6 +371,15 @@ describe("ChatStreamMapper usage: reasoning counted beside the completion", () =
   });
 });
 
+describe("Mistral's own chat surface", () => {
+  // `finish_reason` is one of `stop`, `length`, `model_length`, `error`, `tool_calls`
+  // (https://docs.mistral.ai/api/endpoint/chat).
+  test("`model_length` is a full context window, not a finished answer", () => {
+    const events = drive(new ChatStreamMapper(false), [{ choices: [{ index: 0, delta: { content: "half an ans" }, finish_reason: "model_length" }] }, "[DONE]"]);
+    expect(events.find((e) => e.type === "done")).toEqual({ type: "done", stopReason: "model_context_window_exceeded" });
+  });
+});
+
 // Review r1 finding 5 (task-frames parity): one usage convention across families.
 describe("ChatStreamMapper usage: normalized to the seam's convention", () => {
   test("OpenAI's prompt_tokens_details.cached_tokens is a subset of prompt_tokens -> inputTokens is the non-cached part", () => {

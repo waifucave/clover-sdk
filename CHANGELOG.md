@@ -7,6 +7,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 ## Unreleased
 
 - Grok: the reasoning a turn was billed for is counted in its output tokens, on the API key and on the account sign-in. xAI reports it beside the answer's tokens rather than inside them.
+- Mistral: an answer cut off by the model's context window (`model_length`) is no longer shown as finished.
 
 ## 0.0.164
 
