@@ -27,7 +27,7 @@ import { createBackgroundTask, openTaskOutputStream } from "../background-tasks.
 import { runCommand, resolveExecutionPath, commandSandboxAvailable, sandboxUnavailableMessage, SandboxUnavailableError } from "../../sandbox/spawn.ts";
 import { WriteRootChangedError } from "../../sandbox/linux-bwrap.ts";
 import { SandboxConfigError, resolveNetworkPosture, type SandboxBrand } from "../../sandbox/profile.ts";
-import { startTracking, updateTask, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
+import { ENDS_WITH_YOUR_REPLY_NOTE, startTracking, updateTask, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
 import { createMonitorEventRelay } from "../../subagents/notification-queue.ts";
 import { type GlobDenyEntry } from "../../permissions/file-rules.ts";
 import { sandboxRunInputs, withPerCommandSandbox } from "../sandbox-run-inputs.ts";
@@ -86,8 +86,8 @@ function parseMonitorInput(input: unknown): MonitorInput | { error: string } {
   };
 }
 
-function formatMonitorResult(taskId: string, timeoutMs: number, persistent: boolean): string {
-  return JSON.stringify({ taskId, timeoutMs, ...(persistent ? { persistent: true } : {}) });
+function formatMonitorResult(taskId: string, timeoutMs: number, persistent: boolean, agentId: string | undefined): string {
+  return JSON.stringify({ taskId, timeoutMs, ...(persistent ? { persistent: true } : {}), ...(agentId !== undefined ? { note: ENDS_WITH_YOUR_REPLY_NOTE } : {}) });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -337,7 +337,7 @@ async function runMonitorCommand(input: MonitorInput & { command: string }, ctx:
     },
   );
 
-  return { output: formatMonitorResult(taskId, input.timeout_ms, input.persistent) };
+  return { output: formatMonitorResult(taskId, input.timeout_ms, input.persistent, ctx.agentId) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -650,7 +650,7 @@ export async function connectMonitorWs(
     session_id: ctx.sessionId,
   });
 
-  return { output: formatMonitorResult(taskId, timeoutMs, persistent) };
+  return { output: formatMonitorResult(taskId, timeoutMs, persistent, ctx.agentId) };
 }
 
 // ---------------------------------------------------------------------------------------------

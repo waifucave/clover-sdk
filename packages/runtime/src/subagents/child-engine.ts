@@ -128,6 +128,7 @@ import { createStallWatchdog, resolveStallTimeoutMs } from "./watchdog.ts";
 import { resolveModelAlias, describeRequestedModel, resolveEffort, recordModelEffort, type ModelCatalog, type RecordedModelEffort } from "./resolution.ts";
 import { buildForkInitialMessages, buildForkDirectiveText } from "./fork.ts";
 import { createWorkspace, cleanupWorkspace } from "./workspace.ts";
+import { AGENT_STOPPED_SUMMARY } from "../tools/impl/background-task-runtime.ts";
 import { listWorktrees, safeRealpath } from "../tools/impl/enter-worktree.ts";
 import { readChildExecutionSnapshot, readChildExecutionProjectKey, snapshotChildExecution, type ChildExecutionSnapshot } from "./execution-snapshot.ts";
 import { validateAgentDefinition, allowedAgentTypesFromTools } from "./definitions.ts";
@@ -2157,7 +2158,7 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
       async result(): Promise<ChildResult> {
         return resultPromise;
       },
-      async stop(): Promise<void> {
+      async stop(because?: string): Promise<void> {
         // Fix round 3: a resume still waiting for the previous generation's teardown has nothing to settle
         // yet -- the stop cancels that resume instead, and the child is recorded stopped.
         if (pendingResume !== undefined) {
@@ -2172,7 +2173,7 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
         // whichever of {this stop, a genuine result frame arriving moments later} reaches the gate
         // FIRST wins, permanently, rather than racing to silently overwrite one terminal status with
         // another. `settle` itself now calls `abortGeneration` internally (see its own comment).
-        currentSettle?.("stopped", "stopped by request");
+        currentSettle?.("stopped", because ?? AGENT_STOPPED_SUMMARY);
       },
       usage(): ChildResult["usage"] {
         return currentUsage?.();

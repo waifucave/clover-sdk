@@ -53,7 +53,7 @@ import { adoptLeftBehind, leftBehindNote } from "./left-behind.ts";
 import { SandboxConfigError, canonicalizePath, resolveNetworkPosture, type SandboxBrand } from "../../sandbox/profile.ts";
 import { WriteRootChangedError } from "../../sandbox/linux-bwrap.ts";
 import { sandboxViolationsNote } from "../../sandbox/violations.ts";
-import { startTracking, updateTask, removeTask, emitTaskNotification, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
+import { ENDS_WITH_YOUR_REPLY_NOTE, startTracking, updateTask, removeTask, emitTaskNotification, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Input validation (no zod/validation library is a dependency of this package -- verified before
@@ -897,7 +897,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
     structured: { task_id: taskId, output_file: outputPath },
     output: [`background task ${taskId} started`, `output_file: ${outputPath}`, backgroundUnheld,
       formatSandboxAnnotation(decision.posture, decision.sandboxOverrideRequested),
-      "Read or grep that file for output as it accumulates; TaskStop stops it."].filter(Boolean).join("\n"),
+      "Read or grep that file for output as it accumulates; TaskStop stops it.", ctx.agentId !== undefined ? ENDS_WITH_YOUR_REPLY_NOTE : ""].filter(Boolean).join("\n"),
   };
 }
 
