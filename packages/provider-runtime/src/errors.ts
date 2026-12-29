@@ -236,8 +236,9 @@ export function isBillingErrorBody(parsed: unknown): boolean {
  * (https://developers.cloudflare.com/workers-ai/platform/errors/). Its envelope is an `errors` list.
  */
 function isUsedUpDailyAllocation(parsed: unknown): boolean {
-  const listed = (parsed as { errors?: unknown } | null)?.errors;
-  return Array.isArray(listed) && (listed[0] as { code?: unknown } | null)?.code === 3036;
+  const { errors: listed, error } = (parsed ?? {}) as { errors?: unknown; error?: { message?: unknown } };
+  const first = Array.isArray(listed) ? (listed[0] as { code?: unknown; message?: unknown } | null) : undefined;
+  return first?.code === 3036 || [first?.message, error?.message].some((said) => typeof said === "string" && /used up your daily free allocation/i.test(said));
 }
 
 /** A wait longer than this is over when the turn is long gone: the ten retries are spent in under this. */

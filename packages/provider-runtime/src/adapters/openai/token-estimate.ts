@@ -12,7 +12,8 @@ const digitsIn = (text: string): number => text.match(/[0-9]/g)?.length ?? 0;
 
 /**
  * Three bytes of UTF-8 a token (generous for English, about a token a character for Japanese), a token for every
- * digit (several tokenizers split a number digit by digit), and three tokens in four characters of encoded data.
+ * digit (several tokenizers split a number digit by digit, https://arxiv.org/abs/2402.14903), and three tokens in
+ * four characters of encoded data.
  */
 export function estimatePromptTokens(prompt: unknown): number {
   let pictures = 0;

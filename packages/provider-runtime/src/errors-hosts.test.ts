@@ -78,6 +78,13 @@ describe("a limit that waiting inside a turn can't lift", () => {
     expect(read(429, { errors: [{ message: "AiError: Ai: Capacity temporarily exceeded, please try again.", code: 3040 }], success: false })).toMatchObject({ code: "rate_limit", retryable: true });
   });
 
+  test("its published words are enough, whatever envelope they come in", () => {
+    // The body's shape isn't published; the code, the status and these words are
+    // (https://developers.cloudflare.com/workers-ai/platform/errors/).
+    const words = "You have used up your daily free allocation of 10,000 neurons. Please upgrade to Cloudflare's Workers Paid plan if you would like to continue usage.";
+    expect(read(429, openAiShaped(words))).toMatchObject({ code: "billing", retryable: false, mayFallBack: true });
+  });
+
   test("Fireworks' suspended account is an account matter", () => {
     expect(read(412, openAiShaped("Account acme is suspended, possibly due to reaching the monthly spending limit."))).toMatchObject({ code: "billing", retryable: false });
   });
