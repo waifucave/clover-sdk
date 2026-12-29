@@ -176206,7 +176206,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "blocked",
       "canonicalModelId": "deepseek-v4-flash",
       "modelFamily": "deepseek",
       "strength": "medium"
@@ -176267,7 +176267,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "blocked",
       "canonicalModelId": "deepseek-v4-pro",
       "modelFamily": "deepseek",
       "strength": "strong"
@@ -176328,7 +176328,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "blocked",
       "canonicalModelId": "glm-5.1-fp8",
       "modelFamily": "glm",
       "strength": "strong"
@@ -176389,7 +176389,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "blocked",
       "canonicalModelId": "qwen3.6-35b-a3b",
       "modelFamily": "qwen",
       "strength": "weak"

@@ -24675,7 +24675,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "blocked"
     },
     {
       "key": "vertex/DeepSeek-V4-Pro",
@@ -24734,7 +24734,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "blocked"
     },
     {
       "key": "vertex/GLM-5.1-FP8",
@@ -24793,7 +24793,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "blocked"
     },
     {
       "key": "vertex/Qwen3.6-35B-A3B",
@@ -24852,7 +24852,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "blocked"
     },
     {
       "key": "vertex/gemma-4-31b-it",

@@ -1666,8 +1666,8 @@ describe("standing floors", () => {
 
   test("no row is `supported` — upstream presence promotes nothing (WS-13 §13)", () => {
     // `deprecated` (2026-09-25 refresh) is a vendor-retired row kept so its key stays known (listings and slots drop it);
-    // a demotion, never a promotion — see validate.test.ts.
-    for (const model of catalog.models) expect(["candidate", "experimental", "deprecated"]).toContain(model.status);
+    // a demotion, never a promotion — see validate.test.ts. `blocked` (no path reaches the row) is one too.
+    for (const model of catalog.models) expect(["candidate", "experimental", "deprecated", "blocked"]).toContain(model.status);
     // R6-16: the native-cloud families enter as `experimental`, and only where an adapter is live.
     const experimental = catalog.models.filter((m) => m.status === "experimental").map((m) => m.providerId);
     expect([...new Set(experimental)].sort()).toEqual(["azure-openai", "vertex"]);
@@ -1917,12 +1917,13 @@ describe("review round 1 — the three Importants, pinned where they broke", () 
     }
   });
 
-  test("the four Vertex MaaS partner rows are `candidate`, not `experimental`", () => {
-    // `experimental` claims a live adapter serves the row. Partner models inherit the Gemini dialect
-    // from a silent upstream entry and are not served over GenerateContent — flagged for Lane B/N.
+  test("the four Vertex MaaS partner rows are not offered: no path reaches them", () => {
+    // Google serves open models on `endpoints/openapi/chat/completions` under `publisher/name-maas` ids
+    // (https://docs.cloud.google.com/vertex-ai/generative-ai/docs/maas/call-open-model-apis); these rows name no
+    // id of Google's, and the `vertex` adapter speaks GenerateContent only.
     for (const id of ["DeepSeek-V4-Pro", "DeepSeek-V4-Flash", "GLM-5.1-FP8", "Qwen3.6-35B-A3B"]) {
       const row = catalog.models.find((m) => m.key === `vertex/${id}`)!;
-      expect([id, row.status]).toEqual([id, "candidate"]);
+      expect([id, row.status]).toEqual([id, "blocked"]);
     }
     expect(catalog.models.find((m) => m.key === "vertex/gemini-3.8-flash")!.status).toBe("experimental");
     expect(catalog.models.find((m) => m.key === "vertex/gemini-2.5-pro")!.status).toBe("deprecated"); // retired on Vertex 2026-10-20
