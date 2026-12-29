@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { buildHookEntriesFromConfig } from "./from-config.ts";
+import { buildHookEntriesFromConfig, buildHookEntriesFromSettings } from "./from-config.ts";
 
 describe("buildHookEntriesFromConfig", () => {
   test("absent config -> no entries", () => {
@@ -42,4 +42,30 @@ describe("buildHookEntriesFromConfig", () => {
     const entries = buildHookEntriesFromConfig({ PreToolUse: [{ hookCount: 1, source: "managed" }] });
     expect(entries).toEqual([{ id: "PreToolUse:managed:0:0", event: "PreToolUse", source: "managed" }]);
   });
+
+  test("a timeout a timer cannot hold is left out, so the hook keeps the default one", () => {
+    const entries = buildHookEntriesFromConfig({ PreToolUse: [{ hookCount: 1, source: "sdk", timeoutSec: 3_000_000 }, { hookCount: 1, source: "sdk", timeoutSec: 0 }] });
+    expect(entries.map((e) => e.timeoutMs)).toEqual([undefined, undefined]);
+  });
+});
+
+describe("buildHookEntriesFromSettings: a handler's timeout", () => {
+  const fromSettings = (timeout: unknown) => buildHookEntriesFromSettings([{ source: "user", path: "/home/example/settings.json", settings: { hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "true", timeout }] }] } } }]);
+
+  test("a timeout in seconds becomes milliseconds", () => {
+    const built = fromSettings(45);
+    expect(built.entries[0]!.timeoutMs).toBe(45_000);
+    expect(built.rejected).toEqual([]);
+  });
+
+  for (const [label, timeout] of [["zero", 0], ["a negative number", -5], ["text", "10"], ["longer than a timer can hold", 3_000_000]] as const) {
+    test(`a timeout that is ${label} is reported and the hook runs with the default timeout`, () => {
+      const built = fromSettings(timeout);
+      expect(built.entries).toHaveLength(1);
+      expect(built.entries[0]!.timeoutMs).toBeUndefined();
+      expect(built.rejected).toHaveLength(1);
+      expect(built.rejected[0]!.reason).toContain('the "timeout" of hook 0:0');
+      expect(built.rejected[0]!.reason).toContain("the hook runs with the default timeout");
+    });
+  }
 });

@@ -45,7 +45,7 @@ export function buildHookEntriesFromConfig(config: RuntimeHooksConfig | undefine
           event: event as HookEvent,
           ...(group.matcher !== undefined ? { matcher: group.matcher } : {}),
           source: group.source,
-          ...(group.timeoutSec !== undefined ? { timeoutMs: group.timeoutSec * 1000 } : {}),
+          ...(group.timeoutSec !== undefined && group.timeoutSec > 0 && group.timeoutSec <= MAX_HOOK_TIMEOUT_SECONDS ? { timeoutMs: group.timeoutSec * 1000 } : {}),
           // WS-23: the host's per-matcher opt-in, verbatim (query.ts sends it only when true).
           ...(group.failClosed === true ? { failClosed: true } : {}),
         });
@@ -116,6 +116,9 @@ const HOOK_SOURCE_BY_SETTING_SOURCE: Record<ResolvedSettingSource, HookSource> =
   local: "local",
 };
 
+/** The longest hook timeout, in seconds, a timer can hold (2^31-1 ms): a longer one would fire at once. */
+const MAX_HOOK_TIMEOUT_SECONDS = 2_147_483;
+
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -183,6 +186,12 @@ export function buildHookEntriesFromSettings(perSource: readonly SettingsHookSou
           // milliseconds on the entry -- converted exactly once, here, matching hooks/runner.ts's
           // own requirement that the conversion never happen twice.
           const timeout = handler["timeout"];
+          // A timeout that cannot be kept (not a number, zero or below, or past what a timer can hold) is
+          // reported and the hook runs with the default one: the hook is kept, the value is what is refused.
+          const timeoutUsable = typeof timeout === "number" && timeout > 0 && timeout <= MAX_HOOK_TIMEOUT_SECONDS;
+          if (timeout !== undefined && !timeoutUsable) {
+            rejected.push({ ...where, event, reason: `the "timeout" of hook ${groupIndex}:${hookIndex} (${JSON.stringify(timeout) ?? String(timeout)}): it must be a number of seconds above 0 and at most ${MAX_HOOK_TIMEOUT_SECONDS}, so the hook runs with the default timeout` });
+          }
           // WS-23: a Winter extension to claude's handler shape, beside `timeout` (where the other
           // per-hook knob lives). Only a literal `true` opts in -- a truthy string is not a decision
           // anyone made. A matcher GROUP may carry it too, for every handler in the group, mirroring
@@ -211,7 +220,7 @@ export function buildHookEntriesFromSettings(perSource: readonly SettingsHookSou
             event: event as HookEvent,
             ...(matcher !== undefined ? { matcher } : {}),
             source,
-            ...(typeof timeout === "number" && Number.isFinite(timeout) ? { timeoutMs: timeout * 1000 } : {}),
+            ...(timeoutUsable ? { timeoutMs: (timeout as number) * 1000 } : {}),
             command: handler["command"],
             ...(failClosed ? { failClosed: true } : {}),
             ...(isAsync ? { async: true } : {}),
