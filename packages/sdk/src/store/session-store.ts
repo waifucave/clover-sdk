@@ -429,6 +429,12 @@ function isParseableJson(text: string): boolean {
   }
 }
 
+/** Whether a message's content, or the content of one of its tool results, holds a bare `null` where a block belongs. */
+function hasNullBlock(message: unknown): boolean {
+  const content = (message as { content?: unknown } | null | undefined)?.content;
+  return Array.isArray(content) && content.some((block: unknown) => block === null || hasNullBlock(block));
+}
+
 function decodeCompleteLines(buf: Buffer, jsonlPath: string): SessionStoreEntry[] {
   if (buf.length === 0) return [];
   // Callers only ever pass a byte range starting at the file's first byte and ending exactly at a
@@ -440,11 +446,15 @@ function decodeCompleteLines(buf: Buffer, jsonlPath: string): SessionStoreEntry[
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     if (line.length === 0) continue; // a blank line holds no entry (scanJsonl counts none for it either)
+    let entry: SessionStoreEntry | null;
     try {
-      entries.push(JSON.parse(line) as SessionStoreEntry);
+      entry = JSON.parse(line) as SessionStoreEntry | null;
     } catch (err) {
       throw new WinterStoreError(`session transcript ${jsonlPath} has a line that is not JSON at line ${i + 1}: ${err instanceof Error ? err.message : String(err)}`);
     }
+    if (entry === null) throw new WinterStoreError(`session transcript ${jsonlPath} has a line that holds no entry (null) at line ${i + 1}`);
+    if (hasNullBlock(entry.message)) throw new WinterStoreError(`session transcript ${jsonlPath} has a message with an empty content block (null) at line ${i + 1}`);
+    entries.push(entry);
   }
   return entries;
 }
@@ -589,12 +599,13 @@ function scanJsonl(jsonlPath: string, from: number): { fold: MechanicalFold; siz
     lines.pop(); // the part after the last newline: empty, or a torn line
     for (const line of lines) {
       if (line.length === 0) continue;
-      let entry: SessionStoreEntry;
+      let entry: SessionStoreEntry | null;
       try {
-        entry = JSON.parse(line) as SessionStoreEntry;
+        entry = JSON.parse(line) as SessionStoreEntry | null;
       } catch {
         continue;
       }
+      if (entry === null) continue; // holds no entry; load() names it
       fold.count += 1;
       fold.lastEntryType = entry.type;
       if (entry.timestamp !== undefined) fold.lastTimestamp = entry.timestamp;
