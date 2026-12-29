@@ -667,7 +667,7 @@ describe("StepFun International's limit field", () => {
 describe("SiliconFlow China's limit field", () => {
   test("is max_tokens on a discovered model", async () => {
     const seen = stubFetch(DONE_ANSWER);
-    await collect(createChatCompletionsAdapter({ catalog, retry: FAST_RETRY }).streamTurn(
+    await collect(adapter.streamTurn(
       { model: "deepseek-ai/DeepSeek-V4-Flash", messages: [{ role: "user", content: "Hello." }], maxOutputTokens: 1000 },
       testContext({ providerId: "siliconflow-cn", baseUrl: "https://api.siliconflow.cn/v1" }),
     ));
