@@ -651,22 +651,21 @@ export async function traceWinterBackgroundTaskRound(): Promise<ConformanceTrace
 // suite's own identical Lane C scenario) so this passes on non-darwin CI too, where a real sandboxed
 // path would throw SandboxUnavailableError (spawn.test.ts pins that failure mode).
 export async function traceWinterBashBackgroundRound(): Promise<ConformanceTraceEntry[]> {
-  const winterHome = mkdtempSync(join(tmpdir(), "winter-differential-bashbg-"));
-  // Fixed literal, not randomUUID() -- this IS the D18 session-temp root's own `backendUuid` path
-  // segment (engine.ts's resolveSessionTempPaths: `backendUuid: config.sessionId`). Pinning it here
-  // removes ONE of the two machine-independent-in-principle-but-otherwise-computed components of that
-  // path from the non-determinism this scenario has to scrub below (cwd is already FIXTURE_CWD,
-  // pinning the OTHER component, tempProjectKey). What's left after both are pinned -- the real OS
-  // user id and the resolved TMPDIR base, both genuinely machine-dependent -- is handled by the
-  // value-based scrub below, not by trying to pin those too.
+  // Bash checks that its working directory exists before it starts a command.
+  // Give it an empty project beside the isolated home and pin only the reported cwd.
+  const root = mkdtempSync(join(tmpdir(), "winter-differential-bashbg-"));
+  const winterHome = join(root, "home");
+  const cwd = join(root, "work");
   const sessionId = "differential-bash-background-fixture";
   try {
+    mkdirSync(winterHome);
+    mkdirSync(cwd);
     const entries: ConformanceTraceEntry[] = [];
     for await (const msg of query({
       prompt: "go",
       options: {
         model: FIXTURE_MODEL,
-        cwd: FIXTURE_CWD,
+        cwd,
         sessionId,
         allowedTools: ["Bash"],
         sandbox: { enabled: false },
@@ -693,7 +692,7 @@ export async function traceWinterBashBackgroundRound(): Promise<ConformanceTrace
     // (the tool_result's own "output_file: <path>" line, bash.test.ts's own regex reused verbatim
     // here) -- extracted from THIS run's own actual output, never predicted in advance, and replaced
     // by exact value: the path first (it contains the task id as a substring), then the bare id.
-    const serialized = JSON.stringify(entries);
+    const serialized = JSON.stringify(entries, (key, value) => key === "cwd" && value === cwd ? FIXTURE_CWD : value);
     // [^\s\\]+, not bash.test.ts's own \S+ -- JSON.stringify renders the tool_result's real newline
     // (bash.ts's own template: "output_file: <path>\n[sandbox: ...]") as the two literal characters
     // `\` `n`, neither of which is regex whitespace, so a plain \S+ over-captures straight through
@@ -709,7 +708,7 @@ export async function traceWinterBashBackgroundRound(): Promise<ConformanceTrace
 
     return normalizeTrace(scrubWinterHome(scrubbedEntries, winterHome));
   } finally {
-    rmSync(winterHome, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
     // Known, accepted leak (same structural shape as transport-equivalence.test.ts's own real-process
     // legs): the D18 session-temp root itself (OS-tempdir-rooted -- WS-01 §2.3's "engine-sibling"
     // layout is NOT under WINTER_HOME, so the rmSync above never touches it) is not cleaned up here.
