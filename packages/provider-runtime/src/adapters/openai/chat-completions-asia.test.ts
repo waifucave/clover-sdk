@@ -416,3 +416,14 @@ describe("Spark's refusals", () => {
     expect(ending(await turn("sparkdesk/4.0Ultra"))).toBe("error:rate_limit");
   });
 });
+
+// These define `max_tokens` and no `max_completion_tokens` (each maker's chat reference).
+describe("makers that only define max_tokens", () => {
+  test("their reasoning rows send the host's limit as max_tokens", async () => {
+    for (const key of ["iflytek/4.0Ultra", "sparkdesk/4.0Ultra", "internlm/intern-s1", "siliconflow/Qwen/Qwen3-32B", "longcat/LongCat-2.5", "sarvam/sarvam-105b"]) {
+      const seen = stubFetch(DONE_ANSWER);
+      await turn(key, { maxOutputTokens: 1000 });
+      expect([key, seen.bodies[0]!["max_tokens"], seen.bodies[0]!["max_completion_tokens"]]).toEqual([key, 1000, undefined]);
+    }
+  });
+});
