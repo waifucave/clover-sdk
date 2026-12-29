@@ -100,9 +100,9 @@ describe("createRegistry — resolution", () => {
     for (const model of catalog.models) {
       // `deprecated` (2026-09-25 refresh) is a vendor-retired row: listings and slots drop it, but the registry
       // still resolves it so a stored tag fails at the vendor rather than as an unknown key.
-      expect([model.key, model.status]).toEqual([model.key, model.status === "experimental" || model.status === "deprecated" ? model.status : "candidate"]);
-      if (blockedProviders.has(model.providerId)) {
-        expect(failure(fullRegistry().resolve({ model: model.key })).code).toBe("blocked");
+      expect([model.key, model.status]).toEqual([model.key, model.status === "experimental" || model.status === "deprecated" || model.status === "blocked" ? model.status : "candidate"]);
+      if (blockedProviders.has(model.providerId) || model.status === "blocked") {
+        expect([model.key, failure(fullRegistry().resolve({ model: model.key })).code]).toEqual([model.key, "blocked"]);
         continue;
       }
       expect(ok(fullRegistry().resolve({ model: model.key })).modelKey).toBe(model.key);

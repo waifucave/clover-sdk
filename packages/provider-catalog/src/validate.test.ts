@@ -606,8 +606,8 @@ describe("the COMMITTED catalog", () => {
       // shadowed at `deprecated` (family listings and slot resolution drop it; the registry still resolves it)
       // rather than deleted, so a stored tag naming it keeps a known key instead of an unknown one. It is a demotion,
       // never a promotion; the overlay row's `$comment` says why (comments are stripped from the shipped document).
-      expect([m.key, m.status]).toEqual([m.key, m.status === "experimental" || m.status === "deprecated" ? m.status : "candidate"]);
-      expect(["candidate", "experimental", "deprecated"]).toContain(m.status);
+      // `blocked` (2026-12-29) is a row no path reaches: a demotion too.
+      expect(["candidate", "experimental", "deprecated", "blocked"]).toContain(m.status);
       expect(m.classifierEligible).toBeUndefined();
       if (m.pricing === undefined) continue;
       expect([m.key, m.pricing.source]).toEqual([m.key, "official-doc"]);
