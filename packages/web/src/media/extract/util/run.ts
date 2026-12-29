@@ -1,6 +1,9 @@
 // MIT License, Copyright (c) 2026 yanlingLabs. Ported from video-extract-mcp's src/util/run.ts, without its status hooks.
 import { spawn } from 'node:child_process';
 
+/** The longest wait a timer holds (2^31 - 1 ms); a longer one fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 export interface RunOpts {
   cwd?: string;
   /** Killed (SIGKILL) when it runs this long. */
@@ -33,7 +36,7 @@ export async function run(cmd: string, args: string[], opts: RunOpts = {}): Prom
       truncated = true;
       return have + d.slice(0, Math.max(0, cap - have.length));
     };
-    const timer = opts.timeoutMs ? setTimeout(() => { child.kill('SIGKILL'); }, opts.timeoutMs) : null;
+    const timer = opts.timeoutMs ? setTimeout(() => { child.kill('SIGKILL'); }, Math.min(opts.timeoutMs, MAX_TIMER_MS)) : null;
     const onAbort = () => { child.kill('SIGKILL'); };
     opts.signal?.addEventListener('abort', onAbort, { once: true });
     const done = () => {
