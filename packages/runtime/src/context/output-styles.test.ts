@@ -99,6 +99,13 @@ describe("context/output-styles.ts -- file discovery, precedence and the source 
     expect(resolveOutputStyle("terse", { cwd, home })!.name).toBe("terse");
   });
 
+  test("a style file that starts with a byte-order mark is read like any other", () => {
+    writeStyle(userDir(), "marked", "\uFEFF---\ndescription: Marked style\n---\n\nAnswer in one paragraph.\n");
+    const found = resolveOutputStyle("marked", { cwd, home });
+    expect(found?.description).toBe("Marked style");
+    expect(found?.body).toContain("Answer in one paragraph.");
+  });
+
   test("a file with no frontmatter fence is not a style", () => {
     writeStyle(userDir(), "broken", "no frontmatter here\n");
     expect(resolveOutputStyle("broken", { cwd, home })).toBeNull();
