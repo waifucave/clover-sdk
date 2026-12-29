@@ -77,7 +77,7 @@ import type { StructuredOutputSeam } from "./structured/seam.ts";
 import { createFileCheckpointSink } from "./checkpoint/sink.ts";
 import type { FileCheckpointSink } from "./checkpoint/seam.ts";
 import { registerPluginAgents, clearPluginAgents } from "./subagents/plugin-agents.ts";
-import type { PluginAgentDefinition } from "./subagents/definitions.ts";
+import { agentDefinitionRejectionFix, type PluginAgentDefinition } from "./subagents/definitions.ts";
 import type { StrictPluginOnlyCustomization } from "./settings/loaders/strict-plugin-only.ts";
 import { DEFAULT_OUTPUT_STYLE } from "@waifucave/clover-agent-sdk";
 // Phase 6 Task 10: the provider half of the same "one function, three legs" argument this module's
@@ -1051,7 +1051,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // startup already prints one line per entry on stderr, once per session (plugin loading runs
   // exactly once, so no further dedupe is needed here the way a per-turn reload would require).
   for (const rejection of plugins.agentFileRejections) {
-    warnings.push(`plugin agent file "${rejection.filePath}" was rejected: ${rejection.reason} -- add "name:" and "description:" frontmatter to fix.`);
+    warnings.push(`plugin agent file "${rejection.filePath}" was rejected: ${rejection.reason} -- ${agentDefinitionRejectionFix(rejection)} to fix.`);
   }
   // Fix round 3 (M-5): the `hook-load-failed` diagnostic, as on claude -- a malformed hooks.json (parses,
   // but carries no "hooks" key) is a warning here too, the same "the plugin still loads, this just

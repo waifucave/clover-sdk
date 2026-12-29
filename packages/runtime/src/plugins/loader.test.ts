@@ -1068,6 +1068,15 @@ describe("the producers T8 wires", () => {
     expect(agentFileRejections[0]!.reason).toContain('"name"');
   });
 
+  test("a plugin agent file with an unclosed frontmatter block is reported with its own remedy", () => {
+    const root = plugin();
+    write(join(root, "agents", "open-block.md"), "---\nname: open-block\ndescription: Answers questions.\n\nAnswer briefly.\n");
+    const { agentFileRejections } = loadPlugins([{ type: "local", path: root }]);
+    expect(agentFileRejections).toHaveLength(1);
+    expect(agentFileRejections[0]!.reason).toBe('the frontmatter block starting with "---" has no closing "---"');
+    expect(agentFileRejections[0]!.fix).toBe('add a line holding only "---" after the last frontmatter field');
+  });
+
   test("`pluginSkillContributions` / `pluginCommandContributions` feed the index and the resolver with BARE names", () => {
     const { bundles } = loadPlugins([{ type: "local", path: plugin() }]);
     expect(pluginSkillContributions(bundles)).toEqual([{ plugin: "my-plugin", skills: [{ name: "ship", description: "ships", path: join(resolve(bundles[0]!.path), "skills", "ship", "SKILL.md") }] }]);

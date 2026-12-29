@@ -357,7 +357,7 @@ function scanPluginAgentFile(full: string, pluginName: string, out: Record<strin
     const read = readSourceTextWithOrigin(full);
     const parsed = parseAgentDefinitionFile(read.text, full);
     if (parsed.ok) out[parsed.name] = bindSourceObject({ ...parsed.definition, plugin: pluginName }, read.origin);
-    else rejected.push({ source: "plugin", filePath: parsed.filePath, reason: parsed.reason });
+    else rejected.push({ source: "plugin", filePath: parsed.filePath, reason: parsed.reason, ...(parsed.fix !== undefined ? { fix: parsed.fix } : {}) });
   } catch {
     // unreadable -- silently skipped, matching the default directory scan's own posture for the same case
   }
