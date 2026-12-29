@@ -75,7 +75,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Commands: a command file whose name is empty or holds whitespace, which no typed slash command can reach, is no longer listed.
 - Skills and plugins: a refused skill or plugin name is reported with the rule a name has to follow.
 - Skills, commands and plugin commands: a description written as a YAML block (`|` or `>`) or carried over indented lines is read whole, instead of reaching the model as a bare `|` or its first line; a key nested under another (`author` under `metadata:`) is used only when the file has no such key at the top.
-- MCP: a stdio server that cannot be started says so usefully when its `command` holds its arguments in one string, or when the folder it is started in does not exist (before, the program itself was reported missing).
+- MCP: a stdio server that cannot be started says so usefully when its `command` holds its arguments in one string, when no program is found at a path with a space in it, or when the folder it is started in does not exist (before, the program itself was reported missing).
 - Hooks: a command hook whose working folder no longer exists fails naming that folder (code `working_folder_missing`) instead of reporting the shell as missing.
 - Plugins: a plugin that settings turn on but that is not installed, and an install registry that cannot be read, are reported in the session's warnings instead of the plugin silently not loading.
 - MCP: a call the server does not answer in time fails saying how many seconds were waited, in place of "Request timed out".
