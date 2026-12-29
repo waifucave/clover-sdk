@@ -112,7 +112,28 @@ export type ImageFormat = "png" | "jpeg" | "webp" | "svg" | "gif";
 /** Providers that make pictures and have no language model here. */
 export const IMAGE_ONLY_PROVIDERS: readonly string[] = [];
 
-export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [];
+const READ = "2026-12-29";
+const OPENAI = {
+  provider: "openai", endpoint: "https://api.openai.com/v1", protocol: "openai-images", authKinds: ["api-key"], keyHeader: "authorization", readOn: READ,
+  takes: { images: 16, mask: true, maxImageBytes: 50 * 1024 * 1024, imageTypes: ["png", "webp", "jpeg"] },
+  sizes: { named: ["1024x1024", "1536x1024", "1024x1536"], custom: { multipleOf: 16, maxEdge: 3_840, minPixels: 655_360, maxPixels: 8_294_400, maxRatio: 3 } },
+  maxCount: 10, formats: ["png", "webp", "jpeg"], transparent: true, maxPromptChars: 32_000, streams: true, built: false,
+  price: [], tokens: { textIn: 5, textCached: 1.25, imageIn: 8, imageCached: 2, imageOut: 30 },
+} as const satisfies Partial<ImageModelDescriptor>;
+const OPENAI_PAGES = ["https://developers.openai.com/api/docs/guides/image-generation", "https://developers.openai.com/api/docs/pricing", "https://developers.openai.com/api/docs/deprecations", "https://www.npmjs.com/package/openai/v/7.82.1"];
+const OPENAI_QUALITIES = ["low", "medium", "high", "xhigh", "max"] as const;
+const OPENAI_NOTE = "Billed by tokens: how many a picture takes depends on its size, quality and model, and the answer says so. A mask is a PNG of the first picture's size, under 4 MB. GIF and SVG are for accounts let into them.";
+
+export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
+  { ...OPENAI, id: "openai/gpt-image-2.6-sunburst", upstreamId: "gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
+  { ...OPENAI, id: "openai/gpt-image-2.6-flare", upstreamId: "gpt-image-2.6-flare", displayName: "GPT Image 2.6 Flare", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-flare", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
+  { ...OPENAI, id: "openai/gpt-image-2.5-sunburst", upstreamId: "gpt-image-2.5-sunburst", displayName: "GPT Image 2.5 Sunburst", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst", ...OPENAI_PAGES], $comment: `${OPENAI_NOTE} Above 2560x1440 its sizes are experimental.` },
+  { ...OPENAI, id: "openai/gpt-image-2.5-flare", upstreamId: "gpt-image-2.5-flare", displayName: "GPT Image 2.5 Flare", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.5-flare", ...OPENAI_PAGES], $comment: `${OPENAI_NOTE} Above 2560x1440 its sizes are experimental.` },
+  {
+    ...OPENAI, id: "openai/gpt-image-2", upstreamId: "gpt-image-2", displayName: "GPT Image 2", qualities: ["low", "medium", "high"], endsOn: "2027-02-10", successor: "gpt-image-2.6-sunburst",
+    sources: ["https://developers.openai.com/api/docs/models/gpt-image-2", ...OPENAI_PAGES], $comment: `${OPENAI_NOTE} A see-through background is a preview here. Its page names gpt-image-2.6-flare as a successor too. gpt-image-1, 1-mini and 1.5, chatgpt-image-latest, dall-e-2 and dall-e-3 are shut down and have no row.`,
+  },
+];
 
 /** The image models of one connected provider. */
 export function imageModelsOf(provider: string): readonly ImageModelDescriptor[] {
