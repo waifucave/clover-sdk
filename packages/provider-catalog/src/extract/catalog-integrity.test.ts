@@ -354,6 +354,12 @@ describe("2026-12-23 refresh", () => {
     for (const version of ["1.2", "1.3"]) expect(successorOf(catalog, `meta/muse-spark-${version}-contributor`)?.key).toBe(`meta/muse-spark-${version}`);
   });
 
+  test("Gemini 3.1 Pro costs more for a prompt over 200,000 tokens (https://ai.google.dev/gemini-api/docs/pricing, read 2026-12-29)", () => {
+    for (const key of ["google/gemini-3.1-pro-preview", "google-openai/gemini-3.1-pro-preview"]) {
+      expect([key, row(key).pricing?.value.longContextTiers]).toEqual([key, [{ minPromptTokens: 200_001, inputPerMTokUsd: 4, outputPerMTokUsd: 18, cacheReadPerMTokUsd: 0.4 }]]);
+    }
+  });
+
   test("a model with an announced end is served until that day, and has its successor from then on, whatever the catalog's age", () => {
     const on = (key: string, day: string) => [modelEnded(row(key), new Date(`${day}T12:00:00Z`)), successorOf(catalog, key, new Date(`${day}T12:00:00Z`))?.key];
     expect(row("openai/gpt-4o").status).toBe("candidate");

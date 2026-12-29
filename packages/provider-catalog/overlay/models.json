@@ -18275,10 +18275,18 @@
         "value": {
           "inputPerMTokUsd": 2,
           "outputPerMTokUsd": 12,
-          "cacheReadPerMTokUsd": 0.2
+          "cacheReadPerMTokUsd": 0.2,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 200001,
+              "inputPerMTokUsd": 4,
+              "outputPerMTokUsd": 18,
+              "cacheReadPerMTokUsd": 0.4
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — current Gemini Developer API Standard tier for this model; the one-rate schema records the listed text/image/video or <=200K tier. standard prompts at or below 200K tokens; above 200K is $4.00 input, $18.00 output, and $0.40 cache read (retrieved 2026-09-19).",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — current Gemini Developer API Standard tier for this model; the one-rate schema records the listed text/image/video or <=200K tier. standard prompts at or below 200K tokens; above 200K is $4.00 input, $18.00 output, and $0.40 cache read (retrieved 2026-09-19). — https://ai.google.dev/gemini-api/docs/pricing (read 2026-12-29): over 200k prompt tokens, $4 input, $18 output, $0.40 cached",
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
@@ -31004,10 +31012,18 @@
         "value": {
           "inputPerMTokUsd": 2,
           "outputPerMTokUsd": 12,
-          "cacheReadPerMTokUsd": 0.2
+          "cacheReadPerMTokUsd": 0.2,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 200001,
+              "inputPerMTokUsd": 4,
+              "outputPerMTokUsd": 18,
+              "cacheReadPerMTokUsd": 0.4
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.1 Pro Preview: Standard paid tier <=200k prompt tokens; >200k $4/$18/$0.40; USD per 1M input/output/cache-read tokens",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.1 Pro Preview: Standard paid tier <=200k prompt tokens; >200k $4/$18/$0.40; USD per 1M input/output/cache-read tokens — https://ai.google.dev/gemini-api/docs/pricing (read 2026-12-29): over 200k prompt tokens, $4 input, $18 output, $0.40 cached",
         "confidence": "declared",
         "observedAt": "2026-09-25T08:40:00Z"
       },
