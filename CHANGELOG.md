@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- iFlytek Spark is asked for its tool calls in the array form (`tool_calls_switch`); without it a call came back as one object and was not run.
 - MiniMax's status envelope is read on MiniMax's own answers only.
 - A MiniMax refusal sent as a single JSON document is shown instead of reported as a cut stream, and StepFun's cache hits are counted as cache reads instead of fresh input.
 - Kimi K3.2 Flash is offered on both Moonshot platforms (no price stated yet), and the K2 models there, closed to new accounts and due to be retired, are marked deprecated.

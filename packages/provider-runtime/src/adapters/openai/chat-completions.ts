@@ -842,6 +842,8 @@ function outputBudgetFor(requested: number | undefined, providerId: string, desc
   return { field, value: Math.min(own, ARK_MAX_COMPLETION_TOKENS) };
 }
 
+const SPARK_HOSTS: ReadonlySet<string> = new Set(["iflytek", "sparkdesk"]);
+
 /** The chat request body. */
 export function buildChatBody(
   req: TurnRequest,
@@ -887,6 +889,9 @@ export function buildChatBody(
     stream: true,
     // Mistral's ChatCompletionRequest has no stream_options. Other surfaces opt into the usage tail.
     ...(!THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
+    // iFlytek returns tool calls as one object unless asked for OpenAI's array (`tool_calls_switch`, default false):
+    // https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html (read 2026-12-29).
+    ...(tools.length > 0 && SPARK_HOSTS.has(providerId) ? { tool_calls_switch: true } : {}),
     ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice, descriptor?.unsupportedParameters, providerId, !reasoning.enabled) } : {}),
     ...(reasoning.enabled && reasoning.effort !== undefined ? (opts.reasoningParameter === "reasoning-object" ? { reasoning: { effort: reasoning.effort } } : { reasoning_effort: reasoning.effort }) : {}),
     ...(budget !== undefined ? { [budget.field]: budget.value } : {}),

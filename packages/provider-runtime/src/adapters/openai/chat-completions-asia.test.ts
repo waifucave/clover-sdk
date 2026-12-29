@@ -385,3 +385,19 @@ describe("a frame's own status fields", () => {
     expect(ending(await turn("deepseek/deepseek-flash"))).toBe("end_turn");
   });
 });
+
+// iFlytek Spark: https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html
+describe("Spark", () => {
+  const tools = [{ name: "weather", description: "The weather.", inputSchema: { type: "object", properties: {} } }];
+  // `tool_calls_switch`, default false, returns the calls as one object instead of OpenAI's array.
+  test("asks for tool calls as an array", async () => {
+    for (const providerId of ["iflytek", "sparkdesk"]) {
+      const seen = stubFetch(DONE_ANSWER);
+      await turn(`${providerId}/4.0Ultra`, { tools });
+      expect([providerId, seen.bodies[0]!["tool_calls_switch"]]).toEqual([providerId, true]);
+    }
+    const seen = stubFetch(DONE_ANSWER);
+    await turn("deepseek/deepseek-flash", { tools });
+    expect(seen.bodies[0]!["tool_calls_switch"]).toBeUndefined();
+  });
+});
