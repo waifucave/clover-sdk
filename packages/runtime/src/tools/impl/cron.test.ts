@@ -324,7 +324,8 @@ describe("WINTER_DISABLE_CRON: the durable file is never read or written", () =>
       const filePath = join(dir, ".winter", "scheduled_tasks.json");
       const before = readFileSync(filePath, "utf8");
       const result = await run("CronDelete", { id: created.id }, makeCtx(dir, { env: disabledEnv }));
-      expect(JSON.parse(result.output)).toEqual({ id: created.id });
+      expect(result.isError).toBe(true);
+      expect(result.output).toContain("no scheduled job has the id");
       expect(readFileSync(filePath, "utf8")).toBe(before); // byte-for-byte untouched
     } finally {
       cleanup();
@@ -335,8 +336,7 @@ describe("WINTER_DISABLE_CRON: the durable file is never read or written", () =>
 describe("CronDelete", () => {
   // T8 envelope-reconciliation fix: the pinned CronDeleteOutput is bare `{id: string}` (confirmed via
   // ephemeral capture, derived-shapes-p3-task8.md) -- no `deleted` field, in either branch. The
-  // deletion still genuinely happens (proven below via a follow-up CronList), the wire result just
-  // carries no found/not-found signal, per the pinned shape.
+  // deletion still genuinely happens (proven below via a follow-up CronList); an id no job has is an error.
   test("deletes a non-durable (in-memory) job by id", async () => {
     const { dir, cleanup } = tempProjectDir();
     try {
@@ -376,12 +376,11 @@ describe("CronDelete", () => {
     }
   });
 
-  test("deleting an unknown id is a non-error, bare {id} echo (no found/not-found signal in the pinned shape)", async () => {
+  test("deleting an id no job has is an error that says nothing was deleted", async () => {
     const { dir, cleanup } = tempProjectDir();
     try {
       const result = await run("CronDelete", { id: "ghost" }, makeCtx(dir));
-      expect(result.isError).toBeUndefined();
-      expect(JSON.parse(result.output)).toEqual({ id: "ghost" });
+      expect(result).toEqual({ output: 'Error: no scheduled job has the id "ghost", so nothing was deleted. CronList lists the jobs and their ids.', isError: true });
     } finally {
       cleanup();
     }

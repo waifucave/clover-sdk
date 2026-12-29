@@ -32,13 +32,9 @@
 //      the requested id plus whether a job with that id was actually found and removed. Task 8's
 //      ephemeral capture against the pinned 0.3.250 artifact (derived-shapes-p3-task8.md) found the
 //      real shape: bare `{id: string}`, no `deleted` field at all. Fixed to match -- `deleted`
-//      dropped from the wire shape in every branch. The underlying BEHAVIOR is unchanged and still
-//      not an isError for an unknown id (mirroring TaskGet's own "absence is a valid answer, not a
-//      failure" pattern elsewhere in this lane; contrast TaskUpdate's targeted-mutation-of-an-
-//      unknown-id, which IS an error) -- CronDelete's own contract frames "by id" as a lookup, not an
-//      assertion the id must already exist; the pinned result shape simply carries no signal for
-//      which branch happened, so a caller cannot distinguish "removed" from "was already gone" from
-//      the result alone. Winter MUST NOT invent a field beyond the pin to restore that distinction.
+//      dropped from the wire shape. That shape has no word for "there was no such job", so an unknown id is
+//      the call's error, in plain text: a model that mistyped an id would otherwise take the job as
+//      deleted while it goes on running.
 //   3. `humanSchedule` is DERIVED, never persisted -- computed fresh from the stored `cron` string
 //      on every CronCreate/CronList call by `humanizeCron` below. This is a deliberately MODEST,
 //      best-effort formatter (a handful of common shapes: every minute, every N minutes, hourly,
@@ -407,6 +403,8 @@ async function executeCreate(rawInput: unknown, ctx: ToolExecutionContext): Prom
 
 // --- CronDelete ------------------------------------------------------------------------------------
 
+const noSuchJob = (id: string): ToolResultPayload => errorResult(`no scheduled job has the id ${JSON.stringify(id)}, so nothing was deleted. CronList lists the jobs and their ids.`);
+
 async function executeDelete(rawInput: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
   let input: { id: string };
   try {
@@ -420,11 +418,8 @@ async function executeDelete(rawInput: unknown, ctx: ToolExecutionContext): Prom
   }
 
   // WS-21 §6.3 items 11/13 (F19a): the durable file is inert while cron is disabled -- a lookup
-  // that never found it in memory is treated exactly like one the file itself came up empty for
-  // (T8 note 2: "by id" is a lookup contract, never an assertion of prior existence).
-  if (cronDisabled(ctx)) {
-    return { output: JSON.stringify({ id: input.id }) };
-  }
+  // that never found it in memory is treated exactly like one the file itself came up empty for.
+  if (cronDisabled(ctx)) return noSuchJob(input.id);
 
   let existing: CronJobRecord[];
   try {
@@ -434,10 +429,7 @@ async function executeDelete(rawInput: unknown, ctx: ToolExecutionContext): Prom
   }
   const remaining = existing.filter((j) => j.id !== input.id);
   if (remaining.length === existing.length) {
-    // T8 note 2 above: unknown id is a normal, non-error outcome -- "by id only" is a lookup
-    // contract, not an assertion that the id must already exist. The pinned result shape (bare
-    // {id}) carries no found/not-found signal either way.
-    return { output: JSON.stringify({ id: input.id }) };
+    return noSuchJob(input.id);
   }
   try {
     writeDurableJobsAtomic(ctx.session.getSessionRoot(), remaining, ctx.brand, ctx.sandboxSettings);

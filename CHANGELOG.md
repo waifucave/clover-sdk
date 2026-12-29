@@ -26,6 +26,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Workflow: a named pipe given as the script is refused at once; the session no longer waits on it for ever.
 - A tool that meets a system error whose code holds a digit (`E2BIG`) answers with that error, as for the other system errors.
 - WebSearch: a call in which no search worked is marked as failed; its text is unchanged.
+- CronDelete: an id no job has is an error that says nothing was deleted. It was answered like a job that was deleted.
 
 ## 0.0.164
 
