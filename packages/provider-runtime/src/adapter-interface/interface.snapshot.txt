@@ -313,6 +313,7 @@ export interface ConnectionProfile {
     project?: string;
     location?: string;
     deployment?: string;
+    deployments?: Record<string, string>;
     apiVersion?: string;
     local?: boolean;
     endpointOrigin?: "reviewed" | "user";
@@ -462,6 +463,7 @@ export interface ProviderError {
     providerCode?: string;
     retryAfterMs?: number;
     retryable: boolean;
+    noResend?: true;
     contextOverflow?: true;
     imageOverflow?: true;
 }
