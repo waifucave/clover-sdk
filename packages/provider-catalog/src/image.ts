@@ -111,7 +111,7 @@ export interface ImageModelDescriptor {
 export type ImageFormat = "png" | "jpeg" | "webp" | "svg" | "gif";
 
 /** Providers that make pictures and have no language model here. */
-export const IMAGE_ONLY_PROVIDERS: readonly string[] = ["black-forest-labs", "recraft"];
+export const IMAGE_ONLY_PROVIDERS: readonly string[] = ["black-forest-labs", "recraft", "ideogram"];
 
 const READ = "2026-12-29";
 const OPENAI = {
@@ -162,6 +162,11 @@ const RECRAFT_TAKES = { images: 1, maxImageBytes: 20 * 1024 * 1024, imageTypes: 
 const RECRAFT_1K = ["1024x1024", "1536x768", "768x1536", "1280x832", "832x1280", "1216x896", "896x1216", "1152x896", "896x1152", "832x1344", "1280x896", "896x1280", "1344x768", "768x1344"] as const;
 const RECRAFT_2K = ["2048x2048", "3072x1536", "1536x3072", "2560x1664", "1664x2560", "2432x1792", "1792x2432", "2304x1792", "1792x2304", "1664x2688", "2560x1792", "1792x2560", "2688x1536", "1536x2688"] as const;
 const RECRAFT_NOTE = "The picture to change goes to its own address (/v1/images/imageToImage): up to 16 megapixels, 256 to 4096 pixels a side, at a price of its own.";
+
+const IDEOGRAM = {
+  provider: "ideogram", endpoint: "https://api.ideogram.ai", protocol: "ideogram-generate", authKinds: ["api-key"], keyHeader: "api-key", maxCount: 8, built: false, readOn: READ,
+  sources: ["https://developer.ideogram.ai/v2/ideogram-api/models", "https://ideogram.ai/pricing/api/"],
+} as const satisfies Partial<ImageModelDescriptor>;
 
 export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   { ...OPENAI, id: "openai/gpt-image-2.6-sunburst", upstreamId: "gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
@@ -250,6 +255,20 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   {
     ...RECRAFT, id: "recraft/recraftv4_1_flash_v2", upstreamId: "recraftv4_1_flash_v2", displayName: "Recraft V4.1 Flash V2", takes: { images: 0 }, sizes: {}, formats: ["webp", "png"], price: [{ usd: 0.007 }],
     sources: [...RECRAFT.sources, "https://www.recraft.ai/docs/api-reference/models/recraft-v4-1-flash-v2"], $comment: "About 1024 pixels a side; its exact sizes weren't seen.",
+  },
+  {
+    ...IDEOGRAM, id: "ideogram/ideogram-4-6", upstreamId: "ideogram-4-6", displayName: "Ideogram 4.6", takes: { images: 5, mask: true }, transparent: true, qualities: ["very_low", "low", "medium", "high"],
+    sizes: { named: ["2K", "4K"], custom: { multipleOf: 32, minEdge: 256, maxEdge: 8_192, maxPixels: 16_777_216, maxRatio: 6 } },
+    price: [
+      { usd: 0.008, size: "2K", quality: "very_low" }, { usd: 0.03, size: "2K", quality: "low" }, { usd: 0.06, size: "2K", quality: "medium" }, { usd: 0.1, size: "2K", quality: "high" },
+      { usd: 0.06, size: "4K", quality: "low" }, { usd: 0.12, size: "4K", quality: "medium" }, { usd: 0.2, size: "4K", quality: "high" },
+    ],
+    sources: ["https://developer.ideogram.ai/api-reference/images/generate/ideogram-4-6", "https://ideogram.ai/models/4.6/", ...IDEOGRAM.sources],
+    $comment: "In a request the names are auto_2k and auto_4k; whatever is no larger than 2048x2048 costs what 2K does. The lowest quality goes up to 2K. With pictures given, high costs 0.22 USD at 2K, and 4K costs 0.06, 0.20 and 0.60.",
+  },
+  {
+    ...IDEOGRAM, id: "ideogram/ideogram-4-5", upstreamId: "ideogram-4-5", displayName: "Ideogram 4.5", takes: {}, transparent: true, maxPromptChars: 10_000, sizes: {}, qualities: ["low", "medium", "high"], price: [{ usd: 0.03, quality: "low" }, { usd: 0.06, quality: "medium" }, { usd: 0.1, quality: "high" }],
+    sources: ["https://developer.ideogram.ai/v2/api-reference/images/generate/ideogram-4-5", ...IDEOGRAM.sources], $comment: "It takes pictures; how many wasn't found. A size is one of its presets from 1K to 2K, of which only some were seen. It has a very low quality too, whose price wasn't found.",
   },
 ];
 

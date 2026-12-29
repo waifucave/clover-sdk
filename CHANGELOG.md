@@ -16,6 +16,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - OpenRouter's image call, with the two GPT Image 2.6 models.
 - Black Forest Labs' image models: FLUX 3.1 Image, FLUX 3 Image and its Klein, and the five of FLUX.2.
 - Recraft's image models: V4.1 and its Pro, their vector forms, and V4.1 Flash V2.
+- Ideogram's image models: 4.6 and 4.5.
 
 ## 0.0.164
 
