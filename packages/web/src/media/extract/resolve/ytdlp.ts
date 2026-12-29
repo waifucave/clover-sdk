@@ -12,6 +12,8 @@ import type { Programs } from '../programs.ts';
 import type { ResolveFailure } from '../types.ts';
 import { notAvailableYet, type SignInSeam } from '../seam.ts';
 import { mediaWords, type MediaWords } from '../../contract.ts';
+import { MIN_FREE_BYTES } from '../../media.ts';
+import { watchDisk } from '../../disk.ts';
 import { Borrowed, failureText, signInMayHelp } from './borrow.ts';
 
 export { rangePastEnd };
@@ -133,7 +135,7 @@ export interface YtDlpInfo {
   is_live?: boolean | null;
   width?: number | null; height?: number | null; fps?: number | null; ext?: string | null;
   filesize?: number | null; filesize_approx?: number | null;
-  requested_formats?: Array<{ filesize?: number | null; filesize_approx?: number | null }> | null;
+  requested_formats?: Array<{ format_id?: string | null; filesize?: number | null; filesize_approx?: number | null }> | null;
 }
 
 /** The info of the one video (a playlist's first entry when the address was a list). */
@@ -149,6 +151,20 @@ export function plannedSize(v: YtDlpInfo): { bytes: number | undefined; merged: 
   let total = 0;
   for (const f of parts) total += f.filesize ?? f.filesize_approx ?? 0;
   return { bytes: total > 0 ? total : undefined, merged: parts.length > 1 };
+}
+
+/** What a merge has still to write, from what is in the folder: the parts (yt-dlp names each `<name>.f<format id>.<ext>`)
+ *  less what there is of the merged file. */
+async function mergeLeft(workDir: string, v: YtDlpInfo): Promise<number> {
+  const ids = (v.requested_formats ?? []).flatMap((f) => (f.format_id ? [f.format_id] : []));
+  if (ids.length < 2) return 0;
+  let parts = 0, merged = 0;
+  for (const name of await readdir(workDir).catch(() => [] as string[])) {
+    const size = (await stat(join(workDir, name)).catch(() => undefined))?.size ?? 0;
+    if (ids.some((id) => name.includes(`.f${id}.`))) parts += size;
+    else merged += size;
+  }
+  return Math.max(0, parts - merged);
 }
 
 /** What the job this run belongs to offers: it records what yt-dlp writes (and so can remove exactly that later) and knows
@@ -242,7 +258,7 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, signIn: SignIn
   await mkdir(d.workDir, { recursive: true, mode: 0o700 });
   const env: NodeJS.ProcessEnv = { ...d.env, DENO_DIR: join(cache, 'deno'), XDG_CACHE_HOME: join(cache, 'xdg') };
   const base = [...baseArgs(d.programs, d.env), ...formatArgs(want)];
-  const exec = (args: string[], more: { timeoutMs?: number; onStdout?: (c: string) => void; onStderr?: (c: string) => void } = {}) => {
+  const exec = (args: string[], more: { timeoutMs?: number; signal?: AbortSignal; onStdout?: (c: string) => void; onStderr?: (c: string) => void } = {}) => {
     const opts = { env, signal: d.signal, cwd: d.workDir, ...more };
     return d.launcher === undefined ? run(d.programs.ytDlp, args, opts) : run(d.launcher, [d.programs.ytDlp, ...args], opts);
   };
@@ -289,8 +305,9 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, signIn: SignIn
   if (v.is_live === true) return { kind: 'stopped', text: 'it is a live stream, which has no end to save' };
   d.onInfo?.(v);
 
-  // 2. Does it fit? Before a byte is fetched: refuse only what could not, naming both sizes. No size given: go on, and
-  // if the disk fills, say how far it got.
+  // 2. Does it fit, with MIN_FREE_BYTES left? Before a byte is fetched: refuse only what could not, naming both sizes.
+  // No size given: go on while there is that much, and if the disk fills, say how far it got.
+  const reserve = d.fmtBytes(MIN_FREE_BYTES);
   const { bytes, merged } = plannedSize(v);
   d.hooks.planned(bytes);
   if (bytes !== undefined) {
@@ -307,6 +324,11 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, signIn: SignIn
     if (need > free) {
       return { kind: 'stopped', text: `${what} needs ${d.fmtBytes(need)}${merged ? ' (its parts and the merged file)' : ''}; ${d.fmtBytes(free)} free on the disk, so it wasn't downloaded.${askLess}` };
     }
+    if (need > 0 && free - need < MIN_FREE_BYTES) {
+      return { kind: 'stopped', keep: true, text: `${what} needs ${d.fmtBytes(need)}${merged ? ' (its parts and the merged file)' : ''}, and ${reserve} to stay free; ${d.fmtBytes(free)} free on the disk, so it wasn't downloaded.${askLess}` };
+    }
+  } else if ((await d.freeBytes(d.workDir)) < MIN_FREE_BYTES) {
+    return { kind: 'stopped', keep: true, text: `the disk has under ${reserve} free, so the video wasn't downloaded` };
   }
 
   // 3. Take it. Each file it writes is reported as it goes (the job records them); the final path is what it prints last.
@@ -337,8 +359,13 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, signIn: SignIn
   const fromStdout = lines((t) => { if (t !== '' && !reported(t) && isAbsolute(t)) printed.push(t); });
   const fromStderr = lines((t) => { if (t !== '') reported(t); });
   const dl = [...baseArgs(d.programs, d.env, true), ...formatArgs(want)];
+  // While it writes, the disk is looked at: the run is stopped when it would go under MIN_FREE_BYTES, with the room the
+  // merge will take counted before the merge starts (the merge is a program of yt-dlp's own, which this can't stop).
+  let low = false;
   const take = async () => {
-    const r = await exec([...dl, ...borrowed.args, '--no-simulate', '--print', 'after_move:filepath', '--restrict-filenames', '-P', d.workDir, '-o', '%(title).60B-%(id).24B.%(ext)s', '--', url], { onStdout: (c) => fromStdout.push(c), onStderr: (c) => fromStderr.push(c) });
+    const disk = watchDisk(async () => (await d.freeBytes(d.workDir)) - (await mergeLeft(d.workDir, v)), d.signal);
+    const r = await exec([...dl, ...borrowed.args, '--no-simulate', '--print', 'after_move:filepath', '--restrict-filenames', '-P', d.workDir, '-o', '%(title).60B-%(id).24B.%(ext)s', '--', url], { signal: disk.signal, onStdout: (c) => fromStdout.push(c), onStderr: (c) => fromStderr.push(c) }).finally(() => disk.end());
+    low = disk.low();
     fromStdout.end();
     fromStderr.end();
     return r;
@@ -347,6 +374,7 @@ async function fetchWith(url: string, want: Wanted, d: YtDlpDeps, signIn: SignIn
   for (;;) {
     if (d.signal.aborted) return stoppedBy(out);
     if (out.code === 0) break;
+    if (low) return { kind: 'stopped', keep: true, text: `the disk would have under ${reserve} free, so the download was stopped at ${d.hooks.where()}` };
     const said = diagnostics(out);
     if (/no space left on device|errno 28|\bENOSPC\b/i.test(said)) return { kind: 'stopped', keep: true, text: `the disk filled up at ${d.hooks.where()}, so the download stopped` };
     const f = classifyYtDlpError(said);

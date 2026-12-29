@@ -8,7 +8,7 @@
 import { open, rename, stat, truncate } from "node:fs/promises";
 import { join } from "node:path";
 import { anySignal, DOWNLOAD_MAX_BYTES, DOWNLOAD_REQUEST_MAX_MS, mediaWords, type MediaWords } from "./contract.ts";
-import { extFor, fmtBytes, nameBase, type CoreFetch, type MediaKind } from "./media.ts";
+import { DISK_CHECK_EVERY_BYTES, extFor, fmtBytes, MIN_FREE_BYTES, nameBase, type CoreFetch, type MediaKind } from "./media.ts";
 import { quietFor } from "./extract/resolve/ytdlp.ts";
 import type { Job } from "./jobs.ts";
 
@@ -55,23 +55,27 @@ export async function directFetch(job: Job, url: string, d: DirectDeps): Promise
   let have = (await stat(part).catch(() => undefined))?.size ?? 0;
   let total = d.knownSize;
   job.total = total;
-  let checked = false;
+  // What was last checked against the disk: only that it has room, or the file's size too, once that is known.
+  let checked: "nothing" | "room" | "size" = "nothing";
   const unfit = async (): Promise<DirectOutcome | undefined> => {
-    if (total === undefined || checked) return undefined;
-    checked = true;
+    if (checked === "size" || (checked === "room" && total === undefined)) return undefined;
+    checked = total === undefined ? "room" : "size";
+    if (total === undefined) return (await d.freeBytes(job.dir)) < MIN_FREE_BYTES ? { kind: "stopped", keep: true, text: `the disk has under ${fmtBytes(MIN_FREE_BYTES)} free, so it wasn't downloaded` } : undefined;
     if (d.videoLimit !== undefined && total > d.videoLimit) return { kind: "stopped", text: `it is ${fmtBytes(total)}, over the ${fmtBytes(d.videoLimit)} limit set in ${limitPlace}, so it wasn't saved` };
     const need = Math.max(0, total - have);
     const free = await d.freeBytes(job.dir);
     if (need > free) return { kind: "stopped", text: `it needs ${fmtBytes(need)}; ${fmtBytes(free)} free on the disk, so it wasn't downloaded` };
+    if (need > 0 && free - need < MIN_FREE_BYTES) return { kind: "stopped", keep: true, text: `it needs ${fmtBytes(need)}, and ${fmtBytes(MIN_FREE_BYTES)} to stay free; ${fmtBytes(free)} free on the disk, so it wasn't downloaded` };
     return undefined;
   };
   const said = (): string => (total === undefined ? fmtBytes(have) : `${fmtBytes(Math.min(have, total))} of ${fmtBytes(total)}`);
   const stalled = (): DirectOutcome => ({ kind: "stopped", keep: true, text: `no new data came for ${quietFor(job.stalledMs ?? 0)}, so the download was ended at ${said()}` });
 
-  // Before a byte is fetched: a size the first plain request gave is checked against the disk.
+  // Before a byte is fetched: the disk is looked at, against the size when the first plain request gave one.
   const early = await unfit();
   if (early !== undefined) return early;
 
+  let nextLook = have + DISK_CHECK_EVERY_BYTES;
   for (let n = 0; n < 1_000_000; n++) {
     if (total !== undefined && have >= total) break;
     const requested = have + d.rangeBytes - 1;
@@ -115,7 +119,7 @@ export async function directFetch(job: Job, url: string, d: DirectDeps): Promise
       if (have > 0) {
         await truncate(part, 0).catch(() => {});
         have = 0;
-        checked = false;
+        checked = "nothing";
       }
     }
     job.total = total;
@@ -146,6 +150,12 @@ export async function directFetch(job: Job, url: string, d: DirectDeps): Promise
             have += value.byteLength;
             // No size given up front: the person's limit is held as the bytes come.
             if (d.videoLimit !== undefined && have > d.videoLimit) return { kind: "stopped", text: `it went past the ${fmtBytes(d.videoLimit)} limit set in ${limitPlace}, so it wasn't saved` };
+            // The disk again, as the file grows (a look that fails says nothing).
+            if (have >= nextLook) {
+              nextLook = have + DISK_CHECK_EVERY_BYTES;
+              const free = await d.freeBytes(job.dir).catch(() => Infinity);
+              if (free < MIN_FREE_BYTES) return { kind: "stopped", ...(whole ? {} : { keep: true as const }), text: `the disk has under ${fmtBytes(MIN_FREE_BYTES)} free, so the download was stopped at ${said()}` };
+            }
             // More than the server said the file holds: it is not that file, and it is not read on.
             if (total !== undefined && have > total) return { kind: "stopped", text: `it came to ${fmtBytes(have)}, not the ${fmtBytes(total)} the server said` };
           }

@@ -263,7 +263,10 @@ const video = await viaYtDlp(ctx, videoPageUrl, {}, { programs: () => myPrograms
   nothing is tried); the helper programs (`programs: () => Programs | undefined`); its own words (`words`).
 - **What it keeps, unchanged from MOSS.** Every address is upgraded to https and checked against the
   unfetchable list and the blocked domains before any request, a playlist's every part and a page's every
-  media address included. A save is refused or stopped when the temp folder's disk would have under 2 GB.
+  media address included. A save is refused or stopped when the temp folder's disk would have under 2 GB:
+  looked at before it starts (against its size, when that is known) and as it is written. For a yt-dlp or WeChat video
+  that is every second, with the room yt-dlp's merge will take counted; a step of its own that yt-dlp has handed to
+  ffmpeg runs to its end.
   Download jobs remove only the paths they recorded, each after an `lstat` and never through a link.
   A run kills only the child it started.
 - **Results.** A saved file is `{ link: { type: "resource_link", uri, name, mimeType }, kind, type, bytes,
