@@ -101,6 +101,18 @@ describe("the queue's bounds", () => {
     expect(warnings.join("\n")).toContain("was killed after 30 ms");
   });
 
+  test("a job that exits with an error is reported with its code and what it said, and delivers nothing", async () => {
+    const warnings: string[] = [];
+    const queue = createAsyncHookQueue({ warn: (l) => warnings.push(l) });
+    const failing = manualJob({ hookName: "PostToolUse:lint" });
+    queue.adopt(failing.job);
+    failing.finish({ exitCode: 127, stdout: "", stderr: "/bin/sh: 1: run-lint: not found\nmore" });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(queue.drain().outputs).toEqual([]);
+    expect(warnings).toEqual(["winter: async hook PostToolUse:lint failed: it exited with code 127 (/bin/sh: 1: run-lint: not found)"]);
+  });
+
   test("past the concurrency cap a new job is refused -- killed at once, never queued", () => {
     const warnings: string[] = [];
     const queue = createAsyncHookQueue({ maxRunning: 2, warn: (l) => warnings.push(l) });
