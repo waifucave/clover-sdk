@@ -34,6 +34,7 @@
 // LOCALLY (a request timeout, a closed connection, a failed era negotiation, a non-OK HTTP answer) is
 // now an `SdkError` whose `code` is a STRING `SdkErrorCode` -- the HTTP status moved off `.code` onto
 // `SdkHttpError.status`. `classifyConnectError` below is where that move is absorbed.
+import { existsSync } from "node:fs";
 import { Client, InsufficientScopeError, ProtocolError, ProtocolErrorCode, SdkError, SdkErrorCode, SdkHttpError, SseError, UnauthorizedError, UnsupportedProtocolVersionError, type AuthProvider, type Transport, type VersionNegotiationMode } from "@modelcontextprotocol/client";
 import type { McpServerConfigForProcessTransport, McpVersionNegotiation } from "@waifucave/clover-agent-sdk";
 import { buildStdioTransport, WinterStdioTransport } from "./transports/stdio.ts";
@@ -718,7 +719,11 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
     } catch {
       /* transport may never have started, or may already be closed -- either is fine here */
     }
-    const classified = classifyConnectError(err, facts);
+    const failure = classifyConnectError(err, facts);
+    // A stdio server that could not be started: the system's own words name the command either way, so
+    // the two usual reasons that are not "no such program" are said beside them.
+    const hint = failure.code === "spawn_failed" && transport instanceof WinterStdioTransport ? spawnFailureHint(config as { command: string; args?: readonly string[] }, opts.cwd) : "";
+    const classified = hint === "" ? failure : new McpConnectError(failure.code, `${failure.message}${hint}`, failure.httpStatus);
     // A stdio server that printed something other than the protocol on stdout (its log lines, a banner):
     // the usual reason such a server never answers, so the failure names it.
     const noise = stdoutNoise === undefined ? "" : `\n--- the server wrote ${stdoutNoise.lines} line${stdoutNoise.lines === 1 ? "" : "s"} to stdout that ${stdoutNoise.lines === 1 ? "is not an MCP message" : "are not MCP messages"} (a stdio server must write only protocol messages to stdout, and its logs to stderr); the first: ---\n${stdoutNoise.first}`;
@@ -729,6 +734,12 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
     // kind of aliasing that surprises a second reader of the same reference.
     throw new McpConnectError(classified.code, `${classified.message}${noise}${tail}`, classified.httpStatus);
   }
+}
+
+function spawnFailureHint(config: { command: string; args?: readonly string[] }, cwd: string | undefined): string {
+  if (cwd !== undefined && !existsSync(cwd)) return `\nThe folder the server is started in does not exist: ${cwd}`;
+  if (/\s/.test(config.command.trim()) && (config.args ?? []).length === 0) return `\nThe whole "command" is taken as the program's name; put the program in "command" and its arguments in "args".`;
+  return "";
 }
 
 function boundedPreflight(auth: McpSessionAuthProvider, timeoutMs: number): Promise<void> {
