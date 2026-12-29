@@ -130,8 +130,31 @@ describe("no picture is made", () => {
   test("a connection that stalls in the middle of a picture ends", async () => {
     const half = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new TextEncoder().encode('{"data":[{"b64_json":"AQ')) });
     const p = provider(new Response(half, { headers: { "content-type": "application/json" } }));
-    await expect(make("openai/gpt-image-2.6-flare", p.url, { timeoutMs: 300 })).rejects.toMatchObject({ code: "timeout" });
+    await expect(make("openai/gpt-image-2.6-flare", p.url, { bodyTimeoutMs: 300 })).rejects.toMatchObject({ code: "timeout" });
   }, 4_000);
+
+  test("a caller's stop in the middle of a picture is `aborted`, as before the answer", async () => {
+    const half = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new TextEncoder().encode('{"data":[{"b64_json":"AQ')) });
+    const p = provider(new Response(half, { headers: { "content-type": "application/json" } }));
+    const stopped = new AbortController();
+    setTimeout(() => stopped.abort(), 150);
+    await expect(make("openai/gpt-image-2.6-flare", p.url, { signal: stopped.signal })).rejects.toMatchObject({ code: "aborted", retryable: false });
+  }, 4_000);
+
+  test("the answer has ten minutes to begin and five to arrive, and the caller sets each", async () => {
+    const waits: number[] = [], real = globalThis.setTimeout;
+    globalThis.setTimeout = ((fn: () => void, ms?: number, ...rest: []) => { waits.push(ms ?? 0); return real(fn, ms, ...rest); }) as typeof setTimeout;
+    try {
+      const p = provider({ data: [{ b64_json: b64(A) }] }, { data: [{ b64_json: b64(A) }] });
+      await make("openai/gpt-image-2.6-flare", p.url);
+      expect(waits.filter((ms) => ms >= 60_000)).toEqual([600_000, 300_000]);
+      waits.length = 0;
+      await make("openai/gpt-image-2.6-flare", p.url, { timeoutMs: 700_000, bodyTimeoutMs: 80_000 });
+      expect(waits.filter((ms) => ms >= 60_000)).toEqual([700_000, 80_000]);
+    } finally {
+      globalThis.setTimeout = real;
+    }
+  });
 
   test("a failure has the code of a model call's, is asked for once unless told otherwise, and never holds the key", async () => {
     const busy = (): Response => Response.json({ error: { message: `slow down ${KEY}`, code: "rate_limit_exceeded" } }, { status: 429, headers: { "retry-after": "0" } });

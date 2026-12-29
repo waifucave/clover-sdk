@@ -115,10 +115,17 @@ export async function readRefusalBody(response: Response): Promise<string> {
 export interface BoundedFetchInit extends Omit<RequestInit, "redirect" | "signal"> {
   /** Milliseconds allowed for RESPONSE HEADERS to arrive. Cleared once they do. */
   timeoutMs: number;
+  /** `fetchDocument` only: milliseconds for the document to arrive once its headers have; `timeoutMs` when absent. */
+  documentTimeoutMs?: number;
   maxBodyBytes: number;
   policy: EndpointPolicy;
   signal?: AbortSignal;
   maxRedirects?: number;
+}
+
+/** What a caller's own stop is reported as, before an answer or in the middle of one. */
+export function callerStopped(): ProviderRequestError {
+  return new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
 }
 
 function policyRefusal(reason: string): ProviderRequestError {
@@ -222,7 +229,7 @@ function isNonReplayableBody(body: BodyInit | null | undefined): boolean {
 
 /** Normalizes whatever `fetch` threw into a typed provider error, distinguishing a caller abort from our own header deadline. */
 function transportError(err: unknown, callerAborted: boolean, timedOut: boolean, timeoutMs: number): ProviderRequestError {
-  if (callerAborted) return new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
+  if (callerAborted) return callerStopped();
   if (timedOut) return new ProviderRequestError({ code: "timeout", message: `provider did not send response headers within ${timeoutMs}ms`, retryable: true });
   // 0.0.65: a transport hook's own typed refusal (the keyed bridge's: a host the plugin didn't declare) stands as it
   // is, never a retryable network failure.
@@ -244,7 +251,7 @@ async function fetchResponse(url: string, init: BoundedFetchInit, document: bool
   const maxRedirects = init.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
   // `body` and `method` are pulled OUT of the spread: a redirect can change either, and spreading
   // `requestInit` verbatim across a hop would silently re-add the original of each.
-  const { timeoutMs, maxBodyBytes, policy, signal, maxRedirects: _ignored, body: initialBody, method: initialMethod, ...requestInit } = init;
+  const { timeoutMs, documentTimeoutMs, maxBodyBytes, policy, signal, maxRedirects: _ignored, body: initialBody, method: initialMethod, ...requestInit } = init;
 
   // The FIRST url must be ON the policy's own origin, and that is stricter than the redirect rule on
   // purpose. An adapter builds its request URL from the connection profile the policy was built
@@ -308,7 +315,7 @@ async function fetchResponse(url: string, init: BoundedFetchInit, document: bool
     const location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
     if (location === null) {
       if (response.body === null) return response;
-      const deadlineMs = response.ok ? (document ? timeoutMs : undefined) : Math.min(timeoutMs, REFUSAL_BODY_MS);
+      const deadlineMs = response.ok ? (document ? (documentTimeoutMs ?? timeoutMs) : undefined) : Math.min(timeoutMs, REFUSAL_BODY_MS);
       return new Response(capBody(response.body, maxBodyBytes, signal, () => controller.abort(), turnActivity(init), deadlineMs), {
         status: response.status,
         statusText: response.statusText,

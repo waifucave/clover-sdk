@@ -5,7 +5,7 @@
 import { IMAGE_MODELS, type ImageFormat, type ImageModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createEndpointPolicy } from "../endpoint-policy.ts";
 import { normalizeHttpError } from "../errors.ts";
-import { ProviderRequestError, fetchDocument, providerTransportActive, readRefusalBody } from "../http.ts";
+import { ProviderRequestError, callerStopped, fetchDocument, providerTransportActive, readRefusalBody } from "../http.ts";
 import { createRetryPolicy, withRetry } from "../retry.ts";
 import { IMAGE_WIRES, type GivenImage, type ImageWireAnswer } from "./wire.ts";
 
@@ -35,8 +35,11 @@ export interface ImageRequest {
   /** Another address for the same API, such as a test's. The catalogue's when absent. */
   baseUrl?: string;
   signal?: AbortSignal;
-  /** How long the provider may take to begin its answer, which it does once the picture is made, and again to finish sending it; five minutes each when absent. */
+  /** How long the provider may take to begin its answer, which it does once the picture is made: ten minutes when absent, since a large picture or several
+   * at once take long and may be paid for already. */
   timeoutMs?: number;
+  /** How long the answer may take to arrive once it has begun; five minutes when absent. */
+  bodyTimeoutMs?: number;
   /** Tries after the first; none when absent, since a picture whose answer was lost may be paid for already. */
   retries?: number;
 }
@@ -98,10 +101,10 @@ export async function makeImages(req: ImageRequest): Promise<MadeImages> {
   const headers = { accept: "application/json", ...out.headers, ...(req.apiKey !== undefined ? wire.key(req.apiKey) : {}) };
 
   const answer = await withRetry(async () => {
-    // A document, not a stream: the whole picture has `timeoutMs` to arrive too, so a connection that stalls in the middle ends.
+    // A document, not a stream: the whole picture has a limit on its arrival too, so a connection that stalls in the middle ends.
     const res = await fetchDocument(out.url, {
       // Ten large pictures in base64 fit.
-      method: "POST", headers, body: out.body as BodyInit, policy: made.policy, timeoutMs: req.timeoutMs ?? 300_000, maxBodyBytes: 512 * 1024 * 1024, ...(req.signal !== undefined ? { signal: req.signal } : {}),
+      method: "POST", headers, body: out.body as BodyInit, policy: made.policy, timeoutMs: req.timeoutMs ?? 600_000, documentTimeoutMs: req.bodyTimeoutMs ?? 300_000, maxBodyBytes: 512 * 1024 * 1024, ...(req.signal !== undefined ? { signal: req.signal } : {}),
     });
     if (!res.ok) {
       const failure = normalizeHttpError(res.status, res.headers, await readRefusalBody(res), req.apiKey !== undefined ? [req.apiKey] : []);
@@ -118,7 +121,9 @@ export async function makeImages(req: ImageRequest): Promise<MadeImages> {
     }
     if (read === undefined) throw new ProviderRequestError({ code: "server", message: `${model.displayName} answered something that isn't a picture`, retryable: false });
     return read;
-  }, createRetryPolicy({ maxRetries: req.retries ?? 0 }), () => {}, req.signal);
+  }, createRetryPolicy({ maxRetries: req.retries ?? 0 }), () => {}, req.signal).catch((err: unknown) => {
+    throw req.signal?.aborted === true ? callerStopped() : err;
+  });
 
   if (answer.images.length === 0) throw refused(`${model.displayName} made no picture${answer.why !== undefined && /^[A-Z_]{1,40}$/.test(answer.why) ? ` (${answer.why})` : ""}`);
   return { images: answer.images, ...(answer.costUsd !== undefined ? { costUsd: answer.costUsd } : {}) };

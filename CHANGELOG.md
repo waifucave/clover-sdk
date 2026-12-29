@@ -22,6 +22,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Recraft's image models: V4.1 and its Pro, their vector forms, and V4.1 Flash V2.
 - Ideogram's image models: 4.6 and 4.5.
 - `makeImages({ model, prompt, images?, mask?, size?, aspectRatio?, quality?, count?, format?, transparent?, apiKey? })` in `@waifucave/clover-provider-runtime` makes pictures with OpenAI's and Google's image models. What a model's row doesn't list is refused before anything is sent.
+- A stop while a picture or a transcription is arriving is reported as `aborted`, like a stop before it. A picture has ten minutes to begin and five to arrive (`timeoutMs`, `bodyTimeoutMs`).
 
 ## 0.0.165
 
