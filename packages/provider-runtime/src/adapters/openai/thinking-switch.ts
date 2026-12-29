@@ -13,6 +13,8 @@ interface SwitchRule {
   models: RegExp;
   /** What "on" is called where it is not `enabled`; `omit` where saying nothing is on and saying it costs something. */
   on?: "adaptive" | "omit";
+  /** What a `reasoning_effort` switch says for off; an explicit null where the maker names no word. */
+  off?: "none";
 }
 
 // https://api-docs.deepseek.com/guides/thinking_mode/
@@ -55,10 +57,15 @@ const SILICONFLOW: SwitchRule = { field: "enable_thinking", models: /^(Qwen\/Qwe
 // https://docs.sarvam.ai/api-reference-docs/chat/chat-completions: reasoning is on by default, off is a null effort.
 const SARVAM: SwitchRule = { field: "reasoning_effort", models: /^sarvam-105b$|^sarvam-30b$/ };
 
+// https://hyperbolic.ai/docs/inference/text-apis.md, "Reasoning models": the seven marked "Yes" under turning it off with
+// `"reasoning_effort": "none"`. The page names no level, and on needs no word.
+const HYPERBOLIC: SwitchRule = { field: "reasoning_effort", off: "none", models: /^(kimi-k3|minimax-m3|deepseek-v4\.1-flash|deepseek-v4-flash-0731|nemotron-3-ultra-550b-a55b|mimo-v2\.6-flash|hy4-preview)$/ };
+
 const RULES: ReadonlyMap<string, SwitchRule> = new Map([
   ["deepseek", DEEPSEEK],
   ["internlm", INTERN],
   ["sarvam", SARVAM],
+  ["hyperbolic", HYPERBOLIC],
   ["siliconflow", SILICONFLOW],
   ["ant-ling", LING],
   ["longcat", LONGCAT],
@@ -78,6 +85,8 @@ const ALWAYS_THINKS: ReadonlyArray<[providers: RegExp, models: RegExp]> = [
   [/^(alibaba|qwen-cloud)/, /^qwen3\.8-2\.4t/],
   // No page says whether it takes a switch: "on" is accepted and nothing is sent.
   [/^ant-ling$/, /^Ling-3\.3/],
+  // "No, returns `400`" or "the model still thinks" (the page above).
+  [/^hyperbolic$/, /^(glm-5\.3(-flash)?|step-5-preview)$/],
 ];
 
 function ruleFor(providerId: string, descriptor: WinterModelDescriptor | undefined): SwitchRule | undefined {
@@ -101,10 +110,10 @@ export function chatThinkingFields(
   descriptor: WinterModelDescriptor | undefined,
   thinking: TurnRequest["thinking"],
   replaying: boolean,
-): { thinking?: { type: "enabled" | "disabled" | "adaptive"; clear_thinking?: false }; enable_thinking?: boolean; thinking_mode?: boolean; reasoning_effort?: null } {
+): { thinking?: { type: "enabled" | "disabled" | "adaptive"; clear_thinking?: false }; enable_thinking?: boolean; thinking_mode?: boolean; reasoning_effort?: null | "none" } {
   const rule = ruleFor(providerId, descriptor);
   if (rule === undefined) return {};
-  if (rule.field === "reasoning_effort") return thinking?.type === "disabled" ? { reasoning_effort: null } : {};
+  if (rule.field === "reasoning_effort") return thinking?.type === "disabled" ? { reasoning_effort: rule.off ?? null } : {};
   if (thinking?.type === "disabled") return rule.field === "thinking" ? { thinking: { type: "disabled" } } : { [rule.field]: false };
   // https://docs.z.ai/guides/capabilities/thinking-mode, "Preserved thinking": on by default from GLM-5.4 and on the Coding Plan.
   const preserve = replaying && (providerId === "zai" || providerId === "zhipu") && /^glm-(4\.7|5($|-turbo|\.[12]))/.test(descriptor!.upstreamId);

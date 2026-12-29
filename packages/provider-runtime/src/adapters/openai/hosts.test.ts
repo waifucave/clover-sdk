@@ -220,6 +220,27 @@ describe("Hyperbolic's current service", () => {
     for (const m of live) expect([m.upstreamId, Object.keys(m.pricing?.value ?? {}).sort()]).toEqual([m.upstreamId, ["cacheReadPerMTokUsd", "inputPerMTokUsd", "outputPerMTokUsd"]]);
     expect(live.find((m) => m.upstreamId === "kimi-k3")?.pricing?.value).toEqual({ inputPerMTokUsd: 3, outputPerMTokUsd: 15, cacheReadPerMTokUsd: 0.3 });
   });
+
+  // "Reasoning models" (text-apis.md): all ten think, and seven turn it off with `"reasoning_effort": "none"`. The page
+  // names no level.
+  test("thinking is off or on: off is said, on is said by saying nothing", async () => {
+    const live = catalog.models.filter((m) => m.providerId === "hyperbolic" && m.status !== "deprecated");
+    for (const m of live) expect([m.upstreamId, m.reasoning?.supported.value, m.reasoning?.efforts]).toEqual([m.upstreamId, true, []]);
+    for (const model of ["kimi-k3", "minimax-m3", "deepseek-v4.1-flash", "deepseek-v4-flash-0731", "nemotron-3-ultra-550b-a55b", "mimo-v2.6-flash", "hy4-preview"]) {
+      expect([model, (await sent("hyperbolic", model, { thinking: { type: "disabled" } }))["reasoning_effort"]]).toEqual([model, "none"]);
+    }
+    for (const model of ["kimi-k3", "glm-5.3", "glm-5.3-flash", "step-5-preview"]) {
+      expect([model, (await sent("hyperbolic", model, { thinking: { type: "adaptive" } }))["reasoning_effort"]]).toEqual([model, undefined]);
+      expect((await sent("hyperbolic", model))["reasoning_effort"]).toBeUndefined();
+    }
+    // "No, returns `400`" or "the model still thinks": nothing is sent.
+    for (const model of ["glm-5.3", "glm-5.3-flash", "step-5-preview"]) expect((await sent("hyperbolic", model, { thinking: { type: "disabled" } }))["reasoning_effort"]).toBeUndefined();
+  });
+
+  test("an effort level is refused, as for every model that is only on or off", async () => {
+    const events = await collect(chat.streamTurn({ model: "kimi-k3", messages: [{ role: "user", content: "hello" }], effort: "high" }, testContext({ providerId: "hyperbolic" })));
+    expect(events.at(-1)).toMatchObject({ type: "error", error: { code: "capability" } });
+  });
 });
 
 describe("how a host names its models", () => {

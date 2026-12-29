@@ -161442,6 +161442,17 @@
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29), Reasoning models: the model thinks before it answers; the page names no effort level",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T22:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
       }
     },
     {
@@ -161500,6 +161511,17 @@
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29), Reasoning models: the model thinks before it answers; the page names no effort level",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T22:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
       }
     },
     {
@@ -161559,6 +161581,17 @@
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29), Reasoning models: the model thinks before it answers; the page names no effort level",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T22:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
       }
     },
     {
@@ -161618,6 +161651,17 @@
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29), Reasoning models: the model thinks before it answers; the page names no effort level",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T22:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
       }
     },
     {
@@ -161676,6 +161720,17 @@
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29), Reasoning models: the model thinks before it answers; the page names no effort level",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T22:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
       }
     },
     {
@@ -161734,6 +161789,17 @@
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29), Reasoning models: the model thinks before it answers; the page names no effort level",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T22:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
       }
     },
     {
@@ -161792,6 +161858,17 @@
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29), Reasoning models: the model thinks before it answers; the page names no effort level",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T22:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
       }
     },
     {
@@ -161851,6 +161928,17 @@
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29), Reasoning models: the model thinks before it answers; the page names no effort level",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T22:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
       }
     },
     {
@@ -161910,6 +161998,17 @@
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29), Reasoning models: the model thinks before it answers; the page names no effort level",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T22:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
       }
     },
     {
@@ -161968,6 +162067,17 @@
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29), Reasoning models: the model thinks before it answers; the page names no effort level",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T22:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
       }
     },
     {
