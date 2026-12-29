@@ -1032,6 +1032,8 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
       try {
         if (!(await connectSlotForReal(slot, gen)) || !isCurrentAttempt(slot, gen)) return false;
         setSlotState(slot.name, "connected", { toolNames: slot.toolNames });
+        // A list change announced while the new connection was still being made could not be applied then.
+        replayParkedToolListChange(slot);
         return true;
       } catch (err) {
         if (!isCurrentAttempt(slot, gen)) return false;
