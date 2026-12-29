@@ -121,16 +121,18 @@ describe("Gemini 3.x rows the references cover take the level form too", () => {
 });
 
 describe("a budget row keeps the ladder, unchanged", () => {
-  test("google/gemini-3.7-flash (absent from AI Studio's level table): low, medium, high are 1024, 4096, 8192 tokens; no level", () => {
-    expect(thinkingOf("google", "gemini-3.7-flash", { effort: "low" })).toEqual({ thinkingBudget: 1024 });
-    expect(thinkingOf("google", "gemini-3.7-flash", { effort: "medium" })).toEqual({ thinkingBudget: 4096 });
-    expect(thinkingOf("google", "gemini-3.7-flash", { effort: "high" })).toEqual({ thinkingBudget: 8192 });
-    expect(JSON.stringify(generationConfig("google", "gemini-3.7-flash", { effort: "medium" }))).not.toContain("thinkingLevel");
+  // No served row takes a budget any more, so the ladder is held by 3.7 Flash's row without its level form.
+  const shipped = catalog.models.find((m) => m.key === "google/gemini-3.7-flash")!;
+  const budgetRow = { ...shipped, reasoning: { ...shipped.reasoning!, effortRequest: undefined } } as unknown as WinterModelDescriptor;
+  const budgetOf = (extra: Partial<TurnRequest> = {}): unknown => (JSON.parse(JSON.stringify(buildRequestBody(turn("gemini-3.7-flash", extra), budgetRow, {}, ctx("google")))) as { generationConfig?: Record<string, unknown> }).generationConfig?.["thinkingConfig"];
+
+  test("low, medium, high are 1024, 4096, 8192 tokens; no level", () => {
+    expect([budgetOf({ effort: "low" }), budgetOf({ effort: "medium" }), budgetOf({ effort: "high" })]).toEqual([{ thinkingBudget: 1024 }, { thinkingBudget: 4096 }, { thinkingBudget: 8192 }]);
   });
 
   test("no effort: no thinkingConfig; disabled is still a zero budget", () => {
-    expect("thinkingConfig" in generationConfig("google", "gemini-3.7-flash")).toBe(false);
-    expect(thinkingOf("google", "gemini-3.7-flash", { thinking: { type: "disabled" } } as Partial<TurnRequest>)).toEqual({ thinkingBudget: 0 });
+    expect(budgetOf()).toBeUndefined();
+    expect(budgetOf({ thinking: { type: "disabled" } } as Partial<TurnRequest>)).toEqual({ thinkingBudget: 0 });
   });
 });
 
@@ -155,6 +157,9 @@ describe("the catalog's Gemini 4 and Gemini 3.x rows declare the level form, so 
     // Gemini 3.x, from AI Studio's and Vertex's level tables (read 2026-11-24).
     ["google/gemini-3.8-flash", { low: "LOW", medium: "MEDIUM", high: "HIGH" }],
     ["google/gemini-3.6-flash", { minimal: "MINIMAL", low: "LOW", medium: "MEDIUM", high: "HIGH" }],
+    // Each row's own note: 3.7 Flash takes low to high, 3.5 Flash minimal to high.
+    ["google/gemini-3.7-flash", { low: "LOW", medium: "MEDIUM", high: "HIGH" }],
+    ["google/gemini-3.5-flash", { minimal: "MINIMAL", low: "LOW", medium: "MEDIUM", high: "HIGH" }],
     ["google/gemini-3.5-flash-lite", { minimal: "MINIMAL", low: "LOW", medium: "MEDIUM", high: "HIGH" }],
     ["google/gemini-3.1-pro-preview", { low: "LOW", medium: "MEDIUM", high: "HIGH" }],
     ["google/gemini-3.1-flash-lite", { minimal: "MINIMAL", low: "LOW", medium: "MEDIUM", high: "HIGH" }],
@@ -172,15 +177,6 @@ describe("the catalog's Gemini 4 and Gemini 3.x rows declare the level form, so 
     test(key, () => {
       const model = catalog.models.find((m) => m.key === key)!;
       expect(model.reasoning?.effortRequest?.value).toEqual({ field: "thinkingConfig.thinkingLevel", levels });
-    });
-  }
-});
-
-describe("rows the references do not cover stay on the budget ladder", () => {
-  // AI Studio's level table (read 2026-11-24) has no row for gemini-3.7-flash or gemini-3.5-flash on `google`.
-  for (const key of ["google/gemini-3.7-flash", "google/gemini-3.5-flash"]) {
-    test(key, () => {
-      expect(catalog.models.find((m) => m.key === key)!.reasoning?.effortRequest).toBeUndefined();
     });
   }
 });
