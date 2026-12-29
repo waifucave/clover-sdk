@@ -34,6 +34,20 @@ describe("the output limit a host is told", () => {
     expect((await sent("cloudflare-workers-ai", "@cf/openai/gpt-oss-120b"))["max_tokens"]).toBe(16_384);
   });
 
+  // These pages state no default, and the models think by default in windows of 262k and more.
+  test("a Cloudflare model whose page states no small default is told nothing", async () => {
+    for (const model of ["@cf/zai-org/glm-5.3", "@cf/zai-org/glm-4.7-flash", "@cf/qwen/qwen3.8-27b", "@cf/deepseek-ai/deepseek-v4.1-flash-1214", "@cf/google/gemma-4-26b-a4b-it", "@cf/thinkingmachines/inkling-2-small"]) {
+      const body = await sent("cloudflare-workers-ai", model);
+      expect([model, body["max_tokens"], body["max_completion_tokens"]]).toEqual([model, undefined, undefined]);
+    }
+  });
+
+  test("never less than the model gives by itself, however long the prompt", async () => {
+    // "default": 2000 (https://developers.cloudflare.com/workers-ai/models/gemma-sea-lion-v4-27b-it/).
+    const body = await sent("cloudflare-workers-ai", "@cf/aisingapore/gemma-sea-lion-v4-27b-it", { messages: [{ role: "user", content: "x".repeat(400_000) }] });
+    expect(body["max_tokens"]).toBe(2000);
+  });
+
   test("the room left shrinks with the prompt in a small window", async () => {
     const long = await sent("cloudflare-workers-ai", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: [{ role: "user", content: "x".repeat(45_000) }] });
     // 24000 of window less about 15000 of prompt.

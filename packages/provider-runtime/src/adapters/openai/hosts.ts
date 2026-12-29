@@ -49,15 +49,32 @@ const NVIDIA_SMALL: ReadonlyMap<string, SmallDefault> = new Map([
   ["z-ai/glm-5.3-flash", { gives: 1024, ask: 4096 }],
 ]);
 
+/** The Cloudflare models whose page states a small default for `max_tokens` (https://developers.cloudflare.com/workers-ai/models/<model>/); the others state none. */
+const CLOUDFLARE_SMALL: ReadonlyMap<string, SmallDefault> = new Map([
+  ...[
+    "@cf/ibm-granite/granite-4.0-h-micro",
+    // The 1b and 3b pages are gone; the rest of the family states 256.
+    "@cf/meta/llama-3.2-1b-instruct",
+    "@cf/meta/llama-3.2-3b-instruct",
+    "@cf/meta/llama-3.2-11b-vision-instruct",
+    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "@cf/meta/llama-4-scout-17b-16e-instruct",
+    "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    "@cf/openai/gpt-oss-120b",
+    "@cf/openai/gpt-oss-20b",
+    "@cf/qwen/qwen2.5-coder-32b-instruct",
+  ].map((model): [string, SmallDefault] => [model, { gives: 256, ask: 16_384 }]),
+  ["@cf/aisingapore/gemma-sea-lion-v4-27b-it", { gives: 2000, ask: 16_384 }],
+]);
+
 function smallDefault(providerId: string, model: string, descriptor: WinterModelDescriptor | undefined): SmallDefault | undefined {
   const window = descriptor?.contextWindow?.value;
   const stated = descriptor?.maxOutputTokens?.value;
   switch (providerId) {
     case "nvidia":
       return NVIDIA_SMALL.get(model);
-    // `max_tokens`: "default": 256, on the model pages (https://developers.cloudflare.com/workers-ai/models/).
     case "cloudflare-workers-ai":
-      return { gives: 256, ask: Math.min(16_384, stated ?? (window === undefined ? 4096 : 16_384)) };
+      return CLOUDFLARE_SMALL.get(model);
     // "Default value is 2048 tokens if not specified" (https://docs.fireworks.ai/guides/querying-text-models).
     case "fireworks":
       return { gives: 2048, ask: Math.min(32_768, stated ?? (window === undefined ? 16_384 : 32_768)) };
