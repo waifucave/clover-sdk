@@ -415,8 +415,8 @@ const isBun = typeof (process.versions as Record<string, string | undefined>)["b
 export async function fetchWebResource(input: string | URL, options: WebFetchOptions = {}): Promise<WebFetchResult> {
   const policy: PrivateAddressPolicy = options.privateAddressPolicy === "allow" ? "allow" : "deny";
   const timeoutMs = timerMs(options.timeoutMs, WEB_FETCH_TIMEOUT_MS);
-  const maxBytes = positive(options.maxBytes, WEB_FETCH_MAX_BYTES);
-  const maxEncodedBytes = positive(options.maxEncodedBytes, WEB_FETCH_MAX_ENCODED_BYTES);
+  const maxBytes = wholeBytes(options.maxBytes, WEB_FETCH_MAX_BYTES);
+  const maxEncodedBytes = wholeBytes(options.maxEncodedBytes, WEB_FETCH_MAX_ENCODED_BYTES);
   const maxRedirects = redirectCap(options.maxRedirects);
   const connectBudgetMs = timerMs(options.connectBudgetMs, WEB_FETCH_CONNECT_BUDGET_MS);
   const overflow: OverflowPolicy = options.onOverflow === "fail" ? "fail" : "truncate";
@@ -628,6 +628,11 @@ function redirectCap(value: number | undefined): number {
 
 function positive(value: number | undefined, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/** A caller's byte cap: positive and whole (a fraction is rounded down, to one byte at least). */
+function wholeBytes(value: number | undefined, fallback: number): number {
+  return Math.max(1, Math.floor(positive(value, fallback)));
 }
 
 /** The longest wait a timer holds (2^31 - 1 ms, about 24.8 days); a longer one fires at once. */

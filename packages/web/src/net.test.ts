@@ -387,6 +387,15 @@ describe("fetchWebResource", () => {
       }
     });
 
+    test("a maxBytes with a fraction truncates at the whole byte below", async () => {
+      const result = await fetchWebResource(`https://public.test:${server.port}/big`, opts({ maxBytes: 10.5 }));
+      assert.equal(result.ok, true);
+      if (result.ok) {
+        assert.equal(result.body.byteLength, 10);
+        assert.equal(result.truncated, true);
+      }
+    });
+
     test("onOverflow: fail refuses an oversized body", async () => {
       const result = await fetchWebResource(`https://public.test:${server.port}/big`, opts({ maxBytes: 1000, onOverflow: "fail" }));
       expectFailure(result, "too_large");
