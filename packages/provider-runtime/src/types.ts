@@ -498,6 +498,11 @@ export interface ProviderError {
   retryAfterMs?: number;
   retryable: boolean;
   /**
+   * The provider said not to send this same request again (`x-should-retry: false`). The failure keeps its class in
+   * `retryable`: a different request, on a fallback model or without a faster mode, may still be sent.
+   */
+  noResend?: true;
+  /**
    * WS-23: the request was REFUSED because its prompt does not fit the model's context window --
    * Anthropic's 400 "prompt is too long". Set by the adapter that recognised it, never inferred by a
    * consumer from `message` text; its one reader is the engine's reactive compaction. Absent, never

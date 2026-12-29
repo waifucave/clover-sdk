@@ -1413,7 +1413,7 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
   let waitedForSpeed = false;
   const onSpeedLimited = async (refusal: ProviderRequestError): Promise<string | undefined> => {
     if (variant === undefined || !tierSent) return undefined;
-    if (!waitedForSpeed && refusal.retryAfterMs !== undefined && refusal.retryAfterMs <= FAST_RETRY_MAX_MS) {
+    if (!waitedForSpeed && !refusal.noResend && refusal.retryAfterMs !== undefined && refusal.retryAfterMs <= FAST_RETRY_MAX_MS) {
       waitedForSpeed = true;
       if (!(await sleepFor(refusal.retryAfterMs, signal))) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
       return body;

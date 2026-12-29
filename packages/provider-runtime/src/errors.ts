@@ -351,7 +351,7 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   // "If the response has an `x-should-retry` header (`true` or `false`), the SDK follows it"
   // (https://platform.claude.com/docs/en/api/errors, "Retries"). Only the refusal is taken: it can never
   // make a turn be sent more often than the status alone would.
-  return headers.get("x-should-retry") === "false" && error.retryable ? { ...error, retryable: false } : error;
+  return headers.get("x-should-retry") === "false" && error.retryable ? { ...error, noResend: true } : error;
 }
 
 function classifyHttpError(status: number, headers: Headers, body: string, secrets: readonly string[]): ProviderError {

@@ -2112,10 +2112,9 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
               throw tooLong ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : historyRequestError(normalized, text);
             }
             if (!speedLimited) break;
-            // `x-should-retry: false` speaks of this request: standard speed is another one, and this one isn't waited for.
-            const limited = normalizeHttpError(res.status, res.headers.get("x-should-retry") === "false" ? new Headers() : res.headers, await readRefusalBody(res));
+            const limited = normalizeHttpError(res.status, res.headers, await readRefusalBody(res));
             if (!limited.retryable) throw new ProviderRequestError(limited);
-            if (!waitedForSpeed && limited.retryAfterMs !== undefined && limited.retryAfterMs <= FAST_RETRY_MAX_MS) {
+            if (!waitedForSpeed && !limited.noResend && limited.retryAfterMs !== undefined && limited.retryAfterMs <= FAST_RETRY_MAX_MS) {
               waitedForSpeed = true;
               if (!(await sleepFor(limited.retryAfterMs, signal))) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
               continue;

@@ -3,6 +3,8 @@
 import { describe, expect, test } from "bun:test";
 import { normalizeHttpError, toSdkAssistantMessageError } from "./errors.ts";
 import { createRetryPolicy, withRetry } from "./retry.ts";
+import { fromWireProviderError, toWireProviderError } from "./adapter-interface/host-served.ts";
+import { ProviderRequestError } from "./http.ts";
 import { streamErrorFrame } from "./adapters/anthropic/messages.ts";
 import { ChatStreamMapper } from "./adapters/openai/chat-completions.ts";
 
@@ -111,12 +113,21 @@ describe("billing: Anthropic's spend limits", () => {
 // "If the response has an `x-should-retry` header (`true` or `false`), the SDK follows it"
 // (https://platform.claude.com/docs/en/api/errors, "Retries").
 describe("a provider that says not to try again", () => {
-  test("is taken at its word on a status that is otherwise retried", () => {
-    const body = JSON.stringify({ type: "error", error: { type: "api_error", message: "Internal server error" } });
-    expect(normalizeHttpError(500, h({ "x-should-retry": "false" }), body).retryable).toBe(false);
-    expect(normalizeHttpError(429, h({ "x-should-retry": "false" }), "").retryable).toBe(false);
-    expect(normalizeHttpError(500, h({ "x-should-retry": "true" }), body).retryable).toBe(true);
-    expect(normalizeHttpError(500, h(), body).retryable).toBe(true);
+  const body = JSON.stringify({ type: "error", error: { type: "api_error", message: "Internal server error" } });
+  const told = (status: number, value: string | undefined, text = body) => normalizeHttpError(status, h(value === undefined ? {} : { "x-should-retry": value }), text);
+
+  // It speaks of this request. The failure keeps its class, which is what a fallback model and the drop from a faster
+  // mode read; only the resend of the same request reads the mark.
+  test("is not sent that request again, and keeps the class of its failure", () => {
+    expect(told(500, "false")).toMatchObject({ retryable: true, noResend: true });
+    expect(told(429, "false", "")).toMatchObject({ retryable: true, noResend: true });
+    for (const value of ["true", undefined]) expect([told(500, value).retryable, "noResend" in told(500, value)]).toEqual([true, false]);
+    expect("noResend" in told(400, "false")).toBe(false);
+  });
+
+  test("the mark crosses a plugin adapter's wire", () => {
+    const back = fromWireProviderError(toWireProviderError(new ProviderRequestError(told(429, "false", ""))));
+    expect(back).toMatchObject({ retryable: true, noResend: true });
   });
 });
 
