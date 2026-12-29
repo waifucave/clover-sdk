@@ -63,8 +63,14 @@ export interface FetchWebPageOptions extends WebFetchOptions {
 export function classifyContentType(contentType: string): WebPageKind {
   const ct = contentType.toLowerCase();
   if (ct.includes("text/html")) return "html";
-  if (ct === "" || ct.startsWith("text/") || ct.includes("json") || ct.includes("xml") || ct.includes("javascript") || ct.includes("csv")) return "text";
+  if (ct === "" || ct.startsWith("text/") || ct.includes("json") || isXmlType(ct) || ct.includes("javascript") || ct.includes("csv")) return "text";
   return "binary";
+}
+
+/** XML by its type: `…/xml`, `…/xml-…` or `…+xml`. A type that only has "xml" in a longer name (an office document's) is not. */
+function isXmlType(ct: string): boolean {
+  const type = (ct.split(";")[0] ?? "").trim();
+  return /\/xml(-|$)/.test(type) || type.endsWith("+xml");
 }
 
 function hostOf(url: string): string | undefined {

@@ -2,7 +2,7 @@
 // tokenizer edges, and the node transport's address comparison.
 import { harness, isBun, type BunTestModule } from "./harness.test-support.ts";
 import assert from "node:assert/strict";
-import { fetchWebPage, type FetchWebPageOptions } from "./page.ts";
+import { classifyContentType, fetchWebPage, type FetchWebPageOptions } from "./page.ts";
 import { MemoryWebFetchCache, type WebFetchCacheEntry } from "./cache.ts";
 import { buildWebFetchDigestRequest, buildWebFetchMultiDigestRequest, digestShares, WEB_FETCH_DIGEST_CONTENT_CAP, WEB_FETCH_STRICT_GUIDELINES } from "./digest.ts";
 import { convertFetchedHtml, convertFetchedHtmlPage, htmlToMarkdown, WEB_FETCH_HTML_TRUNCATION_NOTICE } from "./html.ts";
@@ -188,6 +188,13 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
       const cache = { get: () => Promise.reject(new Error("down")), set: () => { throw new Error("down"); } };
       const page = await fetchWebPage(`https://public.test:${server.port}/json`, opts({ cache }));
       assert.ok(page.ok && !page.fromCache);
+    });
+  });
+
+  describe("classifyContentType", () => {
+    test("XML is text; an office document is binary", () => {
+      for (const type of ["application/xml", "text/xml; charset=utf-8", "application/atom+xml", "image/svg+xml", "application/xml-dtd"]) assert.equal(classifyContentType(type), "text", type);
+      for (const type of ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel.sheet.macroenabled.12; name=\"notes.xml\""]) assert.equal(classifyContentType(type), "binary", type);
     });
   });
 

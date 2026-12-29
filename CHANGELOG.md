@@ -22,6 +22,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `viaDirect`: a body longer than the size the server said stops there. It was written to the disk to its end.
 - `fetchWebPage`, `fetchWebResource`, the Exa client and `run`: a timeout longer than a timer can hold is clamped. The call timed out at once.
 - `fetchWebPage`, `fetchWebResource`: a `maxBytes` with a fraction truncates at the whole byte below. A larger body ended as a network error.
+- `fetchWebPage`: an office document (`application/vnd.openxmlformats-…`) is binary. It was read as text.
 
 ## 0.0.164
 
