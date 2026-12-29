@@ -154,3 +154,21 @@ test("a prompt stream without a single item ends the query without an error", as
   expect(thrown).toBeUndefined();
   expect(seen).toEqual(["system"]);
 });
+
+const within = <T>(promise: Promise<T>, ms: number): Promise<T | "too long"> => Promise.race([promise, new Promise<"too long">((r) => setTimeout(() => r("too long"), ms))]);
+
+test("a control call made before the first read takes effect, and the messages read for it reach the consumer", async () => {
+  const q = query({ prompt: "hello", options: options() });
+  expect(await within(q.setPermissionMode("plan").then(() => "done"), 3_000)).toBe("done");
+  expect(await within(q.interrupt().then(() => "done"), 3_000)).toBe("done"); // nothing runs yet: nothing to stop
+  const { seen, thrown } = await read(q);
+  expect(thrown).toBeUndefined();
+  expect(seen).toEqual(["system", "assistant", "result"]);
+});
+
+test("a control call made before the first read is refused when the runtime is gone, and the read then says what happened", async () => {
+  const q = query({ prompt: "hello", options: options({ spawnClaudeCodeProcess: defaultSpawn, pathToClaudeCodeExecutable: "/no/such/winter" }) });
+  const outcome = await within(q.setModel("other").then(() => "done", (e: unknown) => e), 3_000);
+  expect(outcome).toBeInstanceOf(WinterRpcError);
+  expect((await read(q)).thrown).toBeInstanceOf(CLIConnectionError);
+});
