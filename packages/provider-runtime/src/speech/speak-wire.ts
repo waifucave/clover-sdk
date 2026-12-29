@@ -249,7 +249,10 @@ const eleven: SpeakWire = {
   request: (m, at, a) => ({
     url: `${at}/v1/text-to-speech/${encodeURIComponent(a.voice ?? "")}/stream${a.timing ? "/with-timestamps" : ""}?output_format=pcm_${a.rate}`,
     headers: json,
-    body: JSON.stringify({ text: a.text, model_id: m.upstreamId, ...(a.language !== undefined ? { language_code: a.language } : {}), ...(a.before !== "" ? { previous_text: a.before } : {}) }),
+    body: JSON.stringify({
+      text: a.text, model_id: m.upstreamId, ...(a.language !== undefined && m.upstreamId !== "eleven_multilingual_v2" ? { language_code: a.language } : {}), ...(a.speed !== undefined ? { voice_settings: { speed: a.speed } } : {}),
+      ...(a.before !== "" ? { previous_text: a.before } : {}),
+    }),
   }),
   async *read(res, ask, o) {
     if (!ask.timing) { for await (const b of bytes(res, o)) yield { audio: b }; return; }
