@@ -29,8 +29,6 @@ interface Family {
   answer: () => BodyInit;
   /** Bedrock says a stopped turn is done, `aborted`; the others say it as an error. */
   stopped?: "done";
-  /** A reader that leaves ends the request; the OpenAI family's requests end by the turn's own signal only. */
-  endsWhenLeft?: true;
 }
 
 const FAMILIES: Family[] = [
@@ -38,7 +36,6 @@ const FAMILIES: Family[] = [
     name: "Anthropic messages",
     adapter: (retry, requestTimeoutMs) => createAnthropicMessagesAdapter({ catalog: loadCatalog(), retry, ...(requestTimeoutMs !== undefined && { requestTimeoutMs }) }),
     connection: { providerId: "anthropic" },
-    endsWhenLeft: true,
     model: "claude-sonnet-5",
     answer: () =>
       named({ type: "message_start", message: { id: "msg_1", type: "message", role: "assistant", model: "claude-sonnet-5", content: [], usage: { input_tokens: 5, output_tokens: 1 } } }) +
@@ -54,7 +51,6 @@ const FAMILIES: Family[] = [
     adapter: (retry, timeoutMs) => createBedrockConverseAdapter({ descriptors: () => undefined, retry, ...(timeoutMs !== undefined && { timeoutMs }) }),
     connection: { providerId: "bedrock", region: "us-east-1" },
     stopped: "done",
-    endsWhenLeft: true,
     model: "made-up",
     // The example pair AWS publishes; it opens nothing.
     key: { kind: "aws", accessKeyId: "AKIDEXAMPLE", secretAccessKey: "fixture" },
@@ -74,7 +70,6 @@ const FAMILIES: Family[] = [
     name: "Google",
     adapter: (retry, requestTimeoutMs) => createGoogleGenerateContentAdapter({ catalog: loadCatalog(), retry, ...(requestTimeoutMs !== undefined && { requestTimeoutMs }) }),
     connection: { providerId: "google" },
-    endsWhenLeft: true,
     model: "made-up",
     answer: () =>
       data({ candidates: [{ content: { role: "model", parts: [{ text: "hello " }] } }] }) +
@@ -265,7 +260,7 @@ for (const family of FAMILIES) {
       expect(server.asked()).toBe(1);
     });
 
-    test.if(family.endsWhenLeft === true)("a reader that leaves while a retry waits ends the wait", async () => {
+    test("a reader that leaves while a retry waits ends the wait", async () => {
       const server = start(family, 5);
       let waiting: AbortSignal | undefined;
       const sleep = (_ms: number, signal?: AbortSignal): Promise<void> => {
