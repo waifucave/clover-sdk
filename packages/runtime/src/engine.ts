@@ -1700,6 +1700,8 @@ export interface EngineOptions {
   // construction (main.ts, testing.ts) — Ruling P1-B's storage-agnostic engine holds exactly as
   // before; it just gains one more plain-data input.
   initialMessages?: ProviderMessage[];
+  /** Beside it: background work the resumed conversation still waits for (store/lost-background-work.ts). Told to the model once, with the first prompt. */
+  lostBackgroundWork?: ReadonlyArray<{ taskId: string; notification: string }>;
   // Task 11 (WS-07 §9): where a `defer` decision parks (record/respond/pendingFor/revalidate/...)
   // and where this run's own resume-consumption step (below) looks for a matching allowed/denied/
   // expired/cancelled record to fold back into a deferred marker it finds in `initialMessages`.
@@ -9281,6 +9283,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
    * request builder then places it where claude does. Order: the agent listing, the skill listing,
    * the date change, the plan-mode notice (WS-24 I-1), then any host/lane producers.
    */
+  const untoldLostWork = [...(opts.lostBackgroundWork ?? [])];
   const scanAttachments = async (phase: "turn-start" | "tool-round" | "compaction"): Promise<void> => {
     const produced: AttachmentPayload[] = [];
     // R5-16: the built-in attachments are AUTHORED text (context/*), so they ride only when an
@@ -9344,6 +9347,16 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // scans deliberately do NOT drain: a notification that arrives while the engine is idle starts
     // its own turn (`pumpNotifications`), and draining it at turn start instead would silently
     // attach it to whatever the host asked next.
+    // A resumed session's lost background work, with the first prompt: never a turn of its own. Work this very
+    // process still runs (a session resumed inside its host's process) is not lost.
+    if (phase === "turn-start" && untoldLostWork.length > 0) {
+      const lost = untoldLostWork.splice(0).filter((work) => getTask(work.taskId)?.status !== "running");
+      const attachment = taskNotificationAttachment(
+        lost.map((work) => ({ value: work.notification, taskId: work.taskId, priority: "next" as const, queuedAt: 0 })),
+        { inHumanTurn: !turnStartedByNotification, ...notificationPreambleOpts },
+      );
+      if (attachment !== undefined) produced.push(attachment);
+    }
     if (phase === "tool-round") {
       // `inHumanTurn` is what picks between claude's two anti-injection preambles: inside a turn the
       // HOST started, the user's own message is real input and the preamble says so; inside a turn a
