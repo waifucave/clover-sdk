@@ -75016,7 +75016,13 @@
           "confidence": "declared",
           "observedAt": "2026-09-25T10:38:08Z"
         },
-        "efforts": [],
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
@@ -75026,6 +75032,35 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://dev.meta.ai/docs/protocols/messages (read 2026-10-29): assistant replay accepts \"thinking / redacted_thinking: prior reasoning. `redacted_thinking` carries the encrypted blob; replay it to preserve chain of thought\"; response \"reasoning maps to `thinking` (`encrypted_content` maps to `redacted_thinking`)\". The Anthropic adapter replays both block types verbatim on the producing model's next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `output_config.effort` takes low, medium, high, xhigh and max; https://dev.meta.ai/docs/reasoning names the models that take `max`."
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `thinking.display` takes summarized and omitted."
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/protocols/messages (read 2026-12-29): `display` summarized returns a thinking summary."
         }
       },
       "pricing": {
@@ -75043,7 +75078,9 @@
         "stop_sequences",
         "top_k",
         "container",
-        "inference_geo"
+        "inference_geo",
+        "thinking.type.disabled",
+        "tool_choice.tool"
       ],
       "status": "candidate"
     },
@@ -75129,7 +75166,13 @@
           "confidence": "declared",
           "observedAt": "2026-09-25T10:38:08Z"
         },
-        "efforts": [],
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
@@ -75139,6 +75182,35 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://dev.meta.ai/docs/protocols/messages (read 2026-10-29): assistant replay accepts \"thinking / redacted_thinking: prior reasoning. `redacted_thinking` carries the encrypted blob; replay it to preserve chain of thought\"; response \"reasoning maps to `thinking` (`encrypted_content` maps to `redacted_thinking`)\". The Anthropic adapter replays both block types verbatim on the producing model's next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `output_config.effort` takes low, medium, high, xhigh and max; https://dev.meta.ai/docs/reasoning names the models that take `max`."
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `thinking.display` takes summarized and omitted."
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/protocols/messages (read 2026-12-29): `display` summarized returns a thinking summary."
         }
       },
       "pricing": {
@@ -75164,7 +75236,9 @@
         "stop_sequences",
         "top_k",
         "container",
-        "inference_geo"
+        "inference_geo",
+        "thinking.type.disabled",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -75257,7 +75331,13 @@
           "confidence": "inferred",
           "observedAt": "2026-09-25T10:38:08Z"
         },
-        "efforts": [],
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
@@ -75267,6 +75347,35 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://dev.meta.ai/docs/protocols/messages (read 2026-12-23): assistant replay accepts \"thinking / redacted_thinking: prior reasoning. `redacted_thinking` carries the encrypted blob; replay it to preserve chain of thought\"; response \"reasoning maps to `thinking` (`encrypted_content` maps to `redacted_thinking`)\". The Anthropic adapter replays both block types verbatim on the producing model's next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `output_config.effort` takes low, medium, high, xhigh and max; https://dev.meta.ai/docs/reasoning names the models that take `max`."
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `thinking.display` takes summarized and omitted."
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/protocols/messages (read 2026-12-29): `display` summarized returns a thinking summary."
         }
       },
       "pricing": {
@@ -75284,7 +75393,9 @@
         "stop_sequences",
         "top_k",
         "container",
-        "inference_geo"
+        "inference_geo",
+        "thinking.type.disabled",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -75377,7 +75488,12 @@
           "confidence": "declared",
           "observedAt": "2026-09-25T10:38:08Z"
         },
-        "efforts": [],
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
@@ -75387,6 +75503,35 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://dev.meta.ai/docs/protocols/messages (read 2026-10-29): assistant replay accepts \"thinking / redacted_thinking: prior reasoning. `redacted_thinking` carries the encrypted blob; replay it to preserve chain of thought\"; response \"reasoning maps to `thinking` (`encrypted_content` maps to `redacted_thinking`)\". The Anthropic adapter replays both block types verbatim on the producing model's next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `output_config.effort` takes low, medium, high, xhigh and max; https://dev.meta.ai/docs/reasoning names the models that take `max`."
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `thinking.display` takes summarized and omitted."
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/protocols/messages (read 2026-12-29): `display` summarized returns a thinking summary."
         }
       },
       "pricing": {
@@ -75404,7 +75549,9 @@
         "stop_sequences",
         "top_k",
         "container",
-        "inference_geo"
+        "inference_geo",
+        "thinking.type.disabled",
+        "tool_choice.tool"
       ],
       "status": "candidate"
     },
@@ -75490,7 +75637,12 @@
           "confidence": "declared",
           "observedAt": "2026-09-25T10:38:08Z"
         },
-        "efforts": [],
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
@@ -75500,6 +75652,35 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://dev.meta.ai/docs/protocols/messages (read 2026-10-29): assistant replay accepts \"thinking / redacted_thinking: prior reasoning. `redacted_thinking` carries the encrypted blob; replay it to preserve chain of thought\"; response \"reasoning maps to `thinking` (`encrypted_content` maps to `redacted_thinking`)\". The Anthropic adapter replays both block types verbatim on the producing model's next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `output_config.effort` takes low, medium, high, xhigh and max; https://dev.meta.ai/docs/reasoning names the models that take `max`."
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `thinking.display` takes summarized and omitted."
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/protocols/messages (read 2026-12-29): `display` summarized returns a thinking summary."
         }
       },
       "pricing": {
@@ -75517,7 +75698,9 @@
         "stop_sequences",
         "top_k",
         "container",
-        "inference_geo"
+        "inference_geo",
+        "thinking.type.disabled",
+        "tool_choice.tool"
       ],
       "status": "candidate"
     },

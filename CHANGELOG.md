@@ -10,6 +10,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Mistral: an answer cut off by the model's context window (`model_length`) is no longer shown as finished.
 - Mistral: a conversation's requests name its prompt cache (`prompt_cache_key`), so what was already sent is read from the cache at its lower price.
 - Cohere: a request carries the fields its compatibility API documents: the answer's cap is `max_tokens` on the reasoning models too.
+- Meta over the Anthropic dialect: a chosen effort and a thinking summary are sent; thinking off, a named tool and a one-hour cache, which that endpoint refuses, are not; and an answer is no longer capped at 4096 tokens on the Spark models.
 
 ## 0.0.164
 

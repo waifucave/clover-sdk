@@ -1259,6 +1259,13 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     }
   }
 
+  // Meta's Messages dialect caches for five minutes and no longer ("Only the 5m TTL is supported",
+  // https://dev.meta.ai/docs/api-reference/messages/create-message), so a session's longer life isn't asked there.
+  if (descriptor?.providerId === "meta-anthropic") {
+    const { cacheTtl: _system, messageCacheTtl: _message, ...rest } = req;
+    req = rest;
+  }
+
   // Parameters the row says this model rejects.
   for (const parameter of descriptor?.unsupportedParameters ?? []) {
     if (parameter === "thinking" && (req.thinking !== undefined || req.effort !== undefined)) {
@@ -1329,7 +1336,9 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     const rowDefault = Math.min(opts.defaultMaxOutputTokens ?? ANTHROPIC_ROW_DEFAULT_MAX_TOKENS, rowMax);
     maxTokens = budget !== undefined && budget + rowDefault > rowDefault ? Math.min(rowMax, budget + rowDefault) : rowDefault;
   } else {
-    const fallbackMax = opts.defaultMaxOutputTokens ?? ANTHROPIC_DEFAULT_MAX_TOKENS;
+    // Meta publishes no maximum for its Spark rows, whose models always reason: 4K would end most answers
+    // inside the thinking, so they get the default the big Claude rows get.
+    const fallbackMax = opts.defaultMaxOutputTokens ?? (descriptor?.providerId === "meta-anthropic" ? ANTHROPIC_ROW_DEFAULT_MAX_TOKENS : ANTHROPIC_DEFAULT_MAX_TOKENS);
     maxTokens = budget !== undefined ? budget + fallbackMax : fallbackMax;
   }
   if (purpose === "count") {
