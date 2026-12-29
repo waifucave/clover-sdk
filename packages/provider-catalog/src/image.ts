@@ -1,0 +1,135 @@
+// Image generation: which providers make a picture from words (and change one they are given), with which model, sizes, formats, limits and price. The sister of
+// `speech.ts` and `voice.ts`: a list of its own beside the language models', whose rows never reach a session's model picker.
+//
+// Every fact is the maker's own: from its published SDK, or from its documentation pages (`sources`) as a web search quoted them on `readOn`. These pages were
+// not opened themselves, unlike those of the speech lists. What the maker doesn't state, or states in two ways, is left out here, never guessed. No row has
+// been run against a real account by this repository.
+
+/** How a request is made and answered: the provider's own call. */
+export type ImageProtocol =
+  /** `POST /images/generations` as JSON and `/images/edits` as a form; the pictures come back in base64. */
+  | "openai-images"
+  /** OpenAI's addresses, both as JSON, with `aspect_ratio` and `resolution` for a size. */
+  | "xai-images"
+  /** Gemini's `:generateContent`, asked for a picture; `imageConfig` holds its shape. */
+  | "google-generate-content"
+  /** `POST /images`, one form for every maker's model. */
+  | "openrouter-images"
+  /** A job: `POST /<model>` answers an address to ask until the picture is ready. */
+  | "bfl-jobs"
+  /** `POST /v1/images/generations`, answered with addresses to fetch. */
+  | "recraft-images"
+  /** `POST /v2/image/generate/<model>`. */
+  | "ideogram-generate"
+  /** `POST /v2beta/stable-image/generate/<model>` as a form, answered with the picture's bytes. */
+  | "stability-generate";
+
+/** What one picture costs. `size` and `quality` say for which; absent: for every one. */
+export interface ImagePrice {
+  usd: number;
+  /** One of the row's `sizes.named`. */
+  size?: string;
+  /** One of the row's `qualities`. */
+  quality?: string;
+  /** The first day it holds (ISO date, UTC). Absent: from the start. */
+  from?: string;
+}
+
+/** US dollars per million tokens. */
+export interface ImageTokenPrice {
+  textIn: number;
+  textCached?: number;
+  imageIn: number;
+  imageCached?: number;
+  imageOut: number;
+  /** The words and the thinking that come beside a picture, where the provider bills them. */
+  textOut?: number;
+}
+
+/** By the output's area, each megapixel begun counting as a whole one. */
+export interface ImageAreaPrice {
+  firstMegapixelUsd: number;
+  nextMegapixelUsd: number;
+}
+
+export interface ImageSizes {
+  /** The names a request can give, smallest first (`1K`). What pixels they come to depends on the shape. */
+  named?: readonly string[];
+  /** The only `WIDTHxHEIGHT` it takes. */
+  exact?: readonly string[];
+  /** Any width and height within these bounds. */
+  custom?: { multipleOf?: number; minEdge?: number; maxEdge?: number; minPixels?: number; maxPixels?: number; /** The longer side over the shorter one. */ maxRatio?: number };
+}
+
+export interface ImageModelDescriptor {
+  /** `<provider>/<upstream id>`. */
+  id: string;
+  /** The provider a person connects: a `providers.json` id, except those of `IMAGE_ONLY_PROVIDERS`, which have no language model and so no row there. */
+  provider: string;
+  upstreamId: string;
+  displayName: string;
+  endpoint: string;
+  protocol: ImageProtocol;
+  authKinds: readonly "api-key"[];
+  /** The header the key goes in; in `authorization` it stands after `Bearer`. */
+  keyHeader: "authorization" | "x-goog-api-key" | "x-key" | "api-key";
+  /** What it takes beside words. `images`: the most pictures of one request, to change or to go by; 0: words alone. */
+  takes: { images?: number; mask?: true; maxImageBytes?: number; imageTypes?: readonly ImageFormat[] };
+  sizes: ImageSizes;
+  /** The shapes a request can name, width first. Absent: it names none, or takes any. */
+  aspectRatios?: readonly string[];
+  /** Lowest first; a name that lets the model choose (`auto`) isn't one. */
+  qualities?: readonly string[];
+  /** The most pictures of one call. */
+  maxCount?: number;
+  /** What it can be asked to answer in, its own choice first. */
+  formats?: readonly ImageFormat[];
+  /** Whether a request can ask for a see-through background. */
+  transparent?: true;
+  maxPromptChars?: number;
+  /** One picture's price, in the order of its sizes and days. With `estimated` it follows from `tokens`, as the provider reckons it. Empty where only `tokens` or `area` hold. */
+  price: readonly ImagePrice[];
+  estimated?: true;
+  tokens?: ImageTokenPrice;
+  area?: ImageAreaPrice;
+  /** What each picture that is given costs beside the one that comes back, where that has its own price. */
+  perInputImageUsd?: number;
+  /** Whether unfinished pictures can be streamed. Absent: the provider doesn't say. */
+  streams?: boolean;
+  /** Whether this package's sister makes pictures with it (`makeImages`). */
+  built: boolean;
+  /** The first day it is no longer served, as the provider announced it (ISO date, UTC). */
+  endsOn?: string;
+  /** The upstream id its provider names in its place. Alone, it says that the model is deprecated with no day named. */
+  successor?: string;
+  sources: readonly string[];
+  readOn: string;
+  $comment?: string;
+}
+
+export type ImageFormat = "png" | "jpeg" | "webp" | "svg" | "gif";
+
+/** Providers that make pictures and have no language model here. */
+export const IMAGE_ONLY_PROVIDERS: readonly string[] = [];
+
+export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [];
+
+/** The image models of one connected provider. */
+export function imageModelsOf(provider: string): readonly ImageModelDescriptor[] {
+  return IMAGE_MODELS.filter((m) => m.provider === provider);
+}
+
+/** What one picture costs on that day, or `undefined` where the row has no price for it: a size or quality it doesn't list, or a model billed by `tokens` or `area` alone. */
+export function imagePriceAt(m: Pick<ImageModelDescriptor, "price">, at: Date, which: { size?: string; quality?: string } = {}): number | undefined {
+  const day = at.toISOString().slice(0, 10);
+  let now: number | undefined;
+  for (const p of m.price) {
+    if ((p.size === undefined || p.size === which.size) && (p.quality === undefined || p.quality === which.quality) && (p.from === undefined || p.from <= day)) now = p.usd;
+  }
+  return now;
+}
+
+/** Whether the provider no longer serves it at `at`. */
+export function imageModelEnded(m: Pick<ImageModelDescriptor, "endsOn">, at: Date = new Date()): boolean {
+  return m.endsOn !== undefined && at.toISOString().slice(0, 10) >= m.endsOn;
+}
