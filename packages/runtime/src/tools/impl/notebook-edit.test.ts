@@ -534,3 +534,39 @@ describe("NotebookEdit -- post-edit read state", () => {
     }
   });
 });
+
+describe("NotebookEdit -- a cell id the notebook does not hold", () => {
+  test("the error lists the ids the notebook does hold", async () => {
+    const { dir, cleanup } = fixtureDir();
+    try {
+      const file = join(dir, "ids.ipynb");
+      writeFileSync(file, JSON.stringify(buildNotebook([{ id: "intro", cell_type: "markdown", source: "# t" }, { id: "load", cell_type: "code", source: "x = 1" }])));
+      const ctx = makeCtx(dir);
+      readFully(ctx.readState, file);
+      const result = await notebookEditExecutor().execute({ notebook_path: file, cell_id: "cell-1", new_source: "x = 2" }, ctx);
+      expect(result.isError).toBe(true);
+      expect(result.output).toBe(`Error: no cell with id "cell-1" in "${file}". Its cell ids: intro, load.`);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("a notebook whose cells have no ids says so and names Edit", async () => {
+    const { dir, cleanup } = fixtureDir();
+    try {
+      const file = join(dir, "older.ipynb");
+      const before = JSON.stringify({ cells: [{ cell_type: "code", metadata: {}, source: ["a = 1"], outputs: [], execution_count: 1 }, { cell_type: "markdown", metadata: {}, source: "note" }], metadata: {}, nbformat: 4, nbformat_minor: 2 });
+      writeFileSync(file, before);
+      const ctx = makeCtx(dir);
+      readFully(ctx.readState, file);
+      for (const edit_mode of ["replace", "delete", "insert"] as const) {
+        const result = await notebookEditExecutor().execute({ notebook_path: file, cell_id: "cell-1", new_source: "a = 2", edit_mode, cell_type: "code" }, ctx);
+        expect(result.isError).toBe(true);
+        expect(result.output).toBe(`Error: no cell with id "cell-1" in "${file}": its 2 cells have no ids (it was saved in a notebook format older than 4.5), so NotebookEdit cannot name one. Change the cell's text in the notebook's JSON with Edit.`);
+      }
+      expect(readFileSync(file, "utf8")).toBe(before);
+    } finally {
+      cleanup();
+    }
+  });
+});
