@@ -130,8 +130,8 @@ Generated from `generated/catalog.json` (`v3.8.50+winter.1`, 222 provider rows).
 
 | Tier | Rows | What it means |
 | --- | ---: | --- |
-| **fetched-document** | 95 | a vendor page this repository retrieved and read, on a recorded date |
-| **pinned-upstream** | 100 | the vendor's own site as the pinned upstream product catalog records it, plus that id's own pinned entry — a real, dated reference, but NOT a page read here |
+| **fetched-document** | 96 | a vendor page this repository retrieved and read, on a recorded date |
+| **pinned-upstream** | 99 | the vendor's own site as the pinned upstream product catalog records it, plus that id's own pinned entry — a real, dated reference, but NOT a page read here |
 | **spec-ruling** | 4 | a ruling in an approved spec (or a user ruling recorded in one) admits the PATH; the row's own details are carried from a reviewed ledger entry — `anthropic`, `azure-ai`, `console`, `oci` |
 | **local** | 13 | a local installation on the operator's own machine — there is no third party to be admitted by |
 | **audit** | 10 | the in-repo third-party-access audit's own findings, which cite the documents it read — `aihorde`, `cline`, `clinepass`, `codex-oauth`, `kilocode`, `moonshot`, `opencode`, `openference`, `uncloseai`, `xai-oauth` |

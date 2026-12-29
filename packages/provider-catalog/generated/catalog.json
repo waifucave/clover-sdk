@@ -2539,33 +2539,29 @@
         "api-key"
       ],
       "defaultEndpoints": {
-        "api": "https://api.hyperbolic.xyz/v1"
+        "api": "https://api.hyperbolic.ai/inference/v1"
       },
-      "modelDiscovery": "none",
+      "modelDiscovery": "openai-models",
       "liveCatalogAuthority": "unknown",
       "adapterId": "winter.openai-chat-completions",
       "family": "openai",
       "upstream": {
-        "project": "OmniRoute",
-        "commit": "5458026c216f77a3da68ea49152dc33470cfe2cb",
-        "sourcePaths": [
-          "open-sse/config/providers/registry/hyperbolic/index.ts",
-          "src/shared/constants/providers/apikey/index.ts"
-        ]
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
       },
       "risk": {
-        "class": "blocked",
+        "class": "review-required",
         "reasons": [
-          "dead endpoint: https://hyperbolic.ai/docs/faq/inference-models (read 2026-09-28): \"The serverless inference API and the playground have been retired. The models that used to be listed are no longer available\"; `https://api.hyperbolic.xyz/v1/models` still answers 401 `Not authenticated` (probed 2026-09-28), which proves only that a gateway is up",
-          "WS-13b §1 admission evidence is PINNED-UPSTREAM, not a fetched vendor document: the citation names the vendor site OmniRoute records, and the api-key path is attested by the pinned RegistryEntry rather than by a doc this lane read"
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint."
         ]
       },
       "scope": "llm",
       "pricingBasis": "token",
       "admission": {
         "basis": "api-key",
-        "citation": "https://hyperbolic.xyz — the vendor's own site as OmniRoute's product catalog records it at 5458026 (src/shared/constants/providers/apikey/*.ts, blob-pinned in extraction-manifest.json). The api-key path is attested by the pinned RegistryEntry: authType \"apikey\", OpenAI Chat Completions at https://api.hyperbolic.xyz/v1. EVIDENCE TIER: pinned-upstream, NOT a page this lane fetched and read — see PROVENANCE.md \"Two tiers of admission citation\".",
-        "tier": "pinned-upstream"
+        "citation": "https://hyperbolic.ai/docs/inference/text-apis.md and https://hyperbolic.ai/docs/inference/overview.md — Hyperbolic documentation, retrieved 2026-12-29: base URL `https://api.hyperbolic.ai/inference/v1`, \"Send your `sk_live_` API key in the `Authorization` header as a Bearer token\".",
+        "tier": "fetched-document"
       }
     },
     {
@@ -83952,7 +83948,7 @@
         "confidence": "unknown"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "nousresearch/hermes-3-llama-3.1-70b",
       "modelFamily": "other",
       "strength": "weak"
@@ -83999,7 +83995,7 @@
         "confidence": "unknown"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "qwq-32b",
       "modelFamily": "other",
       "strength": "weak"
@@ -84046,7 +84042,7 @@
         "confidence": "unknown"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "qwen2.5-72b-instruct",
       "modelFamily": "qwen",
       "strength": "weak"
@@ -84093,7 +84089,7 @@
         "confidence": "unknown"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "qwen2.5-coder-32b-instruct",
       "modelFamily": "qwen",
       "strength": "weak"
@@ -84140,7 +84136,7 @@
         "confidence": "unknown"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "deepseek-r1",
       "modelFamily": "deepseek",
       "strength": "medium"
@@ -84187,10 +84183,378 @@
         "confidence": "unknown"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "deepseek-v3",
       "modelFamily": "deepseek",
       "strength": "medium"
+    },
+    {
+      "key": "hyperbolic/deepseek-v4-flash-0731",
+      "providerId": "hyperbolic",
+      "upstreamId": "deepseek-v4-flash-0731",
+      "displayName": "DeepSeek V4 Flash 0731",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 131072,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "deepseek-v4-flash-0731",
+      "modelFamily": "deepseek",
+      "strength": "medium"
+    },
+    {
+      "key": "hyperbolic/deepseek-v4.1-flash",
+      "providerId": "hyperbolic",
+      "upstreamId": "deepseek-v4.1-flash",
+      "displayName": "DeepSeek V4.1 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 943718,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "deepseek-v4.1-flash",
+      "modelFamily": "deepseek",
+      "strength": "medium"
+    },
+    {
+      "key": "hyperbolic/glm-5.3",
+      "providerId": "hyperbolic",
+      "upstreamId": "glm-5.3",
+      "displayName": "GLM 5.3",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 943718,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "glm-5.3",
+      "modelFamily": "glm",
+      "strength": "strong"
+    },
+    {
+      "key": "hyperbolic/glm-5.3-flash",
+      "providerId": "hyperbolic",
+      "upstreamId": "glm-5.3-flash",
+      "displayName": "GLM 5.3 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 131072,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "glm-5.3-flash",
+      "modelFamily": "glm",
+      "strength": "medium"
+    },
+    {
+      "key": "hyperbolic/hy4-preview",
+      "providerId": "hyperbolic",
+      "upstreamId": "hy4-preview",
+      "displayName": "Hy4 Preview",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "hy4-preview",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
+      "key": "hyperbolic/kimi-k3",
+      "providerId": "hyperbolic",
+      "upstreamId": "kimi-k3",
+      "displayName": "Kimi K3",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 943718,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "kimi-k3",
+      "modelFamily": "kimi",
+      "strength": "strong"
     },
     {
       "key": "hyperbolic/meta-llama/Llama-3.2-3B-Instruct",
@@ -84234,7 +84598,7 @@
         "confidence": "unknown"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "llama-3.2-3b-instruct",
       "modelFamily": "llama",
       "strength": "weak"
@@ -84281,10 +84645,257 @@
         "confidence": "unknown"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "llama-3.3-70b-instruct",
       "modelFamily": "llama",
       "strength": "weak"
+    },
+    {
+      "key": "hyperbolic/mimo-v2.6-flash",
+      "providerId": "hyperbolic",
+      "upstreamId": "mimo-v2.6-flash",
+      "displayName": "MiMo V2.6 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 131072,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "mimo-v2.6-flash",
+      "modelFamily": "mimo",
+      "strength": "weak"
+    },
+    {
+      "key": "hyperbolic/minimax-m3",
+      "providerId": "hyperbolic",
+      "upstreamId": "minimax-m3",
+      "displayName": "MiniMax M3",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "contextWindow": {
+        "value": 524288,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 512000,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "minimax-m3",
+      "modelFamily": "minimax",
+      "strength": "medium"
+    },
+    {
+      "key": "hyperbolic/nemotron-3-ultra-550b-a55b",
+      "providerId": "hyperbolic",
+      "upstreamId": "nemotron-3-ultra-550b-a55b",
+      "displayName": "Nemotron 3 Ultra 550B",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "contextWindow": {
+        "value": 202800,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 182520,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "nemotron-3-ultra-550b-a55b",
+      "modelFamily": "nemotron",
+      "strength": "medium"
+    },
+    {
+      "key": "hyperbolic/step-5-preview",
+      "providerId": "hyperbolic",
+      "upstreamId": "step-5-preview",
+      "displayName": "Step 5 Preview",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/text-apis.md (Tool calling) (read 2026-12-29)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "step-5-preview",
+      "modelFamily": "other",
+      "strength": "medium"
     },
     {
       "key": "iflytek/4.0Ultra",

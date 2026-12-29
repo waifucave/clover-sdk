@@ -5119,35 +5119,31 @@
         "api-key"
       ],
       "defaultEndpoints": {
-        "api": "https://api.hyperbolic.xyz/v1"
+        "api": "https://api.hyperbolic.ai/inference/v1"
       },
-      "modelDiscovery": "none",
+      "modelDiscovery": "openai-models",
       "liveCatalogAuthority": "unknown",
       "adapterId": "winter.openai-chat-completions",
       "family": "openai",
       "upstream": {
-        "project": "OmniRoute",
-        "commit": "5458026c216f77a3da68ea49152dc33470cfe2cb",
-        "sourcePaths": [
-          "open-sse/config/providers/registry/hyperbolic/index.ts",
-          "src/shared/constants/providers/apikey/index.ts"
-        ]
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
       },
       "risk": {
-        "class": "blocked",
+        "class": "review-required",
         "reasons": [
-          "dead endpoint: https://hyperbolic.ai/docs/faq/inference-models (read 2026-09-28): \"The serverless inference API and the playground have been retired. The models that used to be listed are no longer available\"; `https://api.hyperbolic.xyz/v1/models` still answers 401 `Not authenticated` (probed 2026-09-28), which proves only that a gateway is up",
-          "WS-13b §1 admission evidence is PINNED-UPSTREAM, not a fetched vendor document: the citation names the vendor site OmniRoute records, and the api-key path is attested by the pinned RegistryEntry rather than by a doc this lane read"
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint."
         ]
       },
       "scope": "llm",
       "pricingBasis": "token",
       "admission": {
         "basis": "api-key",
-        "citation": "https://hyperbolic.xyz — the vendor's own site as OmniRoute's product catalog records it at 5458026 (src/shared/constants/providers/apikey/*.ts, blob-pinned in extraction-manifest.json). The api-key path is attested by the pinned RegistryEntry: authType \"apikey\", OpenAI Chat Completions at https://api.hyperbolic.xyz/v1. EVIDENCE TIER: pinned-upstream, NOT a page this lane fetched and read — see PROVENANCE.md \"Two tiers of admission citation\".",
-        "tier": "pinned-upstream"
+        "citation": "https://hyperbolic.ai/docs/inference/text-apis.md and https://hyperbolic.ai/docs/inference/overview.md — Hyperbolic documentation, retrieved 2026-12-29: base URL `https://api.hyperbolic.ai/inference/v1`, \"Send your `sk_live_` API key in the `Authorization` header as a Bearer token\".",
+        "tier": "fetched-document"
       },
-      "$comment": "cat34 review (2026-09-28): BLOCKED as a dead endpoint, following PROVENANCE.md's citation-liveness precedent (a citation or endpoint that resolves to nothing is a row with no evidence). This is the upstream-extracted row verbatim except `risk`."
+      "$comment": "Hyperbolic's current inference service. Its previous serverless API was retired and the old address decommissioned (https://hyperbolic.ai/docs/inference/overview.md, read 2026-12-29: \"Requests to the previous base URL now return `404`\"). The row was blocked as a dead endpoint; the maker documents this one."
     },
     {
       "id": "vercel-ai-gateway",

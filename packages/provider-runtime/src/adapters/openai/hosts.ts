@@ -16,7 +16,7 @@ import { estimatePromptTokens } from "./token-estimate.ts";
  *   - https://docs.api.nvidia.com/nim/reference/mistralai-mistral-large-4-1t-a52b-infer (per-model schema)
  *   - https://docs.together.ai/reference/chat-completions
  */
-const MAX_TOKENS_ONLY_HOSTS: ReadonlySet<string> = new Set(["cloudflare-workers-ai", "deepinfra", "huggingface", "novita", "nvidia", "together"]);
+const MAX_TOKENS_ONLY_HOSTS: ReadonlySet<string> = new Set(["cloudflare-workers-ai", "deepinfra", "huggingface", "hyperbolic", "novita", "nvidia", "together"]);
 
 export function hostTakesMaxTokensOnly(providerId: string): boolean {
   return MAX_TOKENS_ONLY_HOSTS.has(providerId);
@@ -91,6 +91,9 @@ function smallDefault(providerId: string, model: string, descriptor: WinterModel
     // maximum Novita publishes for the model itself is named.
     case "novita":
       return descriptor?.maxOutputTokens?.source === "official-doc" ? { gives: 0, ask: descriptor.maxOutputTokens.value, hostFits: true } : undefined;
+    // "leaving it out means a limit of 2,048", thinking included (https://hyperbolic.ai/docs/inference/text-apis.md).
+    case "hyperbolic":
+      return model === "glm-5.3-flash" ? { gives: 2048, ask: 32_768 } : undefined;
     default:
       return undefined;
   }

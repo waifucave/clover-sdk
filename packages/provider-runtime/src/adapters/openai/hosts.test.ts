@@ -199,6 +199,22 @@ describe("the conversation's id on the wire", () => {
   });
 });
 
+describe("Hyperbolic's current service", () => {
+  // Base URL, ids and limits: https://hyperbolic.ai/docs/inference/overview.md and text-apis.md, read 2026-12-29.
+  test("is the address its rows name, with the models it lists and the old ones retired", () => {
+    expect(catalog.providers.find((p) => p.id === "hyperbolic")?.defaultEndpoints.api).toBe("https://api.hyperbolic.ai/inference/v1");
+    const live = catalog.models.filter((m) => m.providerId === "hyperbolic" && m.status !== "deprecated");
+    expect(live.map((m) => m.upstreamId).sort()).toEqual(["deepseek-v4-flash-0731", "deepseek-v4.1-flash", "glm-5.3", "glm-5.3-flash", "hy4-preview", "kimi-k3", "mimo-v2.6-flash", "minimax-m3", "nemotron-3-ultra-550b-a55b", "step-5-preview"]);
+  });
+
+  test("the model left at 2048 by default is asked for more, as `max_tokens`", async () => {
+    // "leaving it out means a limit of 2,048".
+    const body = await sent("hyperbolic", "glm-5.3-flash");
+    expect([body["max_tokens"], body["max_completion_tokens"]]).toEqual([32_768, undefined]);
+    expect((await sent("hyperbolic", "kimi-k3"))["max_tokens"]).toBeUndefined();
+  });
+});
+
 describe("how a host names its models", () => {
   test("Fireworks is asked for a model by its full name", async () => {
     expect((await sent("fireworks", "deepseek-v4-pro"))["model"]).toBe("accounts/fireworks/models/deepseek-v4-pro");
