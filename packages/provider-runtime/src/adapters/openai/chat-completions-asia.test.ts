@@ -178,7 +178,7 @@ describe("thinking switched off and on", () => {
       expect((await sent(key, { thinking: { type: "disabled" } }))["thinking"]).toEqual({ type: "disabled" });
     });
     test(`${key}: thinking on is accepted and sent`, async () => {
-      expect(((await sent(key, { thinking: { type: "adaptive" } }))["thinking"] as { type: string }).type).toBe("enabled");
+      expect(((await sent(key, { thinking: { type: "adaptive" } }))["thinking"] as { type: string }).type).toBe(key === "minimax/MiniMax-M3" ? "adaptive" : "enabled");
     });
   }
 
@@ -578,6 +578,15 @@ describe("GLM-4.5's thinking", () => {
   test("off and on are sent on every 4.5 row", async () => {
     for (const key of ["zai/glm-4.5", "zai/glm-4.5-air", "zai/glm-4.5-airx", "zai/glm-4.5-x", "zhipu/glm-4.5-air"]) {
       expect([key, (await bodyOf(key, OFF))["thinking"], (await bodyOf(key, ON))["thinking"]]).toEqual([key, { type: "disabled" }, { type: "enabled" }]);
+    }
+  });
+});
+
+// M3 is "`adaptive` / `disabled`": https://platform.minimax.io/docs/guides/text-models-matrix.md
+describe("MiniMax M3's thinking on", () => {
+  test("is sent as adaptive, whichever way the host asks", async () => {
+    for (const thinking of [{ type: "adaptive" as const }, { type: "enabled" as const }]) {
+      expect([thinking.type, (await bodyOf("minimax/MiniMax-M3", { thinking }))["thinking"]]).toEqual([thinking.type, { type: "adaptive" }]);
     }
   });
 });

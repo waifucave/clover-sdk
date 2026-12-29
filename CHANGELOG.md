@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- MiniMax M3 is asked to think with `adaptive`, the value its model page lists.
 - Thinking off and on reaches GLM-4.5 too.
 - InternLM's Intern-S2 is offered; the S1 ids, which InternLM now forwards to it, are marked ended with it as their successor.
 - Ant Ling's Ling 3.3 Flash, 3.2 Flash and 3.2 Air are offered.

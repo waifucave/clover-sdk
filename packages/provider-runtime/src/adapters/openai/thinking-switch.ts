@@ -11,6 +11,8 @@ interface SwitchRule {
   field: "thinking" | "enable_thinking" | "thinking_mode" | "reasoning_effort";
   /** The upstream ids whose thinking can be switched both ways. */
   models: RegExp;
+  /** What "on" is called where it is not `enabled`. */
+  on?: "adaptive";
 }
 
 // https://api-docs.deepseek.com/guides/thinking_mode/
@@ -21,8 +23,9 @@ const GLM: SwitchRule = { field: "thinking", models: /^glm-(4\.[567]|5($|-turbo|
 const KIMI: SwitchRule = { field: "thinking", models: /^kimi-k2\.[56]($|-)/ };
 // https://mimo.mi.com/docs/en-US/quick-start/usage-guide/text-generation/deep-thinking
 const MIMO: SwitchRule = { field: "thinking", models: /^mimo-v2\.[56]/ };
-// https://platform.minimax.io/docs/api-reference/text-anthropic-api.md: M3 alone; M3.1 and M4 can't be switched off.
-const MINIMAX: SwitchRule = { field: "thinking", models: /^MiniMax-M3$/ };
+// https://platform.minimax.io/docs/guides/text-models-matrix.md: M3 alone, "adaptive / disabled"; M3.1 and M4 can't be
+// switched off.
+const MINIMAX: SwitchRule = { field: "thinking", models: /^MiniMax-M3$/, on: "adaptive" };
 // https://docs.volcengine.com/docs/6492/2192000 (Ark), and BytePlus ModelArk's Chat API.
 const ARK: SwitchRule = { field: "thinking", models: /^(doubao-(seed|1-5-thinking)|seed-|deepseek-|glm-4\.7)/ };
 // https://www.alibabacloud.com/help/en/model-studio/deep-thinking, the hybrid rows of "Supported models" and no other:
@@ -94,7 +97,7 @@ export function chatThinkingFields(
   descriptor: WinterModelDescriptor | undefined,
   thinking: TurnRequest["thinking"],
   replaying: boolean,
-): { thinking?: { type: "enabled" | "disabled"; clear_thinking?: false }; enable_thinking?: boolean; thinking_mode?: boolean; reasoning_effort?: null } {
+): { thinking?: { type: "enabled" | "disabled" | "adaptive"; clear_thinking?: false }; enable_thinking?: boolean; thinking_mode?: boolean; reasoning_effort?: null } {
   const rule = ruleFor(providerId, descriptor);
   if (rule === undefined) return {};
   if (rule.field === "reasoning_effort") return thinking?.type === "disabled" ? { reasoning_effort: null } : {};
@@ -103,5 +106,5 @@ export function chatThinkingFields(
   const preserve = replaying && (providerId === "zai" || providerId === "zhipu") && /^glm-(4\.7|5($|-turbo|\.[12]))/.test(descriptor!.upstreamId);
   if (preserve) return { thinking: { type: "enabled", clear_thinking: false } };
   if (thinking === undefined) return {};
-  return rule.field === "thinking" ? { thinking: { type: "enabled" } } : { [rule.field]: true };
+  return rule.field === "thinking" ? { thinking: { type: rule.on ?? "enabled" } } : { [rule.field]: true };
 }
