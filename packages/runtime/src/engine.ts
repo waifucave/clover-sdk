@@ -7444,14 +7444,17 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
               continue;
             }
             const target: TurnRequest["effort"] | undefined = reset ? config.effort : (requested as TurnRequest["effort"]);
-            const liveKey = currentProviderIdentity?.modelKey ?? currentModel;
-            const vocabulary = liveKey !== undefined ? describeModel?.(liveKey, currentProviderIdentity?.providerId)?.efforts : undefined;
+            // Effort changes take effect after the pending switch (or return from
+            // fallback). Validate against the model that will receive the setting.
+            const nextIdentity = pendingModelSwitch?.resolution?.identity ?? fallbackFrom?.identity ?? currentProviderIdentity;
+            const nextKey = pendingModelSwitch?.model ?? fallbackFrom?.identity?.modelKey ?? fallbackFrom?.model ?? currentProviderIdentity?.modelKey ?? currentModel;
+            const vocabulary = nextKey !== undefined ? describeModel?.(nextKey, nextIdentity?.providerId)?.efforts : undefined;
             if (typeof target === "string" && vocabulary !== undefined && !vocabulary.includes(target)) {
               output.write({
                 type: "control_response",
                 requestId: cf.requestId,
                 ok: false,
-                error: { code: "invalid_effort", message: `effort "${target}" is not in model "${liveKey}"'s verified vocabulary (${vocabulary.join(", ")})` },
+                error: { code: "invalid_effort", message: `effort "${target}" is not in model "${nextKey}"'s verified vocabulary (${vocabulary.join(", ")})` },
               });
               continue;
             }
