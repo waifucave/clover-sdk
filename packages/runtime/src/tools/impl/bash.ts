@@ -337,13 +337,19 @@ function cleanupPwdFile(pwdFile: string): void {
 // ---------------------------------------------------------------------------------------------
 interface CappedOutput {
   text: string;
-  saved?: { path: string; shown: number; total: number };
+  /** The output is longer than what is shown: where all of it is, or why it could not be saved. */
+  saved?: { shown: number; total: number } & ({ path: string } | { notSaved: string });
 }
 
-function persistOverflowOutput(ctx: ToolExecutionContext, stream: "stdout" | "stderr", text: string): string {
+/** The command has ended by now: a failure here (a full disk) is said beside its output, and never stands in for its result. */
+function persistOverflowOutput(ctx: ToolExecutionContext, stream: "stdout" | "stderr", text: string): { path: string } | { notSaved: string } {
   // 0.0.77: the temp folder is the command's own to write, so `bash-output` may be a link it planted: the
   // shared no-follow writer makes the folder and the file and refuses one that lands outside the temp folder.
-  return writeNewFileUnder(ctx.tempDir, ["bash-output", `${randomUUID()}-${stream}.txt`], text);
+  try {
+    return { path: writeNewFileUnder(ctx.tempDir, ["bash-output", `${randomUUID()}-${stream}.txt`], text) };
+  } catch (error) {
+    return { notSaved: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 function capOutput(ctx: ToolExecutionContext, stream: "stdout" | "stderr", raw: string, success: boolean): CappedOutput {
@@ -351,14 +357,14 @@ function capOutput(ctx: ToolExecutionContext, stream: "stdout" | "stderr", raw: 
   if (success) {
     if (raw.length <= INLINE_CAP) return { text: raw };
     const text = raw.slice(0, INLINE_CAP).replace(/[\uD800-\uDBFF]$/, "");
-    return { text, saved: { path: persistOverflowOutput(ctx, stream, raw), shown: text.length, total: raw.length } };
+    return { text, saved: { ...persistOverflowOutput(ctx, stream, raw), shown: text.length, total: raw.length } };
   }
   if (raw.length <= FAILURE_EXCERPT_CHARS * 2) return { text: raw };
-  const persistedPath = persistOverflowOutput(ctx, stream, raw);
+  const persisted = persistOverflowOutput(ctx, stream, raw);
   const head = raw.slice(0, FAILURE_EXCERPT_CHARS).replace(/[\uD800-\uDBFF]$/, "");
   const tail = raw.slice(-FAILURE_EXCERPT_CHARS).replace(/^[\uDC00-\uDFFF]/, "");
   const shown = head.length + tail.length;
-  return { text: `${head}\n... [${raw.length - shown} of ${raw.length} characters left out here] ...\n${tail}`, saved: { path: persistedPath, shown, total: raw.length } };
+  return { text: `${head}\n... [${raw.length - shown} of ${raw.length} characters left out here] ...\n${tail}`, saved: { ...persisted, shown, total: raw.length } };
 }
 
 // WS-12 §4: "the result MUST record the sandbox-override state." Shared by the foreground result
@@ -419,7 +425,8 @@ export function bashBackgroundSummary(description: string, status: "completed" |
 
 
 function savedOutputNote(stream: string, saved: NonNullable<CappedOutput["saved"]>): string {
-  return `[${stream}: ${saved.shown} of ${saved.total} characters shown. Full output: ${saved.path}]`;
+  const shown = `${saved.shown} of ${saved.total} characters shown.`;
+  return "path" in saved ? `[${stream}: ${shown} Full output: ${saved.path}]` : `[${stream}: ${shown} The command ran, but the rest of its output could not be saved: ${saved.notSaved}]`;
 }
 
 function formatForegroundResult(parts: {
@@ -481,20 +488,20 @@ async function runForeground(input: BashInput, ctx: ToolExecutionContext): Promi
     return await runForegroundWith(perCommand.options, input, ctx);
   } catch (err) {
     perCommand.release();
-    const notStarted = commandNotStarted(err, input.command);
-    if (notStarted !== undefined) return notStarted;
     throw err;
   }
 }
 
 /**
- * The system refused to start the shell (a command longer than it passes to a program, no process left to give): the
- * call's own error, saying what to do, as a background command's "failed to start" is. Anything that is not a system
- * error is still thrown.
+ * A system error from the run: the call's own error, saying what to do, as a background command's "failed to start" is.
+ * Before the shell had a process, the system refused to start it (a command longer than it passes to a program, no
+ * process left to give); after, the command ran and only its result is lost. Anything that is not a system error is
+ * still thrown.
  */
-function commandNotStarted(err: unknown, command: string): ToolResultPayload | undefined {
+function commandSystemError(err: unknown, command: string, started: boolean): ToolResultPayload | undefined {
   const code = (err as { code?: unknown } | null)?.code;
   if (!(err instanceof Error) || typeof code !== "string" || !/^E[A-Z0-9]+$/.test(code)) return undefined;
+  if (started) return { output: `Error: the command was started, but its result was lost: ${err.message}. Check what it did before running it again.`, isError: true };
   const next = code === "E2BIG" ? ` The command is ${command.length} characters, more than the system passes to a program at once. Put the long text in a file with Write and name that file in the command.` : "";
   return { output: `Error: the command was not started: ${err.message}.${next}`, isError: true };
 }
@@ -596,6 +603,8 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
     if (err instanceof SandboxUnavailableError || err instanceof SandboxConfigError || err instanceof WriteRootChangedError) {
       return { output: `Error: ${(err as Error).message}`, isError: true };
     }
+    const systemError = commandSystemError(err, input.command, foregroundPid !== undefined);
+    if (systemError !== undefined) return systemError;
     throw err;
   }
   clearTimeout(registerTimer);

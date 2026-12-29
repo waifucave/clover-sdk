@@ -325,16 +325,18 @@ describe("extractBashPaths (P2-T11 carry)", () => {
 // ---------------------------------------------------------------------------------------------
 // Real end-to-end executor behavior (darwin-gated -- this dev box has sandbox-exec).
 // ---------------------------------------------------------------------------------------------
+const pathOf = (capped: ReturnType<typeof capOutput>): string => (capped.saved as { path: string }).path;
+
 test("each cut names the saved stream and counts only original characters", () => {
   const ctx = fakeCtx();
   const stdout = capOutput(ctx, "stdout", "x".repeat(30001), true);
   const stderr = capOutput(ctx, "stderr", "x".repeat(4001), false);
   const parts = { stdout, stderr, exitCode: 2, timedOut: false, aborted: false, streamKilled: false, timeoutMs: 120000, posture: "sandboxed", sandboxOverrideRequested: false };
   const output = formatForegroundResult(parts);
-  expect(output).toContain(`[stdout: 30000 of 30001 characters shown. Full output: ${stdout.saved!.path}]`);
+  expect(output).toContain(`[stdout: 30000 of 30001 characters shown. Full output: ${pathOf(stdout)}]`);
   expect(output).toContain("1 of 4001 characters left out here");
-  expect(output).toEndWith(`[stderr: 4000 of 4001 characters shown. Full output: ${stderr.saved!.path}]\n[exit 2]`);
-  expect(readFileSync(stderr.saved!.path, "utf8")).toBe("x".repeat(4001));
+  expect(output).toEndWith(`[stderr: 4000 of 4001 characters shown. Full output: ${pathOf(stderr)}]\n[exit 2]`);
+  expect(readFileSync(pathOf(stderr), "utf8")).toBe("x".repeat(4001));
   expect(formatForegroundResult({ ...parts, timedOut: true })).toEndWith("[stopped after 2 min, its time limit]");
   expect(formatForegroundResult({ ...parts, sandboxOverrideRequested: true })).toEndWith("[exit 2]\n[sandbox: sandboxed, override-requested]");
 });
@@ -1096,6 +1098,45 @@ describe("a command the system refuses to start", () => {
     expect(result.isError).toBe(true);
     expect(result.output).toStartWith("Error: the command was not started: E2BIG");
     expect(result.output).toEndWith(`The command is ${command.length} characters, more than the system passes to a program at once. Put the long text in a file with Write and name that file in the command.`);
+  });
+});
+
+describe("a command that ran and whose long output cannot be saved", () => {
+  /** A temp folder in which `bash-output` is a file, so nothing can be saved under it. */
+  function noRoomCtx(): ToolExecutionContext {
+    const ctx = fakeCtx({ sandboxSettings: { enabled: false } });
+    writeFileSync(join(ctx.tempDir, "bash-output"), "in the way");
+    return ctx;
+  }
+
+  test("one that ended well keeps its exit code and the start of its output, and says the rest was not saved", async () => {
+    const result = await bash()({ command: "head -c 40000 /dev/zero | tr '\\0' x" }, noRoomCtx());
+    expect(result.isError).toBeUndefined();
+    expect(result.output).toStartWith("x".repeat(30_000));
+    expect(result.output).toContain("[stdout: 30000 of 40000 characters shown. The command ran, but the rest of its output could not be saved: ");
+    expect(result.output).toContain("[exit 0]");
+    expect(result.output).not.toContain("not started");
+    expect(result.structured).toMatchObject({ exit_code: 0 });
+  });
+
+  test("one that failed keeps its exit code and both ends of its output", async () => {
+    const result = await bash()({ command: "echo first; head -c 40000 /dev/zero | tr '\\0' x; echo last; exit 3" }, noRoomCtx());
+    expect(result.isError).toBe(true);
+    expect(result.output).toStartWith("first");
+    expect(result.output).toContain("last\n");
+    expect(result.output).toContain("The command ran, but the rest of its output could not be saved: ");
+    expect(result.output).toContain("[exit 3]");
+  });
+
+  test("a system error after the command had its process is not told as a command that was not started", async () => {
+    const ctx = fakeCtx({
+      shellRunner: async (opts) => {
+        opts.onSpawned?.({ pid: 2 ** 30 });
+        throw Object.assign(new Error("EIO: invented"), { code: "EIO" });
+      },
+    });
+    const result = await bash()({ command: "true" }, ctx);
+    expect(result).toEqual({ output: "Error: the command was started, but its result was lost: EIO: invented. Check what it did before running it again.", isError: true });
   });
 });
 
