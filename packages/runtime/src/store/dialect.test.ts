@@ -955,6 +955,36 @@ describe("B-M1: the rider-16 entry types", () => {
   });
 });
 
+describe("a compaction reaches the store whole", () => {
+  test("the boundary and its summary are one append, and a refused one leaves the chain where it was", async () => {
+    const home = freshHome();
+    try {
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      const key = { projectKey: "proj-whole", sessionId: "sess-whole" };
+      const batches: string[][] = [];
+      let refuse = false;
+      const append = store.append.bind(store);
+      store.append = async (at, entries) => {
+        batches.push(entries.filter((e) => e.type !== DIALECT_RECORD_ENTRY_TYPE).map((e) => (e.isCompactSummary === true ? "summary" : String(e.subtype ?? e.type))));
+        if (refuse) throw new Error("no space left");
+        await append(at, entries);
+      };
+      const writer = new TranscriptWriter({ store, key, ctx: { sessionId: key.sessionId, cwd: "/winter-fixture", version: "0.0.1" } });
+      await writer.recordUserEntry("first");
+      refuse = true;
+      await expect(writer.recordCompactBoundary({ trigger: "manual", preTokens: 100, summary: "SUMMARY", retainedCount: 0 })).rejects.toThrow("no space left");
+      refuse = false;
+      await writer.recordAssistantEntry([{ type: "text", text: "reply" }]);
+      await writer.recordCompactBoundary({ trigger: "manual", preTokens: 100, summary: "SUMMARY", retainedCount: 0 });
+      expect(batches).toEqual([["user"], ["compact_boundary", "summary"], ["assistant"], ["compact_boundary", "summary"]]);
+      const entries = (await store.load(key))!;
+      expect(entries[1]!.parentUuid).toBe(entries[0]!.uuid as string);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
 // --- Phase 10b Lane S, S2 (W18-12): the writer's output against the real 2.1.250 golden ------------
 //
 // `conformance/goldens/claude-2.1.250/compaction.jsonl` is a REAL boundary+summary pair the pinned
