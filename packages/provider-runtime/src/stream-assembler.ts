@@ -180,7 +180,10 @@ export interface StreamErrorMapping {
 
 const DEFAULT_ERRORS: StreamErrorMapping = {
   fromEvent: (error, committed) => new ProviderStreamError(error, committed),
-  fromThrown: (err, committed) => (err instanceof ProviderStreamError ? err : new ProviderStreamError(normalizeThrown(err), committed)),
+  fromThrown: (err, committed) => {
+    if (err instanceof ProviderStreamError) return committed && !err.committed ? new ProviderStreamError(err.error, true) : err;
+    return new ProviderStreamError(normalizeThrown(err), committed);
+  },
 };
 
 export interface AssembleOptions {

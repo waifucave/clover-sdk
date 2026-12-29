@@ -14,6 +14,16 @@ const ANTHROPIC: MessageOrigin = { providerId: "anthropic", modelKey: "anthropic
 const OPENROUTER: MessageOrigin = { providerId: "openrouter", modelKey: "openrouter/anthropic/claude-sonnet-5.5", family: "openai" };
 
 describe("foldProviderStream (provider-runtime)", () => {
+  test("a nested error cannot undo output already shown by the outer stream", async () => {
+    const failure = new ProviderStreamError({ code: "server", message: "busy", retryable: true }, false);
+    async function* nested(): AsyncIterable<ProviderEvent> {
+      yield { type: "text_delta", text: "partial" };
+      throw failure;
+    }
+    await expect(foldProviderStream(nested())).rejects.toMatchObject({ committed: true, error: failure.error });
+    expect(failure.committed).toBe(false);
+  });
+
   test("Stop releases a silent read and late text and calls never reach the host", async () => {
     const controller = new AbortController();
     const seen: string[] = [];

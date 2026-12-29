@@ -31,6 +31,7 @@ import {
   foldProviderStream as assembleProviderStream,
   imageBudgetFor,
   normalizeThrown,
+  ProviderStreamError,
   shouldRequestSummary,
   stampNativeState as stampAssembledNativeState,
   stripOpaque,
@@ -331,8 +332,22 @@ function providerErrorToTurnError(error: ProviderError, committed = false): Prov
  * everywhere, including thrown error messages).
  */
 export function toProviderTurnError(err: unknown, committed = false): ProviderTurnError {
-  if (err instanceof ProviderTurnError) return err;
-  if (typeof err === "object" && err !== null && (err as { winterProviderFailure?: unknown }).winterProviderFailure === true) return err as ProviderTurnError;
+  // Either layer may already have shown output. A nested failure cannot make
+  // the round replayable, or turn a typed refusal into a transport error.
+  if (err instanceof ProviderStreamError) return providerErrorToTurnError(err.error, committed || err.committed);
+  if (err instanceof ProviderTurnError || (typeof err === "object" && err !== null && (err as { winterProviderFailure?: unknown }).winterProviderFailure === true)) {
+    const failure = err as ProviderTurnError;
+    if (!committed || failure.committed) return failure;
+    return new ProviderTurnError(failure.message, {
+      committed: true,
+      ...(failure.status !== undefined ? { status: failure.status } : {}),
+      ...(failure.providerCode !== undefined ? { providerCode: failure.providerCode } : {}),
+      ...(failure.code !== undefined ? { code: failure.code } : {}),
+      ...(failure.retryable !== undefined ? { retryable: failure.retryable } : {}),
+      ...(failure.contextOverflow ? { contextOverflow: true } : {}),
+      ...(failure.imageOverflow ? { imageOverflow: true } : {}),
+    });
+  }
   // A resolution refusal is R6-F's shape by NAME (`isProviderTurnError`) and keeps its typed `code`:
   // re-wrapping it would hide the code a caller reads (Ruling E-1's `no-credential-for-provider`).
   if (typeof err === "object" && err !== null && (err as { name?: unknown }).name === "WinterProviderResolutionError") return err as ProviderTurnError;

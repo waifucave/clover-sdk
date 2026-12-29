@@ -6,10 +6,24 @@
 // never let reach a frame.
 import { test, expect, describe } from "bun:test";
 import type { ProviderAdapter, ProviderContext, ProviderEvent, ResolvedModel, TurnRequest } from "@waifucave/clover-provider-runtime";
-import { IMAGE_BUDGET_NOTE } from "@waifucave/clover-provider-runtime";
+import { IMAGE_BUDGET_NOTE, ProviderStreamError } from "@waifucave/clover-provider-runtime";
 import type { WireStreamEvent } from "@waifucave/clover-agent-sdk";
 import { adapterAsProvider, createIdentityHistoryRenderer, foldProviderStream, ProviderTurnError, stampNativeState } from "./bridge.ts";
 import type { ProviderMessage, ProviderStreamSink, ReasoningProgress } from "../engine.ts";
+
+test("nested failures keep their original classification and any output already sent", async () => {
+  async function* failed(error: Error, partial: boolean): AsyncIterable<ProviderEvent> {
+    if (partial) yield { type: "text_delta", text: "partial" };
+    throw error;
+  }
+  const denied = new ProviderStreamError({ code: "auth", status: 401, retryable: false, message: "denied" }, false);
+  await expect(foldProviderStream(failed(denied, false))).rejects.toMatchObject({ code: "auth", status: 401, retryable: false });
+  const inner = new ProviderStreamError({ code: "server", status: 503, retryable: true, message: "busy" }, true);
+  await expect(foldProviderStream(failed(inner, false))).rejects.toMatchObject({ committed: true, status: 503 });
+  const late = new ProviderTurnError("busy", { status: 503, code: "server", retryable: true, committed: false });
+  await expect(foldProviderStream(failed(late, true))).rejects.toMatchObject({ committed: true, status: 503 });
+  expect(late.committed).toBe(false);
+});
 
 async function* scripted(events: ProviderEvent[]): AsyncIterable<ProviderEvent> {
   for (const event of events) yield event;
