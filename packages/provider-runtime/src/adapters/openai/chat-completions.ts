@@ -782,7 +782,8 @@ export function chatReasoningParameterFor(providerId: string): ChatReasoningPara
 // https://api-docs.deepseek.com/api/create-chat-completion/
 // https://docs.mistral.ai/api/endpoint/chat
 // https://docs.z.ai/api-reference/llm/chat-completion
-const MAX_TOKENS_HOSTS = new Set(["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding"]);
+// https://docs.cohere.com/docs/compatibility-api
+const MAX_TOKENS_HOSTS = new Set(["cohere", "deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding"]);
 
 function budgetFieldFor(providerId: string, descriptor: WinterModelDescriptor | undefined): "max_tokens" | "max_completion_tokens" {
   if (MAX_TOKENS_HOSTS.has(providerId)) return "max_tokens";
@@ -833,7 +834,8 @@ export function buildChatBody(
     stream: true,
     // Mistral's ChatCompletionRequest has no stream_options. Other surfaces opt into the usage tail.
     ...(!THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
-    ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice) } : {}),
+    // Cohere's Compatibility API names no `tool_choice`, so the default choice is left unsaid there.
+    ...(tools.length > 0 ? { tools, ...(providerId === "cohere" && mapChatToolChoice(req.toolChoice) === "auto" ? {} : { tool_choice: mapChatToolChoice(req.toolChoice) }) } : {}),
     ...(reasoning.enabled && reasoning.effort !== undefined ? (opts.reasoningParameter === "reasoning-object" ? { reasoning: { effort: reasoning.effort } } : { reasoning_effort: reasoning.effort }) : {}),
     ...(req.maxOutputTokens !== undefined ? { [budgetField]: req.maxOutputTokens } : {}),
     // 2026-10-29: the replayed reasoning is read only when asked for (see `chatPreserveThinkingFor`).

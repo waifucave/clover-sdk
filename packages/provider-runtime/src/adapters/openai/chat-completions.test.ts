@@ -390,6 +390,26 @@ describe("Mistral's own chat surface", () => {
   });
 });
 
+// Cohere's Compatibility API names the parameters it takes: `max_tokens`, never `max_completion_tokens`,
+// and no `tool_choice` (https://docs.cohere.com/docs/compatibility-api).
+describe("a Cohere turn's request", () => {
+  const catalog = loadCatalog();
+  const row = catalog.models.find((m) => m.key === "cohere/command-a-plus-05-2026")!;
+  const tools = [{ name: "Read", description: "Reads a file.", inputSchema: { type: "object", properties: {} } }];
+  const body = (overrides: Partial<TurnRequest>) => buildChatBody(req({ model: row.upstreamId, tools, ...overrides }), { wantsEncryptedContent: false, enabled: true }, row, false, { providerId: "cohere" });
+
+  test("caps a reasoning model's answer with `max_tokens`", () => {
+    const sent = body({ maxOutputTokens: 900 });
+    expect([sent.max_tokens, sent.max_completion_tokens]).toEqual([900, undefined]);
+  });
+
+  test("leaves the model's own choice of tools unsaid, and still asks for one when a turn must use one", () => {
+    expect(body({})).not.toHaveProperty("tool_choice");
+    expect(body({ toolChoice: { type: "auto" } })).not.toHaveProperty("tool_choice");
+    expect(body({ toolChoice: { type: "any" } }).tool_choice).toBe("required");
+  });
+});
+
 // Review r1 finding 5 (task-frames parity): one usage convention across families.
 describe("ChatStreamMapper usage: normalized to the seam's convention", () => {
   test("OpenAI's prompt_tokens_details.cached_tokens is a subset of prompt_tokens -> inputTokens is the non-cached part", () => {
