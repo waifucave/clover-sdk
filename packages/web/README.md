@@ -112,9 +112,10 @@ fetching it.
 `invalid_url` (with `reason`: `unparseable`, `too-long`, `embedded-credentials`,
 `single-label-hostname`, `unsupported-scheme`), `blocked_domain`, `private_address` (with `reason`),
 `unresolvable`, `redirect_not_followed`, `too_many_redirects`, `http_error` (with `status`, the fixed
-reason phrase as `statusText`, and a numeric `retryAfter` when sent), `too_large` (`limit`:
-`decoded` | `encoded`), `unsupported_encoding`, `timeout`, `aborted`, `network_error` (with `detail`:
-an error CODE such as `ECONNREFUSED` or `ERR_TLS_CERT_ALTNAME_INVALID`, never an error message).
+reason phrase as `statusText`, and `retryAfter`, the `Retry-After` seconds as a string of digits, when
+the server sent a number), `too_large` (`limit`: `decoded` | `encoded`), `unsupported_encoding`,
+`timeout`, `aborted`, `network_error` (with `detail`: an error CODE such as `ECONNREFUSED` or
+`ERR_TLS_CERT_ALTNAME_INVALID`, never an error message).
 
 No message or field ever carries URL userinfo, a proxy URL or credential, or server-controlled status
 text.

@@ -27,6 +27,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `audioOnly` on a one-file path: when ffprobe or ffmpeg cannot be started, the full file stays and the result says why. The call was rejected.
 - `viaYtDlp`: a video whose info has `"requested_formats": null` is saved as one file. The call was rejected.
 - Exa `search`: a `query` that is missing, no string or empty is refused with a `TypeError`. It was searched as the word "undefined".
+- README: `retryAfter` on an `http_error` is a string of digits, as the code returns it. The README said a number.
 
 ## 0.0.164
 
