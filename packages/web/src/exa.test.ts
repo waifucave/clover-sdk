@@ -278,6 +278,15 @@ describe("Exa client, built-in transport", () => {
     });
   });
 
+  test("an allow-list whose entries name no domain says so, without a request", async () => {
+    await withFake({}, async (endpoint, seen) => {
+      const result = await client(endpoint).search({ query: "q", includeDomains: ["not a domain!!", ""] });
+      assert.equal(!result.ok && result.code, "blocked_domains");
+      assert.match(result.ok ? "" : result.message, /no entry of includeDomains names a domain/);
+      assert.equal(seen.length, 0);
+    });
+  });
+
   test("blockedDomains: an allow-list wholly blocked is blocked_domains without a request; blocked results are dropped", async () => {
     await withFake({ respond: () => advanced([{ url: "https://bad.example/x", title: "Bad" }, { url: "https://good.example/y", title: "Good" }]) }, async (endpoint, seen) => {
       const blocked = await client(endpoint, { blockedDomains: ["bad.example"] }).search({ query: "q", includeDomains: ["bad.example"] });
