@@ -373,6 +373,7 @@ describe("2026-12-23 refresh", () => {
       "bedrock/us.anthropic.claude-opus-4-5-20251101-v1:0 2027-05-23",
       "bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0 2027-04-08",
       "console/claude-opus-4.5 2027-01-22", "google-openai/gemini-3.1-flash-lite 2027-05-07", "google/gemini-3.1-flash-lite 2027-05-07",
+      "moonshot-cn/kimi-k2.6 2026-12-31", "moonshot-cn/kimi-k2.7-code 2026-12-31", "moonshot-cn/kimi-k2.7-code-highspeed 2026-12-31", "moonshot/kimi-k2.6 2026-12-31", "moonshot/kimi-k2.7-code 2026-12-31", "moonshot/kimi-k2.7-code-highspeed 2026-12-31",
       "openai/gpt-4.1 2027-01-14", "openai/gpt-4.1-mini 2027-01-14", "openai/gpt-4o 2027-01-14", "openai/gpt-4o-2024-11-20 2027-01-14", "openai/gpt-4o-mini 2027-01-14",
       "openai/gpt-5.1 2027-04-01", "openai/gpt-5.3-codex 2027-04-01", "openai/gpt-5.4-nano 2027-04-01", "vertex-anthropic/claude-haiku-4-5@20251001 2027-02-28", "vertex/gemini-3.6-flash 2027-01-28", "vertex/gemini-3.7-flash 2027-01-28",
     ]);

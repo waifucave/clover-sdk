@@ -101852,7 +101852,14 @@
       "unsupportedParameters": [
         "reasoning_effort"
       ],
-      "status": "deprecated",
+      "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): closed to accounts registered from November 1; full retirement expected in late December 2026 (no day is given)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k2.6",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -101969,7 +101976,14 @@
       "unsupportedParameters": [
         "reasoning_effort"
       ],
-      "status": "deprecated",
+      "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): closed to accounts registered from November 1; full retirement expected in late December 2026 (no day is given)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k2.7-code",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -102075,7 +102089,7 @@
       "unsupportedParameters": [
         "reasoning_effort"
       ],
-      "status": "deprecated",
+      "status": "candidate",
       "pricing": {
         "value": {
           "inputPerMTokUsd": 1.937,
@@ -102086,6 +102100,13 @@
         "sourceRef": "https://platform.kimi.com/docs/pricing/chat (read 2026-09-27): \"kimi-k2.7-code-highspeed, 1M tokens, ¥2.60 (cache hit), ¥13.00 (cache miss), ¥54.00 (output), 262,144 tokens\" — CNY 13.0 input / 54.0 output / 2.6 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — input=cache-miss price, cacheRead=cache-hit price; confirmed by two independent fetches of this page. A third fetch attempt returned half these figures (¥6.50/¥27.00/¥1.30) and was flagged by that agent itself as likely reading the wrong table row — reporting the majority (2-of-3) figures here bu...",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): closed to accounts registered from November 1; full retirement expected in late December 2026 (no day is given)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "kimi-k2.7-code-highspeed",
       "modelFamily": "kimi",
@@ -102689,7 +102710,14 @@
       "unsupportedParameters": [
         "reasoning_effort"
       ],
-      "status": "deprecated",
+      "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): closed to accounts registered from November 1; full retirement expected in late December 2026 (no day is given)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k2.6",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -102806,7 +102834,14 @@
       "unsupportedParameters": [
         "reasoning_effort"
       ],
-      "status": "deprecated",
+      "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): closed to accounts registered from November 1; full retirement expected in late December 2026 (no day is given)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k2.7-code",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -102923,7 +102958,14 @@
       "unsupportedParameters": [
         "reasoning_effort"
       ],
-      "status": "deprecated",
+      "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): closed to accounts registered from November 1; full retirement expected in late December 2026 (no day is given)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k2.7-code-highspeed",
       "modelFamily": "kimi",
       "strength": "medium"

@@ -1,7 +1,7 @@
 // The Asian makers' chat surfaces, row by row against their own API references (read 2026-12-29): the shipped
 // catalog and adapters, `fetch` alone stubbed, with answers shaped as each page documents them. All text is invented.
 import { afterEach, describe, expect, test } from "bun:test";
-import { loadCatalog } from "@waifucave/clover-provider-catalog";
+import { loadCatalog, modelEnded, successorOf } from "@waifucave/clover-provider-catalog";
 import { createChatCompletionsAdapter } from "./chat-completions.ts";
 import { assembledToMessage, foldProviderStream } from "../../stream-assembler.ts";
 import type { ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
@@ -356,9 +356,13 @@ describe("Kimi's models", () => {
     expect(ending(await turn("moonshot/kimi-k3.2-flash", { effort: "xhigh", maxOutputTokens: 4000 }))).toBe("end_turn");
     expect([seen.bodies[0]!["reasoning_effort"], seen.bodies[0]!["max_completion_tokens"], seen.bodies[0]!["thinking"]]).toEqual(["xhigh", 4000, undefined]);
   });
-  test("the K2 models, closed to new accounts and being retired, are marked deprecated", () => {
+  // Still served to accounts from before November, with the end only "expected": announced, not ended.
+  test("the K2 models are not marked ended yet, and say when they are expected to be", () => {
     for (const providerId of ["moonshot", "moonshot-cn"]) {
-      for (const id of ["kimi-k2.6", "kimi-k2.7-code", "kimi-k2.7-code-highspeed"]) expect([providerId, id, catalog.models.find((m) => m.key === `${providerId}/${id}`)?.status]).toEqual([providerId, id, "deprecated"]);
+      for (const id of ["kimi-k2.6", "kimi-k2.7-code", "kimi-k2.7-code-highspeed"]) {
+        const row = catalog.models.find((m) => m.key === `${providerId}/${id}`)!;
+        expect([providerId, id, modelEnded(row, new Date("2027-01-15")), row.endsOn?.value]).toEqual([providerId, id, false, "2026-12-31"]);
+      }
     }
   });
 });
