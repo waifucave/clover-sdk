@@ -129,6 +129,14 @@ describe("applyChunks", () => {
     expect(apply("a\nb\n", "-b\n-\n+B\n+\n")).toBe("a\nB\n");
   });
 
+  test("a missing blank line cannot move a replacement to an earlier section", () => {
+    expect(() => apply("a\r\nb\r\nc\r\n", "-b\n-\n+B\n")).toThrow(PatchMatchError);
+    expect(() => apply("a\nb\n", "-\n+oops\n")).toThrow(PatchMatchError);
+    expect(() => apply("a\nb", "-b\n-\n+B\n")).toThrow(PatchMatchError);
+    expect(apply("a\r\nb\r\n", "-b\n-\n+B\n")).toBe("a\r\nB\r\n");
+    expect(apply("a\n\nb\n", "-\n+added\n")).toBe("a\nadded\nb\n");
+  });
+
   test("a chunk that does not fit throws naming the file, the chunk and the lines", () => {
     const ops = parsePatch("*** Begin Patch\n*** Update File: f.txt\n a\n-nope\n+x\n*** End Patch");
     expect(() => applyChunks("a\nb\n", "/w/f.txt", update(ops).chunks)).toThrow(PatchMatchError);

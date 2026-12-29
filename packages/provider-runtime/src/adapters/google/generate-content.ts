@@ -42,7 +42,7 @@
 import { completeToolRounds } from "../tool-rounds.ts";
 import type { GeminiThinkingLevel, WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
-import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
+import { fetchDocument, ProviderRequestError, readRefusalBody } from "../../http.ts";
 import { fetchTurn } from "../turn-connection.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { historyRequestError } from "../history-refusal.ts";
@@ -670,8 +670,9 @@ function toFunctionCallingConfig(choice: NonNullable<TurnRequest["toolChoice"]>)
 
 /** This family's finish reasons -> the seam's five. Every content-policy stop is a `refusal`, which is what makes a blocked turn distinguishable from a completed one. */
 function toStopReason(raw: unknown, sawCall: boolean): "end_turn" | "tool_use" | "max_tokens" | "refusal" {
-  if (raw === "MAX_TOKENS") return "max_tokens";
-  if (raw === "SAFETY" || raw === "RECITATION" || raw === "PROHIBITED_CONTENT" || raw === "BLOCKLIST" || raw === "SPII" || raw === "IMAGE_SAFETY") return "refusal";
+  if (raw === "MAX_TOKENS" || raw === "CONTINUATION") return "max_tokens";
+  if (typeof raw === "string" && ["SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "IMAGE_SAFETY",
+    "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION", "LANGUAGE", "ESCALATION", "PUP_LIMITED_DISABLED"].includes(raw)) return "refusal";
   return sawCall ? "tool_use" : "end_turn";
 }
 
@@ -886,7 +887,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
           }
         }
 
-        if (candidate.finishReason !== undefined && candidate.finishReason !== null) {
+        if (candidate.finishReason && candidate.finishReason !== "FINISH_REASON_UNSPECIFIED") {
           // The stop REASON is read wherever it appears, and for this family it is also the one
           // honourable completion marker -- `googleCompletionMarker` refused anything else before the
           // request was ever built.
@@ -894,7 +895,16 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
             yield { type: "error", error: malformed("the model could not produce a valid function call") };
             return;
           }
-          stopReason = toStopReason(candidate.finishReason, sawCall);
+          const reason = candidate.finishReason;
+          if (reason === "MISSING_THOUGHT_SIGNATURE" || reason === "TOO_MANY_TOOL_CALLS" || reason === "MALFORMED_RESPONSE" || reason === "NO_IMAGE" || reason === "IMAGE_OTHER") {
+            const detail = reason === "MISSING_THOUGHT_SIGNATURE" ? "a thought signature was missing. Start a new conversation or switch back to the original model"
+              : reason === "TOO_MANY_TOOL_CALLS" ? "the model made too many consecutive tool calls. Try a smaller task"
+              : reason === "MALFORMED_RESPONSE" ? "the model returned a malformed response. Try again"
+              : "the model could not generate the requested image. Try again or switch models";
+            yield { type: "error", error: malformed(detail) };
+            return;
+          }
+          stopReason = toStopReason(reason, sawCall);
           finished = true;
         }
       }
@@ -937,7 +947,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
       const { base, policy } = transport.endpoint(ctx);
       const body = buildRequestBody(completeToolRounds(req, ctx), descriptor, opts, ctx, "count");
       const headers = await transport.headers(ctx, policy, true, identityFor(ctx));
-      const res = await boundedFetch(`${base}${transport.countTokensPath(ctx, req.model)}`, {
+      const res = await fetchDocument(`${base}${transport.countTokensPath(ctx, req.model)}`, {
         method: "POST",
         headers,
         body: JSON.stringify(body),
@@ -946,7 +956,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
         policy,
         ...(req.signal !== undefined ? { signal: req.signal } : {}),
       });
-      const text = await res.text();
+      const text = res.ok ? await res.text() : await readRefusalBody(res);
       if (!res.ok) throw new ProviderRequestError(normalizeHttpError(res.status, res.headers, text));
       let parsed: { totalTokens?: unknown };
       try {
@@ -978,8 +988,8 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
       const { base, policy } = transport.endpoint(ctx);
       const headers = await transport.headers({ ...ctx, authRef: ref }, policy, false, identityFor(ctx));
       try {
-        const res = await boundedFetch(`${base}${transport.listPath(ctx, undefined, 1)}`, { method: "GET", headers, timeoutMs, maxBodyBytes: 1024 * 1024, policy });
-        const text = await res.text();
+        const res = await fetchDocument(`${base}${transport.listPath(ctx, undefined, 1)}`, { method: "GET", headers, timeoutMs, maxBodyBytes: 1024 * 1024, policy });
+        const text = res.ok ? await res.text() : await readRefusalBody(res);
         if (res.ok) return { ok: true };
         const normalized = normalizeHttpError(res.status, res.headers, text);
         if (normalized.code === "auth") return { ok: false, code: "invalid", message: normalized.message };
@@ -1003,7 +1013,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
       let partial = false;
 
       for (let page = 0; page < MAX_DISCOVERY_PAGES; page++) {
-        const res = await boundedFetch(`${base}${transport.listPath(ctx, pageToken, Math.min(1000, Math.max(1, ctx.limits.maxItems)))}`, {
+        const res = await fetchDocument(`${base}${transport.listPath(ctx, pageToken, Math.min(1000, Math.max(1, ctx.limits.maxItems)))}`, {
           method: "GET",
           headers,
           timeoutMs: Math.min(timeoutMs, ctx.limits.timeoutMs),
@@ -1011,7 +1021,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
           policy,
           ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
         });
-        const text = await res.text();
+        const text = res.ok ? await res.text() : await readRefusalBody(res);
         if (!res.ok) throw new ProviderRequestError(normalizeHttpError(res.status, res.headers, text));
         let parsed: { models?: unknown; nextPageToken?: unknown };
         try {

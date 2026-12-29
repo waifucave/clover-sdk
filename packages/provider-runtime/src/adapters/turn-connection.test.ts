@@ -13,6 +13,39 @@ const endpoint = createEndpointPolicy(url, { generated: true });
 if (!endpoint.ok) throw new Error(endpoint.reason);
 const init = { policy: endpoint.policy, timeoutMs: 2_000, maxBodyBytes: 1024, method: "POST" };
 
+test("a silent provider gets one fresh connection, not the whole server retry budget", async () => {
+  const logs: Parameters<ProviderContext["log"]>[0][] = [];
+  const ctx = testContext({ logs });
+  const retry = createRetryPolicy({ sleep: async () => {} });
+  let requests = 0;
+  const error = await runWithProviderTransport(async (_, request) => {
+    requests++;
+    return new Promise<Response>((_, reject) => request.signal!.addEventListener("abort", () => reject(new Error("stopped")), { once: true }));
+  }, () => withRetry(n => fetchTurn(ctx, retry, n, url, { ...init, timeoutMs: 15 }), retry, () => {})).catch(e => e);
+  expect(requests).toBe(2);
+  expect(logs.map(entry => entry.detail?.next)).toEqual(["retry", "stop"]);
+  expect(error).toMatchObject({ code: "timeout", retryable: false });
+  expect(error.message).toMatch(/connection.*try again/i);
+});
+
+test("the header deadline and Stop settle even when a host transport ignores abort", async () => {
+  for (const stop of [false, true]) {
+    const caller = new AbortController();
+    let cancelled = false;
+    let delayed!: (response: Response) => void;
+    const pending = runWithProviderTransport(async () => new Promise<Response>(resolve => { delayed = resolve; }),
+      () => fetchTurn(testContext(), createRetryPolicy({ maxRetries: 0 }), 1, url, {
+        ...init, timeoutMs: stop ? 2_000 : 25, signal: caller.signal,
+      }));
+    if (stop) caller.abort();
+    const result = await Promise.race([pending.catch(e => e), Bun.sleep(400).then(() => "still waiting")]);
+    delayed(new Response(new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } })));
+    await Bun.sleep(0);
+    expect(result).toMatchObject({ code: stop ? "aborted" : "timeout", retryable: !stop });
+    expect(cancelled).toBe(true);
+  }
+});
+
 test("losing all original addresses twice ends a silent attempt early and retries once", async () => {
   const logs: Parameters<ProviderContext["log"]>[0][] = [];
   const ctx = testContext({ logs });

@@ -340,7 +340,8 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   // would spend the 200-char budget on the JSON punctuation and the status text first. Same redaction
   // and scrub as the body gets. Every other dialect keeps the raw-body snippet, byte for byte.
   const flat = parseFlatError(body);
-  const snippet = /^\s*<(?:!doctype\s+html|html|head|body)\b/i.test(body)
+  const empty = /^(?:\{\s*\}|\[\s*\]|null)?$/.test(body.trim());
+  const snippet = empty ? "" : /^\s*<(?:!doctype\s+html|html|head|body)\b/i.test(body)
     ? "the endpoint returned an HTML page instead of an API response"
     : scrubbedSnippet(redactCredentialMaterial(flat?.message ?? body, secrets));
   const usage = status === 429 && providerCode !== undefined && providerCode.startsWith("usage_limit") ? parseUsageWindow(body) : {};
@@ -386,15 +387,15 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
 function refusalReason(status: number): string {
   switch (status) {
     case 400: case 422: return "the request we sent was invalid";
-    case 401: return "the provider could not authenticate this account";
-    case 402: return "the account needs credit or a billing change";
-    case 403: return "the account cannot access this resource";
-    case 404: return "the model or endpoint was not found";
-    case 408: return "the provider timed out waiting for the request";
-    case 413: return "the request was too large";
-    case 429: return "the provider's rate limit was reached";
-    case 529: return "the provider is overloaded";
-    default: return status >= 500 ? "the provider could not complete the request" : "the provider declined the request";
+    case 401: return "the provider could not authenticate this account. Check the key or sign in again.";
+    case 402: return "the account needs credit or a billing change. Check billing with the provider.";
+    case 403: return "the provider denied access. Check that the account has access to this model.";
+    case 404: return "the model or endpoint was not found. Check the address or choose another model.";
+    case 408: return "the provider timed out waiting for the request. Check the connection and try again.";
+    case 413: return "the request was too large. Shorten it or send fewer attachments.";
+    case 429: return "the provider's rate limit was reached. Try again later or switch models.";
+    case 529: return "the provider is overloaded. Try again later or switch models.";
+    default: return status >= 500 ? "the provider could not complete the request. Try again later." : "the provider declined the request";
   }
 }
 

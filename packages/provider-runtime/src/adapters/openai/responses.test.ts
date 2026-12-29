@@ -414,6 +414,26 @@ describe("ResponsesStreamMapper", () => {
     }
   });
 
+  test("two complete but different argument objects cannot silently pick one input", () => {
+    const item = { type: "function_call", call_id: "c", id: "fc", name: "Read" };
+    const first = '{"path":"first"}';
+    const other = '{"path":"second"}';
+    for (const tail of [
+      [{ type: "response.function_call_arguments.done", item_id: "fc", arguments: other }],
+      [{ type: "response.output_item.done", item: { ...item, arguments: other } }],
+      [{ type: "response.output_item.done", item: { ...item, arguments: first } },
+        { type: "response.completed", response: { output: [{ ...item, arguments: other }] } }],
+    ]) {
+      const events = drive(new ResponsesStreamMapper(), [
+        { type: "response.output_item.added", item },
+        { type: "response.function_call_arguments.delta", item_id: "fc", delta: first },
+        ...tail, { type: "response.completed", response: {} },
+      ]);
+      expect(events.at(-1)).toMatchObject({ type: "error", error: { retryable: false } });
+      expect(events.some(e => e.type === "done")).toBe(false);
+    }
+  });
+
   test("a message boundary closes a complete call, while an ambiguous fragment cannot choose between two calls", () => {
     const item = { type: "function_call", call_id: "c", id: "fc", name: "Read" };
     const events = drive(new ResponsesStreamMapper(), [

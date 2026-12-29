@@ -4,6 +4,29 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Providers
+
+- Every request that expects one document (sign-in, model lists, token counts) ends when the provider stalls halfway, and a refusal is reported even when its text never finishes.
+- Stop and the header deadline hold even when the host's transport ignores its signal, and Stop takes a waiting Codex turn out of the line.
+- After two full waits without an answer, the second on a new connection, the turn ends with a plain message.
+- A Codex usage window longer than a minute is reported with the time it ends.
+- Bedrock: throttling sent as HTTP 400 is a rate limit, a stalled reply without streaming ends, and malformed output is an error before any of its tool calls runs.
+- Gemini: blocked, malformed and unfinished answers are told apart from finished ones.
+- Chat Completions: a refusal is shown and reported as one. Responses: text that arrived in part is completed from its final copy, and two different sets of arguments for one call are refused.
+- A repaired history is kept for the model that needed it. A refused xAI renewal asks for a new sign-in, and device sign-in stops when its code expires.
+- Refusals say what to do next.
+
+### Tools
+
+- Edit and NotebookEdit leave a file that is not UTF-8 as it is and say so.
+- The line diff of a large file is bounded. A patch's final blank line matches only at the end of the file, and a case-only rename that fails still reports the saved edit.
+- Grep builds only the asked page and counts Windows lines without their carriage return. Its numbers and Read's must be whole.
+- Read keeps characters whole at its line cap and shows each notebook cell's id.
+- TaskOutput reads only the start of a large file and ends with the turn.
+- Command output is decoded across chunks. Scripts are told where the full output is.
+
 ## 0.0.162
 
 - Claude on Google Cloud: provider `vertex-anthropic`, with the sign-in Gemini on Vertex uses and a place on the connection (`global`, `us`, `eu` or a region). Fifteen models and two fast modes, each with its limits, cache rules and the price of its place. See the [table](docs/vertex-claude.md).

@@ -139,6 +139,22 @@ describe("Read (Phase 3, Lane A, Task 4)", () => {
   });
 
   describe("plain text", () => {
+    test("Read keeps a character crossing the column cap out of the preview in full", async () => {
+      const file_path = join(dir, "long.txt");
+      writeFileSync(file_path, "a".repeat(1999) + "🌍x");
+      const result = await runRead({ file_path }, makeCtx(dir));
+      expect(result.output).toStartWith("a".repeat(1999) + "…[line truncated]");
+      expect(result.output).toContain("3 characters omitted");
+    });
+
+    test("Read rejects fractions and the first offset past the file", async () => {
+      const file_path = join(dir, "a.txt");
+      writeFileSync(file_path, "one\ntwo");
+      for (const range of [{ offset: 3 }, { offset: 1.5 }, { limit: 0.5 }, { limit: 1.5 }]) {
+        expect((await runRead({ file_path, ...range }, makeCtx(dir))).isError).toBe(true);
+      }
+    });
+
     test("reads a whole small file verbatim and records a COMPLETE read", async () => {
       const p = join(dir, "a.txt");
       writeFileSync(p, "line1\nline2\nline3");
@@ -423,6 +439,12 @@ describe("Read (Phase 3, Lane A, Task 4)", () => {
   });
 
   describe("notebooks", () => {
+    test("Read shows the cell_id needed to edit each notebook cell", async () => {
+      const file_path = join(dir, "a.ipynb");
+      writeFileSync(file_path, JSON.stringify({ cells: [{ id: "plot-data", cell_type: "code", source: "show()" }] }));
+      expect((await runRead({ file_path }, makeCtx(dir))).output).toContain("cell_id=plot-data");
+    });
+
     test("a notebook with no image output is plain text (no blocks)", async () => {
       const p = join(dir, "nb.ipynb");
       const nb = { cells: [{ cell_type: "markdown", source: ["# Title"] }, { cell_type: "code", source: "print(1)", outputs: [{ output_type: "stream", text: "1\n" }] }] };

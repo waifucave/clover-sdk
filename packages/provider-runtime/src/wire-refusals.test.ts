@@ -7,6 +7,9 @@ import { createGoogleGenerateContentAdapter } from "./adapters/google/generate-c
 import { createVertexGeminiAdapter } from "./adapters/google/vertex.ts";
 import { createAzureOpenAIAdapter } from "./adapters/openai/azure.ts";
 import { createChatCompletionsAdapter } from "./adapters/openai/chat-completions.ts";
+import { createCodexOauthAdapter } from "./adapters/openai/codex-oauth.ts";
+import { createLocalOpenAIAdapter } from "./adapters/openai/local.ts";
+import { createXaiOauthAdapter } from "./adapters/openai/xai-oauth.ts";
 import { createLocalEngineAdapter } from "./adapters/openai/local-engine.ts";
 import { createResponsesAdapter } from "./adapters/openai/responses.ts";
 import { collect, testContext } from "./adapters/openai/testing.ts";
@@ -15,7 +18,7 @@ import { runWithProviderTransport } from "./http.ts";
 import { assembledToMessage, foldProviderStream } from "./stream-assembler.ts";
 import type { ProviderAdapter } from "./types.ts";
 
-const options = { descriptors: () => undefined, retry: { maxRetries: 1, sleep: async () => {} } };
+const options = { descriptors: () => undefined, retry: { maxRetries: 1, sleep: async () => {} }, headerTimeoutMs: 50, requestTimeoutMs: 50, timeoutMs: 50 };
 const surfaces: Record<string, ProviderAdapter> = {
   anthropic: createAnthropicMessagesAdapter(options),
   "vertex-anthropic": createVertexAnthropicAdapter(options),
@@ -25,13 +28,18 @@ const surfaces: Record<string, ProviderAdapter> = {
   openai: createResponsesAdapter(options),
   "azure-openai": createAzureOpenAIAdapter(options),
   openrouter: createChatCompletionsAdapter(options),
+  "codex-oauth": createCodexOauthAdapter(options),
+  "xai-oauth": createXaiOauthAdapter(options),
+  ollama: createLocalOpenAIAdapter(options),
   local: createLocalEngineAdapter(options),
 };
 
 function context(providerId: string) {
   const ctx = testContext({ providerId, baseUrl: "http://127.0.0.1:9321", local: true, apiVersion: "preview" });
   if (ctx.authRef.kind !== "keychain") throw new Error("expected an in-memory fixture reference");
-  if (providerId === "bedrock") {
+  if (providerId === "codex-oauth" || providerId === "xai-oauth") {
+    ctx.credentials = createMemoryCredentialStore([[ctx.authRef, { kind: "oauth", accessToken: "fixture", accountId: "fixture", expiresAt: Date.now() + 120_000 }]]);
+  } else if (providerId === "bedrock") {
     ctx.connection.region = "us-east-1";
     ctx.credentials = createMemoryCredentialStore([[ctx.authRef, { kind: "aws", accessKeyId: "fixture", secretAccessKey: "fixture" }]]);
   } else if (providerId === "vertex" || providerId === "vertex-anthropic") {
@@ -42,6 +50,25 @@ function context(providerId: string) {
 }
 
 for (const [providerId, adapter] of Object.entries(surfaces)) {
+  test(`${providerId} reports a refusal even if its body never finishes`, async () => {
+    const caller = new AbortController();
+    const guard = setTimeout(() => caller.abort(), 500);
+    let cancelled = 0;
+    try {
+      const events = await runWithProviderTransport(async () => new Response(new ReadableStream<Uint8Array>({
+        start(c) { c.enqueue(new TextEncoder().encode('{"error":')); },
+        cancel() { cancelled++; },
+      }), { status: 403 }), () => collect(adapter.streamTurn({
+        model: "fixture", messages: [{ role: "user", content: "go" }], signal: caller.signal,
+      }, context(providerId))));
+      expect(events).toMatchObject([{ type: "error", error: { code: "auth", status: 403, retryable: false } }]);
+      expect(cancelled).toBe(1);
+      expect(caller.signal.aborted).toBe(false);
+    } finally {
+      clearTimeout(guard);
+    }
+  });
+
   test(`${providerId} retries only temporary refusals and keeps a status even if its body is lost`, async () => {
     const ctx = context(providerId);
     for (const [status, code, transient] of [
@@ -60,7 +87,10 @@ for (const [providerId, adapter] of Object.entries(surfaces)) {
       expect(events.at(-1)).toMatchObject({ type: "error", error: { code, ...(status ? { status } : {}) } });
       expect(requests).toBe(transient ? 2 : 1);
       expect(events.filter((e) => e.type === "retry")).toHaveLength(transient ? 1 : 0);
-      if (transient && status) expect(events[0]).toMatchObject({ type: "retry", retryDelayMs: 425 });
+      if (providerId === "codex-oauth" && status === 429) {
+        expect(events[0]).toMatchObject({ type: "rate_limit", info: { status: "rejected" } });
+        expect(events[1]).toMatchObject({ type: "retry", retryDelayMs: 425 });
+      } else if (transient && status) expect(events[0]).toMatchObject({ type: "retry", retryDelayMs: 425 });
     }
   });
 
@@ -103,7 +133,7 @@ for (const [providerId, adapter] of Object.entries(surfaces)) {
       expect(body.messages).toMatchObject([{}, { content: [{ toolUse: { toolUseId: id, input: args } }] }, { content: [{ toolResult: { toolUseId: id } }] }]);
     } else if (providerId === "google" || providerId === "vertex") {
       expect(body.contents).toMatchObject([{}, { parts: [{ functionCall: { name: "Read", args } }] }, { parts: [{ functionResponse: { name: "Read" } }] }]);
-    } else if (providerId === "openai" || providerId === "azure-openai") {
+    } else if (providerId === "openai" || providerId === "azure-openai" || providerId === "codex-oauth") {
       expect(body.input).toMatchObject([{}, { type: "function_call", call_id: id, arguments: JSON.stringify(args) }, { type: "function_call_output", call_id: id }]);
     } else {
       expect(body.messages).toMatchObject([{}, { tool_calls: [{ id, function: { name: "Read", arguments: JSON.stringify(args) } }] }, { role: "tool", tool_call_id: id }]);
@@ -158,7 +188,7 @@ function answer(provider: string, mode: Mode): Uint8Array {
     const chunk = { candidates: [{ index: 1, content: { parts: [{ text: "other" }] } }, { index: 0, content: { parts: [{ functionCall: { name: "Read", args } }] } }] };
     return sse(chunk, ...(failed ? [error] : []), ...(cut ? [] : [{ candidates: [{ index: 0, finishReason: complete ? "STOP" : "MALFORMED_FUNCTION_CALL" }] }]));
   }
-  if (provider === "openai" || provider === "azure-openai") {
+  if (provider === "openai" || provider === "azure-openai" || provider === "codex-oauth") {
     const item = { type: "function_call", id: "fc", call_id: "c", name: "Read" };
     return sse({ type: "response.output_item.added", item }, { type: "response.function_call_arguments.delta", item_id: "fc", delta: mode === "unfinished" ? '{"path":' : JSON.stringify(args) },
       ...(complete ? [{ type: "response.output_item.done", item: { ...item, arguments: JSON.stringify(args) } }] : []),

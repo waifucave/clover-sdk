@@ -25,15 +25,6 @@ import "../descriptors/index.ts"; // side-effect only: guarantees the "Write" st
 import { replaceExecutor, type ToolExecutionContext, type ToolExecutor, type ToolResultPayload } from "../registry.ts";
 import { evaluateEditRead, recordAfterWrite, type ReadLadderDeps } from "./read-ladder.ts";
 
-// ---------------------------------------------------------------------------------------------------
-// computeLineDiff -- a small, self-contained LCS line diff. No new dependency (a diff library would
-// be a NEEDS_CONTEXT stop under this lane's protocol; package.json is shared, no-touch) -- this is a
-// standard O(lines(old) * lines(new)) dynamic-program, adequate for the tool-result sizes Edit/Write
-// actually produce. Flagged for T8: a pathologically huge file produces a correspondingly large `dp`
-// table and an unbounded-length result array -- no size cap is pinned anywhere in WS-06 §3.1 for
-// Edit/Write (unlike Bash's explicit §3.2 output caps), so none is invented here.
-// ---------------------------------------------------------------------------------------------------
-
 export { computeLineDiff, type DiffLine } from "../line-diff.ts";
 import { computeLineDiff, type DiffLine } from "../line-diff.ts";
 

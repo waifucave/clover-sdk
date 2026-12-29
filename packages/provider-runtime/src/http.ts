@@ -52,6 +52,10 @@ export function providerTransportActive(): boolean {
 /** Following more than this many hops is a loop, not a route. */
 export const DEFAULT_MAX_REDIRECTS = 5;
 
+// A diagnostic may add detail to a refusal, but it must not hold up the
+// status indefinitely. Successful generations keep their own stall clock.
+const REFUSAL_BODY_MS = 5_000;
+
 /**
  * A `ProviderError` that is also a real `Error` — so it carries a stack, and `normalizeThrown`
  * passes it through untouched (it satisfies `isProviderError` structurally).
@@ -130,16 +134,31 @@ function policyRefusal(reason: string): ProviderRequestError {
  * simply does `await res.text()` with no way to cancel at all. The listener is re-attached here for
  * the body's lifetime instead, so `interrupt` reaches a streaming read and a buffering one alike.
  */
-function capBody(body: ReadableStream<Uint8Array>, maxBodyBytes: number, signal: AbortSignal | undefined, abortHop: () => void, onData?: () => void): ReadableStream<Uint8Array> {
+function capBody(body: ReadableStream<Uint8Array>, maxBodyBytes: number, signal: AbortSignal | undefined, abortHop: () => void, onData?: () => void, deadlineMs?: number): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   let seen = 0;
   let onAbort: (() => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
   const detach = (): void => {
+    stopped = true;
+    if (timer !== undefined) clearTimeout(timer);
     if (signal !== undefined && onAbort !== undefined) signal.removeEventListener("abort", onAbort);
     onAbort = undefined;
   };
   return new ReadableStream<Uint8Array>({
     start(controller) {
+      const stop = (error: Error) => {
+        detach();
+        controller.error(error);
+        abortHop();
+        void reader.cancel().catch(() => {});
+      };
+      if (deadlineMs !== undefined) {
+        timer = setTimeout(() => stop(new ProviderRequestError({
+          code: "timeout", message: "The provider did not finish its response. Check the connection and try again.", retryable: false,
+        })), deadlineMs);
+      }
       if (signal === undefined) return;
       const abortError = (): Error => {
         const err = new Error("provider response body aborted by the caller");
@@ -148,21 +167,20 @@ function capBody(body: ReadableStream<Uint8Array>, maxBodyBytes: number, signal:
       };
       // The hop's own signal is aborted as well as the body cancelled: a transport the host supplies may stop its
       // request on its signal and not on a body cancel (or the other way round), and the request must drop either way.
-      if (signal.aborted) {
-        abortHop();
-        void reader.cancel().catch(() => {});
-        controller.error(abortError());
-        return;
-      }
-      onAbort = () => {
-        abortHop();
-        void reader.cancel().catch(() => {});
-        controller.error(abortError());
-      };
+      if (signal.aborted) return stop(abortError());
+      onAbort = () => stop(abortError());
       signal.addEventListener("abort", onAbort, { once: true });
     },
     async pull(controller) {
-      const { done, value } = await reader.read();
+      let chunk: Awaited<ReturnType<typeof reader.read>>;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        detach();
+        throw error;
+      }
+      if (stopped) return;
+      const { done, value } = chunk;
       onData?.();
       if (done) {
         detach();
@@ -212,7 +230,17 @@ function transportError(err: unknown, callerAborted: boolean, timedOut: boolean,
   return new ProviderRequestError({ code: "network", message: err instanceof Error ? err.message : String(err), retryable: true });
 }
 
-export async function boundedFetch(url: string, init: BoundedFetchInit): Promise<Response> {
+export function boundedFetch(url: string, init: BoundedFetchInit): Promise<Response> {
+  return fetchResponse(url, init, false);
+}
+
+/** JSON operations have no stream reader to enforce a stall timeout. Allow
+ * their own header budget again for the document, never for a generation. */
+export function fetchDocument(url: string, init: BoundedFetchInit): Promise<Response> {
+  return fetchResponse(url, init, true);
+}
+
+async function fetchResponse(url: string, init: BoundedFetchInit, document: boolean): Promise<Response> {
   const maxRedirects = init.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
   // `body` and `method` are pulled OUT of the spread: a redirect can change either, and spreading
   // `requestInit` verbatim across a hop would silently re-add the original of each.
@@ -236,17 +264,20 @@ export async function boundedFetch(url: string, init: BoundedFetchInit): Promise
 
   for (let hop = 0; ; hop++) {
     const controller = new AbortController();
+    // A host may be waiting on its own IPC or credentials and never observe
+    // the signal. Release the caller independently, still signalling the hop.
+    let interrupt!: () => void;
     let timedOut = false;
     let callerAborted = signal?.aborted === true;
     const onCallerAbort = (): void => {
       callerAborted = true;
-      controller.abort();
+      interrupt();
     };
     if (callerAborted) throw transportError(undefined, true, false, timeoutMs);
     signal?.addEventListener("abort", onCallerAbort, { once: true });
     const timer = setTimeout(() => {
       timedOut = true;
-      controller.abort();
+      interrupt();
     }, timeoutMs);
 
     let response: Response;
@@ -254,7 +285,17 @@ export async function boundedFetch(url: string, init: BoundedFetchInit): Promise
       // `body` is spread CONDITIONALLY: exactOptionalPropertyTypes forbids an explicit `undefined`,
       // and a GET carrying `body: undefined` is rejected by the platform anyway.
       const send = transports.getStore() ?? fetch;
-      response = await send(currentUrl, { ...requestInit, method, ...(body !== undefined && body !== null ? { body } : {}), headers, redirect: "manual", signal: controller.signal });
+      response = await new Promise<Response>((resolve, reject) => {
+        interrupt = () => {
+          controller.abort();
+          reject(controller.signal.reason);
+        };
+        const sent = send(currentUrl, { ...requestInit, method, ...(body !== undefined && body !== null ? { body } : {}), headers, redirect: "manual", signal: controller.signal });
+        void sent.then(late => {
+          if (controller.signal.aborted) void late.body?.cancel().catch(() => {});
+          else resolve(late);
+        }, reject);
+      });
     } catch (err) {
       throw transportError(err, callerAborted, timedOut, timeoutMs);
     } finally {
@@ -267,7 +308,8 @@ export async function boundedFetch(url: string, init: BoundedFetchInit): Promise
     const location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
     if (location === null) {
       if (response.body === null) return response;
-      return new Response(capBody(response.body, maxBodyBytes, signal, () => controller.abort(), turnActivity(init)), {
+      const deadlineMs = response.ok ? (document ? timeoutMs : undefined) : Math.min(timeoutMs, REFUSAL_BODY_MS);
+      return new Response(capBody(response.body, maxBodyBytes, signal, () => controller.abort(), turnActivity(init), deadlineMs), {
         status: response.status,
         statusText: response.statusText,
         headers: response.headers,
