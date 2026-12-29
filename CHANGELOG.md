@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- `exec`: the manual names the runtime's own tools only. Whether a session can work on other computers, and with which tools, is said by the host in `execManualNote`. A script's basic tools take no `computer` field: a call that carries one is refused by name, as any field its tool does not declare. `describe_tool` gives a host's `transfer_files` with the host's own input.
+
 ## 0.0.165
 
 - Stopping before a request or during a retry wait now gives speech and model callers the same cancellation code as stopping an active request.

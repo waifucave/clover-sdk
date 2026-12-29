@@ -851,7 +851,8 @@ export interface RuntimeConfig {
   gitProgram?: string;
   /**
    * Clover extension (E1): a note the host appends to the `exec` manual (for example, which computer a session's paths
-   * mean). Counted in the manual's token budget.
+   * mean). Counted in the manual's token budget. The manual itself says nothing of other computers: a host whose
+   * sessions can work on them says so here, with its own tools' names. A script's basic tools take no `computer` field.
    */
   execManualNote?: string;
   /**

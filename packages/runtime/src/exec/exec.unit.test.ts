@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { EXEC_DEFAULT_TIMEOUT_MS, EXEC_MANUAL_TOKEN_BUDGET, EXEC_MAX_TIMEOUT_MS } from "./bounds.ts";
 import { parseExecInput } from "./cell.ts";
 import { compileExecScript } from "./cell-worker.ts";
-import { MANUAL_CHARS_PER_TOKEN, execManual } from "./manual.ts";
+import { FIXED_SHAPES, MANUAL_CHARS_PER_TOKEN, execManual } from "./manual.ts";
 import { APPLY_PATCH_TOOL, FIXED_NESTED, nestedTable } from "./names.ts";
 import { ExecSessionState } from "./session-state.ts";
 
@@ -15,9 +15,15 @@ describe("exec manual", () => {
     const manual = execManual();
     console.log(`exec manual: ${tokens(manual)} tokens (chars/4) of ${EXEC_MANUAL_TOKEN_BUDGET}`);
     expect(tokens(manual)).toBeLessThanOrEqual(EXEC_MANUAL_TOKEN_BUDGET);
-    for (const name of ["exec_command", "write_stdin", "apply_patch", "view_image", "read_file", "write_file", "edit_file", "find_files", "search_files", "list_computers", "attach_computer", "transfer_files"]) {
+    for (const name of ["exec_command", "write_stdin", "apply_patch", "view_image", "read_file", "write_file", "edit_file", "find_files", "search_files"]) {
       expect(manual).toContain(`- ${name}(`);
     }
+  });
+
+  test("the manual says nothing of other computers by itself; the host's note is where it is said", () => {
+    expect(execManual()).not.toMatch(/computer/i);
+    const note = "list_places() lists the places; attach_place({place}) moves the session there.";
+    expect(execManual([], note)).toContain(note);
   });
 
   test("with a long list of other tools it stays inside the budget and counts the rest", () => {
@@ -29,7 +35,8 @@ describe("exec manual", () => {
   });
 
   test("the host's note appears and counts toward the budget", () => {
-    const note = "In this session every path means the attached computer.";
+    // Longer than one row of the list, so counting it always costs the list a row.
+    const note = "In this session every path means the attached computer: a relative one starts in its home folder, and one that starts with / is on its own disk.";
     const others = Array.from({ length: 400 }, (_, i) => ({ name: `mcp__server__tool_${i}`, line: "Does one thing to one kind of record and returns what it changed." }));
     const without = execManual(others);
     const withNote = execManual(others, note);
@@ -73,6 +80,19 @@ describe("exec name table", () => {
 
   test("an unknown argument is refused, naming it", () => {
     expect(translate("read_file", { path: "a", bogus: 1 })).toEqual({ ok: false, error: 'read_file: unknown argument "bogus" (describe_tool("read_file") shows its input)' });
+  });
+
+  test("no basic tool takes a computer: the field is refused by name, and no shape declares it", () => {
+    const inputs: Record<string, Record<string, unknown>> = {
+      exec_command: { cmd: "ls" }, apply_patch: { patch: "p" }, view_image: { path: "a.png" }, read_file: { path: "a" }, write_file: { path: "a", content: "x" },
+      edit_file: { path: "a", old: "x", new: "y" }, find_files: { pattern: "*" }, search_files: { pattern: "p" },
+    };
+    for (const [name, input] of Object.entries(inputs)) {
+      expect(translate(name, input).ok).toBe(true);
+      expect(translate(name, { ...input, computer: "studio" })).toEqual({ ok: false, error: `${name}: unknown argument "computer" (describe_tool("${name}") shows its input)` });
+      expect(Object.keys(FIXED_SHAPES[name]!.properties as object)).not.toContain("computer");
+    }
+    expect(Object.keys(FIXED_SHAPES).sort()).toEqual(FIXED_NESTED.map((s) => s.name).sort());
   });
 
   test("workdir passes through; a background command gets an input pipe; write_stdin is the runtime's tool", () => {
