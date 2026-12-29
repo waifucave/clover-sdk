@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { WinterCompatibilitySessionStore, WinterStoreError, DIALECT_RECORD_ENTRY_TYPE, type SessionStoreEntry } from "./session-store.ts";
+import { forkSessionByKey } from "./fork-session.ts";
 
 function freshHome(): string {
   return mkdtempSync(join(tmpdir(), "winter-store-test-"));
@@ -406,6 +407,36 @@ describe("a write that fails partway", () => {
       expect(await store.load(key)).toEqual([first, next]);
     } finally {
       cut.mockRestore();
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a transcript with a bare null in it", () => {
+  const rows: Array<[string, string, string]> = [
+    ["a line that is null", "null", "holds no entry (null)"],
+    ["a message whose content holds null", JSON.stringify({ type: "user", uuid: "u2", parentUuid: null, message: { role: "user", content: [{ type: "text", text: "hi" }, null] } }), "empty content block (null)"],
+    ["a tool result whose content holds null", JSON.stringify({ type: "user", uuid: "u2", parentUuid: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: [null] }] } }), "empty content block (null)"],
+  ];
+  test.each(rows)("%s is refused with the file and the line number, by a load and by a fork", async (_name, line, says) => {
+    const home = freshHome();
+    try {
+      const dir = join(home, "projects", "proj");
+      mkdirSync(dir, { recursive: true });
+      const path = join(dir, "sess-1.jsonl");
+      const body = `${JSON.stringify(entry())}\n${line}\n${JSON.stringify(entry())}\n`;
+      writeFileSync(path, body);
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      for (const attempt of [() => store.load({ projectKey: "proj", sessionId: "sess-1" }), () => forkSessionByKey(store, { projectKey: "proj", sessionId: "sess-1" })]) {
+        const caught = await attempt().then(() => undefined, (err: unknown) => err);
+        expect(caught).toBeInstanceOf(WinterStoreError);
+        expect((caught as Error).message).toContain(`${path} has`);
+        expect((caught as Error).message).toContain(says);
+        expect((caught as Error).message).toContain("line 2");
+      }
+      expect(readFileSync(path, "utf8")).toBe(body);
+      expect(readdirSync(dir)).toEqual(["sess-1.jsonl"]); // no half-made fork
+    } finally {
       rmSync(home, { recursive: true, force: true });
     }
   });

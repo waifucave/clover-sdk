@@ -63,6 +63,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - The review before a model switch reads a compaction boundary without its summary as resuming does: it cuts nothing, and the turns before it count.
 - The runtime's wait for its last output to be taken ends when nobody has taken any of it for ten minutes. A host that kept the pipe open and stopped reading held it forever.
 - A write to a session's file that fails partway (a full disk) is cut off again, so the session goes on and opens later. The next line was glued to the broken one, and the session could not be resumed.
+- A session file with a bare `null` for a line or for a content block is refused with the same `WinterStoreError` as a line that is not JSON, naming the file and the line, by resuming, reading and forking. It was a plain type error.
 - MCP: a server that connects but whose tool list cannot be read no longer leaves its process running.
 - MCP: a server whose process exits while connected is reported as failed, with the last it wrote to stderr, and its tools are withdrawn until it is reconnected; the call that met it says so. A server that is switched off stays disabled when its process exits, and is started again when it is switched on.
 - MCP: a tool result that carries only structured content reaches the model as that JSON instead of as an empty answer.
