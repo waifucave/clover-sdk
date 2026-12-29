@@ -251,14 +251,13 @@ test("a control call made before the first read is refused when the runtime is g
 
 const agent = { description: "reads", prompt: "You read." };
 test.each([
-  [{ maxTurns: -1 }, "maxTurns must be a whole number, 0 or more (left out, there is no limit); it is -1"],
-  [{ maxTurns: Number.NaN }, "maxTurns must be a whole number"],
-  [{ maxTurns: "5" }, 'maxTurns must be a whole number, 0 or more (left out, there is no limit); it is "5"'],
-  [{ effort: "extreme" }, 'effort must be one of "low", "medium", "high", "xhigh", "max"; it is "extreme"'],
+  [{ maxTurns: -1 }, "maxTurns must be a finite nonnegative number; it is -1"],
+  [{ maxTurns: Number.NaN }, "maxTurns must be a finite nonnegative number"],
+  [{ maxTurns: "-5" }, "maxTurns must be a finite nonnegative number"],
+  [{ effort: 5 }, "effort must be text; it is 5"],
   [{ thinking: { type: "sometimes" } }, 'thinking must be an object whose type is one of "adaptive", "enabled", "disabled"; its type is "sometimes"'],
   [{ outputFormat: { type: "yaml", schema: {} } }, 'outputFormat must be { type: "json_schema", schema } with a JSON schema object; its type is "yaml"'],
   [{ outputFormat: { type: "json_schema" } }, "its schema is undefined"],
-  [{ resumeSessionAt: "some-message" }, "resumeSessionAt needs resume or continue"],
   [{ autoMemory: { directory: 7 } }, "autoMemory.directory must be a path; it is 7"],
   [{ agents: { reader: { prompt: "You read." } } }, 'agents: the definition of "reader" needs a description (a string); it is undefined'],
   [{ agents: { reader: agent, writer: null } }, 'agents: the definition of "writer" must be an object with a description and a prompt; it is null'],
@@ -274,6 +273,13 @@ test.each([
   expect(refused).toBeInstanceOf(TypeError);
   expect((refused as Error).message).toContain(says);
   expect(started).toBe(0);
+});
+
+test("query leaves effort names to the model and accepts existing turn and resume options", async () => {
+  for (const extra of [{ effort: "none" }, { effort: "minimal" }, { effort: "custom" }, { maxTurns: 2.5 }, { maxTurns: "5" }, { resumeSessionAt: "some-message" }]) {
+    const out = await read(query({ prompt: "hello", options: options(extra as Partial<Options>) }));
+    expect(out).toEqual({ seen: ["system", "assistant", "result"], thrown: undefined });
+  }
 });
 
 test("the values the options take are taken", async () => {
