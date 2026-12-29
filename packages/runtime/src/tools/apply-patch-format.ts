@@ -294,11 +294,13 @@ export function applyChunks(originalWithBom: string, displayPath: string, chunks
     let oldLines: readonly string[] = chunk.oldLines;
     let newLines: readonly string[] = chunk.newLines;
     let at = findLines(texts, oldLines, from, chunk.atEnd);
-    // The old lines often end with a blank line that stands for the file's final newline, which the line list does not hold.
-    if (at === undefined && oldLines[oldLines.length - 1] === "") {
+    // A trailing blank can stand for a real final newline. Dropping it in
+    // the middle of a file loses context, and dropping the only line would
+    // match an empty pattern at the cursor regardless of the file's text.
+    if (at === undefined && oldLines.length > 1 && oldLines[oldLines.length - 1] === "" && source.lines.at(-1)?.ending !== undefined) {
       oldLines = oldLines.slice(0, -1);
       if (newLines[newLines.length - 1] === "") newLines = newLines.slice(0, -1);
-      at = findLines(texts, oldLines, from, chunk.atEnd);
+      at = findLines(texts, oldLines, from, true);
     }
     if (at === undefined) {
       throw new PatchMatchError(`chunk ${chunk.index} of "${displayPath}": these lines are not in the file${chunk.context !== undefined ? ` after "${chunk.context}"` : ""}:\n${chunk.oldLines.join("\n")}`);

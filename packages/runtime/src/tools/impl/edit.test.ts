@@ -40,6 +40,38 @@ function readFully(withCompleteRead: SessionReadState, filePath: string): void {
 }
 
 describe("Edit -- input validation", () => {
+  test("a literal edit cannot recode unrelated bytes in a legacy text file", async () => {
+    const { dir, cleanup } = fixtureDir();
+    try {
+      const file = join(dir, "notes.txt");
+      const original = Buffer.from("café\r\nold", "latin1");
+      writeFileSync(file, original);
+      const ctx = makeCtx(dir);
+      readFully(ctx.readState, file);
+      const result = await editExecutor().execute({ file_path: file, old_string: "old", new_string: "new" }, ctx);
+      expect(readFileSync(file)).toEqual(original);
+      expect(result.isError).toBe(true);
+      expect(result.output).toContain("UTF-8");
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("preserves a UTF-8 BOM, a literal replacement character and CRLF", async () => {
+    const { dir, cleanup } = fixtureDir();
+    try {
+      const file = join(dir, "notes.txt");
+      writeFileSync(file, "\ufeffcafé\ufffd\r\nold");
+      const ctx = makeCtx(dir);
+      readFully(ctx.readState, file);
+      const result = await editExecutor().execute({ file_path: file, old_string: "old", new_string: "new" }, ctx);
+      expect(result.isError).toBeUndefined();
+      expect(readFileSync(file)).toEqual(Buffer.from("\ufeffcafé\ufffd\r\nnew"));
+    } finally {
+      cleanup();
+    }
+  });
+
   test("rejects a non-object input", async () => {
     const { dir, cleanup } = fixtureDir();
     try {

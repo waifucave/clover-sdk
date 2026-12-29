@@ -54,6 +54,27 @@ describe("Grep (Phase 3, Lane A, Task 4)", () => {
   });
 
   describe("modes", () => {
+    test("anchored searches and context treat CRLF as a line ending, with no phantom final line", async () => {
+      const file = join(dir, "windows.txt");
+      writeFileSync(file, "first\r\nmatch\r\n\r\nlast\r\n");
+      const r = parse(await runGrep({ pattern: "^match$", output_mode: "content", "-n": true, "-C": 1 }, makeCtx(dir)));
+      expect(r.content?.map((row) => [row.line, row.text])).toEqual([[1, "first"], [2, "match"], [3, ""]]);
+      expect(parse(await runGrep({ pattern: "^$", output_mode: "count" }, makeCtx(dir))).counts).toEqual({ [file]: 1 });
+      writeFileSync(file, "line\n");
+      expect(parse(await runGrep({ pattern: "^$" }, makeCtx(dir))).total).toBe(0);
+      writeFileSync(file, "");
+      expect(parse(await runGrep({ pattern: "^$" }, makeCtx(dir))).total).toBe(0);
+    });
+
+    test("rejects fractional row counts instead of returning invented line numbers", async () => {
+      writeFileSync(join(dir, "a.txt"), "a\nhit\nb");
+      for (const key of ["-B", "-A", "-C", "context", "head_limit", "offset"]) {
+        const r = await runGrep({ pattern: "hit", output_mode: "content", "-n": true, [key]: 0.5 }, makeCtx(dir));
+        expect(r.isError).toBe(true);
+        expect(r.output).toContain(key);
+      }
+    });
+
     test("defaults to files_with_matches", async () => {
       writeFileSync(join(dir, "a.txt"), "needle here");
       writeFileSync(join(dir, "b.txt"), "nothing");
@@ -177,6 +198,31 @@ describe("Grep (Phase 3, Lane A, Task 4)", () => {
   });
 
   describe("head_limit / offset", () => {
+    test("a dense file can be paged near its end without spreading every row onto the stack", async () => {
+      const file = join(dir, "dense.txt");
+      writeFileSync(file, "x\n".repeat(200_000) + "last x");
+      const r = parse(await runGrep({ pattern: "x", output_mode: "content", "-n": true, offset: 199_999, head_limit: 2 }, makeCtx(dir)));
+      expect(r.total).toBe(200_001);
+      expect(r.truncated).toBe(false);
+      expect(r.content?.map((row) => [row.line, row.text])).toEqual([[200_000, "x"], [200_001, "last x"]]);
+    });
+
+    test("a page spanning files counts every occurrence and each shared context line once", async () => {
+      writeFileSync(join(dir, "a.txt"), "first\nx x\nmid\nx\nend");
+      writeFileSync(join(dir, "b.txt"), "begin\nx x");
+      const r = parse(await runGrep({ pattern: "x", output_mode: "content", "-o": true, "-C": 1, offset: 4, head_limit: 4 }, makeCtx(dir)));
+      expect(r.total).toBe(9);
+      expect(r.truncated).toBe(true);
+      expect(r.content?.map((row) => row.text)).toEqual(["x", "end", "begin", "x"]);
+    });
+
+    test("multiline pagination counts skipped matches and keeps the selected starting line", async () => {
+      writeFileSync(join(dir, "a.txt"), "start\nend\n".repeat(500));
+      const r = parse(await runGrep({ pattern: "art\\nen", multiline: true, "-n": true, output_mode: "content", offset: 499, head_limit: 1 }, makeCtx(dir)));
+      expect(r.total).toBe(500);
+      expect(r.content?.map((row) => [row.line, row.text])).toEqual([[999, "start\nend"]]);
+    });
+
     test("total counts files or content rows before offset and limit, including context", async () => {
       writeFileSync(join(dir, "a.txt"), "A\nX\nX");
       writeFileSync(join(dir, "b.txt"), "X");

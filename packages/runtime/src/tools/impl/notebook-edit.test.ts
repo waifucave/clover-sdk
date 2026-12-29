@@ -71,6 +71,26 @@ function readNotebook(filePath: string): { cells: Array<Record<string, unknown>>
 }
 
 describe("NotebookEdit -- input validation", () => {
+  test("leaves a notebook with invalid UTF-8 in another cell intact", async () => {
+    const { dir, cleanup } = fixtureDir();
+    try {
+      const file = join(dir, "notes.ipynb");
+      const original = Buffer.from(JSON.stringify(buildNotebook([
+        { id: "one", cell_type: "markdown", source: "café" },
+        { id: "two", cell_type: "code", source: "old" },
+      ])), "latin1");
+      writeFileSync(file, original);
+      const ctx = makeCtx(dir);
+      readFully(ctx.readState, file);
+      const result = await notebookEditExecutor().execute({ notebook_path: file, cell_id: "two", new_source: "new" }, ctx);
+      expect(readFileSync(file).equals(original)).toBe(true);
+      expect(result.isError).toBe(true);
+      expect(result.output).toContain("UTF-8");
+    } finally {
+      cleanup();
+    }
+  });
+
   test("rejects a non-object input", async () => {
     const { dir, cleanup } = fixtureDir();
     try {

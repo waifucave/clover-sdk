@@ -278,11 +278,15 @@ export async function applyPatchOps(ops: readonly PatchOp[], io: PatchIo, opts: 
       } else if (work.caseOnly === true) {
         // One file whose name changes only in letter case: its text is written in place, then it is renamed.
         const { mtimeMs } = await io.write(work.from, work.content, work.previous, false);
+        const saved: ApplyPatchFile = { path: work.from, type: "update", diff: computeLineDiff(work.previous, work.content), ...(work.note !== undefined ? { note: work.note } : {}) };
+        const index = done.changed.length;
+        done.changed.push(work.from);
+        done.files.push(saved);
         opts.policy?.written?.(work.from, work.previous, work.content, mtimeMs, "carryForward");
         await io.renameCase!(work.from, work.to);
+        done.changed[index] = work.to;
+        done.files[index] = { ...saved, path: work.to, type: "move", movedFrom: work.from };
         opts.policy?.written?.(work.to, work.previous, work.content, mtimeMs, "carryForward");
-        done.changed.push(work.to);
-        done.files.push({ path: work.to, type: "move", movedFrom: work.from, diff: computeLineDiff(work.previous, work.content), ...(work.note !== undefined ? { note: work.note } : {}) });
       } else {
         // As in Codex, a move writes the new file first and only then removes the old one.
         const { mtimeMs } = await io.write(work.to, work.content, work.destPrevious, true);
@@ -293,7 +297,7 @@ export async function applyPatchOps(ops: readonly PatchOp[], io: PatchIo, opts: 
       }
     } catch (err) {
       const written = done.changed.length === 0 ? "No file had been changed before it." : `Already changed: ${done.changed.map((p) => `"${p}"`).join(", ")}.`;
-      const oldFileFailed = work.kind === "move" && done.changed.includes(work.to);
+      const oldFileFailed = work.kind === "move" && !work.caseOnly && done.changed.includes(work.to);
       const failedPath = work.kind === "move" && oldFileFailed ? work.from : target;
       const failedLabel = work.kind === "move" && oldFileFailed ? `removing the old file "${work.from}" (the new file "${work.to}" is written)` : `"${target}"`;
       const rest = prepared.slice(prepared.findIndex((p) => p.work === work) + 1).map((p) => `"${p.work.kind === "move" ? p.work.to : p.work.path}"`);

@@ -54,6 +54,31 @@ describe("parseTaskOutputInput", () => {
 });
 
 describe("TaskOutput executor", () => {
+  test("an interrupted turn stops waiting without stopping the task", async () => {
+    const controller = new AbortController();
+    const ctx = fakeCtx({ signal: controller.signal });
+    const outputPath = join(ctx.tempDir, "interrupted.output");
+    writeFileSync(outputPath, "working");
+    const task = startTracking({ taskId: "interrupt", kind: "bash", outputPath, description: "d" });
+    const pending = taskOutput()({ task_id: "interrupt", block: true, timeout: 250 }, ctx);
+    controller.abort();
+    const result = await pending;
+    expect(result.isError).toBe(true);
+    expect(result.output).toContain("interrupted");
+    expect(task.status).toBe("running");
+  });
+
+  test("a large output preview reports file bytes without cutting a surrogate pair", async () => {
+    const ctx = fakeCtx();
+    const outputPath = join(ctx.tempDir, "preview.output");
+    const text = "a".repeat(29_999) + "🌍" + "b".repeat(200_000);
+    writeFileSync(outputPath, text);
+    startTracking({ taskId: "preview", kind: "bash", outputPath, description: "d" });
+    const res = await taskOutput()({ task_id: "preview", block: false, timeout: 0 }, ctx);
+    expect(res.output.split("\n")[0]?.length).toBe(29_999);
+    expect(res.output).toContain("230003 bytes");
+  });
+
   test("an entirely unknown task_id (no registry entry, no file) is a tool error", async () => {
     const ctx = fakeCtx();
     const res = await taskOutput()({ task_id: "never-existed", block: false, timeout: 0 }, ctx);

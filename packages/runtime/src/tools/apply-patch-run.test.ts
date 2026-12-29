@@ -147,6 +147,17 @@ describe("apply_patch: a move that changes only the name's letter case", () => {
     expect(f.log).toEqual(["write /w/Readme.md", "rename /w/Readme.md /w/README.md"]);
   });
 
+  test("a failed case rename reports the edit already saved under the old name", async () => {
+    const f = foldingIo({ "/w/Readme.md": "a\n" }, true);
+    f.io.renameCase = async () => { throw new Error("file busy"); };
+    const err = await failure(run(wrap("*** Update File: Readme.md", "*** Move to: README.md", "@@", "-a", "+b"), f.io));
+    expect(f.map.get("/w/readme.md")).toEqual({ name: "/w/Readme.md", text: "b\n" });
+    expect(err.changed).toEqual(["/w/Readme.md"]);
+    expect(err.files).toMatchObject([{ path: "/w/Readme.md", type: "update" }]);
+    expect(err.message).toContain('Already changed: "/w/Readme.md"');
+    expect(err.failed).toBe("/w/README.md");
+  });
+
   test("where the files cannot be renamed, the move is refused and nothing is written", async () => {
     const f = foldingIo({ "/w/Readme.md": "a\n" }, false);
     const err = await failure(run(wrap("*** Update File: Readme.md", "*** Move to: README.md", "@@", "-a", "+b"), f.io));

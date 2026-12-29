@@ -8,6 +8,7 @@ import { guestEdit } from "../../guest/file-tools.ts";
 // "edit" operation) and MUST retain Read-deny enforcement on the target -- the latter is the
 // STANDING P2 evaluator's job (findReadDenyBlockingEdit + boundedRoots), composed in BEFORE this
 // executor ever runs; this file never re-implements a permission check of its own.
+import { isUtf8 } from "node:buffer";
 import { fstatSync, lstatSync } from "node:fs";
 import { checkPlannedTarget, closeTarget, openPlanned, planWrite, readAll, refuseHardLinks, replaceContents } from "../no-follow-write.ts";
 import { resolve } from "node:path";
@@ -122,8 +123,8 @@ const editExecutor: ToolExecutor = {
       let note: string | undefined;
       const deps: ReadLadderDeps = { readState: ctx.readState, probeReadAccess: ctx.permissions.probeReadAccess };
       try {
-        originalContent = readAll(target.fd).toString("utf8");
-        const occurrences = countOccurrences(originalContent, parsed.old_string);
+        const bytes = readAll(target.fd);
+        originalContent = bytes.toString("utf8");
 
         // 0.0.80: the read rule by the turn's model class (read-ladder.ts `evaluateEditRead`).
         const decision = evaluateEditRead(
@@ -139,9 +140,12 @@ const editExecutor: ToolExecutor = {
           deps,
         );
         if (!decision.eligible) return errorResult(decision.reason);
+        // Even a single replacement writes the entire file back as UTF-8.
+        if (!isUtf8(bytes)) return errorResult(`"${resolvedPath}" is not valid UTF-8. Editing would change other bytes. Nothing changed.`);
         note = decision.note;
         const withNote = (message: string) => (note !== undefined ? `${message}\n\n${note}` : message);
 
+        const occurrences = countOccurrences(originalContent, parsed.old_string);
         if (occurrences === 0) return errorResult(withNote(`old_string not found in "${resolvedPath}". Nothing changed. Read the current text and match it exactly.`));
         if (occurrences > 1 && !parsed.replace_all) {
           return errorResult(withNote(`old_string appears ${occurrences} times in "${resolvedPath}" -- pass replace_all:true, or include more surrounding context to make it unique`));
