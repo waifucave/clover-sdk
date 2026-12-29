@@ -122,7 +122,7 @@ async function* jsonLines(body: ReadableStream<Uint8Array>, opts: { stallTimeout
 }
 
 /** The stream of one answer as Winter's events. A stream that ends without its `done` line is an answer that broke off. */
-export async function* readOllamaStream(body: ReadableStream<Uint8Array>, opts: { stallTimeoutMs: number; signal?: AbortSignal }): AsyncIterable<ProviderEvent> {
+export async function* readOllamaStream(body: ReadableStream<Uint8Array>, opts: { stallTimeoutMs: number; signal?: AbortSignal; notOllama?: () => void }): AsyncIterable<ProviderEvent> {
   let started = false;
   let calls = 0;
   try {
@@ -130,7 +130,16 @@ export async function* readOllamaStream(body: ReadableStream<Uint8Array>, opts: 
       let chunk: NativeChunk;
       try {
         chunk = JSON.parse(line) as NativeChunk;
+        // A first line that is not one of Ollama's: something else answers at this address. Nothing has been shown.
+        if (!started && opts.notOllama !== undefined && typeof chunk?.message !== "object" && typeof chunk?.done !== "boolean" && typeof chunk?.error !== "string") {
+          opts.notOllama();
+          return;
+        }
       } catch {
+        if (!started && opts.notOllama !== undefined) {
+          opts.notOllama();
+          return;
+        }
         yield failure("Ollama sent a line that is not JSON");
         return;
       }

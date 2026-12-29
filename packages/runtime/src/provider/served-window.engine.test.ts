@@ -28,14 +28,14 @@ afterEach(() => {
 });
 
 /** An Ollama holding `llama3.2` at `window()` tokens of its own, which refuses what doesn't fit; each answer reports `usage()` prompt tokens. */
-function ollama(window: () => number, usage: (turn: number) => number = () => 100, most = Number.MAX_SAFE_INTEGER, loads: (numCtx: number | undefined) => string | undefined = () => undefined): Array<Record<string, any>> {
+function ollama(window: () => number, usage: (turn: number) => number = () => 100, most = Number.MAX_SAFE_INTEGER, loads: (numCtx: number | undefined) => string | undefined = () => undefined, states = true): Array<Record<string, any>> {
   const answered: Array<Record<string, any>> = [];
   let held = window();
   forgetOllama();
   globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
     const path = new URL(String(input)).pathname;
     if (path === "/api/version") return Response.json({ version: "0.40.26" });
-    if (path === "/api/ps") return Response.json({ models: [{ name: "llama3.2:latest", context_length: held }] });
+    if (path === "/api/ps") return states ? Response.json({ models: [{ name: "llama3.2:latest", context_length: held }] }) : new Response("404 page not found", { status: 404 });
     const body = JSON.parse(String(init?.body)) as Record<string, any>;
     const numCtx = body.options?.num_ctx as number | undefined;
     const failure = loads(numCtx);
@@ -159,6 +159,16 @@ describe("the engine works at the window the server states", () => {
     const s = session();
     const result = await s.turn(words(12_000));
     expect(result).toMatchObject({ is_error: true, provider_error_code: "local_model_load_failed", result: "This computer couldn't load llama3.2 with room for 32,768 tokens. Choose a smaller model for this bot." });
+    await s.end();
+  });
+
+  test("a window the server won't state: an overflow is compacted and answered, not sent round again", async () => {
+    const bodies = ollama(() => 65_536, () => 100, Number.MAX_SAFE_INTEGER, () => undefined, false);
+    const s = session();
+    await s.turn(words(36_000, "alfa "));
+    expect(await s.turn(words(36_000, "beta "))).toMatchObject({ is_error: false, result: "answer 2" });
+    expect(s.compaction.calls).toBe(1);
+    expect(bodies.map((b) => b.options?.num_ctx)).toEqual([undefined, undefined]);
     await s.end();
   });
 });

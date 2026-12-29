@@ -14,6 +14,9 @@ const LOAD_WAIT_MS = 5 * 60_000;
 /** Less room than this (or an eighth of a smaller window) leaves no answer to speak of. */
 const LEAST_ANSWER = 1024;
 
+/** Where Ollama's own paths hang from: the configured address less its `/v1`, a path in front of it kept. */
+export const ollamaRoot = (baseUrl: string): string => baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
+
 export interface OllamaServer {
   baseUrl: string;
   policy: EndpointPolicy;
@@ -27,9 +30,9 @@ export interface OllamaServer {
  * (https://docs.ollama.com/api/ps). `undefined` when the server says nothing of it.
  */
 export async function servedWindow(model: string, server: OllamaServer): Promise<number | undefined> {
-  const origin = new URL(server.baseUrl).origin;
+  const root = ollamaRoot(server.baseUrl);
   const ask = async (path: string, body?: unknown): Promise<unknown> => {
-    const response = await fetchDocument(`${origin}${path}`, {
+    const response = await fetchDocument(`${root}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: body === undefined ? server.headers : { ...server.headers, "content-type": "application/json" },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
