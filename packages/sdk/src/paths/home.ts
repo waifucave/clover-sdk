@@ -16,8 +16,9 @@ export function isUnset(value: string | undefined): boolean {
 export type HomeBrand = Pick<BrandProfile, "envPrefix" | "homeDirName">;
 
 /**
- * `<PREFIX>HOME` || `~/<homeDirName>` — mirrors `CLAUDE_CONFIG_DIR`'s env-override semantics
- * (WS-05 §4), with the brand's own token instead of Claude's.
+ * `<PREFIX>HOME` || `~/<homeDirName>/sdk` (`~/<homeDirName>-dev/sdk` under `<PREFIX>PROFILE=dev`) —
+ * mirrors `CLAUDE_CONFIG_DIR`'s env-override semantics (WS-05 §4), with the brand's own token
+ * instead of Claude's.
  *
  * `env` is injectable so tests never read the real process environment; it defaults to
  * `process.env` in production. A1 (fail closed): an absent `brand` means the brand INSTALLED for this
