@@ -4367,16 +4367,37 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   };
 
   // Store failures are auxiliary, never turn-fatal (WS-03 §11 — a mirror failure becomes a
-  // `mirror_error` event, not a retroactive turn failure). P1 has no such event to emit yet, so
-  // this just swallows; a future WS-03 §11/WS-16 mirror-layer task is expected to route the catch
-  // body to that event (T8 fix-wave: this comment previously, and now stale-ly, said "Task 8 is
-  // expected to" — Task 8 shipped without adding it; re-pointed at its real future owner).
+  // `mirror_error` event, not a retroactive turn failure). For the CONVERSATION's own entries the
+  // host is told, in the notice shape it already shows (`informational`, level `warning`): once when
+  // writes begin to fail, and again only after one has succeeded in between. Every other kind of
+  // record stays silent.
+  let conversationUnsaved = false;
+  const conversationWritten = (): void => {
+    conversationUnsaved = false;
+  };
+  const conversationNotWritten = (err: unknown): void => {
+    if (conversationUnsaved) return;
+    conversationUnsaved = true;
+    const why = err instanceof Error ? err.message : String(err);
+    output.write({
+      type: "data",
+      message: {
+        type: "system",
+        subtype: "informational",
+        content: `This conversation is no longer being saved: ${why}. The session goes on, but what is said until a write succeeds again will be missing when it is resumed.`,
+        level: "warning",
+        uuid: randomUUID(),
+        session_id: config.sessionId,
+      },
+    });
+  };
   const recordUser = async (content: string | ContentBlock[], opts?: UserEntryMeta): Promise<void> => {
     if (!store) return;
     try {
       await store.recordUserEntry(content, opts);
-    } catch {
-      /* auxiliary — see comment above */
+      conversationWritten();
+    } catch (err) {
+      conversationNotWritten(err);
     }
   };
   /**
@@ -4551,8 +4572,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     }
     try {
       await store.recordAssistantEntry(persisted, { uuid, ...(effortInSidecar ? {} : (effortStamp ?? {})) });
-    } catch {
-      /* auxiliary — see comment above */
+      conversationWritten();
+    } catch (err) {
+      conversationNotWritten(err);
     }
     // RETURNED so the IN-MEMORY message can carry the same anchor the sidecar record names. Without
     // it a live session's history and the same session's RESUMED history would disagree on every
@@ -6866,7 +6888,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (store === undefined) return;
     try {
       await store.recordUserEntry(text, { origin: { kind: "host-input", inputId } });
-    } catch {
+      conversationWritten();
+    } catch (err) {
+      conversationNotWritten(err);
       return; // auxiliary, like every store write: the journal keeps it `committed` and the restart dedupe decides
     }
     markJournalInputAppended(inputId);
@@ -8685,8 +8709,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       };
       try {
         boundaryWrite = (await store.recordCompactBoundary(boundaryRecord)) ?? undefined;
-      } catch {
-        /* auxiliary, exactly like recordUser/recordAssistant -- a store failure is never turn-fatal */
+        conversationWritten();
+      } catch (err) {
+        conversationNotWritten(err);
       }
     }
 
@@ -9258,8 +9283,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (store?.recordAttachmentEntry === undefined) return;
     try {
       await store.recordAttachmentEntry(attachment);
-    } catch {
-      /* auxiliary, exactly like recordUser/recordAssistant -- a store failure is never turn-fatal */
+      conversationWritten();
+    } catch (err) {
+      conversationNotWritten(err);
     }
   };
 
