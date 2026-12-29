@@ -15,7 +15,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - NotebookEdit: a cell id the notebook does not hold is answered with the ids it does hold; for a notebook whose cells have no ids, the answer says so and names Edit.
 - An `.ipynb` file whose JSON is not a notebook is read as text, and NotebookEdit refuses it in plain words.
 - Grep: a `glob` without a folder in it (`*.ts`) matches files in every folder, as ripgrep's does. It matched only the top folder, so a search could report no matches where there were some.
-- WebFetch and the web package's `fetchWebPage` read a page in the encoding it names (its byte-order mark, its header, or its `<meta>`), so a Shift_JIS or Latin-1 page no longer reaches the model as broken characters. The web package exports `decodeFetchedText`.
+- WebFetch and the web package's `fetchWebPage` read a page in the encoding it names (its byte-order mark, its header, or its `<meta>`), so a Shift_JIS or Latin-1 page no longer reaches the model as broken characters. A page whose `<meta>` names UTF-16 is read as UTF-8, a body that is valid UTF-8 is read as UTF-8 also under a single-byte label (a server's default ISO-8859-1), and a header label no decoder knows leaves the page's `<meta>` to say. The web package exports `decodeFetchedText`.
 - Edit: when `old_string` differs from the file only in its line endings (LF against a CRLF file, or the reverse), the error says so and how to write them.
 - Grep: a file named as the path that is too large to search is an error that says so. It was an empty result.
 - Read: a text file too large to open at once is refused with its size and what to use instead.
