@@ -1064,3 +1064,23 @@ describe("a command the system refuses to start", () => {
     expect(result.output).toEndWith(`The command is ${command.length} characters, more than the system passes to a program at once. Put the long text in a file with Write and name that file in the command.`);
   });
 });
+
+describe("a command that ends without an exit code", () => {
+  const none = { text: "", saved: undefined };
+  const parts = { stdout: none, stderr: none, exitCode: null, timedOut: false, aborted: false, streamKilled: false, timeoutMs: 120000, posture: "sandboxed", sandboxOverrideRequested: false };
+
+  test("one a signal ended says so", () => {
+    expect(formatForegroundResult(parts)).toBe("(no stdout)\n[ended by a signal, with no exit code]");
+  });
+
+  test("one that never started says why", () => {
+    expect(formatForegroundResult({ ...parts, notStarted: "EACCES: permission denied, posix_spawn '/bin/bash'" })).toBe("(no stdout)\n[not started: EACCES: permission denied, posix_spawn '/bin/bash']");
+  });
+
+  test("a signal's end reaches the model through the tool", async () => {
+    const result = await bash()({ command: "kill -KILL $$" }, fakeCtx({ sandboxSettings: { enabled: false } }));
+    expect(result.isError).toBe(true);
+    expect(result.output).toContain("[ended by a signal, with no exit code]");
+    expect(result.output).not.toContain("exit null");
+  });
+});
