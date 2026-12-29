@@ -37,7 +37,8 @@ export interface ImagePrice {
 
 /** US dollars per million tokens. */
 export interface ImageTokenPrice {
-  textIn: number;
+  /** Absent: the provider names no price for words apart. */
+  textIn?: number;
   textCached?: number;
   imageIn: number;
   imageCached?: number;
@@ -139,6 +140,12 @@ const XAI = {
 } as const satisfies Partial<ImageModelDescriptor>;
 const XAI_PAGES = ["https://docs.x.ai/developers/pricing", "https://docs.x.ai/developers/model-capabilities/imagine", "https://docs.x.ai/developers/model-capabilities/images/multi-image-editing", "https://docs.x.ai/developers/release-notes", "https://pypi.org/project/xai-sdk/1.21.0/"];
 
+const OPENROUTER = {
+  provider: "openrouter", endpoint: "https://openrouter.ai/api/v1", protocol: "openrouter-images", authKinds: ["api-key"], keyHeader: "authorization", takes: {}, sizes: { custom: { multipleOf: 16 } }, price: [], built: false, readOn: READ,
+} as const satisfies Partial<ImageModelDescriptor>;
+const OPENROUTER_PAGES = ["https://openrouter.ai/docs/guides/overview/multimodal/image-generation", "https://openrouter.ai/collections/image-models", "https://www.npmjs.com/package/@openrouter/sdk/v/1.5.291"];
+const OPENROUTER_NOTE = "Two of the many its public list names (GET /images/models); each model's own list of what it takes and costs is at /images/models/<model>/endpoints. Its page gives one price for what goes in and none for words apart. The answer says what the request cost.";
+
 export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   { ...OPENAI, id: "openai/gpt-image-2.6-sunburst", upstreamId: "gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
   { ...OPENAI, id: "openai/gpt-image-2.6-flare", upstreamId: "gpt-image-2.6-flare", displayName: "GPT Image 2.6 Flare", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-flare", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
@@ -191,6 +198,8 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
     ...XAI, id: "xai/grok-imagine-image", upstreamId: "grok-imagine-image", displayName: "Grok Imagine Image", sizes: { named: ["1k", "2k"] }, perInputImageUsd: 0.002, price: [{ usd: 0.02, size: "1k" }, { usd: 0.02, size: "2k" }], sources: XAI_PAGES,
     $comment: "The first of the family, still served beside 2.0.",
   },
+  { ...OPENROUTER, id: "openrouter/openai/gpt-image-2.6-sunburst", upstreamId: "openai/gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", tokens: { imageIn: 8, imageCached: 2, imageOut: 30 }, sources: ["https://openrouter.ai/openai/gpt-image-2.6-sunburst", ...OPENROUTER_PAGES], $comment: OPENROUTER_NOTE },
+  { ...OPENROUTER, id: "openrouter/openai/gpt-image-2.6-flare", upstreamId: "openai/gpt-image-2.6-flare", displayName: "GPT Image 2.6 Flare", tokens: { imageIn: 8, imageCached: 2, imageOut: 30 }, sources: ["https://openrouter.ai/openai/gpt-image-2.6-flare", ...OPENROUTER_PAGES], $comment: OPENROUTER_NOTE },
 ];
 
 /** The image models of one connected provider. */
