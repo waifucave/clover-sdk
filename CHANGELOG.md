@@ -59,6 +59,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Several prompts sent together with the input then closed: an agent started by a later one is waited for and its report reaches the model. It was stopped at the session's end.
 - A process that ends in the middle of writing a compaction loses nothing: the boundary and its summary are written together, and a boundary without a summary no longer cuts the resumed conversation.
 - MCP: a server that connects but whose tool list cannot be read no longer leaves its process running.
+- MCP: a server whose process exits while connected is reported as failed, with the last it wrote to stderr, and its tools are withdrawn until it is reconnected; the call that met it says so.
 
 ## 0.0.164
 

@@ -55,4 +55,23 @@ describe("a stdio MCP server on a bad day", () => {
       expect(isRunning(pid())).toBe(false);
     });
   }, TEST_MS);
+
+  test("a server that dies during a call is reported as failed, with what it last said, and its tools are withdrawn", async () => {
+    await withServer("dies", "ok", async ({ lifecycle, call }) => {
+      expect((await call("echo")).output).toBe("hi");
+      const result = await call("die");
+      expect(result.isError).toBe(true);
+      expect(result.output).toContain("the server's process exited");
+      expect(result.output).toContain("panic: the example database went away");
+      const state = lifecycle.stateSource.snapshot()[0]!;
+      expect(state.state).toBe("failed");
+      expect(state.errorCode).toBe("transport_closed");
+      expect(state.error).toContain("panic: the example database went away");
+      expect(getRegisteredTool("mcp__dies__echo")).toBeUndefined();
+      // The host's reconnect starts it again.
+      await lifecycle.controlSeam.reconnect("dies");
+      expect(lifecycle.stateSource.snapshot()[0]!.state).toBe("connected");
+      expect((await call("echo")).output).toBe("hi");
+    });
+  }, TEST_MS);
 });
