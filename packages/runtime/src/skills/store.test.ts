@@ -81,6 +81,11 @@ describe("frontmatter (ported from Norma skills.ts, WS-11 §2.5)", () => {
     }
   });
 
+  test("a refused skill or plugin name is reported with the rule it has to follow", () => {
+    expect(skillNameError("My_Skill")).toBe('invalid skill name "My_Skill": a skill name is 1-64 lowercase letters, digits and hyphens, starting with a letter or digit');
+    expect(pluginNameError("MyPlugin")).toBe('invalid plugin name "MyPlugin": a plugin name is 1-64 lowercase letters, digits and hyphens, starting with a letter or digit, with one leading dot allowed');
+  });
+
   test("the plugin-name jail additionally admits the canonical leading-dot project plugin name", () => {
     expect(pluginNameError(".winter")).toBeNull();
     expect(pluginNameError("my-plugin")).toBeNull();

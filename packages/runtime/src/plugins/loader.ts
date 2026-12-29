@@ -745,8 +745,9 @@ export function loadPlugins(plugins: readonly SdkPluginConfig[] | undefined, opt
     // A manifest `name` overrides it -- and both paths run through the identical jail, which is what
     // makes the project dot-dir qualify as `<projectDir>:<skill>` the same way whichever route named it.
     const name = typeof manifest?.name === "string" && manifest.name.length > 0 ? manifest.name : basename(root);
-    if (pluginNameError(name) !== null) {
-      rejected.push({ path: declaredPath, kind: "invalid-name", reason: `${JSON.stringify(name)} is not a valid plugin name (a qualified skill is "<plugin>:<skill>", so the plugin name may not contain separators)` });
+    const nameError = pluginNameError(name);
+    if (nameError !== null) {
+      rejected.push({ path: declaredPath, kind: "invalid-name", reason: nameError });
       continue;
     }
     if (seenNames.has(name)) {
