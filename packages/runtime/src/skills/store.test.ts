@@ -47,6 +47,11 @@ describe("frontmatter (ported from Norma skills.ts, WS-11 §2.5)", () => {
     expect(parseSkillFile("---\ndescription: Reviews a change\n  before merging.\n---\nbody", "d")?.description).toBe("Reviews a change before merging.");
   });
 
+  test("an indented key is not part of a filled description", () => {
+    expect(parseSkillFile("---\ndescription: Review notes\n  before sharing\n  author: editor\n---\nbody", "d"))
+      .toMatchObject({ description: "Review notes before sharing", author: "editor" });
+  });
+
   test("a description nested under another key is not the skill's description", () => {
     expect(parseSkillFile("---\ndescription: reviews code\nmetadata:\n  description: something else\n---\nbody", "d")?.description).toBe("reviews code");
   });

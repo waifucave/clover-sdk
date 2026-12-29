@@ -107,12 +107,19 @@ export function frontmatterEntries(fm: string): Array<[key: string, value: strin
       }
       let next = i + 1;
       while (next < to && (lines[next]!.text === "" || lines[next]!.indent > indent)) next++;
-      const more = lines.slice(i + 1, next).map((line) => line.text);
       let value = key[2]!.trim();
       const block = /^([|>])[+-]?$/.exec(value);
-      if (block === null) read(i + 1, next);
-      if (block) value = more.join(block[1] === "|" ? "\n" : " ").trim();
-      else if (more.some((line) => line !== "")) value = [value, ...more].filter((line) => line !== "").join(" ");
+      if (block) {
+        value = lines.slice(i + 1, next).map(line => line.text).join(block[1] === "|" ? "\n" : " ").trim();
+      } else {
+        // Plain continuations end at the first nested key. The key and its
+        // children are still read independently with the usual precedence.
+        let end = i + 1;
+        while (end < next && !lines[end]!.key) end++;
+        const more = lines.slice(i + 1, end).map(line => line.text);
+        value = [value, ...more].filter(Boolean).join(" ");
+        read(end, next);
+      }
       if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
       entries.push([key[1]!, value]);
       i = next;
