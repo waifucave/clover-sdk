@@ -620,3 +620,13 @@ describe("MiniMax M4 Highspeed's tool choice", () => {
     }
   });
 });
+
+// Taken only "in non-thinking mode": where no off switch is sent, the model is thinking and the choice goes as auto.
+describe("a forced choice on a model whose thinking was never switched off", () => {
+  const tools = [{ name: "verdict", description: "Give the verdict.", inputSchema: { type: "object", properties: {} } }];
+  test("goes as auto, though the host asked for thinking off", async () => {
+    for (const key of ["alibaba/qwen3.8-2.4t-a95b", "alibaba/qwen3.5-397b-a17b", "tencent-tokenhub/hy4-preview"]) {
+      expect([key, (await bodyOf(key, { tools, toolChoice: { type: "tool", name: "verdict" }, ...OFF }))["tool_choice"]]).toEqual([key, "auto"]);
+    }
+  });
+});

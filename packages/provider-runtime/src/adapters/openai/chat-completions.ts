@@ -683,6 +683,11 @@ export function mapChatTools(tools: TurnRequest["tools"]): unknown[] {
   return (tools ?? []).map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } }));
 }
 
+/** Whether the body itself says not to think. A host's "off" that no field carries leaves the model thinking. */
+function saysThinkingOff(fields: ReturnType<typeof chatThinkingFields>): boolean {
+  return fields.thinking?.type === "disabled" || fields.enable_thinking === false;
+}
+
 /**
  * A forced choice goes as `auto` on a row that lists `tool_choice.any` / `tool_choice.tool`, as on the Messages
  * adapter: the maker refuses it, or ignores it. With thinking off DeepSeek and Tencent TokenHub take both forms and
@@ -911,7 +916,7 @@ export function buildChatBody(
     // iFlytek returns tool calls as one object unless asked for OpenAI's array (`tool_calls_switch`, default false):
     // https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html (read 2026-12-29).
     ...(tools.length > 0 && SPARK_HOSTS.has(providerId) ? { tool_calls_switch: true } : {}),
-    ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice, descriptor?.unsupportedParameters, providerId, !reasoning.enabled) } : {}),
+    ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice, descriptor?.unsupportedParameters, providerId, saysThinkingOff(chatThinkingFields(providerId, descriptor, req.thinking, replayExposedReasoning))) } : {}),
     ...(reasoning.enabled && reasoning.effort !== undefined ? (opts.reasoningParameter === "reasoning-object" ? { reasoning: { effort: reasoning.effort } } : { reasoning_effort: reasoning.effort }) : {}),
     ...(budget !== undefined ? { [budget.field]: budget.value } : {}),
     // Whether to think at all, where that is a field of its own (`./thinking-switch.ts`).
