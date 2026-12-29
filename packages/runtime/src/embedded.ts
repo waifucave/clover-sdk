@@ -301,7 +301,7 @@ export async function runEmbeddedSession(opts: EmbeddedSessionOptions): Promise<
     // resolution failure throws here, before any frame is written, and exits 1 with the detail on
     // stderr (WS-04 §6.1's "exited before init").
     const heldEpoch = opts.linuxSessionAdmission !== undefined ? linuxSessionHeldInputEpoch(opts.linuxSessionAdmission) : undefined;
-    const { config: effectiveConfig, store, initialMessages, approvalStore, autoStateStore, held } = await resolveEngineSession({
+    const { config: effectiveConfig, store, initialMessages, lostBackgroundWork, approvalStore, autoStateStore, held } = await resolveEngineSession({
       heldInputs: heldEpoch !== undefined,
       config,
       resolveWinterHome: () => resolveProductionWinterHome(config, env),
@@ -417,6 +417,7 @@ export async function runEmbeddedSession(opts: EmbeddedSessionOptions): Promise<
         ...(opts.linuxSessionAdmission === undefined ? { unregisteredToolExecutor: stubExecutor } : {}),
         ...(store !== undefined ? { store } : {}),
         ...(initialMessages.length > 0 ? { initialMessages } : {}),
+        ...(lostBackgroundWork !== undefined ? { lostBackgroundWork } : {}),
         // Task 11 (WS-07 §9) / Task 12 (WS-07 §10.5): the same resolved triple as `store`.
         ...(approvalStore !== undefined ? { approvalStore } : {}),
         ...(autoStateStore !== undefined ? { autoStateStore } : {}),
