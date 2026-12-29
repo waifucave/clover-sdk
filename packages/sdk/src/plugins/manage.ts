@@ -265,6 +265,11 @@ async function readKnownMarketplacesFile(o: PluginManagerOptions): Promise<Known
   }
 }
 
+/** The record the file itself holds under `name`: a name every object answers to ("constructor", "toString") is not one. */
+function knownMarketplace(file: KnownMarketplacesFile, name: string): KnownMarketplaceRecord | undefined {
+  return Object.hasOwn(file, name) ? file[name] : undefined;
+}
+
 async function writeKnownMarketplacesFile(path: string, file: KnownMarketplacesFile): Promise<void> {
   // Under the lock, writers are already serialized against each other -- but a READER never takes
   // the lock (claude's own startup read doesn't either), and `readKnownMarketplacesFile` rethrows
@@ -416,7 +421,7 @@ export async function removeMarketplace(o: PluginManagerOptions, name: string): 
   const path = knownMarketplacesPath(o);
   await withMarketplacesLock(path, async () => {
     const file = await readKnownMarketplacesFile(o);
-    if (!(name in file)) throw new PluginManagerError(`marketplace "${name}" is not known`);
+    if (knownMarketplace(file, name) === undefined) throw new PluginManagerError(`marketplace "${name}" is not known`);
     delete file[name];
     await writeKnownMarketplacesFile(path, file);
   });
@@ -428,7 +433,7 @@ export async function updateMarketplace(o: PluginManagerOptions, name?: string):
     const file = await readKnownMarketplacesFile(o);
     const names = name !== undefined ? [name] : Object.keys(file);
     for (const n of names) {
-      const rec = file[n];
+      const rec = knownMarketplace(file, n);
       if (rec === undefined) throw new PluginManagerError(`marketplace "${n}" is not known`);
       if (rec.source.source !== "directory") {
         throw new PluginManagerError(`marketplace "${n}" has source kind "${rec.source.source}", which this build cannot refresh (no network)`);
@@ -446,7 +451,7 @@ export async function updateMarketplace(o: PluginManagerOptions, name?: string):
 
 async function resolvePluginSourcePath(o: PluginManagerOptions, name: string, marketplace: string): Promise<{ installPath: string; version: string | undefined }> {
   const marketplaces = await readKnownMarketplacesFile(o);
-  const rec = marketplaces[marketplace];
+  const rec = knownMarketplace(marketplaces, marketplace);
   if (rec === undefined) throw new PluginManagerError(`marketplace "${marketplace}" is not known -- add it first`);
   if (rec.source.source !== "directory") {
     throw new PluginManagerError(`marketplace "${marketplace}" has source kind "${rec.source.source}", which this build cannot install from (no network)`);
