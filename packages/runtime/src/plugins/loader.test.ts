@@ -148,6 +148,15 @@ describe("loadPlugins: aggregation with resolved absolute paths", () => {
     }
   });
 
+  test("a plugin command and a plugin skill saved with CRLF line endings keep their descriptions", () => {
+    const root = join(mkTemp("winter-plugin-crlf-"), "crlf-plugin");
+    write(join(root, "commands", "tidy.md"), "---\r\ndescription: tidies notes\r\nargument-hint: <folder>\r\n---\r\n\r\nTidy $ARGUMENTS");
+    write(join(root, "skills", "sort", "SKILL.md"), "---\r\ndescription: sorts notes\r\n---\r\n\r\nSort the notes.");
+    const bundle = loadPlugins([{ type: "local", path: root }]).bundles[0]!;
+    expect(bundle.commands[0]).toMatchObject({ name: "tidy", description: "tidies notes", argumentHint: "<folder>" });
+    expect(bundle.skills[0]).toMatchObject({ name: "sort", description: "sorts notes" });
+  });
+
   test("a plugin with none of the optional subdirectories loads as an empty bundle, not an error", () => {
     const parent = mkTemp("winter-plugin-bare-");
     const root = join(parent, "bare");

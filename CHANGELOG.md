@@ -16,6 +16,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Hooks: a hook `timeout` that cannot be kept (zero or below, not a number, or longer than a timer can hold) is reported and the hook runs with the default timeout, instead of timing out at once.
 - Hooks: a `matcher` that is not text (a list, a number) is reported, with the fact that its hooks then run for every call.
 - Hooks: an async hook that exits with an error is reported, with its exit code and the first line it wrote to stderr.
+- Skills, commands and plugin commands: a file saved with Windows (CRLF) line endings keeps its description and argument hint.
 
 ## 0.0.164
 

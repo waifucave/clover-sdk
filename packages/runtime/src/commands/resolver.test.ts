@@ -79,6 +79,16 @@ describe("FilesystemCommandResolver: `.winter/commands/<name>.md` creates `/name
   });
 });
 
+describe("FilesystemCommandResolver: command files saved with CRLF line endings", () => {
+  test("a command saved with CRLF keeps its description and argument hint", async () => {
+    const repo = mkTemp("winter-cmd-crlf-");
+    writeCommand(repo, "tidy", "---\r\ndescription: tidies notes\r\nargument-hint: <folder>\r\n---\r\n\r\nTidy $ARGUMENTS");
+    const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-crlf-home-") });
+    expect(resolver.list()).toContainEqual({ name: "tidy", description: "tidies notes", argumentHint: "<folder>", source: "project" });
+    expect(await resolver.resolve("/tidy notes", repo)).toMatchObject({ kind: "expand", text: "Tidy notes" });
+  });
+});
+
 describe("FilesystemCommandResolver: symlinked command files (WS-21 §6.3 item 1)", () => {
   test("a symlinked command `.md` resolves like a real one (claude parity)", async () => {
     const repo = mkTemp("winter-cmd-link-");

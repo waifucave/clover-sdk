@@ -65,6 +65,11 @@ describe("frontmatter (ported from Norma skills.ts, WS-11 §2.5)", () => {
     expect(parseSkillFile("---\nname: n\ndescription: d\n---\nb", "d")).not.toHaveProperty("author");
   });
 
+  test("a skill saved with CRLF line endings keeps its description and author", () => {
+    const parsed = parseSkillFile("---\r\ndescription: tidies notes\r\nauthor: winter\r\n---\r\n\r\nTidy the notes.\r\n", "tidy");
+    expect(parsed).toEqual({ name: "tidy", description: "tidies notes", body: "Tidy the notes.\r\n", author: "winter" });
+  });
+
   test("the slug jail rejects traversal, nesting, uppercase, underscores, over-length and empty", () => {
     expect(skillNameError("ok-name-9")).toBeNull();
     for (const bad of ["../x", "a/b", "A_B", "a_b", "", ".hidden", "a".repeat(65), "has space"]) {

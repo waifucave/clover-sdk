@@ -310,7 +310,7 @@ function frontmatterAttrs(raw: string): Record<string, string> {
   if (end < 0) return {};
   const attrs: Record<string, string> = {};
   for (const line of raw.slice(3, end).split("\n")) {
-    const m = /^\s*([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)$/.exec(line);
+    const m = /^\s*([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)\r?$/.exec(line);
     if (!m) continue;
     let v = m[2]!.trim();
     if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
