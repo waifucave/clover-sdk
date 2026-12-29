@@ -367,6 +367,13 @@ describe("2026-12-23 refresh", () => {
     for (const id of ["micro", "lite", "pro"]) expect([id, row(`bedrock/amazon.nova-${id}-v1:0`).maxOutputTokens?.value]).toEqual([id, 10_000]);
   });
 
+  // Ark's retirement notice (https://www.volcengine.com/docs/82379/1350667, read 2026-12-29).
+  test("Ark's Seed 2.0 models of 15 February end on the days its notice gives", () => {
+    for (const id of ["code-preview", "lite", "mini"]) expect([id, row(`doubao/doubao-seed-2-0-${id}-260215`).status]).toEqual([id, "deprecated"]);
+    expect(row("doubao/doubao-seed-2-0-pro-260215").endsOn?.value).toBe("2027-01-22");
+    expect(successorOf(catalog, "doubao/doubao-seed-2-0-code-preview-260215")?.key).toBe("doubao/doubao-seed-evolving");
+  });
+
   test("a model with an announced end is served until that day, and has its successor from then on, whatever the catalog's age", () => {
     const on = (key: string, day: string) => [modelEnded(row(key), new Date(`${day}T12:00:00Z`)), successorOf(catalog, key, new Date(`${day}T12:00:00Z`))?.key];
     expect(row("openai/gpt-4o").status).toBe("candidate");
@@ -391,7 +398,9 @@ describe("2026-12-23 refresh", () => {
       "bedrock/us.anthropic.claude-opus-4-1-20250805-v1:0 2027-01-08",
       "bedrock/us.anthropic.claude-opus-4-5-20251101-v1:0 2027-05-23",
       "bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0 2027-04-08",
-      "console/claude-opus-4.5 2027-01-22", "google-openai/gemini-3.1-flash-lite 2027-05-07", "google/gemini-3.1-flash-lite 2027-05-07",
+      "console/claude-opus-4.5 2027-01-22",
+      "doubao/doubao-seed-2-0-pro-260215 2027-01-22",
+      "google-openai/gemini-3.1-flash-lite 2027-05-07", "google/gemini-3.1-flash-lite 2027-05-07",
       "internlm/intern-latest 2027-01-26",
       "internlm/intern-s2 2027-01-26",
       "mistral/codestral-2508 2026-12-31", "mistral/codestral-latest 2026-12-31", "mistral/mistral-large-2512 2027-04-30", "mistral/mistral-medium-3-5 2027-04-30", "mistral/mistral-medium-latest 2027-04-30",

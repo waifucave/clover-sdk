@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Volcano Ark's Seed 2.0 models dated 15 February carry the days its retirement notice gives: Code preview, Lite and Mini have ended, Pro ends on 22 January 2027.
 - Grok: the reasoning a turn was billed for is counted in its output tokens, on the API key and on the account sign-in. xAI reports it beside the answer's tokens rather than inside them.
 - Mistral: an answer cut off by the model's context window (`model_length`) is no longer shown as finished.
 - Mistral: a conversation's requests name its prompt cache (`prompt_cache_key`), so what was already sent is read from the cache at its lower price.

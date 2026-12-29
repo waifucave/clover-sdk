@@ -74739,7 +74739,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "maxOutputTokens": {
         "value": 128000,
         "source": "official-doc",
@@ -74794,6 +74794,13 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
+      "successor": {
+        "value": "doubao-seed-evolving",
+        "source": "official-doc",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1350667 (模型下线公告, read 2026-12-29): end of service 2026-11-24; the replacement it recommends is `doubao-seed-evolving`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T22:00:00Z"
+      },
       "canonicalModelId": "doubao-seed-2.0-code-preview-260215",
       "modelFamily": "other",
       "strength": "medium"
@@ -74847,7 +74854,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "maxOutputTokens": {
         "value": 128000,
         "source": "official-doc",
@@ -74969,7 +74976,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "maxOutputTokens": {
         "value": 128000,
         "source": "official-doc",
@@ -75159,6 +75166,13 @@
         "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-12-29), online inference, CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "declared",
         "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "endsOn": {
+        "value": "2027-01-22",
+        "source": "official-doc",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1350667 (模型下线公告, read 2026-12-29): end of service 2027-01-22 14:00 UTC+8",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T22:00:00Z"
       },
       "canonicalModelId": "doubao-seed-2.0-pro-260215",
       "modelFamily": "other",
