@@ -81296,7 +81296,9 @@
       "providerId": "google",
       "upstreamId": "gemini-3.5-flash",
       "displayName": "Gemini 3.5 Flash",
-      "aliases": [],
+      "aliases": [
+        "gemini-flash-latest"
+      ],
       "endpoints": [
         "chat"
       ],
