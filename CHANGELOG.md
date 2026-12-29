@@ -22,6 +22,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Claude on Bedrock: thinking turned off is said to the model, so the models that think unasked stop.
 - Bedrock: a named tool choice, which only Claude and Nova take, goes to another maker's model as `any`.
 - Bedrock Nova 2 Lite: its thinking is asked for in Nova's own `reasoningConfig`, with the efforts low, medium and high.
+- Azure OpenAI on `/openai/v1`: the request names the connection's deployment, so a deployment called differently from its model is reached.
 
 ## 0.0.164
 

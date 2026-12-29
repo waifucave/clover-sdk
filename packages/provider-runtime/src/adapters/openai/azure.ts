@@ -150,7 +150,9 @@ async function* azureTurn(req: TurnRequest, ctx: ProviderContext, options: Azure
     return;
   }
   if (routing.preview || routing.apiVersion === "v1") {
-    yield* responsesTurn(req, ctx, options, undefined, (baseUrl) => azureTurnUrl(baseUrl, routing), {}, options.websocket ?? {});
+    // On this surface the body's `model` is the deployment's name; `req.model` still finds the model's row.
+    const named = routing.deployment !== undefined && routing.deployment.length > 0 ? { ...options, wireModel: routing.deployment } : options;
+    yield* responsesTurn(req, ctx, named, undefined, (baseUrl) => azureTurnUrl(baseUrl, routing), {}, options.websocket ?? {});
     return;
   }
   yield* chatTurn(req, ctx, options, undefined, (endpoint) => azureTurnUrl(endpoint.baseUrl, routing));

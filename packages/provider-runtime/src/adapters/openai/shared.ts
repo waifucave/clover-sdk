@@ -77,6 +77,8 @@ export type AuthStyle = "bearer" | "azure-api-key";
 export type DescriptorLookup = (providerLocalModelId: string, providerId: string) => WinterModelDescriptor | undefined;
 
 export interface OpenAiAdapterOptions {
+  /** The body's `model` for one turn, where it isn't the model's id (Azure's v1 surface names the deployment). */
+  wireModel?: string;
   /**
    * The adapter's OWN reviewed endpoint — the one `applyPrivilegedHeaders` will speak to. Defaults
    * to the family's vendor URL; overridable at CONSTRUCTION only, which is what lets a fixture point

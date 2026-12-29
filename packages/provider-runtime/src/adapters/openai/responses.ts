@@ -357,6 +357,8 @@ export interface ResponsesInputOptions {
    * `toolResultImagesFor`.
    */
   toolResultImages?: "array" | "follow-up";
+  /** The body's `model`, where the surface names it by something other than the model's id (an Azure deployment). */
+  wireModel?: string;
 }
 
 /** Whether `messages[index]` exists and carries a tool result (the next message of a split tool-result run). */
@@ -627,7 +629,7 @@ export function buildResponsesBody(
   // Codex backend's own tier id); every other row sends its own id and no tier.
   const variant = variantOf(descriptor);
   return {
-    model: wireModelIdFor(req.model, descriptor),
+    model: opts.wireModel ?? wireModelIdFor(req.model, descriptor),
     ...(variant?.field === "service_tier" ? { service_tier: variant.value } : {}),
     ...(req.system !== undefined && req.system.length > 0 ? { instructions: req.system } : {}),
     input: mapResponsesInput(req.messages, {
@@ -1890,6 +1892,7 @@ export async function* responsesTurn(
     });
     const inputOptions: ResponsesInputOptions = {
       toolResultImages: toolResultImagesFor(ctx.connection.providerId),
+      ...(options.wireModel !== undefined ? { wireModel: options.wireModel } : {}),
       onOrphanReasoning: () => ctx.log({ kind: "provider.request.orphan-reasoning", providerId: ctx.connection.providerId }),
     };
     plan = { model: req.model, url: urlFor(endpoint.baseUrl), headers, endpoint, ctx, options, body: JSON.stringify(buildResponsesBody(req, reasoning, descriptor, inputOptions)), streamTools: responsesStreamTools(req, descriptor) };
