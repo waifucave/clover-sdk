@@ -222,3 +222,19 @@ describe("EnterWorktree (task-7 brief)", () => {
     }
   });
 });
+
+describe("EnterWorktree -- the main checkout after a worktree is made in it", () => {
+  test("git offers nothing of the worktree to add or commit", async () => {
+    const repo = mkdtempRepo();
+    await initFixtureRepo(repo);
+    const { ctx } = makeCtx(repo);
+    const result = await enterWorktreeExecutor.execute({ name: "feature" }, ctx);
+    expect(result.isError).toBeUndefined();
+    expect((await runGitFixture(["status", "--porcelain"], repo)).stdout).toBe("");
+    await runGitFixture(["add", "-A"], repo);
+    expect((await runGitFixture(["status", "--porcelain"], repo)).stdout).toBe("");
+    // The worktree itself is an ordinary checkout: a new file there is seen.
+    await Bun.write(join(repo, ".winter", "worktrees", "feature", "new.txt"), "x");
+    expect((await runGitFixture(["status", "--porcelain"], join(repo, ".winter", "worktrees", "feature"))).stdout).toBe("?? new.txt");
+  });
+});

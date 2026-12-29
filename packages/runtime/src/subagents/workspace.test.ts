@@ -90,6 +90,15 @@ describe("createWorkspace (WS-10 §8)", () => {
     }
   });
 
+  test("git in the parent checkout offers nothing of a child's worktree to add or commit", async () => {
+    const cwd = mkdtempRepoDir();
+    await initFixtureRepo(cwd);
+    const result = await createWorkspace({ parentCwd: cwd, isolation: "worktree", agentId: "tidy" });
+    expect(result.ok).toBe(true);
+    const status = Bun.spawnSync(["git", "status", "--porcelain"], { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+    expect(status.stdout.toString()).toBe("");
+  });
+
   test("two concurrent children get two distinct, non-colliding worktree paths", async () => {
     const cwd = mkdtempRepoDir();
     await initFixtureRepo(cwd);
