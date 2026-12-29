@@ -189,6 +189,14 @@ describe("a media address", () => {
     expect(r.kind === "saved" && r.settingsNotApplied).toBe("audio only could not be applied (no ffmpeg was given); the full file was saved");
   });
 
+  row("audio only with a folder that holds no ffprobe: the full file is kept, and the result says why", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
+    const r = await viaDirect(e.ctx, "https://v.example/clip.mp4", { kind: "video", type: "video/mp4" }, undefined,
+      { jobs: e.jobs, programs: () => ({ ytDlp: "/none", jsRuntime: { kind: "deno", path: "/none" }, ffmpegDir: join(e.dir, "no-such-folder") }) }, { audioOnly: true });
+    expect(savedOf(r).kind).toBe("video");
+    expect(r.kind === "saved" && r.settingsNotApplied).toBe("audio only could not be applied (ffprobe could not be started); the full file was saved");
+    expect(e.files().filter((f) => f.endsWith(".mp4"))).toHaveLength(1);
+  });
+
   row("audio only on a file with no sound track: the full file is kept, and the result says so", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
     const ff = makeFakeFfmpeg(join(e.dir, "..", `${basename(e.dir)}-ff`), { codec: "" });
     try {
