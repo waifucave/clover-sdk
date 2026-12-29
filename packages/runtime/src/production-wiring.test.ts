@@ -1606,6 +1606,29 @@ describe("NEW-3: a user-tier bypass defaultMode degrades with a warning instead 
   });
 });
 
+describe("a hook that runs, though not as it was written, is noted", () => {
+  test("a settings timeout and matcher and a host timeout that cannot be kept are notes; an unusable block is a rejection", async () => {
+    writeSettings(home, { hooks: { PreToolUse: [{ matcher: ["Edit"], hooks: [{ type: "command", command: "true", timeout: 0 }, { type: "command" }] }] } });
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s-hook-notes", cwd, model: "winter-test/echo", hooks: { Stop: [{ hookCount: 1, source: "sdk", timeoutSec: -1 }] } } as unknown as RuntimeConfig,
+      env: {},
+      winterHome: home,
+    });
+    try {
+      const about = wiring.warnings.filter((w) => w.includes("hook"));
+      const from = `from user (${join(home, "settings.json")})`;
+      expect(about).toHaveLength(4);
+      expect(about[0]).toBe(`hook block ${from} was rejected: hook 0:1 is not a { type: "command", command } handler`);
+      expect(about[1]).toStartWith(`note on a hook block ${from}: the "matcher" of PreToolUse matcher group 0 is a list;`);
+      expect(about[2]).toStartWith(`note on a hook block ${from}: the "timeout" of PreToolUse hook 0:0 is 0;`);
+      expect(about[3]).toStartWith(`note on a hook from the host's options: the "timeout" of Stop matcher group 0 is -1;`);
+      expect(about.filter((w) => w.includes("rejected"))).toHaveLength(1);
+    } finally {
+      wiring.dispose();
+    }
+  });
+});
+
 describe("a settings defaultMode that is not a permission mode is ignored and reported", () => {
   test.each(["Plan", "acceptedits", ""])("defaultMode %p: the wiring names the file and the valid modes, and the rules beside it still bind", async (mode) => {
     writeSettings(home, { permissions: { defaultMode: mode, deny: ["Bash(rm -rf *)"] } });
