@@ -2285,12 +2285,16 @@ async function resolveAutoDecision(
   ctx: EvaluationContext,
   policyVersion: number,
   carriedTransform: Record<string, unknown> | undefined,
+  reason?: string,
+  blockedPath?: string,
 ): Promise<PermissionDecisionRecord> {
   const verdict = await ctx.autoEngine.classify(call, ctx);
+  const context = reason === undefined ? "" : `${reason} `;
 
   if (verdict.reviewUnavailable !== undefined && verdict.verdict === "no_verdict") {
     const meta: PromptStageMeta = {
-      decisionReason: "Automatic review could not be completed. Do you approve this action?",
+      decisionReason: `${context}Automatic review could not be completed. Do you approve this action?`,
+      ...(blockedPath !== undefined ? { blockedPath } : {}),
       ...(call.toolUseId !== undefined ? { toolUseID: call.toolUseId } : {}),
       ...(call.agentId !== undefined ? { agentID: call.agentId } : {}),
     };
@@ -2332,7 +2336,8 @@ async function resolveAutoDecision(
   // would-prompt call uses — a null promptStage answer still fails closed here, exactly like every
   // other mode's own generic fallback (headless = denied-and-continue, never a hang).
   const meta: PromptStageMeta = {
-    decisionReason: "auto-mode fallback: the classifier is paused after repeated blocks (WS-07 §10.5)",
+    decisionReason: `${context}Automatic review is paused after repeated blocks. Do you approve this action?`,
+    ...(blockedPath !== undefined ? { blockedPath } : {}),
     ...(call.toolUseId !== undefined ? { toolUseID: call.toolUseId } : {}),
     ...(call.agentId !== undefined ? { agentID: call.agentId } : {}),
   };
@@ -2994,7 +2999,7 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
     // (below), in auto and plan alike -- no classifier verdict clears a protected write or a critical
     // removal that will run unsandboxed.
     if (policy.mode === "auto" && !sandboxEscape) {
-      return await resolveAutoDecision(effectiveCall, ctx, policyVersion, carriedTransform);
+      return await resolveAutoDecision(effectiveCall, ctx, policyVersion, carriedTransform, modeResult.message, modeResult.blockedPath);
     }
 
     // Task 12 (WS-07 §6.5's plan classifier borrow, applied to its own §6.7/§6.8 table rows):
@@ -3083,7 +3088,7 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
   // only/bounded-edit at stage 4, no surviving (unsuspended) narrow allow at stage 5 — send it to
   // the classifier.
   if (policy.mode === "auto") {
-    return await resolveAutoDecision(effectiveCall, ctx, policyVersion, carriedTransform);
+    return await resolveAutoDecision(effectiveCall, ctx, policyVersion, carriedTransform, shellGate?.reason);
   }
 
   if (policy.mode === "dontAsk") {

@@ -30,7 +30,7 @@
 import { test, expect, describe } from "bun:test";
 import { mkdtempSync, mkdirSync, symlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { PermissionMode, PermissionRuleValue, PermissionUpdate, RuleSource } from "@waifucave/clover-agent-sdk";
 import {
   evaluate,
@@ -2010,6 +2010,28 @@ describe("Task 12 — auto mode arm: broad-allow suspension at stage 5 (WS-07 §
 });
 
 describe("Task 12 — auto mode arm: 3-consecutive/20-total fallback, end-to-end through evaluate() (WS-07 §10.5)", () => {
+  test("when automatic review fails, the approval card retains the reason and any protected path", async () => {
+    const cases = [
+      { action: call("Edit", { file_path: "/work/notes.txt" }), checks: { ...NO_SPECIAL_CHECKS, isProtectedWrite: () => true }, reason: "protected path", path: true },
+      { action: call("Bash", { command: "cleanup" }), checks: { ...NO_SPECIAL_CHECKS, isCriticalRemoval: () => ({ critical: true, reason: "project folder" }) }, reason: "project folder", path: false },
+      { action: call("Bash", { command: "echo hello > /other/notes.txt" }), checks: NO_SPECIAL_CHECKS, reason: "outside the allowed working directories", path: false },
+    ];
+    for (const { action, checks, reason, path } of cases) {
+      const prompt = spyPromptStage(() => ({ decision: "deny", message: "later" }));
+      const ctx = baseCtx({
+        policy: policy({ mode: "auto" }), promptStage: prompt.stage, specialChecks: checks,
+        autoEngine: createAutoEngine({ sessionId: "review", classifier: createScriptedClassifier({ verdict: "no_verdict", reasonCode: "timeout" }) }),
+      });
+      const result = await evaluate(action, ctx);
+      expect(result.decision).toBe("deny");
+      expect(prompt.calls).toHaveLength(1);
+      const meta = prompt.calls[0]!.meta;
+      expect(meta.decisionReason).toContain(reason);
+      expect(meta.decisionReason).toContain("review");
+      expect(meta.blockedPath).toBe(path ? resolve(ctx.cwd, "notes.txt") : undefined);
+    }
+  });
+
   test("a plan command with no reviewer verdict asks once and explains why approval is needed", async () => {
     for (const reasonCode of ["provider_error", "timeout", "refusal"]) {
       const classifier = createScriptedClassifier({ verdict: "no_verdict", reasonCode });
