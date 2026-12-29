@@ -383,6 +383,15 @@ describe("a media address", () => {
     } finally { await done(e); }
   });
 
+  test("a job manager's waitMs too long for a timer still waits, and a pollMs that is no positive number is the default", async () => {
+    const e = setup({ jobs: { waitMs: 2 ** 31, pollMs: Number.NaN }, table: { "https://v.example/clip.mp4": () => new Response(new ReadableStream<Uint8Array>({ async pull(c) { await new Promise((r) => setTimeout(r, 200)); c.enqueue(mp4(true)); c.close(); } }), { headers: { "content-type": "video/mp4" } }) } });
+    try {
+      expect((await direct(e, "https://v.example/clip.mp4")).kind).toBe("saved");
+      expect(e.jobs.waitMs).toBe(2 ** 31 - 1);
+      expect(e.jobs.pollMs).toBe(new JobManager().pollMs);
+    } finally { await done(e); }
+  });
+
   test("a call's wait ends the call, not the download", async () => {
     const body = () => new ReadableStream<Uint8Array>({ pull(c) { c.enqueue(bytes(10)); return new Promise(() => {}); } });
     const e = setup({ jobs: { waitMs: 150 }, table: { "https://v.example/stall.mp4": () => new Response(body(), { headers: { "content-type": "video/mp4" } }) } });
