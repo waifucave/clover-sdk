@@ -237,7 +237,7 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
   let eventFailure: { value: unknown } | undefined;
 
   try {
-    for await (const event of stream) {
+    consume: for await (const event of stream) {
       if (event.type !== "retry" && event.type !== "rate_limit" && event.type !== "auth_status" && event.type !== "error") committed = true;
       switch (event.type) {
         case "message_start":
@@ -341,7 +341,8 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
           stopReason = event.stopReason;
           stopDetails = event.stopDetails;
           emitter.messageStop(event.stopReason, usage?.outputTokens);
-          break;
+          // Close the iterator here. Nothing after a stop can revise its disposition.
+          break consume;
         case "error":
           // An overflow the stream reported before producing anything is not a committed turn --
           // nothing reached the host, nothing ran -- so it may be compacted and retried.

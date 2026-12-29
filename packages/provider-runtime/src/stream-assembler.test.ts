@@ -14,6 +14,18 @@ const ANTHROPIC: MessageOrigin = { providerId: "anthropic", modelKey: "anthropic
 const OPENROUTER: MessageOrigin = { providerId: "openrouter", modelKey: "openrouter/anthropic/claude-sonnet-5.5", family: "openai" };
 
 describe("foldProviderStream (provider-runtime)", () => {
+  test("a refusal ends the stream even if a second stop and a call follow it", async () => {
+    const raw: AssemblerStreamEvent[] = [];
+    const turn = await foldProviderStream(events([
+      { type: "text_delta", text: "Declined" },
+      { type: "done", stopReason: "refusal" },
+      ...fakeToolCallTurn([{ id: "late", name: "lookup", input: {} }]),
+    ]), { sink: { onStreamEvent: (e) => raw.push(e) } });
+    expect(turn).toMatchObject({ kind: "text", text: "Declined", stopReason: "refusal" });
+    expect(raw.filter((e) => e.type === "message_stop")).toHaveLength(1);
+    expect(raw.at(-1)?.type).toBe("message_stop");
+  });
+
   test("a stream ending without a stop never returns a partial answer or a runnable call", async () => {
     const cuts: ProviderEvent[][] = [
       [],
