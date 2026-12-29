@@ -187,12 +187,14 @@ async function mergeAndRelease(store: WinterCompatibilitySessionStore, key: { pr
 }
 
 export async function renameSession(sessionId: string, name: string, opts?: SessionQueryOptions): Promise<void> {
+  if (typeof name !== "string") throw new TypeError(`renameSession: the name must be a string (got ${name === null ? "null" : typeof name})`);
   const store = openStore(opts);
   const { projectKey } = await resolveSession(store, sessionId, opts?.directory);
   await mergeAndRelease(store, { projectKey, sessionId }, { name });
 }
 
 export async function tagSession(sessionId: string, tags: string[], opts?: SessionQueryOptions): Promise<void> {
+  if (!Array.isArray(tags) || !tags.every((tag) => typeof tag === "string")) throw new TypeError("tagSession: the tags must be an array of strings");
   const store = openStore(opts);
   const { projectKey } = await resolveSession(store, sessionId, opts?.directory);
   await mergeAndRelease(store, { projectKey, sessionId }, { tags });
