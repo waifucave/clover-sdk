@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- Read goes through a file in pieces and holds only the lines it shows, for a PDF's page count too. What the model gets is unchanged. Two lines out of a 224 MB log took 600 MB of memory before and take 13 MB now.
+
 ## 0.0.164
 
 - OpenAI adapters: a turn whose reader leaves while a retry waits, or while the request is still open, ends that work, as on the other adapters.
