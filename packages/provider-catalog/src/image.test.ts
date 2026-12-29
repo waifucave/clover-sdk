@@ -42,6 +42,9 @@ describe("the image catalogue", () => {
     }
     for (const p of IMAGE_ONLY_PROVIDERS) expect(IMAGE_MODELS.some((m) => m.provider === p)).toBe(true);
   });
+  test("Stability has no row: it retired its image API on 10 December 2026 (https://docs.stability.ai/release-notes)", () => {
+    expect(IMAGE_MODELS.filter((m) => m.provider === "stability")).toEqual([]);
+  });
   test("a price is found by size, quality and day, and an end holds from its day on", () => {
     const price = [{ usd: 1, size: "1K", quality: "low" }, { usd: 2, size: "1K", quality: "low", from: "2027-01-01" }, { usd: 3, size: "2K", quality: "low" }];
     const at = (d: string, size?: string) => imagePriceAt({ price }, new Date(d), { quality: "low", ...(size !== undefined ? { size } : {}) });

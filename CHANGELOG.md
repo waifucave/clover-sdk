@@ -21,7 +21,6 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Black Forest Labs' image models: FLUX 3.1 Image, FLUX 3 Image and its Klein, and the five of FLUX.2.
 - Recraft's image models: V4.1 and its Pro, their vector forms, and V4.1 Flash V2.
 - Ideogram's image models: 4.6 and 4.5.
-- Stability AI's image models: Stable Image Ultra and Core.
 - `makeImages({ model, prompt, images?, mask?, size?, aspectRatio?, quality?, count?, format?, transparent?, apiKey? })` in `@waifucave/clover-provider-runtime` makes pictures with OpenAI's and Google's image models. What a model's row doesn't list is refused before anything is sent.
 
 ## 0.0.165

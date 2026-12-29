@@ -20,9 +20,7 @@ export type ImageProtocol =
   /** `POST /v1/images/generations`, answered with addresses to fetch. */
   | "recraft-images"
   /** `POST /v2/image/generate/<model>`. */
-  | "ideogram-generate"
-  /** `POST /v2beta/stable-image/generate/<model>` as a form, answered with the picture's bytes. */
-  | "stability-generate";
+  | "ideogram-generate";
 
 /** What one picture costs. `size` and `quality` say for which; absent: for every one. */
 export interface ImagePrice {
@@ -111,7 +109,7 @@ export interface ImageModelDescriptor {
 export type ImageFormat = "png" | "jpeg" | "webp" | "svg" | "gif";
 
 /** Providers that make pictures and have no language model here. */
-export const IMAGE_ONLY_PROVIDERS: readonly string[] = ["black-forest-labs", "recraft", "ideogram", "stability"];
+export const IMAGE_ONLY_PROVIDERS: readonly string[] = ["black-forest-labs", "recraft", "ideogram"];
 
 const READ = "2026-12-29";
 const OPENAI = {
@@ -168,9 +166,7 @@ const IDEOGRAM = {
   sources: ["https://developer.ideogram.ai/v2/ideogram-api/models", "https://ideogram.ai/pricing/api/"],
 } as const satisfies Partial<ImageModelDescriptor>;
 
-const STABILITY = {
-  provider: "stability", endpoint: "https://api.stability.ai", protocol: "stability-generate", authKinds: ["api-key"], keyHeader: "authorization", sizes: {}, maxCount: 1, formats: ["png", "jpeg", "webp"], built: false, readOn: READ,
-} as const satisfies Partial<ImageModelDescriptor>;
+// Stability AI has no row: it retired its image API on 10 December 2026 (https://docs.stability.ai/release-notes).
 
 export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   { ...OPENAI, id: "openai/gpt-image-2.6-sunburst", upstreamId: "gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
@@ -273,14 +269,6 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   {
     ...IDEOGRAM, id: "ideogram/ideogram-4-5", upstreamId: "ideogram-4-5", displayName: "Ideogram 4.5", takes: {}, transparent: true, maxPromptChars: 10_000, sizes: {}, qualities: ["low", "medium", "high"], price: [{ usd: 0.03, quality: "low" }, { usd: 0.06, quality: "medium" }, { usd: 0.1, quality: "high" }],
     sources: ["https://developer.ideogram.ai/v2/api-reference/images/generate/ideogram-4-5", ...IDEOGRAM.sources], $comment: "It takes pictures; how many wasn't found. A size is one of its presets from 1K to 2K, of which only some were seen. It has a very low quality too, whose price wasn't found.",
-  },
-  {
-    ...STABILITY, id: "stability/ultra", upstreamId: "ultra", displayName: "Stable Image Ultra", takes: { images: 1, imageTypes: ["jpeg", "png", "webp"] }, aspectRatios: ["21:9", "16:9", "3:2", "5:4", "1:1", "4:5", "2:3", "9:16"], price: [{ usd: 0.08 }],
-    sources: ["https://docs.stability.ai/api-reference/generate/stable-image-ultra", "https://docs.stability.ai/pricing"], $comment: "The call names no model: its id is the end of its address. 1024x1024 where no shape is named. A picture given has 64 to 16,384 pixels a side and needs a strength.",
-  },
-  {
-    ...STABILITY, id: "stability/core", upstreamId: "core", displayName: "Stable Image Core", takes: { images: 0 }, aspectRatios: ["21:9", "16:9", "3:2", "5:4", "1:1", "4:5", "2:3", "9:16", "9:21"], price: [{ usd: 0.03 }],
-    sources: ["https://docs.stability.ai/api-reference/generate/stable-image-core", "https://docs.stability.ai/pricing"], $comment: "The call names no model: its id is the end of its address.",
   },
 ];
 
