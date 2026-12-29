@@ -68,10 +68,10 @@ export function classifyContentType(contentType: string): WebPageKind {
   return "binary";
 }
 
-/** XML by its type: `…/xml`, `…/xml-…` or `…+xml`. A type that only has "xml" in a longer name (an office document's) is not. */
+/** XML by its type: `…/xml`, `…/x-xml`, `…/xml-…` or `…+xml`. A type that only has "xml" in a longer name (an office document's) is not. */
 function isXmlType(ct: string): boolean {
   const type = (ct.split(";")[0] ?? "").trim();
-  return /\/xml(-|$)/.test(type) || type.endsWith("+xml");
+  return /\/(x-)?xml(-|$)/.test(type) || type.endsWith("+xml");
 }
 
 function hostOf(url: string): string | undefined {
