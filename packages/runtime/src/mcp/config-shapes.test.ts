@@ -105,15 +105,15 @@ describe("a server entry that cannot be started or reached is listed as failed w
     ["args an object", { command: "example-server", args: { "--stdio": true } }, "stdio MCP server config 'args' must be a list, one entry per argument; got an object"],
     ["args a number", { command: "example-server", args: 5 }, "stdio MCP server config 'args' must be a list, one entry per argument; got a number"],
     ["a url without its scheme", { type: "http", url: "example.invalid/mcp" }, "http MCP server config 'url' must be an http:// or https:// address; got 19 characters that are not a URL with a host"],
-    ["a url of another scheme", { type: "sse", url: "ws://example.invalid/mcp" }, "sse MCP server config 'url' must be an http:// or https:// address; got \"ws://example.invalid/mcp\""],
+    ["a url of another scheme", { type: "sse", url: "ws://example.invalid/mcp" }, "sse MCP server config 'url' must be an http:// or https:// address; got \"ws://example.invalid\""],
   ];
   test.each(cases)("%s", async (_label, entry, error) => {
     expect((await started(entry)).state).toMatchObject({ state: "failed", errorCode: "invalid_config", error });
   }, TEST_MS);
 
-  test("a url is shown by its scheme, host and path only, and by its length when it names no host", async () => {
+  test("a url is shown by its scheme and host only, and by its length when it names no host", async () => {
     const errorFor = async (value: string): Promise<string | undefined> => (await started({ type: "http", url: value })).state.error;
-    expect(await errorFor("ftp://ada:example-password@example.invalid/mcp?key=example-key#example-fragment")).toBe("http MCP server config 'url' must be an http:// or https:// address; got \"ftp://example.invalid/mcp\"");
+    expect(await errorFor("ftp://ada:example-password@example.invalid/mcp?key=example-key#example-fragment")).toBe("http MCP server config 'url' must be an http:// or https:// address; got \"ftp://example.invalid\"");
     for (const value of ["example.invalid/mcp?key=example-key", "ada:example-password@example.invalid/mcp", "https//example.invalid?key=example-key", "data:text/plain,example-key"]) {
       expect(await errorFor(value)).toBe(`http MCP server config 'url' must be an http:// or https:// address; got ${value.length} characters that are not a URL with a host`);
     }

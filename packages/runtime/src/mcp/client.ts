@@ -478,9 +478,8 @@ function describeShape(value: unknown): string {
 }
 
 /**
- * Why `url` is not an http(s) address, or `undefined` when it is one. A URL can carry a secret in its query
- * string, its fragment or its user and password, so only its scheme, host and path are ever shown; of a
- * value that names no host (text that is no URL, or `name:rest`, which reads as one) only the length is.
+ * Show only the scheme and host of an unsupported URL. Paths can carry credentials too.
+ * For a value with no host, report just its length.
  */
 function httpUrlProblem(url: string): string | undefined {
   let parsed: URL | undefined;
@@ -491,7 +490,7 @@ function httpUrlProblem(url: string): string | undefined {
   }
   if (parsed?.protocol === "http:" || parsed?.protocol === "https:") return undefined;
   if (parsed === undefined || parsed.host === "") return `got ${url.length} characters that are not a URL with a host`;
-  const shown = `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+  const shown = `${parsed.protocol}//${parsed.host}`;
   return `got ${JSON.stringify(shown.length > 200 ? `${shown.slice(0, 200)}...` : shown)}`;
 }
 
