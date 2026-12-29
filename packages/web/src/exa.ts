@@ -414,7 +414,7 @@ export interface ExaSearchClientOptions {
 }
 
 export interface ExaSearchClient {
-  /** Never rejects for a search failure (those are typed results); rejects with a `TypeError`, before any request, for an invalid published-date filter. */
+  /** Never rejects for a search failure (those are typed results); rejects with a `TypeError`, before any request, for a `query` that is no string or has no text, or an invalid published-date filter. */
   search(params: ExaSearchParams, options?: { signal?: AbortSignal }): Promise<ExaSearchResult>;
   /** Closes both tiers' connections. Idempotent; never throws. */
   close(): Promise<void>;
@@ -620,7 +620,10 @@ export function createExaSearchClient(options: ExaSearchClientOptions = {}): Exa
       const dates = publishedDateArgs(params, now());
       const filtered = include.length > 0 || exclude.length > 0 || Object.keys(dates).length > 0;
       const tool = filtered ? EXA_ADVANCED_SEARCH_TOOL : EXA_SEARCH_TOOL;
-      const query = typeof params.query === "string" ? params.query : String(params.query);
+      const query: unknown = params.query;
+      if (typeof query !== "string" || query.trim().length === 0) {
+        throw new TypeError(`query must be a string with text in it, got ${typeof query === "string" ? "an empty one" : query === null ? "null" : `a value of type ${typeof query}`}`);
+      }
       const args: Record<string, unknown> = filtered
         ? {
             query,
