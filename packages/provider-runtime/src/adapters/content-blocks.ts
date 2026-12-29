@@ -55,10 +55,17 @@ const PICTURES_READ: ReadonlyMap<string, ReadonlySet<string>> = new Map(
  */
 export function withReadablePictures(req: TurnRequest, providerId: string): TurnRequest {
   const read = PICTURES_READ.get(providerId);
-  if (read === undefined || !req.messages.some((m) => collectImages(m.content).some((i) => !read.has(i.source.media_type)))) return req;
+  // A host's own spelling (`image/jpg`, capitals) is the same type, and goes to the provider under its standard name.
+  const standard = (type: string): string => type.toLowerCase().replace(/^image\/jpg$/, "image/jpeg");
+  const changed = (type: string): boolean => read !== undefined && (standard(type) !== type || !read.has(type));
+  if (read === undefined || !req.messages.some((m) => collectImages(m.content).some((i) => changed(i.source.media_type)))) return req;
   const walk = (blocks: ContentBlockLike[], depth: number): ContentBlockLike[] =>
     blocks.map((block) => {
-      if (block.type === "image" && !read.has(block.source.media_type)) return { type: "text", text: `[an ${block.source.media_type} picture was here; this provider doesn't read that type, so convert it to PNG and read it again to see it]` };
+      if (block.type === "image" && changed(block.source.media_type)) {
+        const type = standard(block.source.media_type);
+        if (read.has(type)) return { ...block, source: { ...block.source, media_type: type } };
+        return { type: "text", text: `[an ${type} picture was here; this provider doesn't read that type, so convert it to PNG and read it again to see it]` };
+      }
       if (block.type === "tool_result" && Array.isArray(block.content) && depth < MAX_BLOCK_DEPTH) return { ...block, content: walk(block.content, depth + 1) };
       return block;
     });

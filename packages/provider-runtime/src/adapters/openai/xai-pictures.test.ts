@@ -38,6 +38,19 @@ describe("a GIF in a Grok conversation", () => {
     expect(body.match(/an image\/gif picture was here/g)).toHaveLength(2);
   });
 
+  test("is not what a JPEG under another spelling is", async () => {
+    let body = "";
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      body = init!.body as string;
+      return new Response("{}", { status: 400 });
+    }) as unknown as typeof fetch;
+    const spelled: TurnRequest["messages"] = [{ role: "user", content: [image("image/jpg"), image("IMAGE/PNG")] }];
+    await collect(adapters.find((a) => a.id === "winter.openai-responses")!.streamTurn({ model: "grok-4.7", messages: spelled }, testContext({ providerId: "xai", baseUrl: "http://127.0.0.1:1/v1", local: true })));
+    expect(body).toContain("data:image/jpeg;base64,");
+    expect(body).toContain("data:image/png;base64,");
+    expect(body).not.toContain("picture was here");
+  });
+
   test("goes as it is to a provider that reads GIFs", async () => {
     expect(await sent("winter.openai-responses", "openai", "gpt-4.1")).toContain("data:image/gif");
   });
