@@ -65,6 +65,8 @@ export interface ConversationModelDescriptor {
 }
 
 const READ = "2026-12-23";
+// Read that day from the maker's published SDK and from its pages as a web search quoted them, not from the pages opened themselves.
+const SEARCHED = "2026-12-29";
 const voices = (list: string, language?: string): ConversationVoice[] => list.split(" ").map((v) => { const [name, id] = v.split("="); return { id: id ?? name!.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), name: name!, ...(language !== undefined ? { language } : {}) }; });
 
 const OPENAI = {
@@ -84,7 +86,8 @@ const OPENAI = {
 // The OpenAI Realtime protocol, which three others speak as well.
 const REALTIME = {
   provider: "openai", endpoint: "https://api.openai.com", authKinds: ["api-key"], words: "itself", settings: ["instructions", "history", "eagerness", "language"], receipts: false, built: true, readOn: READ,
-  price: [], defaultVoice: "marin", voices: voices("Marin Cedar Alloy Ash Ballad Coral Echo Sage Shimmer Verse"),
+  // An hour, by its guide.
+  price: [], maxSeconds: 3_600, defaultVoice: "marin", voices: voices("Marin Cedar Alloy Ash Ballad Coral Echo Sage Shimmer Verse"),
   $comment: "Billed by tokens: a second heard is about 10, a second spoken about 20, and what was said before counts again, mostly at the cached price, with each answer. The person's words are written down by gpt-transcribe, billed beside it.",
 } as const satisfies Partial<ConversationModelDescriptor>;
 const REALTIME_PAGES = ["https://developers.openai.com/api/docs/guides/realtime-conversations", "https://developers.openai.com/api/reference/resources/realtime/client-events", "https://developers.openai.com/api/docs/guides/voice-latency-cost"];
@@ -109,6 +112,10 @@ export const CONVERSATION_MODELS: readonly ConversationModelDescriptor[] = [
   { ...OPENAI, id: "openai/gpt-live-1.1", upstreamId: "gpt-live-1.1", displayName: "GPT Live 1.1", sources: ["https://developers.openai.com/api/docs/models/gpt-live-1.1", "https://developers.openai.com/api/docs/guides/live-conversations"] },
   { ...REALTIME, id: "openai/gpt-realtime-2.1", upstreamId: "gpt-realtime-2.1", displayName: "GPT Realtime 2.1", tokens: { audioIn: 32, audioCached: 0.4, audioOut: 64, textIn: 4, textCached: 0.4, textOut: 24 }, sources: ["https://developers.openai.com/api/docs/models/gpt-realtime-2.1", ...REALTIME_PAGES] },
   { ...REALTIME, id: "openai/gpt-realtime-2.1-mini", upstreamId: "gpt-realtime-2.1-mini", displayName: "GPT Realtime 2.1 mini", tokens: { audioIn: 10, audioCached: 0.3, audioOut: 20, textIn: 0.6, textCached: 0.06, textOut: 2.4 }, sources: ["https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini", ...REALTIME_PAGES] },
+  {
+    ...REALTIME, id: "openai/gpt-realtime-2", upstreamId: "gpt-realtime-2", displayName: "GPT Realtime 2", tokens: { audioIn: 32, audioCached: 0.4, audioOut: 64, textIn: 4, textCached: 0.4, textOut: 24 }, built: false, endsOn: "2027-06-01", successor: "gpt-realtime-2.1", readOn: SEARCHED,
+    sources: ["https://developers.openai.com/api/docs/models/gpt-realtime-2", "https://developers.openai.com/api/docs/deprecations", ...REALTIME_PAGES], $comment: "Listed for its end, never built: its successor costs the same.",
+  },
   {
     id: "xai/grok-voice-3.0", provider: "xai", upstreamId: "grok-voice-3.0", displayName: "Grok Voice 3.0", endpoint: "https://api.grok.com", authKinds: ["api-key"], words: "itself", settings: ["instructions", "history", "language", "terms"],
     // 0.08 USD a minute.

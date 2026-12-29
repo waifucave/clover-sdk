@@ -92,8 +92,8 @@ const ELEVEN_V4 = [
 ] as const;
 
 const OPENAI_ENDS = {
-  provider: "openai", endpoint: "https://api.openai.com/v1", authKinds: ["api-key"], sampleRates: [24_000], built: false, endsOn: "2027-01-06", successor: "gpt-realtime-2.1-mini", readOn: READ,
-  sources: ["https://developers.openai.com/api/docs/deprecations", "https://developers.openai.com/api/docs/guides/text-to-speech", "https://developers.openai.com/api/docs/pricing"],
+  provider: "openai", endpoint: "https://api.openai.com/v1", authKinds: ["api-key"], sampleRates: [24_000], maxChars: 4_096, speed: [0.25, 4], built: false, endsOn: "2027-01-06", successor: "gpt-realtime-2.1-mini", readOn: READ,
+  sources: ["https://developers.openai.com/api/docs/deprecations", "https://developers.openai.com/api/docs/guides/text-to-speech", "https://developers.openai.com/api/docs/pricing", "https://www.npmjs.com/package/openai/v/7.82.1"],
 } as const;
 const OPENAI_WHY = "Listed for its end, never built. Its successor is a conversation model on another call; the page says its speech may not match a text word for word.";
 

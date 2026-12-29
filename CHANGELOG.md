@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 - Image models in the catalogue: `IMAGE_MODELS` in `@waifucave/clover-provider-catalog`, a list of its own with each model's call, sizes, limits, price and end. The package's README has the format.
 - ElevenLabs: Eleven Multilingual v2 speaks, and Eleven v3 is listed. Flash v2.5 and Multilingual v2 take a `speed` from 0.7 to 1.2.
+- OpenAI: GPT Realtime 2.1 and 2.1 mini say how long a conversation may last, GPT Realtime 2 is listed with its end on 2027-06-01, and the three speech models have their longest text and range of speed.
 
 ## 0.0.164
 
