@@ -124,6 +124,14 @@ const OPENAI_PAGES = ["https://developers.openai.com/api/docs/guides/image-gener
 const OPENAI_QUALITIES = ["low", "medium", "high", "xhigh", "max"] as const;
 const OPENAI_NOTE = "Billed by tokens: how many a picture takes depends on its size, quality and model, and the answer says so. A mask is a PNG of the first picture's size, under 4 MB. GIF and SVG are for accounts let into them.";
 
+const GOOGLE = {
+  provider: "google", endpoint: "https://generativelanguage.googleapis.com", protocol: "google-generate-content", authKinds: ["api-key"], keyHeader: "x-goog-api-key", estimated: true, built: false, readOn: READ,
+} as const satisfies Partial<ImageModelDescriptor>;
+const GOOGLE_PAGES = ["https://aistudio.google.com/docs/image-generation", "https://aistudio.google.com/docs/pricing", "https://aistudio.google.com/docs/deprecations"];
+const GOOGLE_TEN = ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] as const;
+const GOOGLE_FOURTEEN = [...GOOGLE_TEN, "1:4", "4:1", "1:8", "8:1"] as const;
+const GOOGLE_NOTE = "Billed by tokens; the price per picture is Google's own reckoning of them. This call has no field for a file's format or for how many pictures.";
+
 export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   { ...OPENAI, id: "openai/gpt-image-2.6-sunburst", upstreamId: "gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
   { ...OPENAI, id: "openai/gpt-image-2.6-flare", upstreamId: "gpt-image-2.6-flare", displayName: "GPT Image 2.6 Flare", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-flare", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
@@ -132,6 +140,36 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   {
     ...OPENAI, id: "openai/gpt-image-2", upstreamId: "gpt-image-2", displayName: "GPT Image 2", qualities: ["low", "medium", "high"], endsOn: "2027-02-10", successor: "gpt-image-2.6-sunburst",
     sources: ["https://developers.openai.com/api/docs/models/gpt-image-2", ...OPENAI_PAGES], $comment: `${OPENAI_NOTE} A see-through background is a preview here. Its page names gpt-image-2.6-flare as a successor too. gpt-image-1, 1-mini and 1.5, chatgpt-image-latest, dall-e-2 and dall-e-3 are shut down and have no row.`,
+  },
+  {
+    ...GOOGLE, id: "google/gemini-nano-banana-3", upstreamId: "gemini-nano-banana-3", displayName: "Gemini Nano Banana 3", takes: { images: 14 }, sizes: { named: ["1K", "2K", "4K", "8K"] }, aspectRatios: GOOGLE_FOURTEEN,
+    price: [{ usd: 0.0336, size: "1K" }, { usd: 0.0504, size: "2K" }, { usd: 0.113, size: "4K" }, { usd: 0.3402, size: "8K" }], tokens: { textIn: 1.5, imageIn: 1.5, imageOut: 30, textOut: 7.5 },
+    sources: ["https://aistudio.google.com/docs/models/gemini-nano-banana-3", ...GOOGLE_PAGES], $comment: GOOGLE_NOTE,
+  },
+  {
+    ...GOOGLE, id: "google/gemini-nano-banana-2.1", upstreamId: "gemini-nano-banana-2.1", displayName: "Gemini Nano Banana 2.1", takes: { images: 14 }, sizes: { named: ["1K", "2K", "4K"] }, aspectRatios: GOOGLE_FOURTEEN,
+    price: [{ usd: 0.0336, size: "1K" }, { usd: 0.0504, size: "2K" }, { usd: 0.113, size: "4K" }], tokens: { textIn: 1.5, imageIn: 1.5, imageOut: 30, textOut: 7.5 },
+    sources: ["https://aistudio.google.com/docs/models/gemini-nano-banana-2.1", ...GOOGLE_PAGES], $comment: GOOGLE_NOTE,
+  },
+  {
+    ...GOOGLE, id: "google/gemini-3-pro-image", upstreamId: "gemini-3-pro-image", displayName: "Gemini 3 Pro Image", takes: { images: 14 }, sizes: { named: ["1K", "2K", "4K"] }, aspectRatios: GOOGLE_TEN,
+    price: [{ usd: 0.134, size: "1K" }, { usd: 0.134, size: "2K" }, { usd: 0.24, size: "4K" }], tokens: { textIn: 2, imageIn: 2, imageOut: 120, textOut: 12 },
+    sources: ["https://aistudio.google.com/docs/models/gemini-3-pro-image", ...GOOGLE_PAGES], $comment: `${GOOGLE_NOTE} Its page's table also shows 1:4, 4:1, 1:8 and 8:1, which another passage gives to other models alone.`,
+  },
+  {
+    ...GOOGLE, id: "google/gemini-3.1-flash-image", upstreamId: "gemini-3.1-flash-image", displayName: "Gemini 3.1 Flash Image", takes: { images: 14 }, sizes: { named: ["512", "1K", "2K", "4K"] }, aspectRatios: GOOGLE_FOURTEEN,
+    price: [{ usd: 0.045, size: "512" }, { usd: 0.067, size: "1K" }, { usd: 0.101, size: "2K" }, { usd: 0.151, size: "4K" }], tokens: { textIn: 0.5, imageIn: 0.5, imageOut: 60, textOut: 3 }, successor: "gemini-nano-banana-2.1",
+    sources: ["https://aistudio.google.com/docs/changelog", ...GOOGLE_PAGES], $comment: `${GOOGLE_NOTE} Deprecated since October 2026; no day is named for its end.`,
+  },
+  {
+    ...GOOGLE, id: "google/gemini-3.1-flash-lite-image", upstreamId: "gemini-3.1-flash-lite-image", displayName: "Gemini 3.1 Flash-Lite Image", takes: {}, sizes: { named: ["1K"] }, aspectRatios: GOOGLE_FOURTEEN,
+    price: [{ usd: 0.0336, size: "1K" }], tokens: { textIn: 0.25, imageIn: 0.25, imageOut: 30, textOut: 1.5 },
+    sources: ["https://aistudio.google.com/docs/models/gemini-3.1-flash-lite-image", ...GOOGLE_PAGES], $comment: `${GOOGLE_NOTE} It takes pictures, and says it isn't made for several at once; no number is given.`,
+  },
+  {
+    ...GOOGLE, id: "google/gemini-2.5-flash-image", upstreamId: "gemini-2.5-flash-image", displayName: "Gemini 2.5 Flash Image", takes: {}, sizes: { named: ["1K"] }, aspectRatios: GOOGLE_TEN,
+    price: [{ usd: 0.039, size: "1K" }], tokens: { textIn: 0.3, imageIn: 0.3, imageOut: 30 }, endsOn: "2027-03-15", successor: "gemini-3.1-flash-lite-image",
+    sources: ["https://aistudio.google.com/docs/models/gemini-2.5-flash-image", ...GOOGLE_PAGES], $comment: `${GOOGLE_NOTE} It works best with up to three pictures; that isn't a limit. The Imagen 4 models are shut down and have no row.`,
   },
 ];
 
