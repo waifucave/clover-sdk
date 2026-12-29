@@ -80,6 +80,12 @@ describe("a model plugin's picture handlers", () => {
     expect(size.calls).toEqual([]);
   });
 
+  test("a quote without a size is for the size Google draws unasked", () => {
+    expect(google.quote({ model: "google/gemini-3.1-flash-image" })).toMatchObject({ usd: 0.067 });
+    expect(google.quote({ model: "google/gemini-3.1-flash-image", size: "512" })).toMatchObject({ usd: 0.045 });
+    expect(google.models().find((m) => m.id === "google/gemini-3.1-flash-image")).toMatchObject({ usd: 0.067 });
+  });
+
   test("ready says when the key isn't there", async () => {
     const fetch = async (): Promise<Response> => { throw Object.assign(new Error("none"), { code: "no_credential" }); };
     expect(await openai.ready(null, { signal: new AbortController().signal, api: { net: { fetch } } })).toEqual({ ready: false, why: "add your OpenAI key in Settings first" });

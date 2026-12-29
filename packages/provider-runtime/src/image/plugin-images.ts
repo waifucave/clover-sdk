@@ -31,7 +31,7 @@ export interface ImageChoice {
   title: string;
   /** What a picture costs, in a few words. */
   words: string;
-  /** One picture at its first size, where the maker states a price for a picture. */
+  /** One picture at the size it has unless asked, where the maker states a price for a picture. */
   usd?: number;
   /** Dollars for a million tokens of a picture, where it is billed by tokens. */
   usdPerMillion?: number;
@@ -91,9 +91,9 @@ const text = (v: unknown): string | undefined => (typeof v === "string" && v !==
 const line = (d: ImageDrawn): Uint8Array => new TextEncoder().encode(`${JSON.stringify(d)}\n`);
 const money = (usd: number): string => `$${usd < 0.01 ? usd.toFixed(4) : Number(usd.toFixed(3)).toString()}`;
 
-/** What one picture costs that day, at the size and quality asked for, else the row's first size. */
+/** What one picture costs that day, at the size and quality asked for. Without a size: Google draws 1K ("If not specified, the model will use default value `1K`", @google/genai 3.12.0), else the row's first. */
 function each(m: ImageModelDescriptor, day: Date, size: string | undefined, quality: string | undefined): number | undefined {
-  const at = size ?? m.sizes.named?.[0];
+  const at = size ?? (m.sizes.named?.includes("1K") === true ? "1K" : m.sizes.named?.[0]);
   return imagePriceAt(m, day, { ...(at !== undefined ? { size: at } : {}), ...(quality !== undefined ? { quality } : {}) });
 }
 
