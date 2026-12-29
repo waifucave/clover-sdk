@@ -20,8 +20,8 @@
 //      not-found branch now emits genuine JSON `{"task":null}` rather than the old bare 4-character
 //      text "null" (a strict improvement: still non-error, now actually parseable-as-the-pinned-shape
 //      by a caller that JSON.parses every result uniformly). Still deliberately distinct from
-//      TaskUpdate's own not-found (a real error there: see note 1's `success:false` path, which is
-//      itself never the tool-call-level `isError` -- only input-SHAPE failures are).
+//      TaskUpdate's own not-found (a real error there: see note 1's `success:false` path, which marks
+//      the call as failed too).
 //   3. TaskList's result envelope: WS-06's own prose ("-> compact rows (...)") does not mention a
 //      wrapper key, and CronList's own prose ("-> jobs with ...") does -- task-6 read this contrast
 //      as "TaskList is genuinely unpinned, unlike CronList". Task 8's capture shows BOTH are pinned
@@ -217,6 +217,10 @@ function parseUpdateInput(raw: unknown): TaskUpdateInput {
   const metadata = raw["metadata"];
   if (metadata !== undefined && !isPlainObject(metadata)) throw new Error("metadata must be an object");
 
+  if (UPDATE_INPUT_TO_ROW_FIELD.every(([key]) => raw[key] === undefined)) {
+    throw new Error(`nothing to change was given: name at least one of ${UPDATE_INPUT_TO_ROW_FIELD.map(([key]) => key).join(", ")}`);
+  }
+
   return {
     taskId,
     ...(subject !== undefined ? { subject } : {}),
@@ -271,14 +275,9 @@ async function executeUpdate(rawInput: unknown, ctx: ToolExecutionContext): Prom
   const beforeStatus = getTask(ctx.sessionId, input.taskId)?.status;
 
   const result = updateTask(ctx.sessionId, input);
-  // T8 note 1 above: pinned TaskUpdateOutput carries success/error INSIDE a normal (non-isError)
-  // result -- unlike input-SHAPE failures (missing/malformed taskId etc, caught above by
-  // parseUpdateInput, which remain isError:true: a call that never resolved to a real taskId has
-  // nothing to echo back in a {success,taskId,...} shape), TaskUpdate's own DOMAIN failures
-  // (not-found / self-reference / unknown-reference) are reported as {success:false, taskId,
-  // updatedFields:[], error} at the payload level, confirmed via ephemeral capture against the
-  // pinned 0.3.250 artifact (derived-shapes-p3-task8.md) -- superseding task-6's own `errorResult()`
-  // choice for this branch (never a case of silently narrowing a ruling: this is new evidence).
+  // T8 note 1 above: the pinned TaskUpdateOutput says a DOMAIN failure (not-found / self-reference /
+  // unknown-reference) in its own fields, {success:false, taskId, updatedFields:[], error}. The payload
+  // keeps that shape, and the call is marked as failed too: nothing was updated.
   if (!result.ok) {
     return {
       output: JSON.stringify({
@@ -287,6 +286,7 @@ async function executeUpdate(rawInput: unknown, ctx: ToolExecutionContext): Prom
         updatedFields: [],
         error: describeUpdateError(result.error),
       }),
+      isError: true,
     };
   }
   const row = result.row;

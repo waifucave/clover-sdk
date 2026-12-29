@@ -168,8 +168,7 @@ describe("TaskUpdate", () => {
   // prose; ephemeral capture against the pinned 0.3.250 artifact (derived-shapes-p3-task8.md) found
   // it: `{ success, taskId, updatedFields, error?, statusChange? }` -- superseding task-6's own
   // choice of mirroring TaskGet's 6-field shape. Domain failures (not-found / self-reference /
-  // unknown-reference) are now reported via `success:false` at the PAYLOAD level, never isError --
-  // only input-shape failures (missing/malformed taskId etc) remain isError:true.
+  // unknown-reference) say `success:false` in that payload, and the call is marked as failed.
   test("success: {success:true, taskId, updatedFields}, no statusChange when status wasn't touched", async () => {
     const created = JSON.parse((await run("TaskCreate", { subject: "s", description: "d" }, makeCtx(SID))).output).task;
     const result = await run("TaskUpdate", { taskId: created.id, subject: "s2" }, makeCtx(SID));
@@ -207,9 +206,15 @@ describe("TaskUpdate", () => {
     expect(JSON.parse(result.output).updatedFields).toEqual(["blocks"]);
   });
 
-  test("unknown taskId: non-error, {success:false, taskId, updatedFields:[], error} (unlike TaskGet's null branch, this echoes success:false rather than a bare null)", async () => {
+  test("a call that names nothing to change is refused, and says what can be changed", async () => {
+    const created = JSON.parse((await run("TaskCreate", { subject: "s", description: "d" }, makeCtx(SID))).output).task;
+    const result = await run("TaskUpdate", { taskId: created.id }, makeCtx(SID));
+    expect(result).toEqual({ output: "Error: nothing to change was given: name at least one of subject, description, activeForm, status, addBlocks, addBlockedBy, owner, metadata", isError: true });
+  });
+
+  test("unknown taskId: the call's error, {success:false, taskId, updatedFields:[], error} (unlike TaskGet's null branch)", async () => {
     const result = await run("TaskUpdate", { taskId: "no-such-id", status: "completed" }, makeCtx(SID));
-    expect(result.isError).toBeUndefined();
+    expect(result.isError).toBe(true);
     const parsed = JSON.parse(result.output);
     expect(parsed.success).toBe(false);
     expect(parsed.taskId).toBe("no-such-id");
@@ -239,10 +244,10 @@ describe("TaskUpdate", () => {
     expect(bRow.blockedBy).toEqual([a.id]);
   });
 
-  test("an unknown reference surfaces a non-error {success:false, error} naming the missing id", async () => {
+  test("an unknown reference is the call's error, {success:false, error} naming the missing id", async () => {
     const a = JSON.parse((await run("TaskCreate", { subject: "a", description: "d" }, makeCtx(SID))).output).task;
     const result = await run("TaskUpdate", { taskId: a.id, addBlocks: ["ghost"] }, makeCtx(SID));
-    expect(result.isError).toBeUndefined();
+    expect(result.isError).toBe(true);
     const parsed = JSON.parse(result.output);
     expect(parsed.success).toBe(false);
     expect(parsed.error).toContain("ghost");
