@@ -626,6 +626,13 @@
         "sourceRef": "scripts/probe-fork-undeclared-tool.ts (WS-24), run live 2026-09-26: A -- a call to a tool absent from `tools` and its result in the history -> 200; B -- a ToolSearch result carrying the definition as text -> the model called the undeclared tool; C -- that call and its result fed back -> 200",
         "confidence": "verified",
         "observedAt": "2026-09-26T00:00:00Z"
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — supportedModels lists claude-sonnet-5; Availability on the Claude API: all models; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
       }
     },
     {
@@ -13578,6 +13585,13 @@
         "confidence": "declared",
         "observedAt": "2026-09-26T00:00:00Z",
         "sourceRef": "https://platform.claude.com/docs/en/models/opus-5-5/migration-guide — \"Don't end messages with a prefilled assistant turn: it is rejected\"; \"Prefilling assistant messages returns a 400 error on Claude Opus 4.6 and later Opus models, including Claude Opus 5.5\"; Sonnet 5 and Opus 5: \"Manual extended thinking, non-default sampling parameters, and assistant prefill return a 400 error on both models\"; the Fable 5.1 guide: prefill \"returns a 400 error, unchanged from Claude Fable 5\". Live gate 2026-09-26 on claude-opus-5-5: \"This model does not support assistant message prefill. The conversation must end with a user message.\""
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — supportedModels lists claude-sonnet-5; Availability on the Claude API: all models; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
       }
     },
     {
@@ -138108,6 +138122,15 @@
           "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort#change-effort-mid-conversation-beta — \"On the Claude API and Claude Models on Google Cloud (Google managed), Claude Haiku 5.5 also supports changing effort mid-conversation with a per-message `output_config`\", beta header mid-conversation-output-config-2026-07-01; with `thinking: disabled` a differing per-message effort returns 400 (Winter sends adaptive thinking whenever it sends per-message effort).",
           "confidence": "declared",
           "observedAt": "2026-10-24T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-29) — supportedModels lists claude-haiku-5-5; `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops a block whose prefix changed instead of a 400",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
         }
       },
       "pricing": {
@@ -138146,6 +138169,52 @@
         "sourceRef": "https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5 — \"Assistant message prefill returns an error\" (Breaking): \"End `messages` with a user turn.\"",
         "confidence": "declared",
         "observedAt": "2026-10-24T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supportedModels lists claude-haiku-5-5; \"Parallel tool use is on by default\", `disable_parallel_tool_use` turns it off",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — supportedModels lists claude-haiku-5-5; Availability on the Claude API: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — supportedModels lists claude-haiku-5-5; Availability on the Claude API: all models; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — supportedModels lists claude-haiku-5-5; the Claude API table lists it as Available",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — \"Tool changes are in beta on the same models as mid-conversation system messages\", which list Claude Haiku 5.5; this header is accepted on the Claude API",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — the header table gives inline-tools-2026-09-15 for the Claude API, on the same models as mid-conversation system messages, which list Claude Haiku 5.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
       }
     },
     {
@@ -138289,6 +138358,15 @@
           "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort#change-effort-mid-conversation-beta — \"On the Claude API and Claude Models on Google Cloud (Google managed), Claude Haiku 5.5 also supports changing effort mid-conversation with a per-message `output_config`\", beta header mid-conversation-output-config-2026-07-01; with `thinking: disabled` a differing per-message effort returns 400 (Winter sends adaptive thinking whenever it sends per-message effort).",
           "confidence": "declared",
           "observedAt": "2026-10-24T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-29) — supportedModels lists claude-haiku-5-5; `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops a block whose prefix changed instead of a 400",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
         }
       },
       "pricing": {
@@ -138327,6 +138405,52 @@
         "sourceRef": "https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5 — \"Assistant message prefill returns an error\" (Breaking): \"End `messages` with a user turn.\"",
         "confidence": "declared",
         "observedAt": "2026-10-24T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supportedModels lists claude-haiku-5-5; \"Parallel tool use is on by default\", `disable_parallel_tool_use` turns it off",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — supportedModels lists claude-haiku-5-5; Availability on the Claude API: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — supportedModels lists claude-haiku-5-5; Availability on the Claude API: all models; \"Custom tool search implementation\": `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — supportedModels lists claude-haiku-5-5; the Claude API table lists it as Available",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — \"Tool changes are in beta on the same models as mid-conversation system messages\", which list Claude Haiku 5.5; this header is accepted on the Claude API",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — the header table gives inline-tools-2026-09-15 for the Claude API, on the same models as mid-conversation system messages, which list Claude Haiku 5.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
       }
     },
     {
