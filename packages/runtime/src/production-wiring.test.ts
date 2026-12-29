@@ -199,9 +199,9 @@ describe("T8 production wiring: the guards it carries", () => {
         // 0.0.80: the row's hand-set class for the read-before-edit rule.
         strength: "strong",
       });
-      // Sonnet 5: effort via output_config, but neither per-message effort nor tool search -- only the
-      // WS-24 live-probe evidence that it takes a call to a tool absent from `tools`.
-      expect(wiring.engineOptions.describeModel("anthropic/claude-sonnet-5")?.wire).toEqual({ undeclaredToolCalls: true });
+      // Sonnet 5: effort via output_config and tools loaded on demand (the tool search page, 2026-12-29),
+      // but no per-message effort; the WS-24 live-probe evidence says it takes a call to a tool absent from `tools`.
+      expect(wiring.engineOptions.describeModel("anthropic/claude-sonnet-5")?.wire).toEqual({ deferredToolLoading: true, undeclaredToolCalls: true });
       // Sonnet 5.5 (2026-09-29): Opus 5.5's wire features -- per-message effort, tool search, mid-conversation
       // system messages and inline tool changes -- on both first-party providers, with its own default
       // effort (`high`). No `undeclaredToolCalls`: that is live-probe evidence only, and no probe has run on it.
@@ -1808,6 +1808,34 @@ describe("WS-13c: the wiring's model-family surface", () => {
     }
   });
 
+  test("a child on a provider this session has no address for is refused by name, not thrown", async () => {
+    const wiring = await buildProductionWiring({ config: localSession("s-foundry-child"), env: {}, winterHome: home, provider: hermetic });
+    try {
+      const child = await wiring.childFactoryOptions.resolveChildProvider!("azure-anthropic/claude-opus-5-6");
+      expect(child).toMatchObject({ refused: { providerId: "azure-anthropic", modelKey: "azure-anthropic/claude-opus-5-6" } });
+      await expect((child as unknown as { provider: { generate(): Promise<never> } }).provider.generate()).rejects.toMatchObject({ code: "endpoint-required" });
+    } finally {
+      wiring.dispose();
+    }
+  });
+
+  test("with no Claude key anywhere, a slot's own probes end at slot-unservable, not at a per-tenant provider", async () => {
+    const wiring = await buildProductionWiring({ config: localSession("s-foundry-slot"), env: {}, winterHome: home, provider: hermetic });
+    try {
+      const resolveSlot = wiring.engineOptions.resolveSlot!;
+      // Nothing here spawns a child: only the background probes a resolution starts can tell the view.
+      let answer = resolveSlot("opus", undefined);
+      for (let i = 0; i < 200 && answer.ok; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        answer = resolveSlot("opus", undefined);
+      }
+      expect(answer).toMatchObject({ ok: false, code: "slot-unservable" });
+      expect(!answer.ok && answer.wouldServe.find((w) => w.providerId === "azure-anthropic")?.why).toBe("no address configured");
+    } finally {
+      wiring.dispose();
+    }
+  });
+
   test("the credential view learns from the child-provider probe, and a slot nothing can serve becomes slot-unservable", async () => {
     const wiring = await buildProductionWiring({ config: localSession("s-slots-warm"), env: {}, winterHome: home, provider: hermetic });
     try {
@@ -1826,7 +1854,8 @@ describe("WS-13c: the wiring's model-family surface", () => {
       const warm = resolveSlot("opus", undefined);
       expect(warm).toMatchObject({ ok: false, code: "slot-unservable" });
       expect(!warm.ok && warm.wouldServe.map((w) => w.providerId).sort()).toEqual(rows.map((r) => r.providerId).sort());
-      expect(!warm.ok && warm.wouldServe.every((w) => w.why === "no credential configured")).toBe(true);
+      // Claude in Microsoft Foundry has no address in this session: a key would not be what is missing.
+      expect(!warm.ok && warm.wouldServe.map((w) => [w.providerId, w.why]).filter(([, why]) => why !== "no credential configured")).toEqual([["azure-anthropic", "no address configured"]]);
       expect(!warm.ok && warm.message).toContain("claude-opus-5.6");
     } finally {
       wiring.dispose();

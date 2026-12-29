@@ -227,3 +227,5 @@ export * from "./local-engine/index.ts";
 export { LOCAL_ENGINE_WAIT_MS, createLocalEngineAdapter } from "./adapters/openai/local-engine.ts";
 // 2026-12-23: speech to text for a recording, over the speech catalogue.
 export * from "./speech/index.ts";
+// 2026-12-29: pictures, over the image catalogue.
+export * from "./image/index.ts";

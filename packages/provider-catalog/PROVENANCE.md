@@ -8,7 +8,7 @@ The committed catalog is the merge of two layers, performed by `scripts/provider
 | Layer | Source | Owner | Present |
 | --- | --- | --- | --- |
 | upstream | `generated/upstream-layer.json`, extracted from the pinned OmniRoute tree by `scripts/provider-source-sync.ts` | the extractor | **yes** — 106 providers, 539 models |
-| overlay | `overlay/providers.json` + `overlay/models.json`, hand-authored and reviewed | Winter | yes — 138 providers, 1648 models |
+| overlay | `overlay/providers.json` + `overlay/models.json`, hand-authored and reviewed | Winter | yes — 145 providers, 1697 models |
 
 **The overlay always wins.** WS-13 §7: live discovery and upstream extraction never silently
 overwrite `official-doc`/`live-probe` overlay entries, so a conflicting upstream row is dropped in
@@ -126,11 +126,11 @@ and wants to refresh this document by name — not a second gate.
 
 <!-- BEGIN GENERATED: admission-tier census (bun run scripts/provenance-tiers.ts) -->
 
-Generated from `generated/catalog.json` (`v3.8.50+winter.1`, 227 provider rows). Do not edit by hand.
+Generated from `generated/catalog.json` (`v3.8.50+winter.1`, 228 provider rows). Do not edit by hand.
 
 | Tier | Rows | What it means |
 | --- | ---: | --- |
-| **fetched-document** | 101 | a vendor page this repository retrieved and read, on a recorded date |
+| **fetched-document** | 102 | a vendor page this repository retrieved and read, on a recorded date |
 | **pinned-upstream** | 99 | the vendor's own site as the pinned upstream product catalog records it, plus that id's own pinned entry — a real, dated reference, but NOT a page read here |
 | **spec-ruling** | 4 | a ruling in an approved spec (or a user ruling recorded in one) admits the PATH; the row's own details are carried from a reviewed ledger entry — `anthropic`, `azure-ai`, `console`, `oci` |
 | **local** | 13 | a local installation on the operator's own machine — there is no third party to be admitted by |
@@ -586,6 +586,11 @@ enumerated them, and a per-tenant row with nothing to seed adds nothing `allowUn
 | --- | --- | --- |
 | `snowflake-cortex` | `https://<account-identifier>.snowflakecomputing.com/api/v2/cortex/v1` | the Cortex REST API's generally available models (✔ in its availability table), **unpriced**: billing is in AI Credits whose USD price depends on the contract and region |
 | `cloudflare-workers-ai` | `https://api.cloudflare.com/client/v4/accounts/<account-id>/ai/v1` | every text-generation model on the pricing page whose model page is live, **priced** from Cloudflare's own USD-per-1M figures |
+
+**2026-12-29 added `azure-anthropic`** (Claude in Microsoft Foundry), from Anthropic's own page: template
+`https://<resource>.services.ai.azure.com/anthropic`, on the shared `winter.anthropic-messages` adapter. Its model rows carry the
+DEFAULT deployment names, which are the vendor's model ids; a deployment given another name is the operator's own and has no row.
+Left out: Mythos (limited access, Entra ID only) and the two `-fast` deployments, whose requests must not carry `speed`.
 
 The Snowflake and Cloudflare model rows depart from the "no model rows" rule above on purpose, and
 the departure is a controller item: their ids are **platform-defined** (the vendor's own model

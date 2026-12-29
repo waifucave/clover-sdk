@@ -108,6 +108,23 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Several prompts sent together with the input then closed: an agent started by a later one is waited for and its report reaches the model. It was stopped at the session's end.
 - A process that ends in the middle of writing a compaction loses nothing: the boundary and its summary are written together, and a boundary without a summary no longer cuts the resumed conversation.
 - `exec`: the manual names the runtime's own tools only. Whether a session can work on other computers, and with which tools, is said by the host in `execManualNote`. A script's basic tools take no `computer` field: a call that carries one is refused by name, as any field its tool does not declare.
+- Claude Haiku 5.5: instructions and tool changes between messages, tools loaded on demand, structured output, parallel calls and the way out of a changed thinking prefix, as Anthropic's pages list them. Claude Sonnet 5 loads tools on demand.
+- Claude in Microsoft Foundry: provider `azure-anthropic`, sixteen models with their limits, prices and cache rules. The connection takes the resource's address (`https://<resource>.services.ai.azure.com/anthropic`) and its key.
+- A provider with an address of the person's own that this session has none for is treated as having no credential: a slot no longer picks it (and says `no address configured`), and a child on it is refused by name.
+- Claude in Microsoft Foundry: checking a key answers `unsupported`, since Foundry has no Models API, instead of a failed check.
+- Image models in the catalogue: `IMAGE_MODELS` in `@waifucave/clover-provider-catalog`, a list of its own with each model's call, sizes, limits, price and end. The package's README has the format.
+- ElevenLabs: Eleven Multilingual v2 speaks, and Eleven v3 is listed. Flash v2.5 and Multilingual v2 take a `speed` from 0.7 to 1.2.
+- OpenAI: GPT Realtime 2.1 and 2.1 mini say how long a conversation may last, GPT Realtime 2 is listed with its end on 2027-06-01, and the three speech models have their longest text and range of speed.
+- xAI: Grok Voice 3.0 says how long a conversation may last, two hours.
+- OpenAI's image models: GPT Image 2.6 and 2.5, Sunburst and Flare, and GPT Image 2 with its end on 2027-02-10.
+- Google's image models: Gemini Nano Banana 3 and 2.1, Gemini 3 Pro Image, 3.1 Flash Image and Flash-Lite Image, and 2.5 Flash Image with its end on 2027-03-15.
+- xAI's image models: Grok Imagine Image 2.0 and the first Grok Imagine Image.
+- OpenRouter's image call, with the two GPT Image 2.6 models.
+- Black Forest Labs' image models: FLUX 3.1 Image, FLUX 3 Image and its Klein, and the five of FLUX.2.
+- Recraft's image models: V4.1 and its Pro, their vector forms, and V4.1 Flash V2.
+- Ideogram's image models: 4.6 and 4.5.
+- `makeImages({ model, prompt, images?, mask?, size?, aspectRatio?, quality?, count?, format?, transparent?, apiKey? })` in `@waifucave/clover-provider-runtime` makes pictures with OpenAI's and Google's image models. What a model's row doesn't list is refused before anything is sent.
+- A stop while a picture or a transcription is arriving is reported as `aborted`, like a stop before it. A picture has ten minutes to begin and five to arrive (`timeoutMs`, `bodyTimeoutMs`).
 
 ### Asian providers
 

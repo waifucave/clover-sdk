@@ -7,7 +7,7 @@
 import { SPEECH_MODELS, speechPriceAt, type SpeechModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createEndpointPolicy } from "../endpoint-policy.ts";
 import { normalizeHttpError } from "../errors.ts";
-import { ProviderRequestError, boundedFetch, providerTransportActive } from "../http.ts";
+import { ProviderRequestError, boundedFetch, callerStopped, providerTransportActive } from "../http.ts";
 import { createRetryPolicy, withRetry } from "../retry.ts";
 import { languageHint, SPEECH_WIRES, type AudioFile } from "./wire.ts";
 
@@ -95,7 +95,10 @@ export async function transcribe(req: TranscribeRequest): Promise<Transcription>
     // Its body could hold the words, so it isn't quoted.
     if (answer === undefined) throw new ProviderRequestError({ code: "server", message: `${model.displayName} answered something that isn't a transcription`, retryable: false });
     return answer;
-  }, createRetryPolicy({ maxRetries: req.retries ?? 2 }), () => {}, req.signal);
+  }, createRetryPolicy({ maxRetries: req.retries ?? 2 }), () => {}, req.signal).catch((err: unknown) => {
+    // A stop while the answer is arriving reaches here as the body's own abort: it is the same stop as one before it.
+    throw req.signal?.aborted === true ? callerStopped() : err;
+  });
 
   const length = said.seconds ?? seconds;
   const costUsd = said.costUsd ?? (length !== undefined ? (length / 3600) * speechPriceAt(price, new Date()) : undefined);

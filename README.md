@@ -21,7 +21,7 @@ refuse that stronger requirement. See the
 | [`@waifucave/clover-agent-sdk`](packages/sdk) | The wrapper: `query()`, the `Options` surface, session management, settings, the transcript store, the brand profile. | npm + GitHub Packages |
 | [`@waifucave/clover-agent-runtime`](packages/runtime) | The agent engine itself, for a host that runs sessions in its own process. Bun only. | npm + GitHub Packages |
 | [`@waifucave/clover-agent-sdk-darwin-arm64`](packages/platform/darwin-arm64) | The compiled `winter` binary the wrapper spawns, for macOS on Apple Silicon. No JavaScript API. | npm + GitHub Packages |
-| [`@waifucave/clover-provider-catalog`](packages/provider-catalog) | The provider/model catalog as inert validated data — 227 providers, 1854 models, with provenance. | npm + GitHub Packages |
+| [`@waifucave/clover-provider-catalog`](packages/provider-catalog) | The provider/model catalog as inert validated data — 228 providers, 1870 models, with provenance. | npm + GitHub Packages |
 | [`@waifucave/clover-provider-runtime`](packages/provider-runtime) | The provider layer: adapters, credential refs, endpoint policy, retry and identity headers. | npm + GitHub Packages |
 | [`@waifucave/clover-conformance`](packages/conformance) | The drop-in conformance corpus: trace normalizer, goldens, pinned-upstream mechanics. | npm + GitHub Packages |
 | [`@waifucave/clover-provider-conformance`](packages/provider-conformance) | The provider-layer conformance harness and its loopback fakes. Bun only. | npm + GitHub Packages |

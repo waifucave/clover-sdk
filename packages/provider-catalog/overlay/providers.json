@@ -5334,6 +5334,43 @@
       "$comment": "Hyperbolic's current inference service. Its previous serverless API was retired and the old address decommissioned (https://hyperbolic.ai/docs/inference/overview.md, read 2026-12-29: \"Requests to the previous base URL now return `404`\"). The row was blocked as a dead endpoint; the maker documents this one."
     },
     {
+      "id": "azure-anthropic",
+      "displayName": "Claude in Microsoft Foundry",
+      "protocols": [
+        "anthropic-messages"
+      ],
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {},
+      "requiresUserEndpoint": true,
+      "endpointTemplate": "https://<resource>.services.ai.azure.com/anthropic",
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.anthropic-messages",
+      "family": "anthropic",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; no live request has been made against this endpoint.",
+          "the endpoint is the OPERATOR'S OWN Foundry resource and is never reviewed by Winter — it is evaluated as a user endpoint",
+          "Microsoft Foundry has no Models API (the page's list of features not supported), so a key cannot be checked by listing models"
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry — Anthropic documentation, retrieved 2026-12-29: requests go to `https://{resource}.services.ai.azure.com/anthropic/v1/messages`; \"Use either the `api-key` or `x-api-key` header\"; the key is the operator's own, from the deployment's Details tab in the Foundry portal.",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
       "id": "vercel-ai-gateway",
       "displayName": "Vercel AI Gateway",
       "protocols": [
