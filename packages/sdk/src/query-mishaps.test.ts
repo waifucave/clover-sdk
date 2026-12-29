@@ -156,14 +156,16 @@ test("a prompt stream without a single item ends the query without an error", as
 });
 
 /** A runtime whose model never answers, and what it was sent. */
-function stuck(): { spawnClaudeCodeProcess: NonNullable<Options["spawnClaudeCodeProcess"]>; proc(): SpawnedRuntimeProcess; sent: string[]; stopped(): boolean } {
+function stuck(): { spawnClaudeCodeProcess: NonNullable<Options["spawnClaudeCodeProcess"]>; proc(): SpawnedRuntimeProcess; sent: string[]; stopped(): boolean; /** The model has a request. */ asked: Promise<void> } {
   const sent: string[] = [];
   let made: SpawnedRuntimeProcess | undefined;
   let stopped = false;
+  let ask!: () => void;
+  const asked = new Promise<void>((resolve) => { ask = resolve; });
   return {
-    sent, proc: () => made!, stopped: () => stopped,
+    sent, proc: () => made!, stopped: () => stopped, asked,
     spawnClaudeCodeProcess: (opts) => {
-      const inner = inMemoryProcess(opts.args, { generate: (request) => new Promise((_, reject) => request.signal?.addEventListener("abort", () => { stopped = true; reject(new Error("stopped")); })) });
+      const inner = inMemoryProcess(opts.args, { generate: (request) => new Promise((_, reject) => { request.signal?.addEventListener("abort", () => { stopped = true; reject(new Error("stopped")); }); ask(); }) });
       made = { stdin: { write: (c) => { sent.push(c); inner.stdin.write(c); }, end: () => inner.stdin.end() }, stdout: inner.stdout, kill: (s) => inner.kill(s), exited: inner.exited, pid: null };
       return made;
     },
@@ -184,7 +186,8 @@ test("leaving a query in the middle of a turn stops the turn, and the runtime le
     }
     const runtime = stuck();
     for await (const _ of query({ prompt: streaming ? prompts() : "think for ever", options: options({ spawnClaudeCodeProcess: runtime.spawnClaudeCodeProcess }) })) {
-      await new Promise((r) => setTimeout(r, 100)); // the turn is under way
+      await runtime.asked; // the turn is under way
+      if (streaming) await new Promise((r) => setTimeout(r, 100)); // and more prompts wait
       break;
     }
     expect(await within(runtime.proc().exited, 3_000)).toEqual({ code: 0, signal: null });
