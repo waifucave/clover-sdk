@@ -78,6 +78,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - MCP: a stdio server that cannot be started says so usefully when its `command` holds its arguments in one string, or when the folder it is started in does not exist (before, the program itself was reported missing).
 - Hooks: a command hook whose working folder no longer exists fails naming that folder (code `working_folder_missing`) instead of reporting the shell as missing.
 - Plugins: a plugin that settings turn on but that is not installed, and an install registry that cannot be read, are reported in the session's warnings instead of the plugin silently not loading.
+- MCP: a call the server does not answer in time fails saying how many seconds were waited, in place of "Request timed out".
 
 ## 0.0.164
 

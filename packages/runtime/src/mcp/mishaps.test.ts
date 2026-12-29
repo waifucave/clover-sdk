@@ -92,6 +92,19 @@ describe("a stdio MCP server on a bad day", () => {
   }, TEST_MS);
 });
 
+describe("a stdio MCP server that does not answer", () => {
+  test("a call that gets no answer fails after the tool timeout, saying how long it waited", async () => {
+    await withServer("silent", "ok", async ({ lifecycle, call }) => {
+      const result = await call("silent");
+      expect(result.isError).toBe(true);
+      expect(result.output).toContain("the server did not answer within 2 seconds");
+      // The server is still there for the next call.
+      expect(lifecycle.stateSource.snapshot()[0]!.state).toBe("connected");
+      expect((await call("echo")).output).toBe("hi");
+    });
+  }, TEST_MS);
+});
+
 describe("a stdio MCP server that cannot be started", () => {
   async function failureOf(config: { command: string; args?: string[] }, cwd: string): Promise<string> {
     const lifecycle = createMcpLifecycle({ cwd, servers: [{ name: "unstartable", origin: "explicit", config: { ...config, env: {} } }], envConfig: ENV, elicitationAsk: createElicitationAsker(undefined) });

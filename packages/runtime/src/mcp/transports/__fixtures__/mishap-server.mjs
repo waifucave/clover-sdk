@@ -5,8 +5,7 @@
 //   --pid-file <path>  write this process's pid there at start, so a test can see whether it still runs
 //
 // Every mode serves these tools: `echo` (answers "hi"), `die` (the process exits during the call),
-// `structured` (a result with `structuredContent` and no content items), `chatter` (prints a line that is
-// not JSON-RPC to stdout and never answers).
+// `structured` (a result with `structuredContent` and no content items), `silent` (never answers).
 const args = process.argv.slice(2);
 const flag = (name) => {
   const at = args.indexOf(name);
@@ -34,7 +33,7 @@ function handle(message) {
   if (method === "tools/list") {
     // "bad-tool-list": the list is not a list.
     if (mode === "bad-tool-list") return reply(id, { tools: "none today" });
-    reply(id, { tools: ["echo", "die", "structured", "chatter"].map((name) => ({ name, inputSchema: objectSchema })) });
+    reply(id, { tools: ["echo", "die", "structured", "silent"].map((name) => ({ name, inputSchema: objectSchema })) });
     return;
   }
   if (method === "tools/call") {
@@ -44,10 +43,7 @@ function handle(message) {
       process.exit(1);
     }
     if (params.name === "structured") return reply(id, { content: [], structuredContent: { answer: 42 } });
-    if (params.name === "chatter") {
-      process.stdout.write("debug: handling the call\n");
-      return;
-    }
+    if (params.name === "silent") return;
   }
   if (id !== undefined) send({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
 }

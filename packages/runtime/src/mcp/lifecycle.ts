@@ -32,7 +32,7 @@ import type { McpServerState, McpServerStateKind, McpServerStateSource } from ".
 import type { McpControlSeam } from "./control-seam.ts";
 import type { McpEnvConfig } from "./env.ts";
 import { capMcpOutput } from "./output-cap.ts";
-import { TOOL_USE_ID_META_KEY, classifyMcpAuthFailure, connectMcpServer, insufficientScopeOf, isMcpSessionGone, McpConnectError, type McpToolInfo, type ConnectedMcpClient } from "./client.ts";
+import { TOOL_USE_ID_META_KEY, classifyMcpAuthFailure, connectMcpServer, insufficientScopeOf, isMcpRequestTimeout, isMcpSessionGone, McpConnectError, type McpToolInfo, type ConnectedMcpClient } from "./client.ts";
 import { createSessionAuthProvider, type McpSessionAuthProvider, type McpSessionOAuth } from "../mcp-auth/session-provider.ts";
 import { validateMcpOAuthConfig } from "../mcp-auth/config.ts";
 import type { ElicitationAsker } from "./elicitation.ts";
@@ -919,6 +919,9 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
               if (attempt === 0 && (await renewConnection(slot, called))) continue;
               return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: the server no longer knows this session (HTTP 404)${slot.error !== undefined ? `, and connecting again failed: ${slot.error}` : ""}`, isError: true };
             }
+            // No answer in time: say how long was waited, so the next step (a smaller request, a longer
+            // `timeout` on the server's config) can be chosen.
+            if (isMcpRequestTimeout(err)) return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: the server did not answer within ${Math.round(timeoutMs / 1000)} seconds, so the call was given up (the server may still be working on it)`, isError: true };
             const message = errorText(err);
             return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: ${message}`, isError: true };
           }
