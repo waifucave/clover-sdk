@@ -327,10 +327,18 @@ describe("the query", () => {
   test("a query that is missing, no string, or empty is refused with a TypeError before any request", async () => {
     await withFake({}, async (endpoint, seen) => {
       const c = client(endpoint);
-      for (const query of [undefined, null, 42, {}, "", "   "]) {
+      for (const query of [undefined, null, 42, {}, ""]) {
         await assert.rejects(c.search({ query } as never), TypeError, JSON.stringify(query));
       }
       assert.equal(seen.length, 0);
+      await c.close();
+    });
+  });
+
+  test("a query of spaces is searched as it is", async () => {
+    await withFake({}, async (endpoint) => {
+      const c = client(endpoint);
+      assert.equal((await c.search({ query: "  " })).ok, true);
       await c.close();
     });
   });
