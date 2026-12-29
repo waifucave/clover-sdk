@@ -115,6 +115,15 @@ export interface ResolveMcpServerSourcesResult {
 
 const KNOWN_TYPES = new Set(["stdio", "http", "sse", "sdk"]);
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** What a wrongly shaped config value is, for a rejection's reason. */
+function describeShape(value: unknown): string {
+  return value === null ? "null" : Array.isArray(value) ? "a list" : typeof value === "object" ? "an object" : typeof value === "string" ? "text" : `a ${typeof value}`;
+}
+
 // WS-09 §1.1: "the ordinary McpServerConfig union does not accept that backend-private variant
 // [claudeai-proxy]... Winter MUST NOT accept or emulate it at runtime" -- checked FIRST, ahead of
 // the generic unknown-type rejection below, so its own rejection reason names the exact thing WS-09
@@ -133,13 +142,28 @@ function validateServerConfig(raw: unknown): { ok: true; config: McpServerConfig
   // `type` absent or "stdio" -- WS-09 derived-shapes item (a): `type` is the ONLY optional
   // discriminant of the four variants; absence structurally means stdio.
   if (type === undefined || type === "stdio") {
-    if (typeof (raw as { command?: unknown }).command !== "string") {
+    const { command, args, env } = raw as { command?: unknown; args?: unknown; env?: unknown };
+    if (typeof command !== "string") {
       return { ok: false, reason: "stdio MCP server config is missing a string 'command'" };
     }
+    // The shapes a start would otherwise trip over with the system's words for it: an empty program
+    // name, arguments written as one string (taken one character each), an `env` that is not a map.
+    if (command.trim() === "") return { ok: false, reason: "stdio MCP server config has an empty 'command'" };
+    if (args !== undefined && !Array.isArray(args)) return { ok: false, reason: `stdio MCP server config 'args' must be a list, one entry per argument; got ${describeShape(args)}` };
+    if (env !== undefined && !isPlainRecord(env)) return { ok: false, reason: `stdio MCP server config 'env' must be an object of variable name to value; got ${describeShape(env)}` };
   } else if (type === "http" || type === "sse") {
-    if (typeof (raw as { url?: unknown }).url !== "string") {
+    const { url, headers } = raw as { url?: unknown; headers?: unknown };
+    if (typeof url !== "string") {
       return { ok: false, reason: `${type} MCP server config is missing a string 'url'` };
     }
+    let protocol: string | undefined;
+    try {
+      protocol = new URL(url).protocol;
+    } catch {
+      protocol = undefined;
+    }
+    if (protocol !== "http:" && protocol !== "https:") return { ok: false, reason: `${type} MCP server config 'url' must be an http:// or https:// address; got ${JSON.stringify(url.length > 200 ? `${url.slice(0, 200)}...` : url)}` };
+    if (headers !== undefined && !isPlainRecord(headers)) return { ok: false, reason: `${type} MCP server config 'headers' must be an object of header name to value; got ${describeShape(headers)}` };
   } else {
     // type === "sdk"
     if (typeof (raw as { name?: unknown }).name !== "string") {
