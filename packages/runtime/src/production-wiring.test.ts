@@ -1806,7 +1806,7 @@ describe("WS-13c: the wiring's model-family surface", () => {
         answer = resolveSlot("opus", undefined);
       }
       expect(answer).toMatchObject({ ok: false, code: "slot-unservable" });
-      expect(!answer.ok && answer.wouldServe.some((w) => w.providerId === "azure-anthropic")).toBe(true);
+      expect(!answer.ok && answer.wouldServe.find((w) => w.providerId === "azure-anthropic")?.why).toBe("no address configured");
     } finally {
       wiring.dispose();
     }
@@ -1830,7 +1830,8 @@ describe("WS-13c: the wiring's model-family surface", () => {
       const warm = resolveSlot("opus", undefined);
       expect(warm).toMatchObject({ ok: false, code: "slot-unservable" });
       expect(!warm.ok && warm.wouldServe.map((w) => w.providerId).sort()).toEqual(rows.map((r) => r.providerId).sort());
-      expect(!warm.ok && warm.wouldServe.every((w) => w.why === "no credential configured")).toBe(true);
+      // Claude in Microsoft Foundry has no address in this session: a key would not be what is missing.
+      expect(!warm.ok && warm.wouldServe.map((w) => [w.providerId, w.why]).filter(([, why]) => why !== "no credential configured")).toEqual([["azure-anthropic", "no address configured"]]);
       expect(!warm.ok && warm.message).toContain("claude-opus-5.6");
     } finally {
       wiring.dispose();

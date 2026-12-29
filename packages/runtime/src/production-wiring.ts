@@ -1510,6 +1510,9 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   const CREDENTIAL_PRESENCE_TTL_MS = 5_000;
   const credentialPresence = new Map<string, { present: boolean; at: number }>();
   const credentialProbesInFlight = new Set<string>();
+  /** Providers that are absent because their address is the person's own and this session has none. */
+  const withoutAddress = new Set<string>();
+  const absentWhy = (providerId: string): string | undefined => (withoutAddress.has(providerId) ? "no address configured" : undefined);
   const probeCredentialPresence = async (providerId: string): Promise<boolean> => {
     if (providerId === providerWiring.sessionProviderId()) return true;
     const rowKey = slotCatalog.models.find((m) => m.providerId === providerId)?.key;
@@ -1519,9 +1522,13 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     let material;
     try {
       material = providerWiring.describeTargetMaterial(resolvedRow);
+      withoutAddress.delete(providerId);
     } catch (err) {
-      // A per-tenant provider this session has no address for can serve nothing here: the same answer as no credential.
-      if (err instanceof WinterProviderResolutionError && err.code === "endpoint-required") return false;
+      // A per-tenant provider this session has no address for can serve nothing here: absent, and said as what it is.
+      if (err instanceof WinterProviderResolutionError && err.code === "endpoint-required") {
+        withoutAddress.add(providerId);
+        return false;
+      }
       throw err;
     }
     // Only a `provider-record` target needs a store lookup; `route`/`session` material IS configured
@@ -1657,6 +1664,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
       vertexLocation: config.provider?.connection?.location,
       requested,
       hasCredential: credentialPresent,
+      absentWhy,
       providerEnabled,
       preferredProviders: preferredProviders(),
       ...(custom !== undefined ? { customSlots: custom } : {}),
@@ -1946,6 +1954,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
                     active: { family: "", source: "custom", slots: [{ name: LISTING_PROBE_SLOT_NAME, canonicalModelId, description: "", reason: "" }] },
                     requested: LISTING_PROBE_SLOT_NAME,
                     hasCredential: credentialPresent,
+                    absentWhy,
                     providerEnabled,
                     preferredProviders: preferredProviders(),
                     customSlots: [{ name: LISTING_PROBE_SLOT_NAME, model: canonicalModelId, ...(provider !== undefined ? { provider } : {}) }],
@@ -2128,6 +2137,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
         } catch (err) {
           // A per-tenant provider this session has no address for: refused like a missing credential.
           if (!(err instanceof WinterProviderResolutionError) || err.code !== "endpoint-required") throw err;
+          withoutAddress.add(resolvedChild.providerId);
           recordCredentialPresence(resolvedChild.providerId, false);
           return refusedChild(err, err.message);
         }

@@ -8,7 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 - Claude Haiku 5.5: instructions and tool changes between messages, tools loaded on demand, structured output, parallel calls and the way out of a changed thinking prefix, as Anthropic's pages list them. Claude Sonnet 5 loads tools on demand.
 - Claude in Microsoft Foundry: provider `azure-anthropic`, sixteen models with their limits, prices and cache rules. The connection takes the resource's address (`https://<resource>.services.ai.azure.com/anthropic`) and its key.
-- A provider with an address of the person's own that this session has none for is treated as having no credential: a slot no longer picks it, and a child on it is refused by name.
+- A provider with an address of the person's own that this session has none for is treated as having no credential: a slot no longer picks it (and says `no address configured`), and a child on it is refused by name.
 - Claude in Microsoft Foundry: checking a key answers `unsupported`, since Foundry has no Models API, instead of a failed check.
 - Image models in the catalogue: `IMAGE_MODELS` in `@waifucave/clover-provider-catalog`, a list of its own with each model's call, sizes, limits, price and end. The package's README has the format.
 - ElevenLabs: Eleven Multilingual v2 speaks, and Eleven v3 is listed. Flash v2.5 and Multilingual v2 take a `speed` from 0.7 to 1.2.

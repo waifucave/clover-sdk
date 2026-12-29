@@ -218,6 +218,8 @@ export interface SlotProviderResolutionInput {
   active: ActiveSlotSet;
   requested: string;
   hasCredential: (providerId: string) => CredentialPresence;
+  /** Why an `absent` provider is absent, where it is something else than a missing credential. */
+  absentWhy?: (providerId: string) => string | undefined;
   providerEnabled: (providerId: string) => boolean;
   preferredProviders: readonly string[];
   /**
@@ -344,7 +346,7 @@ function resolveCanonical(input: CanonicalResolutionInput): SlotProviderResoluti
     // (see `orderCandidates`) -- reporting "no credential configured" for a provider nobody has looked
     // at yet would be a false claim about the user's configuration.
     if (hasCredential(row.providerId) === "absent") {
-      wouldServe.push({ key: row.key, providerId: row.providerId, why: "no credential configured" });
+      wouldServe.push({ key: row.key, providerId: row.providerId, why: input.absentWhy?.(row.providerId) ?? "no credential configured" });
       continue;
     }
     if (!providerEnabled(row.providerId)) {
