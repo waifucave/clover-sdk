@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- Thinking off and on reaches GLM-4.5 too.
 - InternLM's Intern-S2 is offered; the S1 ids, which InternLM now forwards to it, are marked ended with it as their successor.
 - Ant Ling's Ling 3.3 Flash, 3.2 Flash and 3.2 Air are offered.
 - Ant Ling's retired 2.6 models are marked ended with their replacement, and 3.0 Flash ends on 31 December.

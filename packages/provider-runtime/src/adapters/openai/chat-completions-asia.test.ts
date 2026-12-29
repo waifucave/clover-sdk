@@ -572,3 +572,12 @@ describe("InternLM's models", () => {
     expect((await bodyOf("internlm/intern-s2", OFF))["thinking_mode"]).toBe(false);
   });
 });
+
+// GLM-4.5 takes the switch too: https://docs.bigmodel.cn/api-reference, https://docs.z.ai/guides/llm/glm-4.5
+describe("GLM-4.5's thinking", () => {
+  test("off and on are sent on every 4.5 row", async () => {
+    for (const key of ["zai/glm-4.5", "zai/glm-4.5-air", "zai/glm-4.5-airx", "zai/glm-4.5-x", "zhipu/glm-4.5-air"]) {
+      expect([key, (await bodyOf(key, OFF))["thinking"], (await bodyOf(key, ON))["thinking"]]).toEqual([key, { type: "disabled" }, { type: "enabled" }]);
+    }
+  });
+});

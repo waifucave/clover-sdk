@@ -15,8 +15,8 @@ interface SwitchRule {
 
 // https://api-docs.deepseek.com/guides/thinking_mode/
 const DEEPSEEK: SwitchRule = { field: "thinking", models: /^deepseek-/ };
-// https://docs.z.ai/guides/capabilities/thinking-mode: GLM-5.3 and 5.4 always think, so they are not here.
-const GLM: SwitchRule = { field: "thinking", models: /^glm-(4\.[67]|5($|-turbo|\.[12]))/ };
+// https://docs.z.ai/guides/capabilities/thinking-mode (from 4.5): GLM-5.3 and 5.4 always think, so they are not here.
+const GLM: SwitchRule = { field: "thinking", models: /^glm-(4\.[567]|5($|-turbo|\.[12]))/ };
 // https://platform.kimi.ai/docs/api/chat: K2.6 alone; K2.7 Code refuses `disabled`, the K3 series takes no `thinking`.
 const KIMI: SwitchRule = { field: "thinking", models: /^kimi-k2\.[56]($|-)/ };
 // https://mimo.mi.com/docs/en-US/quick-start/usage-guide/text-generation/deep-thinking
