@@ -2622,14 +2622,16 @@ describe("SDK 0.0.4: codex-oauth serves the whole GPT-5.6 slot row", () => {
       .map((m) => m.key)
       .sort();
 
-  test("the provider lists the three GPT-5.6 models, the three GPT-6 models, GPT-6.1 Sol, GPT-6.1 Terra, GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.3 Astra, and nothing else", () => {
+  test("the provider lists GPT-5.5, the three GPT-5.6 models, the three GPT-6 models, GPT-6.1 Sol, GPT-6.1 Terra, GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.3 Astra, and nothing else", () => {
     // 2026-09-25 refresh: GPT-6 Sol and Luna joined Astra in Codex on 2026-09-22 (the server-delivered
     // ~/.codex/models_cache.json lists all six), and the `gpt` family's sol/luna slots moved to them (user ruling).
     // 2026-10-07: GPT-6.1 Sol (released 2026-09-29) heads that list, and the `sol` slot follows it.
     // 2026-10-29: GPT-6.1 Terra (released 2026-10-26; codex-rs models.json 126a0ee bundles it) joins; no slot moves.
     // 2026-11-18: GPT-6.2 Sol and GPT-6.2 Astra (the Codex list shows both visible) join, and the `sol`, `astra` and `terra` slots move.
     // 2026-12-23: GPT-6.3 Astra (first in codex-rs models.json) joins, and the `astra` slot moves to it.
+    // 2026-12-29: GPT-5.5 (still visible, as "Legacy coding model", in the list inside @openai/codex 0.180.0) joins; no slot moves.
     expect(codexKeys()).toEqual([
+      "codex-oauth/gpt-5.5",
       "codex-oauth/gpt-5.6-luna",
       "codex-oauth/gpt-5.6-sol",
       "codex-oauth/gpt-5.6-terra",

@@ -57354,6 +57354,153 @@
       "strength": "weak"
     },
     {
+      "key": "codex-oauth/gpt-5.5",
+      "providerId": "codex-oauth",
+      "upstreamId": "gpt-5.5",
+      "displayName": "GPT-5.5 (Codex)",
+      "aliases": [],
+      "endpoints": [
+        "responses"
+      ],
+      "contextWindow": {
+        "value": 272000,
+        "source": "upstream-static",
+        "sourceRef": "https://www.npmjs.com/package/@openai/codex (0.180.0, linux-x64; the model list OpenAI ships inside its own client, read 2026-12-29): gpt-5.5 max_context_window 272000 (context_window 272000).",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "MAKER page for the model this row serves (Codex's own list states nothing for it): https://developers.openai.com/api/docs/models/gpt-5.5 — gpt-5.5 max output 128000 tokens.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:21:48Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "upstream-static",
+        "sourceRef": "https://www.npmjs.com/package/@openai/codex (0.180.0, linux-x64; the model list OpenAI ships inside its own client, read 2026-12-29): gpt-5.5 input_modalities text, image.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "upstream-static",
+        "sourceRef": "https://www.npmjs.com/package/@openai/codex (0.180.0, linux-x64; the model list OpenAI ships inside its own client, read 2026-12-29): gpt-5.5 supports_parallel_tool_calls true, apply_patch and shell tools: Codex calls tools natively on it.",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "upstream-static",
+        "sourceRef": "https://www.npmjs.com/package/@openai/codex (0.180.0, linux-x64; the model list OpenAI ships inside its own client, read 2026-12-29): gpt-5.5 supports_parallel_tool_calls true; native tool use inferred from the Codex execution surface.",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "upstream-static",
+          "sourceRef": "https://www.npmjs.com/package/@openai/codex (0.180.0, linux-x64; the model list OpenAI ships inside its own client, read 2026-12-29): gpt-5.5 supported_reasoning_levels low, medium, high, xhigh; default_reasoning_level medium.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "defaultEffort": "medium",
+        "continuation": "opaque-provider-state",
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1 — the Responses surface returns a readable summary, never the raw chain",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "reasoning.summary",
+            "values": [
+              "auto",
+              "concise",
+              "detailed"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1 — the Responses surface's summary control and its current values `auto`/`concise`/`detailed`; the deprecated `generate_summary` alias is deliberately not listed.",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "response.completed",
+          "source": "upstream-static",
+          "sourceRef": "Norma packages/core/src/providers/responses-sse.ts — encrypted_content is preserved VERBATIM off the completion event",
+          "confidence": "declared",
+          "observedAt": "2026-09-06T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "codex-oauth/gpt-5.5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "continuity report §5.1/§5.3 for own-state acceptance — the Responses surface replays its own completed `reasoning.encrypted_content` items to the same model. §2.5 for the narrowness: two endpoints can both use `/v1/responses` while issuing UNRELATED encrypted payloads, so this backend shares NO domain with `openai/*` despite the shared HTTP shape. WS-13 §8.2: \"OpenAI-compatible\" is never the capability test, so this key shares NO domain with any other row.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2026-10-07T09:00:00Z",
+        "sourceRef": "https://github.com/openai/codex/blob/main/codex-rs/core/src/client.rs — Codex (the vendor's own client for this backend) sets prompt_cache_key on every Responses request, to the session id (or source:parent_thread_id for internal sessions); https://developers.openai.com/api/docs/guides/prompt-caching documents the field."
+      },
+      "clientToolSearch": {
+        "value": true,
+        "source": "upstream-static",
+        "sourceRef": "https://www.npmjs.com/package/@openai/codex (0.180.0, linux-x64; the model list OpenAI ships inside its own client, read 2026-12-29): gpt-5.5 supports_search_tool true: the vendor's own client sends its tool_search to this backend.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "upstream-static",
+        "sourceRef": "https://www.npmjs.com/package/@openai/codex (0.180.0, linux-x64; the model list OpenAI ships inside its own client, read 2026-12-29): gpt-5.5 supports_parallel_tool_calls true.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "automatic",
+          "life": {}
+        },
+        "source": "official-doc",
+        "sourceRef": "https://github.com/openai/codex/blob/f8cc658d4616a071489aa0d2d67a04b57cb20412/codex-rs/core/src/client.rs (the client asks for no life unless a turn names one; no page states what the backend keeps)",
+        "confidence": "unknown",
+        "observedAt": "2026-12-26T00:00:00Z"
+      },
+      "canonicalModelId": "gpt-5.5",
+      "modelFamily": "gpt",
+      "strength": "strong"
+    },
+    {
       "key": "codex-oauth/gpt-5.6-luna",
       "providerId": "codex-oauth",
       "upstreamId": "gpt-5.6-luna",

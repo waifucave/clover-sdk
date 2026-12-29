@@ -455,6 +455,7 @@
       "confidence": "unknown",
       "observedAt": "2026-12-26T00:00:00Z",
       "rows": [
+        "codex-oauth/gpt-5.5",
         "codex-oauth/gpt-5.6-luna",
         "codex-oauth/gpt-5.6-sol",
         "codex-oauth/gpt-5.6-terra",

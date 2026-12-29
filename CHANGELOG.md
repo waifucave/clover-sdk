@@ -10,6 +10,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 - Claude Haiku 5.5: instructions and tool changes between messages, tools loaded on demand, structured output, parallel calls and the way out of a changed thinking prefix, as Anthropic's pages list them. Claude Sonnet 5 loads tools on demand.
 - Claude in Microsoft Foundry: provider `azure-anthropic`, sixteen models with their limits, prices and cache rules. The connection takes the resource's address (`https://<resource>.services.ai.azure.com/anthropic`) and its key.
+- Codex: GPT-5.5, which OpenAI's own client still offers, with its 272,000-token window and four efforts.
 
 ## 0.0.164
 
