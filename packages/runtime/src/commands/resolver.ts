@@ -167,6 +167,9 @@ function scanCommandDir(dir: string, source: SlashCommandOrigin): CommandFile[] 
     // (Path traversal needs no rule here: every `path` is built from `readSourceDirectorySync` output, never
     // from a declared name.) The second m2 fixture pins the non-regression.
     if (stem.includes(":")) continue;
+    // `splitCommand` ends a typed name at the first whitespace, so a stem that is empty or holds
+    // whitespace names no command that could be invoked; such a file is not listed.
+    if (stem === "" || /\s/.test(stem)) continue;
     const path = join(dir, file);
     const meta = readCommandMeta(path);
     if (!meta) continue;

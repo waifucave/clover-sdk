@@ -456,7 +456,17 @@ describe("m2: a command file may not claim a qualified `<plugin>:<name>` identit
     expect(await resolver.resolve("/ship", repo)).toEqual({ kind: "none" });
   });
 
-  test("the colon jail is the ONLY restriction -- an ordinary stem is untouched whatever its case", async () => {
+  test("a command file whose stem is empty or holds whitespace is not listed; ordinary ones still are", async () => {
+    const repo = mkTemp("winter-cmd-stem-");
+    writeCommand(repo, "My Command", "---\ndescription: tidies notes\n---\nTidy the notes.");
+    writeCommand(repo, "", "Sort the notes.");
+    writeCommand(repo, "tidy", "Tidy the notes.");
+    const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-stem-home-") });
+    expect(resolver.list().filter((c) => c.source === "project").map((c) => c.name)).toEqual(["tidy"]);
+    expect(await resolver.resolve("/tidy", repo)).toMatchObject({ kind: "expand", text: "Tidy the notes." });
+  });
+
+  test("the colon jail leaves an ordinary stem untouched whatever its case", async () => {
     const repo = mkTemp("winter-cmd-m2-ok-");
     writeCommand(repo, "Fix_Bug", "FIX IT");
     const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-m2-ok-home-") });
