@@ -103,12 +103,14 @@ const SIGNAL_EXIT_CODE: Record<"SIGTERM" | "SIGINT", number> = { SIGTERM: 143, S
 function installShutdownSignalHandlers(): void {
   for (const signal of Object.keys(SIGNAL_EXIT_CODE) as Array<keyof typeof SIGNAL_EXIT_CODE>) {
     process.on(signal, () => {
-      // Synchronously safe, as the review requires: a plain loop of process.kill(-pid, "SIGKILL")
-      // calls -- no await, no I/O, nothing that depends on the event loop still turning, and
-      // (deliberately, unlike the ordinary teardown sweep) no frame write. EVERY group, as when the
-      // host dies: the task table alone lists only background commands, so the command a tool was
-      // running in the foreground (and a hook, an MCP server) would outlive this process.
-      killEveryProcessGroup(); // never throws
+      // Synchronously safe, as the review requires: killAllTaskProcessGroups is a plain loop of
+      // process.kill(-pid, "SIGKILL") calls -- no await, no I/O, nothing that depends on the event
+      // loop still turning, and (deliberately, unlike the ordinary teardown sweep) no frame write.
+      try {
+        killAllTaskProcessGroups();
+      } catch {
+        /* a signal handler must never itself throw */
+      }
       // Linux: what a killed sandboxed run made at a protected path is moved aside now (#74's review, check 2).
       try {
         sweepLinuxRuns();

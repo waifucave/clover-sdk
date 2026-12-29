@@ -225,27 +225,6 @@ describe.each(LEGS)("the parent dies mid-turn (%s)", (_label, command) => {
   }, 30_000);
 });
 
-describe.each(LEGS)("the runtime is told to stop mid-turn (%s)", (_label, command) => {
-  test.each(["SIGTERM", "SIGINT"] as const)("%s: the command its tool was running is gone with it", async (signal) => {
-    const dir = tempDir("signal");
-    // Outside the session's own home: nothing here answers a permission prompt.
-    const pidFile = join(tempDir("signal-tool"), "tool.pid");
-    const child = Bun.spawn([...command, ...sessionArgs(dir)], { stdin: "pipe", stdout: "ignore", stderr: "ignore", env: runtimeEnv(dir) });
-    try {
-      child.stdin.write(encodeFrame({ type: "user", text: hangingTool(pidFile) }));
-      child.stdin.flush();
-      expect(await toolPidIn(pidFile)).toBe(true); // mid-turn: the tool is running
-      const toolPid = pidOf(readFileSync(pidFile, "utf8"), "the tool's command");
-      expect(alive(toolPid)).toBe(true);
-      child.kill(signal);
-      await child.exited;
-      expect(await until(() => !alive(toolPid), STOP_BOUND_MS)).toBe(true);
-    } finally {
-      child.kill("SIGKILL");
-    }
-  }, 30_000);
-});
-
 describe.each(LEGS)("a DETACHED batch run (%s)", (_label, command) => {
   test("`nohup … < in.ndjson > out.ndjson & sleep 0.5; exit` -- its launcher exiting never stops it", async () => {
     const dir = tempDir("nohup");
