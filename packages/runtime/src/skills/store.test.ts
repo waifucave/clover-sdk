@@ -46,6 +46,11 @@ describe("frontmatter (ported from Norma skills.ts, WS-11 §2.5)", () => {
     expect(parseSkillFile("---\nname: n\n---\nbody", "from-dir")).toEqual({ name: "from-dir", description: "", body: "body" });
   });
 
+  test("a SKILL.md saved with a byte-order mark is a skill like any other", () => {
+    const parsed = parseSkillFile("\uFEFF---\ndescription: saved by an editor that adds a mark\n---\n\nDo the work.", "marked");
+    expect(parsed).toEqual({ name: "marked", description: "saved by an editor that adds a mark", body: "Do the work." });
+  });
+
   test("no leading fence, and an unterminated fence, are both `null` -- never a nameless index entry", () => {
     expect(parseSkillFile("no frontmatter at all", "d")).toBeNull();
     expect(parseSkillFile("---\nname: n\ndescription: d\nnever closed", "d")).toBeNull();
