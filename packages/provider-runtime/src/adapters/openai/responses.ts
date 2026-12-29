@@ -56,9 +56,8 @@ import {
   reasoningSummaryRejection,
   makeRetryPolicy,
   mapEffortAgainst,
-  openStream,
+  pumpOpenStream,
   parseSseJson,
-  pumpEvents,
   resolveAuth,
   resolveEndpoint,
   resolveReasoning,
@@ -1454,31 +1453,29 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
   }
   for (;;) {
     try {
-      response = yield* pumpEvents(
+      response = yield* pumpOpenStream(
         queue,
-        openStream(
-          {
-            url: plan.url,
-            headers: plan.headers,
-            body,
-            policy: plan.endpoint.policy,
-            ctx: plan.ctx,
-            options: plan.options,
-            ...(signal !== undefined ? { signal } : {}),
-            ...(plan.beforeAttempt !== undefined ? { beforeAttempt: plan.beforeAttempt } : {}),
-            ...(plan.recover !== undefined ? { recover: plan.recover } : {}),
-            ...(plan.onRefused !== undefined ? { onRefused: plan.onRefused } : {}),
-            ...(variant !== undefined ? { onSpeedLimited } : {}),
-          },
-          policy,
-          (event) => {
-            // R6-B: the quota manager is the ONE producer of `rate_limit`. It observes the retry here
-            // — before the backoff is taken — so a subscription-quota state reaches the host at the
-            // same moment the retry does, never after the turn.
-            if (event.type === "retry" && event.errorStatus === 429) plan.onRateLimited?.(event, queue);
-            queue.push(event);
-          },
-        ),
+        {
+          url: plan.url,
+          headers: plan.headers,
+          body,
+          policy: plan.endpoint.policy,
+          ctx: plan.ctx,
+          options: plan.options,
+          ...(signal !== undefined ? { signal } : {}),
+          ...(plan.beforeAttempt !== undefined ? { beforeAttempt: plan.beforeAttempt } : {}),
+          ...(plan.recover !== undefined ? { recover: plan.recover } : {}),
+          ...(plan.onRefused !== undefined ? { onRefused: plan.onRefused } : {}),
+          ...(variant !== undefined ? { onSpeedLimited } : {}),
+        },
+        policy,
+        (event) => {
+          // R6-B: the quota manager is the ONE producer of `rate_limit`. It observes the retry here
+          // — before the backoff is taken — so a subscription-quota state reaches the host at the
+          // same moment the retry does, never after the turn.
+          if (event.type === "retry" && event.errorStatus === 429) plan.onRateLimited?.(event, queue);
+          queue.push(event);
+        },
       );
       break;
     } catch (err) {
