@@ -1068,11 +1068,7 @@ function registerEquivalenceScenarios(legA: LegName, legB: LegName): void {
       expect(toolUseMsg.message.content).toEqual([{ type: "tool_use", id: "lanea-call-1", name: "Glob", input: { pattern: "winter-t8-lanea-fixture-*.does-not-exist-anywhere" } }]);
       const toolResultMsg = a.trace[2]!.payload as { message: { content: Array<{ type: string; tool_use_id: string; content: string }> } };
       const resultText = toolResultMsg.message.content[0]!.content;
-      // Glob's real executor (glob.ts) returns a plain newline-joined path list, not JSON -- a
-      // no-match result is the empty string. Proven identical across legs by compareTraces above;
-      // this assertion just confirms it is genuinely the real executor's own no-match shape, never a
-      // stub/unregistered-tool echo (which would read `Glob:{"pattern":...}`).
-      expect(resultText).toBe("");
+      expect(resultText).toBe(`No files match "winter-t8-lanea-fixture-*.does-not-exist-anywhere" in ${FIXTURE_CWD}.`);
       const finalMsg = a.trace[3]!.payload as { message: { content: unknown } };
       expect(finalMsg.message.content).toEqual([{ type: "text", text: "lane a done" }]);
     });
