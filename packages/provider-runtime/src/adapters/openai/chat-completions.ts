@@ -52,7 +52,7 @@ import { completeToolRounds } from "../tool-rounds.ts";
 import { withReadablePictures } from "../content-blocks.ts";
 import { completeToolInput } from "../tool-input.ts";
 import { frameRefusalFor } from "../vendor-errors.ts";
-import { chatThinkingFields, chatThinkingNeedsNoEffort } from "./thinking-switch.ts";
+import { chatThinkingFields, chatThinkingNeedsNoEffort, withoutLevelOnSwitch } from "./thinking-switch.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
@@ -1349,6 +1349,7 @@ export async function* chatTurn(
   let captureEncrypted = false;
   try {
     const descriptor = options.descriptors?.(req.model, ctx.connection.providerId);
+    req = withoutLevelOnSwitch(req, ctx.connection.providerId, descriptor, true);
     assertRepresentableTools(req.tools);
     const reasoning = resolveReasoning(req, descriptor, { thinkingNeedsNoEffort: chatThinkingNeedsNoEffort(ctx.connection.providerId, descriptor) });
     const reasoningParameter = chatReasoningParameterFor(ctx.connection.providerId);

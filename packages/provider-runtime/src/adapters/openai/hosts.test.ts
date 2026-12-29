@@ -237,10 +237,6 @@ describe("Hyperbolic's current service", () => {
     for (const model of ["glm-5.3", "glm-5.3-flash", "step-5-preview"]) expect((await sent("hyperbolic", model, { thinking: { type: "disabled" } }))["reasoning_effort"]).toBeUndefined();
   });
 
-  test("an effort level is refused, as for every model that is only on or off", async () => {
-    const events = await collect(chat.streamTurn({ model: "kimi-k3", messages: [{ role: "user", content: "hello" }], effort: "high" }, testContext({ providerId: "hyperbolic" })));
-    expect(events.at(-1)).toMatchObject({ type: "error", error: { code: "capability" } });
-  });
 });
 
 describe("how a host names its models", () => {

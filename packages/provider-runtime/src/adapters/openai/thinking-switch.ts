@@ -101,6 +101,23 @@ export function chatThinkingNeedsNoEffort(providerId: string, descriptor: Winter
   return descriptor !== undefined && ALWAYS_THINKS.some(([providers, models]) => providers.test(providerId) && models.test(descriptor.upstreamId));
 }
 
+/** A maker's Messages endpoint carries the switch its chat one does: `xiaomi-anthropic`, `minimax-cn-anthropic`. */
+const chatProviderOf = (providerId: string): string => providerId.replace(/-anthropic(?=-|$)/, "");
+
+/**
+ * A level saved from another model, on a model that is only on or off and lists none: the level is "on" and `none` is
+ * "off". No level is sent and no turn is refused for it. A model that lists levels keeps its own answer for one outside
+ * them. `sayOn` is for the chat surfaces, whose switch is asked for by name; a Messages endpoint is left at its default.
+ */
+export function withoutLevelOnSwitch(req: TurnRequest, providerId: string, descriptor: WinterModelDescriptor | undefined, sayOn: boolean): TurnRequest {
+  const chat = chatProviderOf(providerId);
+  if (req.effort === undefined || (descriptor?.reasoning?.efforts.length ?? 0) > 0 || !chatThinkingNeedsNoEffort(chat, descriptor)) return req;
+  const { effort, ...rest } = req;
+  // Off is said only where there is a switch to say it with: a model that always thinks is asked for nothing.
+  if (req.thinking?.type === "disabled" || (effort as unknown) === "none") return ruleFor(chat, descriptor) === undefined ? rest : { ...rest, thinking: { type: "disabled" } };
+  return sayOn && req.thinking === undefined ? { ...rest, thinking: { type: "adaptive" } } : rest;
+}
+
 /**
  * The body fields that say whether to think. Nothing when the host said nothing (the maker's default stands), except on
  * Z.ai's and Zhipu's standard API, where GLM before 5.4 drops the replayed reasoning unless `clear_thinking` is false.

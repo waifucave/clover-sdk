@@ -51,6 +51,7 @@
 //      -- the same order a consumer would have seen, since every retry precedes the stream by
 //      construction.
 import { completeToolRounds } from "../tool-rounds.ts";
+import { withoutLevelOnSwitch } from "../openai/thinking-switch.ts";
 import { completeToolInput } from "../tool-input.ts";
 import { cacheControlFor, resolveCacheTtls, type CacheTtl } from "../cache-ttl.ts";
 import type { WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
@@ -1996,7 +1997,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
     const endpoint = endpointFor(ctx, descriptor);
     const parts: RequestBodyParts = {};
-    req = completeToolRounds(req, ctx, "messages");
+    req = withoutLevelOnSwitch(completeToolRounds(req, ctx, "messages"), ctx.connection.providerId, descriptor, false);
     const built = buildRequestBody(
       req,
       descriptor,
