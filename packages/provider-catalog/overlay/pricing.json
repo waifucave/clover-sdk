@@ -177,25 +177,25 @@
       "observedAt": "2026-11-24T00:00:00Z"
     },
     "alibaba-cn/qwen3.5-122b-a10b": {
-      "value": { "inputPerMTokUsd": 0.298612, "outputPerMTokUsd": 2.3889 },
+      "value": { "inputPerMTokUsd": 0.1192, "outputPerMTokUsd": 0.9536, "longContextTiers": [{ "minPromptTokens": 131073, "inputPerMTokUsd": 0.298, "outputPerMTokUsd": 2.384 }] },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — China (Beijing) lists qwen3.5-122b-a10b at CNY 0.8/6.4 per MTok through 128K and CNY 2/16 at 128K-256K. ModelPricing records the higher CNY 2 input / CNY 16 output tier. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-19), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba-cn/qwen3.5-397b-a17b": {
-      "value": { "inputPerMTokUsd": 0.447919, "outputPerMTokUsd": 2.687512 },
+      "value": { "inputPerMTokUsd": 0.1788, "outputPerMTokUsd": 1.0728, "longContextTiers": [{ "minPromptTokens": 131073, "inputPerMTokUsd": 0.447, "outputPerMTokUsd": 2.682 }] },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — China (Beijing) lists qwen3.5-397b-a17b at CNY 1.2/7.2 per MTok through 128K and CNY 3/18 at 128K-256K. ModelPricing records the higher CNY 3 input / CNY 18 output tier. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-19), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba-cn/qwen3.5-plus": {
-      "value": { "inputPerMTokUsd": 0.597225, "outputPerMTokUsd": 3.58335 },
+      "value": { "inputPerMTokUsd": 0.1192, "outputPerMTokUsd": 0.7152, "longContextTiers": [{ "minPromptTokens": 131073, "inputPerMTokUsd": 0.298, "outputPerMTokUsd": 1.788 }, { "minPromptTokens": 262145, "inputPerMTokUsd": 0.596, "outputPerMTokUsd": 3.576 }] },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — China (Beijing) lists qwen3.5-plus at CNY 0.8/4.8 per MTok through 128K, CNY 2/12 through 256K, and CNY 4/24 at 256K-1M. ModelPricing records the higher CNY 4 input / CNY 24 output tier. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (read 2026-12-29), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba-cn/qwen3.6-27b": {
       "value": { "inputPerMTokUsd": 0.412564, "outputPerMTokUsd": 2.475384 },
@@ -212,11 +212,11 @@
       "observedAt": "2026-09-19T00:00:00Z"
     },
     "alibaba-cn/qwen3.6-plus": {
-      "value": { "inputPerMTokUsd": 1.19445, "outputPerMTokUsd": 7.166699 },
+      "value": { "inputPerMTokUsd": 0.298, "outputPerMTokUsd": 1.788, "longContextTiers": [{ "minPromptTokens": 262145, "inputPerMTokUsd": 1.192, "outputPerMTokUsd": 7.152 }] },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — China (Beijing) lists qwen3.6-plus at CNY 2/12 per MTok through 256K and CNY 8/48 at 256K-1M. ModelPricing records the higher CNY 8 input / CNY 48 output tier. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (read 2026-12-29), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba-cn/qwen3.7-max": {
       "value": { "inputPerMTokUsd": 1.65, "outputPerMTokUsd": 4.951 },

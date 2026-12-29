@@ -30,3 +30,18 @@ describe("Alibaba international", () => {
     });
   });
 });
+
+// https://help.aliyun.com/zh/model-studio/model-pricing, China (Beijing), CNY at the catalog's 0.149
+describe("Alibaba China", () => {
+  test("list prices and their tiers", () => {
+    check({
+      "alibaba-cn/qwen3.5-plus": [0.1192, 0.7152, [131073, 0.298, 1.788], [262145, 0.596, 3.576]],
+      "alibaba-cn/qwen3.6-plus": [0.298, 1.788, [262145, 1.192, 7.152]],
+      "alibaba-cn/qwen3.6-flash": [0.1788, 1.0728, [262145, 0.7152, 4.2912]],
+      "alibaba-cn/qwen3.5-122b-a10b": [0.1192, 0.9536, [131073, 0.298, 2.384]],
+      "alibaba-cn/qwen3.5-397b-a17b": [0.1788, 1.0728, [131073, 0.447, 2.682]],
+      "alibaba-cn/qwen3-coder-next": [0.149, 0.596, [32769, 0.2235, 0.894], [131073, 0.3725, 1.49]],
+      "alibaba-cn/qwen3-coder-plus": [0.596, 2.384, [32769, 0.894, 3.576], [131073, 1.49, 5.96], [262145, 2.98, 29.8]],
+    });
+  });
+});

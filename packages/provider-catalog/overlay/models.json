@@ -39424,12 +39424,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.1788,
-          "outputPerMTokUsd": 1.0728
+          "outputPerMTokUsd": 1.0728,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 0.7152,
+              "outputPerMTokUsd": 4.2912
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3.6-flash, ≤256K; 256K–1M: ¥4.8/¥28.8 input tier: ¥1.2 input/¥7.2 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T12:31:56.381Z"
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (read 2026-12-29), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -39528,12 +39535,29 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.596,
-          "outputPerMTokUsd": 2.384
+          "outputPerMTokUsd": 2.384,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.894,
+              "outputPerMTokUsd": 3.576
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            },
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 2.98,
+              "outputPerMTokUsd": 29.8
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3-coder-plus, ≤32K; 32K–128K: ¥6/¥24; 128K–256K: ¥10/¥40; 256K–1M: ¥20/¥200 input tier: ¥4 input/¥16 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T12:31:56.381Z"
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-27), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any"
@@ -39631,12 +39655,24 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.149,
-          "outputPerMTokUsd": 0.596
+          "outputPerMTokUsd": 0.596,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.2235,
+              "outputPerMTokUsd": 0.894
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.3725,
+              "outputPerMTokUsd": 1.49
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3-coder-next, ≤32K; 32K–128K: ¥1.5/¥6; 128K–256K: ¥2.5/¥10 input tier: ¥1 input/¥4 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T12:31:56.381Z"
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-27), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any"
