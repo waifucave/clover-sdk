@@ -627,6 +627,20 @@ describe("Read -- a path that is not a regular file", () => {
     }
   });
 
+  test.skipIf(process.platform === "win32")("/dev/null reads as an empty file does", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "winter-read-null-"));
+    try {
+      const empty = join(dir, "empty.txt");
+      writeFileSync(empty, "");
+      const expected = await runRead({ file_path: empty }, makeCtx(dir));
+      const result = await runRead({ file_path: "/dev/null" }, makeCtx(dir));
+      expect(result.isError).toBeUndefined();
+      expect(result.output).toBe(expected.output);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test.skipIf(process.platform === "win32")("a device is refused", async () => {
     const dir = mkdtempSync(join(tmpdir(), "winter-read-dev-"));
     try {

@@ -648,6 +648,16 @@ async function readPdf(target: string, st: Stats, pagesStr: string | undefined, 
 
 const IMAGE_EXTS = new Set(Object.keys(IMAGE_MIME));
 
+/** `/dev/null`, also under another name (a link to it). */
+function isNullDevice(st: Stats): boolean {
+  if (!st.isCharacterDevice()) return false;
+  try {
+    const nullDevice = statSync("/dev/null");
+    return nullDevice.isCharacterDevice() && nullDevice.rdev === st.rdev;
+  } catch {
+    return false;
+  }
+}
 async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
   let input: ReadInput;
   try {
@@ -681,7 +691,8 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
     return { output: `Error: ${input.file_path} is a directory. Choose a file inside it.`, isError: true };
   }
   // A pipe, a device or a socket is never opened: a read of one can wait for ever, or never end, and it holds the whole process while it does.
-  if (!st.isFile()) {
+  // The null device is the one that ends at once: it reads as an empty file.
+  if (!st.isFile() && !isNullDevice(st)) {
     const what = st.isFIFO() ? "a named pipe" : st.isSocket() ? "a socket" : st.isCharacterDevice() || st.isBlockDevice() ? "a device" : "a special file";
     return { output: `Error: ${input.file_path} is ${what}, not a regular file. Read opens regular files only; use a shell command for this one.`, isError: true };
   }
