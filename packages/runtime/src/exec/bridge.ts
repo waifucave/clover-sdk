@@ -26,7 +26,8 @@ export type ExecBridgeRequest =
   | { op: "text"; text: string }
   | { op: "notify"; text: string }
   /** The script ended. `value` is the rendered last value or returned value, when there was one. */
-  | { op: "done"; value?: string }
+  /** `open`: the requests the script ended without an answer to (it never awaited them). */
+  | { op: "done"; value?: string; open?: number[] }
   /** The script ended on an uncaught throw. */
   | { op: "error"; message: string };
 

@@ -221,11 +221,12 @@ export async function runExecWorker(init: ExecWorkerInit, io: ExecWorkerIo): Pro
     generatedImage,
     consoleShim,
   ];
+  const open = (): { open?: number[] } => (pending.size > 0 ? { open: [...pending.keys()] } : {});
   try {
     const value = await body(...args);
-    io.post(value === undefined ? { op: "done" } : { op: "done", value: renderValue(value) });
+    io.post({ op: "done", ...(value === undefined ? {} : { value: renderValue(value) }), ...open() });
   } catch (err) {
-    if (err instanceof ExitSignal) io.post({ op: "done" });
+    if (err instanceof ExitSignal) io.post({ op: "done", ...open() });
     else io.post({ op: "error", message: errorText(err) });
   }
 }
