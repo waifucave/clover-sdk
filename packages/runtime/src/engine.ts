@@ -387,7 +387,7 @@ import { stopOwnTask } from "./tools/impl/task-stop.ts";
 import { trackResumedAgent } from "./tools/impl/agent.ts";
 import { HOST_RUN_COMMAND_SUBTYPE, HostRunCommandRefusal, hostCallTellsModel, parseHostRunCommand, runHostCommand, type HostRunCommandDeps, type HostRunCommandRequest } from "./tools/host-run-command.ts";
 import { dependsOnWorkingFolder, notRunFolderGone } from "./tools/working-folder.ts";
-import { AGENT_ENDED_WITH_STARTER_SUMMARY, getTask, stopSessionShellTasks, listSessionRunningTasks, sweepSessionBackgroundTasks, listRunningTasks, toBackgroundTasksChangedEntry } from "./tools/impl/background-task-runtime.ts";
+import { AGENT_ENDED_WITH_STARTER_SUMMARY, getTask, stopSessionShellTasks, listSessionRunningTasks, sweepSessionBackgroundTasks, backgroundTaskSnapshot } from "./tools/impl/background-task-runtime.ts";
 import { sessionTempDir, type SessionTempDirPaths } from "./paths/temp.ts";
 // Task 8 (P3 close-out, "Settings threading" MUST): the resolved-once-per-run fallback every real
 // executor (bash.ts, monitor.ts) used to hardcode as a module constant -- see
@@ -2861,7 +2861,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     const swept = stopSessionShellTasks({ sessionId: config.sessionId, ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) });
     if (swept.length > 0) {
       try {
-        output.write({ type: "data", message: { type: "system", subtype: "background_tasks_changed", tasks: listRunningTasks().map(toBackgroundTasksChangedEntry), uuid: randomUUID(), session_id: config.sessionId } });
+        output.write({ type: "data", message: { type: "system", subtype: "background_tasks_changed", tasks: backgroundTaskSnapshot(config.sessionId), uuid: randomUUID(), session_id: config.sessionId } });
       } catch {
         /* a torn-down or already-ended sink at teardown is not an error */
       }
@@ -7166,7 +7166,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           // a final turn -- which is why it continues rather than breaks.
           sweepSessionBackgroundTasks(sessionOwner());
           try {
-            output.write({ type: "data", message: { type: "system", subtype: "background_tasks_changed", tasks: listRunningTasks().map(toBackgroundTasksChangedEntry), uuid: randomUUID(), session_id: config.sessionId } });
+            output.write({ type: "data", message: { type: "system", subtype: "background_tasks_changed", tasks: backgroundTaskSnapshot(config.sessionId), uuid: randomUUID(), session_id: config.sessionId } });
           } catch {
             /* a closed sink during wind-down is not an error */
           }
@@ -12334,7 +12334,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // sweep exactly as it follows a TaskStop (task-stop.ts). Nothing swept, nothing to announce.
   if (sweptShellTasks.length > 0) {
     try {
-      output.write({ type: "data", message: { type: "system", subtype: "background_tasks_changed", tasks: listRunningTasks().map(toBackgroundTasksChangedEntry), uuid: randomUUID(), session_id: config.sessionId } });
+      output.write({ type: "data", message: { type: "system", subtype: "background_tasks_changed", tasks: backgroundTaskSnapshot(config.sessionId), uuid: randomUUID(), session_id: config.sessionId } });
     } catch {
       /* a closed sink at teardown is not an error */
     }

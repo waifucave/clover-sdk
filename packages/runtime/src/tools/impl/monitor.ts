@@ -27,7 +27,7 @@ import { createBackgroundTask, openTaskOutputStream } from "../background-tasks.
 import { runCommand, resolveExecutionPath, commandSandboxAvailable, sandboxUnavailableMessage, SandboxUnavailableError } from "../../sandbox/spawn.ts";
 import { WriteRootChangedError } from "../../sandbox/linux-bwrap.ts";
 import { SandboxConfigError, resolveNetworkPosture, type SandboxBrand } from "../../sandbox/profile.ts";
-import { ENDS_WITH_YOUR_REPLY_NOTE, startTracking, updateTask, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
+import { ENDS_WITH_YOUR_REPLY_NOTE, startTracking, updateTask, getTask, backgroundTaskSnapshot, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
 import { createMonitorEventRelay } from "../../subagents/notification-queue.ts";
 import { type GlobDenyEntry } from "../../permissions/file-rules.ts";
 import { sandboxRunInputs, withPerCommandSandbox } from "../sandbox-run-inputs.ts";
@@ -283,7 +283,7 @@ async function runMonitorCommand(input: MonitorInput & { command: string }, ctx:
   ctx.emitFrame({
     type: "system",
     subtype: "background_tasks_changed",
-    tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+    tasks: backgroundTaskSnapshot(ctx.sessionId),
     uuid: randomUUID(),
     session_id: ctx.sessionId,
   });
@@ -313,7 +313,7 @@ async function runMonitorCommand(input: MonitorInput & { command: string }, ctx:
         ctx.emitFrame({
           type: "system",
           subtype: "background_tasks_changed",
-          tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+          tasks: backgroundTaskSnapshot(ctx.sessionId),
           uuid: randomUUID(),
           session_id: ctx.sessionId,
         });
@@ -553,7 +553,7 @@ export async function connectMonitorWs(
       ctx.emitFrame({
         type: "system",
         subtype: "background_tasks_changed",
-        tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+        tasks: backgroundTaskSnapshot(ctx.sessionId),
         uuid: randomUUID(),
         session_id: ctx.sessionId,
       });
@@ -645,7 +645,7 @@ export async function connectMonitorWs(
   ctx.emitFrame({
     type: "system",
     subtype: "background_tasks_changed",
-    tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+    tasks: backgroundTaskSnapshot(ctx.sessionId),
     uuid: randomUUID(),
     session_id: ctx.sessionId,
   });

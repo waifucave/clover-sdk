@@ -26,7 +26,7 @@ import { createBackgroundTask } from "../background-tasks.ts";
 // wire spelling itself (background-tasks.ts's WIRE_TASK_TYPES), the second map carried nothing the
 // registry did not already have; the two were kept in lockstep by hand, which is exactly the
 // "per-tool literal" duplication the update/notify doors below exist to remove.
-import { ENDS_WITH_YOUR_REPLY_NOTE, startTracking, updateTask, getTask, removeTask, listRunningTasks, toBackgroundTasksChangedEntry } from "./background-task-runtime.ts";
+import { ENDS_WITH_YOUR_REPLY_NOTE, startTracking, updateTask, getTask, removeTask, backgroundTaskSnapshot } from "./background-task-runtime.ts";
 import { loadAgentDefinitions, findAgentByType, formatAgentNotFound, formatAgentAmbiguous, type SourcedAgentDefinition } from "../../subagents/definitions.ts";
 import { getPluginAgents } from "../../subagents/plugin-agents.ts";
 import { resolveForegroundBackground, resolveWorkspaceTrust } from "../../subagents/policy.ts";
@@ -361,7 +361,7 @@ function announceRunningTasks(ctx: AgentTaskContext): void {
   ctx.emitFrame({
     type: "system",
     subtype: "background_tasks_changed",
-    tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+    tasks: backgroundTaskSnapshot(ctx.sessionId),
     uuid: randomUUID(),
     session_id: ctx.sessionId,
   });

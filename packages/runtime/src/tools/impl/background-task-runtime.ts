@@ -330,6 +330,12 @@ export function stopTask(taskId: string): boolean {
   return stopped;
 }
 
+// The registry is shared by in-process sessions. A host snapshot includes this
+// session's child tasks and ambient monitors, even when teardown won't wait for them.
+export function backgroundTaskSnapshot(sessionId: string) {
+  return listRunningTasks().filter(task => task.emitter?.sessionId === sessionId).map(toBackgroundTasksChangedEntry);
+}
+
 // Shared mapper to the SDKBackgroundTasksChangedMessage.tasks[] element shape (frames.ts) --
 // co-located with the type it maps rather than duplicated across bash.ts/monitor.ts/task-stop.ts.
 export function toBackgroundTasksChangedEntry(t: BackgroundTaskHandle): { task_id: string; task_type: string; description: string } {

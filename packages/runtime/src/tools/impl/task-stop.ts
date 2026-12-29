@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import "../descriptors/task-stop.ts";
 import { replaceExecutor, type ToolExecutionContext, type ToolExecutor } from "../registry.ts";
-import { getTask, updateTask, stopTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, type BackgroundTaskKind } from "./background-task-runtime.ts";
+import { getTask, updateTask, stopTask, backgroundTaskSnapshot, killedTaskSummary, type BackgroundTaskKind } from "./background-task-runtime.ts";
 import { renderAgentNotification, renderTaskStopNotification } from "../../subagents/notification-queue.ts";
 // Fix round 1 (M4): the internal-kind -> wire-`task_type` mapping. TaskStop is the THIRD producer of
 // that pinned field (after task_started and background_tasks_changed) and was missing from the
@@ -107,7 +107,7 @@ export function stopOwnTask(id: string, ctx: Pick<ToolExecutionContext, "session
       ctx.emitFrame({
         type: "system",
         subtype: "background_tasks_changed",
-        tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+        tasks: backgroundTaskSnapshot(ctx.sessionId),
         uuid: randomUUID(),
         session_id: ctx.sessionId,
       });

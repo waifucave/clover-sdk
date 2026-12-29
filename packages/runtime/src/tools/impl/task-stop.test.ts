@@ -109,6 +109,20 @@ describe("TaskStop executor", () => {
     }
   });
 
+  test("a task update lists this session's background work including its child tasks", async () => {
+    const frames: BackgroundTaskMessage[] = [];
+    const ctx = fakeCtx({ emitFrame: (frame) => frames.push(frame) });
+    const emitter = { emitFrame: ctx.emitFrame, sessionId: ctx.sessionId };
+    startTracking({ taskId: "done", kind: "bash", outputPath: "/x/done", description: "done", emitter });
+    startTracking({ taskId: "child", kind: "bash", outputPath: "/x/child", description: "child", ownerAgentId: "agent-1", emitter });
+    startTracking({ taskId: "other", kind: "bash", outputPath: "/x/other", description: "other", emitter: { sessionId: "s2", emitFrame() {} } });
+    await taskStop()({ task_id: "done" }, ctx);
+    const changed = frames.find((frame) => frame.subtype === "background_tasks_changed");
+    expect(changed?.session_id).toBe(ctx.sessionId);
+    expect(changed?.tasks).toEqual([{ task_id: "child", task_type: "local_bash", description: "child" }]);
+    expect(getTask("other")?.status).toBe("running");
+  });
+
   test("stops a running task: kills the process group, sets status stopped, emits frames, returns the pinned {message,task_id,task_type,command?} shape", async () => {
     const frames: BackgroundTaskMessage[] = [];
     const ctx = fakeCtx({ emitFrame: (f) => frames.push(f) });

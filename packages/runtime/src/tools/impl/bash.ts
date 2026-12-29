@@ -53,7 +53,7 @@ import { adoptLeftBehind, leftBehindNote } from "./left-behind.ts";
 import { SandboxConfigError, canonicalizePath, resolveNetworkPosture, type SandboxBrand } from "../../sandbox/profile.ts";
 import { WriteRootChangedError } from "../../sandbox/linux-bwrap.ts";
 import { sandboxViolationsNote } from "../../sandbox/violations.ts";
-import { ENDS_WITH_YOUR_REPLY_NOTE, startTracking, updateTask, removeTask, emitTaskNotification, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
+import { ENDS_WITH_YOUR_REPLY_NOTE, startTracking, updateTask, removeTask, emitTaskNotification, getTask, backgroundTaskSnapshot, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Input validation (no zod/validation library is a dependency of this package -- verified before
@@ -821,7 +821,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   ctx.emitFrame({
     type: "system",
     subtype: "background_tasks_changed",
-    tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+    tasks: backgroundTaskSnapshot(ctx.sessionId),
     uuid: randomUUID(),
     session_id: ctx.sessionId,
   });
@@ -860,7 +860,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
         ctx.emitFrame({
           type: "system",
           subtype: "background_tasks_changed",
-          tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+          tasks: backgroundTaskSnapshot(ctx.sessionId),
           uuid: randomUUID(),
           session_id: ctx.sessionId,
         });
