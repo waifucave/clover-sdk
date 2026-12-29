@@ -22,7 +22,7 @@ const GLM: SwitchRule = { field: "thinking", models: /^glm-(4\.[567]|5($|-turbo|
 // https://platform.kimi.ai/docs/api/chat: K2.6 alone; K2.7 Code refuses `disabled`, the K3 series takes no `thinking`.
 const KIMI: SwitchRule = { field: "thinking", models: /^kimi-k2\.[56]($|-)/ };
 // https://mimo.mi.com/docs/en-US/quick-start/usage-guide/text-generation/deep-thinking
-const MIMO: SwitchRule = { field: "thinking", models: /^mimo-v2\.[56]/ };
+const MIMO: SwitchRule = { field: "thinking", models: /^mimo-v2\.6/ };
 // https://platform.minimax.io/docs/guides/text-models-matrix.md: M3 alone, "adaptive / disabled"; M3.1 and M4 can't be
 // switched off.
 const MINIMAX: SwitchRule = { field: "thinking", models: /^MiniMax-M3$/, on: "adaptive" };

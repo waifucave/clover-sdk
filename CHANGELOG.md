@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- MiMo's thinking switch goes to the V2.6 series only, which is what Xiaomi's page names.
 - MiniMax M3 is asked to think with `adaptive`, the value its model page lists.
 - Thinking off and on reaches GLM-4.5 too.
 - InternLM's Intern-S2 is offered; the S1 ids, which InternLM now forwards to it, are marked ended with it as their successor.

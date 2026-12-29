@@ -590,3 +590,10 @@ describe("MiniMax M3's thinking on", () => {
     }
   });
 });
+
+// The MiMo pages name the V2.6 series only.
+describe("MiMo V2.5's thinking", () => {
+  test("is not switched: the pages don't name it", async () => {
+    expect((await bodyOf("xiaomi/mimo-v2.5-pro", OFF))["thinking"]).toBeUndefined();
+  });
+});
