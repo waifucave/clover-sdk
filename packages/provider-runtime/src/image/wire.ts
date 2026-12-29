@@ -37,6 +37,7 @@ export interface ImageWire {
 const json = { "content-type": "application/json" };
 const text = (v: unknown): v is string => typeof v === "string" && v !== "";
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
+const counted = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const FORMATS: readonly string[] = ["png", "jpeg", "webp", "svg", "gif"] satisfies ImageFormat[];
 const formatOf = (v: unknown): ImageFormat | undefined => (FORMATS.includes(v as string) ? (v as ImageFormat) : undefined);
 
@@ -61,9 +62,11 @@ const openai: ImageWire = {
     if (!Array.isArray(j.data)) return undefined;
     const format = formatOf(j.output_format) ?? "png";
     const images = (j.data as { b64_json?: unknown }[]).filter((d) => text(d?.b64_json)).map((d) => ({ bytes: new Uint8Array(Buffer.from(d.b64_json as string, "base64")), format }));
-    const u = j.usage as { input_tokens_details?: { text_tokens?: unknown; image_tokens?: unknown }; output_tokens?: unknown } | null | undefined;
-    if (m.tokens === undefined || u?.input_tokens_details === undefined || typeof u.output_tokens !== "number") return { images };
-    return { images, costUsd: (num(u.input_tokens_details.text_tokens) * (m.tokens.textIn ?? m.tokens.imageIn) + num(u.input_tokens_details.image_tokens) * m.tokens.imageIn + num(u.output_tokens) * m.tokens.imageOut) / 1e6 };
+    const u = j.usage as { input_tokens_details?: { text_tokens?: unknown; image_tokens?: unknown } | null; output_tokens?: unknown } | null | undefined;
+    const words = u?.input_tokens_details?.text_tokens, given = u?.input_tokens_details?.image_tokens, drawn = u?.output_tokens;
+    // A count that isn't there isn't nothing: the cost is then not known.
+    if (m.tokens === undefined || !counted(words) || !counted(given) || !counted(drawn)) return { images };
+    return { images, costUsd: (words * (m.tokens.textIn ?? m.tokens.imageIn) + given * m.tokens.imageIn + drawn * m.tokens.imageOut) / 1e6 };
   },
 };
 
@@ -97,10 +100,11 @@ const google: ImageWire = {
     const why = images.length === 0 && text(reason) ? { why: reason } : {};
     const u = j.usageMetadata as { promptTokenCount?: unknown; candidatesTokenCount?: unknown; candidatesTokensDetails?: Counted[]; thoughtsTokenCount?: unknown } | undefined;
     const drawn = Array.isArray(u?.candidatesTokensDetails) ? u.candidatesTokensDetails.filter((d) => d?.modality === "IMAGE").reduce((n, d) => n + num(d.tokenCount), 0) : 0;
-    if (m.tokens === undefined || u === undefined || drawn === 0) return { images, ...why };
+    if (m.tokens === undefined || u === undefined || drawn === 0 || !counted(u.promptTokenCount) || !counted(u.candidatesTokenCount)) return { images, ...why };
     // The prompt's words and pictures have one price in every row of this provider.
-    const said = Math.max(0, num(u.candidatesTokenCount) - drawn) + num(u.thoughtsTokenCount);
-    return { images, ...why, costUsd: (num(u.promptTokenCount) * m.tokens.imageIn + drawn * m.tokens.imageOut + said * (m.tokens.textOut ?? 0)) / 1e6 };
+    const beside = Math.max(0, u.candidatesTokenCount - drawn) + num(u.thoughtsTokenCount);
+    if (beside > 0 && m.tokens.textOut === undefined) return { images, ...why };
+    return { images, ...why, costUsd: (u.promptTokenCount * m.tokens.imageIn + drawn * m.tokens.imageOut + beside * (m.tokens.textOut ?? 0)) / 1e6 };
   },
 };
 
