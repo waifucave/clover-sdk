@@ -4,6 +4,24 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- An effort change queued during a tool round is checked against the model selected for the next turn.
+- When Stop interrupts a parallel batch, a stalled tool keeps its interrupted result even if another tool threw.
+- Cache writes with a twelve-hour lifetime or a thirty-minute model default stay in the total without being labeled as five-minute writes.
+- Cache diagnostics stop comparing against a stale reply when the latest response has no id.
+- A repeated message start opens one reply. A different response id stops the stream before two answers can be joined.
+- Nested stream errors keep their original failure type and cannot trigger fallback after output has started.
+- Once a response starts, a feature error no longer resends the prompt or disables a feature for later turns.
+- Stop releases a stalled stream reader and keeps late text and calls out of the next turn.
+- A model can finish silently, including after a tool call. An empty reply cut off by the output limit reports that limit.
+- Cancellation at a retry boundary prevents the next request and any further retry notice.
+- Repeated tool events keep one call and its original arguments. Conflicting or out-of-order events stop the response.
+- Compaction keeps the conversation intact when a model refuses, pauses or cuts off a summary.
+- A provider cancellation ends the turn as interrupted, leaving partial output and calls out of the conversation.
+- The first stop ends a response. Late events can no longer replace a refusal with a tool call.
+- A stream that ends without a stop reports an incomplete response and never runs its tool calls.
+
 ## 0.0.164
 
 - OpenAI adapters: a turn whose reader leaves while a retry waits, or while the request is still open, ends that work, as on the other adapters.

@@ -6,10 +6,24 @@
 // never let reach a frame.
 import { test, expect, describe } from "bun:test";
 import type { ProviderAdapter, ProviderContext, ProviderEvent, ResolvedModel, TurnRequest } from "@waifucave/clover-provider-runtime";
-import { IMAGE_BUDGET_NOTE } from "@waifucave/clover-provider-runtime";
+import { IMAGE_BUDGET_NOTE, ProviderStreamError } from "@waifucave/clover-provider-runtime";
 import type { WireStreamEvent } from "@waifucave/clover-agent-sdk";
 import { adapterAsProvider, createIdentityHistoryRenderer, foldProviderStream, ProviderTurnError, stampNativeState } from "./bridge.ts";
 import type { ProviderMessage, ProviderStreamSink, ReasoningProgress } from "../engine.ts";
+
+test("nested failures keep their original classification and any output already sent", async () => {
+  async function* failed(error: Error, partial: boolean): AsyncIterable<ProviderEvent> {
+    if (partial) yield { type: "text_delta", text: "partial" };
+    throw error;
+  }
+  const denied = new ProviderStreamError({ code: "auth", status: 401, retryable: false, message: "denied" }, false);
+  await expect(foldProviderStream(failed(denied, false))).rejects.toMatchObject({ code: "auth", status: 401, retryable: false });
+  const inner = new ProviderStreamError({ code: "server", status: 503, retryable: true, message: "busy" }, true);
+  await expect(foldProviderStream(failed(inner, false))).rejects.toMatchObject({ committed: true, status: 503 });
+  const late = new ProviderTurnError("busy", { status: 503, code: "server", retryable: true, committed: false });
+  await expect(foldProviderStream(failed(late, true))).rejects.toMatchObject({ committed: true, status: 503 });
+  expect(late.committed).toBe(false);
+});
 
 async function* scripted(events: ProviderEvent[]): AsyncIterable<ProviderEvent> {
   for (const event of events) yield event;
@@ -348,14 +362,9 @@ describe("R6-8: a FOREIGN summary never becomes content", () => {
       ).rejects.toThrow();
     });
 
-    // Fix round 1 (reviewer #4, minor): a stream that ends with NO `done` event at all (the
-    // AsyncIterable simply completes -- an adapter bug, or a connection that closes cleanly without
-    // ever sending the terminal event) leaves `stopReason` as `undefined`, which is neither
-    // `"end_turn"` nor `"tool_use"` -- so `exposedComplete` must read `false`, the same as an
-    // explicit `max_tokens`/`aborted`/`refusal`, never `true` by some absent-means-fine default.
-    test("a stream with NO stop reason at all (ends without a `done` event) yields exposedComplete: false", async () => {
-      const turn = await foldProviderStream(scripted([{ type: "thinking_exposed_delta", text: "partial reasoning, stream just ends" }]));
-      expect(turn.thinking?.exposedComplete).toBe(false);
+    test("an exposed trace cut off without a stop fails the turn before it can enter history", async () => {
+      await expect(foldProviderStream(scripted([{ type: "thinking_exposed_delta", text: "partial reasoning" }])))
+        .rejects.toMatchObject({ committed: true, retryable: false, code: "network" });
     });
 
     test("no exposed reasoning at all -- exposedComplete is simply absent, never a bare `false` on a thinking object that doesn't exist", async () => {
@@ -948,7 +957,8 @@ describe("0.0.47: the live reasoning stream (`reasoning_progress`)", () => {
     const controller = new AbortController();
     controller.abort();
     const rec = recordingSink();
-    await foldProviderStream(scripted([p("k", "start", "hidden"), p("k", "delta", "summary", "late"), done]), rec.sink, controller.signal);
+    await expect(foldProviderStream(scripted([p("k", "start", "hidden"), p("k", "delta", "summary", "late"), done]), rec.sink, controller.signal))
+      .rejects.toMatchObject({ code: "aborted", retryable: false });
     expect(rec.progress).toEqual([]);
   });
 
@@ -998,7 +1008,7 @@ describe("0.0.47: the live reasoning stream (`reasoning_progress`)", () => {
     controller.abort();
     expect(rec.progress.map((s) => s.phase)).toEqual(["start", "end"]);
     release();
-    await generating;
+    await expect(generating).rejects.toMatchObject({ code: "aborted", retryable: false });
     expect(rec.progress).toHaveLength(2);
   });
 });

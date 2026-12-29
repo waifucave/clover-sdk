@@ -212,6 +212,45 @@ describe("per-message effort through the engine (WS-23 item 1)", () => {
     expect(leading(requests[0]!)).toBe("high");
   });
 
+  test("effort selected during a tool round is validated against the parked model and applies on the next turn", async () => {
+    const { host, runtime } = createInMemoryChannel();
+    const requests: ProviderRequest[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const done = runEngine({
+      config: { sessionId: "effort-switch", cwd: "/winter-fixture", model: "source", effort: "high", allowedTools: ["Glob"] },
+      input: runtime.input, output: runtime.output,
+      describeModel: (key) => ({ efforts: key === "target" ? ["high", "max"] : ["high", "low"] }),
+      provider: { async generate(req) {
+        requests.push(req);
+        if (requests.length === 1) return { kind: "tool_use", calls: [{ id: "a", name: "Glob", input: { pattern: "*" } }] };
+        return { kind: "text", text: "ok" };
+      } },
+      tools: { async execute() {
+        host.output.write({ type: "control_request", requestId: "model", subtype: "set_model", payload: { model: "target" } });
+        host.output.write({ type: "control_request", requestId: "old", subtype: "set_effort", payload: { effort: "low" } });
+        host.output.write({ type: "control_request", requestId: "new", subtype: "set_effort", payload: { effort: "max" } });
+        await gate;
+        return { output: "ready" };
+      } },
+    });
+    const acks: Array<[string, boolean]> = [];
+    host.output.write({ type: "user", text: "first" });
+    for await (const frame of host.input) {
+      if (frame.type === "control_response" && typeof frame.requestId === "string" && typeof frame.ok === "boolean") {
+        acks.push([frame.requestId, frame.ok]);
+        if (frame.requestId === "new") release();
+      }
+      if (frame.type === "data" && (frame.message as { type: string }).type === "result" && requests.length === 2) {
+        host.output.write({ type: "user", text: "next" });
+        host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
+      }
+    }
+    await done;
+    expect(acks.slice(0, 3)).toEqual([["model", true], ["old", false], ["new", true]]);
+    expect(requests.map(r => [r.model, r.effort])).toEqual([["source", "high"], ["source", "high"], ["target", "max"]]);
+  });
+
   test("a set_effort arriving MID-TURN is parked: the running turn finishes at its level, the next one runs at the new one", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

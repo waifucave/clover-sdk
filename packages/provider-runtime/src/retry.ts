@@ -47,6 +47,12 @@ export interface RetryPolicy {
   sleep(ms: number, signal?: AbortSignal): Promise<void>;
 }
 
+function retryAborted(): Error {
+  const err = new Error("retry backoff aborted");
+  err.name = "AbortError";
+  return err;
+}
+
 /**
  * The default wait. Rejects promptly on abort rather than running the timer down: with a clamped
  * `Retry-After` the backoff can be a full minute, so an unabortable sleep would make `interrupt`
@@ -54,21 +60,14 @@ export interface RetryPolicy {
  */
 const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> =>
   new Promise<void>((resolve, reject) => {
-    if (signal?.aborted === true) {
-      const err = new Error("retry backoff aborted");
-      err.name = "AbortError";
-      reject(err);
-      return;
-    }
+    if (signal?.aborted === true) return reject(retryAborted());
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", onAbort);
       resolve();
     }, ms);
     function onAbort(): void {
       clearTimeout(timer);
-      const err = new Error("retry backoff aborted");
-      err.name = "AbortError";
-      reject(err);
+      reject(retryAborted());
     }
     signal?.addEventListener("abort", onAbort, { once: true });
   });
@@ -119,6 +118,8 @@ export async function withRetry<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   for (let n = 1; ; n++) {
+    // Cancellation can land between a resolved wait and this continuation.
+    if (signal?.aborted) throw retryAborted();
     try {
       return await attempt(n);
     } catch (err) {
@@ -126,6 +127,7 @@ export async function withRetry<T>(
       // Order matters: `committed` is checked FIRST so a caller that consumed a byte and then hit a
       // retryable 503 mid-stream is never replayed, whatever the status says.
       if (policy.committed || !normalized.retryable || n > policy.maxRetries) throw err;
+      if (signal?.aborted) throw retryAborted();
       const delayMs = policy.delayMs(n, normalized.retryAfterMs);
       onRetry({
         type: "retry",

@@ -168,6 +168,42 @@ describe("mid-turn delivery (after a tool round)", () => {
     clearNotificationQueue(sessionId);
   });
 
+  for (const status of ["completed", "stopped"] as const) {
+    test(`an agent already ${status} supplies one report even when its completion arrives again`, async () => {
+      const sessionId = "notify-once-" + status;
+      const taskId = sessionId + "-child";
+      const sent: string[] = [];
+      resetBackgroundTaskRuntimeForTest();
+      try {
+        startTracking({
+          taskId, kind: "agent", isBackgrounded: true, outputPath: join(cwd, taskId), description: "probe",
+          emitter: { sessionId, emitFrame: (frame) => { sent.push(frame.subtype); } },
+        });
+        const recorded = await drive({
+          sessionId, prompts: ["check"],
+          script: (_req, index) => {
+            if (index > 0) return { kind: "text", text: "ok" };
+            for (const [state, report] of [[status, "first report"], ["completed", "late report"]] as const) {
+              updateTask(taskId, { status: state, endTime: Date.now(), notification: {
+                summary: report, modelNotification: renderAgentNotification({ taskId, description: report, status: state }),
+              } });
+            }
+            return { kind: "tool_use", calls: [{ id: "c", name: "Read", input: { file_path: "/a" } }] };
+          },
+        });
+        expect(sent.filter(s => s === "task_notification")).toHaveLength(1);
+        expect(recorded.requests).toHaveLength(2);
+        const text = textsOf(lastMessage(recorded.requests[1]!)).join("\n");
+        expect(text.split("first report")).toHaveLength(2);
+        expect(text).not.toContain("late report");
+        expect(text).toContain(`<status>${status}</status>`);
+      } finally {
+        clearNotificationQueue(sessionId);
+        resetBackgroundTaskRuntimeForTest();
+      }
+    });
+  }
+
   test("the drained notification is NOT re-delivered on a later round", async () => {
     const sessionId = "notify-midturn-once";
     clearNotificationQueue(sessionId);
