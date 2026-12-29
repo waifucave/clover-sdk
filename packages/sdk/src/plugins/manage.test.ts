@@ -69,6 +69,15 @@ describe("addMarketplace: a local directory, read in place", () => {
     await expect(addMarketplace(options, "git@github.com:owner/repo.git")).rejects.toThrow(PluginManagerError);
   });
 
+  test("a marketplace name that every object answers to is refused as not known", async () => {
+    await addMarketplace(options, marketplaceDir);
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      await expect(removeMarketplace(options, name)).rejects.toThrow(`marketplace "${name}" is not known`);
+      await expect(updateMarketplace(options, name)).rejects.toThrow(`marketplace "${name}" is not known`);
+    }
+    expect((await listMarketplaces(options)).map((m) => m.name)).toEqual(["m"]);
+  });
+
   test("removeMarketplace forgets it; updateMarketplace re-validates a directory marketplace in place", async () => {
     await addMarketplace(options, marketplaceDir);
     await updateMarketplace(options, "m"); // re-validates the manifest is still there; does not throw
