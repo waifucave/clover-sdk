@@ -88,7 +88,7 @@ wrap in its own result shape.
 
 ## Ending a query
 
-- Read to its end, or left at its `result`: the turn is done, and the runtime leaves by itself.
+- After a `result`, background tasks can finish even if you read more status updates before leaving. This applies until a new turn starts or another prompt is waiting.
 - Left in the middle of a turn (`break`, `return()`, `throw()`): the turn is interrupted, prompts still waiting are
   dropped, and background work is stopped. What was said so far stays in the session's file, and `SessionEnd` hooks
   run. A runtime still there after 65 seconds is stopped.

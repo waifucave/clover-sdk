@@ -2051,13 +2051,14 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
     })();
   }
 
+  // A queued prompt may be dropped by clearQueuedInput or folded into a tool
+  // round. Neither of those inputs will have a result of its own.
+  let pendingPrompts = 0;
   async function* iterate(): AsyncGenerator<SdkMessage> {
     iterating = true;
     /** The read came to its own end: the last result of a single prompt, or the end of the runtime's output. */
     let ended = false;
-    /** The last message read was not a result: a turn is running, or about to. */
-    let turnOpen = true;
-    let resultsSeen = 0;
+    let turnOpen = false;
     let promptsSent = 0;
     let aborted = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2110,9 +2111,10 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
                 const wrong = promptProblem(item);
                 if (wrong !== undefined) throw new TypeError(`query(): each item of a prompt stream must be a string or { text, images? }; one is ${wrong}`);
                 const frame = encodeFrame(userFrame(item));
-                promptsSent += 1;
                 try {
                   proc.stdin.write(frame);
+                  promptsSent++;
+                  pendingPrompts++;
                 } catch {
                   childGone = true; // see the policy note above
                 }
@@ -2125,6 +2127,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
             if (childGone) return;
           } else {
             proc.stdin.write(encodeFrame(userFrame(prompt)));
+            turnOpen = true;
           }
           // Task 2: routed through sendControlRequest (rather than a raw encodeFrame write, as
           // before) so its ack is correlated like any other host-originated request instead of
@@ -2174,8 +2177,16 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
         const next = await (readAhead.shift() ?? incoming.next());
         if (next.done === true) break;
         const message = next.value;
-        turnOpen = message.type !== "result";
-        if (!turnOpen) resultsSeen += 1;
+        // A status or task update after a result is not a new turn. An
+        // unsolicited turn (for instance a child report) has its own init.
+        if (message.type === "result") {
+          turnOpen = false;
+          pendingPrompts = Math.max(0, pendingPrompts - 1);
+        } else if (message.type === "system") {
+          if (message.subtype === "host_input_folded") pendingPrompts = Math.max(0, pendingPrompts - message.count);
+          if (message.subtype === "session_state_changed") turnOpen = message.state !== "idle";
+          if (message.subtype === "init" && sawTerminal) turnOpen = true;
+        }
         yield message; // yield EVERY message, including every terminal result…
         if (message.type === "result") {
           sawTerminal = true;
@@ -2228,7 +2239,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       // must still be killed. Both escalation timers clear themselves when the child exits.
       void killTimer;
       void spawnKillEscalation;
-      if (!ended && !killRequested && !revoked() && (turnOpen || promptsSent > resultsSeen)) stopTurnLeftBehind();
+      if (!ended && !killRequested && !revoked() && (turnOpen || pendingPrompts > 0)) stopTurnLeftBehind();
       closeConnection();
       // Releases the runtime's output. Suspended at a message it closes at once; still waiting for one (an answer read
       // for a control call), it closes when that comes or the output ends.
@@ -2320,6 +2331,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
   gen.clearQueuedInput = async () => {
     const payload = await sendControlRequest("clear_queued_input", undefined);
     const cleared = typeof payload === "object" && payload !== null ? (payload as { cleared?: unknown }).cleared : undefined;
+    if (typeof cleared === "number" && Number.isSafeInteger(cleared) && cleared > 0) pendingPrompts = Math.max(0, pendingPrompts - cleared);
     return { cleared: typeof cleared === "number" ? cleared : 0 };
   };
   // Clover K-M3: Winter's own `stop_task` (snake_case payload); a malformed answer REJECTS.

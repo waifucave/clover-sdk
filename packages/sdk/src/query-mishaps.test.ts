@@ -205,6 +205,41 @@ test("leaving a query at its result interrupts nothing", async () => {
   expect(sent.join("")).not.toContain("interrupt");
 });
 
+test("leaving after a result and a status keeps background work alive, but a new turn is interruptible", async () => {
+  for (const active of [false, true]) {
+    const sent: string[] = [];
+    const waits: number[] = [];
+    const runtime: SpawnedRuntimeProcess = {
+      stdin: { write(c) { sent.push(c); }, end() {} },
+      stdout: (async function* () {
+        yield encodeFrame({ type: "init", protocolVersion: PROTOCOL_VERSION, sessionId: "s", cwd: "/x", model: "m", permissionMode: "default", tools: [] });
+        for (const message of [
+          { type: "system", subtype: "init" },
+          { type: "result", subtype: "success", is_error: false },
+          { type: "system", subtype: "status", status: null },
+          ...(active ? [{ type: "system", subtype: "init" }] : []),
+        ]) yield encodeFrame({ type: "data", message } as never);
+      })(),
+      kill() {}, exited: new Promise(() => {}), pid: null,
+    };
+    const real = globalThis.setTimeout;
+    const timers = spyOn(globalThis, "setTimeout").mockImplementation(((_run: () => void, ms: number) => {
+      waits.push(ms);
+      return real(() => {}, 0);
+    }) as never);
+    try {
+      async function* prompts() { yield "hello"; }
+      let count = 0;
+      for await (const _ of query({ prompt: prompts(), options: options({ spawnClaudeCodeProcess: () => runtime }) })) {
+        if (++count === (active ? 4 : 3)) break;
+      }
+      expect(count).toBe(active ? 4 : 3);
+      expect(sent.join("").includes('"interrupt"')).toBe(active);
+      expect(waits.includes(65_000)).toBe(active);
+    } finally { timers.mockRestore(); }
+  }
+});
+
 test("a runtime that is still there long after its consumer left in mid-turn is stopped", async () => {
   const killed: Array<string | undefined> = [];
   const deaf: SpawnedRuntimeProcess = {
