@@ -481,7 +481,8 @@ function renderNotebookParts(raw: string): RawResultPart[] | undefined {
   } catch {
     return undefined;
   }
-  if (!Array.isArray(nb.cells)) return undefined;
+  // JSON that is not a notebook (`null`, a list, a cell that is not an object) is shown as the text it is.
+  if (typeof nb !== "object" || nb === null || !Array.isArray(nb.cells) || nb.cells.some((cell) => typeof cell !== "object" || cell === null)) return undefined;
 
   const blocks: RawResultPart[] = [];
   let pending: string[] = [];
@@ -501,6 +502,7 @@ function renderNotebookParts(raw: string): RawResultPart[] | undefined {
 
     if (type === "code" && Array.isArray(cell.outputs)) {
       for (const out of cell.outputs) {
+        if (typeof out !== "object" || out === null) continue;
         if (out.output_type === "stream") {
           pending.push(nbCap(nbText(out.text)));
         } else if (out.output_type === "execute_result" || out.output_type === "display_data") {

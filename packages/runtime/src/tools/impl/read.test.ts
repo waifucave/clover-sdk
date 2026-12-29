@@ -638,3 +638,18 @@ describe("Read -- a path that is not a regular file", () => {
     }
   });
 });
+
+describe("Read -- an .ipynb file whose JSON is not a notebook", () => {
+  test.each(["null", '{"cells":[null,7]}', '{"cells":[{"cell_type":"code","source":"x","outputs":[null]}]}'])("%s is shown without an error", async (text) => {
+    const dir = mkdtempSync(join(tmpdir(), "winter-read-nb-"));
+    try {
+      const file = join(dir, "odd.ipynb");
+      writeFileSync(file, text);
+      const result = await runRead({ file_path: file }, makeCtx(dir));
+      expect(result.isError).toBeUndefined();
+      expect(result.output).toContain(text === "null" || text.includes("[null,7]") ? text : "[cell 1 -- code]\nx");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
