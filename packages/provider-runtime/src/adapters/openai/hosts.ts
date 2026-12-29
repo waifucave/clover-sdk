@@ -27,6 +27,8 @@ interface SmallDefault {
   gives: number;
   /** What is asked instead, never over the maximum the host states. */
   ask: number;
+  /** The host lowers a limit that doesn't fit the window, so it is never shrunk here. */
+  hostFits?: true;
 }
 
 /**
@@ -75,9 +77,10 @@ function smallDefault(providerId: string, model: string, descriptor: WinterModel
       return NVIDIA_SMALL.get(model);
     case "cloudflare-workers-ai":
       return CLOUDFLARE_SMALL.get(model);
-    // "Default value is 2048 tokens if not specified" (https://docs.fireworks.ai/guides/querying-text-models).
+    // "Default value is 2048 tokens if not specified" (https://docs.fireworks.ai/guides/querying-text-models), and
+    // "max_tokens will be lowered to fit in the context window" (.../api-reference/post-chatcompletions).
     case "fireworks":
-      return { gives: 2048, ask: Math.min(32_768, stated ?? (window === undefined ? 16_384 : 32_768)) };
+      return { gives: 2048, ask: Math.min(32_768, stated ?? (window === undefined ? 16_384 : 32_768)), hostFits: true };
     default:
       return undefined;
   }
@@ -100,7 +103,7 @@ export function hostOutputDefault(providerId: string, model: string, descriptor:
   const small = smallDefault(providerId, model, descriptor);
   if (small === undefined) return undefined;
   const window = descriptor?.contextWindow?.value;
-  if (window === undefined) return small.ask;
+  if (window === undefined || small.hostFits === true) return small.ask;
   return Math.min(small.ask, Math.max(small.gives, LEAST_OUTPUT, window - estimatePromptTokens(prompt) - ESTIMATE_HEADROOM));
 }
 

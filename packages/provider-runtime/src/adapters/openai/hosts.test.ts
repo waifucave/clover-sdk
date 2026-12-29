@@ -79,6 +79,12 @@ describe("the output limit a host is told", () => {
     expect(fireworks["max_tokens"] ?? fireworks["max_completion_tokens"]).toBe(32_768);
   });
 
+  test("Fireworks is asked for the same near a full window: it lowers the limit to fit by itself", async () => {
+    // "max_tokens will be lowered to fit in the context window" (https://docs.fireworks.ai/api-reference/post-chatcompletions).
+    const body = await sent("fireworks", "qwen4-max", { messages: [{ role: "user", content: "word ".repeat(155_000) }] });
+    expect(body["max_tokens"] ?? body["max_completion_tokens"]).toBe(32_768);
+  });
+
   // `max_tokens`' "default" and "maximum" on each model's own page, docs.api.nvidia.com/nim/reference/<model>-infer.
   test("an NVIDIA model that answers long by itself is told nothing", async () => {
     for (const model of ["moonshotai/kimi-k2.6", "moonshotai/kimi-k3", "nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "z-ai/glm-5.2", "minimaxai/minimax-m2.7", "openai/gpt-oss-120b", "deepseek-ai/deepseek-v4.1-flash"]) {
