@@ -508,7 +508,10 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
       // traversal, has no effect when the file is named directly.
       candidateFiles = [scanRoot];
     } else if (st.isDirectory()) {
-      candidateFiles = await discoverCandidateFiles(scanRoot, input.glob ?? "**/*", ctx);
+      // A `glob` with no folder in it ("*.ts") matches a file's name in every folder, as ripgrep's `--glob` does; one
+      // that names a folder ("src/*.ts") is read from the searched folder.
+      const glob = input.glob === undefined ? "**/*" : input.glob.includes("/") ? input.glob : `**/${input.glob}`;
+      candidateFiles = await discoverCandidateFiles(scanRoot, glob, ctx);
     } else {
       return { output: `Error: path is neither a file nor a directory: ${input.path ?? scanRoot}`, isError: true };
     }
