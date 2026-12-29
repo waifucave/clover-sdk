@@ -10,7 +10,7 @@
 //
 // Both families' serializers already recurse when they BUILD the wire block; only the gates did not.
 // One traversal, used by both, so the two can never disagree about what a message contains.
-import type { ContentBlockLike } from "../types.ts";
+import type { ContentBlockLike, TurnRequest } from "../types.ts";
 
 /**
  * How deep the walk goes.
@@ -39,4 +39,28 @@ export function collectImages(content: string | ContentBlockLike[], depth = 0): 
 /** True when `content` carries an image ANYWHERE — the capability gate's real question. */
 export function containsImage(content: string | ContentBlockLike[]): boolean {
   return collectImages(content).length > 0;
+}
+
+/**
+ * The picture types a provider reads, where it doesn't read every one Winter delivers (PNG, JPEG, GIF, WebP).
+ * xAI: "JPEG, PNG, WebP, and ICO" (https://docs.grok.com/developers/model-capabilities/images/understanding).
+ */
+const PICTURES_READ: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  ["xai", "xai-oauth"].map((id) => [id, new Set(["image/png", "image/jpeg", "image/webp", "image/x-icon"])]),
+);
+
+/**
+ * `req` with each picture `providerId` doesn't read put as a note, tool results included. The picture stays in the
+ * history, so sending it would have this turn and every later one refused.
+ */
+export function withReadablePictures(req: TurnRequest, providerId: string): TurnRequest {
+  const read = PICTURES_READ.get(providerId);
+  if (read === undefined || !req.messages.some((m) => collectImages(m.content).some((i) => !read.has(i.source.media_type)))) return req;
+  const walk = (blocks: ContentBlockLike[], depth: number): ContentBlockLike[] =>
+    blocks.map((block) => {
+      if (block.type === "image" && !read.has(block.source.media_type)) return { type: "text", text: `[an ${block.source.media_type} picture was here; this provider doesn't read that type, so convert it to PNG and read it again to see it]` };
+      if (block.type === "tool_result" && Array.isArray(block.content) && depth < MAX_BLOCK_DEPTH) return { ...block, content: walk(block.content, depth + 1) };
+      return block;
+    });
+  return { ...req, messages: req.messages.map((m) => (typeof m.content === "string" ? m : { ...m, content: walk(m.content, 0) })) };
 }

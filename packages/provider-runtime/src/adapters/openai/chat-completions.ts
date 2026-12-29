@@ -49,6 +49,7 @@
 
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
+import { withReadablePictures } from "../content-blocks.ts";
 import { completeToolInput } from "../tool-input.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { streamFailure } from "../../errors.ts";
@@ -1262,7 +1263,7 @@ export async function* chatTurn(
     });
     url = urlFor(endpoint);
     body = JSON.stringify(
-      buildChatBody(completeToolRounds(req, ctx, "chat"), reasoning, descriptor, captureExposed, {
+      buildChatBody(withReadablePictures(completeToolRounds(req, ctx, "chat"), ctx.connection.providerId), reasoning, descriptor, captureExposed, {
         providerId: ctx.connection.providerId,
         toolResultImages: chatToolResultImagesFor(ctx.connection.providerId),
         replayReasoningDetails: captureDetails,

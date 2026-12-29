@@ -28,6 +28,7 @@
 
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
+import { withReadablePictures } from "../content-blocks.ts";
 import { completeToolInput } from "../tool-input.ts";
 import { streamFailure, toSdkAssistantMessageError } from "../../errors.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
@@ -1954,7 +1955,7 @@ export async function* responsesTurn(
 ): AsyncIterable<ProviderEvent> {
   let plan: ResponsesTurnPlan;
   try {
-    req = completeToolRounds(req, ctx);
+    req = withReadablePictures(completeToolRounds(req, ctx), ctx.connection.providerId);
     const descriptor = options.descriptors?.(req.model, ctx.connection.providerId);
     assertRepresentableTools(req.tools);
     assertConfigurationUpdates(req, descriptor);
