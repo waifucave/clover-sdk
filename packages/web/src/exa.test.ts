@@ -249,6 +249,15 @@ describe("Exa client, built-in transport", () => {
     });
   });
 
+  test("a callTimeoutMs or connectTimeoutMs too long for a timer is clamped", async () => {
+    await withFake({}, async (endpoint) => {
+      const c = client(endpoint, { callTimeoutMs: 2 ** 31, connectTimeoutMs: 2 ** 31 });
+      const result = await c.search({ query: "q" });
+      assert.equal(result.ok, true);
+      await c.close();
+    });
+  });
+
   test("an SSE response is read up to the matching JSON-RPC response, without waiting for the stream to end", async () => {
     await withFake({ sse: true }, async (endpoint) => {
       const started = Date.now();

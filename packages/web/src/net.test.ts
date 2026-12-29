@@ -431,6 +431,15 @@ describe("fetchWebResource", () => {
       expectFailure(result, "timeout");
     });
 
+    test("a timeoutMs or connectBudgetMs too long for a timer is clamped", async () => {
+      const result = await fetchWebResource(`https://public.test:${server.port}/ok`, opts({ timeoutMs: 2 ** 31 }));
+      assert.equal(result.ok, true);
+      const seen: WebFetchTransportRequest[] = [];
+      const budget = await fetchWebResource(`https://public.test:${server.port}/ok`, opts({ connectBudgetMs: 30 * 24 * 3600 * 1000, resolveHost: resolver({ "public.test": [PUBLIC_A, PUBLIC_B] }) }, seen));
+      assert.equal(budget.ok, true);
+      assert.deepEqual(seen.map((r) => r.address), [PUBLIC_A]);
+    });
+
     test("a body that stalls past timeoutMs is a timeout, not a truncated success", async () => {
       const result = await fetchWebResource(`https://public.test:${server.port}/stall-body`, opts({ timeoutMs: 400 }));
       expectFailure(result, "timeout");

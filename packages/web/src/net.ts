@@ -284,7 +284,7 @@ export async function checkHostAllowed(
 ): Promise<WebFetchFailure | undefined> {
   if (isDomainBlocked(hostname, options.blockedDomains ?? [])) return { ok: false, code: "blocked_domain", host: hostname, message: `${hostname} is on the blocked-domain list` };
   if (options.privateAddressPolicy === "allow") return undefined;
-  const timeoutMs = positive(options.timeoutMs, WEB_FETCH_TIMEOUT_MS);
+  const timeoutMs = timerMs(options.timeoutMs, WEB_FETCH_TIMEOUT_MS);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new HopTimeout("hop timeout")), timeoutMs);
   const onAbort = (): void => controller.abort(options.signal?.reason);
@@ -414,11 +414,11 @@ const isBun = typeof (process.versions as Record<string, string | undefined>)["b
  */
 export async function fetchWebResource(input: string | URL, options: WebFetchOptions = {}): Promise<WebFetchResult> {
   const policy: PrivateAddressPolicy = options.privateAddressPolicy === "allow" ? "allow" : "deny";
-  const timeoutMs = positive(options.timeoutMs, WEB_FETCH_TIMEOUT_MS);
+  const timeoutMs = timerMs(options.timeoutMs, WEB_FETCH_TIMEOUT_MS);
   const maxBytes = positive(options.maxBytes, WEB_FETCH_MAX_BYTES);
   const maxEncodedBytes = positive(options.maxEncodedBytes, WEB_FETCH_MAX_ENCODED_BYTES);
   const maxRedirects = redirectCap(options.maxRedirects);
-  const connectBudgetMs = positive(options.connectBudgetMs, WEB_FETCH_CONNECT_BUDGET_MS);
+  const connectBudgetMs = timerMs(options.connectBudgetMs, WEB_FETCH_CONNECT_BUDGET_MS);
   const overflow: OverflowPolicy = options.onOverflow === "fail" ? "fail" : "truncate";
   const resolveHost = options.resolveHost ?? defaultResolveHost;
   const transport = options.transport ?? defaultTransport();
@@ -628,6 +628,14 @@ function redirectCap(value: number | undefined): number {
 
 function positive(value: number | undefined, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/** The longest wait a timer holds (2^31 - 1 ms, about 24.8 days); a longer one fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/** A caller's wait in milliseconds: positive, and no longer than a timer holds. */
+function timerMs(value: number | undefined, fallback: number): number {
+  return Math.min(positive(value, fallback), MAX_TIMER_MS);
 }
 
 let sharedTransport: WebFetchTransport | undefined;

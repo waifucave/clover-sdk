@@ -15,6 +15,8 @@ export const EXA_MCP_PROTOCOL_VERSION = "2025-06-18";
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 const MAX_ERROR_BODY_BYTES = 4096;
 const CLOSE_TIMEOUT_MS = 2_000;
+/** The longest wait a timer holds (2^31 - 1 ms, about 24.8 days); a longer one fires at once. */
+export const MAX_TIMER_MS = 2 ** 31 - 1;
 
 export type ExaTransportErrorKind = "http" | "timeout" | "network" | "rpc" | "protocol";
 
@@ -169,7 +171,7 @@ class McpHttpConnection implements ExaConnection {
     if (this.closed) throw new ExaTransportError("network", phase, "the connection was closed");
     const controller = new AbortController();
     this.inflight.add(controller);
-    const timer = setTimeout(() => controller.abort(TIMEOUT), timeoutMs);
+    const timer = setTimeout(() => controller.abort(TIMEOUT), Math.min(timeoutMs, MAX_TIMER_MS));
     const id = typeof message["id"] === "number" ? (message["id"] as number) : undefined;
     try {
       const res = await this.fetchImpl(this.request.url, {

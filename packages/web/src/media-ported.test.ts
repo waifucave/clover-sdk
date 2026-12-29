@@ -158,6 +158,11 @@ describe("run and fetchToFile", () => {
     expect(big.truncated).toBe(true);
   });
 
+  test("run with a timeout too long for a timer runs to its end", async () => {
+    const r = await run(process.execPath, ["-e", "setTimeout(() => console.log('done'), 300)"], { timeoutMs: 2 ** 31 });
+    expect([r.stdout.trim(), r.code]).toEqual(["done", 0]);
+  });
+
   test("fetchToFile writes a 2xx body, reports a non-2xx status without touching the file, and uses the download form", async () => {
     const dir = mk("web-dl-");
     const seen: (boolean | undefined)[] = [];

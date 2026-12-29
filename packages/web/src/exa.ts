@@ -38,7 +38,7 @@
 // `parseExaResults` reads both and is deliberately tolerant: the payload is a third party's, unversioned.
 import { backendExcludableDomains, isDomainBlocked, mergeDomainLists, normalizeDomain } from "./domains.ts";
 import { EXA_AUTH_PATTERN, EXA_RATE_LIMIT_PATTERN, type ExaErrorKind } from "./exa-classify.ts";
-import { createExaMcpHttpTransport } from "./exa-mcp-http.ts";
+import { createExaMcpHttpTransport, MAX_TIMER_MS } from "./exa-mcp-http.ts";
 
 export { classifyExaErrorText, EXA_AUTH_PATTERN, EXA_RATE_LIMIT_PATTERN, EXA_UNREACHABLE_PATTERN } from "./exa-classify.ts";
 
@@ -461,8 +461,8 @@ export function createExaSearchClient(options: ExaSearchClientOptions = {}): Exa
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? defaultSleep;
   const transport = options.transport ?? createExaMcpHttpTransport();
-  const callTimeoutMs = options.callTimeoutMs ?? EXA_CALL_TIMEOUT_MS;
-  const connectTimeoutMs = options.connectTimeoutMs ?? EXA_CONNECT_TIMEOUT_MS;
+  const callTimeoutMs = Math.min(options.callTimeoutMs ?? EXA_CALL_TIMEOUT_MS, MAX_TIMER_MS);
+  const connectTimeoutMs = Math.min(options.connectTimeoutMs ?? EXA_CONNECT_TIMEOUT_MS, MAX_TIMER_MS);
   const maxResultChars = options.maxResultChars ?? EXA_MAX_RESULT_CHARS;
   const floor = mergeDomainLists(options.blockedDomains);
   const url = exaEndpointUrl(options.endpoint);
@@ -516,7 +516,7 @@ export function createExaSearchClient(options: ExaSearchClientOptions = {}): Exa
     // What a failure may quote of the backend's own words: short, and with the key scrubbed.
     const detailOf = (text: string): string => capText(apiKey !== undefined && apiKey.length > 0 ? text.split(apiKey).join("***") : text, 300);
     if (isAborted()) return { kind: "aborted" };
-    const boundMs = callTimeoutMs + (connections[tier] === undefined ? connectTimeoutMs : 0);
+    const boundMs = Math.min(callTimeoutMs + (connections[tier] === undefined ? connectTimeoutMs : 0), MAX_TIMER_MS);
     // Set when the caller stopped waiting: a connect that lands afterwards must not go on to search.
     let abandoned = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
