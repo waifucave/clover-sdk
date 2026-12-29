@@ -788,6 +788,22 @@ export interface StreamingRequestPlan {
  * committing never would allow replaying a turn whose tool call the caller already executed. The
  * first byte is the line WS-13 §13 actually draws.
  */
+// A reader can leave at a retry or sign-in event without aborting the
+// caller's signal. Stop the in-flight work then, but keep the body alive
+// when control passes to the stream parser.
+export async function* pumpOpenStream(queue: EventQueue, plan: StreamingRequestPlan, policy: RetryPolicy, onEvent: (event: ProviderEvent) => void): AsyncGenerator<ProviderEvent, Response> {
+  const left = new AbortController();
+  const signal = plan.signal ? AbortSignal.any([plan.signal, left.signal]) : left.signal;
+  let handedOff = false;
+  try {
+    const response = yield* pumpEvents(queue, openStream({ ...plan, signal }, policy, onEvent));
+    handedOff = true;
+    return response;
+  } finally {
+    if (!handedOff) left.abort();
+  }
+}
+
 export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy, onEvent: (event: ProviderEvent) => void): Promise<Response> {
   const maxBodyBytes = plan.options.maxBodyBytes ?? DEFAULT_STREAM_BODY_BYTES;
   const timeoutMs = plan.options.headerTimeoutMs ?? DEFAULT_HEADER_TIMEOUT_MS;

@@ -74,9 +74,8 @@ import {
   isStreamTerminator,
   makeRetryPolicy,
   mapEffortAgainst,
-  openStream,
+  pumpOpenStream,
   parseSseJson,
-  pumpEvents,
   resolveAuth,
   resolveEndpoint,
   resolveReasoning,
@@ -1275,9 +1274,11 @@ export async function* chatTurn(
 
   let response: Response;
   try {
-    response = yield* pumpEvents(
+    response = yield* pumpOpenStream(
       queue,
-      openStream({ url, headers, body, policy: endpoint.policy, ctx, options, ...(req.signal !== undefined ? { signal: req.signal } : {}) }, policy, (event) => queue.push(event)),
+      { url, headers, body, policy: endpoint.policy, ctx, options, signal: req.signal },
+      policy,
+      (event) => queue.push(event),
     );
   } catch (err) {
     yield errorEvent(err);
