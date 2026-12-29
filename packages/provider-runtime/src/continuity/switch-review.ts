@@ -44,6 +44,10 @@ export interface Node {
   toolResultIds: string[];
   /** claude's synthetic `isApiErrorMessage` assistant entry -- never a batch sibling (F2). */
   apiError: boolean;
+  /** A compaction boundary's real predecessor: its own `parentUuid` is null. */
+  logicalParentUuid?: string;
+  /** The entry that carries a compaction's summary. */
+  compactSummary?: boolean;
 }
 
 function blockIds(message: unknown, blockType: "tool_use" | "tool_result", idKey: "id" | "tool_use_id"): string[] {
@@ -70,6 +74,8 @@ function toNodes(entries: SessionStoreEntry[]): Node[] {
       toolUseIds: e.type === "assistant" ? blockIds(message, "tool_use", "id") : [],
       toolResultIds: e.type === "user" ? blockIds(message, "tool_result", "tool_use_id") : [],
       apiError: (e as { isApiErrorMessage?: unknown }).isApiErrorMessage === true,
+      ...(typeof e.logicalParentUuid === "string" ? { logicalParentUuid: e.logicalParentUuid } : {}),
+      ...(e.isCompactSummary === true ? { compactSummary: true } : {}),
     });
   }
   return nodes;
@@ -168,28 +174,45 @@ function isBoundary(n: Node): boolean {
   return n.type === "compact_boundary" || (n.type === "system" && n.subtype === "compact_boundary");
 }
 
+/** `from` and its ancestors, root first. */
+function ancestry(byUuid: ReadonlyMap<string, Node>, from: string): Node[] {
+  const chain: Node[] = [];
+  const seen = new Set<string>();
+  let cursor = byUuid.get(from);
+  while (cursor !== undefined && !seen.has(cursor.uuid)) {
+    seen.add(cursor.uuid);
+    chain.push(cursor);
+    cursor = cursor.parentUuid === null ? undefined : byUuid.get(cursor.parentUuid);
+  }
+  return chain.reverse();
+}
+
+/** `resume.ts`'s `withoutUnfinishedCompaction`: a native boundary whose summary is not in the file replaced nothing, and the lineage goes on through the entry it followed. */
+function withoutUnfinishedCompaction(lineage: Node[], byUuid: ReadonlyMap<string, Node>, nodes: readonly Node[]): Node[] {
+  const passed = new Set<string>();
+  for (;;) {
+    const root = lineage[0]; // the boundary's own parent is always null
+    if (root === undefined || root.type !== "system" || root.subtype !== "compact_boundary" || passed.has(root.uuid)) return lineage;
+    const summarized = lineage[1]?.compactSummary === true || nodes.some((n) => n.compactSummary === true && n.parentUuid === root.uuid);
+    if (summarized || root.logicalParentUuid === undefined || !byUuid.has(root.logicalParentUuid)) return lineage;
+    passed.add(root.uuid);
+    lineage = [...ancestry(byUuid, root.logicalParentUuid), ...lineage.slice(1)];
+  }
+}
+
 /**
  * The lineage from the array's own last entry (file order is append order) back to the root,
  * cut at the LAST boundary on it -- everything at or before the boundary is excluded, matching
- * `resume.ts`'s own "carriage stops at a compaction boundary" (W18-16). No boundary at all -> the
- * whole ancestry. A parallel batch after the cut brings its side-branch results with it (F2,
- * `recoverParallelToolResults` above) -- recovered AFTER the cut, so a batch before it never counts.
+ * `resume.ts`'s own "carriage stops at a compaction boundary" (W18-16). No boundary at all, or one
+ * without its summary -> the whole ancestry. A parallel batch after the cut brings its side-branch
+ * results with it (F2, `recoverParallelToolResults` above) -- recovered AFTER the cut, so a batch
+ * before it never counts.
  */
 function lineageSinceLastBoundary(entries: SessionStoreEntry[]): Node[] {
   const nodes = toNodes(entries);
   if (nodes.length === 0) return [];
   const byUuid = new Map(nodes.map((n) => [n.uuid, n] as const));
-  const leaf = nodes[nodes.length - 1]!;
-  const chain: Node[] = [];
-  const seen = new Set<string>();
-  let cursor: Node | undefined = leaf;
-  while (cursor !== undefined) {
-    if (seen.has(cursor.uuid)) break;
-    seen.add(cursor.uuid);
-    chain.push(cursor);
-    cursor = cursor.parentUuid === null ? undefined : byUuid.get(cursor.parentUuid);
-  }
-  chain.reverse(); // root-first
+  const chain = withoutUnfinishedCompaction(ancestry(byUuid, nodes[nodes.length - 1]!.uuid), byUuid, nodes);
   const lastBoundaryIndex = chain.reduce((acc, n, i) => (isBoundary(n) ? i : acc), -1);
   return recoverParallelToolResults(lastBoundaryIndex === -1 ? chain : chain.slice(lastBoundaryIndex + 1), nodes);
 }
