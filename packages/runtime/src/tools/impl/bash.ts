@@ -432,6 +432,8 @@ function formatForegroundResult(parts: {
   posture: string;
   sandboxOverrideRequested: boolean;
   streamKilled: boolean;
+  /** The shell never started (`RunCommandResult.spawnError`): why. */
+  notStarted?: string;
   /**
    * The run's own `<sandbox_violations>` block (`sandbox/violations.ts`), or absent/empty for
    * none. Placed after the (already capped) output so no excerpt can cut it, and before the
@@ -456,7 +458,11 @@ function formatForegroundResult(parts: {
   if (parts.streamKilled) lines.push("[streamed output exceeded 5GB, killed]");
   if (parts.aborted) lines.push("[aborted]");
   else if (parts.timedOut) lines.push(`[${timeLimitWords(parts.timeoutMs)}]`);
-  else lines.push(`[exit ${parts.exitCode}]`);
+  else if (parts.notStarted !== undefined) lines.push(`[not started: ${parts.notStarted}]`);
+  // No exit code and none of the ends above: a signal from outside this runtime ended it (a crash, a kill, the system out of memory).
+  else if (parts.exitCode === null) {
+    if (!parts.streamKilled) lines.push("[ended by a signal, with no exit code]");
+  } else lines.push(`[exit ${parts.exitCode}]`);
   const sandbox = formatSandboxAnnotation(parts.posture, parts.sandboxOverrideRequested);
   if (sandbox) lines.push(sandbox);
   return lines.join("\n");
@@ -650,6 +656,7 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
       posture: result.posture,
       sandboxOverrideRequested: result.sandboxOverrideRequested,
       streamKilled: result.streamKilled,
+      ...(result.spawnError !== undefined ? { notStarted: result.spawnError } : {}),
       ...(sandboxViolations !== "" ? { sandboxViolations } : {}),
       ...(protectedNote !== "" ? { protectedNote } : {}),
     });
