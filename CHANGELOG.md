@@ -9,6 +9,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `query()`: a prompt stream that throws ends the query with that error, once the turns already sent have finished. It waited for input forever.
 - `query()`: `return()` or `throw()` on a query that was never read closes the runtime's input, so the runtime leaves, and a control call still waiting on it is refused. The runtime stayed and the call never settled.
 - `renameSession`, `tagSession` and `forkSession` release the session when they are done. Another process was refused it until the host exited.
+- `listSessions` and `listSubagents` list sessions and subagents only. The files the runtime keeps beside a transcript were listed as sessions of their own.
 
 ## 0.0.164
 
