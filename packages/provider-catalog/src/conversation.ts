@@ -67,6 +67,7 @@ export interface ConversationModelDescriptor {
 const READ = "2026-12-23";
 // Read that day from the maker's published SDK and from its pages as a web search quoted them, not from the pages opened themselves.
 const SEARCHED = "2026-12-29";
+// The fields added to older rows on 2026-12-29 (the longest conversation of GPT Realtime and Grok Voice) were read as `SEARCHED` says.
 const voices = (list: string, language?: string): ConversationVoice[] => list.split(" ").map((v) => { const [name, id] = v.split("="); return { id: id ?? name!.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), name: name!, ...(language !== undefined ? { language } : {}) }; });
 
 const OPENAI = {

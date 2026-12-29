@@ -118,7 +118,7 @@ const OPENAI = {
   provider: "openai", endpoint: "https://api.openai.com/v1", protocol: "openai-images", authKinds: ["api-key"], keyHeader: "authorization", readOn: READ,
   takes: { images: 16, mask: true, maxImageBytes: 50 * 1024 * 1024, imageTypes: ["png", "webp", "jpeg"] },
   sizes: { named: ["1024x1024", "1536x1024", "1024x1536"], custom: { multipleOf: 16, maxEdge: 3_840, minPixels: 655_360, maxPixels: 8_294_400, maxRatio: 3 } },
-  maxCount: 10, formats: ["png", "webp", "jpeg"], transparent: true, maxPromptChars: 32_000, streams: true, built: false,
+  maxCount: 10, formats: ["png", "webp", "jpeg"], transparent: true, maxPromptChars: 32_000, streams: true, built: true,
   price: [], tokens: { textIn: 5, textCached: 1.25, imageIn: 8, imageCached: 2, imageOut: 30 },
 } as const satisfies Partial<ImageModelDescriptor>;
 const OPENAI_PAGES = ["https://developers.openai.com/api/docs/guides/image-generation", "https://developers.openai.com/api/docs/pricing", "https://developers.openai.com/api/docs/deprecations", "https://www.npmjs.com/package/openai/v/7.82.1"];
@@ -126,7 +126,7 @@ const OPENAI_QUALITIES = ["low", "medium", "high", "xhigh", "max"] as const;
 const OPENAI_NOTE = "Billed by tokens: how many a picture takes depends on its size, quality and model, and the answer says so. A mask is a PNG of the first picture's size, under 4 MB. GIF and SVG are for accounts let into them.";
 
 const GOOGLE = {
-  provider: "google", endpoint: "https://generativelanguage.googleapis.com", protocol: "google-generate-content", authKinds: ["api-key"], keyHeader: "x-goog-api-key", estimated: true, built: false, readOn: READ,
+  provider: "google", endpoint: "https://generativelanguage.googleapis.com", protocol: "google-generate-content", authKinds: ["api-key"], keyHeader: "x-goog-api-key", estimated: true, built: true, readOn: READ,
 } as const satisfies Partial<ImageModelDescriptor>;
 const GOOGLE_PAGES = ["https://aistudio.google.com/docs/image-generation", "https://aistudio.google.com/docs/pricing", "https://aistudio.google.com/docs/deprecations"];
 const GOOGLE_TEN = ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] as const;

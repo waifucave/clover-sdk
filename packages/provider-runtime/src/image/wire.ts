@@ -1,0 +1,107 @@
+// What each provider's call for a picture looks like, and what it answers: one small form each, from the provider's own SDK and reference (the catalogue's
+// `sources`). Nothing here sends anything.
+import type { ImageFormat, ImageModelDescriptor, ImageProtocol } from "@waifucave/clover-provider-catalog";
+import { multipart, type FormPart } from "../speech/multipart.ts";
+import type { WireRequest } from "../speech/wire.ts";
+
+export interface GivenImage {
+  bytes: Uint8Array;
+  format: "png" | "jpeg" | "webp";
+}
+/** What is asked for, checked against the model's row. */
+export interface ImageAsk {
+  prompt: string;
+  images: readonly GivenImage[];
+  mask: Uint8Array | undefined;
+  size: string | undefined;
+  aspectRatio: string | undefined;
+  quality: string | undefined;
+  count: number | undefined;
+  format: ImageFormat | undefined;
+  transparent: boolean;
+}
+export interface ImageWireAnswer {
+  images: { bytes: Uint8Array; format: ImageFormat }[];
+  /** Why there is none, as the provider names it. */
+  why?: string;
+  /** From the tokens the answer counts, at the row's prices. */
+  costUsd?: number;
+}
+export interface ImageWire {
+  key(apiKey: string): Record<string, string>;
+  request(m: ImageModelDescriptor, base: string, ask: ImageAsk): WireRequest;
+  /** `undefined`: that isn't an answer of this provider's. */
+  answer(m: ImageModelDescriptor, json: Record<string, unknown>): ImageWireAnswer | undefined;
+}
+
+const json = { "content-type": "application/json" };
+const text = (v: unknown): v is string => typeof v === "string" && v !== "";
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
+const FORMATS: readonly string[] = ["png", "jpeg", "webp", "svg", "gif"] satisfies ImageFormat[];
+const formatOf = (v: unknown): ImageFormat | undefined => (FORMATS.includes(v as string) ? (v as ImageFormat) : undefined);
+
+const openai: ImageWire = {
+  key: (k) => ({ authorization: `Bearer ${k}` }),
+  request: (m, at, a) => {
+    const asked: [string, string | number][] = [["model", m.upstreamId], ["prompt", a.prompt]];
+    if (a.size !== undefined) asked.push(["size", a.size]);
+    if (a.quality !== undefined) asked.push(["quality", a.quality]);
+    if (a.count !== undefined) asked.push(["n", a.count]);
+    if (a.format !== undefined) asked.push(["output_format", a.format]);
+    if (a.transparent) asked.push(["background", "transparent"]);
+    if (a.images.length === 0) return { url: `${at}/images/generations`, headers: json, body: JSON.stringify(Object.fromEntries(asked)) };
+    const { body, contentType } = multipart([
+      ...asked.map(([k, v]): FormPart => [k, String(v)]),
+      ...a.images.map((i, n): FormPart => ["image[]", i.bytes, `image-${n + 1}.${i.format}`, `image/${i.format}`]),
+      ...(a.mask !== undefined ? [["mask", a.mask, "mask.png", "image/png"] as const] : []),
+    ]);
+    return { url: `${at}/images/edits`, headers: { "content-type": contentType }, body };
+  },
+  answer: (m, j) => {
+    if (!Array.isArray(j.data)) return undefined;
+    const format = formatOf(j.output_format) ?? "png";
+    const images = (j.data as { b64_json?: unknown }[]).filter((d) => text(d?.b64_json)).map((d) => ({ bytes: new Uint8Array(Buffer.from(d.b64_json as string, "base64")), format }));
+    const u = j.usage as { input_tokens_details?: { text_tokens?: unknown; image_tokens?: unknown }; output_tokens?: unknown } | null | undefined;
+    if (m.tokens === undefined || u?.input_tokens_details === undefined || typeof u.output_tokens !== "number") return { images };
+    return { images, costUsd: (num(u.input_tokens_details.text_tokens) * (m.tokens.textIn ?? m.tokens.imageIn) + num(u.input_tokens_details.image_tokens) * m.tokens.imageIn + num(u.output_tokens) * m.tokens.imageOut) / 1e6 };
+  },
+};
+
+interface Counted { modality?: unknown; tokenCount?: unknown }
+const google: ImageWire = {
+  key: (k) => ({ "x-goog-api-key": k }),
+  request: (m, at, a) => {
+    // A model with one size isn't told it: naming a field a model doesn't know is an error there.
+    const size = a.size !== undefined && (m.sizes.named?.length ?? 0) > 1 ? { imageSize: a.size } : {};
+    const shape = { ...(a.aspectRatio !== undefined ? { aspectRatio: a.aspectRatio } : {}), ...size };
+    return {
+      url: `${at}/v1beta/models/${encodeURIComponent(m.upstreamId)}:generateContent`, headers: json,
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: a.prompt }, ...a.images.map((i) => ({ inlineData: { mimeType: `image/${i.format}`, data: Buffer.from(i.bytes.buffer, i.bytes.byteOffset, i.bytes.byteLength).toString("base64") } }))] }],
+        generationConfig: { responseModalities: ["TEXT", "IMAGE"], ...(Object.keys(shape).length > 0 ? { imageConfig: shape } : {}) },
+      }),
+    };
+  },
+  answer: (m, j) => {
+    const blocked = (j.promptFeedback as { blockReason?: unknown } | undefined)?.blockReason;
+    if (!Array.isArray(j.candidates)) return text(blocked) ? { images: [], why: blocked } : undefined;
+    const candidates = j.candidates as { finishReason?: unknown; content?: { parts?: unknown } }[];
+    const parts = candidates.flatMap((c) => (Array.isArray(c?.content?.parts) ? (c.content.parts as { thought?: unknown; inlineData?: { mimeType?: unknown; data?: unknown } }[]) : []));
+    const images = parts.flatMap((p) => {
+      // The drafts it thinks with come as pictures too.
+      if (p?.thought === true || !text(p?.inlineData?.data)) return [];
+      const format = formatOf(String(p.inlineData.mimeType).replace(/^image\//, ""));
+      return format === undefined ? [] : [{ bytes: new Uint8Array(Buffer.from(p.inlineData.data, "base64")), format }];
+    });
+    const reason = blocked ?? candidates[0]?.finishReason;
+    const why = images.length === 0 && text(reason) ? { why: reason } : {};
+    const u = j.usageMetadata as { promptTokenCount?: unknown; candidatesTokenCount?: unknown; candidatesTokensDetails?: Counted[]; thoughtsTokenCount?: unknown } | undefined;
+    const drawn = Array.isArray(u?.candidatesTokensDetails) ? u.candidatesTokensDetails.filter((d) => d?.modality === "IMAGE").reduce((n, d) => n + num(d.tokenCount), 0) : 0;
+    if (m.tokens === undefined || u === undefined || drawn === 0) return { images, ...why };
+    // The prompt's words and pictures have one price in every row of this provider.
+    const said = Math.max(0, num(u.candidatesTokenCount) - drawn) + num(u.thoughtsTokenCount);
+    return { images, ...why, costUsd: (num(u.promptTokenCount) * m.tokens.imageIn + drawn * m.tokens.imageOut + said * (m.tokens.textOut ?? 0)) / 1e6 };
+  },
+};
+
+export const IMAGE_WIRES: Readonly<Partial<Record<ImageProtocol, ImageWire>>> = { "openai-images": openai, "google-generate-content": google };

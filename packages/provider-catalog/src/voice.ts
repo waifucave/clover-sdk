@@ -51,6 +51,7 @@ export interface VoiceModelDescriptor {
 const READ = "2026-12-23";
 // Read that day from the maker's published SDK and from its pages as a web search quoted them, not from the pages opened themselves.
 const SEARCHED = "2026-12-29";
+// The fields added to older rows on 2026-12-29 (ElevenLabs' speed, OpenAI's speed and longest text) were read as `SEARCHED` says.
 const FISH = {
   provider: "fish-audio", endpoint: "https://api.fish.audio", authKinds: ["api-key"], sampleRates: [8_000, 16_000, 24_000, 32_000, 44_100], speed: [0.5, 2], timing: { of: "words" }, built: true, readOn: READ,
   sources: ["https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech", "https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech-stream-with-timestamps", "https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits", "https://docs.fish.audio/developer-guide/models-pricing/deprecations"],
