@@ -79,6 +79,14 @@ async function openaiTurn(url: string, model: string): Promise<ProviderEvent[]> 
 const usageOf = (events: ProviderEvent[]) => events.find((e): e is Extract<ProviderEvent, { type: "usage" }> => e.type === "usage");
 
 describe("OpenAI's fast and ultrafast rows (0.0.108)", () => {
+  test("`x-should-retry: false` is about that request: standard speed is still tried, without the wait", async () => {
+    const s = start((_body, index) => (index === 0 ? new Response(JSON.stringify({ error: { message: "Rate limit reached", code: "rate_limit_exceeded" } }), { status: 429, headers: { "x-should-retry": "false", "retry-after": "1" } }) : okStream("default")));
+    const fast = catalog.models.find((m) => m.providerId === "openai" && m.variant?.value.field === "service_tier")!;
+    const events = await openaiTurn(s.url, fast.upstreamId);
+    expect(s.bodies.map((b) => b["service_tier"] !== undefined)).toEqual([true, false]);
+    expect(events.some((e) => e.type === "error")).toBe(false);
+  });
+
   test("an exhausted account never resends a fast request at either speed", async () => {
     for (const code of ["insufficient_quota", "usage_limit_reached"]) {
       const s = start(() => Response.json({ error: { code } }, { status: 429 }));

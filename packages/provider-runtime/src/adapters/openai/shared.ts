@@ -851,8 +851,11 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
         }
       }
       while (!response.ok && plan.onSpeedLimited !== undefined && response.status === 429) {
-        const refusal = await httpErrorFrom(response);
-        const next = refusal.retryable ? await plan.onSpeedLimited(refusal) : undefined;
+        const text = await readRefusalBody(response);
+        const refusal = new ProviderRequestError(normalizeHttpError(response.status, response.headers, text));
+        // `x-should-retry: false` speaks of this request: standard speed is another one, and this one isn't waited for.
+        const asked = response.headers.get("x-should-retry") === "false" ? new ProviderRequestError(normalizeHttpError(response.status, new Headers(), text)) : refusal;
+        const next = asked.retryable ? await plan.onSpeedLimited(asked) : undefined;
         if (next === undefined) {
           // The ordinary path's observer still sees it (it reads headers only, which outlive the read body).
           plan.onRefused?.(response);

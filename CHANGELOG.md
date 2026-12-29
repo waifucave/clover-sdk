@@ -15,7 +15,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Gemini, on an API key and on Vertex: a tool's parameters are sent as JSON Schema (`parametersJsonSchema`), so a tool whose schema closes its object or offers choices no longer gets the whole turn refused.
 - Gemini 3 and 4: a call that asks for no thinking, as the engine's own side calls do (reading a web page), runs at the model's lowest thinking level instead of failing.
 - Claude: a reached spend limit, the tier's or one set on the account, is reported as billing, not retried for minutes as a rate limit and not as an invalid request.
-- A provider that answers `x-should-retry: false` is not asked again.
+- A provider that answers `x-should-retry: false` is not asked again; a faster mode refused that way still runs at standard speed.
 - Bedrock: a tool result carries `status` only for the Claude and Nova models, the ones that take it, so a tool loop on another maker's model is no longer refused.
 - Bedrock: a tool with no description is declared without one; an empty one had the whole request refused.
 - Bedrock: a context window that fills mid-answer is reported as that, so the conversation is compacted and tried again, not reported as a reached output cap.
@@ -23,7 +23,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Bedrock: a named tool choice, which only Claude and Nova take, goes to another maker's model as `any`.
 - Bedrock Nova 2 Lite: its thinking is asked for in Nova's own `reasoningConfig`, with the efforts low, medium and high.
 - Azure OpenAI on `/openai/v1`: the request names the connection's deployment, so a deployment called differently from its model is reached.
-- OpenAI, Codex, Grok and Azure: an answer that fails as overloaded, slowed down, rate limited or a server fault before any of it arrived is asked for again, after the wait the message names.
+- OpenAI, Codex, Grok and Azure: an answer that fails as overloaded, slowed down, rate limited or a server fault before any of it arrived is asked for again, after the wait the message names. Over the WebSocket a rate limit is still told once.
 - OpenAI: a key's own reached spend limit (`api_key_spend_limit_exceeded`) is billing, not retried as a rate limit.
 - Mistral: the announced retirement days of Codestral (31 December 2026), Mistral Large 3 and Medium 3.5 (30 April 2027) are on their rows, with Large 4 where Mistral names it as the replacement.
 - Grok: a GIF, which xAI doesn't read, goes as a note in its place, so a conversation that holds one isn't refused from then on.
