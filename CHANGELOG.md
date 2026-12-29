@@ -69,6 +69,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - When the conversation can no longer be written to its file (a full disk), the host gets one `informational` message with level `warning` that says so and why, and another only after a write succeeded in between. The turns go on, as before. The failure was silent.
 - A resumed session tells the model once, with the first prompt, which background agents, commands, monitors and workflows never reported before the session stopped: no report will come. The model went on waiting for them.
 - `fetchWebPage`: a cached page that was cut short is fetched again for a call that allows more bytes than it was cut at. It was served the short copy. A cut entry carries `cutAt`; an entry stored whole is served as before.
+- `viaYtDlp`, `viaDirect`, `viaWeChat`: a video is refused, or its download stopped, when the disk would have under 2 GB free, as the README says. A download went on until the disk was full. What a stopped yt-dlp or direct download got is kept, and the next call carries it on.
 - MCP: a server that connects but whose tool list cannot be read no longer leaves its process running.
 - MCP: a server whose process exits while connected is reported as failed, with the last it wrote to stderr, and its tools are withdrawn until it is reconnected; the call that met it says so. A server that is switched off stays disabled when its process exits, and is started again when it is switched on.
 - MCP: a tool result that carries only structured content reaches the model as that JSON instead of as an empty answer.

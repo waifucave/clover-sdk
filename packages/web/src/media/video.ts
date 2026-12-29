@@ -9,7 +9,8 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { directFetch } from "./direct.ts";
 import { jobHash, sharedJobs, type JobManager } from "./jobs.ts";
-import { fileDuration, fmtBytes, kindOf, type MediaCtx, type MediaKind, type Saved } from "./media.ts";
+import { watchDisk } from "./disk.ts";
+import { fileDuration, fmtBytes, kindOf, MediaError, MIN_FREE_BYTES, type MediaCtx, type MediaKind, type Saved } from "./media.ts";
 import { noPrograms, type Programs } from "./extract/programs.ts";
 import { askedOnce, notAvailableYet, type SignInSeam } from "./extract/seam.ts";
 import { DOWNLOAD_MAX_BYTES, DOWNLOAD_REQUEST_MAX_MS, mediaWords } from "./contract.ts";
@@ -166,13 +167,17 @@ async function finishOneFile(ctx: MediaCtx, r: VideoResult, want: Wanted | undef
       audioWhy = "no ffmpeg was given";
     } else {
       const videoFile = fileURLToPath(r.saved.link.uri);
+      // The copy leaves the disk its MIN_FREE_BYTES too, or is not made.
+      const lowWhy = `the disk has under ${fmtBytes(MIN_FREE_BYTES)} free`;
       const work = join(ctx.tmpDir, `audio-${randomUUID().slice(0, 8)}`);
       await mkdir(work, { recursive: true, mode: 0o700 });
+      const disk = watchDisk(() => ctx.freeBytes(ctx.tmpDir), ctx.signal);
       try {
         const base = basename(videoFile).replace(/\.[^.]+$/, "").replace(/^[0-9a-f]{8}-/, "");
-        const got = await copyAudioOut(p.ffmpegDir, videoFile, work, base, { ...(o.interpreter === undefined ? {} : { interpreter: o.interpreter }), env: o.env ?? process.env, signal: ctx.signal });
+        const got = (await ctx.freeBytes(ctx.tmpDir).catch(() => Infinity)) < MIN_FREE_BYTES ? { ok: false as const, why: lowWhy } : await copyAudioOut(p.ffmpegDir, videoFile, work, base, { ...(o.interpreter === undefined ? {} : { interpreter: o.interpreter }), env: o.env ?? process.env, signal: disk.signal })
+          .catch((err: unknown) => { if (disk.low() && !ctx.signal.aborted) return { ok: false as const, why: lowWhy }; throw err; });
         if (!got.ok) {
-          audioWhy = got.why;
+          audioWhy = disk.low() ? lowWhy : got.why;
         } else {
           const saved = await adopt(ctx, got.file, r.saved.url, { kind: "audio", ...(r.saved.durationSec === undefined ? {} : { durationSec: r.saved.durationSec }), detail: got.codec });
           if ("stopped" in saved) {
@@ -187,6 +192,7 @@ async function finishOneFile(ctx: MediaCtx, r: VideoResult, want: Wanted | undef
           }
         }
       } finally {
+        disk.end();
         await rm(work, { recursive: true, force: true }).catch(() => {});
       }
     }
@@ -246,13 +252,28 @@ export async function viaWeChat(ctx: MediaCtx, url: string, o: VideoOptions, wan
 
 async function viaWeChatAsIs(ctx: MediaCtx, url: string, o: VideoOptions, want?: Wanted): Promise<{ result: VideoResult; applied?: { maxHeight: boolean; fps: boolean } }> {
   const workDir = join(ctx.tmpDir, `wechat-${randomUUID().slice(0, 8)}`);
+  let downloading = false;
+  const disk = watchDisk(async () => (downloading ? ctx.freeBytes(ctx.tmpDir) : Infinity), ctx.signal);
+  // The video's own request (the `download` one): its size, when the answer gives it, must leave the disk its room.
+  const fetch: MediaCtx["fetch"] = async (address, init, opts) => {
+    const res = await ctx.fetch(address, init, opts);
+    if (opts?.download === true && res.ok) {
+      const declared = Number(res.headers.get("content-length"));
+      if ((await ctx.freeBytes(ctx.tmpDir)) - (Number.isFinite(declared) ? declared : 0) < MIN_FREE_BYTES) {
+        void res.body?.cancel().catch(() => {});
+        throw new MediaError(`the disk would have under ${fmtBytes(MIN_FREE_BYTES)} free after it`);
+      }
+      downloading = true;
+    }
+    return res;
+  };
   try {
     await mkdir(workDir, { recursive: true, mode: 0o700 });
     const app = mediaWords(ctx.words).app;
     const session = (o.signIn ?? notAvailableYet(app)).wechat;
     const resolver = new WeChatHeadlessResolver(session, app);
     const opts = {
-      workDir, fetch: ctx.fetch, signal: ctx.signal, duration: fileDuration,
+      workDir, fetch, signal: disk.signal, duration: fileDuration,
       ...(want === undefined ? {} : { want: { ...(want.maxHeight === undefined ? {} : { maxHeight: want.maxHeight }), ...(want.fps === undefined ? {} : { fps: want.fps }) } }),
     };
     let r = await resolver.resolve(url, opts);
@@ -261,12 +282,14 @@ async function viaWeChatAsIs(ctx: MediaCtx, url: string, o: VideoOptions, want?:
     if ((r.status === "auth_required" || r.status === "auth_expired") && session.readsBrowser === true) {
       r = await resolver.resolve(url, { ...opts, userCookies: true });
     }
+    if (r.status !== "ok" && disk.low() && !ctx.signal.aborted) return { result: { kind: "stopped", text: `the disk has under ${fmtBytes(MIN_FREE_BYTES)} free, so the download was stopped` } };
     if (r.status !== "ok") return { result: { kind: "stopped", text: r.message } };
     const saved = await adopt(ctx, r.filePath, url, r.duration > 0 ? { durationSec: r.duration } : {});
     if ("stopped" in saved) return { result: { kind: "stopped", text: saved.stopped } };
     const document = channelsDocument(url, r.title, r.post ?? {});
     return { result: { kind: "saved", saved, document, ...(r.title === "" ? {} : { title: r.title }), site: "WeChat Channels" }, ...(r.applied === undefined ? {} : { applied: r.applied }) };
   } finally {
+    disk.end();
     await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
 }
