@@ -33,6 +33,7 @@ import type {
   WinterMcpServerHookField,
 } from "./permissions/types.ts";
 import { HOOK_BATCH_SUBTYPE, hookBatchStopsAfter } from "./permissions/types.ts";
+import { configProblem } from "./config-problem.ts";
 import { resolveRuntimeExecutable, defaultSpawn, type SpawnRuntimeOptions, type SpawnedRuntimeProcess } from "./transport.ts";
 import { HOST_CODE_PROCESS_SUBTYPES } from "./host-code-process.ts";
 import { ResultError, CLIConnectionError, ProtocolDecodeError, ProcessError, AbortError, WinterRpcError, InvalidBrandError, BrandRequiredError } from "./errors.ts";
@@ -1422,6 +1423,8 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
     // session with NO brand at all rather than "a Winter-branded one".
     brand,
   };
+  const unusable = configProblem(config);
+  if (unusable !== undefined) throw new TypeError(`query(): ${unusable}`);
   if (contextBindingId !== undefined && (typeof config.sessionId !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(config.sessionId))) throw new Error("required_context_unavailable");
 
   // A custom spawnClaudeCodeProcess hook owns process creation entirely (containers, VMs, remote
