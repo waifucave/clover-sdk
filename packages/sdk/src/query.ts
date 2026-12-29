@@ -1829,7 +1829,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
   /** Why the runtime ended, where it said so or could not be started. The words come just before the exit: the rest of stderr is given a moment to arrive. */
   const whyEnded = async (): Promise<string | undefined> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const moment = new Promise<undefined>((done) => { timer = setTimeout(done, 500); });
+    const moment = new Promise<undefined>((done) => { timer = setTimeout(() => done(undefined), 500); });
     await Promise.race([stderrRead, moment]);
     const exit = await Promise.race([proc.exited.catch(() => undefined), moment]);
     clearTimeout(timer);
