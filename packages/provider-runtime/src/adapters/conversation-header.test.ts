@@ -42,17 +42,17 @@ describe("conversationIdHeader", () => {
 
   test("Chat Completions: the cache key rides in x-opencode-session beside the runtime's own user agent", async () => {
     const seen = recordHeaders();
-    await send("winter.openai-chat-completions", "opencode-go", "kimi-k3.1-pro", { cacheKey: "session-1" });
+    await send("winter.openai-chat-completions", "opencode-go", "kimi-k3.1-pro", { cacheKey: "0f8fad5b-d9cb-469f-a165-70867728950e" });
     expect(seen).toHaveLength(1);
-    expect(seen[0]!["x-opencode-session"]).toBe("session-1");
+    expect(seen[0]!["x-opencode-session"]).toBe("0f8fad5b-d9cb-469f-a165-70867728950e");
     expect(seen[0]!["user-agent"]).toMatch(/^[^/\s]+\/\S+/);
   });
 
   test("Anthropic Messages: the same header on the Anthropic-dialect provider", async () => {
     const seen = recordHeaders();
-    await send("winter.anthropic-messages", "opencode-go-anthropic", "qwen4-max", { cacheKey: "session-2:agent-9" });
+    await send("winter.anthropic-messages", "opencode-go-anthropic", "qwen4-max", { cacheKey: "7c9e6679-7425-40de-944b-e07fc1f90ae7:0f8fad5b-d9cb-469f-a165-70867728950e" });
     expect(seen).toHaveLength(1);
-    expect(seen[0]!["x-opencode-session"]).toBe("session-2:agent-9");
+    expect(seen[0]!["x-opencode-session"]).toBe("7c9e6679-7425-40de-944b-e07fc1f90ae7:0f8fad5b-d9cb-469f-a165-70867728950e");
   });
 
   test("no cache key, no header; a provider that names none never sends one", async () => {

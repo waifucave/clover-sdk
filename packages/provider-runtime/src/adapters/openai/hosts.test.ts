@@ -154,8 +154,15 @@ describe("OpenRouter's daily limit, through a turn", () => {
 
 describe("the conversation's id on the wire", () => {
   test("a random id goes as it is, a subagent's too", async () => {
-    for (const cacheKey of ["0f8fad5b-d9cb-469f-a165-70867728950e", "0f8fad5b-d9cb-469f-a165-70867728950e:agent_01"]) {
+    for (const cacheKey of ["0f8fad5b-d9cb-469f-a165-70867728950e", "0f8fad5b-d9cb-469f-a165-70867728950e:7c9e6679-7425-40de-944b-e07fc1f90ae7"]) {
       expect((await sent("together", "openai/gpt-oss-120b", { cacheKey }))["prompt_cache_key"]).toBe(cacheKey);
+    }
+  });
+
+  test("a plain word a host chose, a name for one, is not sent as it is", async () => {
+    for (const cacheKey of ["karl", "acme-quarterly", "sess-1", "0f8fad5b-d9cb-469f-a165-70867728950e:karl"]) {
+      const out = (await sent("together", "openai/gpt-oss-120b", { cacheKey }))["prompt_cache_key"];
+      expect(out).toMatch(/^[0-9a-f]{64}$/);
     }
   });
 
@@ -253,11 +260,11 @@ describe("what a host is asked besides", () => {
   });
 
   test("a Fireworks or Together conversation names itself, so it is served where its prefix is cached", async () => {
-    expect((await sent("together", "openai/gpt-oss-120b", { cacheKey: "session-1" }))["prompt_cache_key"]).toBe("session-1");
-    expect((await sent("fireworks", "deepseek-v4-pro", { cacheKey: "session-1" }))["prompt_cache_key"]).toBe("session-1");
-    expect((await sent("fireworks", "deepseek-v4-pro", { cacheKey: "session-1:agent", cacheGroup: "session-1" }))["prompt_cache_key"]).toBe("session-1");
+    expect((await sent("together", "openai/gpt-oss-120b", { cacheKey: "0f8fad5b-d9cb-469f-a165-70867728950e" }))["prompt_cache_key"]).toBe("0f8fad5b-d9cb-469f-a165-70867728950e");
+    expect((await sent("fireworks", "deepseek-v4-pro", { cacheKey: "0f8fad5b-d9cb-469f-a165-70867728950e" }))["prompt_cache_key"]).toBe("0f8fad5b-d9cb-469f-a165-70867728950e");
+    expect((await sent("fireworks", "deepseek-v4-pro", { cacheKey: "0f8fad5b-d9cb-469f-a165-70867728950e:7c9e6679-7425-40de-944b-e07fc1f90ae7", cacheGroup: "0f8fad5b-d9cb-469f-a165-70867728950e" }))["prompt_cache_key"]).toBe("0f8fad5b-d9cb-469f-a165-70867728950e");
     expect((await sent("fireworks", "deepseek-v4-pro"))["prompt_cache_key"]).toBeUndefined();
-    expect((await sent("groq", "openai/gpt-oss-120b", { cacheKey: "session-1" }))["prompt_cache_key"]).toBeUndefined();
+    expect((await sent("groq", "openai/gpt-oss-120b", { cacheKey: "0f8fad5b-d9cb-469f-a165-70867728950e" }))["prompt_cache_key"]).toBeUndefined();
   });
 
   test("a Cloudflare conversation names itself in `x-session-affinity`", async () => {
@@ -266,8 +273,8 @@ describe("what a host is asked besides", () => {
       header = new Headers(init?.headers).get("x-session-affinity");
       return new Response(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`);
     }) as unknown as typeof fetch;
-    await collect(chat.streamTurn({ model: "@cf/openai/gpt-oss-120b", messages: [{ role: "user", content: "hello" }], cacheKey: "session-1" }, testContext({ providerId: "cloudflare-workers-ai", baseUrl: CLOUDFLARE })));
-    expect(header as string | null).toBe("session-1");
+    await collect(chat.streamTurn({ model: "@cf/openai/gpt-oss-120b", messages: [{ role: "user", content: "hello" }], cacheKey: "0f8fad5b-d9cb-469f-a165-70867728950e" }, testContext({ providerId: "cloudflare-workers-ai", baseUrl: CLOUDFLARE })));
+    expect(header as string | null).toBe("0f8fad5b-d9cb-469f-a165-70867728950e");
   });
 });
 

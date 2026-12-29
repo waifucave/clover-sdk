@@ -300,11 +300,15 @@ export function conversationHeaderLookup(catalog: WinterCatalog): ConversationHe
 }
 
 /**
- * A conversation's id as it goes to a service: an id as it is, and anything else a host named its session with as a
- * fixed-length stand-in, so the service gets a routing key and never the host's text.
+ * A conversation's id as it goes to a service: the runtime's own random id (a subagent's is two of them) as it is, and
+ * anything else a host named its session with as a fixed-length stand-in, so the service gets a routing key and never
+ * the host's words.
  */
+const RANDOM_ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const OWN_ID = new RegExp(`^${RANDOM_ID}(?::${RANDOM_ID})?$`, "i");
+
 export function wireConversationId(id: string): string {
-  return /^[A-Za-z0-9._:-]{1,128}$/.test(id) ? id : createHash("sha256").update(id).digest("hex");
+  return OWN_ID.test(id) ? id : createHash("sha256").update(id).digest("hex");
 }
 
 /**

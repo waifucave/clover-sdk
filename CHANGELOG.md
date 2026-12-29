@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Hosts and local servers
 
+- A session named by its host is never sent to a service as written: only the runtime's own random ids are, anything else goes as its hash.
 - The adapter contract gains one optional field, `mayFallBack` on an error (additive).
 - Baseten answers are no longer cut at 4096 tokens, and a request to Novita names the output limit its API requires.
 - Wafer: cached prompt tokens are counted and priced as cached, and thinking that was asked for is turned on.
