@@ -3,6 +3,7 @@
 
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { ModelCatalogResult, TurnRequest } from "../../types.ts";
+import { estimatePromptTokens } from "./token-estimate.ts";
 
 /**
  * Hosts to send `max_tokens`, reasoning model or not, because the newer name is not documented there and may be
@@ -51,8 +52,7 @@ const LEAST_OUTPUT = 1024;
  * everywhere else, where saying nothing already means "as much as the model can".
  *
  * The window holds the prompt and the answer together (Cloudflare counts "input and maximum output tokens"), so the
- * limit leaves room for the prompt, estimated without its picture bytes at three bytes of UTF-8 a token: generous for
- * English, and about a token a character for Japanese.
+ * limit leaves room for the prompt (`token-estimate.ts`).
  */
 export function hostOutputDefault(providerId: string, descriptor: WinterModelDescriptor | undefined, prompt: unknown): number | undefined {
   const host = SMALL_DEFAULTS.get(providerId);
@@ -61,8 +61,7 @@ export function hostOutputDefault(providerId: string, descriptor: WinterModelDes
   const stated = descriptor?.maxOutputTokens?.value;
   const limit = Math.min(host.ceiling, stated ?? (window === undefined || host.cappedPerModel ? host.unknown : host.ceiling));
   if (window === undefined) return limit;
-  const estimate = Math.ceil(new TextEncoder().encode(JSON.stringify(prompt).replace(/data:[^"]*;base64,[^"]*/g, "")).length / 3);
-  return Math.min(limit, Math.max(LEAST_OUTPUT, window - estimate - ESTIMATE_HEADROOM));
+  return Math.min(limit, Math.max(LEAST_OUTPUT, window - estimatePromptTokens(prompt) - ESTIMATE_HEADROOM));
 }
 
 /**
