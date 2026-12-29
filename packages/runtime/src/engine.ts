@@ -10674,7 +10674,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         }
         turn = wireTable !== undefined ? turnFromWire(raced.value, wireTable) : raced.value;
         resendingPausedTurn = false;
-        if ("responseId" in turn && turn.responseId !== undefined) lastMainResponse = { id: turn.responseId, modelKey: currentProviderIdentity?.modelKey ?? currentModel };
+        lastMainResponse = turn.responseId
+          ? { id: turn.responseId, modelKey: currentProviderIdentity?.modelKey ?? currentModel }
+          : undefined;
         // Phase 5 Task 2 (R5-3): the ONE place this run folds a generation's reported usage into
         // the session's context accounting. A provider that reports no usage (every P1/P3/P4 test
         // double, and any real provider family that omits it) simply leaves the accountant reading

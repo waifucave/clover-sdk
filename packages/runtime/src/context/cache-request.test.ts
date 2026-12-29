@@ -144,6 +144,14 @@ describe("a session its host copied from another (0.0.155, `promptCacheSharedWit
 });
 
 describe("cache diagnostics through the engine (WS-23 item 8)", () => {
+  test("a response without an id clears the previous comparison until another id arrives", async () => {
+    const { requests } = await drive({
+      prompts: ["one", "two", "three", "four"],
+      generate: (_req, i) => ({ kind: "text", text: "ok", ...(i === 1 ? {} : { responseId: `msg_${i}` }) }),
+    });
+    expect(requests.map((r) => r.cacheDiagnostics?.previousMessageId)).toEqual([null, "msg_0", null, "msg_2"]);
+  });
+
   test("the first request opts in with `null`; each later main-loop request names the previous response", async () => {
     const { requests } = await drive({ prompts: ["one", "two"], generate: (_req, i) => ({ kind: "text", text: "ok", responseId: `msg_${i}` }) });
     expect(requests.map((r) => r.cacheDiagnostics)).toEqual([{ previousMessageId: null }, { previousMessageId: "msg_0" }]);
