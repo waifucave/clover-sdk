@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- A runtime stopped by SIGTERM or SIGINT in the middle of a turn takes the command its tool was running with it, as it already did for background commands.
+
 ## 0.0.164
 
 - OpenAI adapters: a turn whose reader leaves while a retry waits, or while the request is still open, ends that work, as on the other adapters.
