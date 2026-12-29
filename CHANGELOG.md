@@ -10,6 +10,19 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Claude in Microsoft Foundry: provider `azure-anthropic`, sixteen models with their limits, prices and cache rules. The connection takes the resource's address (`https://<resource>.services.ai.azure.com/anthropic`) and its key.
 - A provider with an address of the person's own that this session has none for is treated as having no credential: a slot no longer picks it, and a child on it is refused by name.
 - Claude in Microsoft Foundry: checking a key answers `unsupported`, since Foundry has no Models API, instead of a failed check.
+- Image models in the catalogue: `IMAGE_MODELS` in `@waifucave/clover-provider-catalog`, a list of its own with each model's call, sizes, limits, price and end. The package's README has the format.
+- ElevenLabs: Eleven Multilingual v2 speaks, and Eleven v3 is listed. Flash v2.5 and Multilingual v2 take a `speed` from 0.7 to 1.2.
+- OpenAI: GPT Realtime 2.1 and 2.1 mini say how long a conversation may last, GPT Realtime 2 is listed with its end on 2027-06-01, and the three speech models have their longest text and range of speed.
+- xAI: Grok Voice 3.0 says how long a conversation may last, two hours.
+- OpenAI's image models: GPT Image 2.6 and 2.5, Sunburst and Flare, and GPT Image 2 with its end on 2027-02-10.
+- Google's image models: Gemini Nano Banana 3 and 2.1, Gemini 3 Pro Image, 3.1 Flash Image and Flash-Lite Image, and 2.5 Flash Image with its end on 2027-03-15.
+- xAI's image models: Grok Imagine Image 2.0 and the first Grok Imagine Image.
+- OpenRouter's image call, with the two GPT Image 2.6 models.
+- Black Forest Labs' image models: FLUX 3.1 Image, FLUX 3 Image and its Klein, and the five of FLUX.2.
+- Recraft's image models: V4.1 and its Pro, their vector forms, and V4.1 Flash V2.
+- Ideogram's image models: 4.6 and 4.5.
+- Stability AI's image models: Stable Image Ultra and Core.
+- `makeImages({ model, prompt, images?, mask?, size?, aspectRatio?, quality?, count?, format?, transparent?, apiKey? })` in `@waifucave/clover-provider-runtime` makes pictures with OpenAI's and Google's image models. What a model's row doesn't list is refused before anything is sent.
 
 ## 0.0.165
 
