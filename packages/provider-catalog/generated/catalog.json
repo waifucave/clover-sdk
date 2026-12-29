@@ -33320,7 +33320,9 @@
         "temperature",
         "top_p",
         "top_k",
-        "thinking.type.enabled"
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -35002,7 +35004,9 @@
         "temperature",
         "top_p",
         "top_k",
-        "thinking.type.enabled"
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -37486,7 +37490,9 @@
         "temperature",
         "top_p",
         "top_k",
-        "thinking.type.enabled"
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -40120,7 +40126,9 @@
         "temperature",
         "top_p",
         "top_k",
-        "thinking.type.enabled"
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -41659,7 +41667,9 @@
         "temperature",
         "top_p",
         "top_k",
-        "thinking.type.enabled"
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -45374,7 +45384,9 @@
         "temperature",
         "top_p",
         "top_k",
-        "thinking.type.enabled"
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
       ],
       "status": "candidate",
       "maxOutputTokens": {

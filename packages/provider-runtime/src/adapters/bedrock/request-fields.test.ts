@@ -69,6 +69,15 @@ describe("thinking asked off", () => {
     expect(fields("us.anthropic.claude-opus-5-5")).toBeUndefined();
     expect(fields("us.anthropic.claude-haiku-5-5", { effort: "max" })).toEqual({ output_config: { effort: "max" } });
   });
+  // Opus 5 takes "disabled" at high effort or below; at xhigh or max the field is left out and the turn thinks.
+  test("leaves Opus 5 to think at the efforts it can't be off at, on every Bedrock id", () => {
+    const ids = rows.filter((m) => m.providerId === "bedrock" && /anthropic\.claude-opus-5$/.test(m.upstreamId)).map((m) => m.upstreamId);
+    expect(ids).toHaveLength(6);
+    for (const id of ids) {
+      for (const effort of ["xhigh", "max"] as const) expect([id, effort, fields(id, { effort })]).toEqual([id, effort, { output_config: { effort } }]);
+      expect([id, fields(id, { effort: "high" })]).toEqual([id, { thinking: { type: "disabled" }, output_config: { effort: "high" } }]);
+    }
+  });
 });
 
 // A named `toolChoice` is "Only supported by Anthropic Claude 3 and Amazon Nova models" (API_runtime_ToolChoice);
