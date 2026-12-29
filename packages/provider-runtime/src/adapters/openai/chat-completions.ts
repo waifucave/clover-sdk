@@ -853,6 +853,19 @@ interface PendingCall {
 }
 
 /**
+ * `finish_reason`s a maker documents for an answer it did not finish. Read as `stop` they handed over half an
+ * answer, or half a tool loop, as a finished one. DeepSeek: `insufficient_system_resource`, `aborted`
+ * (https://api-docs.deepseek.com/api/create-chat-completion/); Z.ai: `network_error`
+ * (https://docs.z.ai/api-reference/llm/chat-completion). Z.ai's two others are a refusal (`sensitive`) and a full
+ * context window (`model_context_window_exceeded`), read with the ordinary endings.
+ */
+const UNFINISHED_FINISHES: ReadonlyMap<string, string> = new Map([
+  ["insufficient_system_resource", "the provider ran out of capacity before the answer was finished"],
+  ["aborted", "the provider cut the answer off before it was finished"],
+  ["network_error", "the provider's own connection failed before the answer was finished"],
+]);
+
+/**
  * Chat Completions SSE chunks -> Winter's normalized events.
  *
  * The slot normally identifies fragments. Some hosts rotate ids inside a slot or reuse it
@@ -860,7 +873,7 @@ interface PendingCall {
  */
 export class ChatStreamMapper {
   private started = false;
-  private stopReason: "end_turn" | "tool_use" | "max_tokens" | "refusal" | undefined;
+  private stopReason: "end_turn" | "tool_use" | "max_tokens" | "refusal" | "model_context_window_exceeded" | undefined;
   private refused = false;
   private exposed = "";
   private completed = false;
@@ -988,9 +1001,15 @@ export class ChatStreamMapper {
       }
       const finish = record.finish_reason;
       if (typeof finish === "string" && finish.length > 0) {
-        if (finish === "error") return [...events, ...this.fail("the provider ended the answer with an error", "server")];
+        const unfinished = finish === "error" ? "the provider ended the answer with an error" : UNFINISHED_FINISHES.get(finish);
+        if (unfinished !== undefined) return [...events, ...this.fail(unfinished, "server")];
         if (finish === "tool_calls" && !this.order.length && !this.sawText) return [...events, ...this.fail("the provider ended with tool_calls but sent no calls")];
-        this.stopReason = this.refused || finish === "content_filter" ? "refusal" : finish === "length" ? "max_tokens" : this.order.length > 0 ? "tool_use" : "end_turn";
+        this.stopReason =
+          this.refused || finish === "content_filter" || finish === "sensitive" ? "refusal"
+          : finish === "model_context_window_exceeded" ? "model_context_window_exceeded"
+          : finish === "length" ? "max_tokens"
+          : this.order.length > 0 ? "tool_use"
+          : "end_turn";
         events.push(...this.closeCalls());
       }
     }

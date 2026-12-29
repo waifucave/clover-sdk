@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Asian providers
+
+- DeepSeek and Z.ai: an answer the provider cut off (`insufficient_system_resource`, `aborted`, `network_error`) is an error, `sensitive` is a refusal and `model_context_window_exceeded` asks for compaction. They were reported as finished answers.
+
 ## 0.0.164
 
 - OpenAI adapters: a turn whose reader leaves while a retry waits, or while the request is still open, ends that work, as on the other adapters.
