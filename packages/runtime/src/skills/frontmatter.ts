@@ -110,7 +110,7 @@ export function parseSkillFile(raw: string, fallbackName: string): ParsedSkillFi
   let description = "";
   let author = "";
   for (const line of fm.split("\n")) {
-    const m = /^\s*(description|author)\s*:\s*(.*)$/.exec(line);
+    const m = /^\s*(description|author)\s*:\s*(.*)\r?$/.exec(line);
     if (!m) continue;
     let v = m[2]!.trim();
     if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
