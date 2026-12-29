@@ -4,6 +4,172 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.166
+
+- A model that can only think or not, with no levels of its own, no longer refuses a turn carrying a level chosen for another model: the level means on, and none means off.
+- Volcano Ark's Seed 2.0 models dated 15 February carry the days its retirement notice gives: Code preview, Lite and Mini have ended, Pro ends on 22 January 2027.
+- Grok: the reasoning a turn was billed for is counted in its output tokens, on the API key and on the account sign-in. xAI reports it beside the answer's tokens rather than inside them.
+- Mistral: an answer cut off by the model's context window (`model_length`) is no longer shown as finished.
+- Mistral: a conversation's requests name its prompt cache (`prompt_cache_key`), so what was already sent is read from the cache at its lower price.
+- Cohere: a request carries the fields its compatibility API documents: the answer's cap is `max_tokens` on the reasoning models too.
+- Meta over the Anthropic dialect: a chosen effort and a thinking summary are sent; thinking off, a named tool and a one-hour cache, which that endpoint refuses, are not; and an answer on the Spark models is no longer capped at 4096 tokens but at 64,000, Winter's own default for the large Claude models, since Meta publishes no maximum.
+- Meta Muse Spark: a turn that asks for thinking without naming an effort runs at Meta's default, `high`, instead of being refused.
+- Gemini, on an API key and on Vertex: a tool's parameters are sent as JSON Schema (`parametersJsonSchema`), so a tool whose schema closes its object or offers choices no longer gets the whole turn refused.
+- Gemma 4 on an API key: its thinking is asked for as a level, `high`, and turned off as `minimal`, not as a token budget.
+- Gemini 3.5 Flash and 3.7 Flash on an API key: thinking is asked for as a level, which Google's Gemini 3 models take, not as a token budget.
+- Vertex: the DeepSeek V4, GLM 5.1 and Qwen 3.6 rows are no longer offered.
+- A model the catalog marks blocked is refused with a sentence that says it cannot be reached through that provider and to pick another.
+- Announced price changes are in the catalog and counted from their day: Gemini 3.6, 3.7 and 3.8 Flash from 1 January 2027, GPT-6.2 Ultrafast from 1 March 2027. A price can hold `changes`, and `pricingAt` picks the rate in force; a host that reads a price should read it through that.
+- Gemini 3.5 Flash and 3.7 Flash on an API key are deprecated, as Google now serves them with 3.6 and 3.8 Flash: a session can be moved there, and 3.5 Flash is priced at the rate that is billed.
+- Gemini 3.1 Pro Preview on an API key: a prompt over 200,000 tokens is priced at Google's higher rate.
+- Amazon Nova Micro, Lite and Pro: an answer may be up to 10,000 tokens, as AWS's model cards now say, not 5,000.
+- Claude: the cache tokens an answer grows while it runs (a server tool's loop) are counted, not only those it started with.
+- Gemini 3 and 4 models that take a thinking level: a call that asks for no thinking, as the engine's own side calls do (reading a web page), runs at the model's lowest level instead of failing.
+- Claude: a reached spend limit, the tier's or one set on the account, is reported as billing, not retried for minutes as a rate limit and not as an invalid request.
+- A provider that answers `x-should-retry: false` is not sent that request again; a faster mode refused that way still runs at standard speed, and a fallback model still takes over.
+- Bedrock: a tool result carries `status` only for the Claude and Nova models, the ones that take it, so a tool loop on another maker's model is no longer refused.
+- Claude 4.5 and earlier on Bedrock: adaptive thinking, which they do not take, is refused before the request is sent.
+- Bedrock: a tool with no description is declared without one; an empty one had the whole request refused.
+- Bedrock: a context window that fills mid-answer is reported as that, so the conversation is compacted and tried again, not reported as a reached output cap.
+- Claude on Bedrock: thinking turned off is said to the model, so the models that think unasked stop. Claude Opus 5 takes that at `high` effort or below; at `xhigh` and `max` it thinks, as before.
+- Bedrock: a named tool choice, which only Claude and Nova take, goes to another maker's model as `any`.
+- Bedrock Nova 2 Lite: its thinking is asked for in Nova's own `reasoningConfig`, with the efforts low, medium and high.
+- Azure OpenAI: a connection can name each model's deployment (`deployments`), so a deployment called differently from its model is reached, on `/openai/v1` too, and a model left out of the map is refused by name. The one `deployment` addresses the classic surface, as before.
+- OpenAI, Codex, Grok and Azure: an answer that fails as overloaded, slowed down, rate limited or a server fault before any of it arrived is asked for again, after the wait the message names, over HTTP and the WebSocket alike.
+- OpenAI: a key's own reached spend limit (`api_key_spend_limit_exceeded`) is billing, not retried as a rate limit.
+- Mistral: the announced retirement days of Codestral (31 December 2026), Mistral Large 3 and Medium 3.5 (30 April 2027) are on their rows, with Large 4 where Mistral names it as the replacement.
+- Grok: a GIF, which xAI doesn't read, goes as a note in its place, so a conversation that holds one isn't refused from then on.
+- Codex: a plan with no Codex in it, and a reached gateway spend limit, are reported as billing instead of being retried as rate limits.
+- The adapter contract gains an optional `contextWindow` on an error and on a usage event (additive).
+- A local Ollama is spoken to on its own chat API and asked to refuse rather than cut a conversation that doesn't fit. Where its window is smaller than 32k the model is loaded at 32k (or its own maximum); a larger window of the person's own is kept, and the 32k is looked at again after a restart or once half an hour old and the model put out. A path in front of the server's address is kept, and an address without Ollama's own API gets the ordinary Chat Completions turn. A model that can't hold the instructions, or can't be loaded, ends the turn with a plain sentence and a `provider_error_code` (`local_model_window_too_small`, `local_model_load_failed`). A release before 0.12.6 keeps the earlier way, with the window read before the turn.
+- A session that started in plan mode because its saved mode was unreadable explains why bypass is unavailable and how to start a new session.
+- Plan mode asks for approval without claiming a review occurred when no reviewer is configured.
+- A scoped permission denial keeps the familiar “Denied by permission rule” wording and identifies the particular call it blocks.
+- A later action can be reviewed again after an outage. Separate patches and host receipts stay independent, and repeating the current mode keeps an open approval valid.
+- Approval requests retain the affected path and the reason a call needs review when the reviewer cannot answer.
+- Host code now uses the same permission defaults and checks as the session when a saved mode is unknown.
+- A saved permission mode of the wrong type now follows the same plan-mode fallback as an unknown name.
+- When a `query()` host omits the permission mode, default approvals stay in effect. A saved plan applies, an unknown mode falls back to plan, and other nondefault modes require an explicit choice. The host is notified once when a saved mode is ignored.
+- A session with an unknown saved permission mode starts in plan mode, names the unrecognized value once and leaves settings unchanged.
+- When the configured reviewer is unavailable, auto mode requests approval once for the action. Without approval the action stays blocked.
+- Tool denials keep saved command arguments and path patterns out of the model's explanation. The host still receives the matched rule.
+- Plan mode explains when an automatic review could not decide and a person needs to review the action.
+- When a saved rule requires approval in dontAsk mode, the denial explains why the tool did not run.
+- When an approval is declined without a note, the tool result and the host both say permission was denied.
+- `query()`: a prompt stream that throws ends the query with that error, once the turns already sent have finished. It waited for input forever.
+- `query()`: `return()` or `throw()` on a query that was never read closes the runtime's input, so the runtime leaves, and a control call still waiting on it is refused. The runtime stayed and the call never settled.
+- `renameSession`, `tagSession` and `forkSession` release the session when they are done. Another process was refused it until the host exited.
+- `listSessions` and `listSubagents` list sessions and subagents only. The files the runtime keeps beside a transcript were listed as sessions of their own.
+- A folder named like a session's summary file reads as no summary. `listSessions` and `getSessionInfo` failed for the whole project.
+- A blank line in the middle of a transcript is skipped, and a line that is not JSON is reported as a `WinterStoreError` that names the file and the line. Both ended `getSessionMessages` and `forkSession` with a bare parse error.
+- ACP: `RpcPeer.request` with a signal that is already aborted is refused at once and nothing is sent. It was sent and never settled.
+- ACP: an `onNotification` handler that rejects is reported to `onBadLine`, as one that throws is. It was an unhandled rejection.
+- The advisor tool handler answers `{ text, isError: true }` when the transcript source hands back something that is not a list of entries, or the reviewer answers with nothing. It rejected.
+- The `sendMessage` tool handler answers `{ text, isError: true }` when the caller function throws, as `listAgents` and `readNotifications` do. It rejected.
+- Messaging: a notification listener that throws stops neither the other listeners nor the notices owed to the other subscribers of the same idle target. They were lost.
+- `installBrand()` with no profile is refused with the same "the profile must be complete" message as an incomplete one.
+- `removeMarketplace`, `updateMarketplace` and a plugin install refuse a marketplace name such as `constructor` or `toString` as not known. `removeMarketplace` reported success.
+- `viaDirect`: a body longer than the size the server said stops there. It was written to the disk to its end.
+- `fetchWebPage`, `fetchWebResource`, the Exa client and `run`: a timeout longer than a timer can hold is clamped. The call timed out at once.
+- `fetchWebPage`, `fetchWebResource`: a `maxBytes` with a fraction truncates at the whole byte below. A larger body ended as a network error.
+- `fetchWebPage`: an office document (`application/vnd.openxmlformats-…`) is binary. It was read as text.
+- `viaDirect`: a `requestMaxMs` of 30 seconds or less, or one that is no number, no longer throws. One request then runs a second at least, or the default time.
+- `audioOnly` on a one-file path: when ffprobe or ffmpeg cannot be started, the full file stays and the result says why. The call was rejected.
+- `viaYtDlp`: a video whose info has `"requested_formats": null` is saved as one file. The call was rejected.
+- Exa `search`: a `query` that is missing, no string or empty is refused with a `TypeError`. It was searched as the word "undefined".
+- README: `retryAfter` on an `http_error` is a string of digits, as the code returns it. The README said a number.
+- `viaYtDlp`, `viaDirect`: a cancelled call is refused with a `MediaError`, as the README says. It was a plain `Error`.
+- The digest request and Exa results: a text cut at its cap keeps its last character whole. An emoji at the cap was cut in half.
+- The runtime leaves only when all it wrote has been taken. A result of a few hundred KB, or one a slow host had not read yet, was cut off, and the query ended as "unexpected process death".
+- `query()`: when the runtime could not be started (no such program, no such working directory), or died in the middle of a turn, the error's `reason` says why. It said only that the runtime had exited.
+- `query()`: a prompt, or an item of a prompt stream, that is no string and has no `text` is refused with a `TypeError` that says what a prompt is. The runtime was started and died on it. `options` may be left out where a brand is installed.
+- `query()`: a prompt stream that ends without an item ends the query without an error. It was reported as "unexpected process death".
+- README: all eight packages, the size of the catalog, the three tsconfigs and the three test guards are listed as they are.
+- RELEASING: the number of packages and the roots of the npm set are as the scripts have them.
+- Package READMEs: the organisation that owns the packages, the registries of the conformance package, and which package pins which.
+- SDK README: `WINTER_DISABLE_GIT_INSTRUCTIONS` is turned on by any value but a falsy one, and only a query with a prompt stream sees the `idle` state.
+- SDK README: the `/acp` subpath is listed with the others.
+- Documents: the plan view and Git settings cases that run on Linux are named, and the guided owner runs say that their workflows were removed.
+- Messaging: with `notify_when_idle`, a subscription that fails after the message was delivered is reported beside the delivery, and a retry of the same call does not deliver the message again.
+- Plugins: an `installed_plugins.json` or `known_marketplaces.json` that is empty, cut short or not shaped as it should be is refused with a `PluginManagerError` that names the file, and the file is left as it is. The calls ended with a bare parse or type error, or read it as empty.
+- Plugins: `removeMarketplace` and `updateMarketplace` before the plugins folder exists answer that the marketplace is not known. They ended with a raw `ENOENT` for a lock.
+- ACP: a value that cannot be sent as JSON (a BigInt, a cycle) refuses that one `request` or `notify` with a `TypeError`, and a handler's result of that kind is answered with an internal error. It closed the whole link.
+- `renameSession` with a name that is no string and `tagSession` with tags that are no array of strings are refused with a `TypeError` before anything is written. The value was stored as it came.
+- Messaging: `releaseAccepted` with a negative count, or one that is no number, releases nothing. The count of accepted messages went wrong.
+- `findMedia`, `pageTitle`, `pickVariant`: a page of many tags that never close, or a playlist of many variant lines, is read in one pass. A few hundred KB took many seconds.
+- Exa `search`: a `resolveKey` that never answers ends with the signal, as `aborted`. The search waited forever.
+- `fetchWebPage`: a cache whose `get` or `set` never answers is waited for no longer than `timeoutMs` or the `signal`, and is then a miss. The call never ended.
+- `run`: a child stopped by its timeout or its signal is answered when it is gone. A program that child had started kept the call waiting until it ended too.
+- Exa `search`: an `includeDomains` whose entries name no domain says so. The message said the client's configuration blocked them.
+- Exa client: a `callTimeoutMs` or `connectTimeoutMs` that is NaN, zero or negative is the default, as with the fetch options. The search timed out at once.
+- `fetchWebPage`, `fetchWebResource`: a timeout's message says the time to a tenth of a second. A `timeoutMs` of 1400 was reported as "1s".
+- `JobManager`: a `waitMs` or `pollMs` longer than a timer can hold is clamped, and one that is no positive number is the default. A call answered "started" at once, however short the download.
+- `directFetch`: a `requestMs` that is negative, zero or NaN is the default time, and one longer than a timer can hold is clamped. The download was rejected with a range error.
+- A resumed session whose file lacks a tool's result (a write that failed) answers that call before the model's next reply. Providers refused such a history, on every later turn.
+- Several prompts sent together with the input then closed: an agent started by a later one is waited for and its report reaches the model. It was stopped at the session's end.
+- A process that ends in the middle of writing a compaction loses nothing: the boundary and its summary are written together, and a boundary without a summary no longer cuts the resumed conversation.
+- `exec`: the manual names the runtime's own tools only. Whether a session can work on other computers, and with which tools, is said by the host in `execManualNote`. A script's basic tools take no `computer` field: a call that carries one is refused by name, as any field its tool does not declare.
+- Claude Haiku 5.5: instructions and tool changes between messages, tools loaded on demand, structured output, parallel calls and the way out of a changed thinking prefix, as Anthropic's pages list them. Claude Sonnet 5 loads tools on demand.
+- Claude in Microsoft Foundry: provider `azure-anthropic`, sixteen models with their limits, prices and cache rules. The connection takes the resource's address (`https://<resource>.services.ai.azure.com/anthropic`) and its key.
+- A provider with an address of the person's own that this session has none for is treated as having no credential: a slot no longer picks it (and says `no address configured`), and a child on it is refused by name.
+- Claude in Microsoft Foundry: checking a key answers `unsupported`, since Foundry has no Models API, instead of a failed check.
+- Image models in the catalogue: `IMAGE_MODELS` in `@waifucave/clover-provider-catalog`, a list of its own with each model's call, sizes, limits, price and end. The package's README has the format.
+- ElevenLabs: Eleven Multilingual v2 speaks, and Eleven v3 is listed. Flash v2.5 and Multilingual v2 take a `speed` from 0.7 to 1.2.
+- OpenAI: GPT Realtime 2.1 and 2.1 mini say how long a conversation may last, GPT Realtime 2 is listed with its end on 2027-06-01, and the three speech models have their longest text and range of speed.
+- xAI: Grok Voice 3.0 says how long a conversation may last, two hours.
+- OpenAI's image models: GPT Image 2.6 and 2.5, Sunburst and Flare, and GPT Image 2 with its end on 2027-02-10.
+- Google's image models: Gemini Nano Banana 3 and 2.1, Gemini 3 Pro Image, 3.1 Flash Image and Flash-Lite Image, and 2.5 Flash Image with its end on 2027-03-15.
+- xAI's image models: Grok Imagine Image 2.0 and the first Grok Imagine Image.
+- OpenRouter's image call, with the two GPT Image 2.6 models.
+- Black Forest Labs' image models: FLUX 3.1 Image, FLUX 3 Image and its Klein, and the five of FLUX.2.
+- Recraft's image models: V4.1 and its Pro, their vector forms, and V4.1 Flash V2.
+- Ideogram's image models: 4.6 and 4.5.
+- `makeImages({ model, prompt, images?, mask?, size?, aspectRatio?, quality?, count?, format?, transparent?, apiKey? })` in `@waifucave/clover-provider-runtime` makes pictures with OpenAI's and Google's image models. What a model's row doesn't list is refused before anything is sent.
+- A stop while a picture or a transcription is arriving is reported as `aborted`, like a stop before it. A picture has ten minutes to begin and five to arrive (`timeoutMs`, `bodyTimeoutMs`).
+
+### Asian providers
+
+- A session that asks Ling 3.3 Flash to think is no longer refused.
+- InternLM's current API address closes on 26 January 2027, and its Intern-S2 rows say they end then; InternVL 3.5, forwarded to Intern-S2 since November, is marked ended.
+- Ant Ling's retired 2.6 models and retiring 3.0 Flash models name the replacements its page lists now (3.3 Flash, and 3.2 Flash for the VL model).
+- Alibaba Model Studio US (Virginia) (`alibaba-us`) is offered: the user gives the workspace's own address and the model id; no models or prices are listed for it yet.
+- Sarvam 30B, which Sarvam's API now rejects, is marked ended.
+- SenseNova gets the output limit as `max_tokens`, the field its reference lists.
+- Kimi K3.2 Flash has its list price and is offered on Moonshot's Messages endpoints too.
+- SiliconFlow China (`siliconflow-cn`, `api.siliconflow.cn`) is offered beside the international site; its models are discovered from the account.
+- StepFun International (`stepfun-intl`, `api.stepfun.ai`) is offered beside the China site, with its USD prices.
+- Tencent TokenHub International's address from the international site (`tokenhub-intl.tencentcloudmaas.com`) is offered as its own providers (`tencent-tokenhub-intlsite` and its Anthropic one), not yet tried with a real call; `tencent-tokenhub-intl` keeps `tokenhub-intl.tencentmaas.com`.
+- GLM-5.2 has its Alibaba Model Studio price in both regions.
+- Tencent TokenHub's Hy4 and Hy4 flash have their list prices, in China and internationally.
+- Alibaba's and Baidu's Messages rows carry the same length tiers as their chat rows; a long prompt there was counted at the short rate.
+- Baidu's ERNIE 5.0 and 5.1 are priced by prompt length; most rows charged every prompt at the longer tier.
+- Ark's prices: Seed Evolving at its new list, the length tiers of Seed 2.0 Pro, Lite and Mini and of Seed 1.8, and Seed 1.8's output at the rate for an answer over 200 tokens (it was a quarter of that).
+- Alibaba's China prices record the ordinary tier with the longer ones beside it; several rows charged every prompt at the top tier.
+- Alibaba's international prices follow its list again, with each length tier: several rows charged every prompt at the top tier or at older figures, and Qwen3 VL Plus had no price.
+
+### Hosts and local servers
+
+- Hyperbolic is available again, at its current address with its current models and their prices; their thinking can be turned off where its page says so.
+- Only OpenRouter's `X-RateLimit-Reset` is read as a time; another service's reset header no longer ends a turn early.
+- llama.cpp: a picture its model can't read is not sent ten times over.
+- A session named by its host is never sent to a service as written: only the runtime's own random ids are, anything else goes as its hash.
+- The adapter contract gains one optional field, `mayFallBack` on an error (additive).
+- Baseten answers are no longer cut at 4096 tokens, and a request to Novita names the output limit its API requires, for the models whose maximum Novita publishes.
+- Wafer: cached prompt tokens are counted and priced as cached, and thinking that was asked for is turned on.
+- A limit or a local server's refusal that ends the turn without further tries still lets the fallback model answer.
+- Vercel AI Gateway: Claude models are cached instead of paid for in full on every turn.
+- Vercel AI Gateway: reranking models are no longer listed as ones to chat with.
+- Groq: a tool call it could not read is asked for once more before anything of the answer is shown, and a turn that still fails says what happened and what to do.
+- llama.cpp without tool support, and an Ollama model that doesn't fit the machine or its version, end the turn with the server's words instead of being tried ten times.
+- Groq: Qwen and MiniMax thinking no longer appears inside the answer.
+- Fireworks, Together, Cloudflare, Vercel and OpenCode Zen: a conversation's requests name it, so its cached prefix is found again. Cached tokens Together reports at the top of its usage are counted as cached.
+- A limit that no wait inside a turn lifts ends it at once and says why: OpenRouter's daily free limit (with its reset time), Cloudflare's used-up daily allocation and a suspended Fireworks account. A prompt OpenRouter's moderation flags is no longer reported as a bad key.
+- A local model server that isn't running is reported after about twenty seconds, the while one that is still starting needs, with the address nothing answers at, instead of after ten silent attempts.
+- Model lists: Together's is read (it was empty), without its picture, audio and embedding models, and the context window is read from vLLM and Hugging Face too.
+- A prompt that no longer fits is recognised on Fireworks, Cerebras, Groq, Hugging Face, Together, Cloudflare, Ollama, LM Studio and older vLLM, so the conversation is compacted instead of ending in the same refusal.
+- Fireworks: a catalog model is asked for by its full name (`accounts/fireworks/models/...`), and its model list reads under the same names as the catalog's.
+- Cloudflare Workers AI, Fireworks and NVIDIA: a request names an output limit when the host sets none and the service's own would cut ordinary answers (256 tokens on many Cloudflare models, 2048 on Fireworks, 512 to 2048 on some NVIDIA models). Where the service's own is already large, nothing is named. Cloudflare, DeepInfra, Hugging Face, NVIDIA and Together are sent `max_tokens` on reasoning models too.
+
 ## 0.0.165
 
 - Stopping before a request or during a retry wait now gives speech and model callers the same cancellation code as stopping an active request.

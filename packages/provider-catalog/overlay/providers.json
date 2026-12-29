@@ -1708,7 +1708,7 @@
       "protocols": [
         "openai-chat-completions"
       ],
-      "$comment": "A WINTER-OWNED row (`upstream.project: \"winter\"`, empty commit): it is not extracted, so nothing here came from the pinned tree's executable half. The endpoint and dialect are the VENDOR'S OWN documented values, fetched and read on 2026-09-06 — the `fetched-document` citation tier (PROVENANCE.md). audit §5.2 (docs/research/Provider-third-party-access-audit.md, all citations retrieved 2026-09-06): the vendor's OAuth half is a first-party product sign-in with no third-party client registration documented, so it is DROPPED; the documented third-party route is the API key the user mints in their own account, and that is what this row carries. The upstream id sits in a category whose disposition is `blocked`, so the reviewed overlay is the only door (WS-13 §3 step 7 refuses the class transition outright). Upstream splits this vendor across `opencode`/`opencode-zen`/`opencode-go`, all on a bespoke `opencode` executor Winter does not represent; all three are in `blocked` pointing here. Zen serves `/responses` as well, but this row binds Chat Completions only: audit OQ-6 records that no Zen ToS or AUP was located and no statement that keys may be used from arbitrary third-party tools, so the narrower binding is the honest one until the live gate says otherwise.",
+      "$comment": "A WINTER-OWNED row (`upstream.project: \"winter\"`, empty commit): it is not extracted, so nothing here came from the pinned tree's executable half. The endpoint and dialect are the VENDOR'S OWN documented values, fetched and read on 2026-09-06 — the `fetched-document` citation tier (PROVENANCE.md). audit §5.2 (docs/research/Provider-third-party-access-audit.md, all citations retrieved 2026-09-06): the vendor's OAuth half is a first-party product sign-in with no third-party client registration documented, so it is DROPPED; the documented third-party route is the API key the user mints in their own account, and that is what this row carries. The upstream id sits in a category whose disposition is `blocked`, so the reviewed overlay is the only door (WS-13 §3 step 7 refuses the class transition outright). Upstream splits this vendor across `opencode`/`opencode-zen`/`opencode-go`, all on a bespoke `opencode` executor Winter does not represent; all three are in `blocked` pointing here. Zen serves `/responses` as well, but this row binds Chat Completions only: audit OQ-6 records that no Zen ToS or AUP was located and no statement that keys may be used from arbitrary third-party tools, so the narrower binding is the honest one until the live gate says otherwise. 2026-12-29: `opencode.ai/zen` and `/zen/go` are compatible aliases of the `/inference` paths (https://opencode.ai/docs/console/gateways/, the site's source in the maker's repository), so the address stays; the same page says pay-as-you-go accounts use `x-opencode-session` for prompt caching.",
       "authKinds": [
         "api-key"
       ],
@@ -1718,6 +1718,7 @@
       "modelDiscovery": "openai-models",
       "liveCatalogAuthority": "unknown",
       "adapterId": "winter.openai-chat-completions",
+      "conversationIdHeader": "x-opencode-session",
       "family": "openai",
       "upstream": {
         "project": "winter",
@@ -2068,6 +2069,42 @@
       "admission": {
         "basis": "api-key",
         "citation": "https://docs.siliconflow.com/en/api-reference/chat-completions/chat-completions — the vendor's own documentation, retrieved 2026-09-06: the API reference's own OpenAPI `servers` block is `url: https://api.siliconflow.com/v1` with path `/chat/completions`, `bearerAuth: type: http, scheme: bearer`.",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
+      "id": "siliconflow-cn",
+      "displayName": "SiliconFlow China",
+      "protocols": [
+        "openai-chat-completions"
+      ],
+      "$comment": "China twin of `siliconflow`: own host and own accounts.",
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://api.siliconflow.cn/v1"
+      },
+      "modelDiscovery": "openai-models",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "family": "openai",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://docs.siliconflow.cn/cn/api-reference/chat-completions/chat-completions — SiliconFlow's China documentation, retrieved 2026-12-29: OpenAI Chat Completions at `https://api.siliconflow.cn/v1` with a Bearer key.",
         "tier": "fetched-document"
       },
       "scope": "llm"
@@ -2865,6 +2902,42 @@
       "admission": {
         "basis": "api-key",
         "citation": "https://platform.kimi.com/docs/api/overview — Moonshot's China platform API overview, retrieved 2026-09-25: OpenAI Chat Completions and Responses at `https://api.moonshot.cn/v1`, Anthropic Messages at `https://api.moonshot.cn/anthropic`; billed in CNY (https://platform.kimi.com/docs/pricing/chat).",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
+      "id": "stepfun-intl",
+      "displayName": "StepFun International",
+      "protocols": [
+        "openai-chat-completions"
+      ],
+      "$comment": "International twin of `stepfun`: own host, own accounts, USD billing.",
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://api.stepfun.ai/v1"
+      },
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "family": "openai",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://platform.stepfun.ai/docs/en/guides/developer/openai — StepFun's international documentation, retrieved 2026-12-29: OpenAI Chat Completions at `https://api.stepfun.ai/v1`; prices in USD at https://platform.stepfun.ai/docs/en/guides/pricing/details.",
         "tier": "fetched-document"
       },
       "scope": "llm"
@@ -4010,6 +4083,44 @@
       "scope": "llm"
     },
     {
+      "id": "tencent-tokenhub-intlsite",
+      "displayName": "Tencent TokenHub International, tencentcloud.com address (OpenAI dialect)",
+      "protocols": [
+        "openai-chat-completions",
+        "openai-responses"
+      ],
+      "$comment": "Beside `tencent-tokenhub-intl`: the same service at the address the international site's documentation gives.",
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://tokenhub-intl.tencentcloudmaas.com/v1"
+      },
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "family": "openai",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint.",
+          "The address is from the international site's own documentation and no call has tried this address; the China site's pages list `tokenhub-intl.tencentmaas.com` for Singapore and say calls do not cross sites."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://www.tencentcloud.com/document/product/1300/80632 — Tencent Cloud's international documentation, retrieved 2026-12-29: Singapore is `https://tokenhub-intl.tencentcloudmaas.com/v1`, one address for the OpenAI and Anthropic protocols (the path selects), per-token billing in USD.",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
       "id": "tencent-tokenhub-intl-anthropic",
       "displayName": "Tencent TokenHub International (Anthropic dialect)",
       "protocols": [
@@ -4042,6 +4153,44 @@
       "admission": {
         "basis": "api-key",
         "citation": "https://cloud.tencent.com/document/product/1823/130079 — Tencent Cloud TokenHub API documentation, retrieved 2026-09-25: one base `https://tokenhub-intl.tencentmaas.com/v1` serves OpenAI Chat Completions (`/chat/completions`), Responses (`/responses`) and Anthropic Messages (`/messages`) with the TokenHub API key; per-token billing. The International site issues its own keys (China `tokenhub.tencentmaas.com`, Singapore `tokenhub-intl.tencentmaas.com`).",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
+      "id": "tencent-tokenhub-intlsite-anthropic",
+      "displayName": "Tencent TokenHub International, tencentcloud.com address (Anthropic dialect)",
+      "protocols": [
+        "anthropic-messages"
+      ],
+      "$comment": "Beside `tencent-tokenhub-intl-anthropic`: the same service at the address the international site's documentation gives.",
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://tokenhub-intl.tencentcloudmaas.com"
+      },
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.anthropic-messages",
+      "family": "anthropic",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint.",
+          "The vendor's OpenAI-dialect reasoning replay contract must not be assumed for Anthropic Messages without a dialect-specific document or probe.",
+          "The address is from the international site's own documentation and no call has tried this address; the China site's pages list `tokenhub-intl.tencentmaas.com` for Singapore and say calls do not cross sites."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://www.tencentcloud.com/document/product/1300/80632 — Tencent Cloud's international documentation, retrieved 2026-12-29: Singapore is `https://tokenhub-intl.tencentcloudmaas.com/v1`, one address for the OpenAI and Anthropic protocols (the path selects), per-token billing in USD.",
         "tier": "fetched-document"
       },
       "scope": "llm"
@@ -4518,6 +4667,46 @@
       "$comment": "2026-09-25 refresh: re-admitted on Alibaba's own base-url page (tier fetched-document); CNY per-token billing (https://help.aliyun.com/zh/model-studio/model-pricing). FIRST KEY ONLY (R-FW-3): the refresh fetched and read https://help.aliyun.com/en/model-studio/base-url — Alibaba Cloud Model Studio base-URL reference, retrieved 2026-09-25: Beijing (China) OpenAI-compatible base `https://dashscope.aliyuncs.com/compatible-mode/v1`, Anthropic base `.../apps/anthropic`. — the tier stays `pinned-upstream` until a live-gate pass supplies the second key."
     },
     {
+      "id": "alibaba-us",
+      "displayName": "Alibaba Cloud Model Studio US (Virginia)",
+      "protocols": [
+        "openai-chat-completions"
+      ],
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {},
+      "modelDiscovery": "openai-models",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "family": "openai",
+      "upstream": {
+        "project": "OmniRoute",
+        "commit": "5458026c216f77a3da68ea49152dc33470cfe2cb",
+        "sourcePaths": [
+          "open-sse/config/providers/registry/alibaba/cn/index.ts",
+          "src/shared/constants/providers/apikey/index.ts"
+        ]
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint.",
+          "the workspace id in the host is the OPERATOR'S OWN — the endpoint is evaluated as a user endpoint"
+        ]
+      },
+      "scope": "llm",
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://www.alibabacloud.com/help/en/model-studio/regions — retrieved 2026-12-29: US (Virginia, us-east-1) is served at {WorkspaceId}.us-east-1.maas.aliyuncs.com only; OpenAI-compatible path /compatible-mode/v1.",
+        "tier": "fetched-document"
+      },
+      "$comment": "US (Virginia): each workspace has its own host and there is no shared one, so the user supplies the address. No model rows or prices yet.",
+      "requiresUserEndpoint": true,
+      "endpointTemplate": "https://<workspace-id>.us-east-1.maas.aliyuncs.com/compatible-mode/v1"
+    },
+    {
       "id": "qianfan",
       "displayName": "Baidu Qianfan (OpenAI dialect)",
       "protocols": [
@@ -4956,7 +5145,7 @@
       "protocols": [
         "openai-chat-completions"
       ],
-      "$comment": "Cloudflare Workers AI's OpenAI-compatible endpoint. The host is fixed but the path carries the OPERATOR'S OWN account id, so the row is per-tenant. The pricing page states each LLM's USD price per 1M tokens (derived by Cloudflare from its neuron rate).",
+      "$comment": "Cloudflare Workers AI's OpenAI-compatible endpoint. The host is fixed but the path carries the OPERATOR'S OWN account id, so the row is per-tenant. The pricing page states each LLM's USD price per 1M tokens (derived by Cloudflare from its neuron rate). 2026-12-29: prompt caching is routed by a session id, so the conversation's goes in `x-session-affinity` (https://developers.cloudflare.com/workers-ai/features/prompt-caching/: \"send the `x-session-affinity` header with a unique identifier for your session or agent\").",
       "authKinds": [
         "api-key"
       ],
@@ -4966,6 +5155,7 @@
       "modelDiscovery": "none",
       "liveCatalogAuthority": "unknown",
       "adapterId": "winter.openai-chat-completions",
+      "conversationIdHeader": "x-session-affinity",
       "family": "openai",
       "upstream": {
         "project": "winter",
@@ -5117,35 +5307,105 @@
         "api-key"
       ],
       "defaultEndpoints": {
-        "api": "https://api.hyperbolic.xyz/v1"
+        "api": "https://api.hyperbolic.ai/inference/v1"
       },
-      "modelDiscovery": "none",
+      "modelDiscovery": "openai-models",
       "liveCatalogAuthority": "unknown",
       "adapterId": "winter.openai-chat-completions",
       "family": "openai",
       "upstream": {
-        "project": "OmniRoute",
-        "commit": "5458026c216f77a3da68ea49152dc33470cfe2cb",
-        "sourcePaths": [
-          "open-sse/config/providers/registry/hyperbolic/index.ts",
-          "src/shared/constants/providers/apikey/index.ts"
-        ]
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
       },
       "risk": {
-        "class": "blocked",
+        "class": "review-required",
         "reasons": [
-          "dead endpoint: https://hyperbolic.ai/docs/faq/inference-models (read 2026-09-28): \"The serverless inference API and the playground have been retired. The models that used to be listed are no longer available\"; `https://api.hyperbolic.xyz/v1/models` still answers 401 `Not authenticated` (probed 2026-09-28), which proves only that a gateway is up",
-          "WS-13b §1 admission evidence is PINNED-UPSTREAM, not a fetched vendor document: the citation names the vendor site OmniRoute records, and the api-key path is attested by the pinned RegistryEntry rather than by a doc this lane read"
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint."
         ]
       },
       "scope": "llm",
       "pricingBasis": "token",
       "admission": {
         "basis": "api-key",
-        "citation": "https://hyperbolic.xyz — the vendor's own site as OmniRoute's product catalog records it at 5458026 (src/shared/constants/providers/apikey/*.ts, blob-pinned in extraction-manifest.json). The api-key path is attested by the pinned RegistryEntry: authType \"apikey\", OpenAI Chat Completions at https://api.hyperbolic.xyz/v1. EVIDENCE TIER: pinned-upstream, NOT a page this lane fetched and read — see PROVENANCE.md \"Two tiers of admission citation\".",
-        "tier": "pinned-upstream"
+        "citation": "https://hyperbolic.ai/docs/inference/text-apis.md and https://hyperbolic.ai/docs/inference/overview.md — Hyperbolic documentation, retrieved 2026-12-29: base URL `https://api.hyperbolic.ai/inference/v1`, \"Send your `sk_live_` API key in the `Authorization` header as a Bearer token\".",
+        "tier": "fetched-document"
       },
-      "$comment": "cat34 review (2026-09-28): BLOCKED as a dead endpoint, following PROVENANCE.md's citation-liveness precedent (a citation or endpoint that resolves to nothing is a row with no evidence). This is the upstream-extracted row verbatim except `risk`."
+      "$comment": "Hyperbolic's current inference service. Its previous serverless API was retired and the old address decommissioned (https://hyperbolic.ai/docs/inference/overview.md, read 2026-12-29: \"Requests to the previous base URL now return `404`\"). The row was blocked as a dead endpoint; the maker documents this one."
+    },
+    {
+      "id": "azure-anthropic",
+      "displayName": "Claude in Microsoft Foundry",
+      "protocols": [
+        "anthropic-messages"
+      ],
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {},
+      "requiresUserEndpoint": true,
+      "endpointTemplate": "https://<resource>.services.ai.azure.com/anthropic",
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.anthropic-messages",
+      "family": "anthropic",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; no live request has been made against this endpoint.",
+          "the endpoint is the OPERATOR'S OWN Foundry resource and is never reviewed by Winter — it is evaluated as a user endpoint",
+          "Microsoft Foundry has no Models API (the page's list of features not supported), so a key cannot be checked by listing models"
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry — Anthropic documentation, retrieved 2026-12-29: requests go to `https://{resource}.services.ai.azure.com/anthropic/v1/messages`; \"Use either the `api-key` or `x-api-key` header\"; the key is the operator's own, from the deployment's Details tab in the Foundry portal.",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
+      "id": "vercel-ai-gateway",
+      "displayName": "Vercel AI Gateway",
+      "protocols": [
+        "openai-chat-completions"
+      ],
+      "$comment": "Vercel AI Gateway's OpenAI-compatible endpoint, serving other makers' models under `maker/model`. 2026-12-29: the conversation's id goes in `x-session-affinity`, which the gateway uses to keep it on the provider that holds its cache and forwards to that provider (https://vercel.com/docs/ai-gateway/models-and-providers/session-affinity).",
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://ai-gateway.vercel.sh/v1"
+      },
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "conversationIdHeader": "x-session-affinity",
+      "family": "openai",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint."
+        ]
+      },
+      "scope": "llm",
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions — Vercel documentation, retrieved 2026-12-29: base URL `https://ai-gateway.vercel.sh/v1`, \"Use your AI Gateway API key with the `Authorization: Bearer <token>` header\".",
+        "tier": "fetched-document"
+      }
     }
   ]
 }

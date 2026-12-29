@@ -534,16 +534,20 @@ function buildThinkingConfig(req: TurnRequest, descriptor: WinterModelDescriptor
             : `model "${descriptor.key}" does not declare reasoning support, so a thinking config cannot be honoured`,
       };
     }
-    // A LEVEL row takes no budget at all, and documents no "off" level ("MINIMAL ... Not supported on Gemini 4
-    // models", Vertex and AI Studio, 2026-11-24): `disabled` and a budgeted `enabled` have no wire form there and are
-    // refused rather than sent as a 400. `adaptive` (the model decides) is the absence of a config, as everywhere.
-    if (levelForm(descriptor) !== undefined && req.thinking.type !== "adaptive") {
+    // A LEVEL row takes no budget at all, so a budgeted `enabled` has no wire form there and is refused rather than sent
+    // as a 400. `adaptive` (the model decides) is the absence of a config, as everywhere. `disabled` has no "off" level
+    // either ("MINIMAL ... Not supported on Gemini 4 models"), and the engine asks it of its own side calls, so it takes
+    // the row's lowest level -- the nearest to off (https://aistudio.google.com/docs/thinking) -- as a row that can't
+    // stop thinking does on the other families.
+    const levels = levelForm(descriptor);
+    if (levels !== undefined && req.thinking.type === "enabled") {
       return {
         ok: false,
         reason: `model "${descriptor!.key}" takes its thinking as a named level (thinkingConfig.thinkingLevel), so "${req.thinking.type}" thinking, which is a token budget on this family, has no form it accepts; request an effort instead`,
       };
     }
-    if (req.thinking.type === "disabled") config = { thinkingBudget: 0 };
+    const lowest = levels === undefined ? undefined : levels[descriptor!.reasoning!.efforts![0]!];
+    if (req.thinking.type === "disabled") config = lowest === undefined ? { thinkingBudget: 0 } : { thinkingLevel: lowest };
     else if (req.thinking.type === "enabled") {
       // The pin types `budgetTokens` OPTIONAL and its own JSDoc renders the arm as requiring one --
       // "a well-typed value with undefined semantics in the pin" (derived-shapes item (c)). Sending
@@ -575,7 +579,7 @@ function buildThinkingConfig(req: TurnRequest, descriptor: WinterModelDescriptor
     config = config === undefined || (levelRow && Object.keys(config).length === 0) ? mapped.value : config;
   }
 
-  if (req.requestSummary === true && config !== undefined && config.thinkingBudget !== 0) {
+  if (req.requestSummary === true && config !== undefined && req.thinking?.type !== "disabled") {
     const summaryRequest = reasoning?.summaryRequest?.value;
     // The FIELD comes from the descriptor's own evidence, never from a hard-coded string: a model
     // whose row does not say how to ask for a summary is not asked.
@@ -650,7 +654,9 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     contents,
     ...(req.system !== undefined ? { systemInstruction: { parts: [{ text: req.system }] } } : {}),
     ...(req.tools !== undefined && req.tools.length > 0
-      ? { tools: [{ functionDeclarations: req.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.inputSchema })) }] }
+      // A tool's parameters are JSON Schema, which has its own field: `parameters` is Google's `Schema`, a subset of
+      // OpenAPI that refuses keywords such as `additionalProperties` (https://ai.google.dev/api/caching#FunctionDeclaration).
+      ? { tools: [{ functionDeclarations: req.tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.inputSchema })) }] }
       : {}),
     ...(req.toolChoice !== undefined && purpose === "generate" ? { toolConfig: { functionCallingConfig: toFunctionCallingConfig(req.toolChoice) } } : {}),
     ...(Object.keys(generationConfig).length > 0 ? { generationConfig } : {}),

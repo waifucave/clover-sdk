@@ -123,6 +123,13 @@ describe("exec: the same door", () => {
     expect(results).toHaveLength(1);
   });
 
+  test("a command that carries a field its tool does not declare is refused by name and does not run", async () => {
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: 'try { await tools.exec_command({cmd: "touch ran.txt", computer: "studio"}) } catch (e) { text(e.message) }' } }] });
+    expect(run.resultText(1)).toBe('exec_command: unknown argument "computer" (describe_tool("exec_command") shows its input)');
+    expect(existsSync(join(dir, "ran.txt"))).toBe(false);
+    expect(dataMessages(run.frames).filter((m) => m.parent_tool_use_id === "exec_1")).toEqual([]);
+  });
+
   test("a hook sees the nested call under today's tool name", async () => {
     const seen: Array<{ toolUseID?: string; toolName?: string }> = [];
     await runExec({
@@ -172,6 +179,23 @@ describe("exec: the same door", () => {
       },
     });
     expect(run.resultText(1)).toBe("written");
+  });
+
+  test("the clock does not run while the host reports a card of its own for one of the script's calls", async () => {
+    const script = (timeout: number) => ({ exec: { code: 'await tools.write_file({path: "host.txt", content: "h"}); text("written")', timeout } });
+    const withCard = (report: boolean): NonNullable<Parameters<typeof runExec>[0]["onFrame"]> => (f, host) => {
+      const req = hookRequest(f);
+      if (req === undefined) return;
+      // The host answers its hook only after a while, as when the person has a card of the host's to answer.
+      if (report) host.send("exec_card", { tool_use_id: req.toolUseID, open: true });
+      setTimeout(() => {
+        if (report) host.send("exec_card", { tool_use_id: req.toolUseID, open: false });
+        host.answer(req.requestId, { hookSpecificOutput: { hookEventName: "PreToolUse" } });
+      }, 900);
+    };
+    const hooks = { PreToolUse: [{ hookCount: 1, source: "sdk" as const, matcher: "Write" }] };
+    expect((await runExec({ cwd: dir, hooks, rounds: [script(300)], onFrame: withCard(true) })).resultText(1)).toBe("written");
+    expect((await runExec({ cwd: dir, hooks, rounds: [script(300)], onFrame: withCard(false) })).resultText(1)).toContain("time limit");
   });
 
   test("a deny rule on the shell refuses tools.exec_command with the direct call's text", async () => {
@@ -403,6 +427,28 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
     expect(parsed.files).toHaveLength(1);
     expect(parsed.files[0]!.path.endsWith("d.txt")).toBe(true);
     expect(parsed.files[0]!.diff.length).toBeGreaterThan(0);
+  });
+
+  test("two patches of the same protected file each get their own approval card when review is unavailable", async () => {
+    const cards: string[] = [];
+    const run = await runExec({
+      cwd: dir, permissionMode: "auto",
+      classifier: { async classify() { return { verdict: "no_verdict", reasonCode: "timeout" }; } },
+      rounds: ["first", "second"].map(text => ({ exec: {
+        code: "try { await tools.apply_patch(texts.p) } catch (e) { text(e.message) }",
+        texts: { p: patch("*** Add File: package.json", "+" + text) },
+      } })),
+      onFrame: (f, host) => {
+        const card = permissionRequest(f);
+        if (!card) return;
+        cards.push(card.toolName ?? "");
+        host.answer(card.requestId, { behavior: "deny", message: "later" });
+      },
+    });
+    expect(cards).toEqual(["apply_patch", "apply_patch"]);
+    expect(run.resultText(1)).toContain("later");
+    expect(run.resultText(2)).toContain("later");
+    expect(existsSync(join(dir, "package.json"))).toBe(false);
   });
 
   test("a patch raises ONE card, naming its paths", async () => {

@@ -40,6 +40,7 @@ import { configureLocalEngine, installBrandIdentity } from "@waifucave/clover-pr
 import { resolveSettingsDetailed, filterEscalatingDefaultMode, providerSettingsFrom } from "./settings/resolve.ts";
 import { sourceRule, rawToRuleValue, type SourcedRuleEntry } from "./permissions/ruleset.ts";
 import { validatePermissionRuleString } from "./permissions/grammar.ts";
+import { isPermissionMode } from "./permissions/policy-state.ts";
 import { ruleSandboxPathsOf } from "./permissions/rule-sandbox-paths.ts";
 import type { RuleSource } from "@waifucave/clover-agent-sdk";
 import type { DetailedResolvedSettings } from "./settings/resolve.ts";
@@ -90,6 +91,7 @@ import { createHostBrokeredMcpOAuthStore, mcpOAuthTestStoreEnvName, resolveSessi
 import type { Provider } from "./engine.ts";
 import type { ClassifierInterface } from "./permissions/auto/engine.ts";
 import { WinterProviderResolutionError } from "@waifucave/clover-provider-runtime";
+import type { CredentialRef } from "@waifucave/clover-agent-sdk";
 import { redactCredentialRef } from "./provider/selection.ts";
 // WS-13c (P6.6): the family layer. `slots.ts` is Lane A's resolver, `family-listing.ts` Lane C's
 // listing builder, `validateModelSlots` Lane B's whole-set validator -- one wiring composes all
@@ -232,6 +234,8 @@ export interface SettingsRuleSeed {
    * `config.permissionMode` still wins, because a file cannot override what the host asked for.
    */
   defaultMode?: string;
+  /** A recognized saved mode withheld for a query that omitted its mode. */
+  ignoredQueryMode?: string;
   /** WS-07 §6.4's veto, from ANY tier. `engine.ts` read `config.permissions` only. */
   disableBypassPermissionsMode?: boolean;
   /** Non-fatal problems, surfaced through `ProductionWiring.warnings`. */
@@ -270,6 +274,14 @@ function isPlainSettings(v: unknown): v is Settings {
 export function buildSettingsRuleSeed(
   resolved: DetailedResolvedSettings,
   opts?: { allowDangerouslySkipPermissions?: boolean; disableBypassPermissionsMode?: boolean; cwd?: string; home?: string },
+): SettingsRuleSeed {
+  return settingsRuleSeedForLaunch(resolved, opts, false);
+}
+
+function settingsRuleSeedForLaunch(
+  resolved: DetailedResolvedSettings,
+  opts: Parameters<typeof buildSettingsRuleSeed>[1],
+  queryPermissionDefault: boolean,
 ): SettingsRuleSeed {
   const entries: SourcedRuleEntry[] = [];
   const directories: Array<{ path: string; source: RuleSource }> = [];
@@ -338,10 +350,11 @@ export function buildSettingsRuleSeed(
   // which no per-entry view can. Zero non-test callers before this.
   const filtered = filterEscalatingDefaultMode(resolved) as Record<string, unknown>;
   const filteredPermissions = filtered["permissions"];
-  const rawDefaultMode =
-    typeof filteredPermissions === "object" && filteredPermissions !== null && typeof (filteredPermissions as Record<string, unknown>)["defaultMode"] === "string"
-      ? ((filteredPermissions as Record<string, unknown>)["defaultMode"] as string)
-      : undefined;
+  const saved = typeof filteredPermissions === "object" && filteredPermissions !== null
+    ? (filteredPermissions as Record<string, unknown>)["defaultMode"] : undefined;
+  // Preserve a supplied but invalid value for the same fallback and warning
+  // as an unknown name. String(["plan"]) would silently select a known mode.
+  const rawDefaultMode = typeof saved === "string" || saved === undefined ? saved : JSON.stringify(saved);
 
   // The veto is restrictive, so it applies from EVERY tier with no trust question -- `true` anywhere
   // wins. Read off the tiers rather than off `effective` so a `false` in a higher tier cannot
@@ -371,8 +384,14 @@ export function buildSettingsRuleSeed(
   // default that does not apply. An explicit `Options.permissionMode` is untouched either way --
   // it never passes through here.
   const bypassBlocked = opts?.allowDangerouslySkipPermissions !== true || disableBypassPermissionsMode || opts?.disableBypassPermissionsMode === true;
-  const defaultMode = rawDefaultMode === "bypassPermissions" && bypassBlocked ? undefined : rawDefaultMode;
-  if (defaultMode !== rawDefaultMode) {
+  // Only a saved plan may change query's default approvals. Unknown values
+  // still reach the plan fallback and its warning. Keep every rule and veto.
+  const ignoredQueryMode = queryPermissionDefault && rawDefaultMode !== undefined &&
+    isPermissionMode(rawDefaultMode) && rawDefaultMode !== "plan" && rawDefaultMode !== "default"
+    ? rawDefaultMode : undefined;
+  const defaultMode = ignoredQueryMode !== undefined ? "default"
+    : rawDefaultMode === "bypassPermissions" && bypassBlocked ? undefined : rawDefaultMode;
+  if (ignoredQueryMode === undefined && defaultMode !== rawDefaultMode) {
     // NAME THE TIER. `perSource` is ordered highest-precedence-first, so the first tier still
     // declaring the value is the one that won -- and after `filterEscalatingDefaultMode` it can only
     // be user, local or managed. "Ignored" without a file to open sends the operator looking in the
@@ -394,6 +413,7 @@ export function buildSettingsRuleSeed(
     entries,
     directories,
     ...(defaultMode !== undefined ? { defaultMode } : {}),
+    ...(ignoredQueryMode !== undefined ? { ignoredQueryMode } : {}),
     ...(disableBypassPermissionsMode ? { disableBypassPermissionsMode } : {}),
     warnings,
   };
@@ -899,7 +919,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // outputStyle, ...), nothing to do with `apiKeyHelper`, so filtering afterward cannot mask a
   // regression that guard exists to catch.
   const effective = applyHostManagedSettingsFilter(resolved.effective, hostManaged) as Settings;
-  const settingsRules = buildSettingsRuleSeed(resolved, {
+  const settingsRules = settingsRuleSeedForLaunch(resolved, {
     // NEW-3: the two conditions `PolicyStateStore`'s bypass gate throws on, so the seed never hands
     // the engine a mode the engine will refuse. Passed rather than re-derived inside the seed
     // builder, which sees only settings.
@@ -910,7 +930,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     // user, this `home` for user.
     cwd: config.cwd,
     home: winterHome,
-  });
+  }, config.queryPermissionDefault === true && config.permissionMode === undefined);
   // The Read/Edit rules' sandbox paths (see where `mergedSandboxFilesystem` takes them), derived here, before the first
   // source read of the settings' own tiers (skills, MCP lists): the person's rule denies must be in force for those.
   const ruleSandboxPaths = deriveSandboxPathsFromRules(settingsRules.entries, { cwd: config.cwd, home: homedir() });
@@ -1509,13 +1529,27 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   const CREDENTIAL_PRESENCE_TTL_MS = 5_000;
   const credentialPresence = new Map<string, { present: boolean; at: number }>();
   const credentialProbesInFlight = new Set<string>();
+  /** Providers that are absent because their address is the person's own and this session has none. */
+  const withoutAddress = new Set<string>();
+  const absentWhy = (providerId: string): string | undefined => (withoutAddress.has(providerId) ? "no address configured" : undefined);
   const probeCredentialPresence = async (providerId: string): Promise<boolean> => {
     if (providerId === providerWiring.sessionProviderId()) return true;
     const rowKey = slotCatalog.models.find((m) => m.providerId === providerId)?.key;
     if (rowKey === undefined) return false; // a provider with no rows can serve nothing anyway
     const resolvedRow = providerWiring.registry.resolve({ model: rowKey });
     if (resolvedRow instanceof WinterProviderResolutionError) return false;
-    const material = providerWiring.describeTargetMaterial(resolvedRow);
+    let material;
+    try {
+      material = providerWiring.describeTargetMaterial(resolvedRow);
+      withoutAddress.delete(providerId);
+    } catch (err) {
+      // A per-tenant provider this session has no address for can serve nothing here: absent, and said as what it is.
+      if (err instanceof WinterProviderResolutionError && err.code === "endpoint-required") {
+        withoutAddress.add(providerId);
+        return false;
+      }
+      throw err;
+    }
     // Only a `provider-record` target needs a store lookup; `route`/`session` material IS configured
     // (and a keyless `local-none` provider's `{ kind: "none" }` ref is a real, sufficient answer).
     if (material.source !== "provider-record") return true;
@@ -1649,6 +1683,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
       vertexLocation: config.provider?.connection?.location,
       requested,
       hasCredential: credentialPresent,
+      absentWhy,
       providerEnabled,
       preferredProviders: preferredProviders(),
       ...(custom !== undefined ? { customSlots: custom } : {}),
@@ -1938,6 +1973,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
                     active: { family: "", source: "custom", slots: [{ name: LISTING_PROBE_SLOT_NAME, canonicalModelId, description: "", reason: "" }] },
                     requested: LISTING_PROBE_SLOT_NAME,
                     hasCredential: credentialPresent,
+                    absentWhy,
                     providerEnabled,
                     preferredProviders: preferredProviders(),
                     customSlots: [{ name: LISTING_PROBE_SLOT_NAME, model: canonicalModelId, ...(provider !== undefined ? { provider } : {}) }],
@@ -2095,7 +2131,35 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
         // the spawn commits: a child that would only discover the missing key at its first
         // generation is a child that fails after the parent already delegated to it. The probe reads
         // presence only; the material itself never leaves the store (R6-10).
-        const material = providerWiring.describeTargetMaterial(resolvedChild);
+        /** A child that can't be built: its first generation lands on R6-F with no request anywhere. */
+        const refusedChild = (refusal: WinterProviderResolutionError, reason: string, authRefKind?: CredentialRef["kind"]) => ({
+          refused: { providerId: resolvedChild.providerId, modelKey: resolvedChild.modelKey, reason },
+          provider: {
+            async generate(): Promise<never> {
+              throw refusal;
+            },
+          },
+          identity: {
+            providerId: resolvedChild.providerId,
+            modelKey: resolvedChild.modelKey,
+            family: String(resolvedChild.adapter.family),
+            ...(resolvedChild.continuationDomain !== undefined ? { continuationDomain: resolvedChild.continuationDomain } : {}),
+            adapterId: resolvedChild.adapterId,
+            adapterVersion: resolvedChild.adapter.version,
+            catalogVersion: resolvedChild.catalogVersion,
+            ...(authRefKind !== undefined ? { authRefKind } : {}),
+          },
+        });
+        let material;
+        try {
+          material = providerWiring.describeTargetMaterial(resolvedChild);
+        } catch (err) {
+          // A per-tenant provider this session has no address for: refused like a missing credential.
+          if (!(err instanceof WinterProviderResolutionError) || err.code !== "endpoint-required") throw err;
+          withoutAddress.add(resolvedChild.providerId);
+          recordCredentialPresence(resolvedChild.providerId, false);
+          return refusedChild(err, err.message);
+        }
         if (material.source === "provider-record") {
           let present = false;
           try {
@@ -2113,24 +2177,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
             // shape an unresolvable session model gets. Its first generation lands on R6-F with NO
             // request anywhere: never the parent's provider with the foreign key on the parent's wire.
             const refusal = new WinterProviderResolutionError("no-credential-for-provider", `no credential is configured for provider "${resolvedChild.providerId}": ${reason}`);
-            return {
-              refused: { providerId: resolvedChild.providerId, modelKey: resolvedChild.modelKey, reason },
-              provider: {
-                async generate(): Promise<never> {
-                  throw refusal;
-                },
-              },
-              identity: {
-                providerId: resolvedChild.providerId,
-                modelKey: resolvedChild.modelKey,
-                family: String(resolvedChild.adapter.family),
-                ...(resolvedChild.continuationDomain !== undefined ? { continuationDomain: resolvedChild.continuationDomain } : {}),
-                adapterId: resolvedChild.adapterId,
-                adapterVersion: resolvedChild.adapter.version,
-                catalogVersion: resolvedChild.catalogVersion,
-                authRefKind: material.authRef.kind,
-              },
-            };
+            return refusedChild(refusal, reason, material.authRef.kind);
           }
         }
         return {

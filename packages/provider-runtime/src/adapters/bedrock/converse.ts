@@ -352,6 +352,16 @@ export function bedrockToolResultTakesImages(modelId: string): boolean {
   return /(^|[./:])anthropic\.|(^|[./:])amazon\.nova/.test(modelId.toLowerCase());
 }
 
+/**
+ * Whether the model id plainly names a maker other than Anthropic and Amazon. Two Converse fields are those two
+ * makers' alone: a tool result's `status` ("only supported by Amazon Nova and Anthropic Claude 3 and 4 models",
+ * API_runtime_ToolResultBlock) and a named `toolChoice` (API_runtime_ToolChoice). An id that names no maker at all
+ * (an application inference profile's ARN) is left as it was.
+ */
+function bedrockModelOfAnotherMaker(modelId: string): boolean {
+  return /(^|[./:])(ai21|cohere|deepseek|google|meta|minimax|mistral|moonshot|moonshotai|nvidia|openai|qwen|stability|twelvelabs|writer|xai|zai)\./.test(modelId.toLowerCase());
+}
+
 /** What a `toolResult` says in place of an image that rides after the tool results instead. */
 const TOOL_RESULT_IMAGE_FOLLOWS = "[image: attached after the tool results]";
 
@@ -380,7 +390,7 @@ function imageBlock(block: Extract<ContentBlockLike, { type: "image" }>): Bedroc
 }
 
 /** One Winter message's content -> Bedrock content blocks. Throws a typed refusal for anything Bedrock cannot represent. */
-function mapContent(message: ProviderMessageLike, imagesInResult: boolean): BedrockBlock[] {
+function mapContent(message: ProviderMessageLike, imagesInResult: boolean, takesStatus: boolean): BedrockBlock[] {
   const out: BedrockBlock[] = [];
   /** Code-mode images for a model that takes none in a `toolResult`: they follow this message's tool results, each set captioned with its call id. */
   const followUp: BedrockBlock[] = [];
@@ -416,7 +426,7 @@ function mapContent(message: ProviderMessageLike, imagesInResult: boolean): Bedr
           // Claude takes text alone in a failed result, on Bedrock as on its own API: the images follow it, as they do for a model
           // that takes none in any result.
           const imagesHere = imagesInResult && !isError;
-          out.push({ toolResult: { toolUseId: block.tool_use_id, content: toolResultContent(block.content, imagesHere), status: isError ? "error" : "success" } });
+          out.push({ toolResult: { toolUseId: block.tool_use_id, content: toolResultContent(block.content, imagesHere), ...(takesStatus ? { status: isError ? "error" : "success" } : {}) } });
           if (!imagesHere && Array.isArray(block.content)) {
             const images = block.content.filter((b): b is Extract<ContentBlockLike, { type: "image" }> => b.type === "image");
             if (images.length > 0) {
@@ -478,7 +488,7 @@ export function toBedrockMessages(messages: readonly ProviderMessageLike[], mode
   const imagesInResult = bedrockToolResultTakesImages(modelId);
   for (const message of messages) {
     const role: "user" | "assistant" = message.role === "assistant" ? "assistant" : "user";
-    const content = mapContent(message, imagesInResult);
+    const content = mapContent(message, imagesInResult, !bedrockModelOfAnotherMaker(modelId));
     // A message that mapped to nothing at all is dropped: sending an empty `content` array is a
     // `ValidationException`, and an empty message conveys nothing that merging would preserve.
     if (content.length === 0) continue;
@@ -502,18 +512,25 @@ export function toBedrockMessages(messages: readonly ProviderMessageLike[], mode
  * `tool_choice.tool` a forced choice goes as `auto`, as on the Anthropic adapter: AWS's cards for the
  * Claude 5.5 and 5.6 models say "tool_choice types auto and none only".
  */
-function toolChoiceOf(choice: TurnRequest["toolChoice"], unsupported: readonly string[]): BedrockBlock | undefined {
+function toolChoiceOf(choice: TurnRequest["toolChoice"], unsupported: readonly string[], model: string): BedrockBlock | undefined {
   if (choice === undefined) return undefined;
   if (choice.type !== "auto" && unsupported.includes(`tool_choice.${choice.type}`)) return { auto: {} };
   if (choice.type === "auto") return { auto: {} };
-  if (choice.type === "any") return { any: {} };
+  if (choice.type === "any" || bedrockModelOfAnotherMaker(model)) return { any: {} };
   return { tool: { name: choice.name } };
 }
 
 /** The `additionalModelRequestFields.thinking` object, or a typed refusal. `budget_tokens` is Anthropic's own spelling, passed through verbatim as `additionalModelRequestFields` is designed for. */
-function thinkingFields(thinking: TurnRequest["thinking"], descriptor: WinterModelDescriptor | undefined, model: string): BedrockBlock | undefined {
-  if (thinking === undefined || thinking.type === "disabled") return undefined;
+function thinkingFields(thinking: TurnRequest["thinking"], descriptor: WinterModelDescriptor | undefined, model: string, effort: string | undefined): BedrockBlock | undefined {
+  if (thinking === undefined) return undefined;
   const supported = descriptor?.reasoning?.supported.value === true;
+  if (thinking.type === "disabled") {
+    // Claude takes `{type: "disabled"}` here as on its own API, and without it the models that think unasked still do.
+    // Not sent where the row lists it as refused, at all or at this effort, nor to another maker's model.
+    const unsupported = descriptor?.unsupportedParameters ?? [];
+    const refused = unsupported.includes("thinking.type.disabled") || (effort !== undefined && unsupported.includes(`thinking.type.disabled+output_config.effort.${effort}`));
+    return supported && !refused && /(^|[./:])anthropic\./.test(model.toLowerCase()) ? { type: "disabled" } : undefined;
+  }
   if (!supported) {
     throw refuse(
       `a thinking configuration was requested for "${model}", whose catalog descriptor ${descriptor === undefined ? "is not available to this adapter" : "records no reasoning support"}; Winter rejects an unsupported thinking selection before sending it rather than silently dropping it (WS-13 §8.2)`,
@@ -532,6 +549,10 @@ function thinkingFields(thinking: TurnRequest["thinking"], descriptor: WinterMod
     throw refuse(THINKING_ENABLED_NEEDS_BUDGET);
   }
   if (thinking.type === "enabled") return { type: "enabled", budget_tokens: thinking.budgetTokens };
+  // Claude Opus 4.5 and earlier take a budget only, and their rows say so.
+  if (descriptor?.unsupportedParameters.includes("thinking.type.adaptive")) {
+    throw refuse(`model "${descriptor.key}" lists "thinking.type.adaptive" in its unsupportedParameters, so an explicit adaptive thinking request is refused before the request rather than sent and rejected upstream`);
+  }
   return { type: "adaptive" };
 }
 
@@ -625,7 +646,12 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
     throw refuse(`model "${descriptor.key}" does not advertise image input, so an image block is refused before the request rather than sent and rejected upstream`);
   }
 
-  const thinking = thinkingFields(req.thinking, descriptor, req.model);
+  // Nova 2 takes its thinking in `reasoningConfig`, off unless asked, not in Claude's `thinking` object
+  // (https://docs.aws.amazon.com/nova/latest/nova2-userguide/extended-thinking.html).
+  const nova2 = /(^|[./:])amazon\.nova-2/.test(req.model.toLowerCase());
+  if (nova2 && req.thinking?.type === "enabled" && req.thinking.budgetTokens !== undefined) throw refuse(`"${req.model}" takes its thinking as an effort (low, medium or high), not as a token budget; name an effort instead`);
+  const reasoningEffort = nova2 && req.thinking?.type !== "disabled" ? (mappedEffort ?? (req.thinking !== undefined ? "medium" : undefined)) : undefined;
+  const thinking = nova2 ? undefined : thinkingFields(req.thinking, descriptor, req.model, mappedEffort);
   if (thinking?.type === "enabled") {
     const budget = Number(thinking.budget_tokens);
     if (!Number.isInteger(budget) || budget < 1024 || (req.maxOutputTokens !== undefined && budget >= req.maxOutputTokens)) {
@@ -636,11 +662,13 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
   // "inside a separate output_config object in additionalModelRequestFields"
   // (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html).
   const effortField = descriptor?.reasoning?.effortRequest?.value.field === "output_config.effort" ? { output_config: { effort: mappedEffort } } : { effort: mappedEffort };
-  const additional: BedrockBlock = {
-    ...(thinking !== undefined ? { thinking } : {}),
-    ...(mappedEffort !== undefined ? effortField : {}),
-  };
-  const toolChoice = thinking?.type === "enabled" && req.toolChoice ? { auto: {} } : toolChoiceOf(req.toolChoice, descriptor?.unsupportedParameters ?? []);
+  const additional: BedrockBlock = nova2
+    ? reasoningEffort !== undefined ? { reasoningConfig: { type: "enabled", maxReasoningEffort: reasoningEffort } } : {}
+    : {
+        ...(thinking !== undefined ? { thinking } : {}),
+        ...(mappedEffort !== undefined ? effortField : {}),
+      };
+  const toolChoice = thinking?.type === "enabled" && req.toolChoice ? { auto: {} } : toolChoiceOf(req.toolChoice, descriptor?.unsupportedParameters ?? [], req.model);
   const systemBlocks = cachingByMarks(req, descriptor) ? req.systemBlocks!.filter((block) => block.text.length > 0) : undefined;
   const systemMarks = systemBlocks?.filter((block) => block.cacheScope !== null).length ?? 0;
   const ttls = systemBlocks === undefined ? undefined : resolveCacheTtls(req, systemMarks > 0);
@@ -654,11 +682,14 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
   return {
     messages: ttls === undefined ? messages : withCachePoints(messages, MAX_CACHE_POINTS - systemMarks, ttls),
     ...(system.length > 0 ? { system } : {}),
-    ...(req.maxOutputTokens !== undefined ? { inferenceConfig: { maxTokens: req.maxOutputTokens } } : {}),
+    // At Nova 2's `high`, "maxTokens must be unset".
+    ...(req.maxOutputTokens !== undefined && reasoningEffort !== "high" ? { inferenceConfig: { maxTokens: req.maxOutputTokens } } : {}),
     ...(tools.length > 0
       ? {
           toolConfig: {
-            tools: tools.map((tool) => ({ toolSpec: { name: tool.name, description: tool.description, inputSchema: { json: tool.inputSchema } } })),
+            // `description` is optional and, when sent, at least one character (API_runtime_ToolSpecification): a tool that has
+            // none (an MCP server's may) is declared without the field.
+            tools: tools.map((tool) => ({ toolSpec: { name: tool.name, ...(tool.description ? { description: tool.description } : {}), inputSchema: { json: tool.inputSchema } } })),
             ...(toolChoice !== undefined ? { toolChoice } : {}),
           },
         }
@@ -729,7 +760,7 @@ class ConverseFold {
    * delta and closes at its `contentBlockStop` (or, defensively, at `messageStop`).
    */
   private readonly openReasoning = new Set<number>();
-  private stop: "end_turn" | "tool_use" | "max_tokens" | "aborted" | "refusal" | undefined;
+  private stop: "end_turn" | "tool_use" | "max_tokens" | "aborted" | "refusal" | "model_context_window_exceeded" | undefined;
   sawMessageStop = false;
 
   constructor(private readonly wantsSummary: boolean) {}
@@ -743,21 +774,22 @@ class ConverseFold {
   private closeCall(index: number, out: ProviderEvent[], implicit: boolean): void {
     const tool = this.tools.get(index);
     if (!tool) return;
-    if ((implicit || tool.damaged) && this.stop !== "max_tokens" && this.stop !== "refusal" && !completeToolInput(tool.input)) {
+    if ((implicit || tool.damaged) && this.stop !== "max_tokens" && this.stop !== "model_context_window_exceeded" && this.stop !== "refusal" && !completeToolInput(tool.input)) {
       throw new ProviderRequestError({ code: "bad_request", message: "Bedrock ended a block before the tool input was complete", retryable: false });
     }
     out.push({ type: "tool_call_end", id: tool.id });
     this.tools.delete(index);
   }
 
-  /** Bedrock's nine stop reasons -> Winter's five. `stop_sequence` is an ordinary end of turn; the two guardrail outcomes are refusals. */
-  private static mapStopReason(raw: unknown): "end_turn" | "tool_use" | "max_tokens" | "refusal" {
+  /** Bedrock's nine stop reasons -> the seam's. `stop_sequence` is an ordinary end of turn; the two guardrail outcomes are refusals; a full context window is its own, which the engine compacts for. */
+  private static mapStopReason(raw: unknown): "end_turn" | "tool_use" | "max_tokens" | "refusal" | "model_context_window_exceeded" {
     switch (raw) {
       case "tool_use":
         return "tool_use";
       case "max_tokens":
-      case "model_context_window_exceeded":
         return "max_tokens";
+      case "model_context_window_exceeded":
+        return "model_context_window_exceeded";
       case "guardrail_intervened":
       case "content_filtered":
         return "refusal";

@@ -79,8 +79,17 @@ describe("a level row (Gemini 4) is sent a named level and never a budget", () =
     expect("thinkingConfig" in generationConfig("vertex", "gemini-4-argon")).toBe(false);
   });
 
-  test("a budget has no form on a level row: disabled and a budgeted enabled are refused; adaptive takes the effort's level", () => {
-    expect(() => thinkingOf("google", "gemini-4-hydrogen", { thinking: { type: "disabled" } } as Partial<TurnRequest>)).toThrow(/named level/);
+  // The engine asks `disabled` of its own side calls (reading a web page, say). A level row has no "off", so it takes
+  // its lowest level and no thought summaries, rather than failing the call.
+  test("`disabled` on a level row is the row's lowest level, with no thought summaries", () => {
+    const off = { thinking: { type: "disabled" }, requestSummary: true } as Partial<TurnRequest>;
+    expect(thinkingOf("google", "gemini-4-hydrogen", off)).toEqual({ thinkingLevel: "LOW" });
+    expect(thinkingOf("google", "gemini-helium", off)).toEqual({ thinkingLevel: "MINIMAL" });
+    expect(thinkingOf("vertex", "gemini-3.6-flash", off)).toEqual({ thinkingLevel: "MINIMAL" });
+    expect(thinkingOf("google", "gemini-4-hydrogen", { ...off, effort: "high" })).toEqual({ thinkingLevel: "LOW" });
+  });
+
+  test("a budget has no form on a level row: a budgeted enabled is refused; adaptive takes the effort's level", () => {
     expect(() => thinkingOf("google", "gemini-4-hydrogen", { thinking: { type: "enabled", budgetTokens: 2048 } } as Partial<TurnRequest>)).toThrow(/named level/);
     expect(thinkingOf("google", "gemini-4-hydrogen", { thinking: { type: "adaptive" } } as Partial<TurnRequest>)).toBeUndefined();
     expect(thinkingOf("google", "gemini-4-hydrogen", { thinking: { type: "adaptive" }, effort: "high" } as Partial<TurnRequest>)).toEqual({ thinkingLevel: "HIGH" });
@@ -112,16 +121,18 @@ describe("Gemini 3.x rows the references cover take the level form too", () => {
 });
 
 describe("a budget row keeps the ladder, unchanged", () => {
-  test("google/gemini-3.7-flash (absent from AI Studio's level table): low, medium, high are 1024, 4096, 8192 tokens; no level", () => {
-    expect(thinkingOf("google", "gemini-3.7-flash", { effort: "low" })).toEqual({ thinkingBudget: 1024 });
-    expect(thinkingOf("google", "gemini-3.7-flash", { effort: "medium" })).toEqual({ thinkingBudget: 4096 });
-    expect(thinkingOf("google", "gemini-3.7-flash", { effort: "high" })).toEqual({ thinkingBudget: 8192 });
-    expect(JSON.stringify(generationConfig("google", "gemini-3.7-flash", { effort: "medium" }))).not.toContain("thinkingLevel");
+  // No served row takes a budget any more, so the ladder is held by 3.7 Flash's row without its level form.
+  const shipped = catalog.models.find((m) => m.key === "google/gemini-3.7-flash")!;
+  const budgetRow = { ...shipped, reasoning: { ...shipped.reasoning!, effortRequest: undefined } } as unknown as WinterModelDescriptor;
+  const budgetOf = (extra: Partial<TurnRequest> = {}): unknown => (JSON.parse(JSON.stringify(buildRequestBody(turn("gemini-3.7-flash", extra), budgetRow, {}, ctx("google")))) as { generationConfig?: Record<string, unknown> }).generationConfig?.["thinkingConfig"];
+
+  test("low, medium, high are 1024, 4096, 8192 tokens; no level", () => {
+    expect([budgetOf({ effort: "low" }), budgetOf({ effort: "medium" }), budgetOf({ effort: "high" })]).toEqual([{ thinkingBudget: 1024 }, { thinkingBudget: 4096 }, { thinkingBudget: 8192 }]);
   });
 
   test("no effort: no thinkingConfig; disabled is still a zero budget", () => {
-    expect("thinkingConfig" in generationConfig("google", "gemini-3.7-flash")).toBe(false);
-    expect(thinkingOf("google", "gemini-3.7-flash", { thinking: { type: "disabled" } } as Partial<TurnRequest>)).toEqual({ thinkingBudget: 0 });
+    expect(budgetOf()).toBeUndefined();
+    expect(budgetOf({ thinking: { type: "disabled" } } as Partial<TurnRequest>)).toEqual({ thinkingBudget: 0 });
   });
 });
 
@@ -146,6 +157,9 @@ describe("the catalog's Gemini 4 and Gemini 3.x rows declare the level form, so 
     // Gemini 3.x, from AI Studio's and Vertex's level tables (read 2026-11-24).
     ["google/gemini-3.8-flash", { low: "LOW", medium: "MEDIUM", high: "HIGH" }],
     ["google/gemini-3.6-flash", { minimal: "MINIMAL", low: "LOW", medium: "MEDIUM", high: "HIGH" }],
+    // Each row's own note: 3.7 Flash takes low to high, 3.5 Flash minimal to high.
+    ["google/gemini-3.7-flash", { low: "LOW", medium: "MEDIUM", high: "HIGH" }],
+    ["google/gemini-3.5-flash", { minimal: "MINIMAL", low: "LOW", medium: "MEDIUM", high: "HIGH" }],
     ["google/gemini-3.5-flash-lite", { minimal: "MINIMAL", low: "LOW", medium: "MEDIUM", high: "HIGH" }],
     ["google/gemini-3.1-pro-preview", { low: "LOW", medium: "MEDIUM", high: "HIGH" }],
     ["google/gemini-3.1-flash-lite", { minimal: "MINIMAL", low: "LOW", medium: "MEDIUM", high: "HIGH" }],
@@ -167,11 +181,14 @@ describe("the catalog's Gemini 4 and Gemini 3.x rows declare the level form, so 
   }
 });
 
-describe("rows the references do not cover stay on the budget ladder", () => {
-  // AI Studio's level table (read 2026-11-24) has no row for gemini-3.7-flash or gemini-3.5-flash on `google`.
-  for (const key of ["google/gemini-3.7-flash", "google/gemini-3.5-flash"]) {
-    test(key, () => {
-      expect(catalog.models.find((m) => m.key === key)!.reasoning?.effortRequest).toBeUndefined();
+// Gemma 4 takes a level too: "high" enables its thinking and "minimal" disables it
+// (https://ai.google.dev/gemma/docs/core/gemma_on_gemini_api).
+describe("Gemma 4 on an API key takes the level form", () => {
+  for (const model of ["gemma-4-26b-a4b-it", "gemma-4-31b-it"]) {
+    test(model, () => {
+      expect(thinkingOf("google", model, { effort: "high" })).toEqual({ thinkingLevel: "HIGH" });
+      expect(thinkingOf("google", model, { thinking: { type: "disabled" } } as Partial<TurnRequest>)).toEqual({ thinkingLevel: "MINIMAL" });
+      expect(generationConfig("google", model)?.["thinkingConfig"]).toBeUndefined();
     });
   }
 });

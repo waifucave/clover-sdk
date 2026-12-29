@@ -350,6 +350,30 @@ describe("2026-12-23 refresh", () => {
     expect([successorOf(catalog, "xai/grok-4.7"), successorOf(catalog, "xai/none")]).toEqual([undefined, undefined]);
   });
 
+  test("Meta's removed contributor models name no successor: nobody is moved to a dearer model without choosing it", () => {
+    for (const version of ["1.2", "1.3"]) {
+      const contributor = catalog.models.find((m) => m.key === `meta/muse-spark-${version}-contributor`)!;
+      expect([contributor.key, contributor.status, contributor.successor, successorOf(catalog, contributor.key)]).toEqual([contributor.key, "deprecated", undefined, undefined]);
+    }
+  });
+
+  test("Gemini 3.1 Pro costs more for a prompt over 200,000 tokens (https://ai.google.dev/gemini-api/docs/pricing, read 2026-12-29)", () => {
+    for (const key of ["google/gemini-3.1-pro-preview", "google-openai/gemini-3.1-pro-preview"]) {
+      expect([key, row(key).pricing?.value.longContextTiers]).toEqual([key, [{ minPromptTokens: 200_001, inputPerMTokUsd: 4, outputPerMTokUsd: 18, cacheReadPerMTokUsd: 0.4 }]]);
+    }
+  });
+
+  test("Nova Micro, Lite and Pro answer with up to 10K tokens, as their Bedrock model cards say (read 2026-12-29)", () => {
+    for (const id of ["micro", "lite", "pro"]) expect([id, row(`bedrock/amazon.nova-${id}-v1:0`).maxOutputTokens?.value]).toEqual([id, 10_000]);
+  });
+
+  // Ark's retirement notice (https://www.volcengine.com/docs/82379/1350667, read 2026-12-29).
+  test("Ark's Seed 2.0 models of 15 February end on the days its notice gives", () => {
+    for (const id of ["code-preview", "lite", "mini"]) expect([id, row(`doubao/doubao-seed-2-0-${id}-260215`).status]).toEqual([id, "deprecated"]);
+    expect(row("doubao/doubao-seed-2-0-pro-260215").endsOn?.value).toBe("2027-01-22");
+    expect(successorOf(catalog, "doubao/doubao-seed-2-0-code-preview-260215")?.key).toBe("doubao/doubao-seed-evolving");
+  });
+
   test("a model with an announced end is served until that day, and has its successor from then on, whatever the catalog's age", () => {
     const on = (key: string, day: string) => [modelEnded(row(key), new Date(`${day}T12:00:00Z`)), successorOf(catalog, key, new Date(`${day}T12:00:00Z`))?.key];
     expect(row("openai/gpt-4o").status).toBe("candidate");
@@ -364,6 +388,7 @@ describe("2026-12-23 refresh", () => {
       "ant-ling/Ling-3.0-flash 2026-12-31",
       "ant-ling/Ling-3.0-flash-VL 2026-12-31",
       "anthropic/claude-opus-4.5 2027-01-22",
+      "azure-anthropic/claude-opus-4-5 2027-01-22",
       "bedrock/anthropic.claude-sonnet-4-5 2027-04-08",
       "bedrock/au.anthropic.claude-sonnet-4-5-20250929-v1:0 2027-04-08",
       "bedrock/eu.anthropic.claude-opus-4-5-20251101-v1:0 2027-05-23",
@@ -374,7 +399,12 @@ describe("2026-12-23 refresh", () => {
       "bedrock/us.anthropic.claude-opus-4-1-20250805-v1:0 2027-01-08",
       "bedrock/us.anthropic.claude-opus-4-5-20251101-v1:0 2027-05-23",
       "bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0 2027-04-08",
-      "console/claude-opus-4.5 2027-01-22", "google-openai/gemini-3.1-flash-lite 2027-05-07", "google/gemini-3.1-flash-lite 2027-05-07",
+      "console/claude-opus-4.5 2027-01-22",
+      "doubao/doubao-seed-2-0-pro-260215 2027-01-22",
+      "google-openai/gemini-3.1-flash-lite 2027-05-07", "google/gemini-3.1-flash-lite 2027-05-07",
+      "internlm/intern-latest 2027-01-26",
+      "internlm/intern-s2 2027-01-26",
+      "mistral/codestral-2508 2026-12-31", "mistral/codestral-latest 2026-12-31", "mistral/mistral-large-2512 2027-04-30", "mistral/mistral-medium-3-5 2027-04-30", "mistral/mistral-medium-latest 2027-04-30",
       "moonshot-cn/kimi-k2.6 2026-12-31", "moonshot-cn/kimi-k2.7-code 2026-12-31", "moonshot-cn/kimi-k2.7-code-highspeed 2026-12-31", "moonshot/kimi-k2.6 2026-12-31", "moonshot/kimi-k2.7-code 2026-12-31", "moonshot/kimi-k2.7-code-highspeed 2026-12-31",
       "openai/gpt-4.1 2027-01-14", "openai/gpt-4.1-mini 2027-01-14", "openai/gpt-4o 2027-01-14", "openai/gpt-4o-2024-11-20 2027-01-14", "openai/gpt-4o-mini 2027-01-14",
       "openai/gpt-5.1 2027-04-01", "openai/gpt-5.3-codex 2027-04-01", "openai/gpt-5.4-nano 2027-04-01", "vertex-anthropic/claude-haiku-4-5@20251001 2027-02-28", "vertex/gemini-3.6-flash 2027-01-28", "vertex/gemini-3.7-flash 2027-01-28",
@@ -447,6 +477,7 @@ describe("pricing (R6-H, R6-9)", () => {
       // 2026-12-23 refresh: regenerated after adding the current models of every vendor; every new price is the serving provider's own page or public list.
       // 2026-12-26: Amazon Bedrock's rows, from AWS's own price list.
       // 2026-12-27: Claude on Google Cloud, from Google's own price list.
+      // 2026-12-29: Hyperbolic's current models, from its own overview page.
       "agnes/agnes-2.5-flash",
       "aimlapi/gpt-4o",
       "alibaba-anthropic/qwen3-coder-next",
@@ -481,6 +512,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "alibaba-cn/deepseek-v4-flash",
       "alibaba-cn/deepseek-v4-pro",
       "alibaba-cn/deepseek-v4.1-flash",
+      "alibaba-cn/glm-5.2",
       "alibaba-cn/glm-5.2-fast-preview",
       "alibaba-cn/glm-5.3",
       "alibaba-cn/glm-5.3-prime",
@@ -508,6 +540,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "alibaba/deepseek-v4-flash",
       "alibaba/deepseek-v4-pro",
       "alibaba/deepseek-v4.1-flash",
+      "alibaba/glm-5.2",
       "alibaba/glm-5.2-fast-preview",
       "alibaba/glm-5.3",
       "alibaba/glm-5.3-prime",
@@ -518,6 +551,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "alibaba/kimi-k3.1-pro-prime",
       "alibaba/qwen3-coder-next",
       "alibaba/qwen3-coder-plus",
+      "alibaba/qwen3-vl-plus",
       "alibaba/qwen3.5-122b-a10b",
       "alibaba/qwen3.5-397b-a17b",
       "alibaba/qwen3.5-plus",
@@ -562,6 +596,22 @@ describe("pricing (R6-H, R6-9)", () => {
       "anthropic/claude-sonnet-5-5",
       "anthropic/claude-sonnet-5-6",
       "arcee-ai/trinity-large-thinking",
+      "azure-anthropic/claude-fable-5",
+      "azure-anthropic/claude-fable-5-1",
+      "azure-anthropic/claude-fable-5-2",
+      "azure-anthropic/claude-haiku-4-5",
+      "azure-anthropic/claude-haiku-5-5",
+      "azure-anthropic/claude-opus-4-5",
+      "azure-anthropic/claude-opus-4-6",
+      "azure-anthropic/claude-opus-4-7",
+      "azure-anthropic/claude-opus-4-8",
+      "azure-anthropic/claude-opus-5",
+      "azure-anthropic/claude-opus-5-5",
+      "azure-anthropic/claude-opus-5-6",
+      "azure-anthropic/claude-sonnet-4-6",
+      "azure-anthropic/claude-sonnet-5",
+      "azure-anthropic/claude-sonnet-5-5",
+      "azure-anthropic/claude-sonnet-5-6",
       "baidu/ernie-4.5-turbo-128k",
       "baidu/ernie-4.5-turbo-32k",
       "baidu/ernie-4.5-turbo-vl",
@@ -961,6 +1011,16 @@ describe("pricing (R6-H, R6-9)", () => {
       "groq/openai/gpt-oss-20b",
       "groq/openai/gpt-oss-safeguard-20b",
       "groq/qwen/qwen3.8-27b",
+      "hyperbolic/deepseek-v4-flash-0731",
+      "hyperbolic/deepseek-v4.1-flash",
+      "hyperbolic/glm-5.3",
+      "hyperbolic/glm-5.3-flash",
+      "hyperbolic/hy4-preview",
+      "hyperbolic/kimi-k3",
+      "hyperbolic/mimo-v2.6-flash",
+      "hyperbolic/minimax-m3",
+      "hyperbolic/nemotron-3-ultra-550b-a55b",
+      "hyperbolic/step-5-preview",
       "inception/mercury-2",
       "inception/mercury-2.5",
       "inception/mercury-3",
@@ -1046,21 +1106,25 @@ describe("pricing (R6-H, R6-9)", () => {
       "moonshot-anthropic/kimi-k3",
       "moonshot-anthropic/kimi-k3.1-pro",
       "moonshot-anthropic/kimi-k3.1-pro-highspeed",
+      "moonshot-anthropic/kimi-k3.2-flash",
       "moonshot-cn-anthropic/kimi-k3",
       "moonshot-cn-anthropic/kimi-k3.1-pro",
       "moonshot-cn-anthropic/kimi-k3.1-pro-highspeed",
+      "moonshot-cn-anthropic/kimi-k3.2-flash",
       "moonshot-cn/kimi-k2.6",
       "moonshot-cn/kimi-k2.7-code",
       "moonshot-cn/kimi-k2.7-code-highspeed",
       "moonshot-cn/kimi-k3",
       "moonshot-cn/kimi-k3.1-pro",
       "moonshot-cn/kimi-k3.1-pro-highspeed",
+      "moonshot-cn/kimi-k3.2-flash",
       "moonshot/kimi-k2.6",
       "moonshot/kimi-k2.7-code",
       "moonshot/kimi-k2.7-code-highspeed",
       "moonshot/kimi-k3",
       "moonshot/kimi-k3.1-pro",
       "moonshot/kimi-k3.1-pro-highspeed",
+      "moonshot/kimi-k3.2-flash",
       "novita/deepseek/deepseek-v3.2",
       "novita/deepseek/deepseek-v4-flash",
       "novita/deepseek/deepseek-v4-flash-0731",
@@ -1358,6 +1422,11 @@ describe("pricing (R6-H, R6-9)", () => {
       "scaleway/qwen3-235b-a22b-instruct-2507",
       "siliconflow/Qwen/Qwen3-32B",
       "siliconflow/deepseek-ai/DeepSeek-V3",
+      "stepfun-intl/step-3.5-flash",
+      "stepfun-intl/step-3.5-flash-2603",
+      "stepfun-intl/step-3.7-flash",
+      "stepfun-intl/step-5",
+      "stepfun-intl/step-5-preview",
       "stepfun/step-1o-turbo-vision",
       "stepfun/step-3.5-flash",
       "stepfun/step-3.5-flash-2603",
@@ -1378,14 +1447,30 @@ describe("pricing (R6-H, R6-9)", () => {
       "tencent-tokenhub-anthropic/hunyuan-role-latest",
       "tencent-tokenhub-anthropic/hy-role",
       "tencent-tokenhub-anthropic/hy3",
+      "tencent-tokenhub-anthropic/hy4",
+      "tencent-tokenhub-anthropic/hy4-flash",
       "tencent-tokenhub-anthropic/hy4-preview",
       "tencent-tokenhub-intl-anthropic/hy3",
+      "tencent-tokenhub-intl-anthropic/hy4",
+      "tencent-tokenhub-intl-anthropic/hy4-flash",
       "tencent-tokenhub-intl-anthropic/hy4-preview",
       "tencent-tokenhub-intl/hy3",
+      "tencent-tokenhub-intl/hy4",
+      "tencent-tokenhub-intl/hy4-flash",
       "tencent-tokenhub-intl/hy4-preview",
+      "tencent-tokenhub-intlsite-anthropic/hy3",
+      "tencent-tokenhub-intlsite-anthropic/hy4",
+      "tencent-tokenhub-intlsite-anthropic/hy4-flash",
+      "tencent-tokenhub-intlsite-anthropic/hy4-preview",
+      "tencent-tokenhub-intlsite/hy3",
+      "tencent-tokenhub-intlsite/hy4",
+      "tencent-tokenhub-intlsite/hy4-flash",
+      "tencent-tokenhub-intlsite/hy4-preview",
       "tencent-tokenhub/hunyuan-role-latest",
       "tencent-tokenhub/hy-role",
       "tencent-tokenhub/hy3",
+      "tencent-tokenhub/hy4",
+      "tencent-tokenhub/hy4-flash",
       "tencent-tokenhub/hy4-preview",
       "tinfoil/deepseek-v4-1-flash",
       "tinfoil/deepseek-v4-1-flash-1214",
@@ -1653,7 +1738,7 @@ describe("pricing (R6-H, R6-9)", () => {
   test("a Gemini id Google now routes to a newer model is deprecated and priced as the model that serves it", () => {
     // 2026-12-23: gemini-2.5-pro's own tiered price ended with its shutdown on 2026-12-01.
     for (const p of ["google", "google-openai"]) {
-      for (const [old, now] of [["gemini-2.5-pro", "gemini-3.8-flash"], ["gemini-2.5-flash", "gemini-3.5-flash-lite"], ["gemini-4-argon", "gemini-4-carbon"]] as const) {
+      for (const [old, now] of [["gemini-2.5-pro", "gemini-3.8-flash"], ["gemini-2.5-flash", "gemini-3.5-flash-lite"], ["gemini-4-argon", "gemini-4-carbon"], ["gemini-3.5-flash", "gemini-3.6-flash"], ["gemini-3.7-flash", "gemini-3.8-flash"]] as const) {
         const row = catalog.models.find((m) => m.key === `${p}/${old}`)!;
         expect([row.key, row.status]).toEqual([row.key, "deprecated"]);
         expect(row.pricing!.value).toEqual(catalog.models.find((m) => m.key === `google/${now}`)!.pricing!.value);
@@ -1671,8 +1756,8 @@ describe("standing floors", () => {
 
   test("no row is `supported` — upstream presence promotes nothing (WS-13 §13)", () => {
     // `deprecated` (2026-09-25 refresh) is a vendor-retired row kept so its key stays known (listings and slots drop it);
-    // a demotion, never a promotion — see validate.test.ts.
-    for (const model of catalog.models) expect(["candidate", "experimental", "deprecated"]).toContain(model.status);
+    // a demotion, never a promotion — see validate.test.ts. `blocked` (no path reaches the row) is one too.
+    for (const model of catalog.models) expect(["candidate", "experimental", "deprecated", "blocked"]).toContain(model.status);
     // R6-16: the native-cloud families enter as `experimental`, and only where an adapter is live.
     const experimental = catalog.models.filter((m) => m.status === "experimental").map((m) => m.providerId);
     expect([...new Set(experimental)].sort()).toEqual(["azure-openai", "vertex"]);
@@ -1922,12 +2007,10 @@ describe("review round 1 — the three Importants, pinned where they broke", () 
     }
   });
 
-  test("the four Vertex MaaS partner rows are `candidate`, not `experimental`", () => {
-    // `experimental` claims a live adapter serves the row. Partner models inherit the Gemini dialect
-    // from a silent upstream entry and are not served over GenerateContent — flagged for Lane B/N.
+  test("the four Vertex MaaS partner rows are not offered", () => {
     for (const id of ["DeepSeek-V4-Pro", "DeepSeek-V4-Flash", "GLM-5.1-FP8", "Qwen3.6-35B-A3B"]) {
       const row = catalog.models.find((m) => m.key === `vertex/${id}`)!;
-      expect([id, row.status]).toEqual([id, "candidate"]);
+      expect([id, row.status]).toEqual([id, "blocked"]);
     }
     expect(catalog.models.find((m) => m.key === "vertex/gemini-3.8-flash")!.status).toBe("experimental");
     expect(catalog.models.find((m) => m.key === "vertex/gemini-2.5-pro")!.status).toBe("deprecated"); // retired on Vertex 2026-10-20
@@ -2100,7 +2183,8 @@ describe("WS-13b §2: `defaultEndpoints.api` carries the API ROOT on both layers
     const perTenant = catalog.providers.filter((p) => p.requiresUserEndpoint === true);
     // cat34 added two: Snowflake Cortex (account host) and Cloudflare Workers AI (account id in the
     // path), each from the vendor's own fetched documentation.
-    expect(perTenant.map((p) => p.id).sort()).toEqual(["azure-ai", "cloudflare-workers-ai", "oci", "snowflake-cortex"]);
+    // 2026-12-29: Model Studio's US region, whose only host is the workspace's own; Claude in Microsoft Foundry (resource host).
+    expect(perTenant.map((p) => p.id).sort()).toEqual(["alibaba-us", "azure-ai", "azure-anthropic", "cloudflare-workers-ai", "oci", "snowflake-cortex"]);
     for (const row of perTenant) {
       // Restated on the SHIPPED document rather than left to the validator: a regeneration that
       // dropped the field would leave a row with a template and a live endpoint, which the validator

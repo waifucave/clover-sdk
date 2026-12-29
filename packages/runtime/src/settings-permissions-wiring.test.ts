@@ -25,7 +25,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RuntimeConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
-import { encodeFrame, splitFrames } from "@waifucave/clover-agent-sdk";
+import { encodeFrame, query, splitFrames } from "@waifucave/clover-agent-sdk";
 import { inMemoryProcess } from "./testing.ts";
 import type { Provider, ProviderTurn } from "./engine.ts";
 
@@ -125,6 +125,87 @@ const base = (overrides: Partial<RuntimeConfig> = {}): RuntimeConfig => ({
   // The subject is the permission decision, which happens well before any sandbox.
   sandbox: { enabled: false },
   ...overrides,
+});
+
+async function querySavedMode(saved: unknown, skipEnabled = false, explicit?: "default" | "acceptEdits", source?: "user" | "local") {
+  const settings = { permissions: { defaultMode: saved, ...(source === undefined ? { allow: ["Edit", "Write"] } : {}) } };
+  if (source === "local") {
+    mkdirSync(join(cwd, ".winter"), { recursive: true });
+    writeFileSync(join(cwd, ".winter", "settings.local.json"), JSON.stringify(settings));
+  } else writeSettings(home, settings);
+  const called: string[] = [], asked: string[] = [], warnings: string[] = [];
+  let mode: string | undefined;
+  const provider = scripted([
+    { kind: "tool_use", calls: [
+      { id: "edit", name: "Edit", input: { file_path: join(cwd, "notes.txt"), old_string: "a", new_string: "b" } },
+      { id: "write", name: "Write", input: { file_path: join(cwd, "other.txt"), content: "abc" } },
+    ] },
+    { kind: "text", text: "done" },
+  ]);
+  for await (const m of query({ prompt: "update notes", options: {
+    cwd, model: "winter-test/echo", settingSources: [source ?? "user"], persistSession: false,
+    allowDangerouslySkipPermissions: skipEnabled,
+    ...(explicit ? { permissionMode: explicit } : {}),
+    canUseTool: async (name) => { asked.push(name); return { behavior: "deny", message: "later" }; },
+    spawnClaudeCodeProcess: ({ args }) => inMemoryProcess(args, provider, {
+      async execute(call) { called.push(call.name); return { output: "ok" }; },
+    }, { WINTER_HOME: home }),
+  } })) {
+    if (m.type === "system" && m.subtype === "init") mode = m.permissionMode;
+    if (m.type === "system" && m.subtype === "informational" && m.level === "warning") warnings.push(m.content);
+  }
+  return { mode, asked, called, warnings };
+}
+
+test("query uses a saved mode when omitted and honors an explicit default", async () => {
+  expect(await querySavedMode("plan")).toMatchObject({ mode: "plan", asked: ["Edit", "Write"], called: [], warnings: [] });
+  expect(await querySavedMode("plan", false, "default")).toMatchObject({ mode: "default", asked: [], called: ["Edit", "Write"], warnings: [] });
+});
+
+for (const saved of ["acceptEdits", "auto", "bypassPermissions", "dontAsk"] as const) {
+  test(`query keeps default and explains a saved ${saved} when the host names no mode`, async () => {
+    for (const source of ["user", "local"] as const) {
+      const result = await querySavedMode(saved, saved === "bypassPermissions", undefined, source);
+      expect(result).toMatchObject({ mode: "default", asked: ["Edit", "Write"], called: [] });
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]).toContain(saved);
+      expect(result.warnings[0]).toContain("host");
+    }
+  });
+}
+
+test("query keeps plan approvals with the skip flag, and explicit modes still win", async () => {
+  expect(await querySavedMode("plan", true, undefined, "user")).toMatchObject({
+    mode: "plan", asked: ["Edit", "Write"], called: [], warnings: [],
+  });
+  expect(await querySavedMode("auto", false, "acceptEdits", "user")).toMatchObject({
+    mode: "acceptEdits", asked: [], called: ["Edit", "Write"], warnings: [],
+  });
+  expect(await querySavedMode("bypassPermissions", false, undefined, "user")).toMatchObject({
+    mode: "default", asked: ["Edit", "Write"], called: [], warnings: [expect.stringContaining("bypassPermissions")],
+  });
+});
+
+test("query treats a number or array in the saved mode as an unknown value", async () => {
+  for (const saved of [42, ["plan"]]) {
+    const result = await querySavedMode(saved, true);
+    expect(result).toMatchObject({ mode: "plan", asked: ["Edit", "Write"], called: [] });
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain(JSON.stringify(JSON.stringify(saved)));
+  }
+});
+
+test("query asks for edits and writes under an unknown saved mode even with the skip flag", async () => {
+  for (const skip of [false, true]) {
+    const result = await querySavedMode("future-mode", skip);
+    expect(result).toMatchObject({ mode: "plan", asked: ["Edit", "Write"], called: [] });
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain("future-mode");
+  }
+  const long = await querySavedMode("新".repeat(4_000), true);
+  expect(long.warnings).toHaveLength(1);
+  expect(long.warnings[0]!.length).toBeLessThan(240);
+  expect(long.warnings[0]).toContain("plan mode");
 });
 
 describe("C1: settings-file permission rules reach the live evaluator", () => {

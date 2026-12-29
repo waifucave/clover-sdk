@@ -99,7 +99,7 @@ Nothing here throws for an expected failure: every refusal and every network out
 | `maxRedirects` | 10 | Then `too_many_redirects`. A non-negative integer; values above `WEB_FETCH_MAX_REDIRECTS_CEILING` (20, exported) are clamped to it, and a non-integer, negative or non-finite value uses the default. |
 | `blockedDomains` | `[]` | Hosts never fetched on any hop (suffix match on a label boundary: `example.com` blocks `docs.example.com`, not `notexample.com`). |
 | `userAgent` | `winter-web (+https://github.com/waifucave/clover-sdk)` | |
-| `cache` (`fetchWebPage` only) | none | Any `WebFetchCache` (`get`/`set`, sync or async). `MemoryWebFetchCache` is a TTL (15 min) + byte-weighted LRU (50 MiB). |
+| `cache` (`fetchWebPage` only) | none | Any `WebFetchCache` (`get`/`set`, sync or async). `MemoryWebFetchCache` is a TTL (15 min) + byte-weighted LRU (50 MiB). A cache that throws, or does not answer within `timeoutMs` or before the `signal`, is a miss. |
 | `binary` (`fetchWebPage` only) | `"flag"` | `"bytes"` returns a binary body as `bytes`. |
 | `resolveHost`, `transport`, `connectBudgetMs` | system resolver, `node:http(s)`, 10 s | Advanced; tests use them. A custom `transport` is only ever handed validated addresses. |
 
@@ -112,9 +112,10 @@ fetching it.
 `invalid_url` (with `reason`: `unparseable`, `too-long`, `embedded-credentials`,
 `single-label-hostname`, `unsupported-scheme`), `blocked_domain`, `private_address` (with `reason`),
 `unresolvable`, `redirect_not_followed`, `too_many_redirects`, `http_error` (with `status`, the fixed
-reason phrase as `statusText`, and a numeric `retryAfter` when sent), `too_large` (`limit`:
-`decoded` | `encoded`), `unsupported_encoding`, `timeout`, `aborted`, `network_error` (with `detail`:
-an error CODE such as `ECONNREFUSED` or `ERR_TLS_CERT_ALTNAME_INVALID`, never an error message).
+reason phrase as `statusText`, and `retryAfter`, the `Retry-After` seconds as a string of digits, when
+the server sent a number), `too_large` (`limit`: `decoded` | `encoded`), `unsupported_encoding`,
+`timeout`, `aborted`, `network_error` (with `detail`: an error CODE such as `ECONNREFUSED` or
+`ERR_TLS_CERT_ALTNAME_INVALID`, never an error message).
 
 No message or field ever carries URL userinfo, a proxy URL or credential, or server-controlled status
 text.

@@ -13,6 +13,8 @@ interface SwitchRule {
   models: RegExp;
   /** What "on" is called where it is not `enabled`; `omit` where saying nothing is on and saying it costs something. */
   on?: "adaptive" | "omit";
+  /** What a `reasoning_effort` switch says for off; an explicit null where the maker names no word. */
+  off?: "none";
 }
 
 // https://api-docs.deepseek.com/guides/thinking_mode/
@@ -55,10 +57,15 @@ const SILICONFLOW: SwitchRule = { field: "enable_thinking", models: /^(Qwen\/Qwe
 // https://docs.sarvam.ai/api-reference-docs/chat/chat-completions: reasoning is on by default, off is a null effort.
 const SARVAM: SwitchRule = { field: "reasoning_effort", models: /^sarvam-105b$|^sarvam-30b$/ };
 
+// https://hyperbolic.ai/docs/inference/text-apis.md, "Reasoning models": the seven marked "Yes" under turning it off with
+// `"reasoning_effort": "none"`. The page names no level, and on needs no word.
+const HYPERBOLIC: SwitchRule = { field: "reasoning_effort", off: "none", models: /^(kimi-k3|minimax-m3|deepseek-v4\.1-flash|deepseek-v4-flash-0731|nemotron-3-ultra-550b-a55b|mimo-v2\.6-flash|hy4-preview)$/ };
+
 const RULES: ReadonlyMap<string, SwitchRule> = new Map([
   ["deepseek", DEEPSEEK],
   ["internlm", INTERN],
   ["sarvam", SARVAM],
+  ["hyperbolic", HYPERBOLIC],
   ["siliconflow", SILICONFLOW],
   ["ant-ling", LING],
   ["longcat", LONGCAT],
@@ -68,7 +75,7 @@ const RULES: ReadonlyMap<string, SwitchRule> = new Map([
   ...["minimax", "minimax-cn", "minimax-token-plan", "minimax-cn-token-plan"].map((id) => [id, MINIMAX] as const),
   ...["doubao", "byteplus", "volcengine", "volcengine-coding-plan", "volcengine-agent-plan"].map((id) => [id, ARK] as const),
   ...["alibaba", "alibaba-cn", "qwen-cloud"].map((id) => [id, QWEN] as const),
-  ...["tencent-tokenhub", "tencent-tokenhub-intl"].map((id) => [id, HUNYUAN] as const),
+  ...["tencent-tokenhub", "tencent-tokenhub-intl", "tencent-tokenhub-intlsite"].map((id) => [id, HUNYUAN] as const),
 ]);
 
 /** Models of these providers that think whatever the request says: "thinking on" is what they already do. */
@@ -76,6 +83,10 @@ const ALWAYS_THINKS: ReadonlyArray<[providers: RegExp, models: RegExp]> = [
   [/^moonshot/, /^kimi-k2\.7/],
   [/^minimax/, /^MiniMax-M(2|4|3\.1)/],
   [/^(alibaba|qwen-cloud)/, /^qwen3\.8-2\.4t/],
+  // No page says whether it takes a switch: "on" is accepted and nothing is sent.
+  [/^ant-ling$/, /^Ling-3\.3/],
+  // "No, returns `400`" or "the model still thinks" (the page above).
+  [/^hyperbolic$/, /^(glm-5\.3(-flash)?|step-5-preview)$/],
 ];
 
 function ruleFor(providerId: string, descriptor: WinterModelDescriptor | undefined): SwitchRule | undefined {
@@ -90,6 +101,23 @@ export function chatThinkingNeedsNoEffort(providerId: string, descriptor: Winter
   return descriptor !== undefined && ALWAYS_THINKS.some(([providers, models]) => providers.test(providerId) && models.test(descriptor.upstreamId));
 }
 
+/** A maker's Messages endpoint carries the switch its chat one does: `xiaomi-anthropic`, `minimax-cn-anthropic`. */
+const chatProviderOf = (providerId: string): string => providerId.replace(/-anthropic(?=-|$)/, "");
+
+/**
+ * A level saved from another model, on a model that is only on or off and lists none: the level is "on" and `none` is
+ * "off". No level is sent and no turn is refused for it. A model that lists levels keeps its own answer for one outside
+ * them. `sayOn` is for the chat surfaces, whose switch is asked for by name; a Messages endpoint is left at its default.
+ */
+export function withoutLevelOnSwitch(req: TurnRequest, providerId: string, descriptor: WinterModelDescriptor | undefined, sayOn: boolean): TurnRequest {
+  const chat = chatProviderOf(providerId);
+  if (req.effort === undefined || (descriptor?.reasoning?.efforts.length ?? 0) > 0 || !chatThinkingNeedsNoEffort(chat, descriptor)) return req;
+  const { effort, ...rest } = req;
+  // Off is said only where there is a switch to say it with: a model that always thinks is asked for nothing.
+  if (req.thinking?.type === "disabled" || (effort as unknown) === "none") return ruleFor(chat, descriptor) === undefined ? rest : { ...rest, thinking: { type: "disabled" } };
+  return sayOn && req.thinking === undefined ? { ...rest, thinking: { type: "adaptive" } } : rest;
+}
+
 /**
  * The body fields that say whether to think. Nothing when the host said nothing (the maker's default stands), except on
  * Z.ai's and Zhipu's standard API, where GLM before 5.4 drops the replayed reasoning unless `clear_thinking` is false.
@@ -99,10 +127,10 @@ export function chatThinkingFields(
   descriptor: WinterModelDescriptor | undefined,
   thinking: TurnRequest["thinking"],
   replaying: boolean,
-): { thinking?: { type: "enabled" | "disabled" | "adaptive"; clear_thinking?: false }; enable_thinking?: boolean; thinking_mode?: boolean; reasoning_effort?: null } {
+): { thinking?: { type: "enabled" | "disabled" | "adaptive"; clear_thinking?: false }; enable_thinking?: boolean; thinking_mode?: boolean; reasoning_effort?: null | "none" } {
   const rule = ruleFor(providerId, descriptor);
   if (rule === undefined) return {};
-  if (rule.field === "reasoning_effort") return thinking?.type === "disabled" ? { reasoning_effort: null } : {};
+  if (rule.field === "reasoning_effort") return thinking?.type === "disabled" ? { reasoning_effort: rule.off ?? null } : {};
   if (thinking?.type === "disabled") return rule.field === "thinking" ? { thinking: { type: "disabled" } } : { [rule.field]: false };
   // https://docs.z.ai/guides/capabilities/thinking-mode, "Preserved thinking": on by default from GLM-5.4 and on the Coding Plan.
   const preserve = replaying && (providerId === "zai" || providerId === "zhipu") && /^glm-(4\.7|5($|-turbo|\.[12]))/.test(descriptor!.upstreamId);

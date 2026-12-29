@@ -14,7 +14,7 @@ interface Refusal {
 
 const ZAI = new Set(["zai", "zai-anthropic", "zai-coding", "zai-coding-anthropic", "zhipu", "zhipu-anthropic", "zhipu-coding", "zhipu-coding-anthropic"]);
 const KIMI = new Set(["moonshot", "moonshot-anthropic", "moonshot-cn", "moonshot-cn-anthropic", "kimi-coding", "kimi-coding-intl", "kimi-coding-openai", "kimi-coding-intl-openai"]);
-const ALIBABA = new Set(["alibaba", "alibaba-anthropic", "alibaba-cn", "alibaba-cn-anthropic", "qwen-cloud", "qwen-cloud-token-plan", "qwen-coding", "qwen-coding-anthropic", "qwen-coding-cn", "qwen-coding-cn-anthropic", "qwen-token-plan-anthropic"]);
+const ALIBABA = new Set(["alibaba", "alibaba-us", "alibaba-anthropic", "alibaba-cn", "alibaba-cn-anthropic", "qwen-cloud", "qwen-cloud-token-plan", "qwen-coding", "qwen-coding-anthropic", "qwen-coding-cn", "qwen-coding-cn-anthropic", "qwen-token-plan-anthropic"]);
 
 // https://docs.z.ai/api-reference/api-code and https://docs.bigmodel.cn/cn/api/api-code (one table): the business code,
 // whatever the status. 1302 and 1305 (too fast, overloaded) stay ordinary rate limits.

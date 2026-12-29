@@ -959,11 +959,9 @@ export class TranscriptWriter implements SessionPersistence {
       ...(preserved.length > 0 ? { preservedMessages: { anchorUuid: summaryUuid, uuids: preserved } } : {}),
       ctx: this.ctx,
     });
-    await this.appendWithDialectRecord(boundary);
-    this.parentUuid = boundary.uuid;
-
     const summary = claudeCompactSummaryEntry({ summary: record.summary, boundaryUuid: boundary.uuid, uuid: summaryUuid, ctx: this.ctx });
-    await this.appendWithDialectRecord(summary);
+    // ONE append: a process that ends between the two would leave a cut with no summary behind it.
+    await this.appendWithDialectRecord(boundary, summary);
     this.parentUuid = summary.uuid;
 
     // The summary is the new head of conversational history for THIS WRITER's own live bookkeeping
@@ -1041,8 +1039,8 @@ export class TranscriptWriter implements SessionPersistence {
   // first append" bookkeeping) and self-healing (session-store.ts's foldSummary spreads `...previous`
   // before the fresh record, so even a corrupted/missing summary sidecar is restored on the very
   // next append rather than staying wrong until some explicit repair step).
-  private async appendWithDialectRecord(entry: SessionStoreEntry): Promise<void> {
-    await this.store.append(this.key, [entry, this.dialectRecord()]);
+  private async appendWithDialectRecord(...entries: SessionStoreEntry[]): Promise<void> {
+    await this.store.append(this.key, [...entries, this.dialectRecord()]);
   }
 
   /** The dialect record this writer stamps beside every append. Factored out so the fork path can write it ALONE (`stampDialectRecord`). */
@@ -1113,7 +1111,7 @@ export class TranscriptWriter implements SessionPersistence {
 // `bun test` — never compiled — so a real fs read there is safe) gets the same drift protection
 // without touching the compiled path at all. verify:compiled is the proof this constant survives
 // the real compiled binary unchanged.
-export const RUNTIME_ENGINE_VERSION = "0.0.165";
+export const RUNTIME_ENGINE_VERSION = "0.0.166";
 
 // Task 9: what runEngine actually needs once resume/continue/fork/resumeSessionAt (or none of them)
 // have been resolved — a persistence sink (or none, when persistSession:false), the prior

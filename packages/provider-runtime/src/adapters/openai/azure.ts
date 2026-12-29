@@ -59,15 +59,24 @@ interface AzureRouting {
  * A full /openai/v1 base explicitly selects that surface. A resource root still requires a
  * version. A missing deployment is a refusal only on the classic path, where it is the address.
  */
-export function azureRouting(ctx: ProviderContext, options: AzureAdapterOptions): AzureRouting {
+export function azureRouting(ctx: ProviderContext, options: AzureAdapterOptions, model?: string): AzureRouting {
   const v1Base = /\/openai\/v1\/*$/.test(ctx.connection.baseUrl ?? "");
   const apiVersion = ctx.connection.apiVersion ?? (v1Base ? "v1" : options.defaultApiVersion);
   if (apiVersion === undefined || apiVersion.length === 0) {
     throw capabilityRefusal("azure-openai needs connection.apiVersion or an endpoint ending in /openai/v1");
   }
   const preview = apiVersion === AZURE_PREVIEW_API_VERSION;
-  const deployment = ctx.connection.deployment;
-  if (!preview && apiVersion !== "v1" && (deployment === undefined || deployment.length === 0)) {
+  // A session that changes model keeps its connection, so each model's deployment is read from the connection's map.
+  // The one `deployment` addresses the classic surface; on `/openai/v1` it could belong to any model, and is not used.
+  const map = ctx.connection.deployments;
+  const own = model !== undefined && map !== undefined && Object.hasOwn(map, model) ? map[model] : undefined;
+  if (model !== undefined && map !== undefined && !own) {
+    throw capabilityRefusal(`the Azure connection names no deployment for "${model}"; add it to the connection's \`deployments\``);
+  }
+  const classic = !preview && apiVersion !== "v1";
+  const deployment = own ?? (classic ? ctx.connection.deployment : undefined);
+  // Listing models takes no deployment, so a map serves it too.
+  if (classic && (deployment === undefined || deployment.length === 0) && (model !== undefined || map === undefined)) {
     throw capabilityRefusal(`azure-openai needs \`connection.deployment\`: on the classic api-version surface the deployment name IS the address of the model`);
   }
   return { apiVersion, preview, ...(deployment !== undefined ? { deployment } : {}) };
@@ -142,7 +151,7 @@ function azureModelsBase(baseUrl: string, routing: AzureRouting): string {
 async function* azureTurn(req: TurnRequest, ctx: ProviderContext, options: AzureAdapterOptions): AsyncIterable<ProviderEvent> {
   let routing: AzureRouting;
   try {
-    routing = azureRouting(ctx, options);
+    routing = azureRouting(ctx, options, req.model);
     // Resolved here purely to surface an endpoint refusal before the delegate starts streaming.
     resolveEndpoint(ctx, options);
   } catch (err) {
@@ -150,7 +159,9 @@ async function* azureTurn(req: TurnRequest, ctx: ProviderContext, options: Azure
     return;
   }
   if (routing.preview || routing.apiVersion === "v1") {
-    yield* responsesTurn(req, ctx, options, undefined, (baseUrl) => azureTurnUrl(baseUrl, routing), {}, options.websocket ?? {});
+    // On this surface the body's `model` is the deployment's name; `req.model` still finds the model's row.
+    const named = routing.deployment !== undefined && routing.deployment.length > 0 ? { ...options, wireModel: routing.deployment } : options;
+    yield* responsesTurn(req, ctx, named, undefined, (baseUrl) => azureTurnUrl(baseUrl, routing), {}, options.websocket ?? {});
     return;
   }
   yield* chatTurn(req, ctx, options, undefined, (endpoint) => azureTurnUrl(endpoint.baseUrl, routing));

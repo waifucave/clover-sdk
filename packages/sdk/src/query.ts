@@ -429,9 +429,9 @@ const KILL_GRACE_MS = 50;
 // needs to round-trip at CONFIG-build time — protocol/config.ts's own RuntimeHookMatcherGroup
 // header) — this is the SAME formula the runtime side uses when it builds registry entries from this
 // exact config shape (packages/runtime/src/hooks -- see that side's own converter).
-/** How much of the runtime's first words is kept (`startFailure`). */
+/** How much of the runtime's last words is kept (`startFailure`). */
 const START_SAID_MAX = 8_192;
-/** Why a runtime ended before it was up: the first line of its last fatal message, without the program's prefix or the stack under it. */
+/** Why a runtime ended too early: the first line of its last fatal message, without the program's prefix or the stack under it. */
 export function startFailure(stderr: string): string | undefined {
   const lines = stderr.split("\n").filter((l) => /^winter: (fatal|embedded runtime)\b/.test(l));
   const said = lines[lines.length - 1]?.replace(/^winter: (?:fatal: )?/, "").trim().slice(0, 400);
@@ -1060,7 +1060,14 @@ interface QueryPreparationLifecycle {
 type QueryPrompt = PromptInput | AsyncIterable<PromptInput>;
 
 function isPromptStream(prompt: QueryPrompt): prompt is AsyncIterable<PromptInput> {
-  return typeof prompt !== "string" && Symbol.asyncIterator in prompt;
+  return typeof prompt === "object" && prompt !== null && Symbol.asyncIterator in prompt;
+}
+
+/** What is wrong with one prompt a host handed over, or `undefined`. The runtime dies on a prompt that has no text. */
+function promptProblem(input: unknown): string | undefined {
+  if (typeof input === "string") return undefined;
+  if (typeof input !== "object" || input === null) return input === null ? "null" : `of type ${typeof input}`;
+  return typeof (input as { text?: unknown }).text === "string" ? undefined : "an object without a text string";
 }
 
 function userFrame(input: PromptInput): UserFrame {
@@ -1069,7 +1076,11 @@ function userFrame(input: PromptInput): UserFrame {
   return { type: "user", text: input.text, ...(images?.length ? { images } : {}) };
 }
 
-export function query(args: { prompt: QueryPrompt; options: Options }): Query {
+export function query(asked: { prompt: QueryPrompt; options?: Options | undefined }): Query {
+  const wrong = isPromptStream(asked?.prompt) ? undefined : promptProblem(asked?.prompt);
+  if (wrong !== undefined) throw new TypeError(`query(): prompt must be a string, { text, images? } or an async iterable of those; it is ${wrong}`);
+  // A host that installed its brand may have nothing else to say.
+  const args = { prompt: asked.prompt, options: asked.options ?? {} };
   const preparation = args.options.guidedQueryPreparation;
   if (preparation === undefined) return queryImplementation(args);
   let closed = false, teardown: (() => void) | undefined;
@@ -1269,7 +1280,9 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
     sessionId: options.sessionId ?? randomUUID(),
     cwd: options.cwd ?? process.cwd(),
     model: options.model ?? "sonnet",
-    permissionMode: options.permissionMode ?? "default",
+    // Distinguish query's default from a direct runtime launch and from an
+    // explicit "default". Selecting settings files does not select their mode.
+    ...(options.permissionMode !== undefined ? { permissionMode: options.permissionMode } : { queryPermissionDefault: true as const }),
     ...(options.maxTurns !== undefined ? { maxTurns: options.maxTurns } : {}),
     ...(options.resume !== undefined ? { resume: options.resume } : {}),
     ...(options.continue !== undefined ? { continue: options.continue } : {}),
@@ -1809,7 +1822,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
 
   // Stderr is diagnostics only, never frames (WS-04 §6) — forwarded eagerly, independent of
   // whether/when the consumer iterates the returned Query.
-  // Its first words are kept until the runtime is there: one that ends before that says why on it (`startFailure`).
+  // Its last words are kept: a runtime that ends too early says why on it (`startFailure`).
   let startSaid = "";
   let stderrRead: Promise<void> = Promise.resolve();
   if (proc.stderr) {
@@ -1825,6 +1838,53 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       }
     })();
   }
+
+  /** Why the runtime ended, where it said so or could not be started. The words come just before the exit: the rest of stderr is given a moment to arrive. */
+  const whyEnded = async (): Promise<string | undefined> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const moment = new Promise<undefined>((done) => { timer = setTimeout(() => done(undefined), 500); });
+    await Promise.race([stderrRead, moment]);
+    const exit = await Promise.race([proc.exited.catch(() => undefined), moment]);
+    clearTimeout(timer);
+    return startFailure(startSaid) ?? exit?.error;
+  };
+
+  // What ending the Query does to the connection. Run by iterate()'s own `finally`, and by a `return()`/`throw()`
+  // on a Query that was never read: a generator that never started runs no `finally`, so without this its runtime
+  // child kept waiting on an open stdin and a control call made on it never settled.
+  const closeConnection = (): void => {
+    // Item 1 (P2 fix-wave): set FIRST, before anything else in this finally block — every control
+    // call issued from this point forward (including one racing this very teardown) sees the
+    // generator as terminated and fails fast instead of registering a promise nothing will ever
+    // settle.
+    generatorTerminated = true;
+    preparation?.close();
+    if (contextBindingId !== undefined) closeRuntimeContext();
+    disposeHostCodeRegistration();
+    removeHostCodeAbortListener();
+    removeSpawnAbortListener();
+    // Ruling P2-B (wrapper side): stdin closes HERE — at this generator's own teardown — for
+    // every prompt shape alike, reached only via return (sawTerminal), throw (every error path
+    // above), or an external `.return()`/`.throw()` (a consumer walking away early via `break`/
+    // `for await` early exit). By this point either the whole exchange is genuinely over, or the
+    // consumer has stopped caring — either way it is now safe to stop writing. Never called any
+    // earlier (see the sender IIFE's own comment on the call site this replaced) so a runtime-
+    // originated permission RPC arriving after end_input can still be answered while this
+    // generator is still actively being iterated. Swallowed like every other write/end on a
+    // possibly-already-exited child (established policy throughout this file).
+    try {
+      proc.stdin.end();
+    } catch {
+      /* see policy note above */
+    }
+    // Task 2: a still-pending host-originated request (interrupt/setPermissionMode) whose ack
+    // will now never arrive — the connection is torn down — must not hang its caller forever.
+    if (pendingHostRequests.size > 0) {
+      const err = new WinterRpcError("connection_closed", "runtime connection closed before this control request was acknowledged");
+      for (const pendingReq of pendingHostRequests.values()) pendingReq.reject(err);
+      pendingHostRequests.clear();
+    }
+  };
 
   async function* iterate(): AsyncGenerator<SdkMessage> {
     let aborted = false;
@@ -1859,16 +1919,34 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       // Replaces the P0 `firstOf` stub, which sent only the iterable's first item and silently
       // discarded the rest.
       //
-      // Policy for a throwing iterable / a write after the child has already exited: swallow here,
-      // matching the stderr-forwarding task above — this detached task cannot itself correct
-      // anything in the read loop, and the ONE place a real failure must surface is the stdout-side
-      // WS-04 §6.1 lifecycle mapping (unexpected death / nonzero exit), not a second, competing
-      // rejection from this side.
+      // Policy for a write after the child has already exited: swallow here, matching the
+      // stderr-forwarding task above — this detached task cannot itself correct anything in the read
+      // loop, and the ONE place a real failure must surface is the stdout-side WS-04 §6.1 lifecycle
+      // mapping (unexpected death / nonzero exit), not a second, competing rejection from this side.
+      // A prompt stream that THROWS is the host's own failure and nothing on the stdout side will ever
+      // report it: its error is kept, input is ended (so the turns already sent finish and the runtime
+      // leaves), and the read loop's end throws it. Without that the session waits for input forever.
       const isStreamingInput = isPromptStream(prompt);
+      let promptFailure: { error: unknown } | undefined;
+      let promptsSent = 0;
       (async () => {
         try {
           if (isStreamingInput) {
-            for await (const item of prompt) proc.stdin.write(encodeFrame(userFrame(item)));
+            try {
+              for await (const item of prompt) {
+                const wrong = promptProblem(item);
+                if (wrong !== undefined) throw new TypeError(`query(): each item of a prompt stream must be a string or { text, images? }; one is ${wrong}`);
+                const frame = encodeFrame(userFrame(item));
+                promptsSent += 1;
+                try {
+                  proc.stdin.write(frame);
+                } catch {
+                  /* the child is gone: see the policy note above */
+                }
+              }
+            } catch (e) {
+              promptFailure = { error: e };
+            }
           } else {
             proc.stdin.write(encodeFrame(userFrame(prompt)));
           }
@@ -2039,58 +2117,31 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       // A terminal result seen before the revocation does not make the query a clean completion.
       if (revoked()) throw new Error("required_context_unavailable");
       if (terminalError) throw new ResultError(terminalError); // …then throw (error-result-then-throw, report §9)
+      // The host's own prompt stream threw: that is why input ended, whatever the turns before it did.
+      if (promptFailure !== undefined && !aborted) throw promptFailure.error;
       if (sawTerminal) return;
       if (aborted) throw new AbortError("query aborted: runtime process killed");
       if (!sawInit) {
-        // The reason is written just before the exit: the rest of stderr is given a moment to arrive.
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([stderrRead, new Promise<void>((done) => { timer = setTimeout(done, 500); })]);
-        clearTimeout(timer);
         const failed = new CLIConnectionError("runtime exited before init");
-        const reason = startFailure(startSaid);
+        const reason = await whyEnded();
         if (reason !== undefined) failed.reason = reason;
         throw failed;
       }
       const exitInfo = await proc.exited;
-      throw new ProcessError("unexpected process death: runtime exited without a terminal result", exitInfo.code, exitInfo.signal);
+      // A prompt stream that ended without an item asked for no turn, so no result is missing.
+      if (isStreamingInput && promptsSent === 0 && exitInfo.code === 0) return;
+      const died = new ProcessError("unexpected process death: runtime exited without a terminal result", exitInfo.code, exitInfo.signal);
+      const reason = await whyEnded();
+      if (reason !== undefined) died.reason = reason;
+      throw died;
     } finally {
-      // Item 1 (P2 fix-wave): set FIRST, before anything else in this finally block — every control
-      // call issued from this point forward (including one racing this very teardown) sees the
-      // generator as terminated and fails fast instead of registering a promise nothing will ever
-      // settle.
-      generatorTerminated = true;
-      preparation?.close();
-      if (contextBindingId !== undefined) closeRuntimeContext();
-      disposeHostCodeRegistration();
-      removeHostCodeAbortListener();
       options.abortController?.signal.removeEventListener("abort", onAbort);
-      removeSpawnAbortListener();
       // A requested kill's SIGKILL escalation is NOT cancelled here (third review): the query ending
       // after an abort says nothing about whether the child actually exited, and one that ignores SIGTERM
       // must still be killed. Both escalation timers clear themselves when the child exits.
       void killTimer;
       void spawnKillEscalation;
-      // Ruling P2-B (wrapper side): stdin closes HERE — at this generator's own teardown — for
-      // every prompt shape alike, reached only via return (sawTerminal), throw (every error path
-      // above), or an external `.return()`/`.throw()` (a consumer walking away early via `break`/
-      // `for await` early exit). By this point either the whole exchange is genuinely over, or the
-      // consumer has stopped caring — either way it is now safe to stop writing. Never called any
-      // earlier (see the sender IIFE's own comment on the call site this replaced) so a runtime-
-      // originated permission RPC arriving after end_input can still be answered while this
-      // generator is still actively being iterated. Swallowed like every other write/end on a
-      // possibly-already-exited child (established policy throughout this file).
-      try {
-        proc.stdin.end();
-      } catch {
-        /* see policy note above */
-      }
-      // Task 2: a still-pending host-originated request (interrupt/setPermissionMode) whose ack
-      // will now never arrive — the connection is torn down — must not hang its caller forever.
-      if (pendingHostRequests.size > 0) {
-        const err = new WinterRpcError("connection_closed", "runtime connection closed before this control request was acknowledged");
-        for (const pendingReq of pendingHostRequests.values()) pendingReq.reject(err);
-        pendingHostRequests.clear();
-      }
+      closeConnection();
     }
   }
 
@@ -2098,6 +2149,19 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
   // registered twice fires once.
   const idleNoticeHandlers = new Set<(payload: MessagingIdleNoticePayload) => void>();
   const gen = iterate() as Query;
+  // A Query ended before its first read (see `closeConnection`). A prepared query has its own teardown for this.
+  let readStarted = preparation !== undefined;
+  const startedNext = gen.next.bind(gen), plainReturn = gen.return.bind(gen), plainThrow = gen.throw.bind(gen);
+  gen.next = (...values) => { readStarted = true; return startedNext(...values); };
+  const closeUnread = (): void => {
+    if (readStarted) return;
+    readStarted = true; // once
+    closeConnection();
+    // What the runtime still writes is read and dropped: it leaves only when its output is out.
+    void (async () => { for await (const _ of proc.stdout); })().catch(() => {});
+  };
+  gen.return = (...values) => { closeUnread(); return plainReturn(...values); };
+  gen.throw = (...values) => { closeUnread(); return plainThrow(...values); };
   // Task 2: real control requests, replacing the P0/P1 stubs (previously `proc.stdin.end()` for
   // interrupt; both setters were no-ops) — both now send a real control_request and resolve/reject
   // on the runtime's ack via sendControlRequest/pendingHostRequests above. The engine already acks

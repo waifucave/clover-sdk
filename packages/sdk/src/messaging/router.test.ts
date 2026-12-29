@@ -334,6 +334,22 @@ describe("sendMessage: combined message + notify_when_idle", () => {
     expect(result.outcome.status).toBe("delivered");
     expect(result.notify).toEqual({ refused: "race: no longer eligible" });
   });
+  test("a subscribeIdle that throws after the delivery is reported in `notify`, and a retry does not deliver again", async () => {
+    const { adapter, calls } = createFakeAdapter({
+      reachable: [peerRow("s_peer")],
+      subscribeResult: () => {
+        throw new Error("the idle watcher is away");
+      },
+    });
+    const deps = makeDeps(adapter);
+    const result = await sendMessage(deps, CALLER, { to: "session:s_peer", message: "hi", notify_when_idle: true });
+    expect(result.outcome.status).toBe("delivered");
+    expect(result.notify).toEqual({ refused: "notify_when_idle could not be set up: the idle watcher is away" });
+
+    const retried = await sendMessage(deps, CALLER, { to: "session:s_peer", message: "hi", notify_when_idle: true });
+    expect(retried.outcome.status).toBe("delivered");
+    expect(calls.deliver).toHaveLength(1);
+  });
 });
 
 describe("listAgents", () => {

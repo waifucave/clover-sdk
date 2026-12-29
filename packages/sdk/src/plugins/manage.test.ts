@@ -15,6 +15,7 @@ import {
   setPluginEnabled,
   uninstallPlugin,
   updateMarketplace,
+  updatePlugin,
   type PluginManagerOptions,
 } from "./manage.ts";
 
@@ -67,6 +68,23 @@ describe("addMarketplace: a local directory, read in place", () => {
     await expect(addMarketplace(options, "https://example.com/marketplace.json")).rejects.toThrow(PluginManagerError);
     await expect(addMarketplace(options, "owner/repo")).rejects.toThrow(PluginManagerError);
     await expect(addMarketplace(options, "git@github.com:owner/repo.git")).rejects.toThrow(PluginManagerError);
+  });
+
+  test("a marketplace name that every object answers to is refused as not known", async () => {
+    await addMarketplace(options, marketplaceDir);
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      await expect(removeMarketplace(options, name)).rejects.toThrow(`marketplace "${name}" is not known`);
+      await expect(updateMarketplace(options, name)).rejects.toThrow(`marketplace "${name}" is not known`);
+    }
+    expect((await listMarketplaces(options)).map((m) => m.name)).toEqual(["m"]);
+  });
+
+  test("before the plugins folder exists a marketplace is not known, and nothing is created", async () => {
+    await expect(removeMarketplace(options, "m")).rejects.toThrow('marketplace "m" is not known');
+    await expect(updateMarketplace(options, "m")).rejects.toThrow('marketplace "m" is not known');
+    await updateMarketplace(options);
+    expect(await listMarketplaces(options)).toEqual([]);
+    expect(existsSync(pluginsRoot)).toBe(false);
   });
 
   test("removeMarketplace forgets it; updateMarketplace re-validates a directory marketplace in place", async () => {
@@ -254,6 +272,38 @@ describe("installPlugin: writes the V2 record AND enabledPlugins", () => {
 // real bug this test exists to catch; it is refused by construction (write-temp-then-rename never
 // exposes a partial write), so this test's job is to prove that holds under a REAL race, not to
 // pick which of the two legitimate outcomes shows up on this machine.
+describe("a management file that cannot be read as what it should be", () => {
+  const BAD = ["", "{\"plugins\": {", "[]", "null", "\"words\""];
+
+  test("a bad installed_plugins.json is refused by name and left as it is", async () => {
+    await addMarketplace(options, marketplaceDir);
+    const path = join(pluginsRoot, "installed_plugins.json");
+    for (const body of [...BAD, JSON.stringify({ plugins: [] }), JSON.stringify({ plugins: { "p@m": null } }), JSON.stringify({ plugins: { "p@m": [null] } })]) {
+      writeFileSync(path, body);
+      for (const call of [() => listPlugins(options), () => installPlugin(options, "p@m", "user"), () => uninstallPlugin(options, "p@m", "user"), () => updatePlugin(options, "p@m")]) {
+        const err = await call().then(() => undefined, (e: unknown) => e);
+        expect(err).toBeInstanceOf(PluginManagerError);
+        expect((err as Error).message).toContain(path);
+      }
+      expect(readFileSync(path, "utf8")).toBe(body);
+    }
+  });
+
+  test("a bad known_marketplaces.json is refused by name and left as it is", async () => {
+    mkdirSync(pluginsRoot, { recursive: true });
+    const path = join(pluginsRoot, "known_marketplaces.json");
+    for (const body of [...BAD, JSON.stringify({ m: null }), JSON.stringify({ m: { installLocation: marketplaceDir } })]) {
+      writeFileSync(path, body);
+      for (const call of [() => listMarketplaces(options), () => addMarketplace(options, marketplaceDir), () => removeMarketplace(options, "m"), () => updateMarketplace(options, "m"), () => installPlugin(options, "p@m", "user")]) {
+        const err = await call().then(() => undefined, (e: unknown) => e);
+        expect(err).toBeInstanceOf(PluginManagerError);
+        expect((err as Error).message).toContain(path);
+      }
+      expect(readFileSync(path, "utf8")).toBe(body);
+    }
+  });
+});
+
 describe("installed_plugins.json under real concurrent writers (two separate bun processes)", () => {
   test("two processes installing different plugins leave the file valid, holding one or both", async () => {
     await addMarketplace(options, marketplaceDir);

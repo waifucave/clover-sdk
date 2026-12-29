@@ -112,7 +112,7 @@ import { promptCacheChoiceFor, promptCacheLifeOf, type WinterModelDescriptor } f
 import { NothingToCompactError } from "./compaction/seam.ts";
 import { copyForCompaction, summaryMessage, summaryText } from "./compaction/summary-message.ts";
 import { contextFit, contextUsage, type CountedTool } from "./context/usage.ts";
-import { ESTIMATE_CHARS_PER_TOKEN, ESTIMATE_MARGIN, WinterProviderResolutionError, classifySwitch, replaysNatively, isServerToolBlockType, estimateTextTokens, estimateValueTokens, fitBudgetTokens, fitVerdict, isWinterBookkeepingItem, reasoningBlockItems, separateReasoningBlocks, withinImageBudget, type FitVerdict } from "@waifucave/clover-provider-runtime";
+import { estimatePromptTokens, ESTIMATE_CHARS_PER_TOKEN, ESTIMATE_MARGIN, WinterProviderResolutionError, classifySwitch, replaysNatively, isServerToolBlockType, estimateTextTokens, estimateValueTokens, fitBudgetTokens, fitVerdict, isWinterBookkeepingItem, reasoningBlockItems, separateReasoningBlocks, withinImageBudget, type FitVerdict } from "@waifucave/clover-provider-runtime";
 export type { MessageOrigin, ProviderNativeState };
 // R6-7: the sidecar record types the persistence seam carries. `store/provider-state.ts` imports
 // NOTHING from this file (its own types come from provider-runtime), so this is not the circular
@@ -180,7 +180,7 @@ import { createHostMessagingPort } from "./messaging/host-port.ts";
 import { computeChildPolicy } from "./permissions/auto/inheritance.ts";
 import { withToolWords } from "./tools/tool-words.ts";
 import { currentToolName as resolveCurrentToolName, inheritDefinitionTools } from "./tools/current-tool-name.ts";
-import { PolicyStateStore, WinterPermissionError, assertKnownPermissionMode, isPermissionMode, BUBBLE_PERMISSION_MODE } from "./permissions/policy-state.ts";
+import { PolicyStateStore, WinterPermissionError, initialPermissionPolicy, isPermissionMode, BUBBLE_PERMISSION_MODE } from "./permissions/policy-state.ts";
 import { emptyRuleSet, buildSdkSourcedEntries, flushHookAuditJournals, sourceRule, type SourcedRuleEntry } from "./permissions/ruleset.ts";
 import { escapeFileRulePathSegment, FileRuleCompileError, fileRuleRootAnchor, windowsFileRulePlacementNotices } from "./permissions/file-rules.ts";
 import { createBridgePromptStage } from "./permissions/prompt-stage.ts";
@@ -1089,7 +1089,11 @@ export class ProviderTurnError extends Error {
    * (`imagesOnlyNewest`), sticky for the rest of the run. `undefined` for any other failure.
    */
   readonly imageOverflow: true | undefined;
-  constructor(message: string, opts: { status?: number; providerCode?: string; code?: string; retryable?: boolean; committed?: boolean; contextOverflow?: true; imageOverflow?: true; cause?: unknown } = {}) {
+  /** Not retryable, but another model may answer (the adapter's verdict): `fallbackModel` engages on it too. */
+  readonly mayFallBack: true | undefined;
+  /** With `contextOverflow`: the window the server holds the model at, where only the server knows it. */
+  readonly contextWindow: number | undefined;
+  constructor(message: string, opts: { status?: number; providerCode?: string; code?: string; retryable?: boolean; committed?: boolean; contextOverflow?: true; contextWindow?: number; imageOverflow?: true; mayFallBack?: true; cause?: unknown } = {}) {
     super(message, opts.cause !== undefined ? { cause: opts.cause } : undefined);
     this.name = "ProviderTurnError";
     if (opts.status !== undefined) Object.assign(this, { status: opts.status });
@@ -1099,6 +1103,8 @@ export class ProviderTurnError extends Error {
     this.committed = opts.committed;
     this.contextOverflow = opts.contextOverflow;
     this.imageOverflow = opts.imageOverflow;
+    this.mayFallBack = opts.mayFallBack;
+    this.contextWindow = opts.contextWindow;
   }
 }
 
@@ -1177,6 +1183,8 @@ export interface ProviderUsage {
   speed?: string;
   /** 0.0.108: why a faster mode's request ran at standard speed; the turn shows it as a notice. */
   speedNote?: string;
+  /** The window the server holds the model at, where only the server knows it (a local server). */
+  contextWindow?: number;
 }
 
 // Phase 6 Task 3 (R6-3): both production kinds gain `usage`/`stopReason`/`thinking`/`nativeState`,
@@ -2298,6 +2306,7 @@ export interface EngineSettingsRuleSeed {
   entries: readonly SourcedRuleEntry[];
   directories: ReadonlyArray<{ path: string; source: RuleSource }>;
   defaultMode?: string;
+  ignoredQueryMode?: string;
   disableBypassPermissionsMode?: boolean;
 }
 
@@ -2876,7 +2885,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // override, and a host that asked for a mode must get it. The file's value has already been through
   // the pinned `filterEscalatingDefaultMode` in the wiring, so a repo-committed `bypassPermissions`
   // can never arrive here at all.
-  const initialMode = assertKnownPermissionMode(config.permissionMode ?? settingsRules?.defaultMode);
+  // A file can come from a newer runtime. Only an unknown file default falls
+  // back to plan, the strictest prompting mode. Explicit options stay strict.
+  const savedMode = settingsRules?.defaultMode;
+  const { mode: initialMode, allowBypass, unknownSavedMode } = initialPermissionPolicy(config, savedMode);
   // Task 8 (P3 close-out, "Baseline read denial" MUST; WS-12 §2 / D6): the sole baseline read
   // denial -- `~/.winter/run` -- enforced at the TOOL-FENCE layer (the standing evaluator's own
   // Read-deny machinery, WS-07 §3.1), independent of whether a call ever reaches the OS sandbox at
@@ -3122,7 +3134,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     getDefaultMessagingRuntime()?.adapter.firePeerIdleTransition(buildSessionAddress(config.sessionId));
   }
   const bypassGate = {
-    allowDangerouslySkipPermissions: config.allowDangerouslySkipPermissions === true,
+    unknownSavedMode,
+    allowDangerouslySkipPermissions: allowBypass,
     // C1: WS-07 §6.4's veto binds from ANY tier, not only from `Options`. Restrictive, so no trust
     // question arises and `true` anywhere wins.
     disableBypassPermissionsMode: config.permissions?.disableBypassPermissionsMode === true || settingsRules?.disableBypassPermissionsMode === true,
@@ -3131,7 +3144,13 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // session." Extracted from the gate above (rather than re-derived from a mode name) because it is
   // the same fact `PolicyStateStore` enforces on every `setMode` -- one answer, two consumers.
   const bypassAvailableToThisSession = bypassGate.allowDangerouslySkipPermissions && !bypassGate.disableBypassPermissionsMode;
-  const policyStateStore = new PolicyStateStore({ mode: initialMode, rules: initialRules }, bypassGate);
+  // A plan inherited by query may add approval requirements, but must never
+  // replace a default-mode prompt with an automatic review or skip it.
+  const inheritedPlan = config.queryPermissionDefault === true && config.permissionMode === undefined && initialMode === "plan";
+  const policyStateStore = new PolicyStateStore({
+    mode: initialMode, rules: initialRules,
+    ...(inheritedPlan ? { autoConfig: { useAutoModeDuringPlan: false } } : {}),
+  }, bypassGate);
   // Task 6: the resolved, fixed-at-startup home directory used for `~`-anchored file rules
   // (WS-07 §3.1). A plain `os.homedir()` read — no WINTER_HOME-style override exists for this at P2
   // (it is the invoking OS user's real home, exactly like every other tool would see it; tests that
@@ -3232,6 +3251,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // wire). Same precedence convention as `mcpServerStateSource`/`mcpControlSeam` below.
   const contextAccountant: ContextAccountant =
     injectedContextAccountant ?? createContextAccountant(config.contextWindowTokens !== undefined ? { limit: config.contextWindowTokens } : {});
+  /** The window a server stated for the model it serves (a local server): no row has it, and it can change between turns. */
+  let servedWindow: { model: string | undefined; tokens: number } | undefined;
   // Phase 5 Task 8 (rider 5 / T2's rider): `SourcedHookEntry.command` EXECUTES now (T3's
   // `createCommandHookInvoker`), so settings-file and plugin-manifest hook blocks are real behaviour
   // rather than typed-but-inert declarations. `production-wiring.ts` parses both through
@@ -3507,11 +3528,11 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     counters: autoStateStore ?? createInMemoryAutoCounterStore(),
     audit: auditRecorder,
     getClassifierContext: () => accumulatedClassifierContext,
-    // Phase 6 Task 10 (R6-14): the P2 counters go LIVE. Conditionally spread, so a session with a
-    // Manual route keeps `createAutoEngine`'s own always-no-verdict default byte-identically --
-    // which is the point of the distinction: "no reviewer we have evidence for" and "a reviewer that
-    // abstained" are different session states and must stay separable in the audit.
-    ...(pinningClassifier !== undefined ? { classifier: pinningClassifier } : {}),
+    // Distinguish an explicitly selected reviewer that failed resolution from
+    // a session with no reviewer configured at all.
+    ...(pinningClassifier !== undefined ? { classifier: pinningClassifier }
+      : config.autoClassifier !== undefined ? { classifier: { async classify() { return { verdict: "no_verdict" as const, reasonCode: "provider_error" }; } } }
+      : {}),
   });
   // Task 1 (P3, WS-06 §1.1 ToolExecutionContext.session): the session posture-mutation seam's own
   // live state. `currentCwd` starts at `config.cwd` and `extraBoundedRoots` starts empty -- for
@@ -4133,7 +4154,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       sessionRoot,
       home: permissionHome,
       trustedWorkspace,
-      sessionBypassEnabled: config.allowDangerouslySkipPermissions === true,
+      sessionBypassEnabled: allowBypass && !inheritedPlan,
       ...(additionalDirectories !== undefined ? { additionalDirectories } : {}),
       // Phase 5 Task 8 (rider 18): every name a skill answers to, out of THIS session's own skill
       // runtime -- keyed exactly as the Skill executor reads it, so a `Skill(...)` rule and the
@@ -4182,15 +4203,19 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // decision is stale and must be discarded, never executed against a policy that has since moved
   // on. Re-evaluating under the now-current snapshot is the correct recovery (not merely rejecting):
   // the call still needs an answer under WHATEVER policy is active now.
+  const reviewPromptsByTurn = new WeakMap<AbortSignal, Set<string>>();
   async function evaluateWithFreshPolicy(call: PermissionCall) {
     // The turn's signal is captured ONCE, here (review of f2bbe09): a policy-change RETRY of an
     // evaluation an interrupt abandoned must stay bound to ITS turn. Rebuilding the context from the
     // mutable current-turn signal let a retry that ran after the next turn had started raise a
     // permission prompt on that turn's live signal -- a prompt no turn was waiting on.
     const signal = currentTurnSignal;
-    let record = await evaluate(call, makeEvalCtx(signal));
+    const reviewPrompts = (signal && reviewPromptsByTurn.get(signal)) ?? new Set<string>();
+    if (signal) reviewPromptsByTurn.set(signal, reviewPrompts);
+    const check = () => evaluate(call, { ...makeEvalCtx(signal), reviewPrompts });
+    let record = await check();
     while (record.policyVersion !== policyStateStore.getState().version) {
-      record = await evaluate(call, makeEvalCtx(signal));
+      record = await check();
     }
     return record;
   }
@@ -6570,6 +6595,18 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     output.write({ type: "data", ...buildSdkInitMessage() } as Parameters<typeof output.write>[0]);
     if (ruleNoticesStarted) return;
     ruleNoticesStarted = true;
+    if (config.queryPermissionDefault && config.permissionMode === undefined && settingsRules?.ignoredQueryMode !== undefined) {
+      const content = `The saved permission mode "${settingsRules.ignoredQueryMode}" was not applied because the host named no mode. This session uses default permissions.`;
+      output.write({ type: "data", message: { type: "system", subtype: "informational", content, level: "warning", uuid: randomUUID(), session_id: config.sessionId } });
+    }
+    if (unknownSavedMode && savedMode !== undefined) {
+      const shown = Array.from(savedMode.slice(0, 160)).slice(0, 80).join("");
+      const label = JSON.stringify(shown);
+      const preview = label.length > 120 || shown.length < savedMode.length ? label.slice(0, 120) + " (shortened)" : label;
+      const suffix = config.allowDangerouslySkipPermissions ? " with permission checks enabled" : "";
+      const content = `The saved permission mode ${preview} is unknown, so this session started in plan mode${suffix}.`;
+      output.write({ type: "data", message: { type: "system", subtype: "informational", content, level: "warning", uuid: randomUUID(), session_id: config.sessionId } });
+    }
     sayRuleNotices();
     // Command hooks with no shell to run in (Windows, none named by the host): said once, after the first init; each such hook fails with the same sentence.
     if (hookShellMissing) {
@@ -7061,17 +7098,21 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     try {
       for (;;) {
         pumpNotifications();
+        // A prompt the host sent before it closed its input still has its turn to come. Between two turns
+        // nothing is active, so without this the wait ended there for good, and an agent the next prompt's
+        // turn started was stopped at the session's end with its report never delivered.
+        const promptWaiting = !sessionHardStopped && userFrames.firstWaiting() !== undefined;
         // An interrupted turn stops the wait outright: the caller asked for the session to end, not
         // for more background work.
-        if (sessionAborted) break;
+        if (sessionAborted && !promptWaiting) break;
         const running = runningBackgroundTasks();
         const queued = notifications.peekMain() !== undefined;
-        if (!turnActive && !queued && running.length === 0) break;
+        if (!turnActive && !promptWaiting && !queued && running.length === 0) break;
         const now = Date.now();
         const ceiling = backgroundWaitCeilingMs();
         // The ceiling clock runs only while the wait is making no progress -- a turn that ran,
         // or a command still queued, restarts it.
-        const progressing = turnActive || queued || turnsCompleted !== ceilingClockTurns;
+        const progressing = turnActive || promptWaiting || queued || turnsCompleted !== ceilingClockTurns;
         if (progressing) {
           ceilingClockStartedAt = null;
           ceilingClockTurns = turnsCompleted;
@@ -7081,7 +7122,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         const ceilingExceeded = ceiling > 0 && ceilingClockStartedAt !== null && now - ceilingClockStartedAt >= ceiling;
         // The wind-down arms only when nothing model-facing is pending -- either the
         // ceiling blew, or the only thing left running is work whose result the model does not need.
-        const armed = !queued && running.length > 0 && (ceilingExceeded || !holdingTasksRunning());
+        const armed = !queued && !promptWaiting && running.length > 0 && (ceilingExceeded || !holdingTasksRunning());
         if (!armed) sweepDeadline = null;
         else if (sweepDeadline === null) sweepDeadline = ceilingExceeded ? now : now + BG_WAIT_GRACE_MS;
         if (armed && !swept && sweepDeadline !== null && now >= sweepDeadline) {
@@ -9039,7 +9080,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   };
 
   /** The live model's window, or `undefined` when its row declares none (nothing to check against). */
-  const liveWindow = (): number | undefined => currentModelDescription()?.contextWindow;
+  const liveWindow = (): number | undefined => servedWindowOfLiveModel() ?? currentModelDescription()?.contextWindow;
 
   /**
    * The fit of one outbound request on the live model. Counted: the system prompt, the tool specs, every
@@ -9095,6 +9136,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   const summarizerInputChars = (): number | undefined => {
     const window = liveWindow();
     if (window === undefined) return undefined;
+    // A served window is one its server refuses to overrun, and it is small: the bound is in tokens, as a character
+    // of Japanese is a whole one and of English a third, and it leaves the summary room to be written.
+    if (servedWindowOfLiveModel() !== undefined) {
+      const budget = fitBudgetTokens(window, Math.min(compactionThreshold(), 0.6));
+      return Math.floor((budget * JSON.stringify(messages).length) / Math.max(1, estimatePromptTokens(messages)));
+    }
     return Math.floor((fitBudgetTokens(window, compactionThreshold()) * ESTIMATE_CHARS_PER_TOKEN) / ESTIMATE_MARGIN);
   };
 
@@ -10006,7 +10053,17 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   function resourceContextLimit(): void {
     const key = currentProviderIdentity?.modelKey ?? currentModel;
     const window = key !== undefined ? describeModel?.(key, currentProviderIdentity?.providerId)?.contextWindow : undefined;
-    if (window !== undefined) contextAccountant.setLimit?.(window);
+    const next = servedWindowOfLiveModel() ?? window ?? (servedWindow === undefined ? undefined : (config.contextWindowTokens ?? DEFAULT_CONTEXT_WINDOW_TOKENS));
+    if (next !== undefined) contextAccountant.setLimit?.(next);
+  }
+
+  function servedWindowOfLiveModel(): number | undefined {
+    return servedWindow !== undefined && servedWindow.model === (currentProviderIdentity?.modelKey ?? currentModel) ? servedWindow.tokens : undefined;
+  }
+
+  function learnServedWindow(tokens: number): void {
+    servedWindow = { model: currentProviderIdentity?.modelKey ?? currentModel, tokens };
+    contextAccountant.setLimit?.(tokens);
   }
 
   /**
@@ -10688,6 +10745,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // 3's and Lane K's, which is why the accountant is also an EngineOptions injection point.
         if (turn.usage !== undefined) {
           contextAccountant.record(turn.usage);
+          if (turn.usage.contextWindow !== undefined) learnServedWindow(turn.usage.contextWindow);
           // The request's own history, and the tools it had loaded; its answer joins them next.
           contextCounted = { messages: messages.length, loaded: new Set(advertisedPartition.deferred.filter((d) => loadedToolSet.isLoaded(d.canonicalName)).map((d) => d.canonicalName)) };
           priceGeneration(turn.usage);
@@ -10768,6 +10826,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           continue roundLoop;
         }
         if (isProviderTurnError(err) && err.contextOverflow === true && err.committed !== true) {
+          if (err.contextWindow !== undefined) learnServedWindow(err.contextWindow);
           const recovery = await recoverFromContextOverflow();
           if (turnAbort.signal.aborted) {
             interrupted = true;
@@ -10775,6 +10834,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           }
           if (recovery.retry) continue roundLoop;
           finalResult = contextOverflowResult(recovery.why, err.status ?? null);
+          // A window only the server knows is the person's to raise: its refusal says how.
+          if (err.contextWindow !== undefined) finalResult = { ...finalResult, result: `${err.message}\n${finalResult.result ?? ""}` };
           break roundLoop;
         }
         // RULING E-3 (whole-branch I-1): a retryable-class provider failure -- `withRetry` has already
@@ -10823,15 +10884,17 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           console.error(`winter: the provider refused a mid-conversation tool change (${err instanceof Error ? err.message : String(err)}); session ${config.sessionId} now re-sends its tool list on each change, which restarts the prompt cache`);
           continue roundLoop;
         }
-        if (isProviderTurnError(err) && err.retryable === true && err.committed !== true && engageFallback()) continue roundLoop;
+        if (isProviderTurnError(err) && (err.retryable === true || err.mayFallBack === true) && err.committed !== true && engageFallback()) continue roundLoop;
         const text = err instanceof Error ? err.message : String(err);
         // Phase 6 Task 3 (R6-F, capture (I)): a PROVIDER failure lands on `subtype: "success"` with
         // `is_error: true`, `terminal_reason: "api_error"` and `api_error_status: <status | null>` --
         // the pinned shape, which has no provider-specific result subtype at all
         // (`SDKResultError`'s union is four members, none of them provider-shaped). Any OTHER throw
         // stays `error_during_execution`, byte-identical to before this task.
+        // What a local model can't do is said as it is, with its code, so a host shows these words and not its own.
+        const localModel = isProviderTurnError(err) && err.providerCode?.startsWith("local_model_") === true ? err.providerCode : undefined;
         finalResult = isProviderTurnError(err)
-          ? { type: "result", subtype: "success", is_error: true, result: text, terminal_reason: "api_error", api_error_status: err.status ?? null }
+          ? { type: "result", subtype: "success", is_error: true, result: localModel === undefined ? text : text.replace(/^provider request failed \([a-z_]+\): /, ""), terminal_reason: "api_error", api_error_status: err.status ?? null, ...(localModel !== undefined ? { provider_error_code: localModel } : {}) }
           : { type: "result", subtype: "error_during_execution", is_error: true, result: text };
         break roundLoop;
       }
@@ -11562,7 +11625,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             // tool_result, `denied: true`, flowing through the SAME emit/push/record cluster below
             // as every other result — this is what makes dontAsk's deny-not-hang fall out
             // structurally (WS-07 §6.3).
-            const deniedMessage = decision.message ?? "Permission denied";
+            const deniedMessage = decision.message?.trim() ? decision.message : "Permission denied";
             await denyCall(deniedMessage, decision.mechanism, decision.ruleRef);
             // Task 8 (WS-07 §7.2): a deny's `interrupt: true` ADDITIONALLY triggers the engine's
             // existing interrupt path — "interrupt can stop more than the individual call." Mirrors

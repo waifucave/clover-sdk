@@ -385,6 +385,8 @@ export interface Options {
   // Ruling 8 (phase plan): tightened to the six-value union — the wire (RuntimeConfig.permissionMode,
   // protocol/config.ts) stays an open string; the runtime is what turns an unknown value into a
   // typed startup error (packages/runtime/src/permissions/policy-state.ts's assertKnownPermissionMode).
+  /** Omit for default approvals, or plan mode when saved or when the saved mode is unreadable.
+   * To choose another mode, name it here. settingSources only selects which files to load. */
   permissionMode?: PermissionMode;
   maxTurns?: number;
   cwd?: string;

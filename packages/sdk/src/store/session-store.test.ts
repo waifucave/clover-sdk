@@ -8,7 +8,7 @@
 // Every winterHome in this file is a fresh mkdtemp under the OS temp dir — never ~/.winter,
 // ~/.norma, ~/.claude, or a real shared path. No real usernames appear anywhere below.
 import { test, expect, describe } from "bun:test";
-import { readdirSync, mkdtempSync, rmSync, statSync, lstatSync, readFileSync, writeFileSync, existsSync, symlinkSync } from "node:fs";
+import { readdirSync, mkdirSync, mkdtempSync, rmSync, statSync, lstatSync, readFileSync, writeFileSync, existsSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -249,6 +249,89 @@ describe("list + mtime monotonicity", () => {
       // the subagent file lives at proj-list2/parent/subagents/agent-x.jsonl — never a flat
       // proj-list2/<something>.jsonl of its own
       expect(await store.listSessions("proj-list2")).toEqual([]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("what is kept beside a transcript is not a session", () => {
+  test("listSessions and listSubkeys leave out the files kept beside a transcript", async () => {
+    const home = freshHome();
+    try {
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      await store.append({ projectKey: "proj", sessionId: "sess-1" }, [{ type: "user", uuid: "u1" }]);
+      await store.append({ projectKey: "proj", sessionId: "sess-1", subpath: "subagents/agent-1" }, [{ type: "user", uuid: "u2" }]);
+      const dir = join(home, "projects", "proj");
+      for (const suffix of [".provider-state.jsonl", ".permission-journal.jsonl", ".approvals.jsonl"]) writeFileSync(join(dir, `sess-1${suffix}`), "{}\n");
+      writeFileSync(join(dir, "sess-1", "subagents", "agent-1.provider-state.jsonl"), "{}\n");
+
+      expect((await store.listSessions("proj")).map((s) => s.sessionId)).toEqual(["sess-1"]);
+      expect(await store.listSubkeys({ projectKey: "proj", sessionId: "sess-1" })).toEqual(["subagents/agent-1"]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a folder where a summary file belongs", () => {
+  test("a folder named like a summary file reads as no summary", async () => {
+    const home = freshHome();
+    try {
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      await store.append({ projectKey: "proj", sessionId: "sess-1" }, [entry()]);
+      await store.releaseSessionLease({ projectKey: "proj", sessionId: "sess-1" });
+      const dir = join(home, "projects", "proj");
+      writeFileSync(join(dir, "sess-2.jsonl"), `${JSON.stringify(entry())}\n`);
+      mkdirSync(join(dir, "sess-2.summary.json"));
+
+      const reader = new WinterCompatibilitySessionStore({ winterHome: home });
+      expect((await reader.listSessionSummaries("proj")).map((s) => s.sessionId)).toEqual(["sess-1"]);
+      expect(await reader.readSessionSummary({ projectKey: "proj", sessionId: "sess-2" })).toBeNull();
+      expect((await reader.listSessions("proj")).map((s) => s.sessionId).sort()).toEqual(["sess-1", "sess-2"]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a line in the middle of a transcript that holds no entry", () => {
+  test("a blank line is skipped", async () => {
+    const home = freshHome();
+    try {
+      const dir = join(home, "projects", "proj");
+      mkdirSync(dir, { recursive: true });
+      const first = entry();
+      const second = entry();
+      writeFileSync(join(dir, "sess-1.jsonl"), `${JSON.stringify(first)}\n\n${JSON.stringify(second)}\n`);
+
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      expect(await store.load({ projectKey: "proj", sessionId: "sess-1" })).toEqual([first, second]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("a line that is not JSON is refused with the file and the line number", async () => {
+    const home = freshHome();
+    try {
+      const dir = join(home, "projects", "proj");
+      mkdirSync(dir, { recursive: true });
+      const path = join(dir, "sess-1.jsonl");
+      const body = `${JSON.stringify(entry())}\n{not json\n${JSON.stringify(entry())}\n`;
+      writeFileSync(path, body);
+
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      let caught: unknown;
+      try {
+        await store.load({ projectKey: "proj", sessionId: "sess-1" });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(WinterStoreError);
+      expect((caught as Error).message).toContain(path);
+      expect((caught as Error).message).toContain("line 2");
+      expect(readFileSync(path, "utf8")).toBe(body);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

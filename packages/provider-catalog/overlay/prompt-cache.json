@@ -1179,6 +1179,134 @@
         "vertex-anthropic/claude-haiku-4-5@20251001",
         "vertex-anthropic/claude-opus-4-6"
       ]
+    },
+    "foundry-claude-from-512-tokens": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cache_control.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 512
+      },
+      "source": "official-doc",
+      "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z",
+      "rows": [
+        "azure-anthropic/claude-fable-5",
+        "azure-anthropic/claude-fable-5-1",
+        "azure-anthropic/claude-fable-5-2",
+        "azure-anthropic/claude-haiku-5-5",
+        "azure-anthropic/claude-opus-5",
+        "azure-anthropic/claude-opus-5-5",
+        "azure-anthropic/claude-opus-5-6",
+        "azure-anthropic/claude-sonnet-5-5",
+        "azure-anthropic/claude-sonnet-5-6"
+      ]
+    },
+    "foundry-claude-from-1024-tokens": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cache_control.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 1024
+      },
+      "source": "official-doc",
+      "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z",
+      "rows": [
+        "azure-anthropic/claude-opus-4-8",
+        "azure-anthropic/claude-sonnet-4-6",
+        "azure-anthropic/claude-sonnet-5"
+      ]
+    },
+    "foundry-claude-from-2048-tokens": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cache_control.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 2048
+      },
+      "source": "official-doc",
+      "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z",
+      "rows": [
+        "azure-anthropic/claude-opus-4-7"
+      ]
+    },
+    "foundry-claude-from-4096-tokens": {
+      "value": {
+        "how": "marks",
+        "life": {
+          "seconds": 300,
+          "basis": "minimum",
+          "renewedByRead": true,
+          "writeInputMultiplier": 1.25
+        },
+        "longer": [
+          {
+            "id": "1h",
+            "ask": "cache_control.ttl",
+            "seconds": 3600,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 2
+          }
+        ],
+        "minPrefixTokens": 4096
+      },
+      "source": "official-doc",
+      "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z",
+      "rows": [
+        "azure-anthropic/claude-haiku-4-5",
+        "azure-anthropic/claude-opus-4-5",
+        "azure-anthropic/claude-opus-4-6"
+      ]
     }
   }
 }

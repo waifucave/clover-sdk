@@ -2,8 +2,11 @@ import { boundedFetch, ProviderRequestError, type BoundedFetchInit } from "../ht
 import type { RetryPolicy } from "../retry.ts";
 import type { ProviderContext } from "../types.ts";
 import { freshTurn, lostNetwork, networkAddresses, TurnPools } from "../turn-pool.ts";
+import { isLocalModelServer } from "./openai/hosts.ts";
 
 const pools = new TurnPools();
+/** A local server that is starting (after a restart of the computer, an update) answers within this: 5 tries, 4 s apart. */
+const LOCAL_START = { tries: 5, waitMs: 4000 };
 // A retry already starts with a new pool. Two consecutive full header
 // deadlines on the same turn rule out a single stale pooled connection.
 const unanswered = new WeakSet<RetryPolicy>();
@@ -70,6 +73,13 @@ export async function fetchTurn(
     if (init.signal?.aborted || !(err instanceof ProviderRequestError)) throw err;
     const changed = watch?.signal.aborted && err.code === "aborted";
     if (!changed && err.code !== "network" && err.code !== "timeout") throw err;
+    // Waiting doesn't start a model server, so one that stays down is not waited on for long. (The shared engine,
+    // `local`, is this computer's to restart, so it is tried like any network.)
+    if (err.providerCode === "connection_refused" && isLocalModelServer(ctx.connection.providerId)) {
+      const again = !policy.committed && attempt <= Math.min(LOCAL_START.tries, policy.maxRetries);
+      logTurnConnection(ctx.log, ctx.connection.providerId, start, "network", again ? "retry" : "stop", attempt);
+      throw new ProviderRequestError({ code: "network", providerCode: "connection_refused", message: err.message, retryable: again, ...(again ? { retryAfterMs: LOCAL_START.waitMs } : { mayFallBack: true }) });
+    }
     const silent = err.code === "timeout" && err.status === undefined && err.retryable;
     const exhausted = silent && unanswered.has(policy);
     if (silent) unanswered.add(policy);

@@ -712,6 +712,8 @@ export interface RuntimeConfig {
   cwd: string;
   model: string;
   permissionMode?: string;
+  /** Internal query provenance. A host that omitted its mode retains default approvals. */
+  queryPermissionDefault?: true;
   maxTurns?: number;
   resume?: string;
   continue?: boolean;
@@ -851,7 +853,8 @@ export interface RuntimeConfig {
   gitProgram?: string;
   /**
    * Clover extension (E1): a note the host appends to the `exec` manual (for example, which computer a session's paths
-   * mean). Counted in the manual's token budget.
+   * mean). Counted in the manual's token budget. The manual itself says nothing of other computers: a host whose
+   * sessions can work on them says so here, with its own tools' names. A script's basic tools take no `computer` field.
    */
   execManualNote?: string;
   /**
@@ -1152,6 +1155,11 @@ export interface ProviderConnectionConfig {
   project?: string;
   location?: string;
   deployment?: string;
+  /**
+   * Azure: the deployment of each model the connection serves, by model id. A session that changes model keeps its
+   * connection, so one `deployment` can't name them all. With a map, a model it leaves out is refused.
+   */
+  deployments?: Record<string, string>;
   apiVersion?: string;
   local?: boolean;
   /**

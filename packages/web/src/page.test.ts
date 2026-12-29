@@ -2,7 +2,7 @@
 // tokenizer edges, and the node transport's address comparison.
 import { harness, isBun, type BunTestModule } from "./harness.test-support.ts";
 import assert from "node:assert/strict";
-import { fetchWebPage, type FetchWebPageOptions } from "./page.ts";
+import { classifyContentType, fetchWebPage, type FetchWebPageOptions } from "./page.ts";
 import { MemoryWebFetchCache, type WebFetchCacheEntry } from "./cache.ts";
 import { buildWebFetchDigestRequest, buildWebFetchMultiDigestRequest, digestShares, WEB_FETCH_DIGEST_CONTENT_CAP, WEB_FETCH_STRICT_GUIDELINES } from "./digest.ts";
 import { convertFetchedHtml, convertFetchedHtmlPage, htmlToMarkdown, WEB_FETCH_HTML_TRUNCATION_NOTICE } from "./html.ts";
@@ -184,10 +184,28 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
       assert.ok(allowed.ok && allowed.text === "cached");
     });
 
+    test("a cache that never answers is waited for no longer than timeoutMs or the signal", async () => {
+      const never = { get: () => new Promise<undefined>(() => {}), set: () => new Promise<void>(() => {}) };
+      const late = new Promise<"still waiting">((resolve) => setTimeout(() => resolve("still waiting"), 3_000));
+      const page = await Promise.race([fetchWebPage(`https://public.test:${server.port}/json`, opts({ cache: never, timeoutMs: 300 })), late]);
+      assert.ok(page !== "still waiting" && page.ok && !page.fromCache);
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 100);
+      const stopped = await Promise.race([fetchWebPage(`https://public.test:${server.port}/json`, opts({ cache: never, signal: controller.signal })), late]);
+      assert.ok(stopped !== "still waiting" && !stopped.ok && stopped.code === "aborted");
+    });
+
     test("a cache that throws is a miss, never an error", async () => {
       const cache = { get: () => Promise.reject(new Error("down")), set: () => { throw new Error("down"); } };
       const page = await fetchWebPage(`https://public.test:${server.port}/json`, opts({ cache }));
       assert.ok(page.ok && !page.fromCache);
+    });
+  });
+
+  describe("classifyContentType", () => {
+    test("XML is text; an office document is binary", () => {
+      for (const type of ["application/xml", "text/xml; charset=utf-8", "application/atom+xml", "image/svg+xml", "application/xml-dtd"]) assert.equal(classifyContentType(type), "text", type);
+      for (const type of ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel.sheet.macroenabled.12; name=\"notes.xml\""]) assert.equal(classifyContentType(type), "binary", type);
     });
   });
 
@@ -220,6 +238,23 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
       const content = buildWebFetchDigestRequest({ text: "x".repeat(WEB_FETCH_DIGEST_CONTENT_CAP + 5), prompt: "p", guidelines: "permissive" }).messages[0].content;
       assert.ok(content.includes("x".repeat(WEB_FETCH_DIGEST_CONTENT_CAP) + WEB_FETCH_HTML_TRUNCATION_NOTICE));
       assert.ok(!content.includes("x".repeat(WEB_FETCH_DIGEST_CONTENT_CAP + 1)));
+    });
+  });
+
+  describe("a cut keeps characters whole", () => {
+    const half = /[\ud800-\udbff](?![\udc00-\udfff])/;
+    test("the digest cap does not split a character in two", () => {
+      const text = "x".repeat(WEB_FETCH_DIGEST_CONTENT_CAP - 1) + "\u{1F600}" + "tail";
+      const content = buildWebFetchDigestRequest({ text, prompt: "p" }).messages[0].content;
+      assert.ok(content.includes("x".repeat(WEB_FETCH_DIGEST_CONTENT_CAP - 1) + WEB_FETCH_HTML_TRUNCATION_NOTICE));
+      assert.ok(!half.test(content));
+    });
+
+    test("a document's share of several does not split a character in two", () => {
+      const long = (c: string) => c.repeat(WEB_FETCH_DIGEST_CONTENT_CAP / 2 - 1) + "\u{1F600}".repeat(10);
+      const content = buildWebFetchMultiDigestRequest({ documents: [{ url: "https://a.example/", text: long("a") }, { url: "https://b.example/", text: long("b") }], prompt: "p" }).messages[0].content;
+      assert.ok(content.includes("cut to its first"));
+      assert.ok(!half.test(content));
     });
   });
 

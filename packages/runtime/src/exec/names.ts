@@ -63,12 +63,12 @@ export const FIXED_NESTED: readonly NestedSpec[] = [
     line: "Run a shell command; returns {output, exit_code}, or {task_id, output_file} with run_in_background.",
     result: "shell",
     translate(input) {
-      const bad = unknownKeys("exec_command", input, ["cmd", "workdir", "timeout", "run_in_background", "description", "computer"]);
+      const bad = unknownKeys("exec_command", input, ["cmd", "workdir", "timeout", "run_in_background", "description"]);
       if (bad !== undefined) return { ok: false, error: bad };
       if (typeof input.cmd !== "string" || input.cmd.length === 0) return { ok: false, error: 'exec_command: "cmd" is required and must be a non-empty string' };
       // A background command from a script gets an input pipe, for write_stdin.
       const interactive = input.run_in_background === true ? { interactive: true } : {};
-      return { ok: true, tool: SHELL_TOOL, input: { command: input.cmd, ...pick(input, { workdir: "workdir", timeout: "timeout", run_in_background: "run_in_background", description: "description", computer: "computer" }), ...interactive } };
+      return { ok: true, tool: SHELL_TOOL, input: { command: input.cmd, ...pick(input, { workdir: "workdir", timeout: "timeout", run_in_background: "run_in_background", description: "description" }), ...interactive } };
     },
   },
   fixed("write_stdin", WRITE_STDIN_TOOL, { task_id: "task_id", chars: "chars", eof: "eof", yield_time_ms: "yield_time_ms" }, "Send input to a background command this script's exec_command started; returns {output, running, status}.", "json"),
@@ -79,21 +79,21 @@ export const FIXED_NESTED: readonly NestedSpec[] = [
     result: "patch",
     translate(input) {
       if (typeof input === "string") return { ok: true, tool: APPLY_PATCH_TOOL, input: { patch: input } };
-      const bad = unknownKeys("apply_patch", input, ["patch", "computer"]);
+      const bad = unknownKeys("apply_patch", input, ["patch"]);
       if (bad !== undefined) return { ok: false, error: bad };
       if (typeof input.patch !== "string") return { ok: false, error: 'apply_patch: pass the patch text, or {patch: "<text>"}' };
-      return { ok: true, tool: APPLY_PATCH_TOOL, input: pick(input, { patch: "patch", computer: "computer" }) };
+      return { ok: true, tool: APPLY_PATCH_TOOL, input: pick(input, { patch: "patch" }) };
     },
   },
-  fixed("view_image", "Read", { path: "file_path", computer: "computer" }, "Load an image file for image(); returns an image handle.", "image"),
-  fixed("read_file", "Read", { path: "file_path", offset: "offset", limit: "limit", pages: "pages", computer: "computer" }, "Read a text file (numbered lines), a PDF's pages or a notebook."),
-  fixed("write_file", "Write", { path: "file_path", content: "content", computer: "computer" }, "Write a whole file."),
-  fixed("edit_file", "Edit", { path: "file_path", old: "old_string", new: "new_string", replace_all: "replace_all", computer: "computer" }, "Replace exact text in a file."),
-  fixed("find_files", "Glob", { pattern: "pattern", path: "path", computer: "computer" }, "Find files by glob pattern, newest first."),
+  fixed("view_image", "Read", { path: "file_path" }, "Load an image file for image(); returns an image handle.", "image"),
+  fixed("read_file", "Read", { path: "file_path", offset: "offset", limit: "limit", pages: "pages" }, "Read a text file (numbered lines), a PDF's pages or a notebook."),
+  fixed("write_file", "Write", { path: "file_path", content: "content" }, "Write a whole file."),
+  fixed("edit_file", "Edit", { path: "file_path", old: "old_string", new: "new_string", replace_all: "replace_all" }, "Replace exact text in a file."),
+  fixed("find_files", "Glob", { pattern: "pattern", path: "path" }, "Find files by glob pattern, newest first."),
   fixed(
     "search_files",
     "Grep",
-    { pattern: "pattern", path: "path", glob: "glob", type: "type", output_mode: "output_mode", context: "context", ignore_case: "-i", line_numbers: "-n", head_limit: "head_limit", multiline: "multiline", computer: "computer" },
+    { pattern: "pattern", path: "path", glob: "glob", type: "type", output_mode: "output_mode", context: "context", ignore_case: "-i", line_numbers: "-n", head_limit: "head_limit", multiline: "multiline" },
     "Search file contents by regular expression (ripgrep).",
   ),
 ];

@@ -357,6 +357,59 @@ describe("Lane A r3 residuals: the two mappers answer the same input the same wa
   });
 });
 
+describe("ChatStreamMapper usage: reasoning counted beside the completion", () => {
+  // xAI's own example (https://docs.grok.com/developers/rest-api-reference/inference/chat-completions):
+  // 32 + 9 + 94 = 135, so `completion_tokens` does not hold the reasoning there.
+  test("reasoning the total counts apart is added to the output", () => {
+    const events = drive(new ChatStreamMapper(false), [{ choices: [], usage: { prompt_tokens: 32, completion_tokens: 9, total_tokens: 135, completion_tokens_details: { reasoning_tokens: 94 } } }]);
+    expect(events.find((e) => e.type === "usage")).toEqual({ type: "usage", inputTokens: 32, outputTokens: 103, reasoningTokens: 94 });
+  });
+
+  test("reasoning already inside the completion is counted once", () => {
+    const events = drive(new ChatStreamMapper(false), [{ choices: [], usage: { prompt_tokens: 32, completion_tokens: 103, total_tokens: 135, completion_tokens_details: { reasoning_tokens: 94 } } }]);
+    expect(events.find((e) => e.type === "usage")).toEqual({ type: "usage", inputTokens: 32, outputTokens: 103, reasoningTokens: 94 });
+  });
+});
+
+describe("Mistral's own chat surface", () => {
+  // `finish_reason` is one of `stop`, `length`, `model_length`, `error`, `tool_calls`
+  // (https://docs.mistral.ai/api/endpoint/chat).
+  test("`model_length` is a full context window, not a finished answer", () => {
+    const events = drive(new ChatStreamMapper(false), [{ choices: [{ index: 0, delta: { content: "half an ans" }, finish_reason: "model_length" }] }, "[DONE]"]);
+    expect(events.find((e) => e.type === "done")).toEqual({ type: "done", stopReason: "model_context_window_exceeded" });
+  });
+
+  // "Set the same `prompt_cache_key` on requests that are likely to share a prefix"
+  // (https://docs.mistral.ai/inference/conversations/advanced/prompt-caching).
+  test("a conversation's requests carry its `prompt_cache_key`, and another's cache is named where it is shared", () => {
+    const body = (overrides: Partial<TurnRequest>, providerId: string) => buildChatBody(req({ model: "mistral-large-4", ...overrides }), { wantsEncryptedContent: false, enabled: true }, undefined, false, { providerId });
+    expect(body({ cacheKey: "session-1" }, "mistral").prompt_cache_key).toBe("session-1");
+    expect(body({ cacheKey: "fork-1", cacheGroup: "session-1" }, "mistral").prompt_cache_key).toBe("session-1");
+    expect(body({}, "mistral")).not.toHaveProperty("prompt_cache_key");
+    expect(body({ cacheKey: "session-1" }, "some-other-server")).not.toHaveProperty("prompt_cache_key");
+  });
+});
+
+// Cohere's Compatibility API names the parameters it takes: `max_tokens`, never `max_completion_tokens`,
+// and no `tool_choice` (https://docs.cohere.com/docs/compatibility-api).
+describe("a Cohere turn's request", () => {
+  const catalog = loadCatalog();
+  const row = catalog.models.find((m) => m.key === "cohere/command-a-plus-05-2026")!;
+  const tools = [{ name: "Read", description: "Reads a file.", inputSchema: { type: "object", properties: {} } }];
+  const body = (overrides: Partial<TurnRequest>) => buildChatBody(req({ model: row.upstreamId, tools, ...overrides }), { wantsEncryptedContent: false, enabled: true }, row, false, { providerId: "cohere" });
+
+  test("caps a reasoning model's answer with `max_tokens`", () => {
+    const sent = body({ maxOutputTokens: 900 });
+    expect([sent.max_tokens, sent.max_completion_tokens]).toEqual([900, undefined]);
+  });
+
+  test("leaves the model's own choice of tools unsaid, and still asks for one when a turn must use one", () => {
+    expect(body({})).not.toHaveProperty("tool_choice");
+    expect(body({ toolChoice: { type: "auto" } })).not.toHaveProperty("tool_choice");
+    expect(body({ toolChoice: { type: "any" } }).tool_choice).toBe("required");
+  });
+});
+
 // Review r1 finding 5 (task-frames parity): one usage convention across families.
 describe("ChatStreamMapper usage: normalized to the seam's convention", () => {
   test("OpenAI's prompt_tokens_details.cached_tokens is a subset of prompt_tokens -> inputTokens is the non-cached part", () => {

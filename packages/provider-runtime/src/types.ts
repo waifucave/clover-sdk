@@ -38,6 +38,8 @@ export interface ConnectionProfile {
   project?: string;
   location?: string;
   deployment?: string;
+  /** Azure: the deployment of each model the connection serves, by model id. */
+  deployments?: Record<string, string>;
   apiVersion?: string;
   local?: boolean;
   /**
@@ -408,6 +410,8 @@ export type ProviderEvent =
       outputTokens: number;
       cacheReadTokens?: number;
       cacheWriteTokens?: number;
+      /** The window the server holds the model at, where only the server knows it (a local server). */
+      contextWindow?: number;
       cacheWrite1hTokens?: number;
       /** 0.0.154: the part of `cacheWriteTokens` written for 12 hours (OpenAI). A subset, as `cacheWrite1hTokens` is. */
       cacheWrite12hTokens?: number;
@@ -498,6 +502,11 @@ export interface ProviderError {
   retryAfterMs?: number;
   retryable: boolean;
   /**
+   * The provider said not to send this same request again (`x-should-retry: false`). The failure keeps its class in
+   * `retryable`: a different request, on a fallback model or without a faster mode, may still be sent.
+   */
+  noResend?: true;
+  /**
    * WS-23: the request was REFUSED because its prompt does not fit the model's context window --
    * Anthropic's 400 "prompt is too long". Set by the adapter that recognised it, never inferred by a
    * consumer from `message` text; its one reader is the engine's reactive compaction. Absent, never
@@ -511,6 +520,10 @@ export interface ProviderError {
    * a note instead. Absent, never `false`, when the failure is anything else.
    */
   imageOverflow?: true;
+  /** Not worth sending again, but another model may answer: a used-up daily allowance, a server that can't serve this one. */
+  mayFallBack?: true;
+  /** With `contextOverflow`: the window the server holds the model at, where only the server knows it. */
+  contextWindow?: number;
 }
 
 /**

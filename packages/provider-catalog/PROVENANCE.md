@@ -8,7 +8,7 @@ The committed catalog is the merge of two layers, performed by `scripts/provider
 | Layer | Source | Owner | Present |
 | --- | --- | --- | --- |
 | upstream | `generated/upstream-layer.json`, extracted from the pinned OmniRoute tree by `scripts/provider-source-sync.ts` | the extractor | **yes** — 106 providers, 539 models |
-| overlay | `overlay/providers.json` + `overlay/models.json`, hand-authored and reviewed | Winter | yes — 138 providers, 1648 models |
+| overlay | `overlay/providers.json` + `overlay/models.json`, hand-authored and reviewed | Winter | yes — 145 providers, 1697 models |
 
 **The overlay always wins.** WS-13 §7: live discovery and upstream extraction never silently
 overwrite `official-doc`/`live-probe` overlay entries, so a conflicting upstream row is dropped in
@@ -126,12 +126,12 @@ and wants to refresh this document by name — not a second gate.
 
 <!-- BEGIN GENERATED: admission-tier census (bun run scripts/provenance-tiers.ts) -->
 
-Generated from `generated/catalog.json` (`v3.8.50+winter.1`, 222 provider rows). Do not edit by hand.
+Generated from `generated/catalog.json` (`v3.8.50+winter.1`, 228 provider rows). Do not edit by hand.
 
 | Tier | Rows | What it means |
 | --- | ---: | --- |
-| **fetched-document** | 94 | a vendor page this repository retrieved and read, on a recorded date |
-| **pinned-upstream** | 101 | the vendor's own site as the pinned upstream product catalog records it, plus that id's own pinned entry — a real, dated reference, but NOT a page read here |
+| **fetched-document** | 102 | a vendor page this repository retrieved and read, on a recorded date |
+| **pinned-upstream** | 99 | the vendor's own site as the pinned upstream product catalog records it, plus that id's own pinned entry — a real, dated reference, but NOT a page read here |
 | **spec-ruling** | 4 | a ruling in an approved spec (or a user ruling recorded in one) admits the PATH; the row's own details are carried from a reviewed ledger entry — `anthropic`, `azure-ai`, `console`, `oci` |
 | **local** | 13 | a local installation on the operator's own machine — there is no third party to be admitted by |
 | **audit** | 10 | the in-repo third-party-access audit's own findings, which cite the documents it read — `aihorde`, `cline`, `clinepass`, `codex-oauth`, `kilocode`, `moonshot`, `opencode`, `openference`, `uncloseai`, `xai-oauth` |
@@ -492,10 +492,9 @@ USD per million tokens. This closes the seed's disclosed gap: `estimateCostUsd` 
    it (OpenAI and OpenRouter above 272K tokens, xAI above 200K). Gemini 2.5 Pro was the first such
    row; since its shutdown on 2026-12-01 Google serves the id from Gemini 3.8 Flash at that model's
    flat rate, and the row says so.
-2. **Gemini 3.8 Flash is tiered in TIME** (P7a). Its page states $0.75/$3.75/$0.075 "through
-   December 31, 2026" and exactly double from January 1, 2027. The current rate is recorded, so from
-   that date the row under-reports by 2x until it is re-fetched. Its `-lite` sibling carries no such
-   schedule, and its row says so — the disclosure is each row's own evidence, never boilerplate.
+2. **A price that changes on an announced day holds both rates** (`changes`, read through `pricingAt`):
+   Gemini 3.6, 3.7 and 3.8 Flash and the ids priced as them ($0.75/$3.75/$0.075 through December 31, 2026,
+   $1.50/$7.50/$0.15 from January 1, 2027) and GPT-6.2 Ultrafast (3x Standard, 6x from March 1, 2027).
 3. **Claude Fable 5.1 has two cache-write durations** (P7a): $12.50/MTok for the 5-minute write and
    $20/MTok for the 1-hour one. The 5m rate is recorded, matching every other Anthropic row here;
    the 1h rate has no field. Its cache READ is the vendor's documented 0.025x exception ($0.25/MTok,
@@ -587,6 +586,11 @@ enumerated them, and a per-tenant row with nothing to seed adds nothing `allowUn
 | --- | --- | --- |
 | `snowflake-cortex` | `https://<account-identifier>.snowflakecomputing.com/api/v2/cortex/v1` | the Cortex REST API's generally available models (✔ in its availability table), **unpriced**: billing is in AI Credits whose USD price depends on the contract and region |
 | `cloudflare-workers-ai` | `https://api.cloudflare.com/client/v4/accounts/<account-id>/ai/v1` | every text-generation model on the pricing page whose model page is live, **priced** from Cloudflare's own USD-per-1M figures |
+
+**2026-12-29 added `azure-anthropic`** (Claude in Microsoft Foundry), from Anthropic's own page: template
+`https://<resource>.services.ai.azure.com/anthropic`, on the shared `winter.anthropic-messages` adapter. Its model rows carry the
+DEFAULT deployment names, which are the vendor's model ids; a deployment given another name is the operator's own and has no row.
+Left out: Mythos (limited access, Entra ID only) and the two `-fast` deployments, whose requests must not carry `speed`.
 
 The Snowflake and Cloudflare model rows depart from the "no model rows" rule above on purpose, and
 the departure is a controller item: their ids are **platform-defined** (the vendor's own model

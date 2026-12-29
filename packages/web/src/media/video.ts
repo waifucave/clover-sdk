@@ -207,12 +207,19 @@ export async function viaDirect(ctx: MediaCtx, url: string, what: { kind: MediaK
   return finishOneFile(ctx, await viaDirectAsIs(ctx, url, what, knownSize, o), want, o);
 }
 
+/** How long one Range request may run: 30 seconds under the host's own time for a request, and a second at least. A
+ *  time that is no positive number is the host's default. */
+function rangeRequestMs(requestMaxMs: number | undefined): number {
+  const max = typeof requestMaxMs === "number" && Number.isFinite(requestMaxMs) && requestMaxMs > 0 ? requestMaxMs : DOWNLOAD_REQUEST_MAX_MS;
+  return Math.max(1_000, max - 30_000);
+}
+
 async function viaDirectAsIs(ctx: MediaCtx, url: string, what: { kind: MediaKind; type: string }, knownSize: number | undefined, o: VideoOptions): Promise<VideoResult> {
   const jobs = o.jobs ?? sharedJobs();
   await mkdir(ctx.tmpDir, { recursive: true });
   const r = await jobs.call(jobHash("direct", ctx.askedUrl ?? url), ctx.tmpDir, (job) => directFetch(job, url, {
     fetch: ctx.fetch, freeBytes: ctx.freeBytes, videoLimit: ctx.videoLimit, type: what.type, mediaKind: what.kind, knownSize, rangeBytes: jobs.rangeBytes,
-    maxRequestBytes: o.maxRequestBytes ?? DOWNLOAD_MAX_BYTES, requestMs: (o.requestMaxMs ?? DOWNLOAD_REQUEST_MAX_MS) - 30_000,
+    maxRequestBytes: o.maxRequestBytes ?? DOWNLOAD_MAX_BYTES, requestMs: rangeRequestMs(o.requestMaxMs),
     ...(ctx.words === undefined ? {} : { words: ctx.words }),
   }), { signal: ctx.signal, ...(ctx.deadlineAt === undefined ? {} : { deadlineAt: ctx.deadlineAt }) });
   if (!r.done) return { kind: "progress", text: jobs.text(r.job, r.fresh) };

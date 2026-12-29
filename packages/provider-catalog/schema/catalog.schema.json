@@ -206,7 +206,79 @@
             "outputPerMTokUsd": { "type": "number", "minimum": 0 },
             "cacheReadPerMTokUsd": { "type": "number", "minimum": 0 },
             "cacheWritePerMTokUsd": { "type": "number", "minimum": 0 },
-            "validUntil": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$", "description": "A promotional or otherwise dated list price: the ISO-8601 instant at which THESE rates stop applying (exclusive). From that instant the vendor's page is the truth again and the row needs re-reading; a test fails once the date has passed so a stale promotion cannot ship unnoticed. Absent on an undated price." },
+            "changes": {
+              "type": "array",
+              "minItems": 1,
+              "description": "Rates the maker has announced, each from its own instant on (earliest first), each stated whole; the rates beside this field are the ones before the first.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "from",
+                  "inputPerMTokUsd",
+                  "outputPerMTokUsd"
+                ],
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$"
+                  },
+                  "inputPerMTokUsd": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "outputPerMTokUsd": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "cacheReadPerMTokUsd": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "cacheWritePerMTokUsd": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "longContextTiers": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "0.0.56: prompt-length price tiers, strictly ascending minPromptTokens. A request whose whole prompt (input + cache reads + cache writes) is at least a tier's minPromptTokens (inclusive) is priced entirely at the highest such tier; absent on a flat-priced row.",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "minPromptTokens",
+                        "inputPerMTokUsd",
+                        "outputPerMTokUsd"
+                      ],
+                      "properties": {
+                        "minPromptTokens": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "inputPerMTokUsd": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "outputPerMTokUsd": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "cacheReadPerMTokUsd": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "cacheWritePerMTokUsd": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "validUntil": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$", "description": "A promotional or otherwise dated list price: the ISO-8601 instant at which THESE rates stop applying (exclusive). What follows is in `changes` when the maker has announced it. Absent on an undated price." },
             "longContextTiers": {
               "type": "array",
               "minItems": 1,

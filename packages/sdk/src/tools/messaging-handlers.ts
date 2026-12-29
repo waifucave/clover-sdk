@@ -137,15 +137,15 @@ export function createMessagingToolHandlers(port: MessagingToolPort, caller: Win
     async sendMessage(rawArgs, extra) {
       const accepted = acceptNativeSendMessageArgs(rawArgs);
       if (!accepted.ok) return text(accepted.reason, true);
-      const bound = identity();
-      // THE PER-CALL TOOL-USE ID WINS. On the official branch the caller is bound once at
-      // registration and cannot know it; the vendor's `extra` carries the id of THIS call, which is
-      // exactly what §12's retry key is derived from. On the Winter branch there is no `extra` and
-      // the bound value is already the right one, so this is additive in both directions.
-      const perCall = toolUseIdFromExtra(extra);
-      const who: WinterToolCaller = perCall === undefined ? bound : { ...bound, toolUseId: perCall };
-      const summary = deriveSendMessageSummary(accepted.args.summary, accepted.args.message);
       return guarded("SendMessage could not reach the messaging system", async () => {
+        const bound = identity();
+        // THE PER-CALL TOOL-USE ID WINS. On the official branch the caller is bound once at
+        // registration and cannot know it; the vendor's `extra` carries the id of THIS call, which is
+        // exactly what §12's retry key is derived from. On the Winter branch there is no `extra` and
+        // the bound value is already the right one, so this is additive in both directions.
+        const perCall = toolUseIdFromExtra(extra);
+        const who: WinterToolCaller = perCall === undefined ? bound : { ...bound, toolUseId: perCall };
+        const summary = deriveSendMessageSummary(accepted.args.summary, accepted.args.message);
         const result = await port.sendDetailed({
           from: callerAddress(who),
           to: accepted.args.to,

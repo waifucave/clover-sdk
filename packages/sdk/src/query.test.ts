@@ -177,7 +177,7 @@ test("Task 9 + fix-wave Minor 3: every resume/continue/fork field, AND the pre-T
   });
 });
 
-test("Task 9 + fix-wave Minor 3: unset resume/continue/fork/maxTurns fields are OMITTED entirely, but model/permissionMode/cwd NEVER are — they always carry a (possibly defaulted) value", async () => {
+test("unset permissionMode and session options are omitted while model and cwd have defaults", async () => {
   const capture = captureConfigJson();
   for await (const _msg of query({ prompt: "ping", options: { spawnClaudeCodeProcess: capture.hook } })) {
     /* drain */
@@ -187,10 +187,11 @@ test("Task 9 + fix-wave Minor 3: unset resume/continue/fork/maxTurns fields are 
     expect(config).not.toHaveProperty(key);
   }
   expect(typeof config.sessionId).toBe("string"); // still auto-generated when Options.sessionId is unset
-  // Unlike the genuinely-optional fields above, these three are NEVER omitted — query.ts computes
+  // Unlike the genuinely-optional fields above, these two are NEVER omitted — query.ts computes
   // a default for each when Options doesn't set them, so --config-json always carries a value.
   expect(config.model).toBe("sonnet");
-  expect(config.permissionMode).toBe("default");
+  expect(config).not.toHaveProperty("permissionMode");
+  expect(config.queryPermissionDefault).toBe(true);
   expect(config.cwd).toBe(process.cwd()); // query() runs in THIS same test process — an exact, non-flaky comparison
 });
 

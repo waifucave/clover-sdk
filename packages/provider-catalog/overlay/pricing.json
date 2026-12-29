@@ -23,32 +23,32 @@
       "observedAt": "2026-09-19T00:00:00Z"
     },
     "baidu/ernie-5.0": {
-      "value": { "inputPerMTokUsd": 1.493062, "outputPerMTokUsd": 5.972249 },
+      "value": { "inputPerMTokUsd": 0.894, "outputPerMTokUsd": 3.576, "longContextTiers": [{ "minPromptTokens": 32769, "inputPerMTokUsd": 1.49, "outputPerMTokUsd": 5.96 }] },
       "source": "official-doc",
-      "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ERNIE-5.0 online list rate is tiered by input length: CNY 0.006/0.024 per 1K tokens at <=32K and CNY 0.01/0.04 above 32K through 128K. This records the higher CNY 0.01 input / CNY 0.04 output tier so estimates do not under-report long prompts. Converted to USD/MTok using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
+      "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
       "confidence": "inferred",
       "observedAt": "2026-09-19T00:00:00Z"
     },
     "baidu/ernie-5.1": {
-      "value": { "inputPerMTokUsd": 0.895837, "outputPerMTokUsd": 3.284737 },
+      "value": { "inputPerMTokUsd": 0.596, "outputPerMTokUsd": 2.682, "longContextTiers": [{ "minPromptTokens": 32769, "inputPerMTokUsd": 0.894, "outputPerMTokUsd": 3.278 }] },
       "source": "official-doc",
-      "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ERNIE-5.1 online list rate is tiered by input length: CNY 0.004/0.018 per 1K tokens at <=32K and CNY 0.006/0.022 above 32K through 128K. This records the higher CNY 0.006 input / CNY 0.022 output tier so estimates do not under-report long prompts. Converted to USD/MTok using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (read 2026-12-29): ERNIE 5.1, CNY per 1M tokens, 4/18 up to 32k and 6/22 up to 128k; USD = CNY x 0.149",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "qianfan/ernie-5.0-thinking-latest": {
-      "value": { "inputPerMTokUsd": 1.493062, "outputPerMTokUsd": 5.972249 },
+      "value": { "inputPerMTokUsd": 0.894, "outputPerMTokUsd": 3.576, "longContextTiers": [{ "minPromptTokens": 32769, "inputPerMTokUsd": 1.49, "outputPerMTokUsd": 5.96 }] },
       "source": "official-doc",
-      "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — the ERNIE-5.0 row explicitly includes ERNIE-5.0-Thinking-Latest. Its list rate is CNY 0.006/0.024 per 1K tokens at <=32K and CNY 0.01/0.04 above 32K through 128K. This records the higher CNY 0.01 input / CNY 0.04 output tier. Converted to USD/MTok using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
+      "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
       "confidence": "inferred",
       "observedAt": "2026-09-19T00:00:00Z"
     },
     "qianfan/ernie-5.1": {
-      "value": { "inputPerMTokUsd": 0.895837, "outputPerMTokUsd": 3.284737 },
+      "value": { "inputPerMTokUsd": 0.596, "outputPerMTokUsd": 2.682, "longContextTiers": [{ "minPromptTokens": 32769, "inputPerMTokUsd": 0.894, "outputPerMTokUsd": 3.278 }] },
       "source": "official-doc",
-      "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ERNIE-5.1 online list rate is CNY 0.004/0.018 per 1K tokens at <=32K and CNY 0.006/0.022 above 32K through 128K. This records the higher CNY 0.006 input / CNY 0.022 output tier. Converted to USD/MTok using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (read 2026-12-29): ERNIE 5.1, CNY per 1M tokens, 4/18 up to 32k and 6/22 up to 128k; USD = CNY x 0.149",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "qwen-cloud/qwen3.5-122b-a10b": {
       "value": { "inputPerMTokUsd": 0.4, "outputPerMTokUsd": 3.2 },
@@ -114,25 +114,25 @@
       "observedAt": "2026-09-19T00:00:00Z"
     },
     "alibaba/qwen3.5-122b-a10b": {
-      "value": { "inputPerMTokUsd": 0.438363, "outputPerMTokUsd": 3.506606 },
+      "value": { "inputPerMTokUsd": 0.4, "outputPerMTokUsd": 3.2 },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.5-122b-a10b at CNY 2.936 input / CNY 23.486 output per MTok. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba/qwen3.5-397b-a17b": {
-      "value": { "inputPerMTokUsd": 0.657545, "outputPerMTokUsd": 3.94482 },
+      "value": { "inputPerMTokUsd": 0.6, "outputPerMTokUsd": 3.6 },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.5-397b-a17b at CNY 4.404 input / CNY 26.421 output per MTok. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba/qwen3.5-plus": {
-      "value": { "inputPerMTokUsd": 0.547954, "outputPerMTokUsd": 3.287425 },
+      "value": { "inputPerMTokUsd": 0.4, "outputPerMTokUsd": 2.4, "longContextTiers": [{ "minPromptTokens": 262145, "inputPerMTokUsd": 0.5, "outputPerMTokUsd": 3 }] },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.5-plus at CNY 2.936/17.614 per MTok through 256K and CNY 3.67/22.018 at 256K-1M. ModelPricing records the higher CNY 3.67 input / CNY 22.018 output tier so estimates do not under-report long prompts. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba/qwen3.6-27b": {
       "value": { "inputPerMTokUsd": 0.6, "outputPerMTokUsd": 3.6 },
@@ -142,18 +142,18 @@
       "observedAt": "2026-11-24T00:00:00Z"
     },
     "alibaba/qwen3.6-35b-a3b": {
-      "value": { "inputPerMTokUsd": 0.419599, "outputPerMTokUsd": 2.517594 },
+      "value": { "inputPerMTokUsd": 0.375, "outputPerMTokUsd": 2.25 },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.6-35b-a3b at CNY 2.810325 input / CNY 16.86195 output per MTok. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba/qwen3.6-plus": {
-      "value": { "inputPerMTokUsd": 2.237862, "outputPerMTokUsd": 6.713555 },
+      "value": { "inputPerMTokUsd": 0.5, "outputPerMTokUsd": 3, "longContextTiers": [{ "minPromptTokens": 262145, "inputPerMTokUsd": 2, "outputPerMTokUsd": 6 }] },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.6-plus at CNY 3.7471/22.4826 per MTok through 256K and CNY 14.9884/44.965 at 256K-1M. ModelPricing records the higher CNY 14.9884 input / CNY 44.965 output tier so estimates do not under-report long prompts. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba/qwen3.7-max": {
       "value": { "inputPerMTokUsd": 2.5, "outputPerMTokUsd": 7.5 },
@@ -177,25 +177,25 @@
       "observedAt": "2026-11-24T00:00:00Z"
     },
     "alibaba-cn/qwen3.5-122b-a10b": {
-      "value": { "inputPerMTokUsd": 0.298612, "outputPerMTokUsd": 2.3889 },
+      "value": { "inputPerMTokUsd": 0.1192, "outputPerMTokUsd": 0.9536, "longContextTiers": [{ "minPromptTokens": 131073, "inputPerMTokUsd": 0.298, "outputPerMTokUsd": 2.384 }] },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — China (Beijing) lists qwen3.5-122b-a10b at CNY 0.8/6.4 per MTok through 128K and CNY 2/16 at 128K-256K. ModelPricing records the higher CNY 2 input / CNY 16 output tier. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
+      "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-19), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
       "confidence": "inferred",
       "observedAt": "2026-09-19T00:00:00Z"
     },
     "alibaba-cn/qwen3.5-397b-a17b": {
-      "value": { "inputPerMTokUsd": 0.447919, "outputPerMTokUsd": 2.687512 },
+      "value": { "inputPerMTokUsd": 0.1788, "outputPerMTokUsd": 1.0728, "longContextTiers": [{ "minPromptTokens": 131073, "inputPerMTokUsd": 0.447, "outputPerMTokUsd": 2.682 }] },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — China (Beijing) lists qwen3.5-397b-a17b at CNY 1.2/7.2 per MTok through 128K and CNY 3/18 at 128K-256K. ModelPricing records the higher CNY 3 input / CNY 18 output tier. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
+      "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-19), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
       "confidence": "inferred",
       "observedAt": "2026-09-19T00:00:00Z"
     },
     "alibaba-cn/qwen3.5-plus": {
-      "value": { "inputPerMTokUsd": 0.597225, "outputPerMTokUsd": 3.58335 },
+      "value": { "inputPerMTokUsd": 0.1192, "outputPerMTokUsd": 0.7152, "longContextTiers": [{ "minPromptTokens": 131073, "inputPerMTokUsd": 0.298, "outputPerMTokUsd": 1.788 }, { "minPromptTokens": 262145, "inputPerMTokUsd": 0.596, "outputPerMTokUsd": 3.576 }] },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — China (Beijing) lists qwen3.5-plus at CNY 0.8/4.8 per MTok through 128K, CNY 2/12 through 256K, and CNY 4/24 at 256K-1M. ModelPricing records the higher CNY 4 input / CNY 24 output tier. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (read 2026-12-29), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba-cn/qwen3.6-27b": {
       "value": { "inputPerMTokUsd": 0.412564, "outputPerMTokUsd": 2.475384 },
@@ -212,11 +212,11 @@
       "observedAt": "2026-09-19T00:00:00Z"
     },
     "alibaba-cn/qwen3.6-plus": {
-      "value": { "inputPerMTokUsd": 1.19445, "outputPerMTokUsd": 7.166699 },
+      "value": { "inputPerMTokUsd": 0.298, "outputPerMTokUsd": 1.788, "longContextTiers": [{ "minPromptTokens": 262145, "inputPerMTokUsd": 1.192, "outputPerMTokUsd": 7.152 }] },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — China (Beijing) lists qwen3.6-plus at CNY 2/12 per MTok through 256K and CNY 8/48 at 256K-1M. ModelPricing records the higher CNY 8 input / CNY 48 output tier. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (read 2026-12-29), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba-cn/qwen3.7-max": {
       "value": { "inputPerMTokUsd": 1.65, "outputPerMTokUsd": 4.951 },
@@ -359,108 +359,63 @@
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-fable-5-1": {
-      "value": {
-        "inputPerMTokUsd": 10,
-        "outputPerMTokUsd": 50,
-        "cacheReadPerMTokUsd": 0.25,
-        "cacheWritePerMTokUsd": 12.5
-      },
+      "value": { "inputPerMTokUsd": 10, "outputPerMTokUsd": 50, "cacheReadPerMTokUsd": 0.25, "cacheWritePerMTokUsd": 12.5 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Fable 5.1, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-fable-5": {
-      "value": {
-        "inputPerMTokUsd": 10,
-        "outputPerMTokUsd": 50,
-        "cacheReadPerMTokUsd": 1,
-        "cacheWritePerMTokUsd": 12.5
-      },
+      "value": { "inputPerMTokUsd": 10, "outputPerMTokUsd": 50, "cacheReadPerMTokUsd": 1, "cacheWritePerMTokUsd": 12.5 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Fable 5, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-mythos-5-1": {
-      "value": {
-        "inputPerMTokUsd": 10,
-        "outputPerMTokUsd": 50,
-        "cacheReadPerMTokUsd": 0.25,
-        "cacheWritePerMTokUsd": 12.5
-      },
+      "value": { "inputPerMTokUsd": 10, "outputPerMTokUsd": 50, "cacheReadPerMTokUsd": 0.25, "cacheWritePerMTokUsd": 12.5 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Mythos 5.1, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-mythos-5-2": {
-      "value": {
-        "inputPerMTokUsd": 8,
-        "outputPerMTokUsd": 40,
-        "cacheReadPerMTokUsd": 0.2,
-        "cacheWritePerMTokUsd": 10
-      },
+      "value": { "inputPerMTokUsd": 8, "outputPerMTokUsd": 40, "cacheReadPerMTokUsd": 0.2, "cacheWritePerMTokUsd": 10 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Mythos 5.2, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-opus-5": {
-      "value": {
-        "inputPerMTokUsd": 5,
-        "outputPerMTokUsd": 25,
-        "cacheReadPerMTokUsd": 0.5,
-        "cacheWritePerMTokUsd": 6.25
-      },
+      "value": { "inputPerMTokUsd": 5, "outputPerMTokUsd": 25, "cacheReadPerMTokUsd": 0.5, "cacheWritePerMTokUsd": 6.25 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Opus 5, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-sonnet-5": {
-      "value": {
-        "inputPerMTokUsd": 2,
-        "outputPerMTokUsd": 10,
-        "cacheReadPerMTokUsd": 0.2,
-        "cacheWritePerMTokUsd": 2.5
-      },
+      "value": { "inputPerMTokUsd": 2, "outputPerMTokUsd": 10, "cacheReadPerMTokUsd": 0.2, "cacheWritePerMTokUsd": 2.5 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Sonnet 5, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-opus-4-8": {
-      "value": {
-        "inputPerMTokUsd": 5,
-        "outputPerMTokUsd": 25,
-        "cacheReadPerMTokUsd": 0.5,
-        "cacheWritePerMTokUsd": 6.25
-      },
+      "value": { "inputPerMTokUsd": 5, "outputPerMTokUsd": 25, "cacheReadPerMTokUsd": 0.5, "cacheWritePerMTokUsd": 6.25 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Opus 4.8, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-opus-4-5-20251101-v1:0": {
-      "value": {
-        "inputPerMTokUsd": 5,
-        "outputPerMTokUsd": 25,
-        "cacheReadPerMTokUsd": 0.5,
-        "cacheWritePerMTokUsd": 6.25
-      },
+      "value": { "inputPerMTokUsd": 5, "outputPerMTokUsd": 25, "cacheReadPerMTokUsd": 0.5, "cacheWritePerMTokUsd": 6.25 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Opus 4.5, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/us.anthropic.claude-opus-4-1-20250805-v1:0": {
-      "value": {
-        "inputPerMTokUsd": 15,
-        "outputPerMTokUsd": 75,
-        "cacheReadPerMTokUsd": 1.5,
-        "cacheWritePerMTokUsd": 18.75
-      },
+      "value": { "inputPerMTokUsd": 15, "outputPerMTokUsd": 75, "cacheReadPerMTokUsd": 1.5, "cacheWritePerMTokUsd": 18.75 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Opus 4.1, US, 5-minute cache writes only.",
       "confidence": "declared",
@@ -507,6 +462,76 @@
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json (published 2026-12-23, read 2026-12-26): gpt-oss-120b, US East (N. Virginia), Standard, USD per 1M tokens (listed per 1K): input $0.15, output $0.60; no cache rate is listed. The same in Ohio, Oregon and Stockholm; other Regions cost up to 1.55 times this (London: input $0.23, output $0.93). NOT held here: another Region's rate, and the flex, priority and batch rates.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "hyperbolic/glm-5.3-flash": {
+      "value": { "inputPerMTokUsd": 0.15, "outputPerMTokUsd": 0.5, "cacheReadPerMTokUsd": 0.03 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.15, cached input $0.03, output $0.5.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/glm-5.3": {
+      "value": { "inputPerMTokUsd": 1.4, "outputPerMTokUsd": 4.4, "cacheReadPerMTokUsd": 0.26 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $1.4, cached input $0.26, output $4.4.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/kimi-k3": {
+      "value": { "inputPerMTokUsd": 3, "outputPerMTokUsd": 15, "cacheReadPerMTokUsd": 0.3 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $3, cached input $0.3, output $15.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/minimax-m3": {
+      "value": { "inputPerMTokUsd": 0.3, "outputPerMTokUsd": 1.2, "cacheReadPerMTokUsd": 0.06 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.3, cached input $0.06, output $1.2.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/deepseek-v4.1-flash": {
+      "value": { "inputPerMTokUsd": 0.3, "outputPerMTokUsd": 1.2, "cacheReadPerMTokUsd": 0.006 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.3, cached input $0.006, output $1.2.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/deepseek-v4-flash-0731": {
+      "value": { "inputPerMTokUsd": 0.06, "outputPerMTokUsd": 0.18, "cacheReadPerMTokUsd": 0.015 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.06, cached input $0.015, output $0.18.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/nemotron-3-ultra-550b-a55b": {
+      "value": { "inputPerMTokUsd": 0.5, "outputPerMTokUsd": 2.2, "cacheReadPerMTokUsd": 0.1 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.5, cached input $0.1, output $2.2.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/step-5-preview": {
+      "value": { "inputPerMTokUsd": 1, "outputPerMTokUsd": 2.7, "cacheReadPerMTokUsd": 0.1 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $1, cached input $0.1, output $2.7.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/mimo-v2.6-flash": {
+      "value": { "inputPerMTokUsd": 0.14, "outputPerMTokUsd": 0.28, "cacheReadPerMTokUsd": 0.0028 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.14, cached input $0.0028, output $0.28.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/hy4-preview": {
+      "value": { "inputPerMTokUsd": 0.834, "outputPerMTokUsd": 2.501, "cacheReadPerMTokUsd": 0.042 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.834, cached input $0.042, output $2.501.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
     }
   }
 }

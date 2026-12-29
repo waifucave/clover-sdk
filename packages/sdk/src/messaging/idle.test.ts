@@ -117,6 +117,23 @@ describe("IdleSubscriptionStore (WS-10 §14 one-shot subscription + notice firin
     expect(queue.pendingCount("sub-1")).toBe(1);
     expect(queue.pendingCount("sub-2")).toBe(1);
   });
+  test("a queue listener that throws does not lose the other subscribers' notices", () => {
+    const store = createIdleSubscriptionStore();
+    const queue = createNotificationQueue();
+    const heard: string[] = [];
+    queue.subscribe?.(() => {
+      throw new Error("the listener fell over");
+    });
+    queue.subscribe?.((ownerKey) => void heard.push(ownerKey));
+    store.subscribe({ messageId: "m1", subscriberKey: "session:first", targetKey: "session:target" }, 1000);
+    store.subscribe({ messageId: "m2", subscriberKey: "session:second", targetKey: "session:target" }, 1000);
+
+    expect(store.fireIdle("session:target", 2000, () => false, queue, "the target")).toBe(2);
+    expect(queue.pendingCount("session:first")).toBe(1);
+    expect(queue.pendingCount("session:second")).toBe(1);
+    expect(heard).toEqual(["session:first", "session:second"]);
+  });
+
   test("computeReducedStatus is evaluated PER SUBSCRIBER -- two subscribers of the same target can get different notice kinds", () => {
     const store = createIdleSubscriptionStore();
     const queue = createNotificationQueue();

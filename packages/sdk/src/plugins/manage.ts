@@ -194,16 +194,43 @@ async function writeJsonAtomicNoLock(path: string, data: unknown): Promise<void>
   }
 }
 
-async function readInstalledPluginsFile(o: PluginManagerOptions): Promise<InstalledPluginsFileV2> {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * One of the two management files, read whole: `undefined` when it is not there. A file that is there
+ * and cannot be read as what it should be is REFUSED by name, the way a malformed settings file is --
+ * read as empty, the next write would replace it. It is never rewritten or repaired here.
+ */
+async function readManagementFile(path: string): Promise<Record<string, unknown> | undefined> {
+  let raw: string;
   try {
-    const raw = await readFile(installedPluginsPath(o), "utf8");
-    const parsed = JSON.parse(raw) as Partial<InstalledPluginsFileV2> | null;
-    const plugins = parsed !== null && typeof parsed === "object" && typeof parsed.plugins === "object" && parsed.plugins !== null ? (parsed.plugins as Record<string, InstalledPluginRecordV2[]>) : {};
-    return { version: 2, plugins };
+    raw = await readFile(path, "utf8");
   } catch (err) {
-    if (isEnoent(err)) return { version: 2, plugins: {} };
+    if (isEnoent(err)) return undefined;
     throw err;
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new PluginManagerError(`${path}: malformed JSON (${(err as Error).message}); fix it by hand first`);
+  }
+  if (!isPlainObject(parsed)) throw new PluginManagerError(`${path}: expected a JSON object at the top level; fix it by hand first`);
+  return parsed;
+}
+
+async function readInstalledPluginsFile(o: PluginManagerOptions): Promise<InstalledPluginsFileV2> {
+  const path = installedPluginsPath(o);
+  const parsed = await readManagementFile(path);
+  if (parsed === undefined || parsed["plugins"] === undefined) return { version: 2, plugins: {} };
+  const plugins = parsed["plugins"];
+  if (!isPlainObject(plugins)) throw new PluginManagerError(`${path}: "plugins" is not an object; fix it by hand first`);
+  for (const [key, records] of Object.entries(plugins)) {
+    if (!Array.isArray(records) || !records.every(isPlainObject)) throw new PluginManagerError(`${path}: the entry for "${key}" is not a list of install records; fix it by hand first`);
+  }
+  return { version: 2, plugins: plugins as Record<string, InstalledPluginRecordV2[]> };
 }
 
 // --- known_marketplaces.json: written under a `.lock`, bounded retries, degrade-not-refuse (F15) --
@@ -233,7 +260,10 @@ async function withMarketplacesLock<T>(path: string, fn: () => Promise<T>): Prom
       acquired = true;
       break;
     } catch (err) {
-      if ((err as { code?: string } | undefined)?.code !== "EEXIST") throw err;
+      const code = (err as { code?: string } | undefined)?.code;
+      // No plugins folder yet: nothing is in it to guard, and the read inside `fn` finds no file.
+      if (code === "ENOENT") break;
+      if (code !== "EEXIST") throw err;
       await new Promise((r) => setTimeout(r, MARKETPLACES_LOCK_RETRY_DELAY_MS));
     }
   }
@@ -255,14 +285,18 @@ async function withMarketplacesLock<T>(path: string, fn: () => Promise<T>): Prom
 }
 
 async function readKnownMarketplacesFile(o: PluginManagerOptions): Promise<KnownMarketplacesFile> {
-  try {
-    const raw = await readFile(knownMarketplacesPath(o), "utf8");
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as KnownMarketplacesFile) : {};
-  } catch (err) {
-    if (isEnoent(err)) return {};
-    throw err;
+  const path = knownMarketplacesPath(o);
+  const parsed = await readManagementFile(path);
+  if (parsed === undefined) return {};
+  for (const [name, record] of Object.entries(parsed)) {
+    if (!isPlainObject(record) || !isPlainObject(record["source"])) throw new PluginManagerError(`${path}: the entry for "${name}" is not a marketplace record; fix it by hand first`);
   }
+  return parsed as KnownMarketplacesFile;
+}
+
+/** The record the file itself holds under `name`: a name every object answers to ("constructor", "toString") is not one. */
+function knownMarketplace(file: KnownMarketplacesFile, name: string): KnownMarketplaceRecord | undefined {
+  return Object.hasOwn(file, name) ? file[name] : undefined;
 }
 
 async function writeKnownMarketplacesFile(path: string, file: KnownMarketplacesFile): Promise<void> {
@@ -416,7 +450,7 @@ export async function removeMarketplace(o: PluginManagerOptions, name: string): 
   const path = knownMarketplacesPath(o);
   await withMarketplacesLock(path, async () => {
     const file = await readKnownMarketplacesFile(o);
-    if (!(name in file)) throw new PluginManagerError(`marketplace "${name}" is not known`);
+    if (knownMarketplace(file, name) === undefined) throw new PluginManagerError(`marketplace "${name}" is not known`);
     delete file[name];
     await writeKnownMarketplacesFile(path, file);
   });
@@ -427,8 +461,9 @@ export async function updateMarketplace(o: PluginManagerOptions, name?: string):
   await withMarketplacesLock(path, async () => {
     const file = await readKnownMarketplacesFile(o);
     const names = name !== undefined ? [name] : Object.keys(file);
+    if (names.length === 0) return; // nothing known: nothing to refresh, and nothing to write
     for (const n of names) {
-      const rec = file[n];
+      const rec = knownMarketplace(file, n);
       if (rec === undefined) throw new PluginManagerError(`marketplace "${n}" is not known`);
       if (rec.source.source !== "directory") {
         throw new PluginManagerError(`marketplace "${n}" has source kind "${rec.source.source}", which this build cannot refresh (no network)`);
@@ -446,7 +481,7 @@ export async function updateMarketplace(o: PluginManagerOptions, name?: string):
 
 async function resolvePluginSourcePath(o: PluginManagerOptions, name: string, marketplace: string): Promise<{ installPath: string; version: string | undefined }> {
   const marketplaces = await readKnownMarketplacesFile(o);
-  const rec = marketplaces[marketplace];
+  const rec = knownMarketplace(marketplaces, marketplace);
   if (rec === undefined) throw new PluginManagerError(`marketplace "${marketplace}" is not known -- add it first`);
   if (rec.source.source !== "directory") {
     throw new PluginManagerError(`marketplace "${marketplace}" has source kind "${rec.source.source}", which this build cannot install from (no network)`);

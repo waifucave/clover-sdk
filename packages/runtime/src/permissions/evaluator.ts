@@ -264,6 +264,8 @@ export interface AutoEngineVerdict {
   // implementation (auto/engine.ts) signals the NEED here rather than calling ctx.promptStage
   // itself, so mechanism attribution (canUseTool vs. hook vs. autoEngine) stays correct.
   fallbackToPrompt?: boolean;
+  /** A failed review needs human approval once per action and turn. */
+  reviewUnavailable?: "ask" | "repeat";
 }
 export interface AutoEngine {
   // T6 never calls this (the `auto` mode arm is a placeholder identical to `default`'s own baseline
@@ -291,7 +293,7 @@ export interface AutoEngine {
   // reasoning — see AutoEngineVerdict.fallbackToPrompt's comment for the identical precedent one
   // level up). Optional: NO_OPINION_AUTO_ENGINE has no audit sink to write to, so omitting it is a
   // safe no-op there.
-  noteHeadlessFallbackDenial?(call: PermissionCall, ctx: EvaluationContext): void | Promise<void>;
+  noteHeadlessFallbackDenial?(call: PermissionCall, ctx: EvaluationContext, reasonCode?: string): void | Promise<void>;
 }
 
 // --- SpecialChecks seam (T7 fills) --------------------------------------------------------------------
@@ -342,6 +344,8 @@ export interface EvaluationContext {
    * outside a turn (and in every hand-built test context): the request then waits as it always has.
    */
   signal?: AbortSignal;
+  /** Only the turn loop owns this set. Patch probes and host receipts are separate evaluations. */
+  reviewPrompts?: Set<string>;
   // RULING P3-L (fix wave, P3 close-out): the engine-owned session root -- see registry.ts's own
   // ToolExecutionContext.session.getSessionRoot doc comment. Distinct from `cwd` (which drifts with
   // every `cd`): moved only by EnterWorktree/ExitWorktree. Consumed today by CronCreate(durable)'s
@@ -1596,11 +1600,15 @@ function formatRuleRef(entry: SourcedRuleEntry): string {
 }
 
 function ruleDenialMessage(entry: SourcedRuleEntry): string {
-  return `Denied by permission rule: ${formatRuleRef(entry)}`;
+  // The host has the exact rule in ruleRef. The model already has its call,
+  // and a saved pattern can contain a whole command or an absolute path.
+  return entry.rule.isBareEquivalent
+    ? `Denied by permission rule: ${entry.ruleValue.toolName}`
+    : `Denied by permission rule for this ${entry.ruleValue.toolName} call.`;
 }
 
 function ruleAskUnresolvedMessage(entry: SourcedRuleEntry): string {
-  return `Denied: ask rule ${formatRuleRef(entry)} requires approval and no prompt handler answered it`;
+  return `A permission rule requires approval for this ${entry.ruleValue.toolName} call. No approval was received, so the call did not run.`;
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -1926,9 +1934,8 @@ export const PLAN_WRITE_WITHHELD_MESSAGE = "Denied: plan mode withholds file/she
 
 // Task 12 (WS-07 §10.6-5, VERBATIM, stable): "Model-visible denial is a stable short string
 // ('Blocked by classifier')" — deliberately NOT following this file's own house style of a
-// "Denied: ... (WS-07 §n)" prefix/suffix: the whole point is that the model cannot distinguish a
-// genuine classifier "deny" from a "no_verdict" fail-closed denial from any other classifier
-// failure mode. Detailed reasoning goes to the AUDIT stream only (auto/engine.ts's own
+// "Denied: ... (WS-07 §n)" prefix/suffix. An unavailable review instead asks for human
+// approval. Detailed reasoning goes to the AUDIT stream only (auto/engine.ts's own
 // AutoAuditRecord.auditReason, redacted) — never here. Re-exported (not re-defined) from
 // auto/engine.ts so there is exactly one source of truth.
 export const BLOCKED_BY_CLASSIFIER_MESSAGE = "Blocked by classifier";
@@ -2282,15 +2289,44 @@ async function resolveAutoDecision(
   ctx: EvaluationContext,
   policyVersion: number,
   carriedTransform: Record<string, unknown> | undefined,
+  reason?: string,
+  blockedPath?: string,
 ): Promise<PermissionDecisionRecord> {
   const verdict = await ctx.autoEngine.classify(call, ctx);
+  const context = reason === undefined ? "" : `${reason} `;
+
+  if (verdict.reviewUnavailable !== undefined && verdict.verdict === "no_verdict") {
+    const meta: PromptStageMeta = {
+      decisionReason: `${context}Automatic review could not be completed. Do you approve this action?`,
+      ...(blockedPath !== undefined ? { blockedPath } : {}),
+      ...(call.toolUseId !== undefined ? { toolUseID: call.toolUseId } : {}),
+      ...(call.agentId !== undefined ? { agentID: call.agentId } : {}),
+    };
+    if (verdict.reviewUnavailable === "ask" && !ctx.signal?.aborted) {
+      // A hook can veto a request. Its allow alone cannot stand in for the
+      // person's approval when the reviewer could not decide.
+      const hook = await tryPermissionRequestHook(call, ctx, meta, policyVersion, carriedTransform);
+      if (hook?.decision === "deny") return hook;
+      if (!ctx.signal?.aborted) {
+        const answer = await ctx.promptStage.prompt(call, ctx, meta);
+        if (answer !== null) return buildRecordFromPromptResult(answer, policyVersion, carriedTransform);
+      }
+    }
+    await ctx.autoEngine.noteHeadlessFallbackDenial?.(call, ctx, verdict.reviewUnavailable === "repeat" ? "review_already_requested" : "review_unavailable_no_approval");
+    return {
+      decision: "deny", mechanism: "autoEngine", policyVersion,
+      message: verdict.reviewUnavailable === "repeat"
+        ? "Approval was already requested this turn. This call did not run. Wait for a new request."
+        : "Automatic review was unavailable and no approval was received. Ask the user before retrying.",
+      ...(carriedTransform !== undefined ? { transformedInput: carriedTransform } : {}),
+    };
+  }
 
   if (!verdict.fallbackToPrompt) {
     if (verdict.verdict === "allow") {
       return { decision: "allow", mechanism: "autoEngine", policyVersion, ...(carriedTransform !== undefined ? { transformedInput: carriedTransform } : {}) };
     }
-    // "deny" or "no_verdict" — both fail closed with the IDENTICAL stable string (WS-07 §10.6-5:
-    // the model must never be able to distinguish a genuine block from a classifier failure mode).
+    // A real block and other abstentions still have the same stable message.
     return {
       decision: "deny",
       mechanism: "autoEngine",
@@ -2304,7 +2340,8 @@ async function resolveAutoDecision(
   // would-prompt call uses — a null promptStage answer still fails closed here, exactly like every
   // other mode's own generic fallback (headless = denied-and-continue, never a hang).
   const meta: PromptStageMeta = {
-    decisionReason: "auto-mode fallback: the classifier is paused after repeated blocks (WS-07 §10.5)",
+    decisionReason: `${context}Automatic review is paused after repeated blocks. Do you approve this action?`,
+    ...(blockedPath !== undefined ? { blockedPath } : {}),
     ...(call.toolUseId !== undefined ? { toolUseID: call.toolUseId } : {}),
     ...(call.agentId !== undefined ? { agentID: call.agentId } : {}),
   };
@@ -2539,7 +2576,7 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
       policyVersion,
       source: readBlockEntry.source,
       ruleRef: formatRuleRef(readBlockEntry),
-      message: `Denied: deny rule ${formatRuleRef(readBlockEntry)} blocks writes to this path (WS-07 §3.1)`,
+      message: "A permission rule blocks reading this path, so the write did not run.",
       ...(carriedTransform !== undefined ? { transformedInput: carriedTransform } : {}),
     };
   }
@@ -2719,7 +2756,7 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
           policyVersion,
           source: askEntry.source,
           ruleRef: formatRuleRef(askEntry),
-          message: ruleDenialMessage(askEntry),
+          message: "A permission rule requires approval. The call did not run because dontAsk mode cannot request it.",
           ...(carriedTransform !== undefined ? { transformedInput: carriedTransform } : {}),
         };
       }
@@ -2966,7 +3003,7 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
     // (below), in auto and plan alike -- no classifier verdict clears a protected write or a critical
     // removal that will run unsandboxed.
     if (policy.mode === "auto" && !sandboxEscape) {
-      return await resolveAutoDecision(effectiveCall, ctx, policyVersion, carriedTransform);
+      return await resolveAutoDecision(effectiveCall, ctx, policyVersion, carriedTransform, modeResult.message, modeResult.blockedPath);
     }
 
     // Task 12 (WS-07 §6.5's plan classifier borrow, applied to its own §6.7/§6.8 table rows):
@@ -3055,7 +3092,7 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
   // only/bounded-edit at stage 4, no surviving (unsuspended) narrow allow at stage 5 — send it to
   // the classifier.
   if (policy.mode === "auto") {
-    return await resolveAutoDecision(effectiveCall, ctx, policyVersion, carriedTransform);
+    return await resolveAutoDecision(effectiveCall, ctx, policyVersion, carriedTransform, shellGate?.reason);
   }
 
   if (policy.mode === "dontAsk") {
@@ -3078,6 +3115,7 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
   // applies here identically. No `sessionBypassEnabled` gate here (judgment call, documented):
   // unlike §6.8's critical-removal row, WS-07 §6.5's own exploratory-shell sentence names no
   // bypass carve-out for this specific bucket.
+  let reviewReason: string | undefined;
   if (policy.mode === "plan" && isAutoModeDuringPlanEnabled(ctx)) {
     const verdict = await ctx.autoEngine.classify(effectiveCall, ctx);
     if (verdict.verdict === "allow") {
@@ -3092,12 +3130,19 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
         ...(carriedTransform !== undefined ? { transformedInput: carriedTransform } : {}),
       };
     }
-    // "no_verdict" -- falls through to stage 6 below, unchanged.
+    // Keep provider diagnostics private. This text is for an existing approval prompt.
+    if (ctx.autoEngine === NO_OPINION_AUTO_ENGINE || verdict.reasonCode === "p2_no_real_classifier") {
+      reviewReason = "This action needs your approval in plan mode.";
+    } else {
+      reviewReason = verdict.fallbackToPrompt
+        ? "Automatic review is paused after repeated blocks. Please review this action."
+        : "The automatic review returned no decision. Please review this action.";
+    }
   }
 
   // --- Stage 6: canUseTool -------------------------------------------------------------------
   const stage6Meta: PromptStageMeta = {
-    decisionReason: shellGate?.reason ?? "unmatched action reached the prompt stage",
+    decisionReason: shellGate?.reason ?? reviewReason ?? "unmatched action reached the prompt stage",
     ...(effectiveCall.toolUseId !== undefined ? { toolUseID: effectiveCall.toolUseId } : {}),
     ...(effectiveCall.agentId !== undefined ? { agentID: effectiveCall.agentId } : {}),
   };

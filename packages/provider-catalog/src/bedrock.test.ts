@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { scaleBedrockPrice } from "./bedrock.ts";
 import { bedrockInferenceId, bedrockModelForRegion, loadCatalog, modelEnded, successorOf } from "./index.ts";
 
 const catalog = loadCatalog();
@@ -90,4 +91,10 @@ test("saved short keys have a matching wire profile and price, explicit choices 
   for (const m of rows.filter((m) => !m.displayName.includes("Automatic"))) {
     expect(bedrockInferenceId(m.upstreamId, "us-east-1")).toBe(m.upstreamId);
   }
+});
+
+test("an announced price change is scaled for a place with the rest of the price", () => {
+  const from = "2027-01-01T00:00:00Z";
+  const price = { inputPerMTokUsd: 1, outputPerMTokUsd: 2, changes: [{ from, inputPerMTokUsd: 2, outputPerMTokUsd: 4 }] };
+  expect(scaleBedrockPrice(price, 1.1).changes).toEqual([{ from, inputPerMTokUsd: 2.2, outputPerMTokUsd: 4.4 }]);
 });

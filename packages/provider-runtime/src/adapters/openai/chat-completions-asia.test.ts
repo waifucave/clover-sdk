@@ -539,12 +539,13 @@ describe("Ant Ling's retirements", () => {
   const row = (id: string) => catalog.models.find((m) => m.key === `ant-ling/${id}`)!;
   test("the 2.6 models, retired on 15 November, are ended and name their replacement", () => {
     for (const id of ["Ling-2.6-1T", "Ring-2.6-1T", "Ling-2.6-flash"]) {
-      expect([id, modelEnded(row(id)), successorOf(catalog, `ant-ling/${id}`)?.upstreamId]).toEqual([id, true, "Ling-3.1-flash"]);
+      expect([id, modelEnded(row(id)), successorOf(catalog, `ant-ling/${id}`)?.upstreamId]).toEqual([id, true, "Ling-3.3-flash"]);
     }
   });
-  test("the 3.0 Flash models end on 31 December", () => {
-    for (const id of ["Ling-3.0-flash", "Ling-3.0-flash-VL"]) {
-      expect([id, modelEnded(row(id), new Date("2026-12-30T00:00:00Z")), modelEnded(row(id), new Date("2027-01-01T00:00:00Z"))]).toEqual([id, false, true]);
+  test("the 3.0 Flash models end on 31 December, each with the model the page names", () => {
+    for (const [id, to] of [["Ling-3.0-flash", "Ling-3.3-flash"], ["Ling-3.0-flash-VL", "Ling-3.2-flash"]] as const) {
+      const after = new Date("2027-01-01T00:00:00Z");
+      expect([id, modelEnded(row(id), new Date("2026-12-30T00:00:00Z")), modelEnded(row(id), after), successorOf(catalog, `ant-ling/${id}`, after)?.upstreamId]).toEqual([id, false, true, to]);
     }
   });
 });
@@ -565,9 +566,9 @@ describe("Ant Ling's current models", () => {
 // "Requests to other model IDs are routed to Intern-S2" from 9 November: https://internlm.intern-ai.org.cn/docEn/docs/Models/
 describe("InternLM's models", () => {
   test("Intern-S2 is offered and takes the S1 rows' place", async () => {
-    for (const id of ["intern-s1", "intern-s1-mini", "intern-s1-pro"]) {
+    for (const id of ["intern-s1", "intern-s1-mini", "intern-s1-pro", "internvl3.5-latest"]) {
       const row = catalog.models.find((m) => m.key === `internlm/${id}`)!;
-      expect([id, modelEnded(row), successorOf(catalog, `internlm/${id}`)?.upstreamId]).toEqual([id, true, "intern-s2"]);
+      expect([id, modelEnded(row), successorOf(catalog, `internlm/${id}`, new Date("2026-12-30T00:00:00Z"))?.upstreamId]).toEqual([id, true, "intern-s2"]);
     }
     expect((await bodyOf("internlm/intern-s2", OFF))["thinking_mode"]).toBe(false);
   });
@@ -651,6 +652,91 @@ describe("Xiaomi's retired V2.5 models", () => {
     for (const row of retired) {
       const to = row.upstreamId.endsWith("-pro") ? "mimo-v2.6-pro" : "mimo-v2.6-flash";
       expect([row.key, modelEnded(row), successorOf(catalog, row.key)?.upstreamId]).toEqual([row.key, true, to]);
+    }
+  });
+});
+
+// Same API as the China site: https://platform.stepfun.ai/docs/en/api-reference/chat/chat-completion-create
+describe("StepFun International's limit field", () => {
+  test("is max_tokens", async () => {
+    const body = await bodyOf("stepfun-intl/step-5", { maxOutputTokens: 1000 });
+    expect([body["max_tokens"], body["max_completion_tokens"]]).toEqual([1000, undefined]);
+  });
+});
+
+// `max_tokens` is its field: https://docs.siliconflow.cn/cn/api-reference/chat-completions/chat-completions
+describe("SiliconFlow China's limit field", () => {
+  test("is max_tokens on a discovered model", async () => {
+    const seen = stubFetch(DONE_ANSWER);
+    await collect(adapter.streamTurn(
+      { model: "deepseek-ai/DeepSeek-V4-Flash", messages: [{ role: "user", content: "Hello." }], maxOutputTokens: 1000 },
+      testContext({ providerId: "siliconflow-cn", baseUrl: "https://api.siliconflow.cn/v1" }),
+    ));
+    expect([seen.bodies[0]!["max_tokens"], seen.bodies[0]!["max_completion_tokens"]]).toEqual([1000, undefined]);
+  });
+});
+
+// A whole answer's tool calls carry no `index`; two of them stay two.
+describe("InternLM's whole answer with two tool calls", () => {
+  test("reads both, each with its own id and arguments", async () => {
+    const calls = [
+      { id: "call_1", type: "function", function: { name: "weather", arguments: '{"city":"Oslo"}' } },
+      { id: "call_2", type: "function", function: { name: "weather", arguments: '{"city":"Lima"}' } },
+    ];
+    stubFetch({ status: 200, body: { id: "1", model: "intern-s2", choices: [{ index: 0, message: { role: "assistant", content: "", tool_calls: calls }, finish_reason: "tool_calls" }] } });
+    const tools = [{ name: "weather", description: "The weather.", inputSchema: { type: "object", properties: {} } }];
+    const message = assembledToMessage(await foldProviderStream(adapter.streamTurn({ model: "intern-s2", messages: [{ role: "user", content: "Both?" }], tools }, testContext({ providerId: "internlm" }))), { providerId: "internlm", modelKey: "internlm/intern-s2", family: "openai" });
+    const used = (message.content as Array<{ type: string; id?: string; input?: unknown }>).filter((b) => b.type === "tool_use").map((b) => [b.id, b.input]);
+    expect(used).toEqual([["call_1", { city: "Oslo" }], ["call_2", { city: "Lima" }]]);
+  });
+});
+
+// `max_tokens` is the one limit its reference lists: https://github.com/OpenSenseNova/SenseNova6.8/blob/main/API.md
+describe("SenseNova's limit field", () => {
+  test("is max_tokens", async () => {
+    for (const key of ["sensenova/deepseek-v4-flash", "sensenova/glm-5.2"]) {
+      const body = await bodyOf(key, { maxOutputTokens: 1000 });
+      expect([key, body["max_tokens"], body["max_completion_tokens"]]).toEqual([key, 1000, undefined]);
+    }
+  });
+});
+
+// Model Studio's codes are the same in every region: https://www.alibabacloud.com/help/en/model-studio/error-code
+describe("Alibaba US's refusals", () => {
+  test("an account in arrears is told as billing", async () => {
+    stubFetch({ status: 400, body: { error: { code: "Arrearage", message: "account in arrears" } } });
+    const events = await collect(adapter.streamTurn({ model: "qwen3.8-max", messages: [{ role: "user", content: "Hello." }] }, testContext({ providerId: "alibaba-us", baseUrl: "https://ws-1.us-east-1.maas.aliyuncs.com/compatible-mode/v1" })));
+    expect(ending(events)).toBe("error:billing");
+  });
+});
+
+// "The existing API entry point will be discontinued" on 2027-01-26: https://internlm.intern-ai.org.cn/docEn/docs/Models/
+describe("InternLM's current address", () => {
+  test("its rows end with it", () => {
+    for (const id of ["intern-s2", "intern-latest"]) {
+      const row = catalog.models.find((m) => m.key === `internlm/${id}`)!;
+      expect([id, modelEnded(row, new Date("2027-01-25T00:00:00Z")), modelEnded(row, new Date("2027-01-26T00:00:00Z")), row.endsOn?.value]).toEqual([id, false, true, "2027-01-26"]);
+    }
+  });
+});
+
+// 3.3 Flash takes 3.0 Flash's place on 31 December. No page says whether it takes `thinking`, so none is sent, and a
+// session that asks for it is not refused.
+describe("Ling 3.3 Flash and a thinking request", () => {
+  test("goes through, on or off, with no switch sent", async () => {
+    expect([(await bodyOf("ant-ling/Ling-3.3-flash", ON))["thinking"], (await bodyOf("ant-ling/Ling-3.3-flash", OFF))["thinking"]]).toEqual([undefined, undefined]);
+  });
+});
+
+// The international site's rows are the same service as `tencent-tokenhub-intl` at another address.
+describe("Tencent TokenHub's international-site rows", () => {
+  const tools = [{ name: "verdict", description: "Give the verdict.", inputSchema: { type: "object", properties: {} } }];
+  const toolChoice = { type: "tool" as const, name: "verdict" };
+  test("send the thinking switch and the tool choice as the other international rows do", async () => {
+    for (const providerId of ["tencent-tokenhub-intl", "tencent-tokenhub-intlsite"]) {
+      const on = await bodyOf(`${providerId}/hy4`, { ...ON, tools, toolChoice });
+      const off = await bodyOf(`${providerId}/hy4`, { ...OFF, tools, toolChoice });
+      expect([providerId, on["thinking"], on["tool_choice"], off["thinking"], off["tool_choice"]]).toEqual([providerId, undefined, "auto", { type: "disabled" }, { type: "function", function: { name: "verdict" } }]);
     }
   });
 });

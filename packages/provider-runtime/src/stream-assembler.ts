@@ -56,6 +56,8 @@ export interface AssembledUsage {
   speed?: string;
   /** 0.0.108: why a faster mode's request ran at standard speed. */
   speedNote?: string;
+  /** The window the server holds the model at, where only the server knows it. */
+  contextWindow?: number;
 }
 
 /** What a turn reports about its own reasoning. `blocks` are in-dialect (Anthropic-family) and complete; `summary`/`exposed` are foreign and never enter the content. */
@@ -376,6 +378,7 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
             ...(event.reportedCostUsd !== undefined ? { reportedCostUsd: event.reportedCostUsd } : {}),
             ...(event.speed !== undefined ? { speed: event.speed } : {}),
             ...(event.speedNote !== undefined ? { speedNote: event.speedNote } : {}),
+            ...(event.contextWindow !== undefined ? { contextWindow: event.contextWindow } : {}),
           };
           break;
         case "retry":

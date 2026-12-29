@@ -100,6 +100,14 @@ describe("a text is spoken", () => {
     expect(p.seen.map((s) => s.json)).toEqual([{ text: "One thing.", model_id: "eleven_flash_v2_5", language_code: "en" }, { text: "Another thing.", model_id: "eleven_flash_v2_5", language_code: "en", previous_text: "One thing." }]);
   });
 
+  test("ElevenLabs: a pace within what the model takes, none for one that takes none, and no language for the one that isn't told it", async () => {
+    const p = provider(() => new Response(sound(0.5)));
+    for (const m of ["eleven_flash_v2_5", "eleven_multilingual_v2", "eleven_v4"]) await speak(`elevenlabs/${m}`, p.url, "One.", { language: "de", speed: 2 });
+    expect(p.seen.map((s) => s.json)).toEqual([
+      { text: "One.", model_id: "eleven_flash_v2_5", language_code: "de", voice_settings: { speed: 1.2 } }, { text: "One.", model_id: "eleven_multilingual_v2", voice_settings: { speed: 1.2 } }, { text: "One.", model_id: "eleven_v4", language_code: "de" },
+    ]);
+  });
+
   test("ElevenLabs, with timing: pieces that count from their own beginning, or from the text's, come out the same", async () => {
     const piece = (chars: string, from: number) => ({ audio_base64: b64(sound(1)), alignment: { characters: [...chars], character_start_times_seconds: [...chars].map((_, i) => from + i / chars.length), character_end_times_seconds: [...chars].map((_, i) => from + (i + 1) / chars.length) } });
     for (const second of [0, 1]) {

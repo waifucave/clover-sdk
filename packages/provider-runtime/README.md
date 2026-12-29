@@ -157,6 +157,25 @@ JSON (`ConversationEvent`), in the order they happened. `talk.hear({ talk, audio
 the agent's text as it is written, and `talk.tell` the rest (`note`, `hush`, `listen`, `finish`, `stop`). A stream that ends without an `end` event is taken up with
 `talk.open({ talk, again: true })`; a conversation nobody reads for five seconds is over. What a model has no place for is left out here, not refused.
 
+## Image generation
+
+```ts
+import { IMAGE_MODELS } from "@waifucave/clover-provider-catalog";
+import { makeImages } from "@waifucave/clover-provider-runtime";
+
+const { images, costUsd } = await makeImages({
+  model: "openai/gpt-image-2.6-flare", // an id from IMAGE_MODELS whose `built` is true
+  prompt: "a red boat on a lake",
+  images: [{ bytes, format: "png" }], // optional: pictures to change or to go by; `mask` beside them where the row takes one
+  size: "1536x1024", // optional, like `aspectRatio`, `quality`, `count`, `format` and `transparent`
+  apiKey,
+});
+```
+
+Each picture comes back as its bytes and its format. What the model's row doesn't list is refused before anything is sent. OpenAI's and Google's models are
+called; the others are listed with `built: false`. The key works as for `transcribe`, and so do failures; a prompt the provider refuses is a `capability` error
+with its reason. A failed call isn't tried again unless `retries` says so, since a picture whose answer was lost may be paid for.
+
 ## Supported public API and versioning (0.0.56)
 
 **What is supported.** Every name exported from the two entry points below, with the types they

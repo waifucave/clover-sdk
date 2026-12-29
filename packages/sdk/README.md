@@ -61,6 +61,11 @@ with. It ships no adapter and no process-level singleton; those are host composi
 under. The main entry has them too, and brings the whole model catalog with it; this one is for a
 thread that answers only that question and should not load 8 MB for it.
 
+**`@waifucave/clover-agent-sdk/acp`** — the Agent Client Protocol (v1), both sides: `RpcPeer`, a JSON-RPC 2.0
+peer over NDJSON, with tolerant readers of the protocol's shapes, and `serveAcpAgent` /
+`runAcpAgentOnStdio`, which run the SDK's coding agent as an ACP agent on `query()`. A tool call is
+allowed only by the client's own answer: options that would allow tools beforehand are refused.
+
 **`@waifucave/clover-agent-sdk/tools`** (since 0.0.3) — Winter's default tools, declared and
 implemented once:
 
@@ -92,8 +97,8 @@ build (`BrandProfile.envPrefix`); a rebranded host reads the identical suffix un
 | `WINTER_DISABLE_BACKGROUND_TASKS` | off | A hard kill switch with two effects together: it drops `run_in_background` from the Agent tool's own advertised schema entirely, and it forces every subagent spawn to the foreground unconditionally (outranking a definition's own `background: true`, a fork, and an explicit `run_in_background: true` alike). |
 | `WINTER_BACKGROUND_BY_DEFAULT` | on (background) | A softer opt-out than the kill switch above: a falsy value (`0`/`false`/`no`/`off`, case-insensitive) restores the pre-0.0.16 default (an unflagged spawn runs in the FOREGROUND) without removing `run_in_background` from the schema — the model can still ask for either explicitly either way. `Options.backgroundByDefault` (see below) wins over this variable in either direction when both are set. |
 | `WINTER_PRINT_BG_WAIT_CEILING_MS` | `600000` (10 minutes) | How long a closed-input session holds its result for a still-running background agent/workflow before sweeping it as stopped. `0` waits indefinitely. |
-| `WINTER_EMIT_SESSION_STATE_EVENTS` | off | Truthy (`1`/`true`) emits `system/session_state_changed` frames (`running`/`idle`) as a turn starts and ends. Absent, the frame stream is unchanged from before this existed. |
-| `WINTER_DISABLE_GIT_INSTRUCTIONS` | off | Truthy disables the git status/instructions section of the system prompt outright, overriding `Settings.includeGitInstructions` in either direction. A falsy value (`0`/`false`/`no`/`off`) explicitly re-enables it even when the setting says otherwise. |
+| `WINTER_EMIT_SESSION_STATE_EVENTS` | off | Truthy (`1`/`true`) emits `system/session_state_changed` frames (`running`/`idle`) as a turn starts and ends. `idle` comes after the turn's `result`, and a `query()` with a single prompt ends at that `result`: only one with a prompt stream sees `idle`. Absent, the frame stream is unchanged from before this existed. |
+| `WINTER_DISABLE_GIT_INSTRUCTIONS` | off | Any value but a falsy one disables the git status/instructions section of the system prompt outright, overriding `Settings.includeGitInstructions` in either direction. A falsy value (`0`/`false`/`no`/`off`, case-insensitive) explicitly re-enables it even when the setting says otherwise. An empty one counts as unset. |
 | `WINTER_DISABLE_EXPLORE_INHERIT_CAP` | off | Truthy opts a first-party Anthropic session out of the Explore built-in's own model cap (which otherwise caps a Fable-tier session's Explore spawn down to Opus). |
 | `WINTER_FORK_SUBAGENT` | off | Truthy enables `subagent_type: "fork"` for the session (mirrors `CLAUDE_CODE_FORK_SUBAGENT`). `Options.forkSubagent` (below) wins over this variable in either direction. |
 | `WINTER_WEB_FETCH_AGENT` | off | Truthy makes the `web-fetch` built-in agent type available (off by default, like claude's own). |

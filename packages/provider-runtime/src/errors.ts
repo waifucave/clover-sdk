@@ -55,8 +55,10 @@ export function parseProviderErrorCode(body: string): string | undefined {
   // there is one, is the TOP-LEVEL `code`. Reached only when `error` is a string, so the structured
   // envelope below — OpenAI's, Anthropic's, Gemini's — is read exactly as before.
   if (typeof error === "string") return parseFlatError(body)?.code;
-  if (error === null || typeof error !== "object") return undefined;
-  const envelope = error as { code?: unknown; type?: unknown; status?: unknown };
+  // Cerebras, and older vLLM, answer with no envelope: `{"message", "type", "param", "code"}` at the top.
+  const bare = error === undefined && typeof (err as { message?: unknown } | null | undefined)?.message === "string" ? err : error;
+  if (bare === null || typeof bare !== "object") return undefined;
+  const envelope = bare as { code?: unknown; type?: unknown; status?: unknown };
   for (const candidate of [envelope.code, envelope.type, envelope.status]) {
     if (typeof candidate === "string" && candidate.length > 0) return candidate;
   }
@@ -162,7 +164,7 @@ function googleRetryDelay(parsed: unknown): number | undefined {
  * HTTP status. Matched against the error envelope's `code` AND its `type` (OpenAI: "The broader
  * `error.type` can still be `insufficient_quota`", https://developers.openai.com/api/docs/guides/error-codes):
  *   - OpenAI (429): `insufficient_quota`, `credit_balance_exhausted`, `organization_spend_limit_exceeded`,
- *     `project_spend_limit_exceeded`, `organization_usage_limit_exceeded` ("Retrying billing, spend, or
+ *     `project_spend_limit_exceeded`, `api_key_spend_limit_exceeded`, `organization_usage_limit_exceeded` ("Retrying billing, spend, or
  *     quota errors won't restore API access", same page), and the older `billing_hard_limit_reached`,
  *     `billing_not_active`;
  *   - Anthropic: `billing_error` (402, https://platform.claude.com/docs/en/api/errors), and
@@ -175,6 +177,11 @@ const ACCOUNT_BILLING_CODES = new Set([
   "credit_balance_exhausted",
   "organization_spend_limit_exceeded",
   "project_spend_limit_exceeded",
+  "api_key_spend_limit_exceeded",
+  // The Codex backend's two 429s no wait mends, as OpenAI's own client reads them: a plan with no Codex in it, and a
+  // gateway's spend limit (https://github.com/openai/codex, codex-rs/codex-api/src/api_bridge.rs).
+  "usage_not_included",
+  "spend_limit_reached",
   "organization_usage_limit_exceeded",
   "billing_hard_limit_reached",
   "billing_not_active",
@@ -203,6 +210,15 @@ const BILLING_CODES = new Set([...ACCOUNT_BILLING_CODES, ...USAGE_WINDOW_CODES])
 const CREDIT_BALANCE_RE = /\bcredit balance is too low\b/i;
 
 /**
+ * Anthropic's spend limits, which no wait restores before the month turns or somebody raises them
+ * (https://platform.claude.com/docs/en/api/rate-limits, "Spend limits"): the tier's cap is a 429 with no
+ * `retry-after`, told apart by `details.error_code`; a limit the account set itself is a 400 whose message
+ * "starts with `You have reached your specified API usage limits`" (or `... workspace API usage limits`).
+ */
+const SPEND_LIMIT_CODE = "enforced_spend_limit_reached";
+const SPEND_LIMIT_RE = /^You have reached your specified (workspace )?API usage limits/i;
+
+/**
  * 0.0.57: whether an error body says the account cannot pay. Reads only structured fields and the
  * provider's own message: the envelope's `code` and `type` (strings), OpenRouter's `metadata.error_type`
  * and `metadata.provider_code`, the error message, and OpenRouter's `metadata.raw`. Exported for the
@@ -222,12 +238,51 @@ export function isBillingErrorBody(parsed: unknown): boolean {
     if (typeof value === "string" && ACCOUNT_BILLING_CODES.has(value)) return true;
   }
   const message = envelope["message"];
-  if (typeof message === "string" && CREDIT_BALANCE_RE.test(message)) return true;
+  if (typeof message === "string" && (CREDIT_BALANCE_RE.test(message) || SPEND_LIMIT_RE.test(message))) return true;
+  if ((envelope["details"] as { error_code?: unknown } | null | undefined)?.error_code === SPEND_LIMIT_CODE) return true;
   const raw = metadata?.["raw"];
   if (typeof raw === "string" && CREDIT_BALANCE_RE.test(raw)) return true;
   if (raw !== null && typeof raw === "object" && isBillingErrorBody(raw)) return true;
-  return false;
+  return isUsedUpDailyAllocation(parsed);
 }
+
+/**
+ * Cloudflare code 3036 on a 429, "Daily free allocation of neurons is used up; upgrade to the Workers Paid plan"
+ * (https://developers.cloudflare.com/workers-ai/platform/errors/). Its envelope is an `errors` list.
+ */
+function isUsedUpDailyAllocation(parsed: unknown): boolean {
+  const { errors: listed, error } = (parsed ?? {}) as { errors?: unknown; error?: { message?: unknown } };
+  const first = Array.isArray(listed) ? (listed[0] as { code?: unknown; message?: unknown } | null) : undefined;
+  return first?.code === 3036 || [first?.message, error?.message].some((said) => typeof said === "string" && /used up your daily free allocation/i.test(said));
+}
+
+/** A wait longer than this is over when the turn is long gone: the ten retries are spent in under this. */
+const LONGEST_RESET_WAITED_OUT_MS = 10 * 60_000;
+
+/**
+ * OpenRouter: "The `X-RateLimit-Reset` header gives the reset time in milliseconds since the Unix epoch"
+ * (https://openrouter.ai/docs/api-reference/limits). Read for OpenRouter alone, and only a value of that form: a reset
+ * header elsewhere is a counter, no retry instruction.
+ */
+function resetTimeDelay(headers: Headers, parsed: unknown): number | undefined {
+  const inBody = (parsed as { error?: { metadata?: { headers?: Record<string, unknown> } } } | null | undefined)?.error?.metadata?.headers?.["X-RateLimit-Reset"];
+  const value = headers.get("x-ratelimit-reset")?.trim() ?? (typeof inBody === "string" ? inBody : "");
+  return /^\d{13}$/.test(value) ? positiveMs(Number(value) - Date.now()) : undefined;
+}
+
+/** A moderation flag on the input, which OpenRouter answers 403 with `metadata.reasons` and `flagged_input`: nothing about the key. */
+function isModerationFlag(parsed: unknown): boolean {
+  const metadata = (parsed as { error?: { metadata?: { reasons?: unknown; flagged_input?: unknown } } } | null | undefined)?.error?.metadata;
+  return Array.isArray(metadata?.reasons) && typeof metadata.flagged_input === "string";
+}
+
+/**
+ * A local server's permanent refusal sent as a 500, each in its own words: llama.cpp without `--jinja`, or with a
+ * picture and no projector for it (tools/server/server-common.cpp); Ollama with a model that doesn't fit the memory or the card, or that its version
+ * can't run (server/sched.go, llm/server.go; the first is older releases'). Asked ten times over, each try loads the
+ * model again.
+ */
+const PERMANENT_SERVER_FAILURES: readonly RegExp[] = [/requires --jinja flag/i, /(image|audio|video) input is not supported/i, /model requires more system memory/i, /unable to load full model on gpu/i, /may be incompatible with your version of ollama/i];
 
 /** OpenRouter's one WAIT-AND-RETRY 402: an in-flight budget, announced with `Retry-After` (https://openrouter.ai/docs/api-reference/errors). */
 function isInFlightBudget402(status: number, parsed: unknown, retryAfterMs: number | undefined): boolean {
@@ -263,7 +318,7 @@ const MODEL_NOT_FOUND_CODES = new Set(["model_not_found", "not_found_error", "NO
 /** Provider codes that mean the request asked for more output than the model allows. */
 const MAX_OUTPUT_CODES = new Set(["max_tokens_exceeded", "max_output_tokens_exceeded", "string_above_max_length"]);
 /** Provider codes that mean the upstream is overloaded rather than broken. */
-const OVERLOADED_CODES = new Set(["overloaded_error", "overloaded", "server_overloaded", "UNAVAILABLE"]);
+const OVERLOADED_CODES = new Set(["overloaded_error", "overloaded", "server_overloaded", "server_is_overloaded", "UNAVAILABLE"]);
 
 /**
  * The five-way HTTP map, plus `retryable` and `retryAfterMs`.
@@ -331,7 +386,15 @@ export function redactCredentialMaterial(text: string, secrets: readonly string[
  *   before the snippet is taken. Optional and empty by default: a family with nothing to declare
  *   passes nothing and gets exactly the previous behaviour.
  */
-export function normalizeHttpError(status: number, headers: Headers, body: string, secrets: readonly string[] = []): ProviderError {
+export function normalizeHttpError(status: number, headers: Headers, body: string, secrets: readonly string[] = [], providerId?: string): ProviderError {
+  const error = classifyHttpError(status, headers, body, secrets, providerId);
+  // "If the response has an `x-should-retry` header (`true` or `false`), the SDK follows it"
+  // (https://platform.claude.com/docs/en/api/errors, "Retries"). Only the refusal is taken: it can never
+  // make a turn be sent more often than the status alone would.
+  return headers.get("x-should-retry") === "false" && error.retryable ? { ...error, noResend: true } : error;
+}
+
+function classifyHttpError(status: number, headers: Headers, body: string, secrets: readonly string[], providerId?: string): ProviderError {
   // Parsed off the FULL, UNREDACTED body BEFORE the redaction, the cap and the scrub: the structured
   // code is the one part of the body a consumer needs, it is never itself a credential, and reading
   // it after a redaction pass would risk losing it to a coincidental overlap.
@@ -350,7 +413,9 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
     ? `HTTP ${status} — usage limit reached${usage.planType !== undefined ? ` (plan: ${usage.planType})` : ""}${resetNote}`
     : `HTTP ${status} — ${snippet || refusalReason(status)}`;
   const parsedBody = parseJson(body);
-  const retryAfterMs = retryDelayFromHeaders(headers) ?? googleRetryDelay(parsedBody) ?? (usage.resetsInSeconds !== undefined ? usage.resetsInSeconds * 1000 : undefined);
+  const told = retryDelayFromHeaders(headers) ?? googleRetryDelay(parsedBody) ?? (usage.resetsInSeconds !== undefined ? usage.resetsInSeconds * 1000 : undefined);
+  const resetIn = told === undefined && status === 429 && providerId === "openrouter" ? resetTimeDelay(headers, parsedBody) : undefined;
+  const retryAfterMs = told ?? resetIn;
 
   // Spread as optionals so an error with no structured code / no Retry-After keeps a minimal shape
   // (exactOptionalPropertyTypes is on: an absent key, never an explicit undefined).
@@ -364,18 +429,29 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   // `payment_required`). Ahead of `auth` and `rate_limit`: none of those is retryable either, and the
   // host's remedy is different. OpenRouter's in-flight-budget 402 (with Retry-After) is a wait, not this.
   if (isInFlightBudget402(status, parsedBody, retryAfterMs)) return { code: "rate_limit", message, status, retryable: true, ...extra };
-  if (status === 402 || (status >= 400 && status < 500 && isBillingErrorBody(parsedBody))) return { code: "billing", message, status, retryable: false, ...extra };
+  if (status === 402 || (status >= 400 && status < 500 && isBillingErrorBody(parsedBody))) return { code: "billing", message, status, retryable: false, ...(isUsedUpDailyAllocation(parsedBody) ? { mayFallBack: true as const } : {}), ...extra };
+  const parsedMessage = parseProviderErrorMessage(body);
+  // Together has listed this under 403 and lists it under 400 (https://docs.together.ai/docs/error-codes): a prompt and
+  // limit that no longer fit are no fault of the key at either.
+  if (status === 403 && isContextOverflowRefusal(status, providerCode, parsedMessage)) return { code: "bad_request", message, status, retryable: false, contextOverflow: true, ...extra };
+  if (status === 403 && isModerationFlag(parsedBody)) return { code: "bad_request", message, status, retryable: false, ...extra };
+  // Fireworks answers 412 for a suspended account, "possibly due to reaching the monthly spending limit".
+  if (status === 412 && parsedMessage !== undefined && /\baccount\b.*\bis suspended\b/i.test(parsedMessage)) return { code: "billing", message, status, retryable: false, ...extra };
   if (status === 401 || status === 403 || isFlatCredentialRejection(status, flat)) return { code: "auth", message, status, retryable: false, ...extra };
   if (status === 429) {
     const billing = providerCode !== undefined && BILLING_CODES.has(providerCode);
+    if (resetIn !== undefined && resetIn > LONGEST_RESET_WAITED_OUT_MS) {
+      const at = new Date(Date.now() + resetIn).toISOString();
+      return { code: "rate_limit", message: `${message} — the limit resets at ${at.slice(0, 10)} ${at.slice(11, 16)} UTC`, status, retryable: false, mayFallBack: true, ...extra };
+    }
     return { code: "rate_limit", message, status, retryable: !billing, ...extra };
   }
   if (status === 408) return { code: "timeout", message, status, retryable: true, ...extra };
+  if (status === 500 && parsedMessage !== undefined && PERMANENT_SERVER_FAILURES.some((words) => words.test(parsedMessage))) return { code: "server", message, status, retryable: false, mayFallBack: true, ...extra };
   if (status >= 500) return { code: "server", message, status, retryable: true, ...extra };
   // WS-23 (reasoning-state): a prompt that does not fit the model's window is a CONTEXT OVERFLOW, the
   // one refusal the engine can recover from by compacting -- on every surface, not only Anthropic's
   // (whose adapter recognises its own "prompt is too long" envelope).
-  const parsedMessage = parseProviderErrorMessage(body);
   if (isImageRefusal(status, parsedMessage)) return { code: "bad_request", message, status, retryable: false, imageOverflow: true, ...extra };
   if (isContextOverflowRefusal(status, providerCode, parsedMessage)) return { code: "bad_request", message, status, retryable: false, contextOverflow: true, ...extra };
   if (status >= 400) return { code: "bad_request", message, status, retryable: status === 409, ...extra };
@@ -424,7 +500,7 @@ export function streamFailure(frame: Record<string, unknown>): ProviderError {
 const STREAM_STATUSES: Record<string, number> = {
   invalid_request_error: 400, invalid_argument: 400, INVALID_ARGUMENT: 400, context_length_exceeded: 400,
   invalid_api_key: 401, authentication_error: 401, UNAUTHENTICATED: 401, permission_error: 403, PERMISSION_DENIED: 403,
-  model_not_found: 404, NOT_FOUND: 404, request_too_large: 413, rate_limit_exceeded: 429, rate_limit_error: 429,
+  model_not_found: 404, NOT_FOUND: 404, request_too_large: 413, rate_limit_exceeded: 429, rate_limit_error: 429, slow_down: 429,
   RESOURCE_EXHAUSTED: 429, usage_limit_reached: 429, usage_limit_exceeded: 429,
 };
 
@@ -483,7 +559,8 @@ function messageOf(parsed: unknown, depth: number): string | undefined {
  * unrelated error.
  */
 function isContextOverflowRefusal(status: number, providerCode: string | undefined, message: string | undefined): boolean {
-  if (status !== 400 && status !== 413) return false;
+  // 422 is text-generation-inference's validation status; 403 is Together's (matched on its words only, see the caller).
+  if (status !== 400 && status !== 413 && status !== 422 && status !== 403) return false;
   if (providerCode === "context_length_exceeded") return true;
   if (status === 413 && providerCode === "request_too_large") return true;
   // llama.cpp's server types its refusal (`exceed_context_size_error`).
@@ -515,6 +592,19 @@ const CONTEXT_OVERFLOW_PHRASES: readonly RegExp[] = [
   /too large for model with \d+ maximum context length/i,
   /exceeded model token limit/i,
   /exceeds the available context size/i,
+  // The hosts and local servers (read 2026-12-29, each the server's own sentence): Groq and Cerebras; Fireworks;
+  // text-generation-inference, behind Hugging Face and Together; Cloudflare (code 5021); Ollama's cloud and Ollama;
+  // LM Studio's two engines; vLLM's older releases.
+  /reduce the length of the messages or completion/i,
+  /prompt is too long: \d+, model maximum context length: \d+/i,
+  /`inputs` tokens \+ `max_new_tokens` must be <=/i,
+  /`inputs` must have less than \d+ tokens/i,
+  /exceeded this model context window limit/i,
+  /exceeded max context length/i,
+  /longer than the context length currently available/i,
+  /greater than the context length/i,
+  /loaded with context length of only \d+/i,
+  /longer than the maximum model length of \d+/i,
 ];
 
 /**

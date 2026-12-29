@@ -78,7 +78,15 @@ export function createNotificationQueue(): NotificationQueue {
       byOwner.set(ownerKey, list);
       // AFTER the entry is queued, never before: a listener that throws must not be able to leave the
       // durable record unwritten, and a listener that (wrongly) drains must find the entry there.
-      for (const listener of listeners) listener(ownerKey, record);
+      // Each listener on its own: one that throws stops neither the listeners after it nor the caller's
+      // next push (a `fireIdle` with several subscribers pushes once for each of them).
+      for (const listener of listeners) {
+        try {
+          listener(ownerKey, record);
+        } catch {
+          /* the record is queued; the listener's failure is its own */
+        }
+      }
     },
     drain(ownerKey, max) {
       const list = byOwner.get(ownerKey) ?? [];

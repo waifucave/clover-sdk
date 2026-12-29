@@ -449,9 +449,63 @@ describe("which rows may give a verdict in text", () => {
     },
   );
 
-  test("the Claude rows that take no forced choice still may", () => {
-    const accepted = rows.filter((m) => textVerdictAccepted(m));
-    expect([...new Set(accepted.map((m) => m.providerId))].sort()).toEqual(["anthropic", "bedrock", "console", "vertex-anthropic"]);
-    expect(accepted.every((m) => m.upstreamId.includes("claude"))).toBe(true);
+  // The exact rows: a catalog change that adds one is a change to who reviews in text, and is made here too.
+  test("the Claude rows that take no forced choice may, and no other row", () => {
+    expect(rows.filter((m) => textVerdictAccepted(m)).map((m) => m.key).sort()).toEqual([
+      "anthropic/claude-fable-5-1",
+      "anthropic/claude-fable-5-2",
+      "anthropic/claude-fable-5-2-fast",
+      "anthropic/claude-opus-5-5",
+      "anthropic/claude-opus-5-5-fast",
+      "anthropic/claude-opus-5-6",
+      "anthropic/claude-sonnet-5-5",
+      "anthropic/claude-sonnet-5-6",
+      "bedrock/anthropic.claude-opus-5-5",
+      "bedrock/anthropic.claude-sonnet-5-5",
+      "bedrock/au.anthropic.claude-opus-5-5",
+      "bedrock/au.anthropic.claude-sonnet-5-5",
+      "bedrock/ca.anthropic.claude-sonnet-5-5",
+      "bedrock/eu.anthropic.claude-fable-5-2",
+      "bedrock/eu.anthropic.claude-mythos-5-2",
+      "bedrock/eu.anthropic.claude-opus-5-5",
+      "bedrock/eu.anthropic.claude-sonnet-5-5",
+      "bedrock/global.anthropic.claude-fable-5",
+      "bedrock/global.anthropic.claude-fable-5-1",
+      "bedrock/global.anthropic.claude-fable-5-2",
+      "bedrock/global.anthropic.claude-mythos-5-1",
+      "bedrock/global.anthropic.claude-mythos-5-2",
+      "bedrock/global.anthropic.claude-opus-5-5",
+      "bedrock/global.anthropic.claude-opus-5-6",
+      "bedrock/global.anthropic.claude-sonnet-5-5",
+      "bedrock/global.anthropic.claude-sonnet-5-6",
+      "bedrock/in.anthropic.claude-sonnet-5-6",
+      "bedrock/jp.anthropic.claude-opus-5-5",
+      "bedrock/jp.anthropic.claude-sonnet-5-5",
+      "bedrock/us.anthropic.claude-fable-5",
+      "bedrock/us.anthropic.claude-fable-5-1",
+      "bedrock/us.anthropic.claude-fable-5-2",
+      "bedrock/us.anthropic.claude-mythos-5-1",
+      "bedrock/us.anthropic.claude-mythos-5-2",
+      "bedrock/us.anthropic.claude-opus-5-5",
+      "bedrock/us.anthropic.claude-opus-5-6",
+      "bedrock/us.anthropic.claude-sonnet-5-5",
+      "bedrock/us.anthropic.claude-sonnet-5-6",
+      "console/claude-fable-5-1",
+      "console/claude-fable-5-2",
+      "console/claude-fable-5-2-fast",
+      "console/claude-opus-5-5",
+      "console/claude-opus-5-5-fast",
+      "console/claude-opus-5-6",
+      "console/claude-sonnet-5-5",
+      "console/claude-sonnet-5-6",
+      "vertex-anthropic/claude-fable-5-1",
+      "vertex-anthropic/claude-fable-5-2",
+      "vertex-anthropic/claude-fable-5-2-fast",
+      "vertex-anthropic/claude-opus-5-5",
+      "vertex-anthropic/claude-opus-5-6",
+      "vertex-anthropic/claude-opus-5-6-fast",
+      "vertex-anthropic/claude-sonnet-5-5",
+      "vertex-anthropic/claude-sonnet-5-6",
+    ]);
   });
 });

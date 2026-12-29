@@ -343,3 +343,60 @@ describe("the coding agent over ACP", () => {
     await server.ended;
   });
 });
+
+describe("the JSON-RPC peer", () => {
+  test("a value that cannot be sent as JSON is refused for that one call, and the link stays open", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const peer = new RpcPeer({ write: (line) => void sent.push(JSON.parse(line) as Record<string, unknown>), onRequest: () => ({ count: 10n }) });
+    const waiting = peer.request("slow/thing");
+
+    const refused = await peer.request("big/number", { count: 10n }).then(() => "answered", (err: Error) => `${err.name}: ${err.message}`);
+    expect(refused).toContain("TypeError: big/number: the params cannot be sent as JSON");
+    expect(() => peer.notify("big/note", { count: 10n })).toThrow("big/note: the params cannot be sent as JSON");
+    expect(peer.closed).toBe(false);
+
+    peer.feed('{"jsonrpc":"2.0","id":7,"method":"count/things"}\n');
+    await new Promise((r) => setTimeout(r, 10));
+    const answer = sent.find((m) => m["id"] === 7) as { error?: { code: number; message: string } } | undefined;
+    expect(answer?.error?.code).toBe(-32603);
+    expect(answer?.error?.message).toContain("count/things handler's result cannot be sent as JSON");
+
+    peer.feed('{"jsonrpc":"2.0","id":0,"result":"done"}\n');
+    expect(await waiting).toBe("done");
+  });
+
+  test("a notification handler that rejects is reported like one that throws", async () => {
+    const stray: unknown[] = [];
+    const onStray = (err: unknown): void => void stray.push(err);
+    process.on("unhandledRejection", onStray);
+    try {
+      const reported: string[] = [];
+      const peer = new RpcPeer({
+        write: () => {},
+        onNotification: async () => {
+          throw new Error("the note could not be kept");
+        },
+        onBadLine: (reason) => void reported.push(reason),
+      });
+      peer.feed('{"jsonrpc":"2.0","method":"note/added"}\n');
+      await new Promise((r) => setTimeout(r, 50));
+      expect(reported).toEqual(["the note/added handler threw: the note could not be kept"]);
+      expect(stray).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onStray);
+    }
+  });
+
+  test("a request whose signal is already aborted is refused and not sent", async () => {
+    const sent: string[] = [];
+    const peer = new RpcPeer({ write: (line) => void sent.push(line) });
+    const stop = new AbortController();
+    stop.abort(new Error("stopped before it began"));
+    const outcome = await Promise.race([
+      peer.request("slow/thing", {}, { signal: stop.signal }).then(() => "answered", (err: Error) => `refused: ${err.message}`),
+      new Promise<string>((r) => setTimeout(() => r("still waiting"), 200)),
+    ]);
+    expect(outcome).toBe("refused: stopped before it began");
+    expect(sent).toEqual([]);
+  });
+});

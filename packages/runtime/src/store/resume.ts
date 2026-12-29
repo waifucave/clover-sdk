@@ -171,7 +171,8 @@ export interface DialectEntry {
   // on otherwise. Before this field existed, the raw JSON still had `message.model` (untyped,
   // `SessionStoreEntry` is `[key: string]: unknown`) but THIS projection discarded it silently --
   // the renderer's own fallback was built and tested, but had nothing to read.
-  message?: { role: string; content: unknown; model?: string };
+  // `id` is the REPLY's id: claude stores one reply as several entries sharing it, Winter gives each entry its own.
+  message?: { role: string; content: unknown; model?: string; id?: string };
   // Phase 5 Task 3 (R5-4): carried through so `rebuildProviderMessages` can honour a compaction
   // boundary. Typed `unknown` and narrowed at the one read site -- this projection deliberately
   // mirrors only what resume READS, and a structurally-typed metadata object here would make every
@@ -213,7 +214,7 @@ export function toDialectEntries(raw: SessionStoreEntry[]): DialectEntry[] {
     const rawMessage = (e as { message?: unknown }).message;
     const message =
       isRecord(rawMessage) && typeof rawMessage.role === "string"
-        ? { role: rawMessage.role, content: rawMessage.content, ...(typeof rawMessage.model === "string" ? { model: rawMessage.model } : {}) }
+        ? { role: rawMessage.role, content: rawMessage.content, ...(typeof rawMessage.model === "string" ? { model: rawMessage.model } : {}), ...(typeof rawMessage.id === "string" ? { id: rawMessage.id } : {}) }
         : undefined;
     const compactMetadata = (e as { compact_metadata?: unknown }).compact_metadata;
     const claudeCompactMetadata = (e as { compactMetadata?: unknown }).compactMetadata;
@@ -525,6 +526,24 @@ export function isRepairedResult(message: ProviderMessage): boolean {
   return Array.isArray(message.content) && repairedResults.has(message.content);
 }
 
+/**
+ * A process can end after a compaction's boundary reached the file and before its summary did (the summary is the
+ * longer line, and up to 0.0.164 was a write of its own). Such a boundary replaced nothing: cutting at it would drop
+ * everything before it with no summary in its place. The lineage goes on through the entry the boundary followed.
+ */
+function withoutUnfinishedCompaction(lineage: DialectEntry[], byUuid: Map<string, DialectEntry>, file: readonly DialectEntry[]): DialectEntry[] {
+  const passed = new Set<string>();
+  for (;;) {
+    const root = lineage[0]; // the boundary's own parent is always null
+    if (root === undefined || root.type !== "system" || root.subtype !== "compact_boundary" || passed.has(root.uuid)) return lineage;
+    const next = lineage[1];
+    const summarized = next?.isCompactSummary === true || file.some((e) => e.isCompactSummary === true && e.parentUuid === root.uuid);
+    if (summarized || root.logicalParentUuid === undefined || !byUuid.has(root.logicalParentUuid)) return lineage;
+    passed.add(root.uuid);
+    lineage = [...ancestryChain(byUuid, root.logicalParentUuid), ...lineage.slice(1)];
+  }
+}
+
 /** Rebuild the writer's UUID list in the same pass and order as the messages.
  * The selected ancestry determines the tip and eligible siblings. A named resume
  * also needs the earlier entries referenced by a null-parent compact boundary. */
@@ -532,7 +551,7 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
   if (entries.length === 0) return { messages: [], uuids: [] };
   const byUuid = buildUuidIndex(file);
   const leafUuid = entries[entries.length - 1]!.uuid; // file order is append order — the last entry is always the current tip
-  const lineage = ancestryChain(byUuid, leafUuid);
+  const lineage = withoutUnfinishedCompaction(ancestryChain(byUuid, leafUuid), byUuid, file);
 
   // --- Phase 5 Task 3 (R5-4): a compaction boundary CUTS the rebuilt history ----------------------
   //
@@ -629,10 +648,12 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
 
   const messages: ProviderMessage[] = [];
   const uuids: string[] = [];
+  const replyIds: (string | undefined)[] = [];
   for (const e of recoveredLineage) {
     const append = (message: ProviderMessage): void => {
       messages.push(message);
       uuids.push(e.uuid);
+      replyIds.push(e.message?.id);
     };
     // SDK 0.0.16 (P16-5/P16-6): a persisted ATTACHMENT comes back as the same meta user message the
     // live engine appended -- rendered from its payload by the one renderer (context/attachments.ts),
@@ -703,6 +724,7 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
   const keptUuids: string[] = [];
   const pending = new Set<string>();
   let resultsStarted = false;
+  let callingReply: string | undefined;
   const moreResults = (after: number): boolean => {
     for (let i = after + 1; i < messages.length; i++) {
       const m = messages[i]!;
@@ -729,8 +751,13 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
     const hasResults = blocks.some((block) => block.type === "tool_result");
     // Claude stores a parallel batch as adjacent assistant entries; collect all of them before
     // closing the round. A user message with real results can also carry ordinary text.
-    if ((calls.length > 0 && resultsStarted) || (message.role === "user" && !hasResults && message.meta === undefined && message.content.length > 0)) closeInterrupted();
+    // A call whose result could not be written is followed by the model's NEXT reply (another reply id):
+    // its round ends there, or the call would reach the provider with no result behind it.
+    const replyId = message.role === "assistant" ? replyIds[index] : undefined;
+    const nextReply = replyId !== undefined && callingReply !== undefined && replyId !== callingReply;
+    if (nextReply || (calls.length > 0 && resultsStarted) || (message.role === "user" && !hasResults && message.meta === undefined && message.content.length > 0)) closeInterrupted();
     for (const block of calls) if (block.type === "tool_use") pending.add(block.id);
+    if (calls.length > 0) callingReply = replyId;
     if (hasResults) {
       // Only a call in the open round can receive a result, and only once.
       // Preserve text and pictures sharing an entry with an orphan.

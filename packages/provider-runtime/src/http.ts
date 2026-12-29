@@ -73,12 +73,14 @@ export class ProviderRequestError extends Error implements ProviderError {
   declare readonly status?: number;
   declare readonly providerCode?: string;
   declare readonly retryAfterMs?: number;
+  declare readonly noResend?: true;
   // WS-23 (reasoning-state): carried like the three above, so a context-overflow verdict made by
   // `normalizeHttpError` survives into the error the fold converts (it used to be dropped here, and only
   // the Anthropic adapter, which re-assigns it by hand, ever delivered one).
   declare readonly contextOverflow?: true;
   /** Code-mode images: carried like `contextOverflow` (see `ProviderError.imageOverflow`). */
   declare readonly imageOverflow?: true;
+  declare readonly mayFallBack?: true;
   constructor(fields: ProviderError) {
     super(fields.message);
     this.name = "ProviderRequestError";
@@ -88,8 +90,10 @@ export class ProviderRequestError extends Error implements ProviderError {
       ...(fields.status !== undefined ? { status: fields.status } : {}),
       ...(fields.providerCode !== undefined ? { providerCode: fields.providerCode } : {}),
       ...(fields.retryAfterMs !== undefined ? { retryAfterMs: fields.retryAfterMs } : {}),
+      ...(fields.noResend === true ? { noResend: true } : {}),
       ...(fields.contextOverflow === true ? { contextOverflow: true } : {}),
       ...(fields.imageOverflow === true ? { imageOverflow: true } : {}),
+      ...(fields.mayFallBack === true ? { mayFallBack: true } : {}),
     });
   }
 }
@@ -115,10 +119,17 @@ export async function readRefusalBody(response: Response): Promise<string> {
 export interface BoundedFetchInit extends Omit<RequestInit, "redirect" | "signal"> {
   /** Milliseconds allowed for RESPONSE HEADERS to arrive. Cleared once they do. */
   timeoutMs: number;
+  /** `fetchDocument` only: milliseconds for the document to arrive once its headers have; `timeoutMs` when absent. */
+  documentTimeoutMs?: number;
   maxBodyBytes: number;
   policy: EndpointPolicy;
   signal?: AbortSignal;
   maxRedirects?: number;
+}
+
+/** What a caller's own stop is reported as, before an answer or in the middle of one. */
+export function callerStopped(): ProviderRequestError {
+  return new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
 }
 
 function policyRefusal(reason: string): ProviderRequestError {
@@ -221,12 +232,20 @@ function isNonReplayableBody(body: BodyInit | null | undefined): boolean {
 }
 
 /** Normalizes whatever `fetch` threw into a typed provider error, distinguishing a caller abort from our own header deadline. */
-function transportError(err: unknown, callerAborted: boolean, timedOut: boolean, timeoutMs: number): ProviderRequestError {
-  if (callerAborted) return new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
+/** Bun names a refused connection on the error; Node on its cause. */
+function isRefusedConnection(err: unknown): boolean {
+  const { code, cause } = (err ?? {}) as { code?: unknown; cause?: { code?: unknown } | null };
+  return [code, cause?.code].some((c) => c === "ECONNREFUSED" || c === "ConnectionRefused");
+}
+
+function transportError(err: unknown, callerAborted: boolean, timedOut: boolean, timeoutMs: number, localUrl?: string): ProviderRequestError {
+  if (callerAborted) return callerStopped();
   if (timedOut) return new ProviderRequestError({ code: "timeout", message: `provider did not send response headers within ${timeoutMs}ms`, retryable: true });
   // 0.0.65: a transport hook's own typed refusal (the keyed bridge's: a host the plugin didn't declare) stands as it
   // is, never a retryable network failure.
   if (err instanceof ProviderRequestError) return err;
+  // A server on this computer or this network that refuses the connection is one that isn't running.
+  if (localUrl !== undefined && isRefusedConnection(err)) return new ProviderRequestError({ code: "network", providerCode: "connection_refused", message: `Nothing answers at ${new URL(localUrl).origin}. Start the model server there, or check its address.`, retryable: true });
   return new ProviderRequestError({ code: "network", message: err instanceof Error ? err.message : String(err), retryable: true });
 }
 
@@ -244,7 +263,7 @@ async function fetchResponse(url: string, init: BoundedFetchInit, document: bool
   const maxRedirects = init.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
   // `body` and `method` are pulled OUT of the spread: a redirect can change either, and spreading
   // `requestInit` verbatim across a hop would silently re-add the original of each.
-  const { timeoutMs, maxBodyBytes, policy, signal, maxRedirects: _ignored, body: initialBody, method: initialMethod, ...requestInit } = init;
+  const { timeoutMs, documentTimeoutMs, maxBodyBytes, policy, signal, maxRedirects: _ignored, body: initialBody, method: initialMethod, ...requestInit } = init;
 
   // The FIRST url must be ON the policy's own origin, and that is stricter than the redirect rule on
   // purpose. An adapter builds its request URL from the connection profile the policy was built
@@ -297,7 +316,7 @@ async function fetchResponse(url: string, init: BoundedFetchInit, document: bool
         }, reject);
       });
     } catch (err) {
-      throw transportError(err, callerAborted, timedOut, timeoutMs);
+      throw transportError(err, callerAborted, timedOut, timeoutMs, policy.local ? currentUrl : undefined);
     } finally {
       // Cleared whether or not headers arrived. Leaving it armed would abort the controller
       // mid-BODY, killing exactly the long generations `timeoutMs` was never meant to bound.
@@ -308,7 +327,7 @@ async function fetchResponse(url: string, init: BoundedFetchInit, document: bool
     const location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
     if (location === null) {
       if (response.body === null) return response;
-      const deadlineMs = response.ok ? (document ? timeoutMs : undefined) : Math.min(timeoutMs, REFUSAL_BODY_MS);
+      const deadlineMs = response.ok ? (document ? (documentTimeoutMs ?? timeoutMs) : undefined) : Math.min(timeoutMs, REFUSAL_BODY_MS);
       return new Response(capBody(response.body, maxBodyBytes, signal, () => controller.abort(), turnActivity(init), deadlineMs), {
         status: response.status,
         statusText: response.statusText,

@@ -156,6 +156,14 @@ describe("what goes wrong is said, and neither the key nor the words are in it",
     }
     expect(p.seen).toEqual([]);
   });
+  test("a stop in the middle of the answer is `aborted`, as before it", async () => {
+    const half = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new TextEncoder().encode('{"text":"ha')) });
+    const p = provider(new Response(half, { headers: { "content-type": "application/json" } }));
+    const stopped = new AbortController();
+    setTimeout(() => stopped.abort(), 150);
+    await expect(say("openai/gpt-transcribe", p.url, { signal: stopped.signal })).rejects.toMatchObject({ code: "aborted", retryable: false });
+  }, 4_000);
+
   test("a recording stopped before the first attempt never leaves", async () => {
     const p = provider();
     await expect(say("openai/gpt-transcribe", p.url, { signal: AbortSignal.abort() }))

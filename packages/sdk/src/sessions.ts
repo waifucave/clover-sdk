@@ -16,7 +16,8 @@
 //     resolved by an implicit "current project wins" rule (there is no current project here).
 //   - every function honors an explicit `winterHome` (tests use this); otherwise the home is
 //     resolved from `opts.brand` when the caller supplies one (P7a fix wave, I-1), and from the
-//     resolver's own default -- Winter's `<PREFIX>HOME` || `~/<homeDirName>` -- when they do not.
+//     brand installed for this process (`installBrand`) when they do not -- that brand's
+//     `<PREFIX>HOME` || `~/<homeDirName>/sdk`. With neither it is refused (`BrandRequiredError`).
 //   - deleteSession cascades via the store's own delete() (WS-05 §6).
 //   - listSubagents is listSubkeys filtered+stripped to the `subagents/<agentId>` convention the
 //     store's own module doc pins -- P4 is what will ever populate a real one; empty until then.
@@ -45,8 +46,9 @@ interface SessionQueryOptions {
    *
    * `winterHome` still wins outright -- it is an explicit path, and a caller that computed one has
    * already made this decision. `brand` is what a caller uses INSTEAD of recomputing the path: the
-   * profile is folded onto Winter's defaults by the same `resolveBrand` `query()` uses, so a partial
-   * `{ homeDirName, envPrefix }` is enough and an invalid one refuses here rather than silently
+   * profile is completed from the brand installed for this process by the same `resolveBrand`
+   * `query()` uses, so with one installed a partial `{ homeDirName, envPrefix }` is enough; an
+   * invalid one, or a partial one with none installed, refuses here rather than silently
    * addressing the wrong store.
    */
   brand?: Partial<BrandProfile>;
@@ -175,16 +177,29 @@ export async function getSessionMessages(sessionId: string, opts?: SessionQueryO
   return entries ?? [];
 }
 
+// The merge takes the session's writer lease. A lease this call took is given back when it is done; one
+// this process already held before the call (a writer of its own on the same session) stays where it was.
+async function mergeAndRelease(store: WinterCompatibilitySessionStore, key: { projectKey: string; sessionId: string }, patch: { name?: string; tags?: string[] }): Promise<void> {
+  const heldBefore = store.holdsSessionLease(key);
+  try {
+    await store.mergeSessionMetadata(key, patch);
+  } finally {
+    if (!heldBefore) await store.releaseSessionLease(key);
+  }
+}
+
 export async function renameSession(sessionId: string, name: string, opts?: SessionQueryOptions): Promise<void> {
+  if (typeof name !== "string") throw new TypeError(`renameSession: the name must be a string (got ${name === null ? "null" : typeof name})`);
   const store = openStore(opts);
   const { projectKey } = await resolveSession(store, sessionId, opts?.directory);
-  await store.mergeSessionMetadata({ projectKey, sessionId }, { name });
+  await mergeAndRelease(store, { projectKey, sessionId }, { name });
 }
 
 export async function tagSession(sessionId: string, tags: string[], opts?: SessionQueryOptions): Promise<void> {
+  if (!Array.isArray(tags) || !tags.every((tag) => typeof tag === "string")) throw new TypeError("tagSession: the tags must be an array of strings");
   const store = openStore(opts);
   const { projectKey } = await resolveSession(store, sessionId, opts?.directory);
-  await store.mergeSessionMetadata({ projectKey, sessionId }, { tags });
+  await mergeAndRelease(store, { projectKey, sessionId }, { tags });
 }
 
 export async function deleteSession(sessionId: string, opts?: SessionQueryOptions): Promise<void> {
@@ -196,7 +211,10 @@ export async function deleteSession(sessionId: string, opts?: SessionQueryOption
 export async function forkSession(sessionId: string, opts?: SessionQueryOptions): Promise<{ sessionId: string }> {
   const store = openStore(opts);
   const { projectKey } = await resolveSession(store, sessionId, opts?.directory);
-  return forkSessionByKey(store, { projectKey, sessionId });
+  const forked = await forkSessionByKey(store, { projectKey, sessionId });
+  // The fork's id is new, so the lease on it is the one the copy just took: nothing else can be writing there.
+  await store.releaseSessionLease({ projectKey, sessionId: forked.sessionId });
+  return forked;
 }
 
 const SUBAGENT_SUBPATH_PREFIX = "subagents/";

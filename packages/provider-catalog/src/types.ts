@@ -177,19 +177,12 @@ export interface ModelVariant {
   accountListed?: true;
 }
 
-/** List prices, USD per million tokens. R6-H: the ONLY price source Winter has — an unpriced model reports `0` / `costBasis: "unknown"`, never an invented number. */
-export interface ModelPricing {
+/** The rates of a price: the base ones and the prompt-length tiers. */
+export interface PricingRates {
   inputPerMTokUsd: number;
   outputPerMTokUsd: number;
   cacheReadPerMTokUsd?: number;
   cacheWritePerMTokUsd?: number;
-  /**
-   * A dated (promotional) price: the ISO-8601 instant at which these rates STOP applying (exclusive).
-   * The catalog does not model the successor rate; at this instant the row must be re-read against the
-   * vendor's page, and `pricing-valid-until.test.ts` fails once the date has passed. ABSENT on an
-   * undated price, which is every row before this field.
-   */
-  validUntil?: string;
   /**
    * 0.0.56 (W4): PROMPT-LENGTH price tiers, for a vendor that charges more for a longer prompt (Claude
    * Haiku 5.5: "a request whose prompt is over 100,000 tokens pays higher prices",
@@ -203,6 +196,20 @@ export interface ModelPricing {
    * replaces the rates). Tiers are listed in strictly ascending `minPromptTokens`.
    */
   longContextTiers?: PricingTier[];
+}
+
+/** List prices, USD per million tokens. R6-H: the ONLY price source Winter has — an unpriced model reports `0` / `costBasis: "unknown"`, never an invented number. */
+export interface ModelPricing extends PricingRates {
+  /**
+   * A dated (promotional) price: the ISO-8601 instant at which these rates STOP applying (exclusive). What follows is in
+   * `changes`, when the maker has announced it. ABSENT on an undated price.
+   */
+  validUntil?: string;
+  /**
+   * Rates the maker has announced, each from its own instant on (earliest first), each stated whole. The rates beside this
+   * field are the ones before the first: read a price through `pricingAt`, so an announced change needs no release on its day.
+   */
+  changes?: Array<PricingRates & { from: string }>;
 }
 
 /**

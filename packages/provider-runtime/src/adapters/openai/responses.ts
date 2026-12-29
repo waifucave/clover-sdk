@@ -28,8 +28,10 @@
 
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
+import { withReadablePictures } from "../content-blocks.ts";
 import { completeToolInput } from "../tool-input.ts";
-import { streamFailure } from "../../errors.ts";
+import { streamFailure, toSdkAssistantMessageError } from "../../errors.ts";
+import type { RetryPolicy } from "../../retry.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -38,7 +40,7 @@ import { isWinterBookkeepingItem } from "../../continuity/reasoning-blocks.ts";
 import { ProviderRequestError } from "../../http.ts";
 import { socketTurnFor, type ResponsesSocketTurn, type ResponsesWebSocketOptions } from "./responses-websocket.ts";
 import { FAST_RETRY_MAX_MS, sleepFor, speedDowngradeNote, speedLimitNote, variantOf, wireModelIdFor } from "../speed.ts";
-import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
+import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderError, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
 import {
   EventQueue,
   asBlocks,
@@ -72,6 +74,7 @@ import {
   type ResolvedEndpoint,
   promptCacheOptionsField,
   promptUsageOf,
+  outputTokensOf,
   DEFAULT_HEADER_TIMEOUT_MS,
   DEFAULT_STREAM_BODY_BYTES,
 } from "./shared.ts";
@@ -356,6 +359,8 @@ export interface ResponsesInputOptions {
    * `toolResultImagesFor`.
    */
   toolResultImages?: "array" | "follow-up";
+  /** The body's `model`, where the surface names it by something other than the model's id (an Azure deployment). */
+  wireModel?: string;
 }
 
 /** Whether `messages[index]` exists and carries a tool result (the next message of a split tool-result run). */
@@ -626,7 +631,7 @@ export function buildResponsesBody(
   // Codex backend's own tier id); every other row sends its own id and no tier.
   const variant = variantOf(descriptor);
   return {
-    model: wireModelIdFor(req.model, descriptor),
+    model: opts.wireModel ?? wireModelIdFor(req.model, descriptor),
     ...(variant?.field === "service_tier" ? { service_tier: variant.value } : {}),
     ...(req.system !== undefined && req.system.length > 0 ? { instructions: req.system } : {}),
     input: mapResponsesInput(req.messages, {
@@ -1253,10 +1258,10 @@ export class ResponsesStreamMapper {
     if (typeof record.service_tier === "string") this.serviceTier = record.service_tier;
     const usage = record.usage;
     if (usage !== null && typeof usage === "object") {
-      const u = usage as { input_tokens?: unknown; output_tokens?: unknown; input_tokens_details?: unknown; output_tokens_details?: unknown };
+      const u = usage as { input_tokens?: unknown; output_tokens?: unknown; total_tokens?: unknown; input_tokens_details?: unknown; output_tokens_details?: unknown };
       // WS-24 (follow-up 1): `output_tokens_details.reasoning_tokens` -- shipped by every Responses
       // row (openai, codex-oauth and xai's API-key row, which all stream through this mapper), a
-      // SUBSET of `output_tokens` the vendor already counts once. Absent when the row omits it.
+      // SUBSET of `output_tokens` on OpenAI and apart from it on xAI (`outputTokensOf`). Absent when the row omits it.
       const reasoning = u.output_tokens_details !== null && typeof u.output_tokens_details === "object" ? (u.output_tokens_details as { reasoning_tokens?: unknown }).reasoning_tokens : undefined;
       // Review r1 finding 5: `input_tokens` is the TOTAL prompt and `cached_tokens` a subset of it;
       // the seam's convention (types.ts) is Anthropic's -- non-cached input, cache read disjoint.
@@ -1264,7 +1269,7 @@ export class ResponsesStreamMapper {
         type: "usage",
         // 0.0.154: and the tokens written to the cache, which the vendor bills at a rate of their own.
         ...promptUsageOf(typeof u.input_tokens === "number" ? u.input_tokens : 0, u.input_tokens_details),
-        outputTokens: typeof u.output_tokens === "number" ? u.output_tokens : 0,
+        outputTokens: outputTokensOf(u.input_tokens, u.output_tokens, reasoning, u.total_tokens),
         ...(typeof reasoning === "number" ? { reasoningTokens: reasoning } : {}),
       });
     }
@@ -1388,7 +1393,7 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
   const policy = makeRetryPolicy(plan.options);
   const descriptor = plan.options.descriptors?.(plan.model, plan.ctx.connection.providerId);
   const mapper = new ResponsesStreamMapper(responsesCompletionEvent(descriptor), descriptor?.reasoning?.readableState?.value ?? "none", plan.streamTools ?? {});
-  let response: Response;
+  let answer: AsyncIterable<string> | undefined;
   // WS-23 (reasoning-state, defect b): the body actually sent -- the plan's, or, after the endpoint
   // refused a replayed reasoning item's encrypted content, the same body without the replayed reasoning.
   // Review r1, M-2: items an endpoint already refused to decrypt are not replayed again -- a permanently
@@ -1408,7 +1413,7 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
   let waitedForSpeed = false;
   const onSpeedLimited = async (refusal: ProviderRequestError): Promise<string | undefined> => {
     if (variant === undefined || !tierSent) return undefined;
-    if (!waitedForSpeed && refusal.retryAfterMs !== undefined && refusal.retryAfterMs <= FAST_RETRY_MAX_MS) {
+    if (!waitedForSpeed && !refusal.noResend && refusal.retryAfterMs !== undefined && refusal.retryAfterMs <= FAST_RETRY_MAX_MS) {
       waitedForSpeed = true;
       if (!(await sleepFor(refusal.retryAfterMs, signal))) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
       return body;
@@ -1447,13 +1452,51 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
     if (started) socketFrames = socket.frames();
     else socket.finish();
   }
+  // Retries already spent on this request before it went over HTTP.
+  let spent = 0;
   if (socketFrames !== undefined) {
-    yield* consumeResponsesFrames(socketFrames, plan, policy, mapper, queue, withSpeed, socket);
-    return;
+    let failure: ProviderError;
+    try {
+      const opened = await openResponsesAnswer(socketFrames);
+      if (opened.failure === undefined || policy.maxRetries === 0) {
+        yield* consumeResponsesFrames(opened.frames, plan, policy, mapper, queue, withSpeed, socket);
+        return;
+      }
+      failure = opened.failure;
+      // Read to its end, so the finished response leaves its socket open.
+      for await (const _frame of opened.frames);
+    } catch (err) {
+      socket!.finish();
+      yield errorEvent(err);
+      return;
+    }
+    socket!.finish();
+    // Sent again as on HTTP, which runs the turn: told, after its wait, and counted in the same budget.
+    spent = 1;
+    const retryDelayMs = policy.delayMs(1, failure.retryAfterMs);
+    const told: Extract<ProviderEvent, { type: "retry" }> = { type: "retry", attempt: 1, maxRetries: policy.maxRetries, retryDelayMs, ...(failure.code === "rate_limit" ? { errorStatus: 429 } : {}), error: toSdkAssistantMessageError(failure) };
+    if (failure.code === "rate_limit") plan.onRateLimited?.(told, queue);
+    yield told;
+    for (const event of queue.drain()) yield event;
+    try {
+      await policy.sleep(retryDelayMs, signal);
+    } catch (err) {
+      yield errorEvent(err);
+      return;
+    }
   }
+  const http: RetryPolicy = spent === 0 ? policy : {
+    maxRetries: policy.maxRetries - spent,
+    get committed() {
+      return policy.committed;
+    },
+    commit: () => policy.commit(),
+    delayMs: (attempt, retryAfterMs) => policy.delayMs(attempt + spent, retryAfterMs),
+    sleep: (ms, abort) => policy.sleep(ms, abort),
+  };
   for (;;) {
     try {
-      response = yield* pumpOpenStream(
+      yield* pumpOpenStream(
         queue,
         {
           url: plan.url,
@@ -1467,9 +1510,19 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
           ...(plan.recover !== undefined ? { recover: plan.recover } : {}),
           ...(plan.onRefused !== undefined ? { onRefused: plan.onRefused } : {}),
           ...(variant !== undefined ? { onSpeedLimited } : {}),
+          onAnswer: async (accepted, attempt, live) => {
+            if (accepted.body === null) return;
+            const opened = await openResponsesAnswer(sseData(accepted.body, plan, live));
+            if (opened.failure !== undefined && attempt <= http.maxRetries) {
+              await opened.close();
+              throw new ProviderRequestError({ ...opened.failure, retryable: true, ...(opened.failure.code === "rate_limit" ? { status: 429 } : {}) });
+            }
+            answer = opened.frames;
+          },
         },
-        policy,
-        (event) => {
+        http,
+        (raw) => {
+          const event = spent > 0 && raw.type === "retry" ? { ...raw, attempt: raw.attempt + spent, maxRetries: policy.maxRetries } : raw;
           // R6-B: the quota manager is the ONE producer of `rate_limit`. It observes the retry here
           // — before the backoff is taken — so a subscription-quota state reaches the host at the
           // same moment the retry does, never after the turn.
@@ -1526,30 +1579,93 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
     }
   }
 
-  if (response.body === null) {
+  if (answer === undefined) {
     yield { type: "error", error: { code: "network", message: "the provider returned no response body", retryable: false } };
     return;
   }
 
-  const body_ = response.body;
-  yield* consumeResponsesFrames(
-    (async function* () {
-      for await (const sse of parseSse(body_, {
-        stallTimeoutMs: plan.ctx.stallTimeoutMs,
-        ...(signal !== undefined ? { signal } : {}),
-        // Telemetry counts BYTES, never content (Global Constraints).
-        onBytes: (n) => plan.ctx.log({ kind: "provider.stream", providerId: plan.ctx.connection.providerId, bytes: n }),
-      })) {
-        yield sse.data;
+  yield* consumeResponsesFrames(answer, plan, policy, mapper, queue, withSpeed, undefined);
+}
+
+async function* sseData(body: ReadableStream<Uint8Array>, plan: ResponsesTurnPlan, signal: AbortSignal | undefined): AsyncGenerator<string> {
+  for await (const sse of parseSse(body, {
+    stallTimeoutMs: plan.ctx.stallTimeoutMs,
+    ...(signal !== undefined ? { signal } : {}),
+    // Telemetry counts BYTES, never content (Global Constraints).
+    onBytes: (n) => plan.ctx.log({ kind: "provider.stream", providerId: plan.ctx.connection.providerId, bytes: n }),
+  })) {
+    yield sse.data;
+  }
+}
+
+/** The frames that carry none of an answer: it was taken, or is waiting its turn. */
+const BEFORE_AN_ANSWER: ReadonlySet<string> = new Set(["response.created", "response.in_progress", "response.queued"]);
+/**
+ * Failures a wait mends (https://developers.openai.com/api/docs/guides/error-codes; OpenAI's Codex client sends these
+ * again too): overloaded, slowed down, rate limited, or the provider's own fault.
+ */
+const SENT_AGAIN_CODES: ReadonlySet<string> = new Set(["server_is_overloaded", "slow_down", "rate_limit_exceeded", "server_error"]);
+
+interface OpenedAnswer {
+  /** The whole answer, the frames already read included. */
+  frames: AsyncIterable<string>;
+  /** Present when the answer failed before any of it arrived, for a reason a wait mends. */
+  failure?: ProviderError;
+  /** Lets go of the stream when the answer isn't wanted. */
+  close: () => Promise<void>;
+}
+
+/** Reads an answer's stream up to the first frame that carries some of it. */
+async function openResponsesAnswer(stream: AsyncIterable<string>): Promise<OpenedAnswer> {
+  const iterator = stream[Symbol.asyncIterator]();
+  const read: string[] = [];
+  let failure: ProviderError | undefined;
+  let torn: { err: unknown } | undefined;
+  let done = false;
+  try {
+    for (;;) {
+      const next = await iterator.next();
+      if (next.done === true) {
+        done = true;
+        break;
+      }
+      read.push(next.value);
+      const payload = parseSseJson(next.value);
+      const type = typeof payload?.type === "string" ? payload.type : "";
+      if (BEFORE_AN_ANSWER.has(type)) continue;
+      if (payload !== undefined && (type === "response.failed" || type === "error")) {
+        const error = streamFailure(payload);
+        if (error.providerCode !== undefined && SENT_AGAIN_CODES.has(error.providerCode)) {
+          // The wait is in the failure's own words ("Please try again in 11.054s"): no header came with a stream.
+          const named = /try again in (\d+(?:\.\d+)?)\s*(ms|s\b|seconds?)/i.exec(error.message);
+          failure = { ...error, ...(named ? { retryAfterMs: Math.ceil(Number(named[1]) * (named[2]!.toLowerCase() === "ms" ? 1 : 1000)) } : {}) };
+        }
+      }
+      break;
+    }
+  } catch (err) {
+    // A torn connection keeps its old reading: handed on, after what arrived, to fail the turn.
+    torn = { err };
+  }
+  return {
+    ...(failure !== undefined ? { failure } : {}),
+    close: async () => {
+      await iterator.return?.().catch(() => {});
+    },
+    frames: (async function* () {
+      try {
+        yield* read;
+        if (torn !== undefined) throw torn.err;
+        while (!done) {
+          const next = await iterator.next();
+          if (next.done === true) return;
+          yield next.value;
+        }
+      } finally {
+        await iterator.return?.().catch(() => {});
       }
     })(),
-    plan,
-    policy,
-    mapper,
-    queue,
-    withSpeed,
-    undefined,
-  );
+  };
 }
 
 /**
@@ -1857,7 +1973,7 @@ export async function* responsesTurn(
 ): AsyncIterable<ProviderEvent> {
   let plan: ResponsesTurnPlan;
   try {
-    req = completeToolRounds(req, ctx);
+    req = withReadablePictures(completeToolRounds(req, ctx), ctx.connection.providerId);
     const descriptor = options.descriptors?.(req.model, ctx.connection.providerId);
     assertRepresentableTools(req.tools);
     assertConfigurationUpdates(req, descriptor);
@@ -1889,6 +2005,7 @@ export async function* responsesTurn(
     });
     const inputOptions: ResponsesInputOptions = {
       toolResultImages: toolResultImagesFor(ctx.connection.providerId),
+      ...(options.wireModel !== undefined ? { wireModel: options.wireModel } : {}),
       onOrphanReasoning: () => ctx.log({ kind: "provider.request.orphan-reasoning", providerId: ctx.connection.providerId }),
     };
     plan = { model: req.model, url: urlFor(endpoint.baseUrl), headers, endpoint, ctx, options, body: JSON.stringify(buildResponsesBody(req, reasoning, descriptor, inputOptions)), streamTools: responsesStreamTools(req, descriptor) };

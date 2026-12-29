@@ -27,6 +27,7 @@ import { fetchDocument } from "../../http.ts";
 import type { CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
 import { chatTurn, type ChatTurnOptions } from "./chat-completions.ts";
 import { responsesTurn } from "./responses.ts";
+import { ollamaTurn } from "./ollama-turn.ts";
 import {
   DEFAULT_HEADER_TIMEOUT_MS,
   buildHeaders,
@@ -90,9 +91,9 @@ export function createLocalOpenAIAdapter(options: LocalAdapterOptions): Provider
     streamTurn: withHistoryRecovery("openai", (req, ctx) => {
       // No fallback base URL: a local adapter with no `connection.baseUrl` refuses rather than
       // guessing which of twelve servers, on which of six shared ports, the host meant.
-      return surface === "responses"
-        ? responsesTurn(req, ctx, options, undefined, (baseUrl) => `${baseUrl}/responses`)
-        : chatTurn(req, ctx, options, undefined, (endpoint) => `${endpoint.baseUrl}/chat/completions`);
+      if (surface === "responses") return responsesTurn(req, ctx, options, undefined, (baseUrl) => `${baseUrl}/responses`);
+      const send = (turn: TurnRequest) => chatTurn(turn, ctx, options, undefined, (endpoint) => `${endpoint.baseUrl}/chat/completions`);
+      return ctx.connection.providerId === "ollama-local" ? ollamaTurn(req, ctx, options, send) : send(req);
     }),
 
     mapEffort(effort: TurnRequest["effort"], model: WinterModelDescriptor) {

@@ -254,6 +254,18 @@ describe("a THROWING port is a tool result, never an exception (whole-branch fix
     expect(result.text).toContain("adapter exploded");
   });
 
+  test("sendMessage: a caller that cannot be read is an error result too", async () => {
+    const { port, sends } = recordingPort();
+    const handlers = createMessagingToolHandlers(port, () => {
+      throw new Error("no caller yet");
+    });
+    const result = await handlers.sendMessage({ to: "x", message: "m" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("SendMessage");
+    expect(result.text).toContain("no caller yet");
+    expect(sends).toEqual([]);
+  });
+
   test("listAgents: the same", async () => {
     const handlers = createMessagingToolHandlers(throwingPort("listReachable"), CALLER);
     const result = await handlers.listAgents({});
