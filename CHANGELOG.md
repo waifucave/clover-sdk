@@ -21,7 +21,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Read: a text file too large to open at once is refused with its size and what to use instead.
 - Worktrees (EnterWorktree and a subagent's isolation): the folder they are made in carries a `.gitignore`, so `git add -A` in the main checkout no longer stages a worktree as an embedded repository.
 - A `SKILL.md`, a command file or an output style saved with a byte-order mark is read like any other. The skill and the style were left out of the session, and the command lost its description.
-- `exec`: a tool call the script did not await, and that failed, is named in the result with its error. The result read as a success.
+- `exec`: a tool call the script did not await, and that failed, before or after the script's end, is named in the result with its error; so is one that failed after the script had stopped waiting for it. The result read as a success.
 - CronCreate: a date that is in no year (31 February) is refused. It was accepted as scheduled and could never run.
 - Workflow: a named pipe given as the script is refused at once; the session no longer waits on it for ever.
 - A tool that meets a system error whose code holds a digit (`E2BIG`) answers with that error, as for the other system errors.
