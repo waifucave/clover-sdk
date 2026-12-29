@@ -839,6 +839,9 @@ export function buildChatBody(
     // 2026-10-29: the replayed reasoning is read only when asked for (see `chatPreserveThinkingFor`).
     ...(opts.preserveThinking === true && reasoning.enabled ? { preserve_thinking: true } : {}),
     ...promptCacheOptionsField(req),
+    // Mistral's cache is asked for by name: "Set the same `prompt_cache_key` on requests that are likely to
+    // share a prefix" (https://docs.mistral.ai/inference/conversations/advanced/prompt-caching).
+    ...(providerId === "mistral" && req.cacheKey !== undefined ? { prompt_cache_key: req.cacheGroup ?? req.cacheKey } : {}),
   };
 }
 

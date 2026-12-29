@@ -378,6 +378,16 @@ describe("Mistral's own chat surface", () => {
     const events = drive(new ChatStreamMapper(false), [{ choices: [{ index: 0, delta: { content: "half an ans" }, finish_reason: "model_length" }] }, "[DONE]"]);
     expect(events.find((e) => e.type === "done")).toEqual({ type: "done", stopReason: "model_context_window_exceeded" });
   });
+
+  // "Set the same `prompt_cache_key` on requests that are likely to share a prefix"
+  // (https://docs.mistral.ai/inference/conversations/advanced/prompt-caching).
+  test("a conversation's requests carry its `prompt_cache_key`, and another's cache is named where it is shared", () => {
+    const body = (overrides: Partial<TurnRequest>, providerId: string) => buildChatBody(req({ model: "mistral-large-4", ...overrides }), { wantsEncryptedContent: false, enabled: true }, undefined, false, { providerId });
+    expect(body({ cacheKey: "session-1" }, "mistral").prompt_cache_key).toBe("session-1");
+    expect(body({ cacheKey: "fork-1", cacheGroup: "session-1" }, "mistral").prompt_cache_key).toBe("session-1");
+    expect(body({}, "mistral")).not.toHaveProperty("prompt_cache_key");
+    expect(body({ cacheKey: "session-1" }, "some-other-server")).not.toHaveProperty("prompt_cache_key");
+  });
 });
 
 // Review r1 finding 5 (task-frames parity): one usage convention across families.
