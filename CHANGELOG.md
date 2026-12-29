@@ -70,6 +70,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Hooks: an async hook that exits with an error is reported, with its exit code and the first line it wrote to stderr.
 - Skills, commands and plugin commands: a file saved with Windows (CRLF) line endings keeps its description and argument hint.
 - Skills, commands and plugins: a file that starts with a byte-order mark (a skill, a command, a plugin manifest, a plugin's MCP or hooks file, the install registry) is read like one without.
+- Plugins: an empty (null) entry in the marketplace registry or in a marketplace's plugin list is skipped over instead of stopping the session from starting.
 
 ## 0.0.164
 

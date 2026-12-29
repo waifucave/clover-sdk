@@ -130,11 +130,11 @@ function readKnownDirectoryMarketplaces(pluginsRoot: string): Record<string, str
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(parsed as Record<string, unknown>)) {
-    const rec = value as KnownMarketplaceRecordRaw;
+    const rec = value as KnownMarketplaceRecordRaw | null;
     // Only "directory" marketplaces are read in place -- the other three kinds (git/github/url)
     // need a fetch this synchronous, offline reader cannot perform (manage.ts's own
     // resolvePluginSourcePath refuses them identically, for the identical reason).
-    if (rec.source?.source !== "directory") continue;
+    if (rec?.source?.source !== "directory") continue;
     if (typeof rec.installLocation !== "string" || rec.installLocation.length === 0) continue;
     out[name] = rec.installLocation;
   }
@@ -163,8 +163,8 @@ function resolveDirectoryMarketplacePluginPath(installLocation: string, pluginNa
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
   const manifest = parsed as { plugins?: unknown; metadata?: { pluginRoot?: unknown } };
   if (!Array.isArray(manifest.plugins)) return undefined;
-  const entry = (manifest.plugins as MarketplaceManifestPluginEntryRaw[]).find((p) => p.name === pluginName);
-  if (entry === undefined) return undefined;
+  const entry = (manifest.plugins as Array<MarketplaceManifestPluginEntryRaw | null>).find((p) => p?.name === pluginName);
+  if (entry === undefined || entry === null) return undefined;
   // Fix round 3 (I-1, security): the ONE resolver shared with `@waifucave/clover-agent-sdk`'s own
   // `manage.ts` (marketplace-path.ts's own header) -- a bare `resolve(installLocation, pluginRoot,
   // entry.source)` here let `source: "../../x"` / `source: "/abs"` / `pluginRoot: "/etc"` escape the
