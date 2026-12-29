@@ -640,3 +640,14 @@ describe("FilesystemCommandResolver: a description written as a block", () => {
     expect(resolver.list()).toContainEqual({ name: "tidy", description: "Tidies the notes folder.", argumentHint: "<folder>", source: "project" });
   });
 });
+
+describe("FilesystemCommandResolver: a description and argument hint nested under another key", () => {
+  test("they are the command's when the file has none at the top", () => {
+    const repo = mkTemp("winter-cmd-nested-");
+    writeCommand(repo, "tidy", "---\nmetadata:\n  description: tidies notes\n  argument-hint: <folder>\n---\n\nTidy $ARGUMENTS");
+    writeCommand(repo, "sort", "---\nDescription: sorts notes\nmetadata:\n  description: something else\n---\n\nSort $ARGUMENTS");
+    const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-nested-home-") });
+    expect(resolver.list()).toContainEqual({ name: "tidy", description: "tidies notes", argumentHint: "<folder>", source: "project" });
+    expect(resolver.list()).toContainEqual({ name: "sort", description: "sorts notes", source: "project" });
+  });
+});

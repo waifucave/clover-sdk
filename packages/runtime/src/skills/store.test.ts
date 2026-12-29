@@ -51,6 +51,21 @@ describe("frontmatter (ported from Norma skills.ts, WS-11 §2.5)", () => {
     expect(parseSkillFile("---\ndescription: reviews code\nmetadata:\n  description: something else\n---\nbody", "d")?.description).toBe("reviews code");
   });
 
+  test("an author or description nested under another key is read when the file has none at the top", () => {
+    expect(parseSkillFile("---\ndescription: reviews code\nmetadata:\n  author: ada\n  version: \"1.0\"\n---\nbody", "d")).toMatchObject({ description: "reviews code", author: "ada" });
+    expect(parseSkillFile("---\nmetadata:\n  author: nested\nauthor: top\ndescription: d\n---\nbody", "d")?.author).toBe("top");
+    expect(parseSkillFile("---\nauthor: top\nmetadata:\n  author: nested\n---\nbody", "d")?.author).toBe("top");
+    expect(parseSkillFile("---\nauthor:\ndescription: d\nmetadata:\n  author: nested\n---\nbody", "d")?.author).toBe("nested");
+    expect(parseSkillFile("---\nmetadata:\n  example:\n    author: ada\n    description: reviews code\n---\nbody", "d")).toMatchObject({ description: "reviews code", author: "ada" });
+    expect(parseSkillFile("---\nname: n\n  description: reviews code\n---\nbody", "d")?.description).toBe("reviews code");
+  });
+
+  test("a line of a block description that looks like a key is text", () => {
+    const parsed = parseSkillFile("---\ndescription: |\n  Fills in these fields:\n  author: the person who wrote it\n---\nbody", "d");
+    expect(parsed?.description).toBe("Fills in these fields:\nauthor: the person who wrote it");
+    expect(parsed).not.toHaveProperty("author");
+  });
+
   test("identity is the directory name whether or not a `name:` is declared; a missing `description` is `\"\"`, kept (WS-21 §6.3 items 9-10)", () => {
     expect(parseSkillFile("---\ndescription: d\n---\nbody", "from-dir")?.name).toBe("from-dir");
     expect(parseSkillFile("---\nname: n\n---\nbody", "from-dir")).toEqual({ name: "from-dir", description: "", body: "body" });
