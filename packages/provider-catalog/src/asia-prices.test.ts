@@ -134,7 +134,7 @@ describe("figures not read again on 2026-12-29", () => {
     ];
     for (const key of carried) {
       const price = catalog.models.find((m) => m.key === key)!.pricing!;
-      expect([key, price.observedAt < "2026-12-29"]).toEqual([key, true]);
+      expect([key, (price.observedAt ?? "") < "2026-12-29"]).toEqual([key, true]);
     }
   });
 });
