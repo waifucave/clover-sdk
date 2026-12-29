@@ -799,6 +799,15 @@ describe("ask-beats-allow (WS-07 §2 stage 3)", () => {
     }
   });
 
+  test("a scoped deny describes the call and does not imply the whole tool is denied", async () => {
+    const ctx = baseCtx({ policy: policy({ rules: withRules(rule("Bash(npm test:*)", "deny")) }) });
+    const result = await evaluate(call("Bash", { command: "npm test -- unit" }), ctx);
+    expect(result).toMatchObject({
+      decision: "deny", mechanism: "rule", ruleRef: "Bash(npm test:*)",
+      message: "A permission rule blocks this Bash call.",
+    });
+  });
+
   test("an ask rule in dontAsk explains that approval is unavailable without quoting the saved command", async () => {
     const promptSpy = spyPromptStage(() => null);
     const ctx = baseCtx({

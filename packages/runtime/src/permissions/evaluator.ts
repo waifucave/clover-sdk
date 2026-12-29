@@ -1602,7 +1602,9 @@ function formatRuleRef(entry: SourcedRuleEntry): string {
 function ruleDenialMessage(entry: SourcedRuleEntry): string {
   // The host has the exact rule in ruleRef. The model already has its call,
   // and a saved pattern can contain a whole command or an absolute path.
-  return `Denied by permission rule: ${entry.ruleValue.toolName}`;
+  return entry.rule.isBareEquivalent
+    ? `Denied by permission rule: ${entry.ruleValue.toolName}`
+    : `A permission rule blocks this ${entry.ruleValue.toolName} call.`;
 }
 
 function ruleAskUnresolvedMessage(entry: SourcedRuleEntry): string {
