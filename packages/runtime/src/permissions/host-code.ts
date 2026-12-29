@@ -5,7 +5,7 @@ import { DEFAULT_SANDBOX_SETTINGS } from "../sandbox/profile.ts";
 import { bashCountsAsSandboxed, resolveExecutionPath } from "../sandbox/spawn.ts";
 import { getRegisteredTool } from "../tools/registry.ts";
 import { evaluate, NO_OPINION_AUTO_ENGINE, NO_OPINION_HOOK_STAGE, REAL_SPECIAL_CHECKS, type EvaluationContext, type PermissionCall, type PermissionDecisionRecord, type AutoEngine, type HookStage } from "./evaluator.ts";
-import { PolicyStateStore, assertKnownPermissionMode, type AutoModeConfig } from "./policy-state.ts";
+import { PolicyStateStore, initialPermissionPolicy, type AutoModeConfig } from "./policy-state.ts";
 import { buildSdkSourcedEntries, emptyRuleSet } from "./ruleset.ts";
 import { isValidPermissionResult, toPromptDecision } from "./prompt-stage.ts";
 
@@ -47,13 +47,14 @@ function key(request:HostCodePermissionRequest,cwd:string,revision:number):strin
 export function buildHostCodePermissionContext(snapshot:HostCodePermissionSnapshot):EvaluationContext {
   if(!Number.isSafeInteger(snapshot.policyRevision)||snapshot.policyRevision<0)throw new Error("invalid host policy revision");
   const config=snapshot.config;
-  const policy=new PolicyStateStore({mode:assertKnownPermissionMode(config.permissionMode??snapshot.settingsRules?.defaultMode),rules:{...emptyRuleSet(),entries:[...buildBaselineDenyRules(snapshot.winterHome,snapshot.brand,snapshot.storeHome),...(snapshot.settingsRules?.entries??[]),...buildSdkSourcedEntries(config)],directories:[...(snapshot.settingsRules?.directories??[])]},...(snapshot.autoConfig?{autoConfig:snapshot.autoConfig}:{})},
-    {allowDangerouslySkipPermissions:config.allowDangerouslySkipPermissions===true,disableBypassPermissionsMode:config.permissions?.disableBypassPermissionsMode===true||snapshot.settingsRules?.disableBypassPermissionsMode===true}).getState();
+  const {mode,allowBypass}=initialPermissionPolicy(config,snapshot.settingsRules?.defaultMode);
+  const policy=new PolicyStateStore({mode,rules:{...emptyRuleSet(),entries:[...buildBaselineDenyRules(snapshot.winterHome,snapshot.brand,snapshot.storeHome),...(snapshot.settingsRules?.entries??[]),...buildSdkSourcedEntries(config)],directories:[...(snapshot.settingsRules?.directories??[])]},...(snapshot.autoConfig?{autoConfig:snapshot.autoConfig}:{})},
+    {allowDangerouslySkipPermissions:allowBypass,disableBypassPermissionsMode:config.permissions?.disableBypassPermissionsMode===true||snapshot.settingsRules?.disableBypassPermissionsMode===true}).getState();
   const stampedPolicy={...policy,version:snapshot.policyRevision};
   const settings=config.sandbox??DEFAULT_SANDBOX_SETTINGS;
   const posture=(call:PermissionCall,override:boolean)=>resolveExecutionPath({settings,command:typeof call.input.command==="string"?call.input.command:"",dangerouslyDisableSandbox:override}).posture;
   return {policy:stampedPolicy,cwd:snapshot.cwd,sessionRoot:snapshot.sessionRoot,home:snapshot.home,trustedWorkspace:snapshot.trustedWorkspace,brand:snapshot.brand,
-    sessionBypassEnabled:config.allowDangerouslySkipPermissions===true,
+    sessionBypassEnabled:allowBypass,
     additionalDirectories:[...(config.additionalDirectories??[]),...(snapshot.additionalDirectories??[])],
     ...(snapshot.winterHome?{winterHome:snapshot.winterHome}:{}),...(snapshot.storeHome?{storeHome:snapshot.storeHome}:{}),...(snapshot.outputsDir?{outputsDir:snapshot.outputsDir}:{}),
     hookStage:snapshot.hookStage??NO_OPINION_HOOK_STAGE,autoEngine:snapshot.autoEngine??NO_OPINION_AUTO_ENGINE,specialChecks:REAL_SPECIAL_CHECKS,

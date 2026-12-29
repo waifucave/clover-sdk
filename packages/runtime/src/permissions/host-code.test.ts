@@ -10,6 +10,18 @@ test("host evaluator reuses standing allow and deny precedence without a prompt 
   const f=fixture();f.snapshot.config.permissions={allow:["Bash(custom-build)"]};expect((await f.evaluator.evaluate(request())).status).toBe("allow");
   f.snapshot.config.permissions.deny=["Bash(custom-build)"];f.snapshot.policyRevision++;expect((await f.evaluator.evaluate(request())).status).toBe("deny");
 });
+test("host code uses the same prompting plan for an unknown saved mode with either skip setting", async () => {
+  for (const skip of [false, true]) {
+    const f = fixture();
+    f.snapshot.config = { allowDangerouslySkipPermissions: skip, allowedTools: ["Edit"] };
+    f.snapshot.settingsRules = { defaultMode: "future", entries: [], directories: [] };
+    const call = { scope, toolName: "Edit", input: { file_path: "/synthetic/work/notes.txt", old_string: "a", new_string: "b" } };
+    expect((await f.evaluator.evaluate(call)).status).toBe("needs_prompt");
+    f.snapshot.config.permissionMode = "default";
+    expect((await f.evaluator.evaluate(call)).status).toBe("allow");
+  }
+});
+
 test("prepared project settings retain the existing trust gate",async()=>{
   const f=fixture();f.snapshot.settingsRules={entries:[sourceRule({toolName:"Bash",ruleContent:"custom-build"},"allow","project")],directories:[]};
   expect((await f.evaluator.evaluate(request())).status).toBe("needs_prompt");f.snapshot.trustedWorkspace=true;f.snapshot.policyRevision++;expect((await f.evaluator.evaluate(request())).status).toBe("allow");

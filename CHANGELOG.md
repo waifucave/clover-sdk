@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Host code now uses the same permission defaults and checks as the session when a saved mode is unknown.
 - A saved permission mode of the wrong type now follows the same plan-mode fallback as an unknown name.
 - When query leaves the permission mode unset, saved settings apply. An unknown mode starts in plan mode with permission checks enabled and a bounded warning.
 - A session with an unknown saved permission mode starts in plan mode, names the unrecognized value once and leaves settings unchanged.
