@@ -549,3 +549,16 @@ describe("Ant Ling's retirements", () => {
     }
   });
 });
+
+// https://developer.ant-ling.com/en/docs/models/ling and .../models/price (CNY, converted at the catalog's 0.149)
+describe("Ant Ling's current models", () => {
+  test("3.3 Flash, 3.2 Flash and 3.2 Air are offered with their prices and 1M context", async () => {
+    const rows = ["Ling-3.3-flash", "Ling-3.2-flash", "Ling-3.2-air"].map((id) => catalog.models.find((m) => m.key === `ant-ling/${id}`));
+    expect(rows.map((r) => [r?.contextWindow?.value, r?.pricing?.value.inputPerMTokUsd, r?.pricing?.value.outputPerMTokUsd])).toEqual([
+      [1000000, 0.3278, 1.3112],
+      [1000000, 0.298, 0.894],
+      [1000000, 0.0745, 0.2235],
+    ]);
+    expect((await bodyOf("ant-ling/Ling-3.2-flash", OFF))["thinking"]).toEqual({ type: "disabled" });
+  });
+});
