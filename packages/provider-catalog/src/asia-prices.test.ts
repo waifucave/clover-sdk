@@ -77,3 +77,13 @@ describe("Baidu", () => {
     });
   });
 });
+
+// One list per account: a maker's Messages endpoint bills as its chat endpoint does.
+describe("the Messages rows", () => {
+  test("carry the chat row's price and tiers", () => {
+    const twins = catalog.models.filter((m) => /^(alibaba|alibaba-cn|qianfan)-anthropic$/.test(m.providerId) && /^(qwen3\.(5|6)-|qwen3-coder|ernie-5)/.test(m.upstreamId) && m.pricing !== undefined);
+    const tiered = twins.map((row) => [row.key, `${row.providerId.replace(/-anthropic$/, "")}/${row.upstreamId}`] as const).filter(([, chat]) => listed(chat).length > 2);
+    expect(tiered.length).toBeGreaterThan(8);
+    for (const [messages, chat] of tiered) expect([messages, listed(messages)]).toEqual([messages, listed(chat)]);
+  });
+});
