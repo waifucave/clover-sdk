@@ -371,11 +371,12 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
     return { code: "rate_limit", message, status, retryable: !billing, ...extra };
   }
   if (status === 408) return { code: "timeout", message, status, retryable: true, ...extra };
+  const parsedMessage = parseProviderErrorMessage(body);
+  if (status === 500 && parsedMessage !== undefined && PERMANENT_SERVER_FAILURES.some((words) => words.test(parsedMessage))) return { code: "server", message, status, retryable: false, ...extra };
   if (status >= 500) return { code: "server", message, status, retryable: true, ...extra };
   // WS-23 (reasoning-state): a prompt that does not fit the model's window is a CONTEXT OVERFLOW, the
   // one refusal the engine can recover from by compacting -- on every surface, not only Anthropic's
   // (whose adapter recognises its own "prompt is too long" envelope).
-  const parsedMessage = parseProviderErrorMessage(body);
   if (isImageRefusal(status, parsedMessage)) return { code: "bad_request", message, status, retryable: false, imageOverflow: true, ...extra };
   if (isContextOverflowRefusal(status, providerCode, parsedMessage)) return { code: "bad_request", message, status, retryable: false, contextOverflow: true, ...extra };
   if (status >= 400) return { code: "bad_request", message, status, retryable: status === 409, ...extra };
@@ -515,7 +516,14 @@ const CONTEXT_OVERFLOW_PHRASES: readonly RegExp[] = [
   /too large for model with \d+ maximum context length/i,
   /exceeded model token limit/i,
   /exceeds the available context size/i,
+  /longer than the context length currently available/i,
 ];
+
+/**
+ * A local server's permanent refusal sent as a 500: Ollama with a model that doesn't fit the memory or the card
+ * (server/sched.go, llm/server.go). Asked again, each try loads the model again.
+ */
+const PERMANENT_SERVER_FAILURES: readonly RegExp[] = [/model requires more system memory/i, /unable to load full model on gpu/i];
 
 /**
  * Code-mode images: a refusal for the request's IMAGES -- too many in one request, or one past a

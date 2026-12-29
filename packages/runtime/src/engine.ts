@@ -112,7 +112,7 @@ import { promptCacheChoiceFor, promptCacheLifeOf, type WinterModelDescriptor } f
 import { NothingToCompactError } from "./compaction/seam.ts";
 import { copyForCompaction, summaryMessage, summaryText } from "./compaction/summary-message.ts";
 import { contextFit, contextUsage, type CountedTool } from "./context/usage.ts";
-import { ESTIMATE_CHARS_PER_TOKEN, ESTIMATE_MARGIN, WinterProviderResolutionError, classifySwitch, replaysNatively, isServerToolBlockType, estimateTextTokens, estimateValueTokens, fitBudgetTokens, fitVerdict, isWinterBookkeepingItem, reasoningBlockItems, separateReasoningBlocks, withinImageBudget, type FitVerdict } from "@waifucave/clover-provider-runtime";
+import { estimatePromptTokens, ESTIMATE_CHARS_PER_TOKEN, ESTIMATE_MARGIN, WinterProviderResolutionError, classifySwitch, replaysNatively, isServerToolBlockType, estimateTextTokens, estimateValueTokens, fitBudgetTokens, fitVerdict, isWinterBookkeepingItem, reasoningBlockItems, separateReasoningBlocks, withinImageBudget, type FitVerdict } from "@waifucave/clover-provider-runtime";
 export type { MessageOrigin, ProviderNativeState };
 // R6-7: the sidecar record types the persistence seam carries. `store/provider-state.ts` imports
 // NOTHING from this file (its own types come from provider-runtime), so this is not the circular
@@ -9099,10 +9099,13 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   const summarizerInputChars = (): number | undefined => {
     const window = liveWindow();
     if (window === undefined) return undefined;
-    // A served window is checked against a higher estimate than this one (its server cuts what does not fit), and
-    // the summary needs room to be written: less of it is history.
-    const threshold = servedWindowOfLiveModel() === undefined ? compactionThreshold() : Math.min(compactionThreshold(), 0.6);
-    return Math.floor((fitBudgetTokens(window, threshold) * ESTIMATE_CHARS_PER_TOKEN) / ESTIMATE_MARGIN);
+    // A served window is one its server refuses to overrun, and it is small: the bound is in tokens, as a character
+    // of Japanese is a whole one and of English a third, and it leaves the summary room to be written.
+    if (servedWindowOfLiveModel() !== undefined) {
+      const budget = fitBudgetTokens(window, Math.min(compactionThreshold(), 0.6));
+      return Math.floor((budget * JSON.stringify(messages).length) / Math.max(1, estimatePromptTokens(messages)));
+    }
+    return Math.floor((fitBudgetTokens(window, compactionThreshold()) * ESTIMATE_CHARS_PER_TOKEN) / ESTIMATE_MARGIN);
   };
 
   /**
@@ -10837,8 +10840,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // the pinned shape, which has no provider-specific result subtype at all
         // (`SDKResultError`'s union is four members, none of them provider-shaped). Any OTHER throw
         // stays `error_during_execution`, byte-identical to before this task.
+        // What a local model can't do is said as it is, with its code, so a host shows these words and not its own.
+        const localModel = isProviderTurnError(err) && err.providerCode?.startsWith("local_model_") === true ? err.providerCode : undefined;
         finalResult = isProviderTurnError(err)
-          ? { type: "result", subtype: "success", is_error: true, result: text, terminal_reason: "api_error", api_error_status: err.status ?? null }
+          ? { type: "result", subtype: "success", is_error: true, result: localModel === undefined ? text : text.replace(/^provider request failed \([a-z_]+\): /, ""), terminal_reason: "api_error", api_error_status: err.status ?? null, ...(localModel !== undefined ? { provider_error_code: localModel } : {}) }
           : { type: "result", subtype: "error_during_execution", is_error: true, result: text };
         break roundLoop;
       }

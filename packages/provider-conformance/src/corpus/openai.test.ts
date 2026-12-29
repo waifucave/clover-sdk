@@ -147,11 +147,11 @@ function localHarness(): CorpusHarness {
     // `local-none` is a first-class auth kind: this target sends NO credential, deliberately.
     requiresCredential: false,
     // The endpoint is the HOST's, declared local — the only way a plain-http loopback is reachable.
-    stream: (endpoint, req, overrides) => adapterFor(overrides).streamTurn(req, testContext({ providerId: "ollama-local", baseUrl: endpoint.url, local: true, apiKey: null, stallTimeoutMs: STALL_MS })),
+    stream: (endpoint, req, overrides) => adapterFor(overrides).streamTurn(req, testContext({ providerId: "lm-studio", baseUrl: endpoint.url, local: true, apiKey: null, stallTimeoutMs: STALL_MS })),
     discover: (endpoint, opts) =>
       discoverModels(
         adapterFor(),
-        testDiscoveryContext({ providerId: "ollama-local", baseUrl: endpoint.url, local: true, apiKey: null, stallTimeoutMs: STALL_MS, ...(opts?.maxItems !== undefined ? { maxItems: opts.maxItems } : {}) }),
+        testDiscoveryContext({ providerId: "lm-studio", baseUrl: endpoint.url, local: true, apiKey: null, stallTimeoutMs: STALL_MS, ...(opts?.maxItems !== undefined ? { maxItems: opts.maxItems } : {}) }),
         opts?.cache,
       ),
   };

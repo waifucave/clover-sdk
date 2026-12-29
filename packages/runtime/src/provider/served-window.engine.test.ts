@@ -6,7 +6,8 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ContextUsage, RuntimeConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
-import { createLocalOpenAIAdapter, createMemoryCredentialStore, type ProviderContext, type ResolvedModel } from "@waifucave/clover-provider-runtime";
+import { createLocalOpenAIAdapter, createMemoryCredentialStore, estimatePromptTokens, type ProviderContext, type ResolvedModel } from "@waifucave/clover-provider-runtime";
+import { forgetOllama } from "../../../provider-runtime/src/adapters/openai/ollama-turn.ts";
 import { runEngine, type EngineOptions } from "../engine.ts";
 import { createInMemoryChannel } from "../protocol/channel.ts";
 import "../tools/impl/index.ts";
@@ -26,24 +27,32 @@ afterEach(() => {
   globalThis.fetch = original;
 });
 
-/** An Ollama holding `llama3.2` at `window()` tokens; each answer reports `usage()` prompt tokens. */
-function ollama(window: () => number, usage: (turn: number) => number = () => 100): Array<Record<string, unknown>> {
-  const bodies: Array<Record<string, unknown>> = [];
+/** An Ollama holding `llama3.2` at `window()` tokens of its own, which refuses what doesn't fit; each answer reports `usage()` prompt tokens. */
+function ollama(window: () => number, usage: (turn: number) => number = () => 100, most = Number.MAX_SAFE_INTEGER, loads: (numCtx: number | undefined) => string | undefined = () => undefined): Array<Record<string, any>> {
+  const answered: Array<Record<string, any>> = [];
+  let held = window();
+  forgetOllama();
   globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
     const path = new URL(String(input)).pathname;
-    if (path === "/api/generate") return Response.json({ done: true });
-    if (path === "/api/ps") return Response.json({ models: [{ name: "llama3.2:latest", context_length: window() }] });
-    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-    return new Response(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: `answer ${bodies.length}` }, finish_reason: "stop" }], usage: { prompt_tokens: usage(bodies.length), completion_tokens: 2 } })}\n\ndata: [DONE]\n\n`);
+    if (path === "/api/version") return Response.json({ version: "0.40.26" });
+    if (path === "/api/ps") return Response.json({ models: [{ name: "llama3.2:latest", context_length: held }] });
+    const body = JSON.parse(String(init?.body)) as Record<string, any>;
+    const numCtx = body.options?.num_ctx as number | undefined;
+    const failure = loads(numCtx);
+    if (failure !== undefined) return Response.json({ error: failure }, { status: 500 });
+    held = Math.min(numCtx ?? window(), most);
+    if (estimatePromptTokens(body.messages) >= held) return Response.json({ error: "the prompt is longer than the context length currently available to the model" }, { status: 400 });
+    answered.push(body);
+    return new Response(`${JSON.stringify({ message: { content: `answer ${answered.length}` }, done: true, done_reason: "stop", prompt_eval_count: usage(answered.length), eval_count: 2 })}\n`);
   }) as unknown as typeof fetch;
-  return bodies;
+  return answered;
 }
 
 const adapter = createLocalOpenAIAdapter({ descriptors: () => undefined });
 const context: ProviderContext = { connection: { providerId: "ollama-local", baseUrl: "http://127.0.0.1:11434/v1", local: true }, credentials: createMemoryCredentialStore([]), authRef: { kind: "none" }, stallTimeoutMs: 5000, log: () => {} };
 
 /** A session on it, with a compaction that fires by the engine's own rule and keeps the last message. */
-function session() {
+function session(systemPrompt?: string) {
   const frames: WinterFrame[] = [];
   const { host, runtime } = createInMemoryChannel();
   const compaction = { calls: 0 };
@@ -52,6 +61,7 @@ function session() {
     input: runtime.input,
     output: runtime.output,
     provider: adapterAsProvider({ adapter, providerId: "ollama-local", providerModelId: "llama3.2", modelKey: "ollama-local/llama3.2" } as ResolvedModel, context),
+    ...(systemPrompt !== undefined ? { agentSystemPrompt: systemPrompt } : {}),
     compactionController: {
       shouldCompact: (a: { contextTokens(): number; limit(): number }) => a.contextTokens() >= 0.92 * a.limit(),
       async compact(input: { messages: unknown[] }) {
@@ -124,14 +134,31 @@ describe("the engine works at the window the server states", () => {
     await s.end();
   });
 
-  test("when nothing can be taken out, the turn says what to raise, and nothing is sent cut short", async () => {
-    const bodies = ollama(() => 4096);
+  test("a long Japanese conversation is summarized inside the window, and goes on", async () => {
+    const bodies = ollama(() => 65_536);
+    const s = session();
+    await s.turn("\u3042".repeat(36_000));
+    expect(await s.turn("\u3044".repeat(36_000))).toMatchObject({ is_error: false, result: "answer 2" });
+    expect(s.compaction.calls).toBe(1);
+    expect(estimatePromptTokens(bodies.at(-1)!.messages)).toBeLessThan(65_536);
+    await s.end();
+  });
+
+  test("a model too small for the instructions: the sentence as it is, with its code, and no compaction", async () => {
+    ollama(() => 4096, () => 100, 4096);
+    const s = session("word ".repeat(9000));
+    const result = await s.turn("hello");
+    expect(result).toMatchObject({ is_error: true, provider_error_code: "local_model_window_too_small" });
+    expect(String(result["result"])).toMatch(/^llama3\.2 holds at most 4096 tokens/);
+    expect(s.compaction.calls).toBe(0);
+    await s.end();
+  });
+
+  test("a computer that can't load it: the sentence as it is, with its code", async () => {
+    ollama(() => 4096, () => 100, Number.MAX_SAFE_INTEGER, (numCtx) => (numCtx === undefined ? undefined : "model requires more system memory than is available"));
     const s = session();
     const result = await s.turn(words(12_000));
-    expect(result).toMatchObject({ is_error: true, terminal_reason: "prompt_too_long" });
-    expect(String(result["result"])).toContain("4096");
-    expect(String(result["result"])).toContain("OLLAMA_CONTEXT_LENGTH");
-    expect(bodies).toEqual([]);
+    expect(result).toMatchObject({ is_error: true, provider_error_code: "local_model_load_failed", result: "This computer couldn't load llama3.2 with room for 32,768 tokens. Choose a smaller model for this bot." });
     await s.end();
   });
 });

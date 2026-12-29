@@ -206,7 +206,7 @@ describe("Chat completions (DeepSeek-class, local runners, xAI OAuth): a `tool` 
   test("a local runner (chat surface)", async () => {
     assertChatFollowUp(
       await wireBody((fake) =>
-        createLocalOpenAIAdapter({ retry: FAST_RETRY, descriptors: openAiDescriptors("ollama-local") }).streamTurn(req(imageReadHistory()), testContext({ providerId: "ollama-local", baseUrl: fake.url, local: true })),
+        createLocalOpenAIAdapter({ retry: FAST_RETRY, descriptors: openAiDescriptors("lm-studio") }).streamTurn(req(imageReadHistory()), testContext({ providerId: "lm-studio", baseUrl: fake.url, local: true })),
       ),
     );
   });

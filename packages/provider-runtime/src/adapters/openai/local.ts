@@ -27,7 +27,7 @@ import { fetchDocument } from "../../http.ts";
 import type { CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
 import { chatTurn, type ChatTurnOptions } from "./chat-completions.ts";
 import { responsesTurn } from "./responses.ts";
-import { servedWindow, turnInsideWindow } from "./ollama-window.ts";
+import { ollamaTurn } from "./ollama-turn.ts";
 import {
   DEFAULT_HEADER_TIMEOUT_MS,
   buildHeaders,
@@ -103,21 +103,6 @@ export function createLocalOpenAIAdapter(options: LocalAdapterOptions): Provider
 
     capabilities: capabilitiesFrom,
   };
-}
-
-/** Ollama's turn, inside the window the server says it holds the model at (`ollama-window.ts`). */
-async function* ollamaTurn(req: TurnRequest, ctx: ProviderContext, options: LocalAdapterOptions, send: (req: TurnRequest) => AsyncIterable<ProviderEvent>): AsyncIterable<ProviderEvent> {
-  let window: number | undefined;
-  try {
-    const endpoint = resolveEndpoint(ctx, options);
-    const auth = await resolveAuth(ctx, options.authStyle ?? "bearer");
-    const headers = buildHeaders({ policy: endpoint.policy, protocol: { accept: "application/json", ...auth.headers }, identity: identityFor(options, ctx), userSupplied: ctx.connection.headers });
-    window = await servedWindow(req.model, { ...endpoint, headers, signal: req.signal });
-  } catch {
-    // A connection that can't be resolved is refused by the turn itself, in its own words.
-    window = undefined;
-  }
-  yield* turnInsideWindow(req, window, options.descriptors(req.model, ctx.connection.providerId)?.maxOutputTokens?.value, send);
 }
 
 interface OllamaTag {
