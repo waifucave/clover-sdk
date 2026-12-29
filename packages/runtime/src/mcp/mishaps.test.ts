@@ -157,8 +157,10 @@ interface HttpMishap {
   onCall?: (n: number, id: unknown) => Response | undefined;
   /** Called on every request after `initialize` with its session header; a `Response` is sent instead of the normal answer. */
   onRequest?: (sessionId: string | null, id: unknown) => Response | undefined;
-  /** The session id each `initialize` hands out. */
-  sessionId?: () => string;
+  /** The session id each `initialize` hands out; `null` hands out none. */
+  sessionId?: () => string | null;
+  /** The answer to the n-th `tools/list` (1-based); `undefined` answers normally. */
+  onList?: (n: number, id: unknown) => Response | undefined;
 }
 
 const json = (body: unknown, init: ResponseInit = {}): Response => new Response(JSON.stringify(body), { ...init, headers: { "content-type": "application/json", ...(init.headers as Record<string, string> | undefined) } });
@@ -166,6 +168,7 @@ const json = (body: unknown, init: ResponseInit = {}): Response => new Response(
 async function withHttpServer<T>(name: string, mishap: HttpMishap, fn: (use: { lifecycle: McpLifecycle; call: () => Promise<ToolResultPayload>; initializes: () => number }) => Promise<T>): Promise<T> {
   let calls = 0;
   let initializes = 0;
+  let lists = 0;
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -175,12 +178,13 @@ async function withHttpServer<T>(name: string, mishap: HttpMishap, fn: (use: { l
       const { id, method } = message;
       if (method === "initialize") {
         initializes++;
-        return json({ jsonrpc: "2.0", id, result: { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "http-mishap", version: "1.0.0" } } }, { headers: { "mcp-session-id": mishap.sessionId?.() ?? "session-1" } });
+        const sessionId = mishap.sessionId === undefined ? "session-1" : mishap.sessionId();
+        return json({ jsonrpc: "2.0", id, result: { protocolVersion: "2025-11-25", capabilities: { tools: { listChanged: true } }, serverInfo: { name: "http-mishap", version: "1.0.0" } } }, sessionId === null ? {} : { headers: { "mcp-session-id": sessionId } });
       }
       if (id === undefined) return new Response(null, { status: 202 });
       const early = mishap.onRequest?.(req.headers.get("mcp-session-id"), id);
       if (early !== undefined) return early;
-      if (method === "tools/list") return json({ jsonrpc: "2.0", id, result: { tools: [{ name: "echo", inputSchema: { type: "object", properties: {} } }] } });
+      if (method === "tools/list") return mishap.onList?.(++lists, id) ?? json({ jsonrpc: "2.0", id, result: { tools: [{ name: "echo", inputSchema: { type: "object", properties: {} } }] } });
       if (method === "tools/call") return mishap.onCall?.(++calls, id) ?? json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: "hi" }] } });
       return json({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
     },
@@ -242,7 +246,22 @@ describe("an HTTP MCP server on a bad day", () => {
       const result = await call();
       expect(result.isError).toBe(true);
       expect(result.output).toContain("the server no longer knows this session (HTTP 404)");
+      expect(result.output).toContain("Session not found");
       expect(initializes()).toBe(2);
+    });
+  }, TEST_MS);
+
+  test("a call answered 404 by a server that gave no session id is that call's error, with the server's text", async () => {
+    let calls = 0;
+    await withHttpServer("plain404", { sessionId: () => null, onCall: (n) => (calls = n) === 1 ? new Response("no route for this tool", { status: 404 }) : undefined }, async ({ lifecycle, call, initializes }) => {
+      const result = await call();
+      expect(result.isError).toBe(true);
+      expect(result.output).toContain("no route for this tool");
+      expect(result.output).not.toContain("session");
+      expect(calls).toBe(1);
+      expect(initializes()).toBe(1);
+      expect(lifecycle.stateSource.snapshot()[0]!.state).toBe("connected");
+      expect((await call()).output).toBe("hi");
     });
   }, TEST_MS);
 

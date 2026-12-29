@@ -940,9 +940,9 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
             if (ended !== undefined) return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: ${ended}\nThe server is no longer running, so its tools are unavailable until it is reconnected.`, isError: true };
             // The server no longer knows this connection's session (it restarted, or let the session run
             // out). The request was refused before it ran, so it is safe to send again on a new session.
-            if (isMcpSessionGone(err)) {
+            if (isMcpSessionGone(err, called)) {
               if (attempt === 0 && (await renewConnection(slot, called))) continue;
-              return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: the server no longer knows this session (HTTP 404)${slot.error !== undefined ? `, and connecting again failed: ${slot.error}` : ""}`, isError: true };
+              return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: the server no longer knows this session (HTTP 404)${slot.error !== undefined ? `, and connecting again failed: ${slot.error}` : `: ${errorText(err)}`}`, isError: true };
             }
             // No answer in time: say how long was waited, so the next step (a smaller request, a longer
             // `timeout` on the server's config) can be chosen.
@@ -1342,7 +1342,7 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
       // WS-25: a refresh that finds the sign-in gone ends in `needsAuth`, like a tool call that does.
       if (classifyMcpAuthFailure(err) === "needs_auth") return { ok: false, reason: markNeedsAuth(slot, client, err) };
       // A session the server forgot: the new connection lists the tools itself.
-      if (isMcpSessionGone(err) && (await renewConnection(slot, client))) return { ok: true, toolNames: slot.toolNames };
+      if (isMcpSessionGone(err, client) && (await renewConnection(slot, client))) return { ok: true, toolNames: slot.toolNames };
       const message = errorText(err);
       return { ok: false, reason: `refreshing server "${name}" failed: ${message}` };
     }

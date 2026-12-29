@@ -163,6 +163,8 @@ export interface ConnectedMcpClient {
    * Optional on the type so a hand-built fake need not have one.
    */
   endedBecause?(): string | undefined;
+  /** Whether the server gave this connection a session id (Streamable HTTP's `Mcp-Session-Id`). Optional on the type, like `endedBecause`. */
+  readonly hasSession?: boolean;
   close(): Promise<void>;
   /** `close()`, once the tool calls in flight on this connection have settled. Optional on the type, like `endedBecause`. */
   closeWhenIdle?(): Promise<void>;
@@ -637,6 +639,7 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
     await raceConnect(client, transport, connectTimeoutMs);
     const protocolVersion = client.getNegotiatedProtocolVersion();
     const instructions = client.getInstructions();
+    const hasSession = typeof transport.sessionId === "string" && transport.sessionId !== "";
 
     let closed = false;
     // The server went away under an established connection. Recorded for the calls that find it gone, and
@@ -661,6 +664,7 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
     return {
       serverName: name,
       endedBecause: () => endedBecause,
+      hasSession,
       ...(protocolVersion !== undefined ? { protocolVersion } : {}),
       ...(typeof instructions === "string" && instructions.trim() !== "" ? { instructions } : {}),
       // A REAL, LIVE re-query every call -- NOT a snapshot frozen at connect time. This is
@@ -840,9 +844,11 @@ export function classifyMcpAuthFailure(err: unknown): "needs_auth" | "insufficie
 /**
  * Whether an error from a LIVE connection's request says the server no longer knows its session: Streamable
  * HTTP answers a request that carries an unknown or expired `Mcp-Session-Id` with 404, and the client is to
- * start a new session. Such a request was refused before anything ran.
+ * start a new session. Such a request was refused before anything ran. A connection that was given no session
+ * id has none to lose: a 404 on it is that request's own error.
  */
-export function isMcpSessionGone(err: unknown): boolean {
+export function isMcpSessionGone(err: unknown, connection: Pick<ConnectedMcpClient, "hasSession">): boolean {
+  if (connection.hasSession !== true) return false;
   for (let e: unknown = err, depth = 0; e !== undefined && e !== null && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
     if (e instanceof SdkHttpError && e.status === 404) return true;
   }
