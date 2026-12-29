@@ -32,6 +32,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - The digest request and Exa results: a text cut at its cap keeps its last character whole. An emoji at the cap was cut in half.
 - The runtime leaves only when all it wrote has been taken. A result of a few hundred KB, or one a slow host had not read yet, was cut off, and the query ended as "unexpected process death".
 - `query()`: when the runtime could not be started (no such program, no such working directory), or died in the middle of a turn, the error's `reason` says why. It said only that the runtime had exited.
+- `query()`: a prompt, or an item of a prompt stream, that is no string and has no `text` is refused with a `TypeError` that says what a prompt is. The runtime was started and died on it. `options` may be left out where a brand is installed.
 
 ## 0.0.164
 

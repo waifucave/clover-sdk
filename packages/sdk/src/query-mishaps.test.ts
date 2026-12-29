@@ -91,3 +91,33 @@ test("a runtime that dies in the middle of a turn says why, where it said so", a
   expect(thrown).toBeInstanceOf(ProcessError);
   expect((thrown as ProcessError).reason).toBe("Error: the disk is full");
 });
+
+test("a prompt that is missing or is no prompt is refused before anything is started", () => {
+  let started = 0;
+  const spawnClaudeCodeProcess: Options["spawnClaudeCodeProcess"] = (opts) => { started += 1; return inMemoryProcess(opts.args); };
+  for (const prompt of [undefined, null, 42, {}, { type: "user" }] as unknown as string[]) {
+    expect(() => query({ prompt, options: options({ spawnClaudeCodeProcess }) })).toThrow(/^query\(\): prompt must be a string/);
+  }
+  expect(started).toBe(0);
+});
+
+test("a prompt stream's item that is no prompt ends the query with an error that says so", async () => {
+  async function* prompts(): AsyncGenerator<string> {
+    yield "first";
+    yield { type: "user", message: { role: "user", content: "second" } } as unknown as string;
+  }
+  const { seen, thrown } = await read(query({ prompt: prompts(), options: options() }));
+  expect(thrown).toBeInstanceOf(TypeError);
+  expect((thrown as Error).message).toContain("each item of a prompt stream must be a string or { text, images? }");
+  expect(seen).toEqual(["system", "assistant", "result"]);
+});
+
+test("query() needs no options where a brand is installed", async () => {
+  let thrown: unknown;
+  try {
+    await query({ prompt: "hello" }).return(undefined);
+  } catch (e) {
+    thrown = e; // a machine without the platform package has no runtime to start, and says so
+  }
+  expect(thrown).not.toBeInstanceOf(TypeError);
+});
