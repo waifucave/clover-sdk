@@ -207,12 +207,12 @@ describe("Read of a file that is not text", () => {
       expect(result.output).toBe("﻿hello\nworld");
     });
 
-    test("an empty file reads as empty text, as before", async () => {
+    test("an empty file says that it is empty, and counts as read in full", async () => {
       const p = put("empty.txt", "");
       const ctx = makeCtx(dir);
       const result = await runRead({ file_path: p }, ctx);
       expect(result.isError).toBeUndefined();
-      expect(result.output).toBe("");
+      expect(result.output).toBe("[the file is empty]");
       expect(ctx.readState.lookup(p)?.complete).toBe(true);
     });
 

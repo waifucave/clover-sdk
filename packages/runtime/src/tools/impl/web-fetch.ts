@@ -535,6 +535,9 @@ export function createWebFetchExecutor(deps: WebFetchExecutorDeps = {}): ToolExe
     // the host's own lexical check cannot see a resolution.
     if (!addressPublic) iconUrl = undefined;
 
+    // Nothing to read an answer from: said plainly, and no digest is asked about an empty page.
+    if (content.trim() === "") return { output: `The page at ${pageUrl} was fetched and has no text (content-type: ${contentType || "unknown"}).`, ...siteIconsFor(pageUrl, iconUrl) };
+
     // The preapproved verbatim passthrough: skip the digest model entirely.
     if (preapproved && contentType.toLowerCase().includes("text/markdown") && content.length < 100_000) {
       return { output: capResult(content), ...siteIconsFor(pageUrl, iconUrl) };

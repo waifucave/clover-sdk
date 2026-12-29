@@ -627,6 +627,18 @@ describe("Read -- a path that is not a regular file", () => {
     }
   });
 
+  test("an empty file, and an empty line asked for alone, say that they are empty", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "winter-read-empty-"));
+    try {
+      writeFileSync(join(dir, "empty.txt"), "");
+      writeFileSync(join(dir, "gap.txt"), "one\n\nthree");
+      expect(await runRead({ file_path: join(dir, "empty.txt") }, makeCtx(dir))).toEqual({ output: "[the file is empty]", structured: "" });
+      expect(await runRead({ file_path: join(dir, "gap.txt"), offset: 2, limit: 1 }, makeCtx(dir))).toEqual({ output: "[line 2 is empty]", structured: "" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test.skipIf(process.platform === "win32")("/dev/null reads as an empty file does", async () => {
     const dir = mkdtempSync(join(tmpdir(), "winter-read-null-"));
     try {

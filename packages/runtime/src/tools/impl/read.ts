@@ -295,6 +295,8 @@ function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersio
     ...(shownEnd > startIdx ? { ranges: [[startIdx + 1, shownEnd] as const] } : {}),
     ...(content.length <= READ_CONTENT_MAX ? { content } : {}),
   });
+  // An answer with no text in it: which of the two it is. `structured` is what an `exec` script gets: the text itself.
+  if (body === "") return { output: content === "" ? "[the file is empty]" : `[line ${offset} is empty]`, structured: "" };
   return { output: body };
 }
 
