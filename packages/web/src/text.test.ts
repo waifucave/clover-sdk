@@ -1,13 +1,21 @@
 // The encoding a fetched page is read in.
 import { harness, isBun, type BunTestModule } from "./harness.test-support.ts";
 import assert from "node:assert/strict";
-import { decodeFetchedText } from "./text.ts";
+import { decodeFetchedText, isBinaryText } from "./text.ts";
 
 // @ts-ignore -- `bun:test` has no types under the Node-only configs (the fence, this package's own tsconfig); it is imported only under Bun.
 const { describe, test } = await harness(isBun ? ((await import("bun:test")) as unknown as BunTestModule) : undefined);
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 const latin1 = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0));
+
+describe("isBinaryText", () => {
+  test("a NUL near the start is binary; a UTF-16 page and a NUL far into a long text are not", () => {
+    assert.equal(isBinaryText(decodeFetchedText(Uint8Array.from([0x50, 0x4b, 3, 4, 0, 0]), "text/plain", false)), true);
+    assert.equal(isBinaryText(decodeFetchedText(Uint8Array.from([0xff, 0xfe, 0x68, 0x00, 0x69, 0x00]), "text/plain", false)), false);
+    assert.equal(isBinaryText(`${"x".repeat(10_000)}\0`), false);
+  });
+});
 
 describe("decodeFetchedText", () => {
   test("a page whose <meta> says utf-16 is read as UTF-8", () => {

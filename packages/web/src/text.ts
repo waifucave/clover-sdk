@@ -53,6 +53,14 @@ function isMultiByteUtf8(body: Uint8Array): boolean {
   }
 }
 
+/**
+ * Whether a body sent as text is not text: a NUL character near its start, which no text holds and nearly every image,
+ * archive or program does. `text` is the decoded body, so a UTF-16 page (whose bytes are half zeros) is text.
+ */
+export function isBinaryText(text: string): boolean {
+  return text.slice(0, 8_000).includes("\0");
+}
+
 export function decodeFetchedText(body: Uint8Array, contentType: string, html: boolean): string {
   const marked = decoderFor(bomEncoding(body));
   if (marked !== undefined) return marked.decode(body);
