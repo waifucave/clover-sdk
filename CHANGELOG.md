@@ -98,7 +98,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Edit: when `old_string` differs from the file only in its line endings (LF against a CRLF file, or the reverse), the error says so and how to write them.
 - Grep: a file named as the path that is too large to search is an error that says so. It was an empty result.
 - Worktrees (EnterWorktree and a subagent's isolation): the folder they are made in carries a `.gitignore`, so `git add -A` in the main checkout no longer stages a worktree as an embedded repository.
-- A `SKILL.md` saved with a byte-order mark is a skill like any other. It was left out of the session.
+- A `SKILL.md`, a command file or an output style saved with a byte-order mark is read like any other. The skill and the style were left out of the session, and the command lost its description.
 - A tool that meets a system error whose code holds a digit (`E2BIG`) answers with that error, as for the other system errors.
 
 ## 0.0.164

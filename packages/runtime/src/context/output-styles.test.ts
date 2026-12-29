@@ -62,6 +62,14 @@ describe("context/output-styles.ts -- file discovery, precedence and the source 
   const userDir = (): string => join(home, "output-styles");
   const projectDir = (): string => join(cwd, ".winter", "output-styles");
 
+  test("a style file saved with a byte-order mark resolves like any other", () => {
+    writeStyle(userDir(), "marked", "\uFEFF---\ndescription: saved with a mark\n---\nBe brief.\n");
+    const style = resolveOutputStyle("marked", { cwd, home })!;
+    expect(style).not.toBeNull();
+    expect(style.description).toBe("saved with a mark");
+    expect(style.body).toContain("Be brief.");
+  });
+
   test("a user file resolves, with frontmatter parsed", () => {
     writeStyle(userDir(), "terse", "---\ndescription: very short\n---\nBe extremely terse.\n");
     const style = resolveOutputStyle("terse", { cwd, home })!;
