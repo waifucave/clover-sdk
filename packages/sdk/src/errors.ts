@@ -7,7 +7,7 @@ export class WinterSDKError extends Error {
   }
 }
 export class CLIConnectionError extends WinterSDKError {
-  /** Why the runtime ended before its first message, in its own words (one line of its stderr), where it said so. */
+  /** Why the runtime ended before its first message, where that is known: its own words (one line of its stderr), or why it could not be started. */
   reason?: string;
   constructor(message: string) {
     super(message);
@@ -15,6 +15,8 @@ export class CLIConnectionError extends WinterSDKError {
   }
 }
 export class ProcessError extends WinterSDKError {
+  /** Why the runtime ended in the middle of its work, in its own words (one line of its stderr), where it said so. */
+  reason?: string;
   constructor(message: string, public code?: number | null, public signal?: string | null) {
     super(message);
     this.name = "ProcessError";
