@@ -9,6 +9,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - MCP: a server that connects but whose tool list cannot be read no longer leaves its process running.
 - MCP: a server whose process exits while connected is reported as failed, with the last it wrote to stderr, and its tools are withdrawn until it is reconnected; the call that met it says so.
 - MCP: a tool result that carries only structured content reaches the model as that JSON instead of as an empty answer.
+- MCP: when a stdio server that fails to connect has printed something other than protocol messages on stdout, the failure quotes the first such line and says where logs belong.
 
 ## 0.0.164
 

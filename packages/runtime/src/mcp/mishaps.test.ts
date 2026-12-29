@@ -80,4 +80,14 @@ describe("a stdio MCP server on a bad day", () => {
       expect((await call("structured")).output).toBe('{"answer":42}');
     });
   }, TEST_MS);
+
+  test("a server that prints its log lines on stdout and never answers is failed with that line named", async () => {
+    await withServer("noisy", "stdout-noise", async ({ lifecycle }) => {
+      const state = lifecycle.stateSource.snapshot()[0]!;
+      expect(state.state).toBe("failed");
+      expect(state.errorCode).toBe("timeout");
+      expect(state.error).toContain("wrote 1 line to stdout that is not an MCP message");
+      expect(state.error).toContain("Starting example server on stdio...");
+    }, { timeoutMs: 1500 });
+  }, TEST_MS);
 });
