@@ -10,7 +10,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Mistral: an answer cut off by the model's context window (`model_length`) is no longer shown as finished.
 - Mistral: a conversation's requests name its prompt cache (`prompt_cache_key`), so what was already sent is read from the cache at its lower price.
 - Cohere: a request carries the fields its compatibility API documents: the answer's cap is `max_tokens` on the reasoning models too.
-- Meta over the Anthropic dialect: a chosen effort and a thinking summary are sent; thinking off, a named tool and a one-hour cache, which that endpoint refuses, are not; and an answer is no longer capped at 4096 tokens on the Spark models.
+- Meta over the Anthropic dialect: a chosen effort and a thinking summary are sent; thinking off, a named tool and a one-hour cache, which that endpoint refuses, are not; and an answer on the Spark models is no longer capped at 4096 tokens but at 64,000, Winter's own default for the large Claude models, since Meta publishes no maximum.
 - Meta Muse Spark: a turn that asks for thinking without naming an effort runs at Meta's default, `high`, instead of being refused.
 - Gemini, on an API key and on Vertex: a tool's parameters are sent as JSON Schema (`parametersJsonSchema`), so a tool whose schema closes its object or offers choices no longer gets the whole turn refused.
 - Gemini 3 and 4 models that take a thinking level: a call that asks for no thinking, as the engine's own side calls do (reading a web page), runs at the model's lowest level instead of failing. 3.5 Flash and 3.7 Flash on an API key take a token budget, and are asked for zero as before.

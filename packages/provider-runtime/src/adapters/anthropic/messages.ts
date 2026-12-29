@@ -1337,7 +1337,8 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     maxTokens = budget !== undefined && budget + rowDefault > rowDefault ? Math.min(rowMax, budget + rowDefault) : rowDefault;
   } else {
     // Meta publishes no maximum for its Spark rows, whose models always reason: 4K would end most answers
-    // inside the thinking, so they get the default the big Claude rows get.
+    // inside the thinking, so they get `ANTHROPIC_ROW_DEFAULT_MAX_TOKENS`, Winter's own default for the big
+    // Claude rows. It is not a figure of Meta's.
     const fallbackMax = opts.defaultMaxOutputTokens ?? (descriptor?.providerId === "meta-anthropic" ? ANTHROPIC_ROW_DEFAULT_MAX_TOKENS : ANTHROPIC_DEFAULT_MAX_TOKENS);
     maxTokens = budget !== undefined ? budget + fallbackMax : fallbackMax;
   }
