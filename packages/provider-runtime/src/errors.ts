@@ -55,8 +55,10 @@ export function parseProviderErrorCode(body: string): string | undefined {
   // there is one, is the TOP-LEVEL `code`. Reached only when `error` is a string, so the structured
   // envelope below — OpenAI's, Anthropic's, Gemini's — is read exactly as before.
   if (typeof error === "string") return parseFlatError(body)?.code;
-  if (error === null || typeof error !== "object") return undefined;
-  const envelope = error as { code?: unknown; type?: unknown; status?: unknown };
+  // Cerebras, and older vLLM, answer with no envelope: `{"message", "type", "param", "code"}` at the top.
+  const bare = error === undefined && typeof (err as { message?: unknown } | null | undefined)?.message === "string" ? err : error;
+  if (bare === null || typeof bare !== "object") return undefined;
+  const envelope = bare as { code?: unknown; type?: unknown; status?: unknown };
   for (const candidate of [envelope.code, envelope.type, envelope.status]) {
     if (typeof candidate === "string" && candidate.length > 0) return candidate;
   }
@@ -365,6 +367,9 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   // host's remedy is different. OpenRouter's in-flight-budget 402 (with Retry-After) is a wait, not this.
   if (isInFlightBudget402(status, parsedBody, retryAfterMs)) return { code: "rate_limit", message, status, retryable: true, ...extra };
   if (status === 402 || (status >= 400 && status < 500 && isBillingErrorBody(parsedBody))) return { code: "billing", message, status, retryable: false, ...extra };
+  const parsedMessage = parseProviderErrorMessage(body);
+  // Together documents 403 for a prompt and limit that no longer fit, which is no fault of the key.
+  if (status === 403 && isContextOverflowRefusal(status, providerCode, parsedMessage)) return { code: "bad_request", message, status, retryable: false, contextOverflow: true, ...extra };
   if (status === 401 || status === 403 || isFlatCredentialRejection(status, flat)) return { code: "auth", message, status, retryable: false, ...extra };
   if (status === 429) {
     const billing = providerCode !== undefined && BILLING_CODES.has(providerCode);
@@ -375,7 +380,6 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   // WS-23 (reasoning-state): a prompt that does not fit the model's window is a CONTEXT OVERFLOW, the
   // one refusal the engine can recover from by compacting -- on every surface, not only Anthropic's
   // (whose adapter recognises its own "prompt is too long" envelope).
-  const parsedMessage = parseProviderErrorMessage(body);
   if (isImageRefusal(status, parsedMessage)) return { code: "bad_request", message, status, retryable: false, imageOverflow: true, ...extra };
   if (isContextOverflowRefusal(status, providerCode, parsedMessage)) return { code: "bad_request", message, status, retryable: false, contextOverflow: true, ...extra };
   if (status >= 400) return { code: "bad_request", message, status, retryable: status === 409, ...extra };
@@ -483,7 +487,8 @@ function messageOf(parsed: unknown, depth: number): string | undefined {
  * unrelated error.
  */
 function isContextOverflowRefusal(status: number, providerCode: string | undefined, message: string | undefined): boolean {
-  if (status !== 400 && status !== 413) return false;
+  // 422 is text-generation-inference's validation status; 403 is Together's (matched on its words only, see the caller).
+  if (status !== 400 && status !== 413 && status !== 422 && status !== 403) return false;
   if (providerCode === "context_length_exceeded") return true;
   if (status === 413 && providerCode === "request_too_large") return true;
   // llama.cpp's server types its refusal (`exceed_context_size_error`).
@@ -515,6 +520,19 @@ const CONTEXT_OVERFLOW_PHRASES: readonly RegExp[] = [
   /too large for model with \d+ maximum context length/i,
   /exceeded model token limit/i,
   /exceeds the available context size/i,
+  // The hosts and local servers (read 2026-12-29, each the server's own sentence): Groq and Cerebras; Fireworks;
+  // text-generation-inference, behind Hugging Face and Together; Cloudflare (code 5021); Ollama's cloud and Ollama;
+  // LM Studio's two engines; vLLM's older releases.
+  /reduce the length of the messages or completion/i,
+  /prompt is too long: \d+, model maximum context length: \d+/i,
+  /`inputs` tokens \+ `max_new_tokens` must be <=/i,
+  /`inputs` must have less than \d+ tokens/i,
+  /exceeded this model context window limit/i,
+  /exceeded max context length/i,
+  /input length exceeds the context length/i,
+  /greater than the context length/i,
+  /loaded with context length of only \d+/i,
+  /longer than the maximum model length of \d+/i,
 ];
 
 /**
