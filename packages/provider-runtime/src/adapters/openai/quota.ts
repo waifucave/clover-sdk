@@ -17,6 +17,8 @@
 // become events at all.
 
 import type { ProviderEvent } from "../../types.ts";
+import { ProviderRequestError } from "../../http.ts";
+import { RETRY_AFTER_HONOUR_CEILING_MS } from "../../retry.ts";
 
 /**
  * `resumeAt` is OPTIONAL, and that is the whole of finding I1's fix.
@@ -155,24 +157,46 @@ export class QuotaManager {
     return { ...this.totals };
   }
 
-  async acquire(): Promise<void> {
+  async acquire(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) throw new DOMException("Codex request stopped", "AbortError");
     if (this.active < this.maxConcurrent) {
       this.active++;
       return;
     }
-    await new Promise<void>((resolve) => this.waiters.push(resolve));
-    this.active++;
+    await new Promise<void>((resolve, reject) => {
+      const granted = () => {
+        signal?.removeEventListener("abort", cancel);
+        resolve();
+      };
+      const cancel = () => {
+        this.waiters = this.waiters.filter(waiter => waiter !== granted);
+        reject(new DOMException("Codex request stopped", "AbortError"));
+      };
+      this.waiters.push(granted);
+      signal?.addEventListener("abort", cancel, { once: true });
+    });
   }
 
   release(): void {
-    this.active = Math.max(0, this.active - 1);
-    this.waiters.shift()?.();
+    // Hand the slot directly to the next waiter. A new caller must not
+    // take it before the waiting promise's continuation gets to run.
+    const next = this.waiters.shift();
+    if (next) next();
+    else this.active = Math.max(0, this.active - 1);
   }
 
   /** Waits out a known limit window, ABORTABLY: an interrupt must not have to outlast a quota reset. */
   async waitIfLimited(signal?: AbortSignal): Promise<void> {
     const wait = this.limitedUntil - this.now();
     if (wait <= 0 || signal?.aborted === true) return;
+    // The normal retry can wait at most a minute. Don't silently spend
+    // the rest of an hours-long quota window here or send before it ends.
+    if (wait > RETRY_AFTER_HONOUR_CEILING_MS) {
+      throw new ProviderRequestError({
+        code: "rate_limit", retryable: false, status: 429, retryAfterMs: wait,
+        message: `Codex reached its usage limit. Try again in ${Math.ceil(wait / 60_000)} min or switch models.`,
+      });
+    }
     await this.sleep(wait, signal);
   }
 }

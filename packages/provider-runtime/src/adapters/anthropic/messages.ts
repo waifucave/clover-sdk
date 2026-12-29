@@ -55,7 +55,7 @@ import { completeToolInput } from "../tool-input.ts";
 import { cacheControlFor, resolveCacheTtls, type CacheTtl } from "../cache-ttl.ts";
 import type { WinterCatalog, WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
-import { boundedFetch, ProviderRequestError, readRefusalBody } from "../../http.ts";
+import { fetchDocument, ProviderRequestError, readRefusalBody } from "../../http.ts";
 import { fetchTurn } from "../turn-connection.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { historyRequestError } from "../history-refusal.ts";
@@ -2427,7 +2427,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
       const body = buildRequestBody(completeToolRounds(req, ctx, "messages"), descriptor, opts, "count");
       const call = callOf(ctx, "count_tokens", body);
       const headers = await buildHeaders(ctx, [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)], endpoint.policy, opts, true, identityForTurn(ctx, req.cacheKey));
-      const res = await boundedFetch(`${endpoint.base}${call.path}`, {
+      const res = await fetchDocument(`${endpoint.base}${call.path}`, {
         method: "POST",
         headers,
         body: JSON.stringify(call.body),
@@ -2436,7 +2436,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
         policy: endpoint.policy,
         ...(req.signal !== undefined ? { signal: req.signal } : {}),
       });
-      const text = await res.text();
+      const text = res.ok ? await res.text() : await readRefusalBody(res);
       if (!res.ok) throw new ProviderRequestError(normalizeHttpError(res.status, res.headers, text));
       let parsed: { input_tokens?: unknown };
       try {
@@ -2482,8 +2482,8 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
       const endpoint = resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
       const headers = await buildHeaders({ ...ctx, authRef: ref }, undefined, endpoint.policy, opts, false, identityFor(ctx));
       try {
-        const res = await boundedFetch(`${endpoint.base}/v1/models?limit=1`, { method: "GET", headers, timeoutMs, maxBodyBytes: 1024 * 1024, policy: endpoint.policy });
-        const text = await res.text();
+        const res = await fetchDocument(`${endpoint.base}/v1/models?limit=1`, { method: "GET", headers, timeoutMs, maxBodyBytes: 1024 * 1024, policy: endpoint.policy });
+        const text = res.ok ? await res.text() : await readRefusalBody(res);
         if (res.ok) return { ok: true };
         const normalized = normalizeHttpError(res.status, res.headers, text);
         if (normalized.code === "auth") return { ok: false, code: "invalid", message: normalized.message };
@@ -2516,7 +2516,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
       for (let page = 0; page < MAX_DISCOVERY_PAGES; page++) {
         const search = new URLSearchParams({ limit: String(Math.min(1000, Math.max(1, ctx.limits.maxItems))) });
         if (after !== undefined) search.set("after_id", after);
-        const res = await boundedFetch(`${endpoint.base}/v1/models?${search.toString()}`, {
+        const res = await fetchDocument(`${endpoint.base}/v1/models?${search.toString()}`, {
           method: "GET",
           headers,
           timeoutMs: Math.min(timeoutMs, ctx.limits.timeoutMs),
@@ -2524,7 +2524,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
           policy: endpoint.policy,
           ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
         });
-        const text = await res.text();
+        const text = res.ok ? await res.text() : await readRefusalBody(res);
         if (!res.ok) throw new ProviderRequestError(normalizeHttpError(res.status, res.headers, text));
         let parsed: { data?: unknown; has_more?: unknown; last_id?: unknown };
         try {

@@ -15,7 +15,8 @@ import { createMemoryCredentialStore } from "../../credentials/memory.ts";
 import { DERIVED_XAI } from "./xai-derived-shapes.ts";
 import { XAI_CONSENT_DISCLOSURE, XAI_OAUTH, createXaiOauthAdapter, startXaiLogin, xaiCredentialRef } from "./xai-oauth.ts";
 import { REFRESHED_ACCESS_TOKEN, startXaiChatFake, startXaiOauthFake } from "./xai-oauth.testing.ts";
-import { testContext } from "./testing.ts";
+import { collect, testContext } from "./testing.ts";
+import { runWithProviderTransport } from "../../http.ts";
 
 describe("xai-oauth (WS-13b §4, prong 2)", () => {
   test("constants are the pinned public client's", () => {
@@ -153,6 +154,20 @@ describe("xai-oauth (WS-13b §4, prong 2)", () => {
   });
 
   // --- the refresh half of the credential's life ---------------------------------------------------
+
+  test("a rejected refresh asks for sign-in without a network retry or a model request", async () => {
+    const ref = xaiCredentialRef("fixture");
+    const credentials = createMemoryCredentialStore([[ref, { kind: "oauth", accessToken: "fixture", refreshToken: "fixture", expiresAt: 0 }]]);
+    const ctx = { ...testContext({ providerId: "xai-oauth" }), authRef: ref, credentials };
+    const adapter = createXaiOauthAdapter({ descriptors: () => undefined, tokenUrl: "https://example.invalid/token" });
+    const paths: string[] = [];
+    const events = await runWithProviderTransport(async url => {
+      paths.push(new URL(url).pathname);
+      return Response.json({ error: "invalid_grant" }, { status: 400 });
+    }, () => collect(adapter.streamTurn({ model: "fixture", messages: [{ role: "user", content: "go" }] }, ctx)));
+    expect(paths).toEqual(["/token"]);
+    expect(events).toMatchObject([{ type: "error", error: { code: "auth", status: 400, retryable: false, message: expect.stringMatching(/sign in again/i) } }]);
+  });
 
   test("a turn on a NEARLY-EXPIRED token refreshes it first, persists the new one, and names Winter on the refresh form too", async () => {
     const fake = await startXaiOauthFake();

@@ -41,7 +41,7 @@ import { hostHeaders } from "../privileged-headers.ts";
 import { containsImage } from "../content-blocks.ts";
 import { conversationIdHeaders, winterIdentityHeaders, winterUserAgent, type ConversationHeaderLookup, type IdentityHeaderLookup } from "../../identity.ts";
 import { applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
-import { ProviderRequestError, boundedFetch, readRefusalBody } from "../../http.ts";
+import { ProviderRequestError, fetchDocument, readRefusalBody } from "../../http.ts";
 import { fetchTurn } from "../turn-connection.ts";
 import { historyRequestError } from "../history-refusal.ts";
 import { normalizeHttpError, normalizeThrown } from "../../errors.ts";
@@ -978,12 +978,12 @@ export async function fetchOpenAiModels(
     const url = new URL(`${endpoint.baseUrl}/models`);
     for (const [name, value] of Object.entries(extraQuery)) url.searchParams.set(name, value);
     if (after !== undefined) url.searchParams.set("after", after);
-    const response = await boundedFetch(url.toString(), {
+    const response = await fetchDocument(url.toString(), {
       method: "GET",
       headers,
       policy: endpoint.policy,
       maxBodyBytes: ctx.limits.maxBytes,
-      timeoutMs: options.headerTimeoutMs ?? DEFAULT_HEADER_TIMEOUT_MS,
+      timeoutMs: Math.min(ctx.limits.timeoutMs, options.headerTimeoutMs ?? DEFAULT_HEADER_TIMEOUT_MS),
       ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
     });
     if (!response.ok) throw await httpErrorFrom(response);
@@ -1064,7 +1064,7 @@ export async function validateViaModels(
   try {
     const probeUrl = new URL(`${endpoint.baseUrl}/models`);
     for (const [name, value] of Object.entries(extraQuery)) probeUrl.searchParams.set(name, value);
-    const response = await boundedFetch(probeUrl.toString(), {
+    const response = await fetchDocument(probeUrl.toString(), {
       method: "GET",
       headers,
       policy: endpoint.policy,
@@ -1073,7 +1073,7 @@ export async function validateViaModels(
     });
     // The body is drained either way: an un-read response leaves a socket half-open for the rest of
     // the process, and this function is called from an interactive settings screen.
-    const body = await response.text().catch(() => "");
+    const body = response.ok ? await response.text() : await readRefusalBody(response);
     if (response.ok) return { ok: true };
     const normalized = normalizeHttpError(response.status, response.headers, body);
     if (normalized.code === "auth") return { ok: false, code: "invalid", message: normalized.message };

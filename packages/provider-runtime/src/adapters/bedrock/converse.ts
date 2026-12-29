@@ -62,7 +62,7 @@ import type {
 } from "../../types.ts";
 import { CREDENTIAL_HEADER_NAMES, applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy, type EndpointPolicy } from "../../endpoint-policy.ts";
 import { THINKING_ENABLED_NEEDS_BUDGET } from "../refusals.ts";
-import { ProviderRequestError, boundedFetch, readRefusalBody } from "../../http.ts";
+import { ProviderRequestError, fetchDocument, readRefusalBody } from "../../http.ts";
 import { fetchTurn } from "../turn-connection.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { historyRequestError } from "../history-refusal.ts";
@@ -296,6 +296,11 @@ export function normalizeBedrockError(status: number, headers: Headers, body: st
   // now applies the same rule internally for the code IT parses.)
   const providerCode = bedrockErrorCode(headers, body);
   const base = normalizeHttpError(status, headers, body, secrets);
+  // Bedrock's CommonErrors also lists ThrottlingException under HTTP
+  // 400. Only the explicit pre-stream exception can override that status.
+  if (status === 400 && providerCode === "ThrottlingException" && base.code === "bad_request" && !base.contextOverflow && !base.imageOverflow) {
+    return { ...base, providerCode, code: "rate_limit", retryable: true, message: "Bedrock is limiting requests. Try again later or switch models." };
+  }
   return providerCode !== undefined ? { ...base, providerCode } : base;
 }
 
@@ -756,10 +761,11 @@ class ConverseFold {
       case "guardrail_intervened":
       case "content_filtered":
         return "refusal";
-      // `stop_sequence` ended the turn normally — the model produced a stop string it was given.
-      // `malformed_model_output` / `malformed_tool_use` are ends of turn whose CONTENT is suspect;
-      // reporting them as refusals would tell a caller the model declined, which it did not.
+      case "malformed_model_output":
+      case "malformed_tool_use":
+        throw new ProviderRequestError({ code: "bad_request", message: "Bedrock reported malformed model output. Try again or choose another model.", providerCode: raw, retryable: false });
       default:
+        if (typeof raw !== "string" || !raw) throw new ProviderRequestError({ code: "network", message: "Bedrock left the response incomplete. Try again.", retryable: false });
         return "end_turn";
     }
   }
@@ -1012,7 +1018,7 @@ export function createBedrockConverseAdapter(options: BedrockAdapterOptions): Be
     const policy = policyFor(base, ctx);
     const url = `${base.url}${path}`;
     const { headers, secrets } = await signedRequest(ctx, policy, "GET", url, new Uint8Array(0), region);
-    const response = await boundedFetch(url, {
+    const response = await fetchDocument(url, {
       method: "GET",
       headers,
       timeoutMs: Math.min(timeoutMs, ctx.limits.timeoutMs),
@@ -1025,7 +1031,7 @@ export function createBedrockConverseAdapter(options: BedrockAdapterOptions): Be
 
   async function foundationModels(ctx: DiscoveryContext): Promise<Array<{ modelId: string; modelName?: string; inputModalities?: string[]; responseStreamingSupported?: boolean }>> {
     const { response, secrets } = await callControlPlane(ctx, "/foundation-models");
-    const text = await response.text();
+    const text = response.ok ? await response.text() : await readRefusalBody(response);
     if (!response.ok) throw new ProviderRequestError(normalizeBedrockError(response.status, response.headers, text, secrets));
     let parsed: unknown;
     try {
@@ -1206,7 +1212,20 @@ async function* streamBedrockTurn(req: TurnRequest, ctx: ProviderContext, deps: 
     if (!streaming) {
       // NON-STREAMING `Converse`: the completed JSON is replayed through the SAME fold, in the same
       // order the stream would have produced, so a consumer cannot tell which operation answered.
-      const text = await response.text();
+      const reader = response.body?.getReader();
+      if (!reader) throw new ProviderRequestError({ code: "network", message: "Bedrock returned an empty response. Try again.", retryable: false });
+      const decoder = new TextDecoder();
+      let text = "";
+      try {
+        for (;;) {
+          const chunk = await readWithStall(reader.read(), ctx.stallTimeoutMs, controller.signal);
+          if (chunk.done) break;
+          text += decoder.decode(chunk.value, { stream: true });
+        }
+        text += decoder.decode();
+      } finally {
+        void reader.cancel().catch(() => {});
+      }
       let parsed: Record<string, unknown>;
       try {
         parsed = JSON.parse(text) as Record<string, unknown>;

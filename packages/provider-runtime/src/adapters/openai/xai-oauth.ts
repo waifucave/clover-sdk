@@ -25,7 +25,8 @@
 import type { CredentialMaterial, CredentialRef, CredentialStore, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
 import { ProviderRequestError } from "../../http.ts";
 import { runDeviceCodeFlow } from "../oauth/device-code.ts";
-import { refreshOauthMaterial } from "../oauth/refresh.ts";
+import { RefreshRefusal, refreshOauthMaterial } from "../oauth/refresh.ts";
+import { normalizeHttpError } from "../../errors.ts";
 import type { OAuthTokens } from "./pkce.ts";
 import { createChatCompletionsAdapter, type ChatTurnOptions } from "./chat-completions.ts";
 import { capabilityRefusal, errorEvent } from "./shared.ts";
@@ -285,7 +286,13 @@ export function createXaiOauthAdapter(options: XaiAdapterOptions): ProviderAdapt
           // Surfaced as an error EVENT, the shape every other failure in this family takes — an
           // exception out of the iterator would be a second failure mode for callers to handle. The
           // helper's own error names the ref and a status, never the token.
-          yield errorEvent(err);
+          if (err instanceof RefreshRefusal) {
+            const { status } = err;
+            const error = status === 400 || status === 401 || status === 403
+              ? { code: "auth" as const, status, retryable: false, message: "xAI could not renew this login. Sign in again." }
+              : normalizeHttpError(status, new Headers(), "");
+            yield { type: "error", error };
+          } else yield errorEvent(err);
           return;
         }
         yield* base.streamTurn(req, ctx);

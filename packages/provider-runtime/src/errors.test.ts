@@ -69,6 +69,15 @@ describe("parseRetryAfterMs", () => {
 });
 
 describe("normalizeHttpError — the five-way map plus retryability", () => {
+  test("an empty error document still tells the caller what to do", () => {
+    for (const body of ["", "  ", "{}", "{ }", "null", "[]"]) {
+      expect(normalizeHttpError(401, h(), body).message).toMatch(/sign in again/i);
+      expect(normalizeHttpError(403, h(), body).message).toMatch(/check.*access/i);
+      expect(normalizeHttpError(429, h(), body).message).toMatch(/try again later/i);
+      expect(normalizeHttpError(529, h(), body).message).toMatch(/overloaded.*try again/i);
+    }
+  });
+
   test("a gateway page stays out of the explanation and missing bodies still tell the reason", () => {
     expect(normalizeHttpError(502, h(), "<html>gateway</html>").message).toContain("HTML page");
     expect(normalizeHttpError(400, h(), "").message).toContain("request we sent was invalid");

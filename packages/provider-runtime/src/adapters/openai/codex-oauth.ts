@@ -30,7 +30,7 @@ import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { CredentialMaterial, CredentialRef, CredentialStatus, CredentialStore, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
 import { retryDelayFromHeaders } from "../../errors.ts";
 import { CODEX, CODEX_MODELS, CODEX_MODELS_CLIENT_VERSION, codexCredentialAccount } from "./codex-config.ts";
-import { boundedFetch } from "../../http.ts";
+import { fetchDocument } from "../../http.ts";
 import { speedListUnreadNote, speedNotListedNote, variantOf } from "../speed.ts";
 import { refreshTokens, runLoginFlow, type OAuthTokens } from "./pkce.ts";
 import { refreshOauthMaterial } from "../oauth/refresh.ts";
@@ -346,10 +346,11 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
   }
 
   try {
-    await quota.acquire();
+    await quota.acquire(req.signal);
   } catch (err) {
     plan.socket?.finish();
-    throw err;
+    yield errorEvent(err);
+    return;
   }
   try {
     for await (const event of streamResponsesTurn(plan, req.signal)) {
@@ -394,7 +395,7 @@ async function accountTiers(
   const kept = cache.get(account);
   if (kept !== undefined && Date.now() - kept.at < TIER_LIST_TTL_MS) return kept.tiers;
   const headers = { ...codexHeaders(endpoint.policy, tokens, ctx, options), accept: "application/json" };
-  const res = await boundedFetch(`${endpoint.baseUrl}/models?client_version=${encodeURIComponent(CODEX_MODELS_CLIENT_VERSION)}`, {
+  const res = await fetchDocument(`${endpoint.baseUrl}/models?client_version=${encodeURIComponent(CODEX_MODELS_CLIENT_VERSION)}`, {
     method: "GET",
     headers,
     policy: endpoint.policy,

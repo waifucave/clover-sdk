@@ -862,6 +862,7 @@ interface PendingCall {
 export class ChatStreamMapper {
   private started = false;
   private stopReason: "end_turn" | "tool_use" | "max_tokens" | "refusal" | undefined;
+  private refused = false;
   private exposed = "";
   private completed = false;
   private readonly callsByIndex = new Map<number, PendingCall>();
@@ -990,7 +991,7 @@ export class ChatStreamMapper {
       if (typeof finish === "string" && finish.length > 0) {
         if (finish === "error") return [...events, ...this.fail("the provider ended the answer with an error", "server")];
         if (finish === "tool_calls" && !this.order.length && !this.sawText) return [...events, ...this.fail("the provider ended with tool_calls but sent no calls")];
-        this.stopReason = finish === "length" ? "max_tokens" : finish === "content_filter" ? "refusal" : this.order.length > 0 ? "tool_use" : "end_turn";
+        this.stopReason = this.refused || finish === "content_filter" ? "refusal" : finish === "length" ? "max_tokens" : this.order.length > 0 ? "tool_use" : "end_turn";
         events.push(...this.closeCalls());
       }
     }
@@ -1013,6 +1014,7 @@ export class ChatStreamMapper {
     if (this.completed) return [];
     if (!this.started) return this.finish();
     const events: ProviderEvent[] = [];
+    if (this.refused) this.stopReason = "refusal";
     if (this.order.length && !this.stopReason) {
       // [DONE] is a message boundary even if the host omitted finish_reason. Bare EOF isn't.
       this.stopReason = "tool_use";
@@ -1066,8 +1068,13 @@ export class ChatStreamMapper {
 
   private mapDelta(delta: unknown): ProviderEvent[] {
     if (delta === null || typeof delta !== "object") return [];
-    const record = delta as { content?: unknown; reasoning_content?: unknown; reasoning?: unknown; tool_calls?: unknown; reasoning_details?: unknown };
+    const record = delta as { content?: unknown; refusal?: unknown; reasoning_content?: unknown; reasoning?: unknown; tool_calls?: unknown; reasoning_details?: unknown };
     const events: ProviderEvent[] = [];
+    if (typeof record.refusal === "string" && record.refusal.length) {
+      this.refused = true;
+      this.closeReasoning(events);
+      events.push({ type: "text_delta", text: record.refusal });
+    }
     if (this.waiting.length && (record.content || record.reasoning || record.reasoning_content) && this.waiting.every(({ call }) => call.name)) {
       events.push(...this.flushCalls(true));
     }

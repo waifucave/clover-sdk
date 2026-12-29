@@ -28,7 +28,7 @@
 // NOTHING HERE LOGS A TOKEN. The `output` strings are step names; the only place material exists is
 // the returned `OAuthTokens`, which goes straight into the `CredentialStore`.
 
-import { ProviderRequestError, boundedFetch } from "../../http.ts";
+import { ProviderRequestError, fetchDocument } from "../../http.ts";
 import { requireBunRuntime } from "../../bun-required.ts";
 import { createEndpointPolicy } from "../../endpoint-policy.ts";
 import { winterUserAgent } from "../../identity.ts";
@@ -182,7 +182,7 @@ export function decodeAccountId(idToken: string): string | undefined {
 async function exchange(tokenUrl: string, params: Record<string, string>, label = "codex", bodyEncoding: "form" | "json" = "form"): Promise<OAuthTokens> {
   const built = createEndpointPolicy(new URL(tokenUrl).origin, { generated: true });
   if (!built.ok) throw new ProviderRequestError({ code: "capability", message: built.reason, retryable: false });
-  const response = await boundedFetch(tokenUrl, {
+  const response = await fetchDocument(tokenUrl, {
     method: "POST",
     // WS-13b: a token endpoint is a vendor request like any other, so Winter names itself here too.
     // This covers BOTH grants that flow through `exchange` -- the authorization-code exchange that
@@ -197,7 +197,7 @@ async function exchange(tokenUrl: string, params: Record<string, string>, label 
   });
   if (!response.ok) {
     // The body is NOT echoed: a token-endpoint failure body routinely quotes the grant it rejected.
-    await response.text().catch(() => "");
+    void response.body?.cancel().catch(() => {});
     throw new ProviderRequestError({ code: response.status === 400 || response.status === 401 ? "auth" : "server", message: `${label} token exchange failed: HTTP ${response.status}`, status: response.status, retryable: response.status >= 500 });
   }
   const payload = (await response.json()) as { access_token?: unknown; refresh_token?: unknown; id_token?: unknown; expires_in?: unknown };

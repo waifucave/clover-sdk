@@ -51,6 +51,18 @@ async function send(wire: Wire, request: TurnRequest, serve: (body: Body, n: num
 }
 
 for (const w of wireNames) {
+  test(w + " an older model's history repair does not remove a new model's pictures or tool calls", async () => {
+    const request = { messages: talk(), model: "fixture", cacheKey: w + "-switch-after-repair" };
+    const before = await send(w, { ...request, model: "second" }, () => answer(w));
+    const first = await send(w, request, (_, n) => n <= 2 ? refusal("invalid message history") : answer(w));
+    expect(first.bodies).toHaveLength(3);
+    expect(JSON.stringify(first.bodies.at(-1))).not.toContain("AQID");
+    const switched = await send(w, { ...request, model: "second" }, () => answer(w));
+    expect(switched.bodies).toEqual(before.bodies);
+    const back = await send(w, request, () => answer(w));
+    expect(back.bodies).toEqual([first.bodies.at(-1)!]);
+  });
+
   test(w + " repairs only the named batch, then earlier rounds, then images, keeping each accepted prefix", async () => {
     for (const count of [1, 2, 3]) {
       const request = { messages: talk(), model: "fixture", cacheKey: w + "-repair-" + count };
