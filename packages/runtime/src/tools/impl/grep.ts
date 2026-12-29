@@ -78,7 +78,7 @@ import { hostCodePathAllowed, readAllowBelow } from "../../sandbox/host-code-pro
 // component) rather than added as a second, redundant hardcoded check.
 import "../descriptors/index.ts";
 import { readFileSync, statSync } from "node:fs";
-import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { replaceExecutor, type ToolExecutionContext, type ToolExecutor, type ToolResultPayload } from "../registry.ts";
 import { emptyPathSet, type ExtractedPaths } from "../paths-seam.ts";
 import { scanReadableFiles } from "../safe-glob-scan.ts";
@@ -334,12 +334,31 @@ function isIgnored(relPathPosix: string, rules: readonly IgnoreRule[]): boolean 
 
 // --- file discovery --------------------------------------------------------------------------------
 
+/**
+ * What a `!pattern` leaves out, as ripgrep reads it: a file the pattern names, and everything in a folder it names
+ * ("!node_modules"). A pattern with no folder in it is read against each name on the way; one with a folder ("!src/gen")
+ * from the searched folder, a leading "/" meaning the same. A "/" at its end names folders only.
+ */
+function excludedBy(pattern: string): (relPosix: string) => boolean {
+  const foldersOnly = pattern.endsWith("/");
+  const body = foldersOnly ? pattern.slice(0, -1) : pattern;
+  const fromRoot = body.includes("/");
+  const glob = new Bun.Glob(body.replace(/^\//, ""));
+  return (relPosix) => {
+    const parts = relPosix.split("/");
+    for (let n = 1; n <= parts.length - (foldersOnly ? 1 : 0); n++) {
+      if (glob.match(fromRoot ? parts.slice(0, n).join("/") : parts[n - 1]!)) return true;
+    }
+    return false;
+  };
+}
+
 async function discoverCandidateFiles(searchRoot: string, globPattern: string, ctx: ToolExecutionContext): Promise<string[]> {
   const rules = await loadGitignoreRules(searchRoot, ctx);
   const out: string[] = [];
   const extra = ctx.sandboxSettings?.filesystem?.denyRead?.length ? (path: string) => hostCodePathAllowed(path, "read", ctx.sandboxSettings, ctx.cwd) : undefined;
   // Native glob scans and file-by-file walks must apply the same exclusion.
-  const exclude = globPattern.startsWith("!") ? new Bun.Glob(globPattern.slice(1)) : undefined;
+  const exclude = globPattern.startsWith("!") ? excludedBy(globPattern.slice(1)) : undefined;
   for (const p of await scanReadableFiles(exclude ? "**/*" : globPattern, searchRoot, false, extra, extra === undefined ? undefined : (dir) => readAllowBelow(dir, ctx.sandboxSettings, ctx.cwd))) {
     // Same absolute-yield quirk as Glob's own scan() (see glob.ts's header): join only a RELATIVE
     // match onto searchRoot. Either way, the gitignore matcher needs a path relative to searchRoot
@@ -349,7 +368,7 @@ async function discoverCandidateFiles(searchRoot: string, globPattern: string, c
     // against its own full absolute string.
     const abs = isAbsolute(p) ? resolve(p) : resolve(searchRoot, p);
     const relPosix = relative(searchRoot, abs).split(sep).join("/");
-    if (exclude?.match(globPattern.includes("/") ? relPosix : basename(abs))) continue;
+    if (exclude?.(relPosix) === true) continue;
     if (isIgnored(relPosix, rules)) continue;
     out.push(abs);
   }

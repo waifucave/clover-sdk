@@ -298,6 +298,19 @@ describe("Grep (Phase 3, Lane A, Task 4)", () => {
       expect(result.files).toEqual([join(dir, "main.ts"), join(dir, "src", "lib.ts")]);
     });
 
+    test("an exclusion that names a folder leaves out all of it, wherever it is", async () => {
+      for (const file of ["main.ts", "gen/a.ts", "src/lib.ts", "src/gen/deep/b.ts", "src/regen.ts"]) {
+        mkdirSync(join(dir, file, ".."), { recursive: true });
+        writeFileSync(join(dir, file), "needle");
+      }
+      const found = async (glob: string): Promise<string[]> => (parse(await runGrep({ pattern: "needle", glob }, makeCtx(dir))).files as string[]).map((f) => f.slice(dir.length + 1)).sort();
+      expect(await found("!gen")).toEqual(["main.ts", "src/lib.ts", "src/regen.ts"]);
+      expect(await found("!gen/")).toEqual(["main.ts", "src/lib.ts", "src/regen.ts"]);
+      expect(await found("!src/gen")).toEqual(["gen/a.ts", "main.ts", "src/lib.ts", "src/regen.ts"]);
+      expect(await found("!/src/**")).toEqual(["gen/a.ts", "main.ts"]);
+      expect(await found("!main.ts/")).toContain("main.ts");
+    });
+
     test("`glob` scopes which files are searched", async () => {
       writeFileSync(join(dir, "a.ts"), "needle");
       writeFileSync(join(dir, "a.md"), "needle");
