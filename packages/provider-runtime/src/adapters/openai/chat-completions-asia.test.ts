@@ -157,3 +157,57 @@ describe("a maker's own refusal codes", () => {
     expect(ending(await turn("minimax/MiniMax-M3"))).toBe("end_turn");
   });
 });
+
+describe("thinking switched off and on", () => {
+  /** The request body one turn sends. */
+  const sent = async (key: string, req: Partial<TurnRequest> = {}) => {
+    const seen = stubFetch(DONE_ANSWER);
+    const events = await turn(key, req);
+    const last = events.at(-1)!;
+    if (last.type !== "done") throw new Error(last.type === "error" ? last.error.message : last.type);
+    return seen.bodies[0]!;
+  };
+
+  // thinking.type: https://api-docs.deepseek.com/guides/thinking_mode/, https://docs.z.ai/guides/capabilities/thinking-mode,
+  // https://platform.kimi.ai/docs/api/chat, https://mimo.mi.com/docs/en-US/quick-start/usage-guide/text-generation/deep-thinking,
+  // https://docs.volcengine.com/docs/6492/2192000, https://platform.minimax.io/docs/api-reference/text/api/openapi-chat-openai.json
+  const switched = ["deepseek/deepseek-flash", "zai/glm-5.2", "zhipu/glm-4.7", "moonshot/kimi-k2.6", "xiaomi/mimo-v2.6-pro", "doubao/doubao-seed-2-0-pro-260215", "minimax/MiniMax-M3"];
+  for (const key of switched) {
+    test(`${key}: thinking off is sent, not left to the maker's default (on)`, async () => {
+      expect((await sent(key, { thinking: { type: "disabled" } }))["thinking"]).toEqual({ type: "disabled" });
+    });
+    test(`${key}: thinking on is accepted and sent`, async () => {
+      expect(((await sent(key, { thinking: { type: "adaptive" } }))["thinking"] as { type: string }).type).toBe("enabled");
+    });
+  }
+
+  // Alibaba's own field: https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions
+  test("Alibaba: thinking off and on go as enable_thinking", async () => {
+    expect((await sent("alibaba/qwen3.7-plus", { thinking: { type: "disabled" } }))["enable_thinking"]).toBe(false);
+    expect((await sent("alibaba/qwen3.7-plus", { thinking: { type: "adaptive" } }))["enable_thinking"]).toBe(true);
+  });
+
+  test("a model that always thinks is never sent the off switch", async () => {
+    for (const key of ["zai/glm-5.3", "zai/glm-5.4", "moonshot/kimi-k2.7-code", "moonshot/kimi-k3", "minimax/MiniMax-M4", "alibaba/glm-5.3"]) {
+      const body = await sent(key, { thinking: { type: "disabled" } });
+      expect([key, body["thinking"], body["enable_thinking"]]).toEqual([key, undefined, undefined]);
+    }
+  });
+  test("a model that always thinks takes thinking on", async () => {
+    for (const key of ["moonshot/kimi-k2.7-code", "minimax/MiniMax-M2.7"]) expect([key, (await sent(key, { thinking: { type: "adaptive" } }))["model"]]).toEqual([key, key.split("/")[1]]);
+  });
+
+  test("nothing about thinking is sent when the host says nothing", async () => {
+    for (const key of ["deepseek/deepseek-flash", "moonshot/kimi-k2.6", "alibaba/qwen3.8-max"]) {
+      const body = await sent(key);
+      expect([key, body["thinking"], body["enable_thinking"]]).toEqual([key, undefined, undefined]);
+    }
+  });
+
+  // "To enable on the standard API: set clear_thinking false" -- earlier GLM drops replayed reasoning otherwise.
+  test("Z.ai's standard API keeps the replayed reasoning of GLM before 5.4", async () => {
+    expect((await sent("zai/glm-5.2"))["thinking"]).toEqual({ type: "enabled", clear_thinking: false });
+    expect((await sent("zai/glm-5.4"))["thinking"]).toBeUndefined();
+    expect((await sent("zai/glm-5.2", { thinking: { type: "disabled" } }))["thinking"]).toEqual({ type: "disabled" });
+  });
+});

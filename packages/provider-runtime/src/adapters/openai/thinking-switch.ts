@@ -1,0 +1,77 @@
+// The on/off switch for thinking on the Asian makers' chat surfaces. `reasoning_effort` says how hard; whether the model
+// thinks at all is a field of its own there, and most of these think unless told not to, so a turn with thinking off
+// that sent nothing was answered with thinking, and billed for it. Each model list is what the maker's page names
+// (read 2026-12-29); a model the page doesn't name is sent nothing.
+import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
+import type { TurnRequest } from "../../types.ts";
+
+interface SwitchRule {
+  /** `thinking: {type}`, or Alibaba's boolean `enable_thinking`. */
+  field: "thinking" | "enable_thinking";
+  /** The upstream ids whose thinking can be switched both ways. */
+  models: RegExp;
+}
+
+// https://api-docs.deepseek.com/guides/thinking_mode/
+const DEEPSEEK: SwitchRule = { field: "thinking", models: /^deepseek-/ };
+// https://docs.z.ai/guides/capabilities/thinking-mode: GLM-5.3 and 5.4 always think, so they are not here.
+const GLM: SwitchRule = { field: "thinking", models: /^glm-(4\.[67]|5($|-turbo|\.[12]))/ };
+// https://platform.kimi.ai/docs/api/chat: K2.6 alone; K2.7 Code refuses `disabled`, the K3 series takes no `thinking`.
+const KIMI: SwitchRule = { field: "thinking", models: /^kimi-k2\.[56]($|-)/ };
+// https://mimo.mi.com/docs/en-US/quick-start/usage-guide/text-generation/deep-thinking
+const MIMO: SwitchRule = { field: "thinking", models: /^mimo-v2\.[56]/ };
+// https://platform.minimax.io/docs/api-reference/text-openai-api.md: M3 and M3.1; M4 refuses `disabled`.
+const MINIMAX: SwitchRule = { field: "thinking", models: /^MiniMax-M3/ };
+// https://docs.volcengine.com/docs/6492/2192000 (Ark), and BytePlus ModelArk's Chat API.
+const ARK: SwitchRule = { field: "thinking", models: /^(doubao-(seed|1-5-thinking)|seed-|deepseek-|glm-4\.7)/ };
+// https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions: GLM-5.3 and later there fail on
+// `false`, and the other makers' rows each have rules of their own, so Qwen and DeepSeek.
+const QWEN: SwitchRule = { field: "enable_thinking", models: /^(qwen|deepseek-v4)/ };
+
+const RULES: ReadonlyMap<string, SwitchRule> = new Map([
+  ["deepseek", DEEPSEEK],
+  ...["zai", "zai-coding", "zhipu", "zhipu-coding"].map((id) => [id, GLM] as const),
+  ...["moonshot", "moonshot-cn"].map((id) => [id, KIMI] as const),
+  ...["xiaomi", "xiaomi-token-plan", "xiaomi-token-plan-cn", "xiaomi-token-plan-eu"].map((id) => [id, MIMO] as const),
+  ...["minimax", "minimax-cn", "minimax-token-plan", "minimax-cn-token-plan"].map((id) => [id, MINIMAX] as const),
+  ...["doubao", "byteplus", "volcengine", "volcengine-coding-plan", "volcengine-agent-plan"].map((id) => [id, ARK] as const),
+  ...["alibaba", "alibaba-cn", "qwen-cloud"].map((id) => [id, QWEN] as const),
+]);
+
+/** Models of these providers that think whatever the request says: "thinking on" is what they already do. */
+const ALWAYS_THINKS: ReadonlyArray<[providers: RegExp, models: RegExp]> = [
+  [/^moonshot/, /^kimi-k2\.7/],
+  [/^minimax/, /^MiniMax-M(2|4)/],
+];
+
+function ruleFor(providerId: string, descriptor: WinterModelDescriptor | undefined): SwitchRule | undefined {
+  const rule = RULES.get(providerId);
+  if (rule === undefined || descriptor?.reasoning?.supported.value !== true || !rule.models.test(descriptor.upstreamId)) return undefined;
+  return rule;
+}
+
+/** Whether `thinking: enabled` with no effort level can be honoured here: there is a switch to send, or it is on anyway. */
+export function chatThinkingNeedsNoEffort(providerId: string, descriptor: WinterModelDescriptor | undefined): boolean {
+  if (ruleFor(providerId, descriptor) !== undefined) return true;
+  return descriptor !== undefined && ALWAYS_THINKS.some(([providers, models]) => providers.test(providerId) && models.test(descriptor.upstreamId));
+}
+
+/**
+ * The body fields that say whether to think. Nothing when the host said nothing (the maker's default stands), except on
+ * Z.ai's and Zhipu's standard API, where GLM before 5.4 drops the replayed reasoning unless `clear_thinking` is false.
+ */
+export function chatThinkingFields(
+  providerId: string,
+  descriptor: WinterModelDescriptor | undefined,
+  thinking: TurnRequest["thinking"],
+  replaying: boolean,
+): { thinking?: { type: "enabled" | "disabled"; clear_thinking?: false }; enable_thinking?: boolean } {
+  const rule = ruleFor(providerId, descriptor);
+  if (rule === undefined) return {};
+  if (thinking?.type === "disabled") return rule.field === "thinking" ? { thinking: { type: "disabled" } } : { enable_thinking: false };
+  // https://docs.z.ai/guides/capabilities/thinking-mode, "Preserved thinking": on by default from GLM-5.4 and on the Coding Plan.
+  const preserve = replaying && (providerId === "zai" || providerId === "zhipu") && /^glm-(4\.7|5($|-turbo|\.[12]))/.test(descriptor!.upstreamId);
+  if (preserve) return { thinking: { type: "enabled", clear_thinking: false } };
+  if (thinking === undefined) return {};
+  return rule.field === "thinking" ? { thinking: { type: "enabled" } } : { enable_thinking: true };
+}

@@ -51,6 +51,7 @@ import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { completeToolInput } from "../tool-input.ts";
 import { baseRespError } from "../vendor-errors.ts";
+import { chatThinkingFields, chatThinkingNeedsNoEffort } from "./thinking-switch.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
@@ -836,6 +837,8 @@ export function buildChatBody(
     ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice) } : {}),
     ...(reasoning.enabled && reasoning.effort !== undefined ? (opts.reasoningParameter === "reasoning-object" ? { reasoning: { effort: reasoning.effort } } : { reasoning_effort: reasoning.effort }) : {}),
     ...(req.maxOutputTokens !== undefined ? { [budgetField]: req.maxOutputTokens } : {}),
+    // Whether to think at all, where that is a field of its own (`./thinking-switch.ts`).
+    ...chatThinkingFields(providerId, descriptor, req.thinking, replayExposedReasoning),
     // 2026-10-29: the replayed reasoning is read only when asked for (see `chatPreserveThinkingFor`).
     ...(opts.preserveThinking === true && reasoning.enabled ? { preserve_thinking: true } : {}),
     ...promptCacheOptionsField(req),
@@ -1240,7 +1243,7 @@ export async function* chatTurn(
   try {
     const descriptor = options.descriptors?.(req.model, ctx.connection.providerId);
     assertRepresentableTools(req.tools);
-    const reasoning = resolveReasoning(req, descriptor);
+    const reasoning = resolveReasoning(req, descriptor, { thinkingNeedsNoEffort: chatThinkingNeedsNoEffort(ctx.connection.providerId, descriptor) });
     const reasoningParameter = chatReasoningParameterFor(ctx.connection.providerId);
     assertWithinLimits(req, descriptor, [
       ...(reasoning.effort !== undefined ? [reasoningParameter === "reasoning-object" ? "reasoning" : "reasoning_effort"] : []),

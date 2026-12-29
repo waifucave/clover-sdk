@@ -449,7 +449,7 @@ export interface ReasoningPlan {
  *     it never asked the model to do. The turn succeeds, the caller is told nothing, and the answer
  *     is the no-think one. Same class as the two above, so it gets the same treatment.
  */
-export function resolveReasoning(req: TurnRequest, descriptor: WinterModelDescriptor | undefined): ReasoningPlan {
+export function resolveReasoning(req: TurnRequest, descriptor: WinterModelDescriptor | undefined, opts: { thinkingNeedsNoEffort?: boolean } = {}): ReasoningPlan {
   const thinking = req.thinking;
   if (thinking?.type === "disabled") {
     if (req.effort !== undefined) {
@@ -481,7 +481,8 @@ export function resolveReasoning(req: TurnRequest, descriptor: WinterModelDescri
   // (`descriptor === undefined`, the `allowUnlisted` gateway case) is the same answer for the same
   // reason — there is no evidence for any effort — while a caller who names one explicitly is
   // honoured as before, because a named tier the pin defines needs no row to be meaningful.
-  if (reasoningRequested && effort === undefined) {
+  // A surface with its own thinking switch needs no level to think (`./thinking-switch.ts`).
+  if (reasoningRequested && effort === undefined && opts.thinkingNeedsNoEffort !== true) {
     throw capabilityRefusal(THINKING_ENABLED_NEEDS_EFFORT(descriptor?.key ?? req.model));
   }
 
