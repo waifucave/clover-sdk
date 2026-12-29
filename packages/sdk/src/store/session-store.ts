@@ -1106,6 +1106,13 @@ export class WinterCompatibilitySessionStore implements SessionStore {
     chmodSync(lockPath, 0o600);
   }
 
+  /** Whether THIS process holds the writer lease for `key` right now. Reads only; never takes, renews or releases it. */
+  holdsSessionLease(key: { projectKey: string; sessionId: string }): boolean {
+    this.sessionAuthority?.assertAccess(key.sessionId);
+    const held = readLeaseInfo(`${sessionStem(this.winterHome, key.projectKey, key.sessionId)}.lock`);
+    return held !== null && isLeaseOwnedByCurrentProcess(held, this.leaseIdentity);
+  }
+
   /**
    * Phase 10b Lane S, S8 (W18-5): releases the writer lease `acquireSessionLease`/`append`'s own
    * opening sequence took, but ONLY when THIS pid holds it -- `leases.ts`'s own `releaseLease` is
