@@ -1,5 +1,5 @@
 // `fetchWebPage` -- a fetch, read as a page: HTML converted to markdown, text decoded, binary flagged.
-import { convertFetchedHtmlPage, WEB_FETCH_HTML_TRUNCATION_NOTICE, type HtmlAnchor } from "./html.ts";
+import { convertFetchedHtmlPage, cutText, WEB_FETCH_HTML_TRUNCATION_NOTICE, type HtmlAnchor } from "./html.ts";
 import { MAX_URL_LENGTH } from "./url.ts";
 import { checkHostAllowed, fetchWebResource, type WebFetchFailure, type WebFetchOptions } from "./net.ts";
 import type { WebFetchCache, WebFetchCacheEntry } from "./cache.ts";
@@ -80,13 +80,6 @@ function hostOf(url: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** Cuts `text` to at most `max` UTF-16 units without splitting a surrogate pair. */
-function cutText(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const code = text.charCodeAt(max - 1);
-  return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
 }
 
 /** A page's anchors as `WebPage.links`: resolved against `base`, http(s) only, deduplicated by URL at first appearance, capped. */

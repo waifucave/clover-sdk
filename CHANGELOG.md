@@ -29,6 +29,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Exa `search`: a `query` that is missing, no string or empty is refused with a `TypeError`. It was searched as the word "undefined".
 - README: `retryAfter` on an `http_error` is a string of digits, as the code returns it. The README said a number.
 - `viaYtDlp`, `viaDirect`: a cancelled call is refused with a `MediaError`, as the README says. It was a plain `Error`.
+- The digest request and Exa results: a text cut at its cap keeps its last character whole. An emoji at the cap was cut in half.
 
 ## 0.0.164
 
