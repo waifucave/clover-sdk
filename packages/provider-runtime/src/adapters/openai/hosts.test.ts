@@ -49,7 +49,7 @@ describe("the output limit a host is told", () => {
   });
 
   test("the room left shrinks with the prompt in a small window", async () => {
-    const long = await sent("cloudflare-workers-ai", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: [{ role: "user", content: "x".repeat(45_000) }] });
+    const long = await sent("cloudflare-workers-ai", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: [{ role: "user", content: "word ".repeat(9000) }] });
     // 24000 of window less about 15000 of prompt.
     expect(long["max_tokens"]).toBeGreaterThan(8000);
     expect(long["max_tokens"]).toBeLessThan(9100);
@@ -60,6 +60,12 @@ describe("the output limit a host is told", () => {
     const body = await sent("cloudflare-workers-ai", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: [{ role: "user", content: "\u3042".repeat(12_000) }] });
     expect(body["max_tokens"]).toBeGreaterThan(10_000);
     expect(body["max_tokens"]).toBeLessThanOrEqual(24_000 - 12_000 - 256);
+  });
+
+  test("encoded data in a prompt leaves a limit that still fits the window", async () => {
+    // Base64 and hashes split into far more tokens than prose of the same length.
+    const body = await sent("cloudflare-workers-ai", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: [{ role: "user", content: "QmFzZTY0IGlzIGRlbnNl".repeat(1100) }] });
+    expect(body["max_tokens"]).toBeLessThanOrEqual(24_000 - 16_000 - 256);
   });
 
   test("a picture's bytes do not count as prompt text", async () => {
