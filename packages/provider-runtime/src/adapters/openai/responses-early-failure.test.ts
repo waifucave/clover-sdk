@@ -34,6 +34,20 @@ describe("an answer that fails before any of it arrives", () => {
     });
   }
 
+  test("shares one budget with the refusals before the stream opens", async () => {
+    let sent = 0;
+    globalThis.fetch = (async () => (sent++ % 2 === 0 ? new Response("{}", { status: 503 }) : sse([created, failed("server_is_overloaded")]))) as unknown as typeof fetch;
+    const adapter = createResponsesAdapter({ descriptors: () => undefined, retry: { maxRetries: 2, sleep: async () => {} } });
+    const events = await collect(adapter.streamTurn({ model: "gpt-x", messages: [{ role: "user", content: "go" }] }, testContext({ providerId: "openai" })));
+    expect(sent).toBe(3);
+    expect(events.filter((e) => e.type === "retry").map((e) => e.type === "retry" && e.attempt)).toEqual([1, 2]);
+  });
+
+  test("a rate limit in the stream is a 429 to whoever watches the retries", async () => {
+    const { events } = await turn([[created, failed("rate_limit_exceeded")], answered]);
+    expect(events.filter((e) => e.type === "retry").map((e) => e.type === "retry" && e.errorStatus)).toEqual([429]);
+  });
+
   test("waits the time the message names", async () => {
     const { waited } = await turn([[created, failed("rate_limit_exceeded", "Rate limit reached. Please try again in 11.054s.")], answered]);
     expect(waited).toEqual([11_054]);

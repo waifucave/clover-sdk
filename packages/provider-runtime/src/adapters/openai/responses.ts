@@ -30,7 +30,7 @@ import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { withReadablePictures } from "../content-blocks.ts";
 import { completeToolInput } from "../tool-input.ts";
-import { streamFailure, toSdkAssistantMessageError } from "../../errors.ts";
+import { streamFailure } from "../../errors.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -1392,7 +1392,6 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
   const policy = makeRetryPolicy(plan.options);
   const descriptor = plan.options.descriptors?.(plan.model, plan.ctx.connection.providerId);
   const mapper = new ResponsesStreamMapper(responsesCompletionEvent(descriptor), descriptor?.reasoning?.readableState?.value ?? "none", plan.streamTools ?? {});
-  let response: Response;
   let answer: AsyncIterable<string> | undefined;
   // WS-23 (reasoning-state, defect b): the body actually sent -- the plan's, or, after the endpoint
   // refused a replayed reasoning item's encrypted content, the same body without the replayed reasoning.
@@ -1452,36 +1451,28 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
     if (started) socketFrames = socket.frames();
     else socket.finish();
   }
-  // Times this request was sent again because its answer failed before any of it arrived (`openResponsesAnswer`).
-  let replays = 0;
-  /** Waits before sending again; the retry event is told first. */
-  async function* again(failure: ProviderError): AsyncGenerator<ProviderEvent, boolean> {
-    if (replays >= policy.maxRetries || signal?.aborted === true) return false;
-    const retryDelayMs = policy.delayMs(++replays, failure.retryAfterMs);
-    const told: ProviderEvent = { type: "retry", attempt: replays, maxRetries: policy.maxRetries, retryDelayMs, error: toSdkAssistantMessageError(failure) };
-    yield told;
-    await policy.sleep(retryDelayMs, signal);
-    return true;
-  }
   if (socketFrames !== undefined) {
     let opened: OpenedAnswer;
     try {
       opened = await openResponsesAnswer(socketFrames);
-      if (opened.failure === undefined || !(yield* again(opened.failure))) {
+      // Overloaded or a server fault before any of the answer: HTTP runs the turn, as when the socket takes no
+      // request. A rate limit is told once, as a first-frame one is (`sendAndWait`).
+      if (opened.failure === undefined || opened.failure.code === "rate_limit" || policy.maxRetries === 0) {
         yield* consumeResponsesFrames(opened.frames, plan, policy, mapper, queue, withSpeed, socket);
         return;
       }
+      // Read to its end, so the finished response leaves its socket open.
+      for await (const _frame of opened.frames);
     } catch (err) {
       socket!.finish();
       yield errorEvent(err);
       return;
     }
-    // Sent again over HTTP: the socket's answer is over.
     socket!.finish();
   }
   for (;;) {
     try {
-      response = yield* pumpOpenStream(
+      yield* pumpOpenStream(
         queue,
         {
           url: plan.url,
@@ -1495,6 +1486,15 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
           ...(plan.recover !== undefined ? { recover: plan.recover } : {}),
           ...(plan.onRefused !== undefined ? { onRefused: plan.onRefused } : {}),
           ...(variant !== undefined ? { onSpeedLimited } : {}),
+          onAnswer: async (accepted, attempt, live) => {
+            if (accepted.body === null) return;
+            const opened = await openResponsesAnswer(sseData(accepted.body, plan, live));
+            if (opened.failure !== undefined && attempt <= policy.maxRetries) {
+              await opened.close();
+              throw new ProviderRequestError({ ...opened.failure, retryable: true, ...(opened.failure.code === "rate_limit" ? { status: 429 } : {}) });
+            }
+            answer = opened.frames;
+          },
         },
         policy,
         (event) => {
@@ -1505,13 +1505,6 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
           queue.push(event);
         },
       );
-      if (response.body === null) break;
-      const opened = await openResponsesAnswer(sseData(response.body, plan, signal));
-      if (opened.failure !== undefined && (yield* again(opened.failure))) {
-        await opened.close();
-        continue;
-      }
-      answer = opened.frames;
       break;
     } catch (err) {
       // WS-23 (reasoning-state, defect b): ONE retry of this request without the reasoning items it

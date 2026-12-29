@@ -19,7 +19,7 @@ import { FAST_RETRY, collect, descriptor, testContext } from "./testing.ts";
 
 type Out = { type: "text"; text: string } | { type: "call"; name: string; args: string } | { type: "reasoning"; enc: string };
 /** One generation: its outputs, or a failure the socket reports, or a drop after `response.created`. */
-type Step = { out: Out[]; failOnSocket?: boolean; invalidOnSocket?: boolean; dropAfterCreated?: boolean; hold?: boolean; silentOnSocket?: boolean };
+type Step = { out: Out[]; failOnSocket?: boolean; invalidOnSocket?: boolean; dropAfterCreated?: boolean; hold?: boolean; silentOnSocket?: boolean; failedOnSocket?: string };
 
 interface Recorded {
   transport: "http" | "ws";
@@ -164,6 +164,12 @@ function startFake(opts: { refuse?: boolean; hangUpgrade?: boolean; redirectUpgr
           }
           const id = `resp_ws_${++responses}`;
           const events = eventsFor(id, step.out);
+          // A response that was taken and then fails before any of it (`response.failed` after `response.created`).
+          if (step.failedOnSocket !== undefined) {
+            ws.send(JSON.stringify(events[0]));
+            ws.send(JSON.stringify({ type: "response.failed", response: { id, status: "failed", error: { code: step.failedOnSocket, message: "Busy." } } }));
+            return;
+          }
           if (step.dropAfterCreated === true) {
             ws.send(JSON.stringify(events[0]));
             ws.close();
@@ -747,4 +753,24 @@ describe("Responses WebSocket mode: measured on loopback", () => {
     console.log(`L4-WS time from send to first event, loopback, median of turns 2-${ROUNDS} (TLS and network not included): HTTP ${median(tHttp.slice(1)).toFixed(2)} ms, WebSocket ${median(tWs.slice(1)).toFixed(2)} ms; first turn incl. handshake: HTTP ${tHttp[0]!.toFixed(2)} ms, WebSocket ${tWs[0]!.toFixed(2)} ms`);
     expect(sum(wsBytes)).toBeLessThan(sum(httpBytes));
   }, 60_000);
+});
+
+describe("Responses WebSocket mode: an answer that fails before any of it arrives", () => {
+  const script = (code: string) => (n: number): Step => (n === 0 ? { out: [], failedOnSocket: code } : { out: [{ type: "text", text: "Hello." }] });
+  const retrying = { retry: { ...FAST_RETRY, maxRetries: 2 } };
+
+  test("overloaded: HTTP runs the turn", async () => {
+    const ws = fake({ script: script("server_is_overloaded") });
+    const events = await turn(adapterFor(ws, retrying), [{ role: "user", content: "go" }]);
+    expect(events.filter((e) => e.type === "error")).toEqual([]);
+    expect(events.filter((e) => e.type === "text_delta")).toHaveLength(1);
+    expect([wsFrames(ws).length, http(ws).length]).toEqual([1, 1]);
+  });
+
+  test("a rate limit is told once and not sent again", async () => {
+    const ws = fake({ script: script("rate_limit_exceeded") });
+    const events = await collect(adapterFor(ws, retrying).streamTurn(request([{ role: "user", content: "go" }]), testContext()));
+    expect(events.filter((e) => e.type === "error").map((e) => e.type === "error" && e.error.code)).toEqual(["rate_limit"]);
+    expect([wsFrames(ws).length, http(ws).length]).toEqual([1, 0]);
+  });
 });

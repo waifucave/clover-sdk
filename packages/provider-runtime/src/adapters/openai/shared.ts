@@ -779,6 +779,11 @@ export interface StreamingRequestPlan {
    * out at once, outside the retry budget; `undefined` lets the refusal take the ordinary path. See `../speed.ts`.
    */
   onSpeedLimited?: (refusal: ProviderRequestError) => Promise<string | undefined>;
+  /**
+   * Given the accepted response before it is handed on, with the attempt's ordinal. A retryable throw sends the
+   * request again under the same budget: for an answer that fails before any of it arrived.
+   */
+  onAnswer?: (response: Response, attempt: number, signal: AbortSignal | undefined) => Promise<void>;
 }
 
 /**
@@ -869,6 +874,7 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
         plan.onRefused?.(response);
         throw await httpErrorFrom(response, body);
       }
+      await plan.onAnswer?.(response, attempt, plan.signal);
       return response;
     },
     policy,
