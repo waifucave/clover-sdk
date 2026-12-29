@@ -562,3 +562,14 @@ describe("Ant Ling's current models", () => {
     expect((await bodyOf("ant-ling/Ling-3.2-flash", OFF))["thinking"]).toEqual({ type: "disabled" });
   });
 });
+
+// "Requests to other model IDs are routed to Intern-S2" from 9 November: https://internlm.intern-ai.org.cn/docEn/docs/Models/
+describe("InternLM's models", () => {
+  test("Intern-S2 is offered and takes the S1 rows' place", async () => {
+    for (const id of ["intern-s1", "intern-s1-mini", "intern-s1-pro"]) {
+      const row = catalog.models.find((m) => m.key === `internlm/${id}`)!;
+      expect([id, modelEnded(row), successorOf(catalog, `internlm/${id}`)?.upstreamId]).toEqual([id, true, "intern-s2"]);
+    }
+    expect((await bodyOf("internlm/intern-s2", OFF))["thinking_mode"]).toBe(false);
+  });
+});
