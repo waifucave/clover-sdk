@@ -7,6 +7,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 ## Unreleased
 
 - Read refuses a named pipe, a device or a socket at once and says so; it no longer waits on one for ever.
+- Bash and Monitor: when the session's working folder has been removed, the command is not run, the session moves to the nearest folder that still exists, and the answer says so. Before, every later command ended with `[exit null]`.
 
 ## 0.0.164
 

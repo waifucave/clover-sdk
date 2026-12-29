@@ -34,6 +34,7 @@ import { type GlobDenyEntry } from "../../permissions/file-rules.ts";
 import { buildSandboxChildEnv, computeDenyPaths as sharedComputeDenyPaths, computeWritableRoots as sharedComputeWritableRoots, sandboxRunInputs, withPerCommandSandbox } from "../sandbox-run-inputs.ts";
 import { emptyPathSet, type ExtractedPaths } from "../paths-seam.ts";
 import { buildPwdCaptureScript } from "../bash-pwd-capture.ts";
+import { workingFolderGone } from "../working-folder.ts";
 import {
   runCommand,
   SandboxUnavailableError,
@@ -932,6 +933,9 @@ export const bashExecutor: ToolExecutor = {
       const refusal = resolveWorkdir(parsed.workdir, ctx);
       if (typeof refusal !== "string") return refusal;
       runCtx = { ...ctx, cwd: refusal };
+    } else {
+      const gone = workingFolderGone(ctx);
+      if (gone !== undefined) return gone;
     }
     return parsed.run_in_background ? runBackground(parsed, runCtx) : runForeground(parsed, runCtx);
   },
