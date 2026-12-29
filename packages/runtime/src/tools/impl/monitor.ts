@@ -1,4 +1,5 @@
 import { timeLimitWords } from "../../duration-words.ts";
+import { workingFolderGone } from "../working-folder.ts";
 import { MONITOR_PERSISTENT_TIMEOUT_MS as PERSISTENT_STAND_IN_TIMEOUT_MS } from "../../sandbox/execution-limits.ts";
 // Task 3 (Lane C): Monitor (WS-06 §3.2). Exactly one of `command`/`ws`; ALWAYS returns immediately
 // with `{taskId, timeoutMs, persistent?}` -- unlike Bash, Monitor has no non-backgrounded shape at
@@ -659,7 +660,11 @@ export const monitorExecutor: ToolExecutor = {
   async execute(input, ctx) {
     const parsed = parseMonitorInput(input);
     if ("error" in parsed) return { output: `Error: ${parsed.error}`, isError: true };
-    if (parsed.command !== undefined) return runMonitorCommand(parsed as MonitorInput & { command: string }, ctx);
+    if (parsed.command !== undefined) {
+      const gone = workingFolderGone(ctx);
+      if (gone !== undefined) return gone;
+      return runMonitorCommand(parsed as MonitorInput & { command: string }, ctx);
+    }
     return runMonitorWs(parsed as MonitorInput & { ws: { url: string; protocols?: string[] } }, ctx);
   },
 };

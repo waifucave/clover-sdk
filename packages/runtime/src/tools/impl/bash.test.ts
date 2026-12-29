@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, mkdirSync, realpathSync, existsSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, realpathSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BackgroundTaskMessage } from "@waifucave/clover-agent-sdk";
@@ -1011,4 +1011,45 @@ describe("R6-6: ctx.signal reaches the spawn", () => {
     await new Promise((r) => setTimeout(r, 1200));
     expect(existsSync(marker)).toBe(false);
   }, 15000);
+});
+
+describe("a working folder that no longer exists", () => {
+  function goneCtx(root: string, cwd: string, moves: string[]): ToolExecutionContext {
+    const base = fakeCtx({ cwd });
+    return { ...base, sandboxSettings: { enabled: false }, session: { ...base.session, getSessionRoot: () => root, setCwd: (next) => void moves.push(next) } };
+  }
+
+  test("the command is not run and the session moves to the nearest folder that exists", async () => {
+    const root = proj();
+    const cwd = join(root, "build", "out");
+    mkdirSync(cwd, { recursive: true });
+    rmSync(join(root, "build"), { recursive: true });
+    const moves: string[] = [];
+    const result = await bash()({ command: `echo ran > "${join(root, "ran.txt")}"` }, goneCtx(root, cwd, moves));
+    expect(result.isError).toBe(true);
+    expect(result.output).toBe(`Error: the working folder '${cwd}' no longer exists, so the command was not run. The working folder is now '${root}'. Run the command again from there if it still applies.`);
+    expect(moves).toEqual([root]);
+    expect(existsSync(join(root, "ran.txt"))).toBe(false);
+  });
+
+  test("a background command is refused the same way", async () => {
+    const root = proj();
+    const cwd = join(root, "gone");
+    const moves: string[] = [];
+    const result = await bash()({ command: "echo hi", run_in_background: true }, goneCtx(root, cwd, moves));
+    expect(result.isError).toBe(true);
+    expect(result.output).toContain("no longer exists, so the command was not run");
+    expect(moves).toEqual([root]);
+  });
+
+  test("with no folder of the session left, the session stays where it is", async () => {
+    const root = proj();
+    const cwd = join(root, "gone");
+    rmSync(root, { recursive: true });
+    const moves: string[] = [];
+    const result = await bash()({ command: "echo hi" }, goneCtx(root, cwd, moves));
+    expect(result.isError).toBe(true);
+    expect(result.output).toBe(`Error: the working folder '${cwd}' no longer exists, and no folder of this session is left to move to; the command was not run.`);
+    expect(moves).toEqual([]);
+  });
 });
