@@ -419,7 +419,7 @@ const DEFAULT_MAX_BUFFER_SIZE = 1024 * 1024;
 // kill() and its SIGKILL-ish escalation on abort (WS-04 §6). Kept short for a responsive wrapper
 // and a fast test suite; a pinned/configurable value is future work.
 const KILL_GRACE_MS = 50;
-
+/** How long a runtime whose consumer left in mid-turn has to end by itself: longer than a SessionEnd hook may take (60 s), as when its host dies. */
 const LEFT_BEHIND_MS = 65_000;
 
 // --- Task 10 (WS-08 §1/§2/§10): Options.hooks <-> RuntimeConfig.hooks + the "hook" control-request
@@ -1890,6 +1890,31 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
     pendingHostRequests.clear();
   }
 
+  // A consumer that leaves in the middle of a turn (`break`, `return()`, `throw()`) has ended the query: nobody will read
+  // the rest, so the turn is interrupted and prompts still waiting are dropped. Closing the input alone means "finish the
+  // turn", which let it run on, tools and all, and a stuck one for good. The runtime then leaves by itself, with what was
+  // said so far stored and its SessionEnd hooks run; one still there after LEFT_BEHIND_MS is stopped.
+  function stopTurnLeftBehind(): void {
+    try {
+      for (const subtype of ["clear_queued_input", "interrupt", "end_input"]) {
+        proc.stdin.write(encodeFrame({ type: "control_request", requestId: randomUUID(), subtype, payload: subtype === "interrupt" ? { scope: "turn" } : undefined }));
+      }
+    } catch {
+      return; // the child is gone
+    }
+    let kill: ReturnType<typeof setTimeout> | undefined;
+    const term = setTimeout(() => {
+      proc.kill();
+      kill = setTimeout(() => proc.kill("SIGKILL"), KILL_GRACE_MS);
+      kill.unref?.();
+    }, LEFT_BEHIND_MS);
+    term.unref?.();
+    const clear = (): void => {
+      clearTimeout(term);
+      clearTimeout(kill);
+    };
+    proc.exited.then(clear, clear);
+  }
 
   let sawInit = false;
   let carry = "";
@@ -2025,6 +2050,11 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
 
   async function* iterate(): AsyncGenerator<SdkMessage> {
     iterating = true;
+    /** The read came to its own end: the last result of a single prompt, or the end of the runtime's output. */
+    let ended = false;
+    /** The last message read was not a result: a turn is running, or about to. */
+    let turnOpen = true;
+    let resultsSeen = 0;
     let promptsSent = 0;
     let aborted = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2073,6 +2103,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
             let childGone = false;
             try {
               for await (const item of prompt) {
+                if (generatorTerminated) return; // the consumer left: the host's stream is closed with the query
                 const wrong = promptProblem(item);
                 if (wrong !== undefined) throw new TypeError(`query(): each item of a prompt stream must be a string or { text, images? }; one is ${wrong}`);
                 const frame = encodeFrame(userFrame(item));
@@ -2140,6 +2171,8 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
         const next = await (readAhead.shift() ?? incoming.next());
         if (next.done === true) break;
         const message = next.value;
+        turnOpen = message.type !== "result";
+        if (!turnOpen) resultsSeen += 1;
         yield message; // yield EVERY message, including every terminal result…
         if (message.type === "result") {
           sawTerminal = true;
@@ -2159,6 +2192,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
           if (!isStreamingInput) break readLoop; // single-shot prompt: exactly one turn, unchanged
         }
       }
+      ended = true;
 
       // WS-04 §6.1: each row below is one code path. A seen terminal result (success or error)
       // takes priority over `aborted` (review Finding 6) — a turn that genuinely completed must
@@ -2191,6 +2225,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       // must still be killed. Both escalation timers clear themselves when the child exits.
       void killTimer;
       void spawnKillEscalation;
+      if (!ended && !killRequested && !revoked() && (turnOpen || promptsSent > resultsSeen)) stopTurnLeftBehind();
       closeConnection();
       // Releases the runtime's output. Suspended at a message it closes at once; still waiting for one (an answer read
       // for a control call), it closes when that comes or the output ends.
