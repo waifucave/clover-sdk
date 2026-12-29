@@ -16,6 +16,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - WebFetch and the web package's `fetchWebPage` read a page in the encoding it names (its byte-order mark, its header, or its `<meta>`), so a Shift_JIS or Latin-1 page no longer reaches the model as broken characters. The web package exports `decodeFetchedText`.
 - Edit: when `old_string` differs from the file only in its line endings (LF against a CRLF file, or the reverse), the error says so and how to write them.
 - Grep: a file named as the path that is too large to search is an error that says so. It was an empty result.
+- Read: a text file too large to open at once is refused with its size and what to use instead.
 - A tool that meets a system error whose code holds a digit (`E2BIG`) answers with that error, as for the other system errors.
 
 ## 0.0.164

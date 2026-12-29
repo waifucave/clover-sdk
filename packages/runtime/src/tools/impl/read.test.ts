@@ -5,7 +5,7 @@
 // this `bun test` invocation -- exactly the scenario registry.test.ts's own "Fix round 1" comment
 // anticipated (its own not-yet-executable assertions deliberately use throwaway names, never "Read").
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, ftruncateSync, mkdtempSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -648,6 +648,24 @@ describe("Read -- an .ipynb file whose JSON is not a notebook", () => {
       const result = await runRead({ file_path: file }, makeCtx(dir));
       expect(result.isError).toBeUndefined();
       expect(result.output).toContain(text === "null" || text.includes("[null,7]") ? text : "[cell 1 -- code]\nx");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("Read -- a file larger than can be opened at once", () => {
+  // A sparse file: its size is on record without the disk holding it.
+  test("says its size and what to use instead", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "winter-read-huge-"));
+    try {
+      const file = join(dir, "trace.log");
+      const fd = openSync(file, "w");
+      ftruncateSync(fd, 2 ** 31);
+      closeSync(fd);
+      const result = await runRead({ file_path: file, offset: 1, limit: 10 }, makeCtx(dir));
+      expect(result.isError).toBe(true);
+      expect(result.output).toBe(`Error: ${file} is 2147483648 bytes, more than Read can open at once (2147483647). Read a part of it with a shell command (head, tail, sed -n).`);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

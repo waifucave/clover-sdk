@@ -504,6 +504,9 @@ function readPdf(target: string, st: Stats, pagesStr: string | undefined, usedWi
 
 const IMAGE_EXTS = new Set(Object.keys(IMAGE_MIME));
 
+/** The longest string the runtime can hold, in characters; a file of more bytes cannot become one. */
+const MAX_TEXT_FILE_BYTES = 2 ** 31 - 1;
+
 async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
   let input: ReadInput;
   try {
@@ -556,6 +559,10 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
         return await notebookResult(rendered, ctx);
       }
       // malformed JSON / no `cells` array -- fall through to plain text below.
+    }
+    // A text file is opened whole, as one string, and a string has a longest length: past it the read can only fail.
+    if (st.size > MAX_TEXT_FILE_BYTES) {
+      return { output: `Error: ${input.file_path} is ${st.size} bytes, more than Read can open at once (${MAX_TEXT_FILE_BYTES}). Read a part of it with a shell command (head, tail, sed -n).`, isError: true };
     }
     const raw = readFileSync(target);
     return readPlainText(target, st, input, usedWindow, ctx, raw.toString("utf8"), raw);
