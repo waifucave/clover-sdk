@@ -320,3 +320,21 @@ describe("the output limit", () => {
     expect(await limits("stepfun/step-5", { maxOutputTokens: 1000 })).toEqual([1000, undefined]);
   });
 });
+
+// https://platform.kimi.ai/docs/models and https://platform.kimi.com/docs/models
+describe("Kimi's models", () => {
+  test("K3.2 Flash is offered, takes its effort levels and gets its reasoning back", async () => {
+    for (const providerId of ["moonshot", "moonshot-cn"]) {
+      const row = catalog.models.find((m) => m.key === `${providerId}/kimi-k3.2-flash`);
+      expect([providerId, row?.reasoning?.efforts, row?.reasoning?.continuation]).toEqual([providerId, ["low", "medium", "high", "xhigh", "max"], "plaintext"]);
+    }
+    const seen = stubFetch(DONE_ANSWER);
+    expect(ending(await turn("moonshot/kimi-k3.2-flash", { effort: "xhigh", maxOutputTokens: 4000 }))).toBe("end_turn");
+    expect([seen.bodies[0]!["reasoning_effort"], seen.bodies[0]!["max_completion_tokens"], seen.bodies[0]!["thinking"]]).toEqual(["xhigh", 4000, undefined]);
+  });
+  test("the K2 models, closed to new accounts and being retired, are marked deprecated", () => {
+    for (const providerId of ["moonshot", "moonshot-cn"]) {
+      for (const id of ["kimi-k2.6", "kimi-k2.7-code", "kimi-k2.7-code-highspeed"]) expect([providerId, id, catalog.models.find((m) => m.key === `${providerId}/${id}`)?.status]).toEqual([providerId, id, "deprecated"]);
+    }
+  });
+});

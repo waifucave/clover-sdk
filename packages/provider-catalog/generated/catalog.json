@@ -101774,7 +101774,7 @@
       "unsupportedParameters": [
         "reasoning_effort"
       ],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "kimi-k2.6",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -101891,7 +101891,7 @@
       "unsupportedParameters": [
         "reasoning_effort"
       ],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "kimi-k2.7-code",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -101997,7 +101997,7 @@
       "unsupportedParameters": [
         "reasoning_effort"
       ],
-      "status": "candidate",
+      "status": "deprecated",
       "pricing": {
         "value": {
           "inputPerMTokUsd": 1.937,
@@ -102404,6 +102404,102 @@
       "strength": "strong"
     },
     {
+      "key": "moonshot-cn/kimi-k3.2-flash",
+      "providerId": "moonshot-cn",
+      "upstreamId": "kimi-k3.2-flash",
+      "displayName": "Kimi K3.2 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): max_completion_tokens for K3 models, default 131072, maximum 1048576",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): listed among the multi-modal models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): tools and tool_choice",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): tools and tool_choice",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): prompt_cache_key and usage cache reads and writes",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): the K3 series always reasons and takes no `thinking` field",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T17:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "max",
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): reasoning_content streams before content and is passed back unchanged",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T17:00:00Z"
+        }
+      },
+      "unsupportedParameters": [
+        "thinking"
+      ],
+      "status": "candidate",
+      "canonicalModelId": "kimi-k3.2-flash",
+      "modelFamily": "kimi",
+      "strength": "medium"
+    },
+    {
       "key": "moonshot/kimi-k2.6",
       "providerId": "moonshot",
       "upstreamId": "kimi-k2.6",
@@ -102515,7 +102611,7 @@
       "unsupportedParameters": [
         "reasoning_effort"
       ],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "kimi-k2.6",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -102632,7 +102728,7 @@
       "unsupportedParameters": [
         "reasoning_effort"
       ],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "kimi-k2.7-code",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -102749,7 +102845,7 @@
       "unsupportedParameters": [
         "reasoning_effort"
       ],
-      "status": "candidate",
+      "status": "deprecated",
       "canonicalModelId": "kimi-k2.7-code-highspeed",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -103193,6 +103289,102 @@
       "canonicalModelId": "kimi-k3.1-pro-highspeed",
       "modelFamily": "kimi",
       "strength": "strong"
+    },
+    {
+      "key": "moonshot/kimi-k3.2-flash",
+      "providerId": "moonshot",
+      "upstreamId": "kimi-k3.2-flash",
+      "displayName": "Kimi K3.2 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): max_completion_tokens for K3 models, default 131072, maximum 1048576",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): listed among the multi-modal models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): tools and tool_choice",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): tools and tool_choice",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): prompt_cache_key and usage cache reads and writes",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): the K3 series always reasons and takes no `thinking` field",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T17:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "max",
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): reasoning_content streams before content and is passed back unchanged",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T17:00:00Z"
+        }
+      },
+      "unsupportedParameters": [
+        "thinking"
+      ],
+      "status": "candidate",
+      "canonicalModelId": "kimi-k3.2-flash",
+      "modelFamily": "kimi",
+      "strength": "medium"
     },
     {
       "key": "nebius/deepseek-ai/DeepSeek-R1-0528",
