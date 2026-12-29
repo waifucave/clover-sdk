@@ -1559,6 +1559,24 @@ describe("NEW-3: a user-tier bypass defaultMode degrades with a warning instead 
   });
 });
 
+describe("a settings defaultMode that is not a permission mode is ignored and reported", () => {
+  test.each(["Plan", "acceptedits", ""])("defaultMode %p: the wiring names the file and the valid modes, and the rules beside it still bind", async (mode) => {
+    writeSettings(home, { permissions: { defaultMode: mode, deny: ["Bash(rm -rf *)"] } });
+    const wiring = await buildProductionWiring({ config: { sessionId: "s-mode-unknown", cwd, model: "winter-test/echo" } as unknown as RuntimeConfig, env: {}, winterHome: home });
+    try {
+      const w = wiring.warnings.find((x) => x.includes("defaultMode"));
+      expect(w).toContain(`permissions.defaultMode ${JSON.stringify(mode)} is ignored`);
+      expect(w).toContain("settings (user");
+      expect(w).toContain(join(home, "settings.json"));
+      expect(w).toContain("valid: default, acceptEdits, bypassPermissions, plan, dontAsk, auto");
+      expect(wiring.engineOptions.settingsRules?.defaultMode).toBeUndefined();
+      expect(wiring.engineOptions.settingsRules?.entries).toHaveLength(1);
+    } finally {
+      wiring.dispose();
+    }
+  });
+});
+
 // --- WS-13b R6b-7 / R6b-9: settings.json -> the session's provider selection ----------------------
 //
 // THE JOIN THIS FILE EXISTS FOR. `selection.test.ts` and `session-provider.test.ts` both inject
