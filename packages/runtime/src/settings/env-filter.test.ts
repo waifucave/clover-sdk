@@ -77,8 +77,12 @@ describe("filterSettingsEnv: an env block that is not a map of names to text", (
     expect(filterSettingsEnv(env as Record<string, string>, "user", { hostManaged: false })).toEqual({});
   });
 
-  test("only string values are kept", () => {
-    const env = { A: 1, B: "kept", C: { x: 1 }, D: null } as unknown as Record<string, string>;
-    expect(filterSettingsEnv(env, "user", { hostManaged: false })).toEqual({ B: "kept" });
+  test("a number or a boolean becomes its text; null, a list and an object are left out", () => {
+    const env = { A: 600000, B: "kept", C: { x: 1 }, D: null, E: true, F: false, G: ["x"], H: 0 } as unknown as Record<string, string>;
+    expect(filterSettingsEnv(env, "user", { hostManaged: false })).toEqual({ A: "600000", B: "kept", E: "true", F: "false", H: "0" });
+  });
+
+  test("a refused name is refused whatever its value's type", () => {
+    expect(filterSettingsEnv({ WINTER_HOME: 1, ANTHROPIC_API_KEY: 5 } as unknown as Record<string, string>, "user", { hostManaged: true })).toEqual({});
   });
 });

@@ -483,19 +483,35 @@ describe("WS-21: settingsEnv (per-tier env filter) and config.storeHome/pluginCa
     }
   });
 
-  test("a settings env value that is not a string is left out and reported by name; the string values still apply", async () => {
-    writeSettings(home, { env: { COUNT: 1, KEPT: "yes", NESTED: { x: 1 } } });
+  test("a settings env value that is a number or a boolean is set as its text", async () => {
+    writeSettings(home, { env: { API_TIMEOUT_MS: 600000, SOME_FLAG: true, KEPT: "yes" } });
     const wiring = await buildProductionWiring({
       config: { sessionId: "s-env-values", cwd, model: "winter-test/echo", winterHome: home, settingSources: ["user"] },
       env: {},
       winterHome: home,
     });
     try {
+      expect(wiring.settingsEnv).toEqual({ API_TIMEOUT_MS: "600000", SOME_FLAG: "true", KEPT: "yes" });
+      expect(wiring.warnings.filter((w) => w.includes("env."))).toEqual([]);
+    } finally {
+      wiring.dispose();
+    }
+  });
+
+  test("a settings env value that is null, a list or an object is left out and reported by name; the others still apply", async () => {
+    writeSettings(home, { env: { NOTHING: null, KEPT: "yes", LIST: ["a"], NESTED: { x: 1 } } });
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s-env-values-left-out", cwd, model: "winter-test/echo", winterHome: home, settingSources: ["user"] },
+      env: {},
+      winterHome: home,
+    });
+    try {
       expect(wiring.settingsEnv).toEqual({ KEPT: "yes" });
-      const dropped = wiring.warnings.filter((w) => w.includes("must be a string"));
-      expect(dropped).toHaveLength(2);
-      expect(dropped[0]).toContain("env.COUNT");
-      expect(dropped[1]).toContain("env.NESTED");
+      const dropped = wiring.warnings.filter((w) => w.includes("so it is not set"));
+      expect(dropped).toHaveLength(3);
+      expect(dropped[0]).toContain("env.NOTHING must be text, a number or a boolean, so it is not set -- got null");
+      expect(dropped[1]).toContain("env.LIST");
+      expect(dropped[2]).toContain("env.NESTED");
       expect(dropped[0]).toContain(join(home, "settings.json"));
     } finally {
       wiring.dispose();

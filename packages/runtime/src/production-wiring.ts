@@ -32,7 +32,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { InitPluginInfo, RuntimeConfig, SdkPluginConfig, Settings, SettingSource } from "@waifucave/clover-agent-sdk";
 import { OVERLAY_NEVER_KEYS, envName, resolveWinterHome, isUnset, pluginCacheDirEnvName, providerManagedByHostEnvName, storeHomeEnvName } from "@waifucave/clover-agent-sdk";
-import { applyHostManagedSettingsFilter, filterSettingsEnv, type EnvFilterTier } from "./settings/env-filter.ts";
+import { applyHostManagedSettingsFilter, filterSettingsEnv, settingsEnvText, type EnvFilterTier } from "./settings/env-filter.ts";
 // P7a (D19): the two process-level brand surfaces this module installs per session -- see (10b).
 import { rebrandStandingServerTools } from "./tools/registry.ts";
 import { canonicalAliases, WINTER_CANONICAL_ALIASES } from "./toolsearch/aliases.ts";
@@ -1766,19 +1766,19 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     const tierEnv: unknown = tier.values.env;
     if (tierEnv === undefined) continue;
     const tierLabel = `settings (${tier.source}${tier.path !== undefined ? ` at ${tier.path}` : ""})`;
-    // An `env` block is a map of variable names to text. A tier whose `env` is any other shape
-    // contributes no variables, and a value that is not text is left out; both are named here.
+    // An `env` block is a map of variable names to values. A tier whose `env` is any other shape
+    // contributes no variables, and a value that has no text (null, a list, an object) is left out;
+    // both are named here. A number or a boolean sets its text.
     if (typeof tierEnv !== "object" || tierEnv === null || Array.isArray(tierEnv)) {
-      warnings.push(`${tierLabel}: \`env\` must be an object of string values, so it is ignored -- got ${tierEnv === null ? "null" : Array.isArray(tierEnv) ? "an array" : `a ${typeof tierEnv}`}`);
+      warnings.push(`${tierLabel}: \`env\` must be an object of variable names to values, so it is ignored -- got ${tierEnv === null ? "null" : Array.isArray(tierEnv) ? "an array" : `a ${typeof tierEnv}`}`);
       continue;
     }
-    const stringEnv: Record<string, string> = {};
     for (const [key, value] of Object.entries(tierEnv)) {
-      if (typeof value === "string") stringEnv[key] = value;
-      else warnings.push(`${tierLabel}: env.${key} must be a string, so it is not set -- write the value in quotes`);
+      if (settingsEnvText(value) !== undefined) continue;
+      warnings.push(`${tierLabel}: env.${key} must be text, a number or a boolean, so it is not set -- got ${value === null ? "null" : Array.isArray(value) ? "a list" : "an object"}`);
     }
     const filterTier: EnvFilterTier = tier.source === "project" || tier.source === "local" || tier.source === "user" ? tier.source : "flag";
-    const filtered = filterSettingsEnv(stringEnv, filterTier, { hostManaged });
+    const filtered = filterSettingsEnv(tierEnv as Record<string, string>, filterTier, { hostManaged });
     for (const [key, value] of Object.entries(filtered)) {
       if (!(key in settingsEnv)) settingsEnv[key] = value;
     }
