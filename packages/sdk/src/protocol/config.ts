@@ -1152,6 +1152,11 @@ export interface ProviderConnectionConfig {
   project?: string;
   location?: string;
   deployment?: string;
+  /**
+   * Azure: the deployment of each model the connection serves, by model id. A session that changes model keeps its
+   * connection, so one `deployment` can't name them all. With a map, a model it leaves out is refused.
+   */
+  deployments?: Record<string, string>;
   apiVersion?: string;
   local?: boolean;
   /**

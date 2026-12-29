@@ -22,7 +22,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Claude on Bedrock: thinking turned off is said to the model, so the models that think unasked stop. Claude Opus 5 takes that at `high` effort or below; at `xhigh` and `max` it thinks, as before.
 - Bedrock: a named tool choice, which only Claude and Nova take, goes to another maker's model as `any`.
 - Bedrock Nova 2 Lite: its thinking is asked for in Nova's own `reasoningConfig`, with the efforts low, medium and high.
-- Azure OpenAI on `/openai/v1`: the request names the connection's deployment, so a deployment called differently from its model is reached.
+- Azure OpenAI: a connection can name each model's deployment (`deployments`), so a deployment called differently from its model is reached, on `/openai/v1` too, and a model left out of the map is refused by name. The one `deployment` addresses the classic surface, as before.
 - OpenAI, Codex, Grok and Azure: an answer that fails as overloaded, slowed down, rate limited or a server fault before any of it arrived is asked for again, after the wait the message names, over HTTP and the WebSocket alike.
 - OpenAI: a key's own reached spend limit (`api_key_spend_limit_exceeded`) is billing, not retried as a rate limit.
 - Mistral: the announced retirement days of Codestral (31 December 2026), Mistral Large 3 and Medium 3.5 (30 April 2027) are on their rows, with Large 4 where Mistral names it as the replacement.

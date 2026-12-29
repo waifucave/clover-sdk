@@ -38,6 +38,8 @@ export interface ConnectionProfile {
   project?: string;
   location?: string;
   deployment?: string;
+  /** Azure: the deployment of each model the connection serves, by model id. */
+  deployments?: Record<string, string>;
   apiVersion?: string;
   local?: boolean;
   /**

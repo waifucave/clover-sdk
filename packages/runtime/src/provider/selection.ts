@@ -353,6 +353,7 @@ export function createProviderContext(
     ...(connectionConfig?.project !== undefined ? { project: connectionConfig.project } : {}),
     ...(connectionConfig?.location !== undefined ? { location: connectionConfig.location } : {}),
     ...(connectionConfig?.deployment !== undefined ? { deployment: connectionConfig.deployment } : {}),
+    ...(connectionConfig?.deployments !== undefined ? { deployments: connectionConfig.deployments } : {}),
     ...(connectionConfig?.apiVersion !== undefined ? { apiVersion: connectionConfig.apiVersion } : {}),
     ...(connectionConfig?.local !== undefined ? { local: connectionConfig.local } : {}),
     // P7a: the endpoint's PROVENANCE travels with the endpoint. Every adapter reads it through
