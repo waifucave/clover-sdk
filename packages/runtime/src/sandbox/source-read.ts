@@ -85,6 +85,8 @@ export function readSourceTextWithOrigin(path: string): { text: string; origin: 
 }
 export const readSourceFileSync: typeof fs.readFileSync = ((path: fs.PathLike | number, options: unknown) => {
   const origin = captureSourceOrigin(path); assertSourceOrigin(origin);
+  // Opening a pipe waits for its writer, for ever if none comes, and holds the whole process while it does.
+  if (fs.statSync(origin.canonical, { throwIfNoEntry: false })?.isFIFO() === true) throw new Error("it is a named pipe, not a regular file");
   const result = (fs.readFileSync as (path: fs.PathLike | number, options: unknown) => string | Buffer)(origin.canonical, options);
   assertSourceOrigin(origin);
   return result;

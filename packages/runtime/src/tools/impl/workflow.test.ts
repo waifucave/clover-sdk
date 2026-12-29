@@ -130,6 +130,20 @@ describe("input schema -- the seven fields and their three doc-asserted rules (i
     expect(out.error).toBeUndefined();
   });
 
+  // A writer waits on the pipe, so opening it gives a script at once instead of waiting forever.
+  test.skipIf(process.platform === "win32")("a named pipe as `scriptPath` is refused without being opened", async () => {
+    const pipe = join(cwd, "events.js");
+    expect(Bun.spawnSync(["mkfifo", pipe]).exitCode).toBe(0);
+    const writer = Bun.spawn(["sh", "-c", 'printf "%s" "$2" > "$1"', "sh", pipe, SCRIPT], { stdout: "ignore", stderr: "ignore" });
+    try {
+      const result = await run({ scriptPath: pipe });
+      expect(result.isError).toBe(true);
+      expect(result.output).toContain(`could not read the workflow script at ${pipe}: it is a named pipe, not a regular file`);
+    } finally {
+      writer.kill("SIGKILL");
+    }
+  });
+
   test("an unreadable `scriptPath` is a tool error naming the path", async () => {
     const result = await run({ scriptPath: join(cwd, "missing.js") });
     expect(result.isError).toBe(true);
