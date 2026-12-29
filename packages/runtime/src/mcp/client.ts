@@ -790,3 +790,8 @@ export function isMcpSessionGone(err: unknown): boolean {
   }
   return false;
 }
+
+/** Whether an error from a LIVE connection's request is the client giving up on an answer that did not come in time. */
+export function isMcpRequestTimeout(err: unknown): boolean {
+  return err instanceof SdkError && err.code === SdkErrorCode.RequestTimeout;
+}
