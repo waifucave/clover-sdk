@@ -82,6 +82,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Settings: an `env` block that is not a map of names to text (null, a string, a list) is ignored and reported with its file instead of stopping the start or setting stray variables; a value that is not text is left out and named.
 - Settings: a `permissions.defaultMode` that is not a permission mode is ignored and reported with its file and the valid modes, instead of making the session unstartable.
 - Settings: an `autoMemoryDirectory` that is not text is read as absent instead of ending the session.
+- Rules: a folder link that leads back into a rules folder no longer loads every rule again and again.
 
 ## 0.0.164
 
