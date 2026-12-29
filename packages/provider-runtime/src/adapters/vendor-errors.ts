@@ -99,7 +99,11 @@ export function refineVendorError(providerId: string, body: string, error: Provi
   return verdict === undefined ? error : apply(verdict, error);
 }
 
-// https://platform.minimax.io/docs/api-reference/errorcode
+// The codes: https://platform.minimax.io/docs/api-reference/errorcode. That an HTTP 200 can carry one: the Chat
+// Completion response's own schema (https://platform.minimax.io/docs/api-reference/text-chat-openai.md, read 2026-12-29),
+// and MiniMax's published client, which raises on a nonzero code after a successful status
+// (https://github.com/MiniMax-AI/MiniMax-MCP, minimax_mcp/client.py). The streamed chunk's schema does not list the
+// field, so reading it in a stream is for safety; it is read on MiniMax's own answers and no other maker's.
 const BASE_RESP_CODES: Readonly<Record<number, ProviderError["code"]>> = {
   1002: "rate_limit",
   1004: "auth",
