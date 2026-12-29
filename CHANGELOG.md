@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Model catalog
+
+- Claude Haiku 5.5: instructions and tool changes between messages, tools loaded on demand, structured output, parallel calls and the way out of a changed thinking prefix, as Anthropic's pages list them. Claude Sonnet 5 loads tools on demand.
+
 ## 0.0.164
 
 - OpenAI adapters: a turn whose reader leaves while a retry waits, or while the request is still open, ends that work, as on the other adapters.
