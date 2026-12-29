@@ -12011,6 +12011,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // concurrent call after the gap finished (a call left unanswered is no longer always a suffix).
         // Each call that threw carries its OWN text; a call that never started carries the round's first.
         turn.calls.forEach((call, index) => {
+          // A sibling still running when Stop arrived did not throw this error.
+          // Leave its slot for interruption padding below.
+          if (interrupted && !throwTextByIndex.has(index)) return;
           if (slots[index] === undefined) slots[index] = { type: "tool_result", tool_use_id: call.id, content: `[error: ${throwTextByIndex.get(index) ?? toolThrowText}]`, error: true };
         });
       }

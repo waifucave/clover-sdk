@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- When Stop interrupts a parallel batch, a stalled tool keeps its interrupted result even if another tool threw.
 - Cache writes with a twelve-hour lifetime or a thirty-minute model default stay in the total without being labeled as five-minute writes.
 - Cache diagnostics stop comparing against a stale reply when the latest response has no id.
 - A repeated message start opens one reply. A different response id stops the stream before two answers can be joined.
