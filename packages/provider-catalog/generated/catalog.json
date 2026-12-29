@@ -84245,6 +84245,17 @@
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.06,
+          "outputPerMTokUsd": 0.18,
+          "cacheReadPerMTokUsd": 0.015
+        },
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.06, cached input $0.015, output $0.18.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "canonicalModelId": "deepseek-v4-flash-0731",
       "modelFamily": "deepseek",
       "strength": "medium"
@@ -84306,6 +84317,17 @@
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.3,
+          "outputPerMTokUsd": 1.2,
+          "cacheReadPerMTokUsd": 0.006
+        },
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.3, cached input $0.006, output $1.2.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "canonicalModelId": "deepseek-v4.1-flash",
       "modelFamily": "deepseek",
       "strength": "medium"
@@ -84364,6 +84386,17 @@
         "value": 943718,
         "source": "official-doc",
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 1.4,
+          "outputPerMTokUsd": 4.4,
+          "cacheReadPerMTokUsd": 0.26
+        },
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $1.4, cached input $0.26, output $4.4.",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },
@@ -84429,6 +84462,17 @@
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.15,
+          "outputPerMTokUsd": 0.5,
+          "cacheReadPerMTokUsd": 0.03
+        },
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.15, cached input $0.03, output $0.5.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "canonicalModelId": "glm-5.3-flash",
       "modelFamily": "glm",
       "strength": "medium"
@@ -84487,6 +84531,17 @@
         "value": 64000,
         "source": "official-doc",
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.834,
+          "outputPerMTokUsd": 2.501,
+          "cacheReadPerMTokUsd": 0.042
+        },
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.834, cached input $0.042, output $2.501.",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },
@@ -84549,6 +84604,17 @@
         "value": 943718,
         "source": "official-doc",
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 3,
+          "outputPerMTokUsd": 15,
+          "cacheReadPerMTokUsd": 0.3
+        },
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $3, cached input $0.3, output $15.",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },
@@ -84708,6 +84774,17 @@
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.14,
+          "outputPerMTokUsd": 0.28,
+          "cacheReadPerMTokUsd": 0.0028
+        },
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.14, cached input $0.0028, output $0.28.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
       "strength": "weak"
@@ -84767,6 +84844,17 @@
         "value": 512000,
         "source": "official-doc",
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.3,
+          "outputPerMTokUsd": 1.2,
+          "cacheReadPerMTokUsd": 0.06
+        },
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.3, cached input $0.06, output $1.2.",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },
@@ -84831,6 +84919,17 @@
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.5,
+          "outputPerMTokUsd": 2.2,
+          "cacheReadPerMTokUsd": 0.1
+        },
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.5, cached input $0.1, output $2.2.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "canonicalModelId": "nemotron-3-ultra-550b-a55b",
       "modelFamily": "nemotron",
       "strength": "medium"
@@ -84890,6 +84989,17 @@
         "value": 64000,
         "source": "official-doc",
         "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Context and output limits) (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 1,
+          "outputPerMTokUsd": 2.7,
+          "cacheReadPerMTokUsd": 0.1
+        },
+        "source": "official-doc",
+        "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $1, cached input $0.1, output $2.7.",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },

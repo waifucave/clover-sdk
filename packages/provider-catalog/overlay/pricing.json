@@ -507,6 +507,76 @@
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — the page's figures come from AWS's price list, https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json (published 2026-12-23, read 2026-12-26): gpt-oss-120b, US East (N. Virginia), Standard, USD per 1M tokens (listed per 1K): input $0.15, output $0.60; no cache rate is listed. The same in Ohio, Oregon and Stockholm; other Regions cost up to 1.55 times this (London: input $0.23, output $0.93). NOT held here: another Region's rate, and the flex, priority and batch rates.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
+    },
+    "hyperbolic/glm-5.3-flash": {
+      "value": { "inputPerMTokUsd": 0.15, "outputPerMTokUsd": 0.5, "cacheReadPerMTokUsd": 0.03 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.15, cached input $0.03, output $0.5.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/glm-5.3": {
+      "value": { "inputPerMTokUsd": 1.4, "outputPerMTokUsd": 4.4, "cacheReadPerMTokUsd": 0.26 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $1.4, cached input $0.26, output $4.4.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/kimi-k3": {
+      "value": { "inputPerMTokUsd": 3, "outputPerMTokUsd": 15, "cacheReadPerMTokUsd": 0.3 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $3, cached input $0.3, output $15.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/minimax-m3": {
+      "value": { "inputPerMTokUsd": 0.3, "outputPerMTokUsd": 1.2, "cacheReadPerMTokUsd": 0.06 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.3, cached input $0.06, output $1.2.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/deepseek-v4.1-flash": {
+      "value": { "inputPerMTokUsd": 0.3, "outputPerMTokUsd": 1.2, "cacheReadPerMTokUsd": 0.006 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.3, cached input $0.006, output $1.2.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/deepseek-v4-flash-0731": {
+      "value": { "inputPerMTokUsd": 0.06, "outputPerMTokUsd": 0.18, "cacheReadPerMTokUsd": 0.015 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.06, cached input $0.015, output $0.18.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/nemotron-3-ultra-550b-a55b": {
+      "value": { "inputPerMTokUsd": 0.5, "outputPerMTokUsd": 2.2, "cacheReadPerMTokUsd": 0.1 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.5, cached input $0.1, output $2.2.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/step-5-preview": {
+      "value": { "inputPerMTokUsd": 1, "outputPerMTokUsd": 2.7, "cacheReadPerMTokUsd": 0.1 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $1, cached input $0.1, output $2.7.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/mimo-v2.6-flash": {
+      "value": { "inputPerMTokUsd": 0.14, "outputPerMTokUsd": 0.28, "cacheReadPerMTokUsd": 0.0028 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.14, cached input $0.0028, output $0.28.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
+    },
+    "hyperbolic/hy4-preview": {
+      "value": { "inputPerMTokUsd": 0.834, "outputPerMTokUsd": 2.501, "cacheReadPerMTokUsd": 0.042 },
+      "source": "official-doc",
+      "sourceRef": "https://hyperbolic.ai/docs/inference/overview.md (Available models), read 2026-12-29: USD per million tokens, stated as of 2026-10-21; input $0.834, cached input $0.042, output $2.501.",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T00:00:00Z"
     }
   }
 }

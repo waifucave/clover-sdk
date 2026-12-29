@@ -444,6 +444,7 @@ describe("pricing (R6-H, R6-9)", () => {
       // 2026-12-23 refresh: regenerated after adding the current models of every vendor; every new price is the serving provider's own page or public list.
       // 2026-12-26: Amazon Bedrock's rows, from AWS's own price list.
       // 2026-12-27: Claude on Google Cloud, from Google's own price list.
+      // 2026-12-29: Hyperbolic's current models, from its own overview page.
       "agnes/agnes-2.5-flash",
       "aimlapi/gpt-4o",
       "alibaba-anthropic/qwen3-coder-next",
@@ -955,6 +956,16 @@ describe("pricing (R6-H, R6-9)", () => {
       "groq/openai/gpt-oss-20b",
       "groq/openai/gpt-oss-safeguard-20b",
       "groq/qwen/qwen3.8-27b",
+      "hyperbolic/deepseek-v4-flash-0731",
+      "hyperbolic/deepseek-v4.1-flash",
+      "hyperbolic/glm-5.3",
+      "hyperbolic/glm-5.3-flash",
+      "hyperbolic/hy4-preview",
+      "hyperbolic/kimi-k3",
+      "hyperbolic/mimo-v2.6-flash",
+      "hyperbolic/minimax-m3",
+      "hyperbolic/nemotron-3-ultra-550b-a55b",
+      "hyperbolic/step-5-preview",
       "inception/mercury-2",
       "inception/mercury-2.5",
       "inception/mercury-3",

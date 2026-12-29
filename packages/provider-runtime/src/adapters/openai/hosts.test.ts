@@ -213,6 +213,13 @@ describe("Hyperbolic's current service", () => {
     expect([body["max_tokens"], body["max_completion_tokens"]]).toEqual([32_768, undefined]);
     expect((await sent("hyperbolic", "kimi-k3"))["max_tokens"]).toBeUndefined();
   });
+
+  // "Prices are in USD per million tokens, as of October 21, 2026" (overview.md, Available models).
+  test("each of its models has its input, cached and output price", () => {
+    const live = catalog.models.filter((m) => m.providerId === "hyperbolic" && m.status !== "deprecated");
+    for (const m of live) expect([m.upstreamId, Object.keys(m.pricing?.value ?? {}).sort()]).toEqual([m.upstreamId, ["cacheReadPerMTokUsd", "inputPerMTokUsd", "outputPerMTokUsd"]]);
+    expect(live.find((m) => m.upstreamId === "kimi-k3")?.pricing?.value).toEqual({ inputPerMTokUsd: 3, outputPerMTokUsd: 15, cacheReadPerMTokUsd: 0.3 });
+  });
 });
 
 describe("how a host names its models", () => {
