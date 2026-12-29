@@ -255,6 +255,25 @@ describe("list + mtime monotonicity", () => {
   });
 });
 
+describe("what is kept beside a transcript is not a session", () => {
+  test("listSessions and listSubkeys leave out the files kept beside a transcript", async () => {
+    const home = freshHome();
+    try {
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      await store.append({ projectKey: "proj", sessionId: "sess-1" }, [{ type: "user", uuid: "u1" }]);
+      await store.append({ projectKey: "proj", sessionId: "sess-1", subpath: "subagents/agent-1" }, [{ type: "user", uuid: "u2" }]);
+      const dir = join(home, "projects", "proj");
+      for (const suffix of [".provider-state.jsonl", ".permission-journal.jsonl", ".approvals.jsonl"]) writeFileSync(join(dir, `sess-1${suffix}`), "{}\n");
+      writeFileSync(join(dir, "sess-1", "subagents", "agent-1.provider-state.jsonl"), "{}\n");
+
+      expect((await store.listSessions("proj")).map((s) => s.sessionId)).toEqual(["sess-1"]);
+      expect(await store.listSubkeys({ projectKey: "proj", sessionId: "sess-1" })).toEqual(["subagents/agent-1"]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("delete cascade", () => {
   test("deleting a session removes its main jsonl AND its entire subagent subtree", async () => {
     const home = freshHome();

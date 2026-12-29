@@ -113,6 +113,10 @@ export const DIALECT_RECORD_ENTRY_TYPE = "winter_dialect_record";
 export const PROVIDER_STATE_FILE_SUFFIX = ".provider-state.jsonl";
 /** What the runtime itself keeps beside a session (its permission journal, its durable approvals, its auto-mode counters): it goes with the session. */
 export const RUNTIME_SIDECAR_SUFFIXES = [".permission-journal.jsonl", ".approvals.jsonl", ".auto-state.json"] as const;
+/** A file kept beside a transcript whose name also ends in `.jsonl`: never a transcript of its own. */
+function isSidecarJsonl(name: string): boolean {
+  return name.endsWith(PROVIDER_STATE_FILE_SUFFIX) || RUNTIME_SIDECAR_SUFFIXES.some((suffix) => name.endsWith(suffix));
+}
 
 // WS-03 §10 pins this as EXACTLY these six members — Task 9 fix-round 1 (MAJOR finding) reverted an
 // earlier `listProjectKeys?()` addition here after review: exports.json's lack of field-level detail
@@ -444,6 +448,8 @@ function walkResourceStems(dir: string, prefix: string, out: Set<string>): void 
     const relPath = prefix === "" ? dirent.name : `${prefix}/${dirent.name}`;
     if (dirent.isDirectory()) {
       walkResourceStems(join(dir, dirent.name), relPath, out);
+    } else if (dirent.isFile() && isSidecarJsonl(dirent.name)) {
+      continue;
     } else if (dirent.isFile() && dirent.name.endsWith(".jsonl")) {
       out.add(relPath.slice(0, -".jsonl".length));
     } else if (dirent.isFile() && dirent.name.endsWith(".meta.json")) {
@@ -853,7 +859,7 @@ export class WinterCompatibilitySessionStore implements SessionStore {
     const result: Array<{ sessionId: string; mtime: number }> = [];
     const seenSessionIds = new Set<string>();
     for (const name of names) {
-      if (!name.endsWith(".jsonl")) continue; // excludes .lock/.summary.json/.meta.json/.tail-quarantine and the bare <sessionId>/ subagent dir
+      if (!name.endsWith(".jsonl") || isSidecarJsonl(name)) continue; // excludes .lock/.summary.json/.meta.json/.tail-quarantine and the bare <sessionId>/ subagent dir
       if (this.sessionAuthority && name !== `${this.sessionAuthority.sessionId}.jsonl`) continue;
       const full = join(dir, name);
       const stat = statSync(full);
