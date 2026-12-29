@@ -255,6 +255,14 @@ function isModerationFlag(parsed: unknown): boolean {
   return Array.isArray(metadata?.reasons) && typeof metadata.flagged_input === "string";
 }
 
+/**
+ * A local server's permanent refusal sent as a 500, each in its own words: llama.cpp without `--jinja`
+ * (tools/server/server-common.cpp); Ollama with a model that doesn't fit the memory or the card, or that its version
+ * can't run (server/sched.go, llm/server.go; the first is older releases'). Asked ten times over, each try loads the
+ * model again.
+ */
+const PERMANENT_SERVER_FAILURES: readonly RegExp[] = [/requires --jinja flag/i, /model requires more system memory/i, /unable to load full model on gpu/i, /may be incompatible with your version of ollama/i];
+
 /** OpenRouter's one WAIT-AND-RETRY 402: an in-flight budget, announced with `Retry-After` (https://openrouter.ai/docs/api-reference/errors). */
 function isInFlightBudget402(status: number, parsed: unknown, retryAfterMs: number | undefined): boolean {
   if (status !== 402 || retryAfterMs === undefined || parsed === null || typeof parsed !== "object") return false;
@@ -409,6 +417,7 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
     return { code: "rate_limit", message, status, retryable: !billing, ...extra };
   }
   if (status === 408) return { code: "timeout", message, status, retryable: true, ...extra };
+  if (status === 500 && parsedMessage !== undefined && PERMANENT_SERVER_FAILURES.some((words) => words.test(parsedMessage))) return { code: "server", message, status, retryable: false, ...extra };
   if (status >= 500) return { code: "server", message, status, retryable: true, ...extra };
   // WS-23 (reasoning-state): a prompt that does not fit the model's window is a CONTEXT OVERFLOW, the
   // one refusal the engine can recover from by compacting -- on every surface, not only Anthropic's

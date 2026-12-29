@@ -80,3 +80,21 @@ describe("a limit that waiting inside a turn can't lift", () => {
     expect(read(403, { error: { code: 403, message: "Key limit exceeded" } })).toMatchObject({ code: "auth" });
   });
 });
+
+describe("a local server's refusal that asking again can't change", () => {
+  const rows: Array<[string, unknown]> = [
+    ["llama.cpp started without tool support", { error: { code: 500, message: "tools param requires --jinja flag", type: "server_error" } }],
+    ["Ollama, a model too big for the memory (older releases)", { error: { message: "model requires more system memory (8.4 GiB) than is available (3.9 GiB)", type: "api_error" } }],
+    ["Ollama, a model too big for the card", { error: { message: "unable to load full model on GPU", type: "api_error" } }],
+    ["Ollama, a model its version can't run", { error: { message: "failed to load model: this model may be incompatible with your version of Ollama. If you previously pulled this model, try updating it by running `ollama pull x`", type: "api_error" } }],
+  ];
+  for (const [who, body] of rows) {
+    test(who, () => {
+      expect(read(500, body)).toMatchObject({ retryable: false });
+    });
+  }
+
+  test("a model runner that stopped is tried again", () => {
+    expect(read(500, { error: { message: "model runner has unexpectedly stopped, this may be due to resource limitations or an internal error", type: "api_error" } })).toMatchObject({ code: "server", retryable: true });
+  });
+});
