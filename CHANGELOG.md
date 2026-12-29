@@ -14,6 +14,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - MCP: when an HTTP server no longer knows a connection's session (it restarted, or the session ran out), the runtime opens a new session once and repeats the call or tool refresh, instead of failing every call until a manual reconnect.
 - Hooks: a command hook that leaves a process running in the background is answered a second after its shell exits, with what it said, instead of waiting out its timeout and losing its answer; an async hook of that kind finishes too.
 - Hooks: a hook `timeout` that cannot be kept (zero or below, not a number, or longer than a timer can hold) is reported and the hook runs with the default timeout, instead of timing out at once.
+- Hooks: a `matcher` that is not text (a list, a number) is reported, with the fact that its hooks then run for every call.
 
 ## 0.0.164
 
