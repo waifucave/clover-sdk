@@ -7,6 +7,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 ## Unreleased
 
 - Image models in the catalogue: `IMAGE_MODELS` in `@waifucave/clover-provider-catalog`, a list of its own with each model's call, sizes, limits, price and end. The package's README has the format.
+- ElevenLabs: Eleven Multilingual v2 speaks, and Eleven v3 is listed. Flash v2.5 and Multilingual v2 take a `speed` from 0.7 to 1.2.
 
 ## 0.0.164
 

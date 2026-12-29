@@ -49,6 +49,8 @@ export interface VoiceModelDescriptor {
 }
 
 const READ = "2026-12-23";
+// Read that day from the maker's published SDK and from its pages as a web search quoted them, not from the pages opened themselves.
+const SEARCHED = "2026-12-29";
 const FISH = {
   provider: "fish-audio", endpoint: "https://api.fish.audio", authKinds: ["api-key"], sampleRates: [8_000, 16_000, 24_000, 32_000, 44_100], speed: [0.5, 2], timing: { of: "words" }, built: true, readOn: READ,
   sources: ["https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech", "https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech-stream-with-timestamps", "https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits", "https://docs.fish.audio/developer-guide/models-pricing/deprecations"],
@@ -79,6 +81,8 @@ const ELEVEN = {
   timing: { of: "characters" }, readOn: READ,
   sources: ["https://elevenlabs.io/docs/overview/models", "https://elevenlabs.io/docs/api-reference/text-to-speech/stream", "https://elevenlabs.io/docs/api-reference/text-to-speech/stream-with-timestamps", "https://elevenlabs.io/pricing/api"],
 } as const;
+const ELEVEN_SPEED = [0.7, 1.2] as const;
+const ELEVEN_V2 = ["en", "ja", "zh", "de", "hi", "fr", "ko", "pt", "it", "es", "id", "nl", "tr", "fil", "pl", "sv", "bg", "ro", "ar", "cs", "el", "fi", "hr", "ms", "sk", "da", "ta", "uk", "ru"] as const;
 const ELEVEN_V4 = [
   "ace", "af", "am", "gcf", "ar", "hy", "as", "ast", "az", "ban", "bci", "ba", "eu", "be", "bn", "bew", "bhb", "bik", "bs", "bg", "my", "yue", "ca", "ceb", "hr", "cs", "da", "doi", "nl", "en", "et",
   "ee", "fan", "fil", "fi", "fr", "ff", "gl", "ka", "de", "el", "gu", "ha", "he", "hi", "hu", "is", "ilo", "id", "ga", "it", "jam", "ja", "jv", "kab", "kam", "kn", "ks", "kk", "km", "rw", "kok",
@@ -129,8 +133,16 @@ export const VOICE_MODELS: readonly VoiceModelDescriptor[] = [
     sources: ["https://aistudio.google.com/docs/speech-generation", "https://aistudio.google.com/docs/models/gemini-3.8-flash-tts"], $comment: GOOGLE_PRICED,
   },
   {
-    ...ELEVEN, id: "elevenlabs/eleven_flash_v2_5", upstreamId: "eleven_flash_v2_5", displayName: "Eleven Flash v2.5", price: [{ usd: 40, per: "million-characters" }], maxChars: 40_000, built: true,
-    languages: ["en", "ja", "zh", "de", "hi", "fr", "ko", "pt", "it", "es", "id", "nl", "tr", "fil", "pl", "sv", "bg", "ro", "ar", "cs", "el", "fi", "hr", "ms", "sk", "da", "ta", "uk", "ru", "hu", "no", "vi"],
+    ...ELEVEN, id: "elevenlabs/eleven_flash_v2_5", upstreamId: "eleven_flash_v2_5", displayName: "Eleven Flash v2.5", price: [{ usd: 40, per: "million-characters" }], maxChars: 40_000, speed: ELEVEN_SPEED, built: true,
+    languages: [...ELEVEN_V2, "hu", "no", "vi"], $comment: "Its range of speed was read on 2026-12-29.",
+  },
+  {
+    ...ELEVEN, id: "elevenlabs/eleven_multilingual_v2", upstreamId: "eleven_multilingual_v2", displayName: "Eleven Multilingual v2", price: [{ usd: 80, per: "million-characters" }], maxChars: 10_000, speed: ELEVEN_SPEED, built: true, languages: ELEVEN_V2,
+    readOn: SEARCHED, $comment: "It isn't told the language: the call's field for it isn't supported for this model.",
+  },
+  {
+    ...ELEVEN, id: "elevenlabs/eleven_v3", upstreamId: "eleven_v3", displayName: "Eleven v3", price: [{ usd: 80, per: "million-characters" }], maxChars: 5_000, built: false, readOn: SEARCHED,
+    $comment: "The generation before v4: over 70 languages. Not built, as its guide says that requests can't be joined to the text before them with this model.",
   },
   { ...ELEVEN, id: "elevenlabs/eleven_v4", upstreamId: "eleven_v4", displayName: "Eleven v4", price: [{ usd: 80, per: "million-characters" }], maxChars: 100_000, built: true, languages: ELEVEN_V4 },
   {
