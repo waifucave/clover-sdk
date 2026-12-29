@@ -20,7 +20,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Model lists: Together's is read (it was empty), without its picture, audio and embedding models, and the context window is read from vLLM and Hugging Face too.
 - A prompt that no longer fits is recognised on Fireworks, Cerebras, Groq, Hugging Face, Together, Cloudflare, Ollama, LM Studio and older vLLM, so the conversation is compacted instead of ending in the same refusal.
 - Fireworks: a catalog model is asked for by its full name (`accounts/fireworks/models/...`), and its model list reads under the same names as the catalog's.
-- Cloudflare Workers AI, Fireworks and NVIDIA: a request names an output limit when the host sets none, so an answer is no longer cut at the service's own small one (256 tokens on Cloudflare, 2048 on Fireworks, as few as 512 on NVIDIA). Cloudflare, DeepInfra, Hugging Face, NVIDIA and Together are sent `max_tokens` on reasoning models too.
+- Cloudflare Workers AI, Fireworks and NVIDIA: a request names an output limit when the host sets none and the service's own would cut ordinary answers (256 tokens on many Cloudflare models, 2048 on Fireworks, 512 to 2048 on some NVIDIA models). Where the service's own is already large, nothing is named. Cloudflare, DeepInfra, Hugging Face, NVIDIA and Together are sent `max_tokens` on reasoning models too.
 
 ## 0.0.164
 

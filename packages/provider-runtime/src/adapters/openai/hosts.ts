@@ -21,25 +21,50 @@ export function hostTakesMaxTokensOnly(providerId: string): boolean {
   return MAX_TOKENS_ONLY_HOSTS.has(providerId);
 }
 
-/** A host that answers a request naming no output limit with a small one of its own. */
+/** A model its host answers, asked for no output limit, with a small one of its own. */
 interface SmallDefault {
-  /** The most this asks for. */
-  ceiling: number;
-  /** What it asks for where the row states neither an output limit nor a context window. */
-  unknown: number;
-  /** The host caps each model's limit by its own maximum, so a row that states none is asked for `unknown` whatever its window. */
-  cappedPerModel?: true;
+  /** The host's own default. Nothing less is ever asked. */
+  gives: number;
+  /** What is asked instead, never over the maximum the host states. */
+  ask: number;
 }
 
-const SMALL_DEFAULTS: ReadonlyMap<string, SmallDefault> = new Map([
-  // `max_tokens`: "default": 256, on the model pages (https://developers.cloudflare.com/workers-ai/models/).
-  ["cloudflare-workers-ai", { ceiling: 16_384, unknown: 4096 }],
-  // "Default value is 2048 tokens if not specified" (https://docs.fireworks.ai/guides/querying-text-models).
-  ["fireworks", { ceiling: 32_768, unknown: 16_384 }],
-  // Per model, 512 to 4096 (https://docs.api.nvidia.com/nim/reference/google-codegemma-7b-infer), each with its own
-  // maximum, 8192 on some (.../meta-llama-3_2-90b-vision-instruct-infer).
-  ["nvidia", { ceiling: 8192, unknown: 4096, cappedPerModel: true }],
+/**
+ * NVIDIA states a default and a maximum for each model (`max_tokens` on
+ * https://docs.api.nvidia.com/nim/reference/<model>-infer). These default to less than 4096; every other model's
+ * default is larger or unstated, so it is told nothing.
+ */
+const NVIDIA_SMALL: ReadonlyMap<string, SmallDefault> = new Map([
+  ["meta/llama-3.1-8b-instruct", { gives: 1024, ask: 4096 }],
+  ["meta/llama-3.1-70b-instruct", { gives: 1024, ask: 4096 }],
+  ["meta/llama-3.2-1b-instruct", { gives: 1024, ask: 4096 }],
+  ["meta/llama-3.2-3b-instruct", { gives: 1024, ask: 4096 }],
+  ["meta/llama-3.2-11b-vision-instruct", { gives: 512, ask: 8192 }],
+  ["meta/llama-3.2-90b-vision-instruct", { gives: 512, ask: 8192 }],
+  ["mistralai/ministral-14b-instruct-2512", { gives: 2048, ask: 8192 }],
+  ["mistralai/mistral-large-3-675b-instruct-2512", { gives: 2048, ask: 8192 }],
+  ["stockmark/stockmark-2-100b-instruct", { gives: 1024, ask: 4096 }],
+  ["upstage/solar-10.7b-instruct", { gives: 1024, ask: 4096 }],
+  ["z-ai/glm-5.3", { gives: 1024, ask: 4096 }],
+  ["z-ai/glm-5.3-flash", { gives: 1024, ask: 4096 }],
 ]);
+
+function smallDefault(providerId: string, model: string, descriptor: WinterModelDescriptor | undefined): SmallDefault | undefined {
+  const window = descriptor?.contextWindow?.value;
+  const stated = descriptor?.maxOutputTokens?.value;
+  switch (providerId) {
+    case "nvidia":
+      return NVIDIA_SMALL.get(model);
+    // `max_tokens`: "default": 256, on the model pages (https://developers.cloudflare.com/workers-ai/models/).
+    case "cloudflare-workers-ai":
+      return { gives: 256, ask: Math.min(16_384, stated ?? (window === undefined ? 4096 : 16_384)) };
+    // "Default value is 2048 tokens if not specified" (https://docs.fireworks.ai/guides/querying-text-models).
+    case "fireworks":
+      return { gives: 2048, ask: Math.min(32_768, stated ?? (window === undefined ? 16_384 : 32_768)) };
+    default:
+      return undefined;
+  }
+}
 
 /** Room kept for what a chat template adds around the messages. */
 const ESTIMATE_HEADROOM = 256;
@@ -48,20 +73,18 @@ const ESTIMATE_HEADROOM = 256;
 const LEAST_OUTPUT = 1024;
 
 /**
- * The output limit to name when the host set none, on a host whose own would cut ordinary answers; `undefined`
- * everywhere else, where saying nothing already means "as much as the model can".
+ * The output limit to name when the host set none, for a model its host would otherwise cut short; `undefined`
+ * everywhere else, where saying nothing already gives what the model can.
  *
  * The window holds the prompt and the answer together (Cloudflare counts "input and maximum output tokens"), so the
  * limit leaves room for the prompt (`token-estimate.ts`).
  */
-export function hostOutputDefault(providerId: string, descriptor: WinterModelDescriptor | undefined, prompt: unknown): number | undefined {
-  const host = SMALL_DEFAULTS.get(providerId);
-  if (host === undefined) return undefined;
+export function hostOutputDefault(providerId: string, model: string, descriptor: WinterModelDescriptor | undefined, prompt: unknown): number | undefined {
+  const small = smallDefault(providerId, model, descriptor);
+  if (small === undefined) return undefined;
   const window = descriptor?.contextWindow?.value;
-  const stated = descriptor?.maxOutputTokens?.value;
-  const limit = Math.min(host.ceiling, stated ?? (window === undefined || host.cappedPerModel ? host.unknown : host.ceiling));
-  if (window === undefined) return limit;
-  return Math.min(limit, Math.max(LEAST_OUTPUT, window - estimatePromptTokens(prompt) - ESTIMATE_HEADROOM));
+  if (window === undefined) return small.ask;
+  return Math.min(small.ask, Math.max(small.gives, LEAST_OUTPUT, window - estimatePromptTokens(prompt) - ESTIMATE_HEADROOM));
 }
 
 /**

@@ -108207,6 +108207,13 @@
         "efforts": [],
         "continuation": "none"
       },
+      "maxOutputTokens": {
+        "value": 8192,
+        "source": "official-doc",
+        "sourceRef": "https://docs.api.nvidia.com/nim/reference/meta-llama-3_2-11b-vision-instruct-infer (read 2026-12-29): `max_tokens`, \"maximum\": 8192",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "canonicalModelId": "llama-3.2-11b-vision-instruct",
       "modelFamily": "llama",
       "strength": "weak"
@@ -108416,6 +108423,13 @@
         },
         "efforts": [],
         "continuation": "none"
+      },
+      "maxOutputTokens": {
+        "value": 8192,
+        "source": "official-doc",
+        "sourceRef": "https://docs.api.nvidia.com/nim/reference/meta-llama-3_2-90b-vision-instruct-infer (read 2026-12-29): `max_tokens`, \"maximum\": 8192",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
       },
       "canonicalModelId": "llama-3.2-90b-vision-instruct",
       "modelFamily": "llama",
@@ -109281,6 +109295,13 @@
         },
         "efforts": [],
         "continuation": "none"
+      },
+      "maxOutputTokens": {
+        "value": 65536,
+        "source": "official-doc",
+        "sourceRef": "https://docs.api.nvidia.com/nim/reference/moonshotai-kimi-k2_6-infer (read 2026-12-29): `max_tokens`, \"maximum\": 65536",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
       },
       "canonicalModelId": "kimi-k2.6",
       "modelFamily": "kimi",
@@ -110201,6 +110222,13 @@
       },
       "unsupportedParameters": [],
       "status": "deprecated",
+      "maxOutputTokens": {
+        "value": 32768,
+        "source": "official-doc",
+        "sourceRef": "https://docs.api.nvidia.com/nim/reference/nvidia-nemotron-3-super-120b-a12b-infer (read 2026-12-29): `max_tokens`, \"maximum\": 32768",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "canonicalModelId": "nemotron-3-super-120b-a12b",
       "modelFamily": "nemotron",
       "strength": "medium"

@@ -828,7 +828,7 @@ export function buildChatBody(
   const tools = mapChatTools(req.tools);
   const providerId = opts.providerId ?? descriptor?.providerId ?? "";
   const budgetField = budgetFieldFor(providerId, descriptor);
-  const outputLimit = req.maxOutputTokens ?? (descriptor?.unsupportedParameters.includes(budgetField) ? undefined : hostOutputDefault(providerId, descriptor, [messages, tools]));
+  const outputLimit = req.maxOutputTokens ?? (descriptor?.unsupportedParameters.includes(budgetField) ? undefined : hostOutputDefault(providerId, req.model, descriptor, [messages, tools]));
   return {
     model: hostWireModel(providerId, req.model),
     messages,

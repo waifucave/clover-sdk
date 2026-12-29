@@ -75652,7 +75652,14 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "deprecated"
+      "status": "deprecated",
+      "maxOutputTokens": {
+        "value": 32768,
+        "source": "official-doc",
+        "sourceRef": "https://docs.api.nvidia.com/nim/reference/nvidia-nemotron-3-super-120b-a12b-infer (read 2026-12-29): `max_tokens`, \"maximum\": 32768",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      }
     },
     {
       "key": "nvidia/nvidia/nemotron-3-nano-30b-a3b",
@@ -78233,6 +78240,13 @@
         },
         "efforts": [],
         "continuation": "none"
+      },
+      "maxOutputTokens": {
+        "value": 65536,
+        "source": "official-doc",
+        "sourceRef": "https://docs.api.nvidia.com/nim/reference/moonshotai-kimi-k2_6-infer (read 2026-12-29): `max_tokens`, \"maximum\": 65536",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
       }
     },
     {
@@ -79290,6 +79304,13 @@
         },
         "efforts": [],
         "continuation": "none"
+      },
+      "maxOutputTokens": {
+        "value": 8192,
+        "source": "official-doc",
+        "sourceRef": "https://docs.api.nvidia.com/nim/reference/meta-llama-3_2-11b-vision-instruct-infer (read 2026-12-29): `max_tokens`, \"maximum\": 8192",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
       }
     },
     {
@@ -79354,6 +79375,13 @@
         },
         "efforts": [],
         "continuation": "none"
+      },
+      "maxOutputTokens": {
+        "value": 8192,
+        "source": "official-doc",
+        "sourceRef": "https://docs.api.nvidia.com/nim/reference/meta-llama-3_2-90b-vision-instruct-infer (read 2026-12-29): `max_tokens`, \"maximum\": 8192",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
       }
     },
     {

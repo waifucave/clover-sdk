@@ -54,17 +54,28 @@ describe("the output limit a host is told", () => {
     expect(body["max_tokens"]).toBe(16_384);
   });
 
-  test("Fireworks is not left at 2048, and NVIDIA not at 1024", async () => {
+  test("Fireworks is not left at 2048", async () => {
     const fireworks = await sent("fireworks", "deepseek-v4-pro");
     expect(fireworks["max_tokens"] ?? fireworks["max_completion_tokens"]).toBe(32_768);
-    expect((await sent("nvidia", "meta/llama-3.1-8b-instruct"))["max_tokens"]).toBe(4096);
-    expect((await sent("nvidia", "deepseek-ai/deepseek-v4.1-flash"))["max_tokens"]).toBe(8192);
   });
 
-  test("an NVIDIA model whose row states no limit is not asked for more than a page allows", async () => {
-    // "maximum": 8192 (https://docs.api.nvidia.com/nim/reference/meta-llama-3_2-90b-vision-instruct-infer).
-    expect((await sent("nvidia", "meta/llama-3.2-90b-vision-instruct"))["max_tokens"]).toBe(4096);
-    expect((await sent("nvidia", "google/gemma-4-31b-it"))["max_tokens"]).toBe(4096);
+  // `max_tokens`' "default" and "maximum" on each model's own page, docs.api.nvidia.com/nim/reference/<model>-infer.
+  test("an NVIDIA model that answers long by itself is told nothing", async () => {
+    for (const model of ["moonshotai/kimi-k2.6", "moonshotai/kimi-k3", "nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "z-ai/glm-5.2", "minimaxai/minimax-m2.7", "openai/gpt-oss-120b", "deepseek-ai/deepseek-v4.1-flash"]) {
+      const body = await sent("nvidia", model);
+      expect([model, body["max_tokens"], body["max_completion_tokens"]]).toEqual([model, undefined, undefined]);
+    }
+  });
+
+  test("one whose page states a small default is asked for more, within the page's maximum", async () => {
+    const rows: Array<[string, number]> = [["meta/llama-3.1-8b-instruct", 4096], ["meta/llama-3.2-90b-vision-instruct", 8192], ["mistralai/mistral-large-3-675b-instruct-2512", 8192], ["z-ai/glm-5.3-flash", 4096]];
+    for (const [model, limit] of rows) expect([model, (await sent("nvidia", model))["max_tokens"]]).toEqual([model, limit]);
+  });
+
+  test("the catalog records the maximum NVIDIA's pages state", () => {
+    for (const [model, maximum] of [["moonshotai/kimi-k2.6", 65_536], ["nvidia/nemotron-3-super-120b-a12b", 32_768], ["meta/llama-3.2-90b-vision-instruct", 8192], ["meta/llama-3.2-11b-vision-instruct", 8192]] as const) {
+      expect([model, catalog.models.find((m) => m.providerId === "nvidia" && m.upstreamId === model)?.maxOutputTokens?.value]).toEqual([model, maximum]);
+    }
   });
 
   test("the host's own limit is sent as it is", async () => {
