@@ -74,6 +74,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - The advisor tool answers with an error result when its reviewer has not answered within ten minutes (`timeoutMs` of the handler sets another limit), and the reviewer's request is stopped. It waited forever.
 - `query()`: options over 100 KB (a long system prompt) start the runtime: they travel in a file only its owner can read, which the runtime removes once it has read it. Linux takes no single argument over 128 KB, and the start failed. A host's own `spawnClaudeCodeProcess` is handed `--config-json` as before.
 - `query()`: a control call made before the first read (`setModel()`, `setPermissionMode()`, `interrupt()` and others) settles: it takes effect, or is refused when the runtime is gone. It waited until somebody read.
+- `query()`: leaving a query in the middle of a turn (`break`, `return()`) interrupts the turn, drops prompts still waiting, closes the host's prompt stream, and the runtime leaves; one still there after 65 seconds is stopped. The turn ran on to its end, and a stuck one for good. Leaving at a `result` is as before. The README says how a query ends.
 
 ## 0.0.164
 

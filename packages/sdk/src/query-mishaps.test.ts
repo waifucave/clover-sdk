@@ -1,6 +1,6 @@
 // Ordinary mishaps of a host that builds on query(): each row is one thing a host does wrong or one
 // thing that goes wrong under it, and what query() answers.
-import { test, expect } from "bun:test";
+import { test, expect, spyOn } from "bun:test";
 import { query } from "./query.ts";
 import type { Options } from "./options.ts";
 import { WINTER_BRAND } from "./brand.ts";
@@ -155,7 +155,83 @@ test("a prompt stream without a single item ends the query without an error", as
   expect(seen).toEqual(["system"]);
 });
 
+/** A runtime whose model never answers, and what it was sent. */
+function stuck(): { spawnClaudeCodeProcess: NonNullable<Options["spawnClaudeCodeProcess"]>; proc(): SpawnedRuntimeProcess; sent: string[]; stopped(): boolean } {
+  const sent: string[] = [];
+  let made: SpawnedRuntimeProcess | undefined;
+  let stopped = false;
+  return {
+    sent, proc: () => made!, stopped: () => stopped,
+    spawnClaudeCodeProcess: (opts) => {
+      const inner = inMemoryProcess(opts.args, { generate: (request) => new Promise((_, reject) => request.signal?.addEventListener("abort", () => { stopped = true; reject(new Error("stopped")); })) });
+      made = { stdin: { write: (c) => { sent.push(c); inner.stdin.write(c); }, end: () => inner.stdin.end() }, stdout: inner.stdout, kill: (s) => inner.kill(s), exited: inner.exited, pid: null };
+      return made;
+    },
+  };
+}
 const within = <T>(promise: Promise<T>, ms: number): Promise<T | "too long"> => Promise.race([promise, new Promise<"too long">((r) => setTimeout(() => r("too long"), ms))]);
+
+test("leaving a query in the middle of a turn stops the turn, and the runtime leaves", async () => {
+  for (const streaming of [false, true]) {
+    let asked = 0;
+    let streamClosed = false;
+    async function* prompts(): AsyncGenerator<string> {
+      try {
+        for (;;) { asked += 1; yield `prompt ${asked}`; await new Promise((r) => setTimeout(r, 20)); }
+      } finally {
+        streamClosed = true;
+      }
+    }
+    const runtime = stuck();
+    for await (const _ of query({ prompt: streaming ? prompts() : "think for ever", options: options({ spawnClaudeCodeProcess: runtime.spawnClaudeCodeProcess }) })) {
+      await new Promise((r) => setTimeout(r, 100)); // the turn is under way
+      break;
+    }
+    expect(await within(runtime.proc().exited, 3_000)).toEqual({ code: 0, signal: null });
+    expect(runtime.stopped()).toBe(true);
+    if (streaming) expect(await within((async () => { while (!streamClosed) await new Promise((r) => setTimeout(r, 5)); return "closed"; })(), 1_000)).toBe("closed");
+  }
+}, 15_000);
+
+test("leaving a query at its result interrupts nothing", async () => {
+  const sent: string[] = [];
+  let proc!: SpawnedRuntimeProcess;
+  const spawnClaudeCodeProcess: Options["spawnClaudeCodeProcess"] = (opts) => {
+    const inner = inMemoryProcess(opts.args);
+    return (proc = { ...inner, stdin: { write: (c) => { sent.push(c); inner.stdin.write(c); }, end: () => inner.stdin.end() } });
+  };
+  for await (const message of query({ prompt: "hello", options: options({ spawnClaudeCodeProcess }) })) if (message.type === "result") break;
+  expect(await within(proc.exited, 3_000)).toMatchObject({ code: 0 });
+  expect(sent.join("")).not.toContain("interrupt");
+});
+
+test("a runtime that is still there long after its consumer left in mid-turn is stopped", async () => {
+  const killed: Array<string | undefined> = [];
+  const deaf: SpawnedRuntimeProcess = {
+    stdin: { write() {}, end() {} },
+    stdout: (async function* () {
+      yield encodeFrame({ type: "init", protocolVersion: PROTOCOL_VERSION, sessionId: "s", cwd: "/x", model: "m", permissionMode: "default", tools: [] }) + encodeFrame({ type: "data", message: { type: "system", subtype: "init" } } as never);
+      await new Promise(() => {});
+    })(),
+    kill: (signal) => { killed.push(signal); },
+    exited: new Promise(() => {}),
+    pid: null,
+  };
+  const waits: Array<{ ms: number | undefined; run: () => void }> = [];
+  const real = globalThis.setTimeout;
+  const timers = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number) => { waits.push({ ms, run }); return real(() => {}, 0); }) as never);
+  try {
+    for await (const _ of query({ prompt: "hello", options: options({ spawnClaudeCodeProcess: () => deaf }) })) break;
+    const bound = waits.find((w) => w.ms === 65_000);
+    expect(killed).toEqual([]);
+    bound!.run();
+    expect(killed).toEqual([undefined]);
+    waits.at(-1)!.run();
+    expect(killed).toEqual([undefined, "SIGKILL"]);
+  } finally {
+    timers.mockRestore();
+  }
+});
 
 test("a control call made before the first read takes effect, and the messages read for it reach the consumer", async () => {
   const q = query({ prompt: "hello", options: options() });
