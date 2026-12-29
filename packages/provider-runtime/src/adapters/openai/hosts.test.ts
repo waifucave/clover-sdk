@@ -139,6 +139,32 @@ describe("OpenRouter's daily limit, through a turn", () => {
   });
 });
 
+describe("the conversation's id on the wire", () => {
+  test("a random id goes as it is, a subagent's too", async () => {
+    for (const cacheKey of ["0f8fad5b-d9cb-469f-a165-70867728950e", "0f8fad5b-d9cb-469f-a165-70867728950e:agent_01"]) {
+      expect((await sent("together", "openai/gpt-oss-120b", { cacheKey }))["prompt_cache_key"]).toBe(cacheKey);
+    }
+  });
+
+  test("a host's own text is sent as a fixed-length stand-in, the same each time", async () => {
+    const own = "Quarterly figures for a named customer\n" + "x".repeat(400);
+    const first = (await sent("fireworks", "deepseek-v4-pro", { cacheKey: own }))["prompt_cache_key"];
+    expect(first).toMatch(/^[0-9a-f]{64}$/);
+    expect((await sent("fireworks", "deepseek-v4-pro", { cacheKey: own }))["prompt_cache_key"]).toBe(first as string);
+  });
+
+  test("the same in the conversation header", async () => {
+    let header: string | null = null;
+    globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+      header = new Headers(init?.headers).get("x-session-affinity");
+      return new Response(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+    const events = await collect(chat.streamTurn({ model: "@cf/openai/gpt-oss-120b", messages: [{ role: "user", content: "hello" }], cacheKey: "my project / ünïcode" }, testContext({ providerId: "cloudflare-workers-ai", baseUrl: CLOUDFLARE })));
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+    expect(header).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
 describe("how a host names its models", () => {
   test("Fireworks is asked for a model by its full name", async () => {
     expect((await sent("fireworks", "deepseek-v4-pro"))["model"]).toBe("accounts/fireworks/models/deepseek-v4-pro");

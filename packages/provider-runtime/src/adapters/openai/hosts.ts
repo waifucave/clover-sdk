@@ -3,6 +3,7 @@
 
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { ModelCatalogResult, TurnRequest } from "../../types.ts";
+import { wireConversationId } from "../../identity.ts";
 import { estimatePromptTokens } from "./token-estimate.ts";
 
 /**
@@ -122,7 +123,7 @@ export function hostRequestFields(providerId: string, req: Pick<TurnRequest, "mo
   if (providerId === "vercel-ai-gateway") return { providerOptions: { gateway: { caching: "auto" } } };
   // A session id as `prompt_cache_key`, so a request is routed to where its prefix is cached
   // (https://docs.fireworks.ai/guides/prompt-caching, https://docs.together.ai/docs/inference/chat/prompt-caching).
-  if ((providerId === "fireworks" || providerId === "together") && req.cacheKey !== undefined) return { prompt_cache_key: req.cacheGroup ?? req.cacheKey };
+  if ((providerId === "fireworks" || providerId === "together") && req.cacheKey !== undefined) return { prompt_cache_key: wireConversationId(req.cacheGroup ?? req.cacheKey) };
   return {};
 }
 

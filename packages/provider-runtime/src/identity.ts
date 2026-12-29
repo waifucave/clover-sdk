@@ -17,6 +17,7 @@
 // relative fs read does not survive that — the catalog next door already ships as a static JSON
 // import into the same binary, so this path is proven rather than assumed.
 
+import { createHash } from "node:crypto";
 import type { WinterCatalog } from "@waifucave/clover-provider-catalog";
 import pkg from "../package.json";
 import { FIRST_PARTY_ORIGINATORS, WINTER_DEFAULT_IDENTITY } from "./winter-defaults.ts";
@@ -299,6 +300,14 @@ export function conversationHeaderLookup(catalog: WinterCatalog): ConversationHe
 }
 
 /**
+ * A conversation's id as it goes to a service: an id as it is, and anything else a host named its session with as a
+ * fixed-length stand-in, so the service gets a routing key and never the host's text.
+ */
+export function wireConversationId(id: string): string {
+  return /^[A-Za-z0-9._:-]{1,128}$/.test(id) ? id : createHash("sha256").update(id).digest("hex");
+}
+
+/**
  * The header that carries this turn's conversation id, or `{}`.
  *
  * `{}` for a row that names no such header, for an adapter built without a lookup (every unit fixture)
@@ -309,5 +318,5 @@ export function conversationHeaderLookup(catalog: WinterCatalog): ConversationHe
 export function conversationIdHeaders(lookup: ConversationHeaderLookup | undefined, providerId: string, cacheKey: string | undefined): Record<string, string> {
   if (cacheKey === undefined || cacheKey.length === 0) return {};
   const name = lookup?.(providerId);
-  return name === undefined ? {} : { [name]: cacheKey };
+  return name === undefined ? {} : { [name]: wireConversationId(cacheKey) };
 }
