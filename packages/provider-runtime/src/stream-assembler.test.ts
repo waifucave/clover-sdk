@@ -14,6 +14,22 @@ const ANTHROPIC: MessageOrigin = { providerId: "anthropic", modelKey: "anthropic
 const OPENROUTER: MessageOrigin = { providerId: "openrouter", modelKey: "openrouter/anthropic/claude-sonnet-5.5", family: "openai" };
 
 describe("foldProviderStream (provider-runtime)", () => {
+  test("a stream ending without a stop never returns a partial answer or a runnable call", async () => {
+    const cuts: ProviderEvent[][] = [
+      [],
+      [{ type: "text_delta", text: "half" }],
+      [{ type: "thinking_summary_delta", text: "planning" }],
+      [{ type: "tool_call_start", id: "a", name: "lookup" }, { type: "tool_call_delta", id: "a", argumentsJsonDelta: '{"q":' }],
+      fakeToolCallTurn([{ id: "a", name: "lookup", input: {} }]).slice(0, -1),
+    ];
+    for (const cut of cuts) {
+      const summaries: string[] = [];
+      await expect(foldProviderStream(events(cut), { sink: { onReasoningSummary: (s) => summaries.push(s) } }))
+        .rejects.toMatchObject({ committed: cut.length > 0, error: { code: "network", retryable: cut.length === 0 } });
+      expect(summaries).toEqual([]);
+    }
+  });
+
   test("a text turn: the text, usage with the provider's reported cost, the stop reason and the response id", async () => {
     const turn = await foldProviderStream(events(fakeTextTurn(["Hel", "lo"], { id: "resp-1", usage: { inputTokens: 10, outputTokens: 2, reportedCostUsd: 0.0004 } })));
     expect(turn).toEqual({

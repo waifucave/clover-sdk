@@ -358,6 +358,12 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
     progress.closeAll();
   }
 
+  // A clean iterator EOF is not a provider stop. Even syntactically complete arguments
+  // may belong to a response that was cut off before its final disposition.
+  if (stopReason === undefined) {
+    throw errors.fromEvent({ code: "network", message: "The provider stream ended before the response was complete.", retryable: !committed }, committed);
+  }
+
   // The COMPLETE summary still reaches the host once, at the end of the generation. (Outside the fold's
   // try, as it always was: a throw here reaches the caller as thrown.)
   if (summary.length > 0) sink?.onReasoningSummary?.(summary);
