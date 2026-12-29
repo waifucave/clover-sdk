@@ -130,6 +130,8 @@ export interface McpResourceContent {
 
 export interface McpToolCallResult {
   content: unknown[];
+  /** The result's `structuredContent`, when the server sent one (a tool with an output schema may answer with it alone). */
+  structuredContent?: unknown;
   isError?: boolean;
 }
 
@@ -674,6 +676,7 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
         }
         return {
           content: (result as { content?: unknown[] }).content ?? [],
+          ...((result as { structuredContent?: unknown }).structuredContent !== undefined ? { structuredContent: (result as { structuredContent?: unknown }).structuredContent } : {}),
           ...((result as { isError?: boolean }).isError === true ? { isError: true as const } : {}),
         };
       },

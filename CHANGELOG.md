@@ -60,6 +60,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A process that ends in the middle of writing a compaction loses nothing: the boundary and its summary are written together, and a boundary without a summary no longer cuts the resumed conversation.
 - MCP: a server that connects but whose tool list cannot be read no longer leaves its process running.
 - MCP: a server whose process exits while connected is reported as failed, with the last it wrote to stderr, and its tools are withdrawn until it is reconnected; the call that met it says so.
+- MCP: a tool result that carries only structured content reaches the model as that JSON instead of as an empty answer.
 
 ## 0.0.164
 
