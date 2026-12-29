@@ -526,6 +526,24 @@ export function isRepairedResult(message: ProviderMessage): boolean {
   return Array.isArray(message.content) && repairedResults.has(message.content);
 }
 
+/**
+ * A process can end after a compaction's boundary reached the file and before its summary did (the summary is the
+ * longer line, and up to 0.0.164 was a write of its own). Such a boundary replaced nothing: cutting at it would drop
+ * everything before it with no summary in its place. The lineage goes on through the entry the boundary followed.
+ */
+function withoutUnfinishedCompaction(lineage: DialectEntry[], byUuid: Map<string, DialectEntry>, file: readonly DialectEntry[]): DialectEntry[] {
+  const passed = new Set<string>();
+  for (;;) {
+    const root = lineage[0]; // the boundary's own parent is always null
+    if (root === undefined || root.type !== "system" || root.subtype !== "compact_boundary" || passed.has(root.uuid)) return lineage;
+    const next = lineage[1];
+    const summarized = next?.isCompactSummary === true || file.some((e) => e.isCompactSummary === true && e.parentUuid === root.uuid);
+    if (summarized || root.logicalParentUuid === undefined || !byUuid.has(root.logicalParentUuid)) return lineage;
+    passed.add(root.uuid);
+    lineage = [...ancestryChain(byUuid, root.logicalParentUuid), ...lineage.slice(1)];
+  }
+}
+
 /** Rebuild the writer's UUID list in the same pass and order as the messages.
  * The selected ancestry determines the tip and eligible siblings. A named resume
  * also needs the earlier entries referenced by a null-parent compact boundary. */
@@ -533,7 +551,7 @@ export function rebuildProviderHistory(entries: DialectEntry[], file = entries):
   if (entries.length === 0) return { messages: [], uuids: [] };
   const byUuid = buildUuidIndex(file);
   const leafUuid = entries[entries.length - 1]!.uuid; // file order is append order — the last entry is always the current tip
-  const lineage = ancestryChain(byUuid, leafUuid);
+  const lineage = withoutUnfinishedCompaction(ancestryChain(byUuid, leafUuid), byUuid, file);
 
   // --- Phase 5 Task 3 (R5-4): a compaction boundary CUTS the rebuilt history ----------------------
   //

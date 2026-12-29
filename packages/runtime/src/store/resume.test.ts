@@ -436,6 +436,21 @@ describe("rebuildProviderMessages — compaction, both shapes (W18-13)", () => {
   // `compactMetadata.preservedMessages` relinks it -- summary, then the preserved entries (in
   // `uuids` order, looked up from BEFORE the null-parent cut, which `lineage` itself excludes), then
   // everything appended after the boundary. Without this, live == resumed would not hold.
+  test("(b0) Claude shape whose summary never reached the file: the history before the boundary stands", () => {
+    const entries: DialectEntry[] = [
+      { type: "user", uuid: "u1", parentUuid: null, message: { role: "user", content: "turn one" } },
+      { type: "assistant", uuid: "a1", parentUuid: "u1", message: { role: "assistant", content: [{ type: "text", text: "reply one" }] } },
+      { type: "user", uuid: "u2", parentUuid: "a1", message: { role: "user", content: "turn two" } },
+      { type: "system", subtype: "compact_boundary", uuid: "b1", parentUuid: null, logicalParentUuid: "u2",
+        compactMetadata: { trigger: "auto", preTokens: 100, preservedMessages: { anchorUuid: "s1", uuids: ["u2"] } } },
+    ];
+    const before = [{ role: "user", content: "turn one" }, { role: "assistant", content: "reply one", uuid: "a1" }, { role: "user", content: "turn two" }];
+    expect(rebuildProviderMessages(entries)).toEqual(before as ProviderMessage[]);
+    // ...and it still stands once the session has gone on from there.
+    expect(rebuildProviderMessages([...entries, { type: "user", uuid: "u3", parentUuid: "b1", message: { role: "user", content: "turn three" } }]))
+      .toEqual([...before, { role: "user", content: "turn three" }] as ProviderMessage[]);
+  });
+
   test("(b2) Claude shape WITH preservedMessages: summary, then the preserved entry (from BEFORE the cut), then everything after", () => {
     const entries: DialectEntry[] = [
       { type: "user", uuid: "u1", parentUuid: null, message: { role: "user", content: "turn one" } },
