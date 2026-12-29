@@ -243,9 +243,12 @@ function resolvePluginSkills(root: string, pluginName: string, declared: PluginM
  * readers of one file, deliberately: this one must not retain bodies (the same lazy discipline the
  * skill index follows), and the resolver must see the file as it is when the command actually runs.
  */
-/** ONE command file, parsed. Shared by the default-directory scan and a manifest override's own per-entry file case (fix round 5). `undefined` for an unreadable file, matching the default scan's own silent-skip posture. */
+/** ONE command file, parsed. Shared by the default-directory scan and a manifest override's own per-entry file case (fix round 5). `undefined` for an unreadable file, matching the default scan's own silent-skip posture, and for a file whose name could not be invoked. */
 function scanPluginCommandFile(path: string, pluginName: string): PluginCommandEntry | undefined {
   const name = basename(path, ".md");
+  // A typed `/name` ends at the first whitespace (`commands/resolver.ts`'s `splitCommand`), so a
+  // name that holds whitespace could never be invoked; such a file is not listed.
+  if (/\s/.test(name)) return undefined;
   let raw: string, origin: SourceOrigin;
   try {
     ({ text: raw, origin } = readSourceTextWithOrigin(path));

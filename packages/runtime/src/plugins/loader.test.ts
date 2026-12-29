@@ -189,6 +189,13 @@ describe("loadPlugins: aggregation with resolved absolute paths", () => {
     expect(loadPlugins([{ type: "local", path: root }]).bundles[0]!.hooks).toEqual({ SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] });
   });
 
+  test("a plugin command file whose name holds whitespace is not listed; ordinary ones still are", () => {
+    const root = plugin({ manifestDir: WINTER_PLUGIN_MANIFEST_DIR, manifest: { commands: ["./commands", "./extra/Sort Notes.md"] } });
+    write(join(root, "commands", "My Command.md"), "---\ndescription: tidies notes\n---\nTidy the notes.");
+    write(join(root, "extra", "Sort Notes.md"), "Sort the notes.");
+    expect(loadPlugins([{ type: "local", path: root }]).bundles[0]!.commands.map((c) => c.name)).toEqual(["deploy"]);
+  });
+
   test("a plugin with none of the optional subdirectories loads as an empty bundle, not an error", () => {
     const parent = mkTemp("winter-plugin-bare-");
     const root = join(parent, "bare");

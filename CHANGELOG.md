@@ -20,6 +20,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Skills, commands and plugins: a file that starts with a byte-order mark (a skill, a command, a plugin manifest, a plugin's MCP or hooks file, the install registry) is read like one without.
 - Plugins: an empty (null) entry in the marketplace registry or in a marketplace's plugin list is skipped over instead of stopping the session from starting.
 - Plugins: a plugin's MCP config that is not valid JSON or not an object, a manifest `mcpServers` that is not an object, and a plugin skill whose SKILL.md cannot be used are reported in the session's warnings instead of vanishing.
+- Commands: a command file whose name is empty or holds whitespace, which no typed slash command can reach, is no longer listed.
 
 ## 0.0.164
 
