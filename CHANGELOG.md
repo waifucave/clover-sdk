@@ -106,6 +106,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A resumed session whose file lacks a tool's result (a write that failed) answers that call before the model's next reply. Providers refused such a history, on every later turn.
 - Several prompts sent together with the input then closed: an agent started by a later one is waited for and its report reaches the model. It was stopped at the session's end.
 - A process that ends in the middle of writing a compaction loses nothing: the boundary and its summary are written together, and a boundary without a summary no longer cuts the resumed conversation.
+- `exec`: the manual names the runtime's own tools only. Whether a session can work on other computers, and with which tools, is said by the host in `execManualNote`. A script's basic tools take no `computer` field: a call that carries one is refused by name, as any field its tool does not declare.
 
 ### Asian providers
 
