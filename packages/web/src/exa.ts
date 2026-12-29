@@ -113,7 +113,7 @@ export type ExaTier = "anonymous" | "key";
  *   `key_unreadable`    ...and a key IS configured but `resolveKey` could not read it.
  *   `rate_limited`      the KEY tier answered rate-limited or out of credit.
  *   `key_rejected`      the key tier answered 401/403.
- *   `blocked_domains`   every `includeDomains` entry is on the client's `blockedDomains`: nothing may be searched.
+ *   `blocked_domains`   every `includeDomains` entry is on the client's `blockedDomains`, or none names a domain: nothing may be searched.
  *   `timeout` / `aborted` / `unavailable` (the backend could not be reached) / `backend_error` (it answered with an error).
  */
 export type ExaSearchFailureCode = "quota_exhausted" | "key_unreadable" | "rate_limited" | "key_rejected" | "blocked_domains" | "timeout" | "aborted" | "unavailable" | "backend_error";
@@ -621,8 +621,11 @@ export function createExaSearchClient(options: ExaSearchClientOptions = {}): Exa
 
       // The floor rides EVERY search: applied to the allow-list itself, excluded otherwise, and in
       // every case applied again to the results.
-      const include = mergeDomainLists(params.includeDomains).filter((domain) => !isDomainBlocked(domain, floor));
+      const named = mergeDomainLists(params.includeDomains);
+      const include = named.filter((domain) => !isDomainBlocked(domain, floor));
       if ((params.includeDomains?.length ?? 0) > 0 && include.length === 0) {
+        // An allow-list that names nothing is not searched without one.
+        if (named.length === 0) return { ok: false, code: "blocked_domains", message: "no entry of includeDomains names a domain (a host name such as example.com is expected), so there is nothing that may be searched" };
         return { ok: false, code: "blocked_domains", message: "every domain in the allow-list is blocked by this client's configuration, so there is nothing that may be searched" };
       }
       // `localExclude` is everything that must not come back; `exclude` is the part the BACKEND's
