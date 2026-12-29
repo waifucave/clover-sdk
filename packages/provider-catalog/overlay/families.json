@@ -829,6 +829,8 @@
         "tencent-tokenhub-intl",
         "tencent-tokenhub-anthropic",
         "tencent-tokenhub-intl-anthropic",
+        "tencent-tokenhub-intlsite",
+        "tencent-tokenhub-intlsite-anthropic",
         "tencent"
       ],
       "matchers": [

@@ -697,7 +697,7 @@ function saysThinkingOff(fields: ReturnType<typeof chatThinkingFields>): boolean
 function mapChatToolChoice(choice: TurnRequest["toolChoice"], unsupported: readonly string[] = [], providerId = "", thinkingOff = false): unknown {
   if (choice === undefined) return "auto";
   if (choice.type === "auto") return "auto";
-  const taken = thinkingOff && (/^(deepseek|tencent-tokenhub|tencent-tokenhub-intl)$/.test(providerId) || (choice.type === "tool" && /^(alibaba|alibaba-cn|qwen-cloud)$/.test(providerId)));
+  const taken = thinkingOff && (/^(deepseek|tencent-tokenhub|tencent-tokenhub-intl|tencent-tokenhub-intlsite)$/.test(providerId) || (choice.type === "tool" && /^(alibaba|alibaba-cn|qwen-cloud)$/.test(providerId)));
   if (!taken && unsupported.includes(`tool_choice.${choice.type}`)) return "auto";
   if (choice.type === "any") return "required";
   return { type: "function", function: { name: choice.name } };
@@ -824,8 +824,9 @@ export function chatReasoningParameterFor(providerId: string): ChatReasoningPara
 // https://docs.z.ai/api-reference/llm/chat-completion
 // https://platform.stepfun.ai/docs/en/api-reference/chat/chat-completion-create; iFlytek's HTTP page,
 // https://internlm.intern-ai.org.cn/doc/docs/Chat/, https://docs.siliconflow.com/en/api-reference/chat-completions/chat-completions,
-// https://longcat.chat/platform/docs/api/chat and https://docs.sarvam.ai/api-reference-docs/chat/chat-completions.
-const MAX_TOKENS_HOSTS = new Set(["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding", "stepfun", "iflytek", "sparkdesk", "internlm", "siliconflow", "longcat", "sarvam"]);
+// https://longcat.chat/platform/docs/api/chat https://docs.sarvam.ai/api-reference-docs/chat/chat-completions and SenseNova's
+// https://github.com/OpenSenseNova/SenseNova6.8/blob/main/API.md.
+const MAX_TOKENS_HOSTS = new Set(["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding", "stepfun", "stepfun-intl", "iflytek", "sparkdesk", "internlm", "siliconflow", "siliconflow-cn", "longcat", "sarvam", "sensenova"]);
 
 function budgetFieldFor(providerId: string, descriptor: WinterModelDescriptor | undefined): "max_tokens" | "max_completion_tokens" {
   if (MAX_TOKENS_HOSTS.has(providerId)) return "max_tokens";

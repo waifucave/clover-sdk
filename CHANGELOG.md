@@ -4,6 +4,28 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Asian providers
+
+- A session that asks Ling 3.3 Flash to think is no longer refused.
+- InternLM's current API address closes on 26 January 2027, and its Intern-S2 rows say they end then; InternVL 3.5, forwarded to Intern-S2 since November, is marked ended.
+- Ant Ling's retired 2.6 models and retiring 3.0 Flash models name the replacements its page lists now (3.3 Flash, and 3.2 Flash for the VL model).
+- Alibaba Model Studio US (Virginia) (`alibaba-us`) is offered: the user gives the workspace's own address and the model id; no models or prices are listed for it yet.
+- Sarvam 30B, which Sarvam's API now rejects, is marked ended.
+- SenseNova gets the output limit as `max_tokens`, the field its reference lists.
+- Kimi K3.2 Flash has its list price and is offered on Moonshot's Messages endpoints too.
+- SiliconFlow China (`siliconflow-cn`, `api.siliconflow.cn`) is offered beside the international site; its models are discovered from the account.
+- StepFun International (`stepfun-intl`, `api.stepfun.ai`) is offered beside the China site, with its USD prices.
+- Tencent TokenHub International's address from the international site (`tokenhub-intl.tencentcloudmaas.com`) is offered as its own providers (`tencent-tokenhub-intlsite` and its Anthropic one), not yet tried with a real call; `tencent-tokenhub-intl` keeps `tokenhub-intl.tencentmaas.com`.
+- GLM-5.2 has its Alibaba Model Studio price in both regions.
+- Tencent TokenHub's Hy4 and Hy4 flash have their list prices, in China and internationally.
+- Alibaba's and Baidu's Messages rows carry the same length tiers as their chat rows; a long prompt there was counted at the short rate.
+- Baidu's ERNIE 5.0 and 5.1 are priced by prompt length; most rows charged every prompt at the longer tier.
+- Ark's prices: Seed Evolving at its new list, the length tiers of Seed 2.0 Pro, Lite and Mini and of Seed 1.8, and Seed 1.8's output at the rate for an answer over 200 tokens (it was a quarter of that).
+- Alibaba's China prices record the ordinary tier with the longer ones beside it; several rows charged every prompt at the top tier.
+- Alibaba's international prices follow its list again, with each length tier: several rows charged every prompt at the top tier or at older figures, and Qwen3 VL Plus had no price.
+
 ## 0.0.165
 
 - Stopping before a request or during a retry wait now gives speech and model callers the same cancellation code as stopping an active request.

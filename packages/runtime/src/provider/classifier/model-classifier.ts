@@ -148,9 +148,9 @@ function collapseTurn(turn: ProviderTurn, forcedToolChoiceUnsupported: boolean):
   // call the tool may answer in plain text instead -- which used to fail every review on those two
   // rows closed for a reason that has nothing to do with the action being judged. The prompt's own
   // fallback instruction asks such a model for exactly one JSON object in the tool's shape; this is
-  // where that answer is recovered. EVERYWHERE ELSE the request's forced choice is real, so a text
-  // reply means the model ignored it -- a genuine failure to answer, not this row's documented
-  // limitation -- and stays `no_tool_call` with no attempt to parse it as a verdict.
+  // where that answer is recovered, on the rows `textVerdictAccepted` names. EVERYWHERE ELSE a text reply is no verdict
+  // and stays `no_tool_call` with no attempt to parse it: either the forced choice was real and the model ignored it, or
+  // the model takes none, was asked with `auto`, and answered without the tool.
   if (turn.kind === "text") return forcedToolChoiceUnsupported ? collapseTextFallback(turn.text) : noVerdict("no_tool_call");
   // The `unexpected_turn` arm used to live here for the engine's `rpc_probe` kind, which T10 removed
   // (R6-13). Its reason CODE went with it, and deliberately: `model-classifier.test.ts`'s own

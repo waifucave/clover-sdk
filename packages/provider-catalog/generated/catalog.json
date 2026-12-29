@@ -392,6 +392,45 @@
       "scope": "llm"
     },
     {
+      "id": "alibaba-us",
+      "displayName": "Alibaba Cloud Model Studio US (Virginia)",
+      "protocols": [
+        "openai-chat-completions"
+      ],
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {},
+      "modelDiscovery": "openai-models",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "family": "openai",
+      "upstream": {
+        "project": "OmniRoute",
+        "commit": "5458026c216f77a3da68ea49152dc33470cfe2cb",
+        "sourcePaths": [
+          "open-sse/config/providers/registry/alibaba/cn/index.ts",
+          "src/shared/constants/providers/apikey/index.ts"
+        ]
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint.",
+          "the workspace id in the host is the OPERATOR'S OWN — the endpoint is evaluated as a user endpoint"
+        ]
+      },
+      "scope": "llm",
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://www.alibabacloud.com/help/en/model-studio/regions — retrieved 2026-12-29: US (Virginia, us-east-1) is served at {WorkspaceId}.us-east-1.maas.aliyuncs.com only; OpenAI-compatible path /compatible-mode/v1.",
+        "tier": "fetched-document"
+      },
+      "requiresUserEndpoint": true,
+      "endpointTemplate": "https://<workspace-id>.us-east-1.maas.aliyuncs.com/compatible-mode/v1"
+    },
+    {
       "id": "ant-ling",
       "displayName": "Ant Ling / Ring (inclusionAI)",
       "protocols": [
@@ -6117,6 +6156,41 @@
       "scope": "llm"
     },
     {
+      "id": "siliconflow-cn",
+      "displayName": "SiliconFlow China",
+      "protocols": [
+        "openai-chat-completions"
+      ],
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://api.siliconflow.cn/v1"
+      },
+      "modelDiscovery": "openai-models",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "family": "openai",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://docs.siliconflow.cn/cn/api-reference/chat-completions/chat-completions — SiliconFlow's China documentation, retrieved 2026-12-29: OpenAI Chat Completions at `https://api.siliconflow.cn/v1` with a Bearer key.",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
       "id": "snowflake-cortex",
       "displayName": "Snowflake Cortex REST API (OpenAI dialect)",
       "protocols": [
@@ -6263,6 +6337,41 @@
         "citation": "https://stepfun.com — the vendor's own site as OmniRoute's product catalog records it at 5458026 (src/shared/constants/providers/apikey/*.ts, blob-pinned in extraction-manifest.json). The api-key path is attested by the pinned RegistryEntry: authType \"apikey\", OpenAI Chat Completions at https://api.stepfun.com/v1. EVIDENCE TIER: pinned-upstream, NOT a page this lane fetched and read — see PROVENANCE.md \"Two tiers of admission citation\".",
         "tier": "pinned-upstream"
       }
+    },
+    {
+      "id": "stepfun-intl",
+      "displayName": "StepFun International",
+      "protocols": [
+        "openai-chat-completions"
+      ],
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://api.stepfun.ai/v1"
+      },
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "family": "openai",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://platform.stepfun.ai/docs/en/guides/developer/openai — StepFun's international documentation, retrieved 2026-12-29: OpenAI Chat Completions at `https://api.stepfun.ai/v1`; prices in USD at https://platform.stepfun.ai/docs/en/guides/pricing/details.",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
     },
     {
       "id": "synthetic",
@@ -6673,6 +6782,80 @@
       "admission": {
         "basis": "api-key",
         "citation": "https://cloud.tencent.com/document/product/1823/130079 — Tencent Cloud TokenHub API documentation, retrieved 2026-09-25: one base `https://tokenhub-intl.tencentmaas.com/v1` serves OpenAI Chat Completions (`/chat/completions`), Responses (`/responses`) and Anthropic Messages (`/messages`) with the TokenHub API key; per-token billing. The International site issues its own keys (China `tokenhub.tencentmaas.com`, Singapore `tokenhub-intl.tencentmaas.com`).",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
+      "id": "tencent-tokenhub-intlsite",
+      "displayName": "Tencent TokenHub International, tencentcloud.com address (OpenAI dialect)",
+      "protocols": [
+        "openai-chat-completions",
+        "openai-responses"
+      ],
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://tokenhub-intl.tencentcloudmaas.com/v1"
+      },
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "family": "openai",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint.",
+          "The address is from the international site's own documentation and no call has tried this address; the China site's pages list `tokenhub-intl.tencentmaas.com` for Singapore and say calls do not cross sites."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://www.tencentcloud.com/document/product/1300/80632 — Tencent Cloud's international documentation, retrieved 2026-12-29: Singapore is `https://tokenhub-intl.tencentcloudmaas.com/v1`, one address for the OpenAI and Anthropic protocols (the path selects), per-token billing in USD.",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
+      "id": "tencent-tokenhub-intlsite-anthropic",
+      "displayName": "Tencent TokenHub International, tencentcloud.com address (Anthropic dialect)",
+      "protocols": [
+        "anthropic-messages"
+      ],
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://tokenhub-intl.tencentcloudmaas.com"
+      },
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.anthropic-messages",
+      "family": "anthropic",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint.",
+          "The vendor's OpenAI-dialect reasoning replay contract must not be assumed for Anthropic Messages without a dialect-specific document or probe.",
+          "The address is from the international site's own documentation and no call has tried this address; the China site's pages list `tokenhub-intl.tencentmaas.com` for Singapore and say calls do not cross sites."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://www.tencentcloud.com/document/product/1300/80632 — Tencent Cloud's international documentation, retrieved 2026-12-29: Singapore is `https://tokenhub-intl.tencentcloudmaas.com/v1`, one address for the OpenAI and Anthropic protocols (the path selects), per-token billing in USD.",
         "tier": "fetched-document"
       },
       "scope": "llm"
@@ -9251,10 +9434,22 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.3,
-          "outputPerMTokUsd": 1.5
+          "outputPerMTokUsd": 1.5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.5,
+              "outputPerMTokUsd": 2.5
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.8,
+              "outputPerMTokUsd": 4
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-next — Singapore qwen3-coder-next: input $0.3, output $1.5 per million tokens; ≤32K input; >32K–128K $0.5/$2.5; >128K–256K $0.8/$4",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-next (read 2026-09-27), Singapore, USD per 1M tokens, tiered by input length",
         "confidence": "declared",
         "observedAt": "2026-09-25T09:40:00Z"
       },
@@ -9360,10 +9555,27 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 1,
-          "outputPerMTokUsd": 5
+          "outputPerMTokUsd": 5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.8,
+              "outputPerMTokUsd": 9
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 3,
+              "outputPerMTokUsd": 15
+            },
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 6,
+              "outputPerMTokUsd": 60
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-plus — Singapore qwen3-coder-plus: input $1, output $5 per million tokens; ≤32K input; >32K–128K $1.8/$9; >128K–256K $3/$15; >256K–1M $6/$60",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-plus (read 2026-09-27), Singapore, USD per 1M tokens, tiered by input length",
         "confidence": "declared",
         "observedAt": "2026-09-25T09:40:00Z"
       },
@@ -9679,12 +9891,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.4,
-          "outputPerMTokUsd": 2.4
+          "outputPerMTokUsd": 2.4,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 0.5,
+              "outputPerMTokUsd": 3
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing — Singapore qwen3.5-plus: input $0.4, output $2.4 per million tokens; ≤256K input; >256K–1M $0.5/$3",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
         "confidence": "declared",
-        "observedAt": "2026-09-25T09:40:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -9894,12 +10113,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.25,
-          "outputPerMTokUsd": 1.5
+          "outputPerMTokUsd": 1.5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 1,
+              "outputPerMTokUsd": 4
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing — Singapore qwen3.6-flash: input $0.25, output $1.5 per million tokens; ≤256K input; >256K–1M $1/$4",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
         "confidence": "declared",
-        "observedAt": "2026-09-25T09:40:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -10006,12 +10232,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.5,
-          "outputPerMTokUsd": 3
+          "outputPerMTokUsd": 3,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 2,
+              "outputPerMTokUsd": 6
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing — Singapore qwen3.6-plus: input $0.5, output $3 per million tokens; ≤256K input; >256K–1M $2/$6",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
         "confidence": "declared",
-        "observedAt": "2026-09-25T09:40:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -10853,10 +11086,22 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.149,
-          "outputPerMTokUsd": 0.596
+          "outputPerMTokUsd": 0.596,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.2235,
+              "outputPerMTokUsd": 0.894
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.3725,
+              "outputPerMTokUsd": 1.49
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3-coder-next, ≤32K; 32K–128K: ¥1.5/¥6; 128K–256K: ¥2.5/¥10 input tier: ¥1 input/¥4 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-27), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
@@ -10962,10 +11207,27 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.596,
-          "outputPerMTokUsd": 2.384
+          "outputPerMTokUsd": 2.384,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.894,
+              "outputPerMTokUsd": 3.576
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            },
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 2.98,
+              "outputPerMTokUsd": 29.8
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3-coder-plus, ≤32K; 32K–128K: ¥6/¥24; 128K–256K: ¥10/¥40; 256K–1M: ¥20/¥200 input tier: ¥4 input/¥16 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-27), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
@@ -11073,10 +11335,17 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.1192,
-          "outputPerMTokUsd": 0.9536
+          "outputPerMTokUsd": 0.9536,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.298,
+              "outputPerMTokUsd": 2.384
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3.5-122b-a10b, ≤128K; >128K–256K: ¥2/¥16 input tier: ¥0.8 input/¥6.4 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-19), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
@@ -11184,10 +11453,17 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.1788,
-          "outputPerMTokUsd": 1.0728
+          "outputPerMTokUsd": 1.0728,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.447,
+              "outputPerMTokUsd": 2.682
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3.5-397b-a17b, ≤128K; >128K–256K: ¥3/¥18 input tier: ¥1.2 input/¥7.2 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-19), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
@@ -11281,12 +11557,24 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.1192,
-          "outputPerMTokUsd": 0.7152
+          "outputPerMTokUsd": 0.7152,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.298,
+              "outputPerMTokUsd": 1.788
+            },
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 0.596,
+              "outputPerMTokUsd": 3.576
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3.5-plus, ≤128K; 128K–256K: ¥2/¥12; 256K–1M: ¥4/¥24 input tier: ¥0.8 input/¥4.8 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T12:31:56.381Z"
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (read 2026-12-29), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -11496,12 +11784,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.1788,
-          "outputPerMTokUsd": 1.0728
+          "outputPerMTokUsd": 1.0728,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 0.7152,
+              "outputPerMTokUsd": 4.2912
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3.6-flash, ≤256K; 256K–1M: ¥4.8/¥28.8 input tier: ¥1.2 input/¥7.2 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T12:31:56.381Z"
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (read 2026-12-29), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -11593,12 +11888,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.298,
-          "outputPerMTokUsd": 1.788
+          "outputPerMTokUsd": 1.788,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 1.192,
+              "outputPerMTokUsd": 7.152
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3.6-plus, ≤256K; >256K–1M: ¥8/¥48 input tier: ¥2 input/¥12 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T12:31:56.381Z"
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (read 2026-12-29), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -12674,6 +12976,16 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 1.1,
+          "outputPerMTokUsd": 3.851
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), China (Beijing), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "glm-5.2",
       "modelFamily": "glm",
       "strength": "strong"
@@ -13501,10 +13813,22 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.149,
-          "outputPerMTokUsd": 0.596
+          "outputPerMTokUsd": 0.596,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.2235,
+              "outputPerMTokUsd": 0.894
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.3725,
+              "outputPerMTokUsd": 1.49
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3-coder-next, ≤32K; 32K–128K: ¥1.5/¥6; 128K–256K: ¥2.5/¥10 input tier: ¥1 input/¥4 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-27), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
@@ -13606,10 +13930,27 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.596,
-          "outputPerMTokUsd": 2.384
+          "outputPerMTokUsd": 2.384,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.894,
+              "outputPerMTokUsd": 3.576
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            },
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 2.98,
+              "outputPerMTokUsd": 29.8
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3-coder-plus, ≤32K; 32K–128K: ¥6/¥24; 128K–256K: ¥10/¥40; 256K–1M: ¥20/¥200 input tier: ¥4 input/¥16 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-27), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
@@ -13712,11 +14053,18 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.298612,
-          "outputPerMTokUsd": 2.3889
+          "inputPerMTokUsd": 0.1192,
+          "outputPerMTokUsd": 0.9536,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.298,
+              "outputPerMTokUsd": 2.384
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — China (Beijing) lists qwen3.5-122b-a10b at CNY 0.8/6.4 per MTok through 128K and CNY 2/16 at 128K-256K. ModelPricing records the higher CNY 2 input / CNY 16 output tier. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-19), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
@@ -13820,11 +14168,18 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.447919,
-          "outputPerMTokUsd": 2.687512
+          "inputPerMTokUsd": 0.1788,
+          "outputPerMTokUsd": 1.0728,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.447,
+              "outputPerMTokUsd": 2.682
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — China (Beijing) lists qwen3.5-397b-a17b at CNY 1.2/7.2 per MTok through 128K and CNY 3/18 at 128K-256K. ModelPricing records the higher CNY 3 input / CNY 18 output tier. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-19), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
@@ -13914,13 +14269,25 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.597225,
-          "outputPerMTokUsd": 3.58335
+          "inputPerMTokUsd": 0.1192,
+          "outputPerMTokUsd": 0.7152,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.298,
+              "outputPerMTokUsd": 1.788
+            },
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 0.596,
+              "outputPerMTokUsd": 3.576
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — China (Beijing) lists qwen3.5-plus at CNY 0.8/4.8 per MTok through 128K, CNY 2/12 through 256K, and CNY 4/24 at 256K-1M. ModelPricing records the higher CNY 4 input / CNY 24 output tier. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (read 2026-12-29), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -14255,12 +14622,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.1788,
-          "outputPerMTokUsd": 1.0728
+          "outputPerMTokUsd": 1.0728,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 0.7152,
+              "outputPerMTokUsd": 4.2912
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing — Beijing CNY list, qwen3.6-flash, ≤256K; 256K–1M: ¥4.8/¥28.8 input tier: ¥1.2 input/¥7.2 output per million; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — the one rate every CNY-derived price in this catalog uses; not an Alibaba FX quote.",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T12:31:56.381Z"
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (read 2026-12-29), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -14371,13 +14745,20 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 1.19445,
-          "outputPerMTokUsd": 7.166699
+          "inputPerMTokUsd": 0.298,
+          "outputPerMTokUsd": 1.788,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 1.192,
+              "outputPerMTokUsd": 7.152
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — China (Beijing) lists qwen3.6-plus at CNY 2/12 per MTok through 256K and CNY 8/48 at 256K-1M. ModelPricing records the higher CNY 8 input / CNY 48 output tier. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (read 2026-12-29), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -15798,6 +16179,16 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 1.4,
+          "outputPerMTokUsd": 4.4
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "glm-5.2",
       "modelFamily": "glm",
       "strength": "strong"
@@ -16717,10 +17108,22 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.3,
-          "outputPerMTokUsd": 1.5
+          "outputPerMTokUsd": 1.5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.5,
+              "outputPerMTokUsd": 2.5
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.8,
+              "outputPerMTokUsd": 4
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-next — Singapore qwen3-coder-next: input $0.3, output $1.5 per million tokens; ≤32K input; >32K–128K $0.5/$2.5; >128K–256K $0.8/$4",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-next (read 2026-09-27), Singapore, USD per 1M tokens, tiered by input length",
         "confidence": "declared",
         "observedAt": "2026-09-25T09:40:00Z"
       },
@@ -16822,10 +17225,27 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 1,
-          "outputPerMTokUsd": 5
+          "outputPerMTokUsd": 5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.8,
+              "outputPerMTokUsd": 9
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 3,
+              "outputPerMTokUsd": 15
+            },
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 6,
+              "outputPerMTokUsd": 60
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-plus — Singapore qwen3-coder-plus: input $1, output $5 per million tokens; ≤32K input; >32K–128K $1.8/$9; >128K–256K $3/$15; >256K–1M $6/$60",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-plus (read 2026-09-27), Singapore, USD per 1M tokens, tiered by input length",
         "confidence": "declared",
         "observedAt": "2026-09-25T09:40:00Z"
       },
@@ -16972,6 +17392,28 @@
         "efforts": [],
         "continuation": "none"
       },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.2,
+          "outputPerMTokUsd": 1.6,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.3,
+              "outputPerMTokUsd": 2.4
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.6,
+              "outputPerMTokUsd": 4.8
+            }
+          ]
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "qwen3-vl-plus",
       "modelFamily": "qwen",
       "strength": "medium"
@@ -17067,13 +17509,13 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.438363,
-          "outputPerMTokUsd": 3.506606
+          "inputPerMTokUsd": 0.4,
+          "outputPerMTokUsd": 3.2
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.5-122b-a10b at CNY 2.936 input / CNY 23.486 output per MTok. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -17175,13 +17617,13 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.657545,
-          "outputPerMTokUsd": 3.94482
+          "inputPerMTokUsd": 0.6,
+          "outputPerMTokUsd": 3.6
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.5-397b-a17b at CNY 4.404 input / CNY 26.421 output per MTok. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -17269,13 +17711,20 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.547954,
-          "outputPerMTokUsd": 3.287425
+          "inputPerMTokUsd": 0.4,
+          "outputPerMTokUsd": 2.4,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 0.5,
+              "outputPerMTokUsd": 3
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.5-plus at CNY 2.936/17.614 per MTok through 256K and CNY 3.67/22.018 at 256K-1M. ModelPricing records the higher CNY 3.67 input / CNY 22.018 output tier so estimates do not under-report long prompts. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -17485,13 +17934,13 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.419599,
-          "outputPerMTokUsd": 2.517594
+          "inputPerMTokUsd": 0.375,
+          "outputPerMTokUsd": 2.25
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.6-35b-a3b at CNY 2.810325 input / CNY 16.86195 output per MTok. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -17610,12 +18059,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.25,
-          "outputPerMTokUsd": 1.5
+          "outputPerMTokUsd": 1.5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 1,
+              "outputPerMTokUsd": 4
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing — Singapore qwen3.6-flash: input $0.25, output $1.5 per million tokens; ≤256K input; >256K–1M $1/$4",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
         "confidence": "declared",
-        "observedAt": "2026-09-25T09:40:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -17737,13 +18193,20 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 2.237862,
-          "outputPerMTokUsd": 6.713555
+          "inputPerMTokUsd": 0.5,
+          "outputPerMTokUsd": 3,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 2,
+              "outputPerMTokUsd": 6
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.6-plus at CNY 3.7471/22.4826 per MTok through 256K and CNY 14.9884/44.965 at 256K-1M. ModelPricing records the higher CNY 14.9884 input / CNY 44.965 output tier so estimates do not under-report long prompts. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -19064,11 +19527,11 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "successor": {
-        "value": "Ling-3.1-flash",
+        "value": "Ling-3.3-flash",
         "source": "official-doc",
-        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): Ling-3.1-flash is the named replacement",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation and .../zh-CN/docs/models/deprecation (read 2026-12-29): the replacement is Ling-3.3-flash",
         "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "observedAt": "2026-12-29T19:00:00Z"
       },
       "canonicalModelId": "ling-2.6-1t",
       "modelFamily": "other",
@@ -19136,11 +19599,11 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "successor": {
-        "value": "Ling-3.1-flash",
+        "value": "Ling-3.3-flash",
         "source": "official-doc",
-        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): Ling-3.1-flash is the named replacement",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation and .../zh-CN/docs/models/deprecation (read 2026-12-29): the replacement is Ling-3.3-flash",
         "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "observedAt": "2026-12-29T19:00:00Z"
       },
       "canonicalModelId": "ling-2.6-flash",
       "modelFamily": "other",
@@ -19232,6 +19695,13 @@
         "confidence": "declared",
         "observedAt": "2026-12-29T18:00:00Z"
       },
+      "successor": {
+        "value": "Ling-3.3-flash",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation and .../zh-CN/docs/models/deprecation (read 2026-12-29): the replacement is Ling-3.3-flash",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T19:00:00Z"
+      },
       "canonicalModelId": "ling-3.0-flash",
       "modelFamily": "other",
       "strength": "weak"
@@ -19316,6 +19786,13 @@
         "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): scheduled for retirement on 2026-12-31 00:00 (UTC+8)",
         "confidence": "declared",
         "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "successor": {
+        "value": "Ling-3.2-flash",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation and .../zh-CN/docs/models/deprecation (read 2026-12-29): the replacement is Ling-3.2-flash",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T19:00:00Z"
       },
       "canonicalModelId": "ling-3.0-flash-vl",
       "modelFamily": "other",
@@ -19629,6 +20106,17 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): the named replacement for the hybrid reasoning models Ling-3.0-flash and Ling-2.6-1T. No page states whether it takes thinking.type, so none is sent",
+          "confidence": "inferred",
+          "observedAt": "2026-12-29T19:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
       "canonicalModelId": "ling-3.3-flash",
       "modelFamily": "other",
       "strength": "weak"
@@ -19706,11 +20194,11 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "successor": {
-        "value": "Ling-3.1-flash",
+        "value": "Ling-3.3-flash",
         "source": "official-doc",
-        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): Ling-3.1-flash is the named replacement",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation and .../zh-CN/docs/models/deprecation (read 2026-12-29): the replacement is Ling-3.3-flash",
         "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "observedAt": "2026-12-29T19:00:00Z"
       },
       "canonicalModelId": "ring-2.6-1t",
       "modelFamily": "other",
@@ -29920,11 +30408,18 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 1.493062,
-          "outputPerMTokUsd": 5.972249
+          "inputPerMTokUsd": 0.894,
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ERNIE-5.0 online list rate is tiered by input length: CNY 0.006/0.024 per 1K tokens at <=32K and CNY 0.01/0.04 above 32K through 128K. This records the higher CNY 0.01 input / CNY 0.04 output tier so estimates do not under-report long prompts. Converted to USD/MTok using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
@@ -29991,13 +30486,20 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.895837,
-          "outputPerMTokUsd": 3.284737
+          "inputPerMTokUsd": 0.596,
+          "outputPerMTokUsd": 2.682,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.894,
+              "outputPerMTokUsd": 3.278
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ERNIE-5.1 online list rate is tiered by input length: CNY 0.004/0.018 per 1K tokens at <=32K and CNY 0.006/0.022 above 32K through 128K. This records the higher CNY 0.006 input / CNY 0.022 output tier so estimates do not under-report long prompts. Converted to USD/MTok using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (read 2026-12-29): ERNIE 5.1, CNY per 1M tokens, 4/18 up to 32k and 6/22 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "ernie-5.1",
       "modelFamily": "ernie",
@@ -74116,13 +74618,27 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.1192,
-          "outputPerMTokUsd": 0.298,
-          "cacheReadPerMTokUsd": 0.02384
+          "outputPerMTokUsd": 1.192,
+          "cacheReadPerMTokUsd": 0.02384,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.1788,
+              "outputPerMTokUsd": 2.384,
+              "cacheReadPerMTokUsd": 0.02384
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.3576,
+              "outputPerMTokUsd": 3.576,
+              "cacheReadPerMTokUsd": 0.02384
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/2123228 (read 2026-09-27): \"输入长度 [0, 32] 且输出长度 [0, 0.2] 0.80 0.16 2.00 0.017\" — CNY 0.8 input / 2.0 output / 0.16 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data); tiers: tiered by input length: [0,32k]+output[0,0.2k]=in 0.80/out 2.00; [0,32k]+output>0.2k=in0.80/out8.00; (32,128]=in1.20/out16.00; (128,256]=in2.40/out24.00 (all CNY/1M tokens); cacheWrite is CNY/1M tokens/hour (the smallest-context standard tier is stored) — reporting the smallest tier per instructions — the page's other cache column is cache STORAGE (元/百万token/小时, per 1M tokens per HOUR), not a cache-write price, so no cache-write price is recorded (controller review, 2026-09-28)",
+        "sourceRef": "https://docs.volcengine.com/docs/ark/bytedance-seed-1-8?lang=zh (read 2026-12-29), online inference, CNY per 1M tokens: cached input 0.16 in every tier; up to 32k the output is 2.0 only for an answer of 200 tokens or fewer, so the rate for a longer one (8.0) is recorded; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T20:00:00Z"
       },
       "canonicalModelId": "doubao-seed-1.8-251228",
       "modelFamily": "other",
@@ -74333,12 +74849,26 @@
         "value": {
           "inputPerMTokUsd": 0.0894,
           "outputPerMTokUsd": 0.5364,
-          "cacheReadPerMTokUsd": 0.01788
+          "cacheReadPerMTokUsd": 0.01788,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.1341,
+              "outputPerMTokUsd": 0.8046,
+              "cacheReadPerMTokUsd": 0.02682
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.2682,
+              "outputPerMTokUsd": 1.6092,
+              "cacheReadPerMTokUsd": 0.05364
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-09-27): \"doubao-seed-2.0-lite 输入长度 [0, 32] 0.6 9.0 0.017 0.12 1.8 3.6\" — CNY 0.6 input / 3.6 output / 0.12 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data); tiers: doubao-seed-2.0-lite, tiered by input length: [0,32k]=in0.6(audio9.0)/out3.6; (32,128]=in0.9/out5.4; (128,256]=in1.8/out10.8 CNY/1M (the smallest-context standard tier is stored) — two dated lite variants exist (-260215 retiring and -260428 current); pricing table gives one undated 'doubao-seed-2.0-lite' row, applying to both — the page's other cache column is cache STORAGE (元/百万token/小时, per 1M tokens per HOUR), not a cache-write price, so no cache-write price is recorded (controller review, 2026-09-28)",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-12-29), online inference, CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "doubao-seed-2.0-lite-260215",
       "modelFamily": "other",
@@ -74441,12 +74971,26 @@
         "value": {
           "inputPerMTokUsd": 0.0298,
           "outputPerMTokUsd": 0.298,
-          "cacheReadPerMTokUsd": 0.00596
+          "cacheReadPerMTokUsd": 0.00596,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.0596,
+              "outputPerMTokUsd": 0.596,
+              "cacheReadPerMTokUsd": 0.01192
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.1192,
+              "outputPerMTokUsd": 1.192,
+              "cacheReadPerMTokUsd": 0.02384
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-09-27): \"doubao-seed-2.0-mini 输入长度 [0, 32] 0.2 3.0 0.017 0.04 0.6 2.0\" — CNY 0.2 input / 2.0 output / 0.04 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data); tiers: doubao-seed-2.0-mini, tiered by input length: [0,32k]=in0.2(audio3.0)/out2.0; (32,128]=in0.4/out4.0; (128,256]=in0.8/out8.0 CNY/1M (the smallest-context standard tier is stored) — the page's other cache column is cache STORAGE (元/百万token/小时, per 1M tokens per HOUR), not a cache-write price, so no cache-write price is recorded (controller review, 2026-09-28)",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-12-29), online inference, CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "doubao-seed-2.0-mini-260215",
       "modelFamily": "other",
@@ -74549,12 +75093,26 @@
         "value": {
           "inputPerMTokUsd": 0.4768,
           "outputPerMTokUsd": 2.384,
-          "cacheReadPerMTokUsd": 0.09536
+          "cacheReadPerMTokUsd": 0.09536,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.7152,
+              "outputPerMTokUsd": 3.576,
+              "cacheReadPerMTokUsd": 0.14304
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 1.4304,
+              "outputPerMTokUsd": 7.152,
+              "cacheReadPerMTokUsd": 0.28608
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-09-27): \"doubao-seed-2.0-pro 输入长度 [0, 32] 3.2 - 0.017 0.64 - 16.0\" — CNY 3.2 input / 16.0 output / 0.64 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data); tiers: doubao-seed-2.0-pro, tiered by input length: [0,32k]=in3.2/out16.0; (32,128]=in4.8/out24.0; (128,256]=in9.6/out48.0 CNY/1M (the smallest-context standard tier is stored) — the page's other cache column is cache STORAGE (元/百万token/小时, per 1M tokens per HOUR), not a cache-write price, so no cache-write price is recorded (controller review, 2026-09-28)",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-12-29), online inference, CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "doubao-seed-2.0-pro-260215",
       "modelFamily": "other",
@@ -75056,14 +75614,14 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 4.47,
-          "cacheReadPerMTokUsd": 0.1788
+          "inputPerMTokUsd": 0.447,
+          "outputPerMTokUsd": 2.235,
+          "cacheReadPerMTokUsd": 0.02235
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-09-27): \"doubao-seed-evolving 输入长度 [0, 1024] 6.00 - 0.017 1.20 - 30.00\" — CNY 6.0 input / 30.0 output / 1.2 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data); tiers: tier [0,1024k]: in6.00/out30.00 CNY/1M (the smallest-context standard tier is stored) — the page's other cache column is cache STORAGE (元/百万token/小时, per 1M tokens per HOUR), not a cache-write price, so no cache-write price is recorded (controller review, 2026-09-28)",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-12-29), online inference, CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "doubao-seed-evolving",
       "modelFamily": "other",
@@ -85429,6 +85987,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "endsOn": {
+        "value": "2027-01-26",
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/docEn/docs/Models/ (read 2026-12-29): the existing API entry point is discontinued on 2027-01-26; the service moves to InternLM Discovery Scientific Models (https://discovery.intern-ai.org.cn/token-plan/home?tabIndex=0, a sign-up page; no API address is given)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T19:00:00Z"
+      },
       "canonicalModelId": "intern-latest",
       "modelFamily": "other",
       "strength": "weak"
@@ -85717,6 +86282,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "endsOn": {
+        "value": "2027-01-26",
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/docEn/docs/Models/ (read 2026-12-29): the existing API entry point is discontinued on 2027-01-26; the service moves to InternLM Discovery Scientific Models (https://discovery.intern-ai.org.cn/token-plan/home?tabIndex=0, a sign-up page; no API address is given)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T19:00:00Z"
+      },
       "canonicalModelId": "intern-s2",
       "modelFamily": "other",
       "strength": "weak"
@@ -85763,7 +86335,14 @@
         "confidence": "unknown"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
+      "successor": {
+        "value": "intern-s2",
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/docEn/docs/Models/ (read 2026-12-29): from 2026-11-09 requests to other model ids are routed to Intern-S2",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T19:00:00Z"
+      },
       "canonicalModelId": "internvl3.5-latest",
       "modelFamily": "other",
       "strength": "weak"
@@ -101720,6 +102299,131 @@
       "strength": "strong"
     },
     {
+      "key": "moonshot-anthropic/kimi-k3.2-flash",
+      "providerId": "moonshot-anthropic",
+      "upstreamId": "kimi-k3.2-flash",
+      "displayName": "Kimi K3.2 Flash (Anthropic dialect)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): max_completion_tokens for K3 models, default 131072, maximum 1048576",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): listed among the multi-modal models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/api/messages — Messages API defines tools/tool_choice and tool_use blocks",
+        "confidence": "inferred",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/api/messages — native function/tool use documented",
+        "confidence": "inferred",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/api/messages — `output_config.format` supports json_schema",
+        "confidence": "inferred",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/guide/context-caching — \"`kimi-k3.1-pro` and `kimi-k3` support Cache Write\"; https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart: \"Context caching is automatic for regular model requests\" (5m default / 1h TTL)",
+        "confidence": "inferred",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.ai/docs/api/messages.md (read 2026-12-29): KimiK32FlashMessagesRequest, model kimi-k3.2-flash, output_config.effort low|medium|high|xhigh|max, default max",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T18:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "max",
+        "continuation": "opaque-provider-state",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.ai/docs/api/messages.md (read 2026-12-29): KimiK32FlashMessagesRequest, model kimi-k3.2-flash, output_config.effort low|medium|high|xhigh|max, default max",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T18:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "moonshot-anthropic/kimi-k3.2-flash"
+          ],
+          "source": "official-doc",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://platform.kimi.ai/docs/api/messages.md (read 2026-12-29), the model's own request schema on the Messages API, whose replies' thinking blocks go back unchanged with their signature as on the K3 rows. Why the domain is NARROW: the state is valid only for the model that produced it on this route.",
+          "confidence": "inferred",
+          "observedAt": "2026-12-29T18:00:00Z"
+        }
+      },
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.3,
+          "outputPerMTokUsd": 1.2,
+          "cacheReadPerMTokUsd": 0.006
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart.md (read 2026-12-29), USD per 1M tokens; the page gives no cache-write rate",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "canonicalModelId": "kimi-k3.2-flash",
+      "modelFamily": "kimi",
+      "strength": "medium"
+    },
+    {
       "key": "moonshot-cn-anthropic/kimi-k3",
       "providerId": "moonshot-cn-anthropic",
       "upstreamId": "kimi-k3",
@@ -102093,6 +102797,131 @@
       "canonicalModelId": "kimi-k3.1-pro-highspeed",
       "modelFamily": "kimi",
       "strength": "strong"
+    },
+    {
+      "key": "moonshot-cn-anthropic/kimi-k3.2-flash",
+      "providerId": "moonshot-cn-anthropic",
+      "upstreamId": "kimi-k3.2-flash",
+      "displayName": "Kimi K3.2 Flash (Anthropic dialect)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): max_completion_tokens for K3 models, default 131072, maximum 1048576",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): listed among the multi-modal models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/api/messages — Messages API defines tools/tool_choice and tool_use blocks",
+        "confidence": "inferred",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/api/messages — native function/tool use documented",
+        "confidence": "inferred",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/api/messages — `output_config.format` supports json_schema",
+        "confidence": "inferred",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/guide/context-caching — \"`kimi-k3.1-pro` and `kimi-k3` support Cache Write\"; https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart: \"Context caching is automatic for regular model requests\" (5m default / 1h TTL)",
+        "confidence": "inferred",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.com/docs/api/messages.md (read 2026-12-29): KimiK32FlashMessagesRequest, model kimi-k3.2-flash, output_config.effort low|medium|high|xhigh|max, default max",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T18:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "max",
+        "continuation": "opaque-provider-state",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.com/docs/api/messages.md (read 2026-12-29): KimiK32FlashMessagesRequest, model kimi-k3.2-flash, output_config.effort low|medium|high|xhigh|max, default max",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T18:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "moonshot-cn-anthropic/kimi-k3.2-flash"
+          ],
+          "source": "official-doc",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://platform.kimi.com/docs/api/messages.md (read 2026-12-29), the model's own request schema on the Messages API, whose replies' thinking blocks go back unchanged with their signature as on the K3 rows. Why the domain is NARROW: the state is valid only for the model that produced it on this route.",
+          "confidence": "inferred",
+          "observedAt": "2026-12-29T18:00:00Z"
+        }
+      },
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.298,
+          "outputPerMTokUsd": 1.192,
+          "cacheReadPerMTokUsd": 0.00596
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/guide/kimi-k3-2-flash-quickstart.md (read 2026-12-29), CNY per 1M tokens; USD = CNY x 0.149; the page gives no cache-write rate",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "canonicalModelId": "kimi-k3.2-flash",
+      "modelFamily": "kimi",
+      "strength": "medium"
     },
     {
       "key": "moonshot-cn/kimi-k2.6",
@@ -102948,6 +103777,17 @@
         "thinking"
       ],
       "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.298,
+          "outputPerMTokUsd": 1.192,
+          "cacheReadPerMTokUsd": 0.00596
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/guide/kimi-k3-2-flash-quickstart.md (read 2026-12-29), CNY per 1M tokens; USD = CNY x 0.149; the page gives no cache-write rate",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k3.2-flash",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -103856,6 +104696,17 @@
         "thinking"
       ],
       "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.3,
+          "outputPerMTokUsd": 1.2,
+          "cacheReadPerMTokUsd": 0.006
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart.md (read 2026-12-29), USD per 1M tokens; the page gives no cache-write rate",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k3.2-flash",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -148302,10 +149153,17 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T09:59:30Z"
       },
@@ -148391,10 +149249,17 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0-thinking-exp: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T09:59:30Z"
       },
@@ -148481,10 +149346,17 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0-thinking-latest: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T09:59:30Z"
       },
@@ -148571,10 +149443,17 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0-thinking-preview: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T09:59:30Z"
       },
@@ -148660,12 +149539,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.596,
-          "outputPerMTokUsd": 2.682
+          "outputPerMTokUsd": 2.682,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.894,
+              "outputPerMTokUsd": 3.278
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.1: input CNY 0.004/1k, output CNY 0.018/1k. Input <=32k base tier; >32k: CNY 0.006/0.022 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T09:59:30Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (read 2026-12-29): ERNIE 5.1, CNY per 1M tokens, 4/18 up to 32k and 6/22 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -150564,10 +151450,17 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T09:59:30Z"
       },
@@ -150653,10 +151546,17 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0-thinking-exp: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T09:59:30Z"
       },
@@ -150742,11 +151642,18 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 1.493062,
-          "outputPerMTokUsd": 5.972249
+          "inputPerMTokUsd": 0.894,
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — the ERNIE-5.0 row explicitly includes ERNIE-5.0-Thinking-Latest. Its list rate is CNY 0.006/0.024 per 1K tokens at <=32K and CNY 0.01/0.04 above 32K through 128K. This records the higher CNY 0.01 input / CNY 0.04 output tier. Converted to USD/MTok using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
@@ -150856,10 +151763,17 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0-thinking-preview: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
         "confidence": "inferred",
         "observedAt": "2026-09-25T09:59:30Z"
       },
@@ -150944,13 +151858,20 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.895837,
-          "outputPerMTokUsd": 3.284737
+          "inputPerMTokUsd": 0.596,
+          "outputPerMTokUsd": 2.682,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.894,
+              "outputPerMTokUsd": 3.278
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ERNIE-5.1 online list rate is CNY 0.004/0.018 per 1K tokens at <=32K and CNY 0.006/0.022 above 32K through 128K. This records the higher CNY 0.006 input / CNY 0.022 output tier. Converted to USD/MTok using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (read 2026-12-29): ERNIE 5.1, CNY per 1M tokens, 4/18 up to 32k and 6/22 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -159813,7 +160734,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "maxOutputTokens": {
         "value": 4096,
         "source": "official-doc",
@@ -159836,6 +160757,13 @@
         ],
         "defaultEffort": "low",
         "continuation": "none"
+      },
+      "successor": {
+        "value": "sarvam-105b",
+        "source": "official-doc",
+        "sourceRef": "https://docs.sarvam.ai/api-reference-docs/getting-started/models (read 2026-12-29): sarvam-30b is removed and rejected by the API; migrate to sarvam-105b",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "sarvam-30b",
       "modelFamily": "other",
@@ -162421,6 +163349,439 @@
       "canonicalModelId": "pro-128k",
       "modelFamily": "other",
       "strength": "weak"
+    },
+    {
+      "key": "stepfun-intl/step-3.5-flash",
+      "providerId": "stepfun-intl",
+      "upstreamId": "step-3.5-flash",
+      "displayName": "Step 3.5 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 262144,
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.5-flash",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "inferred"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image",
+          "video"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"原生图片与视频理解的旗舰多模态推理模型\" — catalog HAS inputModalities=['text'] only; page describes native image and video understanding",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.5-flash — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "unknown"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"🛠️ 工具调用：可靠的 tools / tool_choice 调用能力，支持多步任务分解与计划执行\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"🛠️ 工具调用：可靠的 tools / tool_choice 调用能力，支持多步任务分解与计划执行\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"阶跃星辰的旗舰语言推理模型，具备顶尖推理能力\" — described as a reasoning model but the reasoning_effort parameter is explicitly documented only for step-3.5-flash-2603/step-3.7-flash/step-5-preview, not for plain step-3.5-flash — treated as reasoning-capable without an exposed effort control",
+          "confidence": "declared",
+          "observedAt": "2026-09-27T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.1,
+          "outputPerMTokUsd": 0.3,
+          "cacheReadPerMTokUsd": 0.02
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.ai/docs/en/guides/pricing/details (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "canonicalModelId": "step-3.5-flash",
+      "modelFamily": "other",
+      "strength": "weak"
+    },
+    {
+      "key": "stepfun-intl/step-3.5-flash-2603",
+      "providerId": "stepfun-intl",
+      "upstreamId": "step-3.5-flash-2603",
+      "displayName": "Step 3.5 Flash 2603",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 262144,
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.5-flash-2603",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "inferred"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.5-flash-2603",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "inferred"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.5-flash-2603 — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "unknown"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"🛠️ 工具调用：可靠的 tools / tool_choice 调用能力\" — documented on the shared step-3.5-flash family page which explicitly covers the -2603 variant",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"🛠️ 工具调用：可靠的 tools / tool_choice 调用能力\" — documented on the shared step-3.5-flash family page which explicitly covers the -2603 variant",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"Agent 优化版：基于 step-3.5-flash 针对高频 Agent 场景调优...支持 reasoning_effort 字段（low / high）\" — shared family page distinguishes this Agent-optimized -2603 variant from the base model specifically by this reasoning_effort capability",
+          "confidence": "declared",
+          "observedAt": "2026-09-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.1,
+          "outputPerMTokUsd": 0.3,
+          "cacheReadPerMTokUsd": 0.02
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.ai/docs/en/guides/pricing/details (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "canonicalModelId": "step-3.5-flash-2603",
+      "modelFamily": "other",
+      "strength": "weak"
+    },
+    {
+      "key": "stepfun-intl/step-3.7-flash",
+      "providerId": "stepfun-intl",
+      "upstreamId": "step-3.7-flash",
+      "displayName": "Step 3.7 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 262144,
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.7-flash",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "inferred"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image",
+          "video"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.7-flash (read 2026-09-27): \"原生支持图片和视频理解，在 Agent 框架中无需额外视觉模型，直接拖入对话框即可使用\" — catalog HAS inputModalities=['text'] only; page explicitly describes native image and video understanding",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.7-flash — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "unknown"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.7-flash (read 2026-09-27): \"工具调用：可靠的工具调用能力，支持多步任务分解与计划执行\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.7-flash (read 2026-09-27): \"工具调用：可靠的工具调用能力，支持多步任务分解与计划执行\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.7-flash (read 2026-09-27): \"支持三档推理强度：low（简单问答）、medium（默认推荐，通用推理与多步任务）、high（复杂推理、数学、规划、代码分析）；Chat Completions API 使用 reasoning_effort，Messages API 使用 output_config.effort\" — \"medium\" is labelled the recommended default in the table, not stated as the API's literal default value, so default is left null",
+          "confidence": "declared",
+          "observedAt": "2026-09-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.2,
+          "outputPerMTokUsd": 1.15,
+          "cacheReadPerMTokUsd": 0.04
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.ai/docs/en/guides/pricing/details (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "canonicalModelId": "step-3.7-flash",
+      "modelFamily": "other",
+      "strength": "weak"
+    },
+    {
+      "key": "stepfun-intl/step-5",
+      "providerId": "stepfun-intl",
+      "upstreamId": "step-5",
+      "displayName": "Step 5",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"上下文窗口 1M tokens\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"最大输出 64K tokens\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image",
+          "video"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"输入类型 文本、图片、视频\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: the source states no output modality for this model, so `text` is Winter's inference for a chat model, NOT a vendor statement",
+        "confidence": "unknown",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"工具调用 支持\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"工具调用 支持\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"支持 low、medium、high、xhigh、max；Chat Completions API 使用 reasoning_effort\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 1,
+          "outputPerMTokUsd": 2.7,
+          "cacheReadPerMTokUsd": 0.1
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.ai/docs/en/guides/pricing/details (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"支持 JSON Mode 与 JSON Schema\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"提示缓存 支持\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "canonicalModelId": "step-5",
+      "modelFamily": "other",
+      "strength": "medium"
+    },
+    {
+      "key": "stepfun-intl/step-5-preview",
+      "providerId": "stepfun-intl",
+      "upstreamId": "step-5-preview",
+      "displayName": "Step 5 Preview",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5-preview (read 2026-09-27): \"上下文窗口 1M tokens\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5-preview (read 2026-09-27): \"最大输出 64k tokens\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image",
+          "video"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5-preview (read 2026-09-27): \"输入类型 文本、图片、视频\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: the source states no output modality for this model, so `text` is Winter's inference for a chat model, NOT a vendor statement",
+        "confidence": "unknown",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5-preview (read 2026-09-27): \"工具调用：支持\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5-preview (read 2026-09-27): \"工具调用：支持\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5-preview (read 2026-09-27): \"支持 low、medium、high；Chat Completions API 使用 reasoning_effort，Messages API 使用 output_config.effort\"",
+          "confidence": "declared",
+          "observedAt": "2026-09-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 1,
+          "outputPerMTokUsd": 2.7,
+          "cacheReadPerMTokUsd": 0.1
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.ai/docs/en/guides/pricing/details (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "canonicalModelId": "step-5-preview",
+      "modelFamily": "other",
+      "strength": "medium"
     },
     {
       "key": "stepfun/step-1o-turbo-vision",
@@ -168752,6 +170113,17 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.894,
+          "outputPerMTokUsd": 2.682,
+          "cacheReadPerMTokUsd": 0.0447
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130055 (read 2026-12-29), online inference, CNY per 1M tokens, list price (Hy4 is billed at half until 2026-12-31); USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "hy4",
       "modelFamily": "hunyuan",
       "strength": "medium"
@@ -168847,6 +170219,17 @@
       "unsupportedParameters": [],
       "status": "candidate",
       "canonicalModelId": "hy4-flash",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.0745,
+          "outputPerMTokUsd": 0.298,
+          "cacheReadPerMTokUsd": 0.00298
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130055 (read 2026-12-29), online inference, CNY per 1M tokens, list price (Hy4 is billed at half until 2026-12-31); USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "modelFamily": "hunyuan",
       "strength": "medium"
     },
@@ -169148,6 +170531,17 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.834,
+          "outputPerMTokUsd": 2.501,
+          "cacheReadPerMTokUsd": 0.042
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.tencentcloud.com/document/product/1300/78937 (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "hy4",
       "modelFamily": "hunyuan",
       "strength": "medium"
@@ -169243,6 +170637,17 @@
       "unsupportedParameters": [],
       "status": "candidate",
       "canonicalModelId": "hy4-flash",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.07,
+          "outputPerMTokUsd": 0.281,
+          "cacheReadPerMTokUsd": 0.003
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.tencentcloud.com/document/product/1300/78937 (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "modelFamily": "hunyuan",
       "strength": "medium"
     },
@@ -169595,6 +171000,17 @@
         "tool_choice.tool"
       ],
       "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.834,
+          "outputPerMTokUsd": 2.501,
+          "cacheReadPerMTokUsd": 0.042
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.tencentcloud.com/document/product/1300/78937 (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "hy4",
       "modelFamily": "hunyuan",
       "strength": "medium"
@@ -169704,12 +171120,931 @@
       ],
       "status": "candidate",
       "canonicalModelId": "hy4-flash",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.07,
+          "outputPerMTokUsd": 0.281,
+          "cacheReadPerMTokUsd": 0.003
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.tencentcloud.com/document/product/1300/78937 (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "modelFamily": "hunyuan",
       "strength": "medium"
     },
     {
       "key": "tencent-tokenhub-intl/hy4-preview",
       "providerId": "tencent-tokenhub-intl",
+      "upstreamId": "hy4-preview",
+      "displayName": "Hy4 Preview",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview: context window 1M tokens; k/M expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "maxInputTokens": {
+        "value": 960000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview: maximum input 960k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview: maximum output 64k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview appears as a language model with no image/video understanding flag.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists structured output.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists Cache caching.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists deep thinking (retained thinking).",
+          "confidence": "declared",
+          "observedAt": "2026-09-25T10:06:30Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.834,
+          "outputPerMTokUsd": 2.501,
+          "cacheReadPerMTokUsd": 0.042
+        },
+        "source": "official-doc",
+        "sourceRef": "https://proxy-hk.tencentcloud.com/pt/document/product/1300/78937 — Singapore international USD list, hy4-preview: $0.834 input/$2.501 output/$0.042 cache-hit per million tokens",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T12:31:56.381Z"
+      },
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "canonicalModelId": "hy4-preview",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
+      "key": "tencent-tokenhub-intlsite-anthropic/hy3",
+      "providerId": "tencent-tokenhub-intlsite-anthropic",
+      "upstreamId": "hy3",
+      "displayName": "Hy3 (Anthropic dialect)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 256000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3: context window 256k tokens; k/M expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "maxInputTokens": {
+        "value": 192000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3: maximum input 192k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3: maximum output 128k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3 appears as a language model with no image/video understanding flag.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3 capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3 capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3 capability table lists structured output.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3 capability table lists Cache caching.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3 capability table lists deep thinking (retained thinking).",
+          "confidence": "declared",
+          "observedAt": "2026-09-25T10:06:30Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.132,
+          "outputPerMTokUsd": 0.528,
+          "cacheReadPerMTokUsd": 0.033
+        },
+        "source": "official-doc",
+        "sourceRef": "https://proxy-hk.tencentcloud.com/pt/document/product/1300/78937 — Singapore international USD list, hy3: $0.132 input/$0.528 output/$0.033 cache-hit per million tokens",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T12:31:56.381Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "hy3",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
+      "key": "tencent-tokenhub-intlsite-anthropic/hy4",
+      "providerId": "tencent-tokenhub-intlsite-anthropic",
+      "upstreamId": "hy4",
+      "displayName": "Hy4 (Anthropic format)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4: context window 1M tokens; k/M expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 960000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4: maximum input 960k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4: maximum output 64k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4 capability table lists 图片理解 (image understanding)",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4 capability table lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4 capability table lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4 capability table lists structured output.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4 capability table lists Cache.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists deep thinking (retained thinking).",
+          "confidence": "declared",
+          "observedAt": "2026-09-25T10:06:30Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.834,
+          "outputPerMTokUsd": 2.501,
+          "cacheReadPerMTokUsd": 0.042
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.tencentcloud.com/document/product/1300/78937 (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "canonicalModelId": "hy4",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
+      "key": "tencent-tokenhub-intlsite-anthropic/hy4-flash",
+      "providerId": "tencent-tokenhub-intlsite-anthropic",
+      "upstreamId": "hy4-flash",
+      "displayName": "Hy4 Flash (Anthropic format)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash: context window 1M tokens; k/M expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 960000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash: maximum input 960k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash: maximum output 64k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash capability table lists 图片理解 (image understanding)",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash capability table lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash capability table lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash capability table lists structured output.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash capability table lists Cache.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists deep thinking (retained thinking).",
+          "confidence": "declared",
+          "observedAt": "2026-09-25T10:06:30Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.07,
+          "outputPerMTokUsd": 0.281,
+          "cacheReadPerMTokUsd": 0.003
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.tencentcloud.com/document/product/1300/78937 (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "canonicalModelId": "hy4-flash",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
+      "key": "tencent-tokenhub-intlsite-anthropic/hy4-preview",
+      "providerId": "tencent-tokenhub-intlsite-anthropic",
+      "upstreamId": "hy4-preview",
+      "displayName": "Hy4 Preview (Anthropic dialect)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview: context window 1M tokens; k/M expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "maxInputTokens": {
+        "value": 960000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview: maximum input 960k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview: maximum output 64k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview appears as a language model with no image/video understanding flag.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists structured output.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists Cache caching.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists deep thinking (retained thinking).",
+          "confidence": "declared",
+          "observedAt": "2026-09-25T10:06:30Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.834,
+          "outputPerMTokUsd": 2.501,
+          "cacheReadPerMTokUsd": 0.042
+        },
+        "source": "official-doc",
+        "sourceRef": "https://proxy-hk.tencentcloud.com/pt/document/product/1300/78937 — Singapore international USD list, hy4-preview: $0.834 input/$2.501 output/$0.042 cache-hit per million tokens",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T12:31:56.381Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "hy4-preview",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
+      "key": "tencent-tokenhub-intlsite/hy3",
+      "providerId": "tencent-tokenhub-intlsite",
+      "upstreamId": "hy3",
+      "displayName": "Hy3",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 256000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3: context window 256k tokens; k/M expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "maxInputTokens": {
+        "value": 192000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3: maximum input 192k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3: maximum output 128k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3 appears as a language model with no image/video understanding flag.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3 capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3 capability table explicitly lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3 capability table lists structured output.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3 capability table lists Cache caching.",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T10:06:30Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy3 capability table lists deep thinking (retained thinking).",
+          "confidence": "declared",
+          "observedAt": "2026-09-25T10:06:30Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130079 (read 2026-10-29): the OpenAI dialect returns `reasoning_content`",
+          "confidence": "declared",
+          "observedAt": "2026-10-29T20:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130930 (交错思考, read 2026-10-29): \"step2 中输出的推理内容（reasoning_content）用于交错思考的必要信息，在多步调用时，必须回填给模型进行推理，否则将影响效果。\" (the reasoning_content is required information for interleaved thinking and must be sent back in multi-step calls, or results suffer); https://cloud.tencent.com/document/product/1823/133534 (保留式思考): with `tools` present preserved thinking is on by default (\"请求携带 tools（工具调用场景）时：默认开启保留式思考\"), extending retention across user turns, and \"开发者需要将模型上一轮返回的完整、未经修改的 reasoning_content 与工具结果一并原样回填给 API\";",
+          "confidence": "declared",
+          "observedAt": "2026-10-29T20:00:00Z"
+        },
+        "toolLoopRequirement": {
+          "value": "silent-degradation",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130930 (交错思考, read 2026-10-29): \"step2 中输出的推理内容（reasoning_content）用于交错思考的必要信息，在多步调用时，必须回填给模型进行推理，否则将影响效果。\" (the reasoning_content is required information for interleaved thinking and must be sent back in multi-step calls, or results suffer); https://cloud.tencent.com/document/product/1823/133534 (保留式思考): with `tools` present preserved thinking is on by default (\"请求携带 tools（工具调用场景）时：默认开启保留式思考\"), extending retention across user turns, and \"开发者需要将模型上一轮返回的完整、未经修改的 reasoning_content 与工具结果一并原样回填给 API\";",
+          "confidence": "declared",
+          "observedAt": "2026-10-29T20:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "tencent-tokenhub-intlsite/hy3"
+          ],
+          "source": "official-doc",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://cloud.tencent.com/document/product/1823/130930 (交错思考, read 2026-10-29): \"step2 中输出的推理内容（reasoning_content）用于交错思考的必要信息，在多步调用时，必须回填给模型进行推理，否则将影响效果。\" (the reasoning_content is required information for interleaved thinking and must be sent back in multi-step calls, or results suffer); https://cloud.tencent.com/document/product/1823/133534 (保留式思考): with `tools` present preserved thinking is on by default (\"请求携带 tools（工具调用场景）时：默认开启保留式思考\"), extending retention across user turns, and \"开发者需要将模型上一轮返回的完整、未经修改的 reasoning_content 与工具结果一并原样回填给 API\"; Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
+          "confidence": "declared",
+          "observedAt": "2026-10-29T20:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.132,
+          "outputPerMTokUsd": 0.528,
+          "cacheReadPerMTokUsd": 0.033
+        },
+        "source": "official-doc",
+        "sourceRef": "https://proxy-hk.tencentcloud.com/pt/document/product/1300/78937 — Singapore international USD list, hy3: $0.132 input/$0.528 output/$0.033 cache-hit per million tokens",
+        "confidence": "declared",
+        "observedAt": "2026-09-25T12:31:56.381Z"
+      },
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "canonicalModelId": "hy3",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
+      "key": "tencent-tokenhub-intlsite/hy4",
+      "providerId": "tencent-tokenhub-intlsite",
+      "upstreamId": "hy4",
+      "displayName": "Hy4",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4: context window 1M tokens; k/M expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 960000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4: maximum input 960k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4: maximum output 64k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4 capability table lists 图片理解 (image understanding)",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4 capability table lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4 capability table lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4 capability table lists structured output.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4 capability table lists Cache.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists deep thinking (retained thinking).",
+          "confidence": "declared",
+          "observedAt": "2026-09-25T10:06:30Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/132252 and https://cloud.tencent.com/document/product/1823/135872 (read 2026-12-29): in a tool call keep the reasoning_content of the first answer and send it back with the tool result",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
+      },
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.834,
+          "outputPerMTokUsd": 2.501,
+          "cacheReadPerMTokUsd": 0.042
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.tencentcloud.com/document/product/1300/78937 (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "canonicalModelId": "hy4",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
+      "key": "tencent-tokenhub-intlsite/hy4-flash",
+      "providerId": "tencent-tokenhub-intlsite",
+      "upstreamId": "hy4-flash",
+      "displayName": "Hy4 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash: context window 1M tokens; k/M expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "maxInputTokens": {
+        "value": 960000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash: maximum input 960k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash: maximum output 64k tokens; k expanded as decimal.",
+        "confidence": "inferred",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash capability table lists 图片理解 (image understanding)",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash capability table lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash capability table lists Function Calling.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash capability table lists structured output.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 (read 2026-11-24) — hy4-flash capability table lists Cache.",
+        "confidence": "declared",
+        "observedAt": "2026-11-24T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/130051 — hy4-preview capability table lists deep thinking (retained thinking).",
+          "confidence": "declared",
+          "observedAt": "2026-09-25T10:06:30Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/132252 and https://cloud.tencent.com/document/product/1823/135872 (read 2026-12-29): in a tool call keep the reasoning_content of the first answer and send it back with the tool result",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
+      },
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.07,
+          "outputPerMTokUsd": 0.281,
+          "cacheReadPerMTokUsd": 0.003
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.tencentcloud.com/document/product/1300/78937 (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "canonicalModelId": "hy4-flash",
+      "modelFamily": "hunyuan",
+      "strength": "medium"
+    },
+    {
+      "key": "tencent-tokenhub-intlsite/hy4-preview",
+      "providerId": "tencent-tokenhub-intlsite",
       "upstreamId": "hy4-preview",
       "displayName": "Hy4 Preview",
       "aliases": [],
@@ -170241,6 +172576,17 @@
         "tool_choice.tool"
       ],
       "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.894,
+          "outputPerMTokUsd": 2.682,
+          "cacheReadPerMTokUsd": 0.0447
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130055 (read 2026-12-29), online inference, CNY per 1M tokens, list price (Hy4 is billed at half until 2026-12-31); USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "hy4",
       "modelFamily": "hunyuan",
       "strength": "medium"
@@ -170350,6 +172696,17 @@
       ],
       "status": "candidate",
       "canonicalModelId": "hy4-flash",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.0745,
+          "outputPerMTokUsd": 0.298,
+          "cacheReadPerMTokUsd": 0.00298
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130055 (read 2026-12-29), online inference, CNY per 1M tokens, list price (Hy4 is billed at half until 2026-12-31); USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "modelFamily": "hunyuan",
       "strength": "medium"
     },
@@ -195110,6 +197467,8 @@
         "tencent-tokenhub-intl",
         "tencent-tokenhub-anthropic",
         "tencent-tokenhub-intl-anthropic",
+        "tencent-tokenhub-intlsite",
+        "tencent-tokenhub-intlsite-anthropic",
         "tencent"
       ],
       "matchers": [
