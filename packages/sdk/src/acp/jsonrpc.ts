@@ -145,6 +145,7 @@ export class RpcPeer {
 
   request(method: string, params?: unknown, opts: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<unknown> {
     if (this.#closed) return Promise.reject(this.#closed);
+    if (opts.signal?.aborted) return Promise.reject(opts.signal.reason ?? new Error("aborted")); // nothing is sent
     const n = this.#nextId++;
     const id: JsonRpcId = this.#opts.stringIds ? String(n) : n;
     return new Promise<unknown>((resolve, reject) => {
