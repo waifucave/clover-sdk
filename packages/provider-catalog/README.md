@@ -26,6 +26,11 @@ entirely at that tier -- Claude Haiku 5.5's "over 100,000 tokens" prices, OpenRo
 `min_prompt_tokens` overrides. A row without tiers is flat-priced, as before.
 `@waifucave/clover-provider-runtime`'s `estimateCostUsd` applies them.
 
+**Announced price changes.** `pricing.value.changes` holds rates the maker has announced, each whole and from its own
+instant (`from`) on; `validUntil` says when the rates beside it stop. A host reads a price through
+`pricingAt(pricing.value, at)`, never the plain fields, so it counts the new rate on its day without a new release.
+A reader that knows only `validUntil` sees what it saw before.
+
 **Claude on Amazon Bedrock.** Choose a full key such as `bedrock/global.anthropic.claude-sonnet-5-5`
 or `bedrock/eu.anthropic.claude-sonnet-5-5`. The AWS connection still needs a source Region.
 `bedrockInferenceId(row.upstreamId, region)` gives the Converse ID. Pass the original catalog row to

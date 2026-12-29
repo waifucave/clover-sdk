@@ -78,6 +78,8 @@ export type AuthStyle = "bearer" | "azure-api-key";
 export type DescriptorLookup = (providerLocalModelId: string, providerId: string) => WinterModelDescriptor | undefined;
 
 export interface OpenAiAdapterOptions {
+  /** The body's `model` for one turn, where it isn't the model's id (Azure's v1 surface names the deployment). */
+  wireModel?: string;
   /**
    * The adapter's OWN reviewed endpoint — the one `applyPrivilegedHeaders` will speak to. Defaults
    * to the family's vendor URL; overridable at CONSTRUCTION only, which is what lets a fixture point
@@ -779,6 +781,11 @@ export interface StreamingRequestPlan {
    * out at once, outside the retry budget; `undefined` lets the refusal take the ordinary path. See `../speed.ts`.
    */
   onSpeedLimited?: (refusal: ProviderRequestError) => Promise<string | undefined>;
+  /**
+   * Given the accepted response before it is handed on, with the attempt's ordinal. A retryable throw sends the
+   * request again under the same budget: for an answer that fails before any of it arrived.
+   */
+  onAnswer?: (response: Response, attempt: number, signal: AbortSignal | undefined) => Promise<void>;
 }
 
 /**
@@ -869,6 +876,7 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
         plan.onRefused?.(response);
         throw await httpErrorFrom(response, body, plan.ctx.connection.providerId);
       }
+      await plan.onAnswer?.(response, attempt, plan.signal);
       return response;
     },
     policy,
@@ -1156,6 +1164,18 @@ export function promptUsageOf(
   const hour = Math.min(told ? count(byLife.ttl_1h_tokens) : opts.asked === "1h" ? written : 0, written);
   const half = Math.min(told ? count(byLife.ttl_12h_tokens) : opts.asked === "12h" ? written : 0, written - hour);
   return { ...prompt, inputTokens: prompt.inputTokens - written, cacheWriteTokens: written, ...(hour > 0 ? { cacheWrite1hTokens: hour } : {}), ...(half > 0 ? { cacheWrite12hTokens: half } : {}) };
+}
+
+/**
+ * The output tokens of a usage report, the reasoning included. OpenAI counts reasoning INSIDE the output;
+ * xAI counts it beside it, on both its surfaces (its own examples: 32 in + 9 out + 110 reasoning = 151
+ * total, https://docs.grok.com/developers/rest-api-reference/inference/responses). Added only where the
+ * report's own total proves it was left out.
+ */
+export function outputTokensOf(input: unknown, output: unknown, reasoning: unknown, total: unknown): number {
+  const out = typeof output === "number" ? output : 0;
+  const apart = count(reasoning);
+  return apart > 0 && typeof input === "number" && total === input + out + apart ? out + apart : out;
 }
 
 /** 0.0.154: the request field that asks for a longer cache life; nothing where none is asked for. */

@@ -6,6 +6,39 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Grok: the reasoning a turn was billed for is counted in its output tokens, on the API key and on the account sign-in. xAI reports it beside the answer's tokens rather than inside them.
+- Mistral: an answer cut off by the model's context window (`model_length`) is no longer shown as finished.
+- Mistral: a conversation's requests name its prompt cache (`prompt_cache_key`), so what was already sent is read from the cache at its lower price.
+- Cohere: a request carries the fields its compatibility API documents: the answer's cap is `max_tokens` on the reasoning models too.
+- Meta over the Anthropic dialect: a chosen effort and a thinking summary are sent; thinking off, a named tool and a one-hour cache, which that endpoint refuses, are not; and an answer on the Spark models is no longer capped at 4096 tokens but at 64,000, Winter's own default for the large Claude models, since Meta publishes no maximum.
+- Meta Muse Spark: a turn that asks for thinking without naming an effort runs at Meta's default, `high`, instead of being refused.
+- Gemini, on an API key and on Vertex: a tool's parameters are sent as JSON Schema (`parametersJsonSchema`), so a tool whose schema closes its object or offers choices no longer gets the whole turn refused.
+- Gemma 4 on an API key: its thinking is asked for as a level, `high`, and turned off as `minimal`, not as a token budget.
+- Gemini 3.5 Flash and 3.7 Flash on an API key: thinking is asked for as a level, which Google's Gemini 3 models take, not as a token budget.
+- Vertex: the DeepSeek V4, GLM 5.1 and Qwen 3.6 rows are no longer offered.
+- A model the catalog marks blocked is refused with a sentence that says it cannot be reached through that provider and to pick another.
+- Announced price changes are in the catalog and counted from their day: Gemini 3.6, 3.7 and 3.8 Flash from 1 January 2027, GPT-6.2 Ultrafast from 1 March 2027. A price can hold `changes`, and `pricingAt` picks the rate in force; a host that reads a price should read it through that.
+- Gemini 3.5 Flash and 3.7 Flash on an API key are deprecated, as Google now serves them with 3.6 and 3.8 Flash: a session can be moved there, and 3.5 Flash is priced at the rate that is billed.
+- Gemini 3.1 Pro Preview on an API key: a prompt over 200,000 tokens is priced at Google's higher rate.
+- Amazon Nova Micro, Lite and Pro: an answer may be up to 10,000 tokens, as AWS's model cards now say, not 5,000.
+- Claude: the cache tokens an answer grows while it runs (a server tool's loop) are counted, not only those it started with.
+- Gemini 3 and 4 models that take a thinking level: a call that asks for no thinking, as the engine's own side calls do (reading a web page), runs at the model's lowest level instead of failing.
+- Claude: a reached spend limit, the tier's or one set on the account, is reported as billing, not retried for minutes as a rate limit and not as an invalid request.
+- A provider that answers `x-should-retry: false` is not sent that request again; a faster mode refused that way still runs at standard speed, and a fallback model still takes over.
+- Bedrock: a tool result carries `status` only for the Claude and Nova models, the ones that take it, so a tool loop on another maker's model is no longer refused.
+- Claude 4.5 and earlier on Bedrock: adaptive thinking, which they do not take, is refused before the request is sent.
+- Bedrock: a tool with no description is declared without one; an empty one had the whole request refused.
+- Bedrock: a context window that fills mid-answer is reported as that, so the conversation is compacted and tried again, not reported as a reached output cap.
+- Claude on Bedrock: thinking turned off is said to the model, so the models that think unasked stop. Claude Opus 5 takes that at `high` effort or below; at `xhigh` and `max` it thinks, as before.
+- Bedrock: a named tool choice, which only Claude and Nova take, goes to another maker's model as `any`.
+- Bedrock Nova 2 Lite: its thinking is asked for in Nova's own `reasoningConfig`, with the efforts low, medium and high.
+- Azure OpenAI: a connection can name each model's deployment (`deployments`), so a deployment called differently from its model is reached, on `/openai/v1` too, and a model left out of the map is refused by name. The one `deployment` addresses the classic surface, as before.
+- OpenAI, Codex, Grok and Azure: an answer that fails as overloaded, slowed down, rate limited or a server fault before any of it arrived is asked for again, after the wait the message names, over HTTP and the WebSocket alike.
+- OpenAI: a key's own reached spend limit (`api_key_spend_limit_exceeded`) is billing, not retried as a rate limit.
+- Mistral: the announced retirement days of Codestral (31 December 2026), Mistral Large 3 and Medium 3.5 (30 April 2027) are on their rows, with Large 4 where Mistral names it as the replacement.
+- Grok: a GIF, which xAI doesn't read, goes as a note in its place, so a conversation that holds one isn't refused from then on.
+- Codex: a plan with no Codex in it, and a reached gateway spend limit, are reported as billing instead of being retried as rate limits.
+
 ### Asian providers
 
 - A session that asks Ling 3.3 Flash to think is no longer refused.

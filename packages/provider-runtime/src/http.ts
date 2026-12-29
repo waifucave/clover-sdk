@@ -73,6 +73,7 @@ export class ProviderRequestError extends Error implements ProviderError {
   declare readonly status?: number;
   declare readonly providerCode?: string;
   declare readonly retryAfterMs?: number;
+  declare readonly noResend?: true;
   // WS-23 (reasoning-state): carried like the three above, so a context-overflow verdict made by
   // `normalizeHttpError` survives into the error the fold converts (it used to be dropped here, and only
   // the Anthropic adapter, which re-assigns it by hand, ever delivered one).
@@ -88,6 +89,7 @@ export class ProviderRequestError extends Error implements ProviderError {
       ...(fields.status !== undefined ? { status: fields.status } : {}),
       ...(fields.providerCode !== undefined ? { providerCode: fields.providerCode } : {}),
       ...(fields.retryAfterMs !== undefined ? { retryAfterMs: fields.retryAfterMs } : {}),
+      ...(fields.noResend === true ? { noResend: true } : {}),
       ...(fields.contextOverflow === true ? { contextOverflow: true } : {}),
       ...(fields.imageOverflow === true ? { imageOverflow: true } : {}),
     });

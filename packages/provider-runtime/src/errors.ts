@@ -162,7 +162,7 @@ function googleRetryDelay(parsed: unknown): number | undefined {
  * HTTP status. Matched against the error envelope's `code` AND its `type` (OpenAI: "The broader
  * `error.type` can still be `insufficient_quota`", https://developers.openai.com/api/docs/guides/error-codes):
  *   - OpenAI (429): `insufficient_quota`, `credit_balance_exhausted`, `organization_spend_limit_exceeded`,
- *     `project_spend_limit_exceeded`, `organization_usage_limit_exceeded` ("Retrying billing, spend, or
+ *     `project_spend_limit_exceeded`, `api_key_spend_limit_exceeded`, `organization_usage_limit_exceeded` ("Retrying billing, spend, or
  *     quota errors won't restore API access", same page), and the older `billing_hard_limit_reached`,
  *     `billing_not_active`;
  *   - Anthropic: `billing_error` (402, https://platform.claude.com/docs/en/api/errors), and
@@ -175,6 +175,11 @@ const ACCOUNT_BILLING_CODES = new Set([
   "credit_balance_exhausted",
   "organization_spend_limit_exceeded",
   "project_spend_limit_exceeded",
+  "api_key_spend_limit_exceeded",
+  // The Codex backend's two 429s no wait mends, as OpenAI's own client reads them: a plan with no Codex in it, and a
+  // gateway's spend limit (https://github.com/openai/codex, codex-rs/codex-api/src/api_bridge.rs).
+  "usage_not_included",
+  "spend_limit_reached",
   "organization_usage_limit_exceeded",
   "billing_hard_limit_reached",
   "billing_not_active",
@@ -203,6 +208,15 @@ const BILLING_CODES = new Set([...ACCOUNT_BILLING_CODES, ...USAGE_WINDOW_CODES])
 const CREDIT_BALANCE_RE = /\bcredit balance is too low\b/i;
 
 /**
+ * Anthropic's spend limits, which no wait restores before the month turns or somebody raises them
+ * (https://platform.claude.com/docs/en/api/rate-limits, "Spend limits"): the tier's cap is a 429 with no
+ * `retry-after`, told apart by `details.error_code`; a limit the account set itself is a 400 whose message
+ * "starts with `You have reached your specified API usage limits`" (or `... workspace API usage limits`).
+ */
+const SPEND_LIMIT_CODE = "enforced_spend_limit_reached";
+const SPEND_LIMIT_RE = /^You have reached your specified (workspace )?API usage limits/i;
+
+/**
  * 0.0.57: whether an error body says the account cannot pay. Reads only structured fields and the
  * provider's own message: the envelope's `code` and `type` (strings), OpenRouter's `metadata.error_type`
  * and `metadata.provider_code`, the error message, and OpenRouter's `metadata.raw`. Exported for the
@@ -222,7 +236,8 @@ export function isBillingErrorBody(parsed: unknown): boolean {
     if (typeof value === "string" && ACCOUNT_BILLING_CODES.has(value)) return true;
   }
   const message = envelope["message"];
-  if (typeof message === "string" && CREDIT_BALANCE_RE.test(message)) return true;
+  if (typeof message === "string" && (CREDIT_BALANCE_RE.test(message) || SPEND_LIMIT_RE.test(message))) return true;
+  if ((envelope["details"] as { error_code?: unknown } | null | undefined)?.error_code === SPEND_LIMIT_CODE) return true;
   const raw = metadata?.["raw"];
   if (typeof raw === "string" && CREDIT_BALANCE_RE.test(raw)) return true;
   if (raw !== null && typeof raw === "object" && isBillingErrorBody(raw)) return true;
@@ -263,7 +278,7 @@ const MODEL_NOT_FOUND_CODES = new Set(["model_not_found", "not_found_error", "NO
 /** Provider codes that mean the request asked for more output than the model allows. */
 const MAX_OUTPUT_CODES = new Set(["max_tokens_exceeded", "max_output_tokens_exceeded", "string_above_max_length"]);
 /** Provider codes that mean the upstream is overloaded rather than broken. */
-const OVERLOADED_CODES = new Set(["overloaded_error", "overloaded", "server_overloaded", "UNAVAILABLE"]);
+const OVERLOADED_CODES = new Set(["overloaded_error", "overloaded", "server_overloaded", "server_is_overloaded", "UNAVAILABLE"]);
 
 /**
  * The five-way HTTP map, plus `retryable` and `retryAfterMs`.
@@ -332,6 +347,14 @@ export function redactCredentialMaterial(text: string, secrets: readonly string[
  *   passes nothing and gets exactly the previous behaviour.
  */
 export function normalizeHttpError(status: number, headers: Headers, body: string, secrets: readonly string[] = []): ProviderError {
+  const error = classifyHttpError(status, headers, body, secrets);
+  // "If the response has an `x-should-retry` header (`true` or `false`), the SDK follows it"
+  // (https://platform.claude.com/docs/en/api/errors, "Retries"). Only the refusal is taken: it can never
+  // make a turn be sent more often than the status alone would.
+  return headers.get("x-should-retry") === "false" && error.retryable ? { ...error, noResend: true } : error;
+}
+
+function classifyHttpError(status: number, headers: Headers, body: string, secrets: readonly string[]): ProviderError {
   // Parsed off the FULL, UNREDACTED body BEFORE the redaction, the cap and the scrub: the structured
   // code is the one part of the body a consumer needs, it is never itself a credential, and reading
   // it after a redaction pass would risk losing it to a coincidental overlap.
@@ -424,7 +447,7 @@ export function streamFailure(frame: Record<string, unknown>): ProviderError {
 const STREAM_STATUSES: Record<string, number> = {
   invalid_request_error: 400, invalid_argument: 400, INVALID_ARGUMENT: 400, context_length_exceeded: 400,
   invalid_api_key: 401, authentication_error: 401, UNAUTHENTICATED: 401, permission_error: 403, PERMISSION_DENIED: 403,
-  model_not_found: 404, NOT_FOUND: 404, request_too_large: 413, rate_limit_exceeded: 429, rate_limit_error: 429,
+  model_not_found: 404, NOT_FOUND: 404, request_too_large: 413, rate_limit_exceeded: 429, rate_limit_error: 429, slow_down: 429,
   RESOURCE_EXHAUSTED: 429, usage_limit_reached: 429, usage_limit_exceeded: 429,
 };
 

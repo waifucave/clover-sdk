@@ -135,6 +135,13 @@ describe("a faster mode's row on the Messages wire (0.0.108)", () => {
     expect(events.some((e) => e.type === "error")).toBe(false);
   });
 
+  test("`x-should-retry: false` is about that request: standard speed is still tried, without the wait", async () => {
+    const s = start([() => new Response(JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: "fast mode rate limit" } }), { status: 429, headers: { "x-should-retry": "false", "retry-after": "1" } }), ok]);
+    const events = await run(s.url, "claude-opus-5-5-fast");
+    expect(s.seen.map((r) => r.body["speed"])).toEqual(["fast", undefined]);
+    expect(events.some((e) => e.type === "error")).toBe(false);
+  });
+
   test("a fast-limit 429 with no short retry-after runs the request at standard speed at once, and says why", async () => {
     const s = start([limited(), ok]);
     const events = await run(s.url, "claude-opus-5-5-fast");

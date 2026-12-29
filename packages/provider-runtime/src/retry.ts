@@ -129,7 +129,7 @@ export async function withRetry<T>(
       const normalized = normalizeThrown(err);
       // Order matters: `committed` is checked FIRST so a caller that consumed a byte and then hit a
       // retryable 503 mid-stream is never replayed, whatever the status says.
-      if (policy.committed || !normalized.retryable || n > policy.maxRetries) throw err;
+      if (policy.committed || !normalized.retryable || normalized.noResend === true || n > policy.maxRetries) throw err;
       if (signal?.aborted) throw retryAborted();
       const delayMs = policy.delayMs(n, normalized.retryAfterMs);
       onRetry({

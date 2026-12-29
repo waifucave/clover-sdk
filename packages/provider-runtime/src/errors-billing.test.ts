@@ -3,6 +3,8 @@
 import { describe, expect, test } from "bun:test";
 import { normalizeHttpError, toSdkAssistantMessageError } from "./errors.ts";
 import { createRetryPolicy, withRetry } from "./retry.ts";
+import { fromWireProviderError, toWireProviderError } from "./adapter-interface/host-served.ts";
+import { ProviderRequestError } from "./http.ts";
 import { streamErrorFrame } from "./adapters/anthropic/messages.ts";
 import { ChatStreamMapper } from "./adapters/openai/chat-completions.ts";
 
@@ -53,6 +55,9 @@ describe("billing at HTTP time (normalizeHttpError)", () => {
       { code: "organization_spend_limit_exceeded" },
       { code: "project_spend_limit_exceeded" },
       { code: "organization_usage_limit_exceeded" },
+      { code: "api_key_spend_limit_exceeded" },
+      { type: "usage_not_included" },
+      { type: "usage_limit_reached", code: "spend_limit_reached" },
       { type: "insufficient_quota" },
     ]) {
       const err = normalizeHttpError(429, h(), JSON.stringify({ error: { message: "You exceeded your current quota.", ...error } }));
@@ -81,6 +86,48 @@ describe("billing at HTTP time (normalizeHttpError)", () => {
       ),
     ).rejects.toBeDefined();
     expect(calls).toBe(1);
+  });
+});
+
+// Anthropic's two spend limits (https://platform.claude.com/docs/en/api/rate-limits, "Spend limits"): a tier's
+// cap is a 429 with no `retry-after`, marked in `details`; a limit the account set itself is a 400.
+describe("billing: Anthropic's spend limits", () => {
+  test("a tier's spend cap is billing, and not tried again", () => {
+    const err = normalizeHttpError(429, h(), JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: "You have reached your API usage limits: your organization has crossed its monthly API usage threshold.", details: { error_code: "enforced_spend_limit_reached" } } }));
+    expect([err.code, err.retryable, toSdkAssistantMessageError(err)]).toEqual(["billing", false, "billing_error"]);
+  });
+
+  for (const words of ["You have reached your specified API usage limits. You will regain access on 2026-09-01 at 00:00 UTC.", "You have reached your specified workspace API usage limits."]) {
+    test(`a limit the account set itself is billing: ${words.slice(0, 48)}`, () => {
+      const err = normalizeHttpError(400, h(), JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: words } }));
+      expect([err.code, err.retryable]).toEqual(["billing", false]);
+    });
+  }
+
+  test("an ordinary rate limit is still waited out", () => {
+    const err = normalizeHttpError(429, h({ "retry-after": "7" }), JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: "Number of request tokens has exceeded your per-minute rate limit.", details: { error_code: "ramp_limit_exceeded" } } }));
+    expect([err.code, err.retryable, err.retryAfterMs]).toEqual(["rate_limit", true, 7000]);
+  });
+});
+
+// "If the response has an `x-should-retry` header (`true` or `false`), the SDK follows it"
+// (https://platform.claude.com/docs/en/api/errors, "Retries").
+describe("a provider that says not to try again", () => {
+  const body = JSON.stringify({ type: "error", error: { type: "api_error", message: "Internal server error" } });
+  const told = (status: number, value: string | undefined, text = body) => normalizeHttpError(status, h(value === undefined ? {} : { "x-should-retry": value }), text);
+
+  // It speaks of this request. The failure keeps its class, which is what a fallback model and the drop from a faster
+  // mode read; only the resend of the same request reads the mark.
+  test("is not sent that request again, and keeps the class of its failure", () => {
+    expect(told(500, "false")).toMatchObject({ retryable: true, noResend: true });
+    expect(told(429, "false", "")).toMatchObject({ retryable: true, noResend: true });
+    for (const value of ["true", undefined]) expect([told(500, value).retryable, "noResend" in told(500, value)]).toEqual([true, false]);
+    expect("noResend" in told(400, "false")).toBe(false);
+  });
+
+  test("the mark crosses a plugin adapter's wire", () => {
+    const back = fromWireProviderError(toWireProviderError(new ProviderRequestError(told(429, "false", ""))));
+    expect(back).toMatchObject({ retryable: true, noResend: true });
   });
 });
 

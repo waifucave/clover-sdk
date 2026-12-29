@@ -32970,11 +32970,11 @@
         "observedAt": "2026-09-25T11:00:00Z"
       },
       "maxOutputTokens": {
-        "value": 5000,
+        "value": 10000,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html — Amazon Nova Lite per-model card maximum output 5000 tokens",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html — Amazon Nova Lite per-model card \"Max output tokens: 10K\" (read 2026-12-29)",
         "confidence": "declared",
-        "observedAt": "2026-09-25T11:00:00Z"
+        "observedAt": "2026-12-29T00:00:00Z"
       },
       "inputModalities": {
         "value": [
@@ -33070,11 +33070,11 @@
         "observedAt": "2026-09-25T11:00:00Z"
       },
       "maxOutputTokens": {
-        "value": 5000,
+        "value": 10000,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-micro.html — Amazon Nova Micro per-model card maximum output 5000 tokens",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-micro.html — Amazon Nova Micro per-model card \"Max output tokens: 10K\" (read 2026-12-29)",
         "confidence": "declared",
-        "observedAt": "2026-09-25T11:00:00Z"
+        "observedAt": "2026-12-29T00:00:00Z"
       },
       "inputModalities": {
         "value": [
@@ -33267,11 +33267,11 @@
         "observedAt": "2026-09-25T11:00:00Z"
       },
       "maxOutputTokens": {
-        "value": 5000,
+        "value": 10000,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-pro.html — Amazon Nova Pro per-model card maximum output 5000 tokens",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-pro.html — Amazon Nova Pro per-model card \"Max output tokens: 10K\" (read 2026-12-29)",
         "confidence": "declared",
-        "observedAt": "2026-09-25T11:00:00Z"
+        "observedAt": "2026-12-29T00:00:00Z"
       },
       "inputModalities": {
         "value": [
@@ -33444,7 +33444,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -34201,7 +34203,9 @@
         "temperature",
         "top_p",
         "top_k",
-        "thinking.type.enabled"
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -34510,7 +34514,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -35120,7 +35126,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -35883,7 +35891,9 @@
         "temperature",
         "top_p",
         "top_k",
-        "thinking.type.enabled"
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -36192,7 +36202,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -37284,7 +37296,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -37742,7 +37756,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -38367,7 +38383,9 @@
         "temperature",
         "top_p",
         "top_k",
-        "thinking.type.enabled"
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -38676,7 +38694,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -39760,7 +39780,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -40376,7 +40398,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -41001,7 +41025,9 @@
         "temperature",
         "top_p",
         "top_k",
-        "thinking.type.enabled"
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -41468,7 +41494,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -42236,7 +42264,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -42540,7 +42570,9 @@
         "temperature",
         "top_p",
         "top_k",
-        "thinking.type.enabled"
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -43004,7 +43036,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -43772,7 +43806,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -44328,7 +44364,11 @@
           "confidence": "declared",
           "observedAt": "2026-09-25T11:00:00Z"
         },
-        "efforts": [],
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
         "continuation": "none"
       },
       "unsupportedParameters": [],
@@ -44872,7 +44912,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -45488,7 +45530,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 32000,
@@ -45626,7 +45670,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -46251,7 +46297,9 @@
         "temperature",
         "top_p",
         "top_k",
-        "thinking.type.enabled"
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -46718,7 +46766,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -79213,7 +79263,16 @@
         "value": {
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
-          "cacheReadPerMTokUsd": 0.075
+          "cacheReadPerMTokUsd": 0.075,
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
         "sourceRef": "https://aistudio.google.com/docs/deprecations (read 2026-12-23): requests to `gemini-2.5-pro` are served by `gemini-3.8-flash` at its rates; https://aistudio.google.com/docs/pricing (read 2026-12-23): Gemini 3.8 Flash, Standard: $0.75 / $3.75, caching $0.075 through December 31, 2026; $1.50 / $7.50 / $0.15 from January 1, 2027.",
@@ -79681,10 +79740,18 @@
         "value": {
           "inputPerMTokUsd": 2,
           "outputPerMTokUsd": 12,
-          "cacheReadPerMTokUsd": 0.2
+          "cacheReadPerMTokUsd": 0.2,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 200001,
+              "inputPerMTokUsd": 4,
+              "outputPerMTokUsd": 18,
+              "cacheReadPerMTokUsd": 0.4
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.1 Pro Preview: Standard paid tier <=200k prompt tokens; >200k $4/$18/$0.40; USD per 1M input/output/cache-read tokens",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.1 Pro Preview: Standard paid tier <=200k prompt tokens; >200k $4/$18/$0.40; USD per 1M input/output/cache-read tokens — https://aistudio.google.com/docs/pricing (read 2026-12-29): over 200k prompt tokens, $4 input, $18 output, $0.40 cached",
         "confidence": "declared",
         "observedAt": "2026-09-25T08:40:00Z"
       },
@@ -79829,17 +79896,33 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 1.5,
-          "outputPerMTokUsd": 9,
-          "cacheReadPerMTokUsd": 0.15
+          "inputPerMTokUsd": 0.75,
+          "outputPerMTokUsd": 3.75,
+          "cacheReadPerMTokUsd": 0.075,
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.5 Flash: Standard paid tier; changelog says gemini-flash-latest currently points here; USD per 1M input/output/cache-read tokens",
+        "sourceRef": "https://aistudio.google.com/docs/pricing (read 2026-12-29) — served by `gemini-3.6-flash` at its rates (https://aistudio.google.com/docs/deprecations, read 2026-12-29)",
         "confidence": "declared",
-        "observedAt": "2026-09-25T08:40:00Z"
+        "observedAt": "2026-12-29T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
+      "successor": {
+        "value": "gemini-3.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://aistudio.google.com/docs/deprecations (read 2026-12-29): no longer in Google AI Studio; the endpoint stays and routes requests to gemini-3.6-flash",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -80129,10 +80212,19 @@
         "value": {
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
-          "cacheReadPerMTokUsd": 0.075
+          "cacheReadPerMTokUsd": 0.075,
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.6 Flash: introductory Standard paid tier through 2026-12-31; 2027-01-01 rates $1.50/$7.50/$0.15; USD per 1M input/output/cache-read tokens",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.6 Flash: introductory Standard paid tier through 2026-12-31; 2027-01-01 rates $1.50/$7.50/$0.15; USD per 1M input/output/cache-read tokens — https://aistudio.google.com/docs/pricing (read 2026-12-29): this price holds through December 31, 2026; starting January 1, 2027 it is $1.50 input, $7.50 output, $0.15 cached",
         "confidence": "declared",
         "observedAt": "2026-09-25T08:40:00Z"
       },
@@ -80278,15 +80370,31 @@
         "value": {
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
-          "cacheReadPerMTokUsd": 0.075
+          "cacheReadPerMTokUsd": 0.075,
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.7 Flash: introductory Standard paid tier through 2026-12-31; 2027-01-01 rates $1.50/$7.50/$0.15; USD per 1M input/output/cache-read tokens",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.7 Flash: introductory Standard paid tier through 2026-12-31; 2027-01-01 rates $1.50/$7.50/$0.15; USD per 1M input/output/cache-read tokens — https://aistudio.google.com/docs/pricing (read 2026-12-29): this price holds through December 31, 2026; starting January 1, 2027 it is $1.50 input, $7.50 output, $0.15 cached — served by `gemini-3.8-flash` at its rates (https://aistudio.google.com/docs/deprecations and /docs/pricing, read 2026-12-29)",
         "confidence": "declared",
         "observedAt": "2026-09-25T08:40:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
+      "successor": {
+        "value": "gemini-3.8-flash",
+        "source": "official-doc",
+        "sourceRef": "https://aistudio.google.com/docs/deprecations (read 2026-12-29): no longer in Google AI Studio; the endpoint stays and routes requests to gemini-3.8-flash",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -80426,10 +80534,19 @@
         "value": {
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
-          "cacheReadPerMTokUsd": 0.075
+          "cacheReadPerMTokUsd": 0.075,
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.8 Flash: introductory Standard paid tier through 2026-12-31; 2027-01-01 rates $1.50/$7.50/$0.15; USD per 1M input/output/cache-read tokens",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.8 Flash: introductory Standard paid tier through 2026-12-31; 2027-01-01 rates $1.50/$7.50/$0.15; USD per 1M input/output/cache-read tokens — https://aistudio.google.com/docs/pricing (read 2026-12-29): this price holds through December 31, 2026; starting January 1, 2027 it is $1.50 input, $7.50 output, $0.15 cached",
         "confidence": "declared",
         "observedAt": "2026-09-25T08:40:00Z"
       },
@@ -81606,7 +81723,16 @@
         "value": {
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
-          "cacheReadPerMTokUsd": 0.075
+          "cacheReadPerMTokUsd": 0.075,
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
         "sourceRef": "https://aistudio.google.com/docs/deprecations (read 2026-12-23): requests to `gemini-2.5-pro` are served by `gemini-3.8-flash` at its rates; https://aistudio.google.com/docs/pricing (read 2026-12-23): Gemini 3.8 Flash, Standard: $0.75 / $3.75, caching $0.075 through December 31, 2026; $1.50 / $7.50 / $0.15 from January 1, 2027.",
@@ -82122,10 +82248,18 @@
         "value": {
           "inputPerMTokUsd": 2,
           "outputPerMTokUsd": 12,
-          "cacheReadPerMTokUsd": 0.2
+          "cacheReadPerMTokUsd": 0.2,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 200001,
+              "inputPerMTokUsd": 4,
+              "outputPerMTokUsd": 18,
+              "cacheReadPerMTokUsd": 0.4
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — current Gemini Developer API Standard tier for this model; the one-rate schema records the listed text/image/video or <=200K tier. standard prompts at or below 200K tokens; above 200K is $4.00 input, $18.00 output, and $0.40 cache read (retrieved 2026-09-19).",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — current Gemini Developer API Standard tier for this model; the one-rate schema records the listed text/image/video or <=200K tier. standard prompts at or below 200K tokens; above 200K is $4.00 input, $18.00 output, and $0.40 cache read (retrieved 2026-09-19). — https://aistudio.google.com/docs/pricing (read 2026-12-29): over 200k prompt tokens, $4 input, $18 output, $0.40 cached",
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
@@ -82248,6 +82382,7 @@
           "observedAt": "2026-09-25T08:40:00Z"
         },
         "efforts": [
+          "minimal",
           "low",
           "medium",
           "high"
@@ -82272,23 +82407,54 @@
           "sourceRef": "https://ai.google.dev/api/generate-content (read 2026-10-05) — `ThinkingConfig.includeThoughts`: \"Indicates whether to include thoughts in the response. If true, thoughts are returned only when available.\"; https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking (read 2026-10-05) — \"Thought summaries are supported in Gemini 2.5 and later models\", and this model is in that page's thinking list. The field is a BOOLEAN, recorded as its single enabling spelling, as on `google/gemini-2.5-pro`.",
           "confidence": "declared",
           "observedAt": "2026-10-05T00:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "thinkingConfig.thinkingLevel",
+            "levels": {
+              "minimal": "MINIMAL",
+              "low": "LOW",
+              "medium": "MEDIUM",
+              "high": "HIGH"
+            }
+          },
+          "source": "official-doc",
+          "sourceRef": "https://ai.google.dev/gemini-api/docs/generate-content/thinking — gemini-3.5-flash supports thinkingLevel minimal/low/medium/high; default medium (read 2026-09-25); https://docs.cloud.google.com/vertex-ai/generative-ai/docs/thinking (read 2026-11-24): \"The `thinking_budget` parameter is deprecated for Gemini 3 and later models\". The enum spellings are generateContent's; https://aistudio.google.com/docs/deprecations (read 2026-12-29): the endpoint routes to gemini-3.6-flash, which https://aistudio.google.com/docs/thinking (read 2026-12-29) gives levels minimal/low/medium/high",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
         }
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 1.5,
-          "outputPerMTokUsd": 9,
-          "cacheReadPerMTokUsd": 0.15
+          "inputPerMTokUsd": 0.75,
+          "outputPerMTokUsd": 3.75,
+          "cacheReadPerMTokUsd": 0.075,
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.5 Flash: Standard paid tier; changelog says gemini-flash-latest currently points here; USD per 1M input/output/cache-read tokens",
+        "sourceRef": "https://aistudio.google.com/docs/pricing (read 2026-12-29) — served by `gemini-3.6-flash` at its rates (https://aistudio.google.com/docs/deprecations, read 2026-12-29)",
         "confidence": "declared",
-        "observedAt": "2026-09-25T08:40:00Z"
+        "observedAt": "2026-12-29T00:00:00Z"
       },
       "unsupportedParameters": [
         "candidate_count"
       ],
-      "status": "candidate",
+      "status": "deprecated",
+      "successor": {
+        "value": "gemini-3.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://aistudio.google.com/docs/deprecations (read 2026-12-29): no longer in Google AI Studio; the endpoint stays and routes requests to gemini-3.6-flash",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -82601,10 +82767,19 @@
         "value": {
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
-          "cacheReadPerMTokUsd": 0.075
+          "cacheReadPerMTokUsd": 0.075,
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.6 Flash: introductory Standard paid tier through 2026-12-31; 2027-01-01 rates $1.50/$7.50/$0.15; USD per 1M input/output/cache-read tokens",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.6 Flash: introductory Standard paid tier through 2026-12-31; 2027-01-01 rates $1.50/$7.50/$0.15; USD per 1M input/output/cache-read tokens — https://aistudio.google.com/docs/pricing (read 2026-12-29): this price holds through December 31, 2026; starting January 1, 2027 it is $1.50 input, $7.50 output, $0.15 cached",
         "confidence": "declared",
         "observedAt": "2026-09-25T08:40:00Z"
       },
@@ -82742,23 +82917,53 @@
           "sourceRef": "https://ai.google.dev/api/generate-content (read 2026-10-05) — `ThinkingConfig.includeThoughts`: \"Indicates whether to include thoughts in the response. If true, thoughts are returned only when available.\"; https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking (read 2026-10-05) — \"Thought summaries are supported in Gemini 2.5 and later models\", and this model is in that page's thinking list. The field is a BOOLEAN, recorded as its single enabling spelling, as on `google/gemini-2.5-pro`.",
           "confidence": "declared",
           "observedAt": "2026-10-05T00:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "thinkingConfig.thinkingLevel",
+            "levels": {
+              "low": "LOW",
+              "medium": "MEDIUM",
+              "high": "HIGH"
+            }
+          },
+          "source": "official-doc",
+          "sourceRef": "https://ai.google.dev/gemini-api/docs/generate-content/thinking — gemini-3.7-flash supports thinkingLevel low/medium/high; default medium (read 2026-09-25); https://docs.cloud.google.com/vertex-ai/generative-ai/docs/thinking (read 2026-11-24): \"The `thinking_budget` parameter is deprecated for Gemini 3 and later models\". The enum spellings are generateContent's; https://aistudio.google.com/docs/deprecations (read 2026-12-29): the endpoint routes to gemini-3.8-flash, which https://aistudio.google.com/docs/thinking (read 2026-12-29) gives levels low/medium/high",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
         }
       },
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
-          "cacheReadPerMTokUsd": 0.075
+          "cacheReadPerMTokUsd": 0.075,
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — current Gemini Developer API Standard tier for this model; the one-rate schema records the listed text/image/video or <=200K tier. standard rates through December 31, 2026; they increase to $1.50 input, $7.50 output, and $0.15 cache read on January 1, 2027 (retrieved 2026-09-19).",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — current Gemini Developer API Standard tier for this model; the one-rate schema records the listed text/image/video or <=200K tier. standard rates through December 31, 2026; they increase to $1.50 input, $7.50 output, and $0.15 cache read on January 1, 2027 (retrieved 2026-09-19). — https://aistudio.google.com/docs/pricing (read 2026-12-29): this price holds through December 31, 2026; starting January 1, 2027 it is $1.50 input, $7.50 output, $0.15 cached — served by `gemini-3.8-flash` at its rates (https://aistudio.google.com/docs/deprecations and /docs/pricing, read 2026-12-29)",
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
       "unsupportedParameters": [
         "candidate_count"
       ],
-      "status": "candidate",
+      "status": "deprecated",
+      "successor": {
+        "value": "gemini-3.8-flash",
+        "source": "official-doc",
+        "sourceRef": "https://aistudio.google.com/docs/deprecations (read 2026-12-29): no longer in Google AI Studio; the endpoint stays and routes requests to gemini-3.8-flash",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -82908,10 +83113,19 @@
         "value": {
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
-          "cacheReadPerMTokUsd": 0.075
+          "cacheReadPerMTokUsd": 0.075,
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing (retrieved 2026-09-08) — Gemini 3.8 Flash, Standard paid tier, per 1M tokens: input \"$0.75 through December 31, 2026. $1.50 starting January 1, 2027\", output \"$3.75 through December 31, 2026. $7.50 starting January 1, 2027\", context caching \"$0.075 through December 31, 2026. $0.15 starting January 1, 2027\". TIERED IN TIME, which `ModelPricing` cannot express: the CURRENT (through 2026-12-31) rate is recorded, so from 2027-01-01 this row UNDER-reports by exactly 2x on every field until it is re-fetched — a disclosed schema gap (PROVENANCE.md), stated here so it travels with the data rather than living in a changelog. The Batch (50%), Flex and Priority tiers are separate rate cards and are not folded in. `cacheReadPerMTokUsd` carries the page's \"context caching\" rate, the same reading `google/gemini-2.5-pro` uses; the page publishes no cache-WRITE rate, so that key is absent. P7a: this row shipped unpriced from P6.6, whose allowed page set did not include this one.",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing (retrieved 2026-09-08) — Gemini 3.8 Flash, Standard paid tier, per 1M tokens: input \"$0.75 through December 31, 2026. $1.50 starting January 1, 2027\", output \"$3.75 through December 31, 2026. $7.50 starting January 1, 2027\", context caching \"$0.075 through December 31, 2026. $0.15 starting January 1, 2027\". TIERED IN TIME, which `ModelPricing` cannot express: the CURRENT (through 2026-12-31) rate is recorded, so from 2027-01-01 this row UNDER-reports by exactly 2x on every field until it is re-fetched — a disclosed schema gap (PROVENANCE.md), stated here so it travels with the data rather than living in a changelog. The Batch (50%), Flex and Priority tiers are separate rate cards and are not folded in. `cacheReadPerMTokUsd` carries the page's \"context caching\" rate, the same reading `google/gemini-2.5-pro` uses; the page publishes no cache-WRITE rate, so that key is absent. P7a: this row shipped unpriced from P6.6, whose allowed page set did not include this one. — https://aistudio.google.com/docs/pricing (read 2026-12-29): this price holds through December 31, 2026; starting January 1, 2027 it is $1.50 input, $7.50 output, $0.15 cached",
         "confidence": "declared",
         "observedAt": "2026-09-08T00:00:00Z"
       },
@@ -83879,9 +84093,23 @@
           "observedAt": "2026-09-25T08:40:00Z"
         },
         "efforts": [
+          "minimal",
           "high"
         ],
-        "continuation": "none"
+        "continuation": "none",
+        "effortRequest": {
+          "value": {
+            "field": "thinkingConfig.thinkingLevel",
+            "levels": {
+              "minimal": "MINIMAL",
+              "high": "HIGH"
+            }
+          },
+          "source": "official-doc",
+          "sourceRef": "https://gemma.ai/deployment/gemini-api/ (where https://ai.google.dev/gemma/docs/core/gemma_on_gemini_api redirects; read 2026-12-29): Gemma 4's thinking is controlled with a thinking level, \"high\" to enable it and \"minimal\" to disable it; the enum spellings are generateContent's",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -83947,9 +84175,23 @@
           "observedAt": "2026-09-25T08:40:00Z"
         },
         "efforts": [
+          "minimal",
           "high"
         ],
-        "continuation": "none"
+        "continuation": "none",
+        "effortRequest": {
+          "value": {
+            "field": "thinkingConfig.thinkingLevel",
+            "levels": {
+              "minimal": "MINIMAL",
+              "high": "HIGH"
+            }
+          },
+          "source": "official-doc",
+          "sourceRef": "https://gemma.ai/deployment/gemini-api/ (where https://ai.google.dev/gemma/docs/core/gemma_on_gemini_api redirects; read 2026-12-29): Gemma 4's thinking is controlled with a thinking level, \"high\" to enable it and \"minimal\" to disable it; the enum spellings are generateContent's",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -90722,7 +90964,13 @@
           "confidence": "declared",
           "observedAt": "2026-09-25T10:38:08Z"
         },
-        "efforts": [],
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
@@ -90732,6 +90980,35 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://dev.meta.ai/docs/protocols/messages (read 2026-10-29): assistant replay accepts \"thinking / redacted_thinking: prior reasoning. `redacted_thinking` carries the encrypted blob; replay it to preserve chain of thought\"; response \"reasoning maps to `thinking` (`encrypted_content` maps to `redacted_thinking`)\". The Anthropic adapter replays both block types verbatim on the producing model's next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `output_config.effort` takes low, medium, high, xhigh and max; https://dev.meta.ai/docs/reasoning names the models that take `max`."
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `thinking.display` takes summarized and omitted."
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/protocols/messages (read 2026-12-29): `display` summarized returns a thinking summary."
         }
       },
       "pricing": {
@@ -90757,7 +91034,9 @@
         "stop_sequences",
         "top_k",
         "container",
-        "inference_geo"
+        "inference_geo",
+        "thinking.type.disabled",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -90852,7 +91131,13 @@
           "confidence": "inferred",
           "observedAt": "2026-09-25T10:38:08Z"
         },
-        "efforts": [],
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
@@ -90862,6 +91147,35 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://dev.meta.ai/docs/protocols/messages (read 2026-12-23): assistant replay accepts \"thinking / redacted_thinking: prior reasoning. `redacted_thinking` carries the encrypted blob; replay it to preserve chain of thought\"; response \"reasoning maps to `thinking` (`encrypted_content` maps to `redacted_thinking`)\". The Anthropic adapter replays both block types verbatim on the producing model's next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `output_config.effort` takes low, medium, high, xhigh and max; https://dev.meta.ai/docs/reasoning names the models that take `max`."
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `thinking.display` takes summarized and omitted."
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/protocols/messages (read 2026-12-29): `display` summarized returns a thinking summary."
         }
       },
       "pricing": {
@@ -90879,7 +91193,9 @@
         "stop_sequences",
         "top_k",
         "container",
-        "inference_geo"
+        "inference_geo",
+        "thinking.type.disabled",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "maxOutputTokens": {
@@ -90974,7 +91290,12 @@
           "confidence": "declared",
           "observedAt": "2026-09-25T10:38:08Z"
         },
-        "efforts": [],
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
@@ -90984,6 +91305,35 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://dev.meta.ai/docs/protocols/messages (read 2026-10-29): assistant replay accepts \"thinking / redacted_thinking: prior reasoning. `redacted_thinking` carries the encrypted blob; replay it to preserve chain of thought\"; response \"reasoning maps to `thinking` (`encrypted_content` maps to `redacted_thinking`)\". The Anthropic adapter replays both block types verbatim on the producing model's next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `output_config.effort` takes low, medium, high, xhigh and max; https://dev.meta.ai/docs/reasoning names the models that take `max`."
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `thinking.display` takes summarized and omitted."
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/protocols/messages (read 2026-12-29): `display` summarized returns a thinking summary."
         }
       },
       "pricing": {
@@ -91001,7 +91351,9 @@
         "stop_sequences",
         "top_k",
         "container",
-        "inference_geo"
+        "inference_geo",
+        "thinking.type.disabled",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "muse-spark-1.1",
@@ -91089,7 +91441,12 @@
           "confidence": "declared",
           "observedAt": "2026-09-25T10:38:08Z"
         },
-        "efforts": [],
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
@@ -91099,6 +91456,35 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://dev.meta.ai/docs/protocols/messages (read 2026-10-29): assistant replay accepts \"thinking / redacted_thinking: prior reasoning. `redacted_thinking` carries the encrypted blob; replay it to preserve chain of thought\"; response \"reasoning maps to `thinking` (`encrypted_content` maps to `redacted_thinking`)\". The Anthropic adapter replays both block types verbatim on the producing model's next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `output_config.effort` takes low, medium, high, xhigh and max; https://dev.meta.ai/docs/reasoning names the models that take `max`."
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `thinking.display` takes summarized and omitted."
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/protocols/messages (read 2026-12-29): `display` summarized returns a thinking summary."
         }
       },
       "pricing": {
@@ -91116,7 +91502,9 @@
         "stop_sequences",
         "top_k",
         "container",
-        "inference_geo"
+        "inference_geo",
+        "thinking.type.disabled",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "muse-spark-1.2",
@@ -91204,7 +91592,13 @@
           "confidence": "declared",
           "observedAt": "2026-09-25T10:38:08Z"
         },
-        "efforts": [],
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
         "continuation": "opaque-provider-state",
         "continuationDomain": {
           "value": [
@@ -91214,6 +91608,35 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://dev.meta.ai/docs/protocols/messages (read 2026-10-29): assistant replay accepts \"thinking / redacted_thinking: prior reasoning. `redacted_thinking` carries the encrypted blob; replay it to preserve chain of thought\"; response \"reasoning maps to `thinking` (`encrypted_content` maps to `redacted_thinking`)\". The Anthropic adapter replays both block types verbatim on the producing model's next request. Why the domain is NARROW: the state is valid only for the model that produced it on this route -- a different model, or the same model at another provider (a different credential and account), never receives it, and the history renderer strips it there.",
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
+        },
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `output_config.effort` takes low, medium, high, xhigh and max; https://dev.meta.ai/docs/reasoning names the models that take `max`."
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/api-reference/messages/create-message (read 2026-12-29): `thinking.display` takes summarized and omitted."
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z",
+          "sourceRef": "https://dev.meta.ai/docs/protocols/messages (read 2026-12-29): `display` summarized returns a thinking summary."
         }
       },
       "pricing": {
@@ -91231,7 +91654,9 @@
         "stop_sequences",
         "top_k",
         "container",
-        "inference_geo"
+        "inference_geo",
+        "thinking.type.disabled",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "muse-spark-1.3",
@@ -91586,7 +92011,8 @@
           "high",
           "xhigh"
         ],
-        "continuation": "none"
+        "continuation": "none",
+        "defaultEffort": "high"
       },
       "pricing": {
         "value": {
@@ -91703,7 +92129,8 @@
           "high",
           "xhigh"
         ],
-        "continuation": "none"
+        "continuation": "none",
+        "defaultEffort": "high"
       },
       "pricing": {
         "value": {
@@ -91938,7 +92365,8 @@
           "xhigh",
           "max"
         ],
-        "continuation": "none"
+        "continuation": "none",
+        "defaultEffort": "high"
       },
       "pricing": {
         "value": {
@@ -99695,6 +100123,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Codestral, deprecated 2026-11-30, retirement 2026-12-31; no replacement named.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -99791,6 +100226,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Codestral, deprecated 2026-11-30, retirement 2026-12-31; no replacement named.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -100534,6 +100976,20 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "endsOn": {
+        "value": "2027-04-30",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Large 3, deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "successor": {
+        "value": "mistral-large-4",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Large 3, deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -100963,6 +101419,20 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "endsOn": {
+        "value": "2027-04-30",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Medium 3.5, deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "successor": {
+        "value": "mistral-large-4",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Medium 3.5, deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -101104,6 +101574,20 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "endsOn": {
+        "value": "2027-04-30",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Medium 3.5 (`mistral-medium-latest`), deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "successor": {
+        "value": "mistral-large-4",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Medium 3.5 (`mistral-medium-latest`), deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -125577,10 +126061,28 @@
               "cacheReadPerMTokUsd": 2.4,
               "cacheWritePerMTokUsd": 60
             }
+          ],
+          "changes": [
+            {
+              "from": "2027-03-01T00:00:00Z",
+              "inputPerMTokUsd": 48,
+              "outputPerMTokUsd": 240,
+              "cacheReadPerMTokUsd": 2.4,
+              "cacheWritePerMTokUsd": 60,
+              "longContextTiers": [
+                {
+                  "minPromptTokens": 272001,
+                  "inputPerMTokUsd": 96,
+                  "outputPerMTokUsd": 360,
+                  "cacheReadPerMTokUsd": 4.8,
+                  "cacheWritePerMTokUsd": 120
+                }
+              ]
+            }
           ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/fast-mode (read 2026-12-10): \"To opt in to Fast mode for an individual request, set the `service_tier` parameter to `fast`\" (Responses and Chat Completions; a ramp-limited request may be served at standard and answers `service_tier: \"default\"`); https://developers.openai.com/api/docs/guides/ultrafast-mode: \"Set `model` to `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, or `gpt-6.1-sol`\" with `service_tier: \"ultrafast\"` (Responses API). Prices: https://developers.openai.com/api/docs/pricing?latest-pricing=fast, short-context input / cached / output per 1M; Ultrafast GPT-6.2 at the promotion rate (3x Standard through 2027-02-28, 6x from 2027-03-01). Cache writes and long-context tiers are the base row's rates times the mode's input multiplier (the page lists short context only).",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/fast-mode (read 2026-12-10): \"To opt in to Fast mode for an individual request, set the `service_tier` parameter to `fast`\" (Responses and Chat Completions; a ramp-limited request may be served at standard and answers `service_tier: \"default\"`); https://developers.openai.com/api/docs/guides/ultrafast-mode: \"Set `model` to `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, or `gpt-6.1-sol`\" with `service_tier: \"ultrafast\"` (Responses API). Prices: https://developers.openai.com/api/docs/pricing?latest-pricing=fast, short-context input / cached / output per 1M; Ultrafast GPT-6.2 at the promotion rate (3x Standard through 2027-02-28, 6x from 2027-03-01). Cache writes and long-context tiers are the base row's rates times the mode's input multiplier (the page lists short context only). — https://developers.openai.com/api/docs/guides/ultrafast-mode (read 2026-12-29): from March 1, 2027 Ultrafast costs 6x the Standard rate",
         "observedAt": "2026-12-10T00:00:00Z",
         "confidence": "declared"
       },
@@ -126300,10 +126802,28 @@
               "cacheReadPerMTokUsd": 0.6,
               "cacheWritePerMTokUsd": 15
             }
+          ],
+          "changes": [
+            {
+              "from": "2027-03-01T00:00:00Z",
+              "inputPerMTokUsd": 12,
+              "outputPerMTokUsd": 60,
+              "cacheReadPerMTokUsd": 0.6,
+              "cacheWritePerMTokUsd": 15,
+              "longContextTiers": [
+                {
+                  "minPromptTokens": 272001,
+                  "inputPerMTokUsd": 24,
+                  "outputPerMTokUsd": 90,
+                  "cacheReadPerMTokUsd": 1.2,
+                  "cacheWritePerMTokUsd": 30
+                }
+              ]
+            }
           ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/fast-mode (read 2026-12-10): \"To opt in to Fast mode for an individual request, set the `service_tier` parameter to `fast`\" (Responses and Chat Completions; a ramp-limited request may be served at standard and answers `service_tier: \"default\"`); https://developers.openai.com/api/docs/guides/ultrafast-mode: \"Set `model` to `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, or `gpt-6.1-sol`\" with `service_tier: \"ultrafast\"` (Responses API). Prices: https://developers.openai.com/api/docs/pricing?latest-pricing=fast, short-context input / cached / output per 1M; Ultrafast GPT-6.2 at the promotion rate (3x Standard through 2027-02-28, 6x from 2027-03-01). Cache writes and long-context tiers are the base row's rates times the mode's input multiplier (the page lists short context only).",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/fast-mode (read 2026-12-10): \"To opt in to Fast mode for an individual request, set the `service_tier` parameter to `fast`\" (Responses and Chat Completions; a ramp-limited request may be served at standard and answers `service_tier: \"default\"`); https://developers.openai.com/api/docs/guides/ultrafast-mode: \"Set `model` to `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, or `gpt-6.1-sol`\" with `service_tier: \"ultrafast\"` (Responses API). Prices: https://developers.openai.com/api/docs/pricing?latest-pricing=fast, short-context input / cached / output per 1M; Ultrafast GPT-6.2 at the promotion rate (3x Standard through 2027-02-28, 6x from 2027-03-01). Cache writes and long-context tiers are the base row's rates times the mode's input multiplier (the page lists short context only). — https://developers.openai.com/api/docs/guides/ultrafast-mode (read 2026-12-29): from March 1, 2027 Ultrafast costs 6x the Standard rate",
         "observedAt": "2026-12-10T00:00:00Z",
         "confidence": "declared"
       },
@@ -179215,7 +179735,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "blocked",
       "canonicalModelId": "deepseek-v4-flash",
       "modelFamily": "deepseek",
       "strength": "medium"
@@ -179276,7 +179796,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "blocked",
       "canonicalModelId": "deepseek-v4-pro",
       "modelFamily": "deepseek",
       "strength": "strong"
@@ -179337,7 +179857,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "blocked",
       "canonicalModelId": "glm-5.1-fp8",
       "modelFamily": "glm",
       "strength": "strong"
@@ -179398,7 +179918,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "blocked",
       "canonicalModelId": "qwen3.6-35b-a3b",
       "modelFamily": "qwen",
       "strength": "weak"

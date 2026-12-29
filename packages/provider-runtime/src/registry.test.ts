@@ -100,13 +100,20 @@ describe("createRegistry — resolution", () => {
     for (const model of catalog.models) {
       // `deprecated` (2026-09-25 refresh) is a vendor-retired row: listings and slots drop it, but the registry
       // still resolves it so a stored tag fails at the vendor rather than as an unknown key.
-      expect([model.key, model.status]).toEqual([model.key, model.status === "experimental" || model.status === "deprecated" ? model.status : "candidate"]);
-      if (blockedProviders.has(model.providerId)) {
-        expect(failure(fullRegistry().resolve({ model: model.key })).code).toBe("blocked");
+      expect([model.key, model.status]).toEqual([model.key, model.status === "experimental" || model.status === "deprecated" || model.status === "blocked" ? model.status : "candidate"]);
+      if (blockedProviders.has(model.providerId) || model.status === "blocked") {
+        expect([model.key, failure(fullRegistry().resolve({ model: model.key })).code]).toEqual([model.key, "blocked"]);
         continue;
       }
       expect(ok(fullRegistry().resolve({ model: model.key })).modelKey).toBe(model.key);
     }
+  });
+
+  test("a model the catalog marks blocked is refused with what to do about it", () => {
+    expect(failure(fullRegistry().resolve({ model: "vertex/DeepSeek-V4-Pro" }))).toMatchObject({
+      code: "blocked",
+      message: 'model "vertex/DeepSeek-V4-Pro" can\'t be reached through the "vertex" provider; pick another model',
+    });
   });
 
   test("`blocked` is the ONLY status the registry refuses, and a blocked PROVIDER refuses too", () => {
@@ -364,6 +371,14 @@ describe("estimateCostUsd (R6-H)", () => {
     unsupportedParameters: [],
     status: "supported",
     ...over,
+  });
+
+  test("a price with an announced change is counted at the rate of the request's day", () => {
+    const value = { inputPerMTokUsd: 3, outputPerMTokUsd: 15, validUntil: "2027-01-01T00:00:00Z", changes: [{ from: "2027-01-01T00:00:00Z", inputPerMTokUsd: 6, outputPerMTokUsd: 30 }] };
+    const dated = priced({ pricing: { value, source: "official-doc", confidence: "verified" } });
+    const usage = { inputTokens: 1_000_000, outputTokens: 1_000_000 };
+    expect(estimateCostUsd(usage, dated, new Date("2026-12-31T23:59:59Z")).costUsd).toBeCloseTo(18, 10);
+    expect(estimateCostUsd(usage, dated, new Date("2027-01-01T00:00:00Z")).costUsd).toBeCloseTo(36, 10);
   });
 
   test("prices a turn from the descriptor's own list prices", () => {

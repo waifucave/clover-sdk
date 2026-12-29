@@ -654,7 +654,8 @@ export class ResponsesSocketTurn {
         closeChainSocket(this.chain);
         return { ok: false, reason: "closed" };
       }
-      // Changing transports cannot repair the request or the account. Surface the refusal once.
+      // Changing transports cannot repair the request or the account: the frame is handed on. The turn driver sends
+      // again the ones a wait mends (`openResponsesAnswer`); the rest are told once.
       if (["bad_request", "billing", "rate_limit"].includes(streamFailure(parsed).code)) return { ok: true, frame: text };
       return { ok: false, reason: "other" };
     }

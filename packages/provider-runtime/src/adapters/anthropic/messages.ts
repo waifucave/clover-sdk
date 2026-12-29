@@ -1266,6 +1266,13 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     }
   }
 
+  // Meta's Messages dialect caches for five minutes and no longer ("Only the 5m TTL is supported",
+  // https://dev.meta.ai/docs/api-reference/messages/create-message), so a session's longer life isn't asked there.
+  if (descriptor?.providerId === "meta-anthropic") {
+    const { cacheTtl: _system, messageCacheTtl: _message, ...rest } = req;
+    req = rest;
+  }
+
   // Parameters the row says this model rejects.
   for (const parameter of descriptor?.unsupportedParameters ?? []) {
     if (parameter === "thinking" && (req.thinking !== undefined || req.effort !== undefined)) {
@@ -1336,7 +1343,10 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     const rowDefault = Math.min(opts.defaultMaxOutputTokens ?? ANTHROPIC_ROW_DEFAULT_MAX_TOKENS, rowMax);
     maxTokens = budget !== undefined && budget + rowDefault > rowDefault ? Math.min(rowMax, budget + rowDefault) : rowDefault;
   } else {
-    const fallbackMax = opts.defaultMaxOutputTokens ?? ANTHROPIC_DEFAULT_MAX_TOKENS;
+    // Meta publishes no maximum for its Spark rows, whose models always reason: 4K would end most answers
+    // inside the thinking, so they get `ANTHROPIC_ROW_DEFAULT_MAX_TOKENS`, Winter's own default for the big
+    // Claude rows. It is not a figure of Meta's.
+    const fallbackMax = opts.defaultMaxOutputTokens ?? (descriptor?.providerId === "meta-anthropic" ? ANTHROPIC_ROW_DEFAULT_MAX_TOKENS : ANTHROPIC_DEFAULT_MAX_TOKENS);
     maxTokens = budget !== undefined ? budget + fallbackMax : fallbackMax;
   }
   if (purpose === "count") {
@@ -2130,7 +2140,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             if (!speedLimited) break;
             const limited = normalizeHttpError(res.status, res.headers, await readRefusalBody(res));
             if (!limited.retryable) throw new ProviderRequestError(limited);
-            if (!waitedForSpeed && limited.retryAfterMs !== undefined && limited.retryAfterMs <= FAST_RETRY_MAX_MS) {
+            if (!waitedForSpeed && !limited.noResend && limited.retryAfterMs !== undefined && limited.retryAfterMs <= FAST_RETRY_MAX_MS) {
               waitedForSpeed = true;
               if (!(await sleepFor(limited.retryAfterMs, signal))) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
               continue;
@@ -2368,6 +2378,13 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             const usage = payload["usage"] as Record<string, unknown> | undefined;
             if (typeof usage?.["output_tokens"] === "number") outputTokens = usage["output_tokens"];
             if (typeof usage?.["input_tokens"] === "number") inputTokens = usage["input_tokens"];
+            // These counts are cumulative, the cache's too: a server tool's loop grows them past the start's. A smaller
+            // one (an endpoint that sends zeros here) doesn't take back what the start reported.
+            const grown = (seen: number | undefined, told: unknown): number | undefined => (typeof told === "number" && told > (seen ?? -1) ? told : seen);
+            cacheReadTokens = grown(cacheReadTokens, usage?.["cache_read_input_tokens"]);
+            cacheWriteTokens = grown(cacheWriteTokens, usage?.["cache_creation_input_tokens"]);
+            const hour = (usage?.["cache_creation"] as Record<string, unknown> | undefined)?.["ephemeral_1h_input_tokens"];
+            if (typeof hour === "number" && hour > (cacheWrite1hTokens ?? 0)) cacheWrite1hTokens = hour;
             if (typeof usage?.["speed"] === "string") reportedSpeed = usage["speed"];
             // A reply a fallback model wrote is not stored in the thread (the page's "Use fallbacks with a thread").
             if (Array.isArray(usage?.["iterations"]) && (usage["iterations"] as unknown[]).some((i) => i !== null && typeof i === "object" && (i as Record<string, unknown>)["type"] === "fallback_message")) holder.fallbackModel = true;

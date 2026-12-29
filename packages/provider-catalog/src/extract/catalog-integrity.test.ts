@@ -350,6 +350,23 @@ describe("2026-12-23 refresh", () => {
     expect([successorOf(catalog, "xai/grok-4.7"), successorOf(catalog, "xai/none")]).toEqual([undefined, undefined]);
   });
 
+  test("Meta's removed contributor models name no successor: nobody is moved to a dearer model without choosing it", () => {
+    for (const version of ["1.2", "1.3"]) {
+      const contributor = catalog.models.find((m) => m.key === `meta/muse-spark-${version}-contributor`)!;
+      expect([contributor.key, contributor.status, contributor.successor, successorOf(catalog, contributor.key)]).toEqual([contributor.key, "deprecated", undefined, undefined]);
+    }
+  });
+
+  test("Gemini 3.1 Pro costs more for a prompt over 200,000 tokens (https://ai.google.dev/gemini-api/docs/pricing, read 2026-12-29)", () => {
+    for (const key of ["google/gemini-3.1-pro-preview", "google-openai/gemini-3.1-pro-preview"]) {
+      expect([key, row(key).pricing?.value.longContextTiers]).toEqual([key, [{ minPromptTokens: 200_001, inputPerMTokUsd: 4, outputPerMTokUsd: 18, cacheReadPerMTokUsd: 0.4 }]]);
+    }
+  });
+
+  test("Nova Micro, Lite and Pro answer with up to 10K tokens, as their Bedrock model cards say (read 2026-12-29)", () => {
+    for (const id of ["micro", "lite", "pro"]) expect([id, row(`bedrock/amazon.nova-${id}-v1:0`).maxOutputTokens?.value]).toEqual([id, 10_000]);
+  });
+
   test("a model with an announced end is served until that day, and has its successor from then on, whatever the catalog's age", () => {
     const on = (key: string, day: string) => [modelEnded(row(key), new Date(`${day}T12:00:00Z`)), successorOf(catalog, key, new Date(`${day}T12:00:00Z`))?.key];
     expect(row("openai/gpt-4o").status).toBe("candidate");
@@ -377,6 +394,7 @@ describe("2026-12-23 refresh", () => {
       "console/claude-opus-4.5 2027-01-22", "google-openai/gemini-3.1-flash-lite 2027-05-07", "google/gemini-3.1-flash-lite 2027-05-07",
       "internlm/intern-latest 2027-01-26",
       "internlm/intern-s2 2027-01-26",
+      "mistral/codestral-2508 2026-12-31", "mistral/codestral-latest 2026-12-31", "mistral/mistral-large-2512 2027-04-30", "mistral/mistral-medium-3-5 2027-04-30", "mistral/mistral-medium-latest 2027-04-30",
       "moonshot-cn/kimi-k2.6 2026-12-31", "moonshot-cn/kimi-k2.7-code 2026-12-31", "moonshot-cn/kimi-k2.7-code-highspeed 2026-12-31", "moonshot/kimi-k2.6 2026-12-31", "moonshot/kimi-k2.7-code 2026-12-31", "moonshot/kimi-k2.7-code-highspeed 2026-12-31",
       "openai/gpt-4.1 2027-01-14", "openai/gpt-4.1-mini 2027-01-14", "openai/gpt-4o 2027-01-14", "openai/gpt-4o-2024-11-20 2027-01-14", "openai/gpt-4o-mini 2027-01-14",
       "openai/gpt-5.1 2027-04-01", "openai/gpt-5.3-codex 2027-04-01", "openai/gpt-5.4-nano 2027-04-01", "vertex-anthropic/claude-haiku-4-5@20251001 2027-02-28", "vertex/gemini-3.6-flash 2027-01-28", "vertex/gemini-3.7-flash 2027-01-28",
@@ -1683,7 +1701,7 @@ describe("pricing (R6-H, R6-9)", () => {
   test("a Gemini id Google now routes to a newer model is deprecated and priced as the model that serves it", () => {
     // 2026-12-23: gemini-2.5-pro's own tiered price ended with its shutdown on 2026-12-01.
     for (const p of ["google", "google-openai"]) {
-      for (const [old, now] of [["gemini-2.5-pro", "gemini-3.8-flash"], ["gemini-2.5-flash", "gemini-3.5-flash-lite"], ["gemini-4-argon", "gemini-4-carbon"]] as const) {
+      for (const [old, now] of [["gemini-2.5-pro", "gemini-3.8-flash"], ["gemini-2.5-flash", "gemini-3.5-flash-lite"], ["gemini-4-argon", "gemini-4-carbon"], ["gemini-3.5-flash", "gemini-3.6-flash"], ["gemini-3.7-flash", "gemini-3.8-flash"]] as const) {
         const row = catalog.models.find((m) => m.key === `${p}/${old}`)!;
         expect([row.key, row.status]).toEqual([row.key, "deprecated"]);
         expect(row.pricing!.value).toEqual(catalog.models.find((m) => m.key === `google/${now}`)!.pricing!.value);
@@ -1701,8 +1719,8 @@ describe("standing floors", () => {
 
   test("no row is `supported` — upstream presence promotes nothing (WS-13 §13)", () => {
     // `deprecated` (2026-09-25 refresh) is a vendor-retired row kept so its key stays known (listings and slots drop it);
-    // a demotion, never a promotion — see validate.test.ts.
-    for (const model of catalog.models) expect(["candidate", "experimental", "deprecated"]).toContain(model.status);
+    // a demotion, never a promotion — see validate.test.ts. `blocked` (no path reaches the row) is one too.
+    for (const model of catalog.models) expect(["candidate", "experimental", "deprecated", "blocked"]).toContain(model.status);
     // R6-16: the native-cloud families enter as `experimental`, and only where an adapter is live.
     const experimental = catalog.models.filter((m) => m.status === "experimental").map((m) => m.providerId);
     expect([...new Set(experimental)].sort()).toEqual(["azure-openai", "vertex"]);
@@ -1952,12 +1970,10 @@ describe("review round 1 — the three Importants, pinned where they broke", () 
     }
   });
 
-  test("the four Vertex MaaS partner rows are `candidate`, not `experimental`", () => {
-    // `experimental` claims a live adapter serves the row. Partner models inherit the Gemini dialect
-    // from a silent upstream entry and are not served over GenerateContent — flagged for Lane B/N.
+  test("the four Vertex MaaS partner rows are not offered", () => {
     for (const id of ["DeepSeek-V4-Pro", "DeepSeek-V4-Flash", "GLM-5.1-FP8", "Qwen3.6-35B-A3B"]) {
       const row = catalog.models.find((m) => m.key === `vertex/${id}`)!;
-      expect([id, row.status]).toEqual([id, "candidate"]);
+      expect([id, row.status]).toEqual([id, "blocked"]);
     }
     expect(catalog.models.find((m) => m.key === "vertex/gemini-3.8-flash")!.status).toBe("experimental");
     expect(catalog.models.find((m) => m.key === "vertex/gemini-2.5-pro")!.status).toBe("deprecated"); // retired on Vertex 2026-10-20

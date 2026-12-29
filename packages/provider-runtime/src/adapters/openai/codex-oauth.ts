@@ -324,6 +324,8 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
         // R6-B: the retry itself is the pinned 429 path. What this ADDS is the subscription state,
         // which is the only thing `rate_limit` is allowed to describe.
         quota.noteRateLimit(retryAfterMs);
+        // Spent: a limit told inside a stream has no header of its own, and must not borrow this one.
+        retryAfterMs = undefined;
         q.push(quotaEvent(quota.state()));
       },
       onSuccess: () => {

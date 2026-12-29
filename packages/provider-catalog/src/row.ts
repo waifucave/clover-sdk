@@ -35,7 +35,7 @@ export const CATALOG_ROW_SCHEMA_VERSION = 1 as const;
  * change to the row's shape changes it; `row.test.ts` then fails until the version and this pin move
  * together.
  */
-export const CATALOG_ROW_SCHEMA_SHA256 = "1d0ea484a836d41ec60bbd9fc3d7e03fd3d995772fb0b13b9dc0f5458b8e0b6b";
+export const CATALOG_ROW_SCHEMA_SHA256 = "cf1f29013e9da42d15f55bb75c31c2fe8a6ab7059b314c873811acc038ef27dc";
 
 /** The row schema's `$id`: a name, not a URL to fetch (the schema ships in this package). */
 export const CATALOG_ROW_SCHEMA_ID = `urn:waifucave:clover:catalog-row:${CATALOG_ROW_SCHEMA_VERSION}`;

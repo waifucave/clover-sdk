@@ -492,10 +492,9 @@ USD per million tokens. This closes the seed's disclosed gap: `estimateCostUsd` 
    it (OpenAI and OpenRouter above 272K tokens, xAI above 200K). Gemini 2.5 Pro was the first such
    row; since its shutdown on 2026-12-01 Google serves the id from Gemini 3.8 Flash at that model's
    flat rate, and the row says so.
-2. **Gemini 3.8 Flash is tiered in TIME** (P7a). Its page states $0.75/$3.75/$0.075 "through
-   December 31, 2026" and exactly double from January 1, 2027. The current rate is recorded, so from
-   that date the row under-reports by 2x until it is re-fetched. Its `-lite` sibling carries no such
-   schedule, and its row says so — the disclosure is each row's own evidence, never boilerplate.
+2. **A price that changes on an announced day holds both rates** (`changes`, read through `pricingAt`):
+   Gemini 3.6, 3.7 and 3.8 Flash and the ids priced as them ($0.75/$3.75/$0.075 through December 31, 2026,
+   $1.50/$7.50/$0.15 from January 1, 2027) and GPT-6.2 Ultrafast (3x Standard, 6x from March 1, 2027).
 3. **Claude Fable 5.1 has two cache-write durations** (P7a): $12.50/MTok for the 5-minute write and
    $20/MTok for the 1-hour one. The 5m rate is recorded, matching every other Anthropic row here;
    the 1h rate has no field. Its cache READ is the vendor's documented 0.025x exception ($0.25/MTok,

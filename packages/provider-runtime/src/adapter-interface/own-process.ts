@@ -88,6 +88,7 @@ function toWireError(err: unknown): WireError {
       ...(e.status === undefined ? {} : { status: e.status }),
       ...(e.providerCode === undefined ? {} : { providerCode: e.providerCode }),
       ...(e.retryAfterMs === undefined ? {} : { retryAfterMs: e.retryAfterMs }),
+      ...(e.noResend === true ? { noResend: true as const } : {}),
       ...(e.contextOverflow === true ? { contextOverflow: true as const } : {}),
       ...(e.imageOverflow === true ? { imageOverflow: true as const } : {}),
     };

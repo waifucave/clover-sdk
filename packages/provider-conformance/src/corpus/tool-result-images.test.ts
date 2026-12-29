@@ -306,7 +306,8 @@ describe("Bedrock Converse", () => {
     });
     const messages = body["messages"] as Array<{ role: string; content: Array<Record<string, unknown>> }>;
     expect(messages.at(-1)!.content).toEqual([
-      { toolResult: { toolUseId: CALL_ID, content: [{ text: "[image: attached after the tool results]" }], status: "success" } },
+      // No `status` for another maker's model: "only supported by Amazon Nova and Anthropic Claude" (ToolResultBlock).
+      { toolResult: { toolUseId: CALL_ID, content: [{ text: "[image: attached after the tool results]" }] } },
       { text: `The image returned by tool call ${CALL_ID}:` },
       { image: { format: "png", source: { bytes: PNG_B64 } } },
     ]);
@@ -511,9 +512,10 @@ for (const [shape, history] of Object.entries(SHAPES)) {
         return harness.adapter.streamTurn(req(history, "meta.llama3-2-90b-instruct-v1:0"), harness.ctx);
       });
       expect((other["messages"] as Array<{ content: unknown[] }>).at(-1)!.content).toEqual([
-        { toolResult: { toolUseId: "call_a", content: [{ text: "[image: attached after the tool results]" }], status: "success" } },
-        { toolResult: { toolUseId: "call_b", content: [{ text: "a.png c.png" }], status: "success" } },
-        { toolResult: { toolUseId: "call_c", content: [{ text: "[image: attached after the tool results]" }], status: "success" } },
+        // No `status` for another maker's model: "only supported by Amazon Nova and Anthropic Claude" (ToolResultBlock).
+        { toolResult: { toolUseId: "call_a", content: [{ text: "[image: attached after the tool results]" }] } },
+        { toolResult: { toolUseId: "call_b", content: [{ text: "a.png c.png" }] } },
+        { toolResult: { toolUseId: "call_c", content: [{ text: "[image: attached after the tool results]" }] } },
         { text: "The image returned by tool call call_a:" },
         { image: { format: "png", source: { bytes: PNG_B64 } } },
         { text: "The image returned by tool call call_c:" },

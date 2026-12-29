@@ -19,7 +19,7 @@ import { FAST_RETRY, collect, descriptor, testContext } from "./testing.ts";
 
 type Out = { type: "text"; text: string } | { type: "call"; name: string; args: string } | { type: "reasoning"; enc: string };
 /** One generation: its outputs, or a failure the socket reports, or a drop after `response.created`. */
-type Step = { out: Out[]; failOnSocket?: boolean; invalidOnSocket?: boolean; dropAfterCreated?: boolean; hold?: boolean; silentOnSocket?: boolean };
+type Step = { out: Out[]; failOnSocket?: boolean; invalidOnSocket?: boolean; dropAfterCreated?: boolean; hold?: boolean; silentOnSocket?: boolean; failedOnSocket?: string };
 
 interface Recorded {
   transport: "http" | "ws";
@@ -114,7 +114,7 @@ function startFake(opts: { refuse?: boolean; hangUpgrade?: boolean; redirectUpgr
       const step = nextStep();
       const id = `resp_http_${++responses}`;
       recorded.push({ transport: "http", conn: 0, body, bytes: Buffer.byteLength(text), context: body["input"] as unknown[] });
-      const events = eventsFor(id, step.out);
+      const events = step.failedOnSocket === undefined ? eventsFor(id, step.out) : [eventsFor(id, [])[0]!, { type: "response.failed", response: { id, status: "failed", error: { code: step.failedOnSocket, message: "Busy." } } }];
       const cut = step.dropAfterCreated === true ? 1 : events.length;
       const sse = events
         .slice(0, cut)
@@ -164,6 +164,12 @@ function startFake(opts: { refuse?: boolean; hangUpgrade?: boolean; redirectUpgr
           }
           const id = `resp_ws_${++responses}`;
           const events = eventsFor(id, step.out);
+          // A response that was taken and then fails before any of it (`response.failed` after `response.created`).
+          if (step.failedOnSocket !== undefined) {
+            ws.send(JSON.stringify(events[0]));
+            ws.send(JSON.stringify({ type: "response.failed", response: { id, status: "failed", error: { code: step.failedOnSocket, message: "Busy." } } }));
+            return;
+          }
           if (step.dropAfterCreated === true) {
             ws.send(JSON.stringify(events[0]));
             ws.close();
@@ -747,4 +753,38 @@ describe("Responses WebSocket mode: measured on loopback", () => {
     console.log(`L4-WS time from send to first event, loopback, median of turns 2-${ROUNDS} (TLS and network not included): HTTP ${median(tHttp.slice(1)).toFixed(2)} ms, WebSocket ${median(tWs.slice(1)).toFixed(2)} ms; first turn incl. handshake: HTTP ${tHttp[0]!.toFixed(2)} ms, WebSocket ${tWs[0]!.toFixed(2)} ms`);
     expect(sum(wsBytes)).toBeLessThan(sum(httpBytes));
   }, 60_000);
+});
+
+describe("Responses WebSocket mode: an answer that fails before any of it arrives", () => {
+  const script = (code: string) => (n: number): Step => (n === 0 ? { out: [], failedOnSocket: code } : { out: [{ type: "text", text: "Hello." }] });
+  const retrying = { retry: { ...FAST_RETRY, maxRetries: 2 } };
+
+  const retriesOf = (events: ProviderEvent[]) => events.flatMap((e) => (e.type === "retry" ? [[e.attempt, e.maxRetries, e.errorStatus]] : []));
+  const run = (f: Fake) => collect(adapterFor(f, retrying).streamTurn(request([{ role: "user", content: "go" }]), testContext()));
+
+  for (const [code, status] of [["server_is_overloaded", undefined], ["rate_limit_exceeded", 429], ["slow_down", 429]] as const) {
+    test(`${code}: sent again over HTTP, and the retry is told`, async () => {
+      const ws = fake({ script: script(code) });
+      const events = await run(ws);
+      expect(events.filter((e) => e.type === "error")).toEqual([]);
+      expect(events.filter((e) => e.type === "text_delta")).toHaveLength(1);
+      expect(retriesOf(events)).toEqual([[1, 2, status]]);
+      expect([wsFrames(ws).length, http(ws).length]).toEqual([1, 1]);
+    });
+  }
+
+  test("the socket's try counts in the one budget", async () => {
+    const ws = fake({ script: () => ({ out: [], failedOnSocket: "server_is_overloaded" }) });
+    const events = await run(ws);
+    expect(retriesOf(events).map((r) => r[0])).toEqual([1, 2]);
+    expect([wsFrames(ws).length, http(ws).length]).toEqual([1, 2]);
+    expect(events.filter((e) => e.type === "error")).toHaveLength(1);
+  });
+
+  test("a subscription limit, which no wait mends, is told once", async () => {
+    const ws = fake({ script: script("usage_limit_reached") });
+    const events = await run(ws);
+    expect(events.filter((e) => e.type === "error").map((e) => e.type === "error" && e.error.code)).toEqual(["rate_limit"]);
+    expect([wsFrames(ws).length, http(ws).length]).toEqual([1, 0]);
+  });
 });

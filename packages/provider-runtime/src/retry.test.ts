@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ProviderEvent } from "./types.ts";
 import { normalizeHttpError, ProviderStallError } from "./errors.ts";
+import { ProviderRequestError } from "./http.ts";
 import { DEFAULT_MAX_RETRIES, RETRY_BACKOFF_BASE_MS, RETRY_BACKOFF_CAP_MS, RETRY_AFTER_HONOUR_CEILING_MS, createRetryPolicy, withRetry } from "./retry.ts";
 
 type RetryEvent = Extract<ProviderEvent, { type: "retry" }>;
@@ -278,6 +279,16 @@ describe("withRetry — what is NOT retried", () => {
 
 // --- Minor 3 (round 1): the backoff is ABORTABLE. This test did not exist when the round-1 report
 // claimed it; the code was correct, the coverage was not.
+describe("withRetry — a request the provider said not to send again", () => {
+  test("is tried once", async () => {
+    let tries = 0;
+    const failure = normalizeHttpError(429, new Headers({ "x-should-retry": "false" }), "");
+    const run = withRetry(async () => { tries++; throw new ProviderRequestError(failure); }, createRetryPolicy({ maxRetries: 3, sleep: async () => {} }), () => {});
+    await expect(run).rejects.toBeInstanceOf(ProviderRequestError);
+    expect(tries).toBe(1);
+  });
+});
+
 describe("withRetry — the backoff is abortable (Minor 3)", () => {
   test("cancellation before an attempt or at the end of its wait sends no further request or retry notice", async () => {
     for (const phase of ["before", "failed", "waking"]) {

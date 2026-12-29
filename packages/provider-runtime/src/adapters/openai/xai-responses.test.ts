@@ -202,6 +202,16 @@ describe("an xai REASONING turn's request body (WS-23 item 5)", () => {
   });
 });
 
+describe("an xai turn's usage counts the reasoning it was billed for", () => {
+  // The numbers of xAI's own example (https://docs.grok.com/developers/rest-api-reference/inference/responses):
+  // 32 in + 9 out + 110 reasoning = 151, so the reasoning is not inside `output_tokens` there.
+  test("reasoning reported beside `output_tokens` is added to them", async () => {
+    stubFetch(() => turnStream({ usage: { input_tokens: 32, output_tokens: 9, output_tokens_details: { reasoning_tokens: 110 }, total_tokens: 151 } }));
+    const events = await collect(responsesAdapter().streamTurn(ask({}), xaiCtx()));
+    expect(events.find((e) => e.type === "usage")).toEqual({ type: "usage", inputTokens: 32, outputTokens: 119, reasoningTokens: 110 });
+  });
+});
+
 describe("encrypted reasoning REPLAYS across turns (WS-23 item 5)", () => {
   test("turn 1's encrypted reasoning item comes back as `native_state`; turn 2 sends it verbatim, ahead of the answer it produced", async () => {
     const requests = stubFetch((_, n) => turnStream(n === 0 ? { encrypted: "ENC-OPAQUE-1", text: "303" } : { text: "606" }));
