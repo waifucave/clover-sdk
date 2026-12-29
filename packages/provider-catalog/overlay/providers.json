@@ -1708,7 +1708,7 @@
       "protocols": [
         "openai-chat-completions"
       ],
-      "$comment": "A WINTER-OWNED row (`upstream.project: \"winter\"`, empty commit): it is not extracted, so nothing here came from the pinned tree's executable half. The endpoint and dialect are the VENDOR'S OWN documented values, fetched and read on 2026-09-06 — the `fetched-document` citation tier (PROVENANCE.md). audit §5.2 (docs/research/Provider-third-party-access-audit.md, all citations retrieved 2026-09-06): the vendor's OAuth half is a first-party product sign-in with no third-party client registration documented, so it is DROPPED; the documented third-party route is the API key the user mints in their own account, and that is what this row carries. The upstream id sits in a category whose disposition is `blocked`, so the reviewed overlay is the only door (WS-13 §3 step 7 refuses the class transition outright). Upstream splits this vendor across `opencode`/`opencode-zen`/`opencode-go`, all on a bespoke `opencode` executor Winter does not represent; all three are in `blocked` pointing here. Zen serves `/responses` as well, but this row binds Chat Completions only: audit OQ-6 records that no Zen ToS or AUP was located and no statement that keys may be used from arbitrary third-party tools, so the narrower binding is the honest one until the live gate says otherwise.",
+      "$comment": "A WINTER-OWNED row (`upstream.project: \"winter\"`, empty commit): it is not extracted, so nothing here came from the pinned tree's executable half. The endpoint and dialect are the VENDOR'S OWN documented values, fetched and read on 2026-09-06 — the `fetched-document` citation tier (PROVENANCE.md). audit §5.2 (docs/research/Provider-third-party-access-audit.md, all citations retrieved 2026-09-06): the vendor's OAuth half is a first-party product sign-in with no third-party client registration documented, so it is DROPPED; the documented third-party route is the API key the user mints in their own account, and that is what this row carries. The upstream id sits in a category whose disposition is `blocked`, so the reviewed overlay is the only door (WS-13 §3 step 7 refuses the class transition outright). Upstream splits this vendor across `opencode`/`opencode-zen`/`opencode-go`, all on a bespoke `opencode` executor Winter does not represent; all three are in `blocked` pointing here. Zen serves `/responses` as well, but this row binds Chat Completions only: audit OQ-6 records that no Zen ToS or AUP was located and no statement that keys may be used from arbitrary third-party tools, so the narrower binding is the honest one until the live gate says otherwise. 2026-12-29: `opencode.ai/zen` and `/zen/go` are compatible aliases of the `/inference` paths (https://opencode.ai/docs/console/gateways/, the site's source in the maker's repository), so the address stays; the same page says pay-as-you-go accounts use `x-opencode-session` for prompt caching.",
       "authKinds": [
         "api-key"
       ],
@@ -1718,6 +1718,7 @@
       "modelDiscovery": "openai-models",
       "liveCatalogAuthority": "unknown",
       "adapterId": "winter.openai-chat-completions",
+      "conversationIdHeader": "x-opencode-session",
       "family": "openai",
       "upstream": {
         "project": "winter",
