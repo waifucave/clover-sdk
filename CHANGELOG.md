@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Once a response starts, a feature error no longer resends the prompt or disables a feature for later turns.
 - Stop releases a stalled stream reader and keeps late text and calls out of the next turn.
 - An empty model answer reports an error, retains its usage and leaves the next request free of empty replies.
 - Cancellation at a retry boundary prevents the next request and any further retry notice.

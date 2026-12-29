@@ -101,6 +101,24 @@ const history = (): ProviderMessage[] => [
 ];
 
 describe("WS-24: a refused request feature is persisted per provider+model", () => {
+  test("a feature error after output never resends the prompt or disables a feature on the next turn", async () => {
+    addTool("zz_sticky_committed");
+    const records: ProviderStateRecord[] = [];
+    let first = true;
+    const requests = await drive({
+      identity: OPUS, records, steps: [{ user: "one" }, { user: "two" }],
+      generate() {
+        if (first) {
+          first = false;
+          throw new ProviderTurnError(REFUSAL().message, { status: 400, code: "bad_request", committed: true });
+        }
+        return { kind: "text", text: "ok" };
+      },
+    });
+    expect(requests.map((req) => req.toolChanges)).toEqual([true, true]);
+    expect(records.some((record) => record.kind === "feature-rejected")).toBe(false);
+  });
+
   test("the refusal is written as a `feature-rejected` record under the refusing model, with the next assistant entry", async () => {
     const records: ProviderStateRecord[] = [];
     addTool("zz_sticky_a");

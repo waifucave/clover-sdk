@@ -10777,7 +10777,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // is pre-first-byte, so re-running the round is a fresh request, never a replay; the session
         // then changes the TOP-LEVEL value for the rest of its life, the only form left, and says so
         // once. Sticky, so a second refusal cannot loop -- it surfaces like any other failure.
-        if (sentPerMessageBeta && !featureRejected("per-message-effort") && isPerMessageEffortRejection(err)) {
+        // A streamed error can also carry a 400 or 422. Once output began,
+        // changing request features and resending would replay the round.
+        const canRetryFeature = isProviderTurnError(err) && err.committed !== true;
+        if (canRetryFeature && sentPerMessageBeta && !featureRejected("per-message-effort") && isPerMessageEffortRejection(err)) {
           rejectFeature("per-message-effort");
           console.error(`winter: the provider refused per-message effort (${err instanceof Error ? err.message : String(err)}); session ${config.sessionId} now changes effort at the top level, which restarts the prompt cache on each change`);
           continue roundLoop;
@@ -10790,18 +10793,18 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // WS-23 (midconv): OpenAI's client tool search REFUSED -- same one-time, sticky fallback, to the
         // shape every other row has (loaded deferred tools as plain functions). A new epoch, since the
         // frozen list carried the native tool search.
-        if (sentAllowedTools && !featureRejected("allowed-tools") && isAllowedToolsRejection(err)) {
+        if (canRetryFeature && sentAllowedTools && !featureRejected("allowed-tools") && isAllowedToolsRejection(err)) {
           rejectFeature("allowed-tools");
           console.error(`winter: the provider refused tool_choice allowed_tools (${err instanceof Error ? err.message : String(err)}); session ${config.sessionId} no longer restricts its callable set that way (its tool search is unaffected)`);
           continue roundLoop;
         }
-        if (sentNativeToolSearch && !featureRejected("client-tool-search") && isToolSearchRejection(err)) {
+        if (canRetryFeature && sentNativeToolSearch && !featureRejected("client-tool-search") && isToolSearchRejection(err)) {
           rejectFeature("client-tool-search");
           forceNewToolEpoch = true;
           console.error(`winter: the provider refused its client tool search (${err instanceof Error ? err.message : String(err)}); session ${config.sessionId} now sends loaded deferred tools in its tool list`);
           continue roundLoop;
         }
-        if (sentToolChanges && !featureRejected("tool-changes") && isToolChangeRejection(err, sentToolChangeMessage)) {
+        if (canRetryFeature && sentToolChanges && !featureRejected("tool-changes") && isToolChangeRejection(err, sentToolChangeMessage)) {
           rejectFeature("tool-changes");
           console.error(`winter: the provider refused a mid-conversation tool change (${err instanceof Error ? err.message : String(err)}); session ${config.sessionId} now re-sends its tool list on each change, which restarts the prompt cache`);
           continue roundLoop;
