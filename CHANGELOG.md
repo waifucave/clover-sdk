@@ -24,6 +24,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Skills and plugins: a refused skill or plugin name is reported with the rule a name has to follow.
 - Skills, commands and plugin commands: a description written as a YAML block (`|` or `>`) or carried over indented lines is read whole, instead of reaching the model as a bare `|` or its first line; a key nested under another is no longer taken for the description.
 - MCP: a stdio server that cannot be started says so usefully when its `command` holds its arguments in one string, or when the folder it is started in does not exist (before, the program itself was reported missing).
+- Hooks: a command hook whose working folder no longer exists fails naming that folder (code `working_folder_missing`) instead of reporting the shell as missing.
 
 ## 0.0.164
 

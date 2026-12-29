@@ -279,6 +279,14 @@ describe("command-invoker: exit-code and output semantics (WS-08 §8)", () => {
     const invoker = createCommandHookInvoker([entry({ command: "echo '{}'" })], { next: recordingNext().invoker, cwd: dir, shellPath: join(dir, "no-such-shell") });
     await expect(invoker.invoke(REQUEST, freshSignal())).rejects.toThrow();
   });
+
+  test("a hook whose working folder is gone fails naming the folder, not the shell", async () => {
+    const gone = join(fixtureDir(), "removed");
+    const invoker = createCommandHookInvoker([entry({ command: "echo '{}'" })], { next: recordingNext().invoker, cwd: gone });
+    const failure = await invoker.invoke(REQUEST, freshSignal()).then(() => undefined, (err: unknown) => err as Error & { code?: string });
+    expect(failure?.message).toContain(`the folder the hook runs in does not exist: ${gone}`);
+    expect(failure?.code).toBe("working_folder_missing");
+  });
 });
 
 // Fix round 1 (low): the invoker THROUGH `runHooks`, not only as a bare object. Everything above
