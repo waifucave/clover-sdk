@@ -2048,7 +2048,7 @@ export function buildRegistryToolExecutor(deps: RegistryToolExecutorDeps): Engin
         // An unexpected filesystem error inside a tool (a path that changed under it): the call's error, returned to
         // the model, never the turn's failure. Anything else is still thrown.
         const code = (error as { code?: unknown } | null)?.code;
-        if (!(error instanceof Error) || typeof code !== "string" || !/^E[A-Z]+$/.test(code)) throw error;
+        if (!(error instanceof Error) || typeof code !== "string" || !/^E[A-Z0-9]+$/.test(code)) throw error;
         return foldResult({ output: `Error: ${error.message}`, isError: true });
       }
       return foldResult(result);

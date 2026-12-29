@@ -17,6 +17,13 @@ test("a tool that throws a filesystem error: an error result, not a throw", asyn
   expect(String(r.output)).toContain("EINVAL");
 });
 
+test("a system error whose code holds a digit (E2BIG): an error result too", async () => {
+  replaceExecutor("Read", { execute: async () => { throw Object.assign(new Error("E2BIG: argument list too long, posix_spawn '/bin/tool'"), { code: "E2BIG" }); } });
+  const r = await buildRegistryToolExecutor(deps).execute({ id: "c3", name: "Read", input: { file_path: "/tmp/x" } });
+  expect(r.isError).toBe(true);
+  expect(String(r.output)).toContain("E2BIG");
+});
+
 test("a tool that throws anything else: still thrown", async () => {
   replaceExecutor("Read", { execute: async () => { throw new Error("a bug"); } });
   await expect(buildRegistryToolExecutor(deps).execute({ id: "c2", name: "Read", input: { file_path: "/tmp/x" } })).rejects.toThrow("a bug");
