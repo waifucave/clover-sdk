@@ -151,6 +151,45 @@ describe("an HTTP MCP server on a bad day", () => {
     });
   }, TEST_MS);
 
+  test("a server that forgot its session gets a new one and the call is answered", async () => {
+    let current = "session-1";
+    const mishap: HttpMishap = {
+      sessionId: () => current,
+      onRequest: (sessionId, id) => (sessionId === current ? undefined : json({ jsonrpc: "2.0", id, error: { code: -32001, message: "Session not found" } }, { status: 404 })),
+    };
+    await withHttpServer("restarted", mishap, async ({ lifecycle, call, initializes }) => {
+      expect((await call()).output).toBe("hi");
+      current = "session-2"; // the server restarted: it knows nothing of session-1
+      const [first, second] = await Promise.all([call(), call()]);
+      expect(first).toEqual({ output: "hi" });
+      expect(second).toEqual({ output: "hi" });
+      expect(initializes()).toBe(2);
+      expect(lifecycle.stateSource.snapshot()[0]!.state).toBe("connected");
+    });
+  }, TEST_MS);
+
+  test("a tool refresh on a server that forgot its session gets a new one", async () => {
+    let current = "session-1";
+    const mishap: HttpMishap = {
+      sessionId: () => current,
+      onRequest: (sessionId, id) => (sessionId === current ? undefined : json({ jsonrpc: "2.0", id, error: { code: -32001, message: "Session not found" } }, { status: 404 })),
+    };
+    await withHttpServer("refreshed", mishap, async ({ lifecycle, initializes }) => {
+      current = "session-2";
+      expect(await lifecycle.refreshServerTools("refreshed")).toEqual({ ok: true, toolNames: ["echo"] });
+      expect(initializes()).toBe(2);
+    });
+  }, TEST_MS);
+
+  test("a server that keeps refusing the session fails the call once, saying so", async () => {
+    await withHttpServer("forgetful", { onCall: (_n, id) => json({ jsonrpc: "2.0", id, error: { code: -32001, message: "Session not found" } }, { status: 404 }) }, async ({ call, initializes }) => {
+      const result = await call();
+      expect(result.isError).toBe(true);
+      expect(result.output).toContain("the server no longer knows this session (HTTP 404)");
+      expect(initializes()).toBe(2);
+    });
+  }, TEST_MS);
+
   test("a call refused with a very long JSON-RPC error message is cut the same way", async () => {
     await withHttpServer("longrpc", { onCall: (_n, id) => json({ jsonrpc: "2.0", id, error: { code: -32000, message: "M".repeat(500_000) } }) }, async ({ call }) => {
       const result = await call();

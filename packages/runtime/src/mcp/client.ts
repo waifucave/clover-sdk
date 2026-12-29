@@ -163,6 +163,8 @@ export interface ConnectedMcpClient {
    */
   endedBecause?(): string | undefined;
   close(): Promise<void>;
+  /** `close()`, once the tool calls in flight on this connection have settled. Optional on the type, like `endedBecause`. */
+  closeWhenIdle?(): Promise<void>;
 }
 
 /**
@@ -685,6 +687,10 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
         closed = true;
         await client.close();
       },
+      async closeWhenIdle(): Promise<void> {
+        while (callsInFlight.size > 0) await Promise.allSettled([...callsInFlight]);
+        await this.close();
+      },
     };
   } catch (err) {
     // Best-effort cleanup on a failed connect -- never let a classification failure mask the
@@ -759,4 +765,16 @@ export function classifyMcpAuthFailure(err: unknown): "needs_auth" | "insufficie
     if (e instanceof SdkHttpError && e.status === 401) return "needs_auth";
   }
   return undefined;
+}
+
+/**
+ * Whether an error from a LIVE connection's request says the server no longer knows its session: Streamable
+ * HTTP answers a request that carries an unknown or expired `Mcp-Session-Id` with 404, and the client is to
+ * start a new session. Such a request was refused before anything ran.
+ */
+export function isMcpSessionGone(err: unknown): boolean {
+  for (let e: unknown = err, depth = 0; e !== undefined && e !== null && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
+    if (e instanceof SdkHttpError && e.status === 404) return true;
+  }
+  return false;
 }

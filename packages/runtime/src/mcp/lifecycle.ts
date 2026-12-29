@@ -32,7 +32,7 @@ import type { McpServerState, McpServerStateKind, McpServerStateSource } from ".
 import type { McpControlSeam } from "./control-seam.ts";
 import type { McpEnvConfig } from "./env.ts";
 import { capMcpOutput } from "./output-cap.ts";
-import { TOOL_USE_ID_META_KEY, classifyMcpAuthFailure, connectMcpServer, insufficientScopeOf, McpConnectError, type McpToolInfo, type ConnectedMcpClient } from "./client.ts";
+import { TOOL_USE_ID_META_KEY, classifyMcpAuthFailure, connectMcpServer, insufficientScopeOf, isMcpSessionGone, McpConnectError, type McpToolInfo, type ConnectedMcpClient } from "./client.ts";
 import { createSessionAuthProvider, type McpSessionAuthProvider, type McpSessionOAuth } from "../mcp-auth/session-provider.ts";
 import { validateMcpOAuthConfig } from "../mcp-auth/config.ts";
 import type { ElicitationAsker } from "./elicitation.ts";
@@ -866,11 +866,13 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
               return { output: `Error: mcp server "${slot.name}" (cached) failed to connect on first use: ${message}`, isError: true };
             }
           }
-          if (!slot.client) {
+          const timeoutMs = resolveToolCallTimeoutMs(slot.config, deps.envConfig);
+          // At most twice: a call that finds its HTTP session gone is repeated once on a new session.
+          for (let attempt = 0; ; attempt++) {
+          const called = slot.client;
+          if (!called) {
             return { output: `Error: mcp server "${slot.name}" is not connected (state: ${slot.state})`, isError: true };
           }
-          const timeoutMs = resolveToolCallTimeoutMs(slot.config, deps.envConfig);
-          const called = slot.client;
           try {
             // WS-27: the execution's abort (a turn interrupt) cancels the MCP request -- and with it any
             // elicitation the call raised, so the host's prompt comes down with the call.
@@ -911,8 +913,15 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
             // The server went away under the call: say that, not the transport's own words for it.
             const ended = called.endedBecause?.();
             if (ended !== undefined) return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: ${ended}\nThe server is no longer running, so its tools are unavailable until it is reconnected.`, isError: true };
+            // The server no longer knows this connection's session (it restarted, or let the session run
+            // out). The request was refused before it ran, so it is safe to send again on a new session.
+            if (isMcpSessionGone(err)) {
+              if (attempt === 0 && (await renewConnection(slot, called))) continue;
+              return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: the server no longer knows this session (HTTP 404)${slot.error !== undefined ? `, and connecting again failed: ${slot.error}` : ""}`, isError: true };
+            }
             const message = errorText(err);
             return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: ${message}`, isError: true };
+          }
           }
         },
       });
@@ -968,6 +977,43 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
     void ended.close().catch(() => {});
     unregisterMcpServerTools(slot.name);
     setSlotState(slot.name, "failed", { errorCode: "transport_closed", error: reason });
+  }
+
+  /**
+   * A LIVE connection's HTTP session is gone (`stale` answered 404): connect again, once for however many
+   * calls find it gone at the same time (`slot.inflight`), and say whether the slot has a live connection
+   * again. The slot stays `connected` meanwhile; an attempt that fails leaves it `failed` (or `needsAuth`)
+   * with its tools unregistered, like any other failed connect. A slot that moved on is left alone.
+   */
+  async function renewConnection(slot: ConnectionSlot, stale: ConnectedMcpClient): Promise<boolean> {
+    if (slots.get(slot.name) !== slot) return false;
+    if (slot.client !== stale) {
+      // Another call is already renewing it, or has.
+      if (slot.inflight !== undefined) return slot.inflight.catch(() => false);
+      return slot.client !== undefined && slot.state === "connected";
+    }
+    if (slot.state !== "connected") return false;
+    const gen = beginAttempt(slot);
+    slot.client = undefined;
+    // Other calls may still be waiting on the old connection for the same refusal: it is closed once they
+    // have theirs, and each then finds the renewal below.
+    void (stale.closeWhenIdle?.() ?? stale.close()).catch(() => {});
+    slot.inflight = (async () => {
+      try {
+        if (!(await connectSlotForReal(slot, gen)) || !isCurrentAttempt(slot, gen)) return false;
+        setSlotState(slot.name, "connected", { toolNames: slot.toolNames });
+        return true;
+      } catch (err) {
+        if (!isCurrentAttempt(slot, gen)) return false;
+        const code = err instanceof McpConnectError ? err.code : "unknown";
+        unregisterMcpServerTools(slot.name);
+        setSlotState(slot.name, code === "needs_auth" ? "needsAuth" : "failed", { errorCode: code, error: errorText(err) });
+        return false;
+      } finally {
+        slot.inflight = undefined;
+      }
+    })();
+    return slot.inflight;
   }
 
   // Bumps and returns the slot's own attempt generation -- called exactly once by whichever call
@@ -1265,6 +1311,8 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
     } catch (err) {
       // WS-25: a refresh that finds the sign-in gone ends in `needsAuth`, like a tool call that does.
       if (classifyMcpAuthFailure(err) === "needs_auth") return { ok: false, reason: markNeedsAuth(slot, client, err) };
+      // A session the server forgot: the new connection lists the tools itself.
+      if (isMcpSessionGone(err) && (await renewConnection(slot, client))) return { ok: true, toolNames: slot.toolNames };
       const message = errorText(err);
       return { ok: false, reason: `refreshing server "${name}" failed: ${message}` };
     }
