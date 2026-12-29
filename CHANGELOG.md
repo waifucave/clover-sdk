@@ -30,6 +30,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - README: `retryAfter` on an `http_error` is a string of digits, as the code returns it. The README said a number.
 - `viaYtDlp`, `viaDirect`: a cancelled call is refused with a `MediaError`, as the README says. It was a plain `Error`.
 - The digest request and Exa results: a text cut at its cap keeps its last character whole. An emoji at the cap was cut in half.
+- The runtime leaves only when all it wrote has been taken. A result of a few hundred KB, or one a slow host had not read yet, was cut off, and the query ended as "unexpected process death".
 
 ## 0.0.164
 
