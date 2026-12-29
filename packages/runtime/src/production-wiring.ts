@@ -40,6 +40,7 @@ import { configureLocalEngine, installBrandIdentity } from "@waifucave/clover-pr
 import { resolveSettingsDetailed, filterEscalatingDefaultMode, providerSettingsFrom } from "./settings/resolve.ts";
 import { sourceRule, rawToRuleValue, type SourcedRuleEntry } from "./permissions/ruleset.ts";
 import { validatePermissionRuleString } from "./permissions/grammar.ts";
+import { isPermissionMode, PERMISSION_MODES } from "./permissions/policy-state.ts";
 import { ruleSandboxPathsOf } from "./permissions/rule-sandbox-paths.ts";
 import type { RuleSource } from "@waifucave/clover-agent-sdk";
 import type { DetailedResolvedSettings } from "./settings/resolve.ts";
@@ -390,10 +391,24 @@ export function buildSettingsRuleSeed(
     );
   }
 
+  // A `defaultMode` that is not one of the known modes is not a default this session can start in.
+  // It is left out, exactly as if the file had not set one, and reported with the tier and file
+  // that set it. Every known mode passes through here unchanged.
+  const knownDefaultMode = defaultMode !== undefined && isPermissionMode(defaultMode);
+  if (defaultMode !== undefined && !knownDefaultMode) {
+    const tier = resolved.perSource.find((t) => {
+      const perms = (t.values as Record<string, unknown> | undefined)?.["permissions"];
+      return typeof perms === "object" && perms !== null && (perms as Record<string, unknown>)["defaultMode"] === defaultMode;
+    });
+    warnings.push(
+      `settings (${tier?.source ?? "unknown"}${tier?.path !== undefined ? ` at ${tier.path}` : ""}): permissions.defaultMode ${JSON.stringify(defaultMode)} is ignored -- it is not a permission mode (valid: ${[...PERMISSION_MODES].join(", ")}); this session starts in its default mode instead`,
+    );
+  }
+
   return {
     entries,
     directories,
-    ...(defaultMode !== undefined ? { defaultMode } : {}),
+    ...(knownDefaultMode ? { defaultMode } : {}),
     ...(disableBypassPermissionsMode ? { disableBypassPermissionsMode } : {}),
     warnings,
   };
