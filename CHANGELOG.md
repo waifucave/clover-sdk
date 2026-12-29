@@ -91,6 +91,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Bash and Monitor: when the session's working folder has been removed, the command is not run, the session moves to the nearest folder that still exists, and the answer says so. Before, every later command ended with `[exit null]`.
 - Bash: a command too long for the system to start is an error that says to put the text in a file; it no longer ends the turn.
 - Bash: a command a signal ended, or one that never started, says so in place of `[exit null]`.
+- NotebookEdit: a cell id the notebook does not hold is answered with the ids it does hold; for a notebook whose cells have no ids, the answer says so and names Edit.
 - A tool that meets a system error whose code holds a digit (`E2BIG`) answers with that error, as for the other system errors.
 
 ## 0.0.164
