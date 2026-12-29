@@ -12,10 +12,10 @@ import type { ProviderAdapter } from "./types.ts";
 
 const options = { descriptors: () => undefined };
 const adapters = {
-  anthropic: createAnthropicMessagesAdapter(options),
+  anthropic: createAnthropicMessagesAdapter(),
   openai: createResponsesAdapter(options),
   deepseek: createChatCompletionsAdapter({ descriptors: () => descriptor({ key: "deepseek/fixture", readableState: "full-exposed", continuation: "plaintext" }) }),
-  google: createGoogleGenerateContentAdapter(options),
+  google: createGoogleGenerateContentAdapter(),
   bedrock: createBedrockConverseAdapter({ ...options, streaming: () => true }),
 };
 type Wire = keyof typeof adapters;

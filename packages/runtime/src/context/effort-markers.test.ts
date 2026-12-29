@@ -237,11 +237,11 @@ describe("per-message effort through the engine (WS-23 item 1)", () => {
     const acks: Array<[string, boolean]> = [];
     host.output.write({ type: "user", text: "first" });
     for await (const frame of host.input) {
-      if (frame.type === "control_response") {
+      if (frame.type === "control_response" && typeof frame.requestId === "string" && typeof frame.ok === "boolean") {
         acks.push([frame.requestId, frame.ok]);
         if (frame.requestId === "new") release();
       }
-      if (frame.type === "data" && frame.message.type === "result" && requests.length === 2) {
+      if (frame.type === "data" && (frame.message as { type: string }).type === "result" && requests.length === 2) {
         host.output.write({ type: "user", text: "next" });
         host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
       }

@@ -6,6 +6,9 @@
 // visible from a unit test of any single function. So each fixture below drives the real engine and
 // asserts on what the PROVIDER received or what the HOST saw.
 import { test, expect, describe } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ProtocolSdkMessage as SdkMessage, RuntimeConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
 import { createInMemoryChannel } from "../protocol/channel.ts";
 import { runEngine, DEFAULT_MAX_PROVIDER_MESSAGE_BYTES, ProviderTurnError, type Provider, type ProviderRequest, type ProviderTurn, type ToolExecutor } from "../engine.ts";
@@ -694,8 +697,9 @@ for (const afterTool of [false, true]) {
     host.output.write({ type: "user", text: "first" });
     const results: SdkMessage[] = [];
     for await (const frame of host.input) {
-      if (frame.type !== "data" || frame.message.type !== "result") continue;
-      results.push(frame.message);
+      const message = dataMessages([frame])[0];
+      if (message?.type !== "result") continue;
+      results.push(message);
       if (results.length === 1) {
         host.output.write({ type: "user", text: "next" });
         host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
@@ -719,6 +723,35 @@ test("an empty output-limit stop reports the limit", async () => {
   const { provider } = recordingProvider([{ kind: "text", text: "", stopReason: "max_tokens" }]);
   const messages = await runTurn({ provider });
   expect(messages.find((m) => m.type === "result")).toMatchObject({ is_error: true, result: expect.stringContaining("output limit") });
+});
+
+test("a final provider failure leaves the earlier write and its successful tool result visible", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "winter-turn-write-"));
+  const path = join(cwd, "note.txt");
+  let calls = 0;
+  try {
+    const messages = await runTurn({
+      config: dispatchingConfig({ cwd }),
+      provider: { async generate() {
+        if (++calls === 1) return { kind: "tool_use", calls: [{ id: "w", name: "Write", input: { file_path: path, content: "present" } }] };
+        throw new ProviderTurnError("provider unavailable", { code: "server", status: 503, retryable: false });
+      } },
+      tools: { async execute() {
+        writeFileSync(path, "present");
+        return { output: "saved note.txt" };
+      } },
+    });
+    expect(calls).toBe(2);
+    expect(readFileSync(path, "utf8")).toBe("present");
+    expect(messages.find(m => m.type === "user")).toMatchObject({
+      message: { content: [{ type: "tool_result", tool_use_id: "w", content: "saved note.txt" }] },
+    });
+    expect(messages.filter(m => m.type === "result")).toMatchObject([
+      { is_error: true, terminal_reason: "api_error", api_error_status: 503, result: "provider unavailable" },
+    ]);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test("a provider abort ends the turn without publishing partial text or dispatching a call", async () => {
