@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Hosts and local servers
 
+- Groq: a tool call it could not read is asked for once more before anything of the answer is shown, and a turn that still fails says what happened and what to do.
 - Ollama: the window the server holds the model at is read before each turn. The conversation is compacted at that size instead of losing its start without a word, and where nothing can be compacted the turn says what to raise.
 - llama.cpp without tool support, and an Ollama model that doesn't fit the machine or its version, end the turn with the server's words instead of being tried ten times.
 - Groq: Qwen and MiniMax thinking no longer appears inside the answer.

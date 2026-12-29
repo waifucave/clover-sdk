@@ -56,6 +56,7 @@ import { parseSse } from "../../sse.ts";
 import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
 import { carriesToolResultsAt, privilegedHeaders } from "./responses.ts";
 import { cacheControlFor, resolveCacheTtls, type CacheTtl } from "../cache-ttl.ts";
+import { groqToolRetry } from "./groq-tool-retry.ts";
 import { hostListing, hostOutputDefault, hostRequestFields, hostTakesMaxTokensOnly, hostWireModel } from "./hosts.ts";
 import {
   EventQueue,
@@ -1205,6 +1206,7 @@ export async function* chatTurn(
   fallbackBaseUrl: string | undefined,
   urlFor: (endpoint: ResolvedEndpoint) => string,
   extraProtocolHeaders: Record<string, string> = {},
+  extraBody: Record<string, unknown> = {},
 ): AsyncIterable<ProviderEvent> {
   const queue = new EventQueue();
   const policy = makeRetryPolicy(options);
@@ -1259,8 +1261,8 @@ export async function* chatTurn(
       userSupplied: ctx.connection.headers,
     });
     url = urlFor(endpoint);
-    body = JSON.stringify(
-      buildChatBody(completeToolRounds(req, ctx, "chat"), reasoning, descriptor, captureExposed, {
+    body = JSON.stringify({
+      ...buildChatBody(completeToolRounds(req, ctx, "chat"), reasoning, descriptor, captureExposed, {
         providerId: ctx.connection.providerId,
         toolResultImages: chatToolResultImagesFor(ctx.connection.providerId),
         replayReasoningDetails: captureDetails,
@@ -1271,7 +1273,8 @@ export async function* chatTurn(
         anthropicCacheControl: openRouterAnthropicCaching(ctx.connection.providerId, descriptor),
         reasoningParameter,
       }),
-    );
+      ...extraBody,
+    });
   } catch (err) {
     yield errorEvent(err);
     return;
@@ -1337,7 +1340,8 @@ export function createChatCompletionsAdapter(options: ChatTurnOptions): Provider
     },
 
     streamTurn: withHistoryRecovery("openai", (req, ctx) => {
-      return chatTurn(req, ctx, options, vendorFallbackFor(ctx), (endpoint) => `${endpoint.baseUrl}/chat/completions`);
+      const send = (extraBody?: Record<string, unknown>) => chatTurn(req, ctx, options, vendorFallbackFor(ctx), (endpoint) => `${endpoint.baseUrl}/chat/completions`, {}, extraBody);
+      return ctx.connection.providerId === "groq" ? groqToolRetry(send) : send();
     }),
 
     mapEffort(effort: TurnRequest["effort"], model: WinterModelDescriptor) {
