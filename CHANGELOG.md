@@ -84,6 +84,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Settings: an `autoMemoryDirectory` that is not text is read as absent instead of ending the session.
 - Rules: a folder link that leads back into a rules folder no longer loads every rule again and again.
 - Output styles: a selected style whose file is missing or has no frontmatter is reported as not applied, and a style file may start with a byte-order mark.
+- Agents: a rejected agent definition file is reported with the remedy for its own reason (an unclosed frontmatter block, a name that is not text, an empty body) instead of always "add name and description".
 
 ## 0.0.164
 
