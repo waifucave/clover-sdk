@@ -50,7 +50,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - iFlytek Spark is asked for its tool calls in the array form (`tool_calls_switch`); without it a call came back as one object and was not run.
 - MiniMax's status envelope is read on MiniMax's own answers only.
 - A MiniMax refusal sent as a single JSON document is shown instead of reported as a cut stream, and StepFun's cache hits are counted as cache reads instead of fresh input.
-- Kimi K3.2 Flash is offered on both Moonshot platforms (no price stated yet), and the K2 models there, closed to new accounts, carry their expected end.
+- Kimi K3.2 Flash is offered on both Moonshot platforms, and the K2 models there, closed to new accounts, carry their expected end.
 - Doubao reasoning models are asked for a full answer when the host sets no output limit (Ark stopped the answer at 4,096 tokens); a host's limit above 65,536 goes as `max_tokens`. StepFun gets its limit as `max_tokens`.
 - Moonshot and MiMo on the Messages protocol get the key as `Authorization: Bearer`, as they document. MiMo's `content_filter` and `repetition_truncation` endings are read as a refusal and a cut-off answer, and a forced tool choice goes as `auto` on MiMo, and so does a named tool on Moonshot's Messages rows.
 - A tool loop on Tencent TokenHub's `hy4` and `hy4-flash` and on Doubao's Seed 1.8 and 2.x models gets its `reasoning_content` back, and Ark's `encrypted_content` is kept and returned with it; neither was sent.
