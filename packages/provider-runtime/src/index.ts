@@ -147,6 +147,7 @@ export type { DiscoveryCache } from "./discovery.ts";
 // `adapters/index.ts` additionally carries `createShippedAdapters`, the ONE construction site for
 // every adapter this build ships — see its header for why the descriptor lookup lives there.
 export * from "./adapters/index.ts";
+export { estimatePromptTokens } from "./adapters/openai/token-estimate.ts";
 // 2026-12-10: the Responses WebSocket mode's options and its close-all (a host may call it before it exits).
 export { closeResponsesWebSockets } from "./adapters/openai/responses-websocket.ts";
 export type { ResponsesWebSocketOptions } from "./adapters/openai/responses-websocket.ts";

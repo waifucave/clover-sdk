@@ -474,6 +474,7 @@ export interface ProviderError {
     contextOverflow?: true;
     imageOverflow?: true;
     mayFallBack?: true;
+    contextWindow?: number;
 }
 
 // packages/provider-runtime/src/types.ts ProviderErrorCode
@@ -523,6 +524,7 @@ export type ProviderEvent = {
     outputTokens: number;
     cacheReadTokens?: number;
     cacheWriteTokens?: number;
+    contextWindow?: number;
     cacheWrite1hTokens?: number;
     cacheWrite12hTokens?: number;
     cacheMiss?: {

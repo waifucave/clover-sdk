@@ -38,6 +38,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Mistral: the announced retirement days of Codestral (31 December 2026), Mistral Large 3 and Medium 3.5 (30 April 2027) are on their rows, with Large 4 where Mistral names it as the replacement.
 - Grok: a GIF, which xAI doesn't read, goes as a note in its place, so a conversation that holds one isn't refused from then on.
 - Codex: a plan with no Codex in it, and a reached gateway spend limit, are reported as billing instead of being retried as rate limits.
+- The adapter contract gains an optional `contextWindow` on an error and on a usage event (additive).
+- A local Ollama is spoken to on its own chat API and asked to refuse rather than cut a conversation that doesn't fit. Where its window is smaller than 32k the model is loaded at 32k (or its own maximum); a larger window of the person's own is kept, and the 32k is looked at again after a restart or once half an hour old and the model put out. A path in front of the server's address is kept, and an address without Ollama's own API gets the ordinary Chat Completions turn. A model that can't hold the instructions, or can't be loaded, ends the turn with a plain sentence and a `provider_error_code` (`local_model_window_too_small`, `local_model_load_failed`). A release before 0.12.6 keeps the earlier way, with the window read before the turn.
 
 ### Asian providers
 

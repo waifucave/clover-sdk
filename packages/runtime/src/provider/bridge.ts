@@ -318,6 +318,7 @@ function providerErrorToTurnError(error: ProviderError, committed = false): Prov
     // compaction reads it, never the (capped, redacted) message text.
     ...(error.contextOverflow === true ? { contextOverflow: true } : {}),
     ...(error.mayFallBack === true ? { mayFallBack: true } : {}),
+    ...(error.contextWindow !== undefined ? { contextWindow: error.contextWindow } : {}),
     // Code-mode images: the adapter's verdict that the request was refused for its IMAGES.
     ...(error.imageOverflow === true ? { imageOverflow: true } : {}),
   });
