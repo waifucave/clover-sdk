@@ -339,7 +339,7 @@ test("query leaves effort names to the model and accepts existing turn and resum
 });
 
 test("the values the options take are taken", async () => {
-  for (const extra of [{ maxTurns: 0 }, { maxTurns: 3, effort: "max", thinking: { type: "disabled" }, agents: { reader: agent } }] as Array<Partial<Options>>) {
+  for (const extra of [{ maxTurns: 0 }, { maxTurns: 3, effort: "max", thinking: { type: "disabled" }, agents: { reader: agent } }, { agents: { reader: agent, writer: undefined } }] as unknown as Array<Partial<Options>>) {
     expect(await read(query({ prompt: "hello", options: options(extra) }))).toEqual({ seen: ["system", "assistant", "result"], thrown: undefined });
   }
 });

@@ -32,6 +32,7 @@ export function configProblem(config: RuntimeConfig): string | undefined {
   const agents = c["agents"] ?? undefined;
   if (agents !== undefined && !isObject(agents)) return `agents must be an object of definitions by name; it is ${shown(agents)}`;
   for (const [name, definition] of Object.entries(agents ?? {})) {
+    if (definition === undefined) continue; // left out by its host, and never sent
     if (!isObject(definition)) return `agents: the definition of ${JSON.stringify(name)} must be an object with a description and a prompt; it is ${shown(definition)}`;
     for (const field of ["description", "prompt"]) {
       if (typeof definition[field] !== "string") return `agents: the definition of ${JSON.stringify(name)} needs a ${field} (a string); it is ${shown(definition[field])}`;
