@@ -407,7 +407,8 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   if (isInFlightBudget402(status, parsedBody, retryAfterMs)) return { code: "rate_limit", message, status, retryable: true, ...extra };
   if (status === 402 || (status >= 400 && status < 500 && isBillingErrorBody(parsedBody))) return { code: "billing", message, status, retryable: false, ...(isUsedUpDailyAllocation(parsedBody) ? { mayFallBack: true as const } : {}), ...extra };
   const parsedMessage = parseProviderErrorMessage(body);
-  // Together documents 403 for a prompt and limit that no longer fit, which is no fault of the key.
+  // Together has listed this under 403 and lists it under 400 (https://docs.together.ai/docs/error-codes): a prompt and
+  // limit that no longer fit are no fault of the key at either.
   if (status === 403 && isContextOverflowRefusal(status, providerCode, parsedMessage)) return { code: "bad_request", message, status, retryable: false, contextOverflow: true, ...extra };
   if (status === 403 && isModerationFlag(parsedBody)) return { code: "bad_request", message, status, retryable: false, ...extra };
   // Fireworks answers 412 for a suspended account, "possibly due to reaching the monthly spending limit".
