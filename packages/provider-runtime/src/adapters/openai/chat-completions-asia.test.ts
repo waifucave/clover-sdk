@@ -449,3 +449,19 @@ describe("InternLM with tools", () => {
     expect(seen.bodies[0]!["stream"]).toBe(true);
   });
 });
+
+/** The body one turn sends, for the switches below. */
+const bodyOf = async (key: string, req: Partial<TurnRequest> = {}) => {
+  const seen = stubFetch(DONE_ANSWER);
+  expect([key, ending(await turn(key, req))]).toEqual([key, "end_turn"]);
+  return seen.bodies[0]!;
+};
+const OFF = { thinking: { type: "disabled" as const } };
+const ON = { thinking: { type: "adaptive" as const } };
+
+// https://internlm.intern-ai.org.cn/doc/docs/Chat/
+describe("InternLM's thinking_mode", () => {
+  test("carries thinking off and on", async () => {
+    expect([(await bodyOf("internlm/intern-s1", OFF))["thinking_mode"], (await bodyOf("internlm/intern-s1", ON))["thinking_mode"], (await bodyOf("internlm/intern-s1"))["thinking_mode"]]).toEqual([false, true, undefined]);
+  });
+});

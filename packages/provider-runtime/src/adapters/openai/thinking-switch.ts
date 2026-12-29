@@ -6,8 +6,8 @@ import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { TurnRequest } from "../../types.ts";
 
 interface SwitchRule {
-  /** `thinking: {type}`, or Alibaba's boolean `enable_thinking`. */
-  field: "thinking" | "enable_thinking";
+  /** `thinking: {type}`, or a boolean under the maker's own name. */
+  field: "thinking" | "enable_thinking" | "thinking_mode";
   /** The upstream ids whose thinking can be switched both ways. */
   models: RegExp;
 }
@@ -33,8 +33,12 @@ const QWEN: SwitchRule = {
 // https://cloud.tencent.com/document/product/1823/135872: `thinking.type`, with Hunyuan's forced tool choice only when off.
 const HUNYUAN: SwitchRule = { field: "thinking", models: /^hy[34]($|-flash)/ };
 
+// https://internlm.intern-ai.org.cn/doc/docs/Chat/: `thinking_mode`, on the Intern-S series.
+const INTERN: SwitchRule = { field: "thinking_mode", models: /^intern-s/ };
+
 const RULES: ReadonlyMap<string, SwitchRule> = new Map([
   ["deepseek", DEEPSEEK],
+  ["internlm", INTERN],
   ...["zai", "zai-coding", "zhipu", "zhipu-coding"].map((id) => [id, GLM] as const),
   ...["moonshot", "moonshot-cn"].map((id) => [id, KIMI] as const),
   ...["xiaomi", "xiaomi-token-plan", "xiaomi-token-plan-cn", "xiaomi-token-plan-eu"].map((id) => [id, MIMO] as const),
@@ -72,13 +76,13 @@ export function chatThinkingFields(
   descriptor: WinterModelDescriptor | undefined,
   thinking: TurnRequest["thinking"],
   replaying: boolean,
-): { thinking?: { type: "enabled" | "disabled"; clear_thinking?: false }; enable_thinking?: boolean } {
+): { thinking?: { type: "enabled" | "disabled"; clear_thinking?: false }; enable_thinking?: boolean; thinking_mode?: boolean } {
   const rule = ruleFor(providerId, descriptor);
   if (rule === undefined) return {};
-  if (thinking?.type === "disabled") return rule.field === "thinking" ? { thinking: { type: "disabled" } } : { enable_thinking: false };
+  if (thinking?.type === "disabled") return rule.field === "thinking" ? { thinking: { type: "disabled" } } : { [rule.field]: false };
   // https://docs.z.ai/guides/capabilities/thinking-mode, "Preserved thinking": on by default from GLM-5.4 and on the Coding Plan.
   const preserve = replaying && (providerId === "zai" || providerId === "zhipu") && /^glm-(4\.7|5($|-turbo|\.[12]))/.test(descriptor!.upstreamId);
   if (preserve) return { thinking: { type: "enabled", clear_thinking: false } };
   if (thinking === undefined) return {};
-  return rule.field === "thinking" ? { thinking: { type: "enabled" } } : { enable_thinking: true };
+  return rule.field === "thinking" ? { thinking: { type: "enabled" } } : { [rule.field]: true };
 }
