@@ -12,6 +12,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - xAI: Grok Voice 3.0 says how long a conversation may last, two hours.
 - OpenAI's image models: GPT Image 2.6 and 2.5, Sunburst and Flare, and GPT Image 2 with its end on 2027-02-10.
 - Google's image models: Gemini Nano Banana 3 and 2.1, Gemini 3 Pro Image, 3.1 Flash Image and Flash-Lite Image, and 2.5 Flash Image with its end on 2027-03-15.
+- xAI's image models: Grok Imagine Image 2.0 and the first Grok Imagine Image.
 
 ## 0.0.164
 
