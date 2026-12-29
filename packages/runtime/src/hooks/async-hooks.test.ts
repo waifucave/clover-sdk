@@ -214,6 +214,13 @@ describe("ANNOUNCED async (a first stdout line `{\"async\": true}`)", () => {
     expect(invoker.asyncHooks.drain().outputs).toEqual([{ hookName: "PostToolUse:Bash", systemMessage: "later", toolUseID: "tu" }]);
   });
 
+  test("a hook that announces itself and leaves its work in the background delivers what that work says later", async () => {
+    const { invoker, ctx } = setup([{ id: "h", event: "PostToolUse", source: "user", command: `echo '{"async":true,"asyncTimeout":10000}'; (sleep 2; echo '{"systemMessage":"later"}') &` }]);
+    await runHooks("PostToolUse", { toolUseID: "tu", toolName: "Bash" }, ctx);
+    await until(() => invoker.asyncHooks.running() === 0, 8000);
+    expect(invoker.asyncHooks.drain().outputs).toEqual([{ hookName: "PostToolUse:Bash", systemMessage: "later", toolUseID: "tu" }]);
+  }, 15_000);
+
   test("an async hook can never deny: neither its announcement nor its later output decides the call", async () => {
     const { invoker, ctx } = setup([
       { id: "h", event: "PreToolUse", source: "user", command: `echo '{"async":true,"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}'; echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}'` },
