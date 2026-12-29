@@ -496,3 +496,12 @@ describe("Sarvam's reasoning off", () => {
     expect("reasoning_effort" in (await bodyOf("sarvam/sarvam-105b"))).toBe(false);
   });
 });
+
+// Sent no limit, Sarvam stops at 2,048 tokens and CLOVA Studio at 512, thinking included.
+// https://docs.sarvam.ai/api-reference-docs/chat/chat-completions, https://api.ncloud-docs.com/docs/en/clovastudio-openaicompatibility
+describe("Sarvam's short default", () => {
+  test("is replaced by the row's own limit, and the host's limit stands", async () => {
+    expect((await bodyOf("sarvam/sarvam-105b"))["max_tokens"]).toBe(4096);
+    expect((await bodyOf("sarvam/sarvam-105b", { maxOutputTokens: 100 }))["max_tokens"]).toBe(100);
+  });
+});

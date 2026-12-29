@@ -832,10 +832,17 @@ function budgetFieldFor(providerId: string, descriptor: WinterModelDescriptor | 
 // range. Seed 2.2 Turbo's own default is 262,144.
 const ARK_HOSTS = new Set(["doubao", "volcengine"]);
 const ARK_MAX_COMPLETION_TOKENS = 65_536;
+// Makers whose answer stops short when no limit is sent, so the row's own is: Sarvam 2,048
+// (https://docs.sarvam.ai/api-reference-docs/chat/chat-completions).
+const SHORT_DEFAULT_HOSTS: ReadonlySet<string> = new Set(["sarvam"]);
 
 /** The limit a turn asks for, and the field it goes in: the host's own, except on Ark, where none means a short answer. */
 function outputBudgetFor(requested: number | undefined, providerId: string, descriptor: WinterModelDescriptor | undefined): { field: "max_tokens" | "max_completion_tokens"; value: number } | undefined {
   const field = budgetFieldFor(providerId, descriptor);
+  if (requested === undefined && SHORT_DEFAULT_HOSTS.has(providerId)) {
+    const own = descriptor?.maxOutputTokens?.value;
+    return own === undefined ? undefined : { field, value: own };
+  }
   if (!ARK_HOSTS.has(providerId) || descriptor?.reasoning?.supported.value !== true) return requested === undefined ? undefined : { field, value: requested };
   // Past the range of the one field the other carries it: a host's limit is never cut.
   if (requested !== undefined) return { field: requested > ARK_MAX_COMPLETION_TOKENS ? "max_tokens" : field, value: requested };
