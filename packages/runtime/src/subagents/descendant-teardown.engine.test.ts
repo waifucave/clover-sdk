@@ -96,6 +96,8 @@ test.each(["parent", "root"])("%s shutdown drains restored descendants and forwa
     else {
       host.output.write({ type: "user", text: "finish root" });
       host.output.write({ type: "control_request", requestId: "root-shutdown", subtype: "end_input", payload: undefined });
+      // A closed session waits for its running agents, a resumed one too; an interrupt ends that wait.
+      host.output.write({ type: "control_request", requestId: "root-interrupt", subtype: "interrupt", payload: undefined });
       await done;
     }
     await family.parent.generationDone?.();

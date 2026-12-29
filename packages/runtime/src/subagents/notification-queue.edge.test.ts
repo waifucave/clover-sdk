@@ -12,7 +12,7 @@ import {
 } from "./notification-queue.ts";
 
 const NOTE =
-  "<note>This task-id may report again when the agent and its background work stop. Resume with SendMessage using the launch’s agentId.</note>";
+  "<note>Resume with SendMessage using the launch’s agentId: the resumed run reports again, under a task-id of its own.</note>";
 
 describe("xmlEscape", () => {
   test("escapes & first, then < and >; quotes and apostrophes pass through", () => {
