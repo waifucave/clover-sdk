@@ -205,7 +205,7 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
   const thinkingBlocks: AssembledContentBlock[] = [];
   const calls: Array<{ id: string; name: string; input: unknown }> = [];
   const callOrder: string[] = [];
-  const pendingCalls = new Map<string, { name: string; argumentsJson: string }>();
+  const pendingCalls = new Map<string, { name: string; argumentsJson: string; ended: boolean }>();
   // WS-23 (block order): the turn's content IN THE ORDER THE STREAM PRODUCED IT, alongside the per-kind
   // buckets above. The buckets alone lose the interleaving: a `[thinking, text, thinking, tool_use]`
   // response used to be persisted as `[thinking, thinking, text, tool_use]`, and Anthropic requires the
@@ -235,6 +235,10 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
   else signal?.addEventListener("abort", onAbort, { once: true });
   // The failure an `error` EVENT produced, rethrown as-is by the catch below (never re-mapped).
   let eventFailure: { value: unknown } | undefined;
+  function invalidCallOrder(): never {
+    eventFailure = { value: errors.fromEvent({ code: "server", message: "The provider sent inconsistent tool call events.", retryable: false }, true) };
+    throw eventFailure.value;
+  }
 
   try {
     consume: for await (const event of stream) {
@@ -277,26 +281,34 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
           }
           break;
         }
-        case "tool_call_start":
-          // A REPEATED start for an id already open is not a second call.
-          if (!pendingCalls.has(event.id)) {
-            callOrder.push(event.id);
-            ordered.push({ kind: "call", id: event.id });
+        case "tool_call_start": {
+          const prior = pendingCalls.get(event.id);
+          if (prior !== undefined) {
+            if (prior.ended || prior.name !== event.name) invalidCallOrder();
+            break; // A repeated start must not reset arguments already shown to the host.
           }
-          pendingCalls.set(event.id, { name: event.name, argumentsJson: "" });
+          callOrder.push(event.id);
+          ordered.push({ kind: "call", id: event.id });
+          pendingCalls.set(event.id, { name: event.name, argumentsJson: "", ended: false });
           orderedTextOpen = false;
           emitter.toolCallStart(event.id, event.name);
           break;
+        }
         case "tool_call_delta": {
           const pending = pendingCalls.get(event.id);
-          // FRAGMENTED ARGUMENTS are the normal case: accumulated, parsed ONCE at the end.
-          if (pending !== undefined) pending.argumentsJson += event.argumentsJsonDelta;
+          if (pending === undefined || pending.ended) invalidCallOrder();
+          pending.argumentsJson += event.argumentsJsonDelta;
           emitter.toolCallDelta(event.id, event.argumentsJsonDelta);
           break;
         }
-        case "tool_call_end":
+        case "tool_call_end": {
+          const pending = pendingCalls.get(event.id);
+          if (pending === undefined) invalidCallOrder();
+          if (pending.ended) break;
+          pending.ended = true;
           emitter.toolCallEnd(event.id);
           break;
+        }
         case "native_state":
           // CAPTURED FROM THE COMPLETION EVENT ONLY: "the last one wins". `family`/`continuationDomain`
           // are blank until `stampNativeState` -- the fold cannot know either.
@@ -340,6 +352,7 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
         case "done":
           stopReason = event.stopReason;
           stopDetails = event.stopDetails;
+          for (const [id, call] of pendingCalls) if (!call.ended) emitter.toolCallEnd(id);
           emitter.messageStop(event.stopReason, usage?.outputTokens);
           // Close the iterator here. Nothing after a stop can revise its disposition.
           break consume;

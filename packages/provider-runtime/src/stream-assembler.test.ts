@@ -14,6 +14,34 @@ const ANTHROPIC: MessageOrigin = { providerId: "anthropic", modelKey: "anthropic
 const OPENROUTER: MessageOrigin = { providerId: "openrouter", modelKey: "openrouter/anthropic/claude-sonnet-5.5", family: "openai" };
 
 describe("foldProviderStream (provider-runtime)", () => {
+  test("repeated tool boundaries keep the original arguments and one live block", async () => {
+    const raw: AssemblerStreamEvent[] = [];
+    const start = { type: "tool_call_start", id: "a", name: "lookup" } as const;
+    const end = { type: "tool_call_end", id: "a" } as const;
+    const turn = await foldProviderStream(events([
+      start, { type: "tool_call_delta", id: "a", argumentsJsonDelta: '{"q":' },
+      start, { type: "tool_call_delta", id: "a", argumentsJsonDelta: '"雪"}' },
+      end, end, { type: "done", stopReason: "tool_use" },
+    ]), { sink: { onStreamEvent: (e) => raw.push(e) } });
+    expect(turn).toMatchObject({ calls: [{ id: "a", name: "lookup", input: { q: "雪" } }] });
+    expect(raw.filter((e) => e.type === "content_block_start")).toHaveLength(1);
+    expect(raw.filter((e) => e.type === "content_block_stop")).toHaveLength(1);
+  });
+
+  test("out-of-order arguments and conflicting names cannot produce a different runnable call", async () => {
+    const start = { type: "tool_call_start", id: "a", name: "lookup" } as const;
+    const end = { type: "tool_call_end", id: "a" } as const;
+    const delta = { type: "tool_call_delta", id: "a", argumentsJsonDelta: "{}" } as const;
+    const bad: ProviderEvent[][] = [
+      [delta, start, end], [end, start, delta], [start, end, delta],
+      [start, { ...start, name: "other" }, end], [start, end, start, end],
+    ];
+    for (const sequence of bad) {
+      await expect(foldProviderStream(events([...sequence, { type: "done", stopReason: "tool_use" }])))
+        .rejects.toMatchObject({ committed: true, error: { retryable: false } });
+    }
+  });
+
   test("a refusal ends the stream even if a second stop and a call follow it", async () => {
     const raw: AssemblerStreamEvent[] = [];
     const turn = await foldProviderStream(events([

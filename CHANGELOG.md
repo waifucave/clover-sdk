@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Repeated tool events keep one call and its original arguments. Conflicting or out-of-order events stop the response.
 - Compaction keeps the conversation intact when a model refuses, pauses or cuts off a summary.
 - A provider cancellation ends the turn as interrupted, leaving partial output and calls out of the conversation.
 - The first stop ends a response. Late events can no longer replace a refusal with a tool call.
