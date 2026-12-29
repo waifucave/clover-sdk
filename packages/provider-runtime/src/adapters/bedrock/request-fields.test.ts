@@ -70,3 +70,15 @@ describe("thinking asked off", () => {
     expect(fields("us.anthropic.claude-haiku-5-5", { effort: "max" })).toEqual({ output_config: { effort: "max" } });
   });
 });
+
+// A named `toolChoice` is "Only supported by Anthropic Claude 3 and Amazon Nova models" (API_runtime_ToolChoice);
+// `any` still makes another maker's model call a tool.
+describe("a named tool choice", () => {
+  const choice = (model: string) => buildConverseBody({ model, messages: [{ role: "user", content: "go" }], tools: [{ name: "Read", description: "reads", inputSchema: {} }], toolChoice: { type: "tool", name: "Read" } }, undefined, undefined).toolConfig!["toolChoice"];
+  test("stays named for Claude and Nova", () => {
+    for (const model of CLAUDE_AND_NOVA) expect([model, choice(model)]).toEqual([model, { tool: { name: "Read" } }]);
+  });
+  test("becomes `any` for another maker's model", () => {
+    for (const model of OTHERS) expect([model, choice(model)]).toEqual([model, { any: {} }]);
+  });
+});

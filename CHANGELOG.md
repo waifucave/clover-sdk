@@ -20,6 +20,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Bedrock: a tool with no description is declared without one; an empty one had the whole request refused.
 - Bedrock: a context window that fills mid-answer is reported as that, so the conversation is compacted and tried again, not reported as a reached output cap.
 - Claude on Bedrock: thinking turned off is said to the model, so the models that think unasked stop.
+- Bedrock: a named tool choice, which only Claude and Nova take, goes to another maker's model as `any`.
 
 ## 0.0.164
 

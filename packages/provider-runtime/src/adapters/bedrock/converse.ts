@@ -512,11 +512,11 @@ export function toBedrockMessages(messages: readonly ProviderMessageLike[], mode
  * `tool_choice.tool` a forced choice goes as `auto`, as on the Anthropic adapter: AWS's cards for the
  * Claude 5.5 and 5.6 models say "tool_choice types auto and none only".
  */
-function toolChoiceOf(choice: TurnRequest["toolChoice"], unsupported: readonly string[]): BedrockBlock | undefined {
+function toolChoiceOf(choice: TurnRequest["toolChoice"], unsupported: readonly string[], model: string): BedrockBlock | undefined {
   if (choice === undefined) return undefined;
   if (choice.type !== "auto" && unsupported.includes(`tool_choice.${choice.type}`)) return { auto: {} };
   if (choice.type === "auto") return { auto: {} };
-  if (choice.type === "any") return { any: {} };
+  if (choice.type === "any" || bedrockModelOfAnotherMaker(model)) return { any: {} };
   return { tool: { name: choice.name } };
 }
 
@@ -657,7 +657,7 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
     ...(thinking !== undefined ? { thinking } : {}),
     ...(mappedEffort !== undefined ? effortField : {}),
   };
-  const toolChoice = thinking?.type === "enabled" && req.toolChoice ? { auto: {} } : toolChoiceOf(req.toolChoice, descriptor?.unsupportedParameters ?? []);
+  const toolChoice = thinking?.type === "enabled" && req.toolChoice ? { auto: {} } : toolChoiceOf(req.toolChoice, descriptor?.unsupportedParameters ?? [], req.model);
   const systemBlocks = cachingByMarks(req, descriptor) ? req.systemBlocks!.filter((block) => block.text.length > 0) : undefined;
   const systemMarks = systemBlocks?.filter((block) => block.cacheScope !== null).length ?? 0;
   const ttls = systemBlocks === undefined ? undefined : resolveCacheTtls(req, systemMarks > 0);
