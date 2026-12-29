@@ -55,6 +55,9 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `fetchWebPage`, `fetchWebResource`: a timeout's message says the time to a tenth of a second. A `timeoutMs` of 1400 was reported as "1s".
 - `JobManager`: a `waitMs` or `pollMs` longer than a timer can hold is clamped, and one that is no positive number is the default. A call answered "started" at once, however short the download.
 - `directFetch`: a `requestMs` that is negative, zero or NaN is the default time, and one longer than a timer can hold is clamped. The download was rejected with a range error.
+- A resumed session whose file lacks a tool's result (a write that failed) answers that call before the model's next reply. Providers refused such a history, on every later turn.
+- Several prompts sent together with the input then closed: an agent started by a later one is waited for and its report reaches the model. It was stopped at the session's end.
+- A process that ends in the middle of writing a compaction loses nothing: the boundary and its summary are written together, and a boundary without a summary no longer cuts the resumed conversation.
 
 ## 0.0.164
 
