@@ -35,6 +35,7 @@ import { linuxConfineMain } from "./workflows/linux-confinement.ts";
 import { killAllTaskProcessGroups } from "./tools/impl/background-task-runtime.ts";
 import { stopViolationReaders } from "./sandbox/violations.ts";
 import { sweepLinuxRuns } from "./sandbox/linux-runs.ts";
+import { inlineConfigFile } from "./config-file.ts";
 import { CountedOutput } from "./unread-output.ts";
 import { liveProcessGroups, type ProcessGroupKind } from "./process-groups.ts";
 
@@ -309,6 +310,13 @@ if (process.argv.includes(WORKFLOW_WORKER_ARGV_FLAG)) {
 // Review r2 finding 9: installed BEFORE anything else this process does -- a SIGTERM/SIGINT can
 // arrive at any point in this process's lifetime, including before `runEngine` itself even starts
 // (session resolution, provider wiring), so the handler must be live from the very first line.
+// A config too long for a command line came in a file; from here on it is `--config-json` like any other.
+try {
+  inlineConfigFile(process.argv);
+} catch (err) {
+  process.stderr.write(`winter: fatal: the config file could not be read: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.exit(1);
+}
 // The session's live phase, declared first: the handler reads it, and a signal can come at once.
 let sessionPhase: "running" | "idle" | "ending" = "idle";
 installShutdownSignalHandlers();
