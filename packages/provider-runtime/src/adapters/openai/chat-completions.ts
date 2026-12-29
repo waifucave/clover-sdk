@@ -657,9 +657,17 @@ export function mapChatTools(tools: TurnRequest["tools"]): unknown[] {
   return (tools ?? []).map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } }));
 }
 
-function mapChatToolChoice(choice: TurnRequest["toolChoice"]): unknown {
+/**
+ * A forced choice goes as `auto` on a row that lists `tool_choice.any` / `tool_choice.tool`, as on the Messages
+ * adapter: the maker refuses it, or ignores it. With thinking off DeepSeek takes both forms and Alibaba a named tool,
+ * so there it stands: https://api-docs.deepseek.com/api/create-chat-completion/,
+ * https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions (read 2026-12-29).
+ */
+function mapChatToolChoice(choice: TurnRequest["toolChoice"], unsupported: readonly string[] = [], providerId = "", thinkingOff = false): unknown {
   if (choice === undefined) return "auto";
   if (choice.type === "auto") return "auto";
+  const taken = thinkingOff && (providerId === "deepseek" || (choice.type === "tool" && /^(alibaba|alibaba-cn|qwen-cloud)$/.test(providerId)));
+  if (!taken && unsupported.includes(`tool_choice.${choice.type}`)) return "auto";
   if (choice.type === "any") return "required";
   return { type: "function", function: { name: choice.name } };
 }
@@ -834,7 +842,7 @@ export function buildChatBody(
     stream: true,
     // Mistral's ChatCompletionRequest has no stream_options. Other surfaces opt into the usage tail.
     ...(!THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
-    ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice) } : {}),
+    ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice, descriptor?.unsupportedParameters, providerId, !reasoning.enabled) } : {}),
     ...(reasoning.enabled && reasoning.effort !== undefined ? (opts.reasoningParameter === "reasoning-object" ? { reasoning: { effort: reasoning.effort } } : { reasoning_effort: reasoning.effort }) : {}),
     ...(req.maxOutputTokens !== undefined ? { [budgetField]: req.maxOutputTokens } : {}),
     // Whether to think at all, where that is a field of its own (`./thinking-switch.ts`).

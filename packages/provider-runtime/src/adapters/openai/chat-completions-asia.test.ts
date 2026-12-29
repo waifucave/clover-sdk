@@ -211,3 +211,41 @@ describe("thinking switched off and on", () => {
     expect((await sent("zai/glm-5.2", { thinking: { type: "disabled" } }))["thinking"]).toEqual({ type: "disabled" });
   });
 });
+
+describe("a forced tool choice where the maker refuses one", () => {
+  const tools = [{ name: "verdict", description: "Give the verdict.", inputSchema: { type: "object", properties: {} } }];
+  const named = { type: "tool" as const, name: "verdict" };
+  const choiceSent = async (key: string, req: Partial<TurnRequest>) => {
+    const seen = stubFetch(DONE_ANSWER);
+    await turn(key, { tools, ...req });
+    return seen.bodies[0]!["tool_choice"];
+  };
+  const forced = { type: "function", function: { name: "verdict" } };
+
+  // "Only auto is allowed": https://docs.z.ai/api-reference/llm/chat-completion
+  test("Z.ai and Zhipu take only auto", async () => {
+    expect([await choiceSent("zai/glm-5.3", { toolChoice: named }), await choiceSent("zhipu/glm-4.7", { toolChoice: { type: "any" }, thinking: { type: "disabled" } })]).toEqual(["auto", "auto"]);
+  });
+  // "`required` and named choices return 400 in thinking mode": https://api-docs.deepseek.com/api/create-chat-completion/
+  test("DeepSeek refuses one while thinking, and takes it with thinking off", async () => {
+    expect([await choiceSent("deepseek/deepseek-flash", { toolChoice: named }), await choiceSent("deepseek/deepseek-flash", { toolChoice: named, thinking: { type: "disabled" } })]).toEqual(["auto", forced]);
+  });
+  // Qwen "don't currently support required"; thinking mode can't force a named tool.
+  test("Alibaba: never `required` on Qwen, a named tool only with thinking off", async () => {
+    expect([
+      await choiceSent("alibaba/qwen3.7-plus", { toolChoice: { type: "any" }, thinking: { type: "disabled" } }),
+      await choiceSent("alibaba/qwen3.7-plus", { toolChoice: named }),
+      await choiceSent("alibaba/qwen3.7-plus", { toolChoice: named, thinking: { type: "disabled" } }),
+    ]).toEqual(["auto", "auto", forced]);
+  });
+  test("a maker that takes a forced choice still gets it", async () => {
+    expect([await choiceSent("moonshot/kimi-k3", { toolChoice: named }), await choiceSent("minimax/MiniMax-M4", { toolChoice: { type: "any" } })]).toEqual([forced, "required"]);
+  });
+  // The permission classifier reads the row to know a text reply can be an honest answer.
+  test("the rows say so, for both dialects", () => {
+    for (const key of ["deepseek/deepseek-flash", "deepseek-anthropic/deepseek-flash", "zai/glm-5.3", "zhipu-coding/glm-5.3", "alibaba-cn/qwen3.7-plus", "minimax/MiniMax-M3"]) {
+      const unsupported = catalog.models.find((m) => m.key === key)?.unsupportedParameters ?? [];
+      expect([key, unsupported.includes("tool_choice.tool")]).toEqual([key, true]);
+    }
+  });
+});

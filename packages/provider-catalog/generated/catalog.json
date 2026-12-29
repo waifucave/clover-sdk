@@ -12355,7 +12355,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -12437,7 +12440,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -13502,7 +13508,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3-coder-next",
       "modelFamily": "qwen",
@@ -13605,7 +13614,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3-coder-plus",
       "modelFamily": "qwen",
@@ -13710,7 +13722,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.5-122b-a10b",
       "modelFamily": "qwen",
@@ -13815,7 +13830,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.5-397b-a17b",
       "modelFamily": "qwen",
@@ -13906,7 +13924,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.5-plus",
       "modelFamily": "qwen",
@@ -14011,7 +14032,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-27b",
       "modelFamily": "qwen",
@@ -14116,7 +14140,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-35b-a3b",
       "modelFamily": "qwen",
@@ -14237,7 +14264,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-flash",
       "modelFamily": "qwen",
@@ -14351,7 +14381,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-plus",
       "modelFamily": "qwen",
@@ -14483,7 +14516,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.7-flash",
       "modelFamily": "qwen",
@@ -14595,7 +14631,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -14730,7 +14769,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.7-plus",
       "modelFamily": "qwen",
@@ -14832,7 +14874,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.8-2.4t-a95b",
       "modelFamily": "qwen",
@@ -14952,7 +14997,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -15079,7 +15127,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -15249,7 +15300,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 128000,
@@ -15378,7 +15432,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -15439,7 +15496,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -15521,7 +15581,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -16663,7 +16726,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:40:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3-coder-next",
       "modelFamily": "qwen",
@@ -16766,7 +16832,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:40:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3-coder-plus",
       "modelFamily": "qwen",
@@ -16892,7 +16961,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -17008,7 +17080,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.5-122b-a10b",
       "modelFamily": "qwen",
@@ -17113,7 +17188,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.5-397b-a17b",
       "modelFamily": "qwen",
@@ -17204,7 +17282,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.5-plus",
       "modelFamily": "qwen",
@@ -17309,7 +17390,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-27b",
       "modelFamily": "qwen",
@@ -17414,7 +17498,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-35b-a3b",
       "modelFamily": "qwen",
@@ -17535,7 +17622,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:40:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -17660,7 +17750,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-plus",
       "modelFamily": "qwen",
@@ -17792,7 +17885,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -17915,7 +18011,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -18061,7 +18160,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -18174,7 +18276,10 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -18305,7 +18410,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:40:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -18443,7 +18551,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -18525,7 +18636,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -18669,7 +18783,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 128000,
@@ -18827,7 +18944,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -72784,7 +72904,9 @@
         "tools[].cache_control",
         "tool_choice.disable_parallel_tool_use",
         "messages[].cache_control",
-        "messages[].citations"
+        "messages[].citations",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "promptCache": {
@@ -72908,7 +73030,9 @@
         "tools[].cache_control",
         "tool_choice.disable_parallel_tool_use",
         "messages[].cache_control",
-        "messages[].citations"
+        "messages[].citations",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "promptCache": {
@@ -73053,7 +73177,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "undeclaredToolCalls": {
         "value": true,
@@ -73200,7 +73327,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -94022,7 +94152,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
@@ -94133,7 +94265,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
@@ -94246,7 +94380,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
@@ -94366,7 +94502,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -94609,7 +94747,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2",
@@ -94732,7 +94872,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1",
@@ -94855,7 +94997,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1-highspeed",
@@ -94978,7 +95122,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5",
@@ -95101,7 +95247,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5-highspeed",
@@ -95224,7 +95372,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
@@ -95347,7 +95497,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
@@ -95471,7 +95623,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
@@ -95602,7 +95756,9 @@
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -96481,7 +96637,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
@@ -96592,7 +96750,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
@@ -96705,7 +96865,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
@@ -96825,7 +96987,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -97068,7 +97232,9 @@
         "observedAt": "2026-09-25T08:58:15Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2",
@@ -97191,7 +97357,9 @@
         "observedAt": "2026-09-25T08:58:15Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1",
@@ -97314,7 +97482,9 @@
         "observedAt": "2026-09-25T08:58:15Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1-highspeed",
@@ -97437,7 +97607,9 @@
         "observedAt": "2026-09-25T08:58:15Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5",
@@ -97560,7 +97732,9 @@
         "observedAt": "2026-09-25T08:58:15Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5-highspeed",
@@ -97683,7 +97857,9 @@
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
@@ -97806,7 +97982,9 @@
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
@@ -97938,7 +98116,9 @@
         "observedAt": "2026-11-24T00:00:00Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "promptCache": {
@@ -98079,7 +98259,9 @@
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "promptCache": {
@@ -151411,7 +151593,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -151487,7 +151672,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -152252,7 +152440,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 256000,
@@ -152334,7 +152525,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 256000,
@@ -152416,7 +152610,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -152500,7 +152697,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 256000,
@@ -152582,7 +152782,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 256000,
@@ -152664,7 +152867,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -152856,7 +153062,10 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -152914,7 +153123,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -153021,7 +153233,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -153183,7 +153398,10 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -153319,7 +153537,10 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -153377,7 +153598,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -153541,7 +153765,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 128000,
@@ -153699,7 +153926,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -187513,7 +187743,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3",
       "modelFamily": "glm",
@@ -187639,7 +187872,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3-flash",
       "modelFamily": "glm",
@@ -187763,7 +187999,10 @@
           "observedAt": "2026-12-23T00:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.4",
       "modelFamily": "glm",
@@ -187824,7 +188063,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -187935,7 +188177,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:04:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -188035,7 +188280,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:04:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -188106,7 +188354,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -188189,7 +188440,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -188331,7 +188585,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:04:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -188461,7 +188718,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -188577,7 +188837,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 128000,
@@ -188697,7 +188960,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:04:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 128000,
@@ -188834,7 +189100,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189059,7 +189328,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189198,7 +189470,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189340,7 +189615,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189485,7 +189763,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189630,7 +189911,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:04:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189775,7 +190059,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189920,7 +190207,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -191347,7 +191637,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3",
       "modelFamily": "glm",
@@ -191474,7 +191767,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3-flash",
       "modelFamily": "glm",
@@ -191598,7 +191894,10 @@
           "observedAt": "2026-12-23T00:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.4",
       "modelFamily": "glm",
@@ -191718,7 +192017,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-4.5-air",
       "modelFamily": "glm",
@@ -191827,7 +192129,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-4.6",
       "modelFamily": "glm",
@@ -191947,7 +192252,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-4.7",
       "modelFamily": "glm",
@@ -192060,7 +192368,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-4.7-flash",
       "modelFamily": "glm",
@@ -192180,7 +192491,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-4.7-flashx",
       "modelFamily": "glm",
@@ -192300,7 +192614,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5",
       "modelFamily": "glm",
@@ -192372,7 +192689,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -192533,7 +192853,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.1",
       "modelFamily": "glm",
@@ -192662,7 +192985,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.2",
       "modelFamily": "glm",
@@ -192794,7 +193120,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3",
       "modelFamily": "glm",
@@ -192929,7 +193258,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3-flash",
       "modelFamily": "glm",
@@ -193064,7 +193396,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3-flashx",
       "modelFamily": "glm",
@@ -193199,7 +193534,10 @@
         "confidence": "inferred",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3-flashx-legal",
       "modelFamily": "glm",
@@ -193334,7 +193672,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.4",
       "modelFamily": "glm",

@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- A forced tool choice goes as `auto` where the maker refuses or ignores it (Zhipu and Z.ai, DeepSeek and Alibaba while thinking, MiniMax before M4), and the model rows say so, so the permission review accepts an answer in text there.
 - Thinking off and on now reaches DeepSeek, Zhipu and Z.ai, Kimi, MiniMax, Xiaomi, Doubao/Ark and Alibaba through each one's own switch; it was not sent, so these models went on thinking. Thinking on is no longer refused for models without effort levels, and Z.ai keeps the replayed reasoning of GLM before 5.4.
 - Zhipu and Z.ai, Kimi, Alibaba and MiniMax refusals are read by their own codes: an empty account or a used-up plan is no longer retried as a rate limit, Alibaba's per-minute token limit is retried instead of reported as an empty account, a prompt too long asks for compaction, and a MiniMax refusal without an HTTP error is shown.
 - DeepSeek and Z.ai: an answer the provider cut off (`insufficient_system_resource`, `aborted`, `network_error`) is an error, `sensitive` is a refusal and `model_context_window_exceeded` asks for compaction. They were reported as finished answers.
