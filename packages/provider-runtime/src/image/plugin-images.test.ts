@@ -1,0 +1,78 @@
+// The picture handlers a model plugin exports, over a stand-in for the host's keyed fetch. The answers are reconstructed from the providers' published shapes;
+// nothing is sent anywhere and no key is used.
+import { describe, expect, test } from "bun:test";
+import { imagePluginHandlers, type ImageHandlerContext } from "./index.ts";
+
+const b64 = Buffer.from([1, 2, 3]).toString("base64");
+interface Call { url: string; headers: Record<string, string>; auth: unknown; idle: unknown; body: unknown }
+function host(...answers: (Response | object)[]): { ctx: ImageHandlerContext; calls: Call[]; stop: AbortController } {
+  const calls: Call[] = [];
+  const stop = new AbortController();
+  const fetch = async (url: string, init?: RequestInit, opts?: { auth?: string | false; idleTimeoutMs?: number }): Promise<Response> => {
+    calls.push({ url, headers: (init?.headers ?? {}) as Record<string, string>, auth: opts?.auth, idle: opts?.idleTimeoutMs, body: init?.body });
+    const a = answers.shift() ?? {};
+    return a instanceof Response ? a : Response.json(a);
+  };
+  return { ctx: { signal: stop.signal, api: { net: { fetch } } }, calls, stop };
+}
+const openai = imagePluginHandlers({ provider: "openai", auth: "api-key", name: "OpenAI" });
+const google = imagePluginHandlers({ provider: "google", auth: "api-key", name: "Google" });
+const picture = { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: b64 } }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 1_120, candidatesTokensDetails: [{ modality: "IMAGE", tokenCount: 1_120 }] } };
+
+describe("a model plugin's picture handlers", () => {
+  test("the models are the catalogue's, each with what a picture costs and what it can be asked for", () => {
+    const flare = openai.models().find((m) => m.id === "openai/gpt-image-2.6-flare")!;
+    expect([flare.title, flare.words, flare.usd, flare.maxCount, flare.mask]).toEqual(["GPT Image 2.6 Flare", "billed by tokens", undefined, 10, true]);
+    const banana = google.models().find((m) => m.id === "google/gemini-nano-banana-3")!;
+    expect([banana.words, banana.usd, banana.maxCount, banana.transparent]).toEqual(["about $0.034 a picture", 0.0336, 1, true]);
+  });
+
+  test("a quote says what one call draws and costs, and refuses what drawing would refuse", () => {
+    expect(google.quote({ model: "google/gemini-3-pro-image", size: "4K" })).toEqual({ model: "google/gemini-3-pro-image", title: "Gemini 3 Pro Image", count: 1, size: "4K", usd: 0.24, words: "about $0.24" });
+    expect(openai.quote({ model: "openai/gpt-image-2.6-flare", count: 3 })).toMatchObject({ count: 3, words: "billed by tokens" });
+    expect(openai.quote({ model: "openai/gpt-image-2.6-flare", count: 11 })).toEqual({ refused: "GPT Image 2.6 Flare makes 1 to 10 pictures at a time." });
+    expect(google.quote({ model: "google/gemini-nano-banana-3", size: "3K" })).toEqual({ refused: "Gemini Nano Banana 3 doesn't make pictures of the size \"3K\"." });
+    expect(google.quote({ model: "openai/gpt-image-2.6-flare" })).toHaveProperty("refused");
+  });
+
+  test("a picture comes back with its cost, the key left to the host and the host's silence limit raised", async () => {
+    const h = host(picture);
+    const made = await google.draw({ model: "google/gemini-nano-banana-3", prompt: "a red boat" }, h.ctx);
+    expect(made).toMatchObject({ model: "google/gemini-nano-banana-3", images: [{ format: "png" }] });
+    expect((made as { costUsd: number }).costUsd).toBeCloseTo((10 * 1.5 + 1_120 * 30) / 1e6, 12);
+    expect([h.calls[0]!.auth, h.calls[0]!.idle, JSON.stringify(h.calls[0]!.headers).includes("image-key-")]).toEqual(["api-key", 420_000, false]);
+  });
+
+  test("a large picture to change goes out as a stream", async () => {
+    const h = host({ data: [{ b64_json: b64 }] });
+    await openai.draw({ model: "openai/gpt-image-2.6-flare", prompt: "bluer", images: [{ bytes: new Uint8Array(17 * 1024 * 1024), format: "png" }] }, h.ctx);
+    expect(h.calls[0]!.body).toBeInstanceOf(ReadableStream);
+  });
+
+  test("each refusal is one plain sentence, asked for once", async () => {
+    const error = (status: number, code: string, message: string) => Response.json({ error: { message, code, type: "invalid_request_error" } }, { status });
+    const cases: [Response | object, unknown][] = [
+      [error(400, "moderation_blocked", "rejected"), { refused: "OpenAI refused to draw this: it is against its rules." }],
+      [error(429, "insufficient_quota", "You exceeded your current quota"), { refused: "Your OpenAI account has no credit left." }],
+      [error(401, "invalid_api_key", "bad key"), { refused: "OpenAI didn't take your key." }],
+      [error(400, "invalid_value", "Invalid size for this request"), { refused: "OpenAI didn't take the request: Invalid size for this request" }],
+      [error(500, "server_error", "oops"), { refused: "OpenAI didn't finish the picture. It may still be billed, so it wasn't asked for again.", billed: "maybe" }],
+    ];
+    for (const [answer, said] of cases) {
+      const h = host(answer);
+      expect(await openai.draw({ model: "openai/gpt-image-2.6-flare", prompt: "a red boat" }, h.ctx)).toEqual(said as never);
+      expect(h.calls.length).toBe(1);
+    }
+    const blocked = host({ promptFeedback: { blockReason: "PROHIBITED_CONTENT" } });
+    expect(await google.draw({ model: "google/gemini-nano-banana-3", prompt: "x" }, blocked.ctx)).toEqual({ refused: "Google refused to draw this: it is against its rules." });
+    const size = host();
+    expect(await google.draw({ model: "google/gemini-nano-banana-3", prompt: "x", size: "3K" }, size.ctx)).toEqual({ refused: "Gemini Nano Banana 3 doesn't make pictures of the size \"3K\"." });
+    expect(size.calls).toEqual([]);
+  });
+
+  test("ready says when the key isn't there", async () => {
+    const fetch = async (): Promise<Response> => { throw Object.assign(new Error("none"), { code: "no_credential" }); };
+    expect(await openai.ready(null, { signal: new AbortController().signal, api: { net: { fetch } } })).toEqual({ ready: false, why: "add your OpenAI key in Settings first" });
+    expect(await google.ready(null, host({ models: [] }).ctx)).toEqual({ ready: true });
+  });
+});
