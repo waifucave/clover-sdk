@@ -25,6 +25,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - CronCreate: a date that is in no year (31 February) is refused. It was accepted as scheduled and could never run.
 - Workflow: a named pipe given as the script is refused at once; the session no longer waits on it for ever.
 - A tool that meets a system error whose code holds a digit (`E2BIG`) answers with that error, as for the other system errors.
+- WebSearch: a call in which no search worked is marked as failed; its text is unchanged.
 
 ## 0.0.164
 
