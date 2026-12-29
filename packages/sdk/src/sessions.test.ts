@@ -283,6 +283,26 @@ describe("renameSession / tagSession -- merge semantics", () => {
     }
   });
 
+  test("a name that is no string and tags that are no array of strings are refused, and nothing is written", async () => {
+    const home = freshHome();
+    try {
+      const { projectA } = await seedTwoByTwo(home);
+      const summaryPath = join(home, "projects", projectA, "session-a1.summary.json");
+      await renameSession("session-a1", "A plain name", { winterHome: home });
+      const before = readFileSync(summaryPath, "utf8");
+
+      for (const name of [undefined, null, 7, { text: "a name" }, ["a name"]]) {
+        await expect(renameSession("session-a1", name as unknown as string, { winterHome: home })).rejects.toThrow(TypeError);
+      }
+      for (const tags of [undefined, null, "one", [1, 2], ["one", null], { 0: "one" }]) {
+        await expect(tagSession("session-a1", tags as unknown as string[], { winterHome: home })).rejects.toThrow(TypeError);
+      }
+      expect(readFileSync(summaryPath, "utf8")).toBe(before);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   test("throw a typed not-found error for an unknown id", async () => {
     const home = freshHome();
     try {
