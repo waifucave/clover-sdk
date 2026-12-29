@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- An iFlytek Spark refusal is shown, and a history too long asks for compaction; it read as a cut stream.
 - iFlytek Spark is asked for its tool calls in the array form (`tool_calls_switch`); without it a call came back as one object and was not run.
 - MiniMax's status envelope is read on MiniMax's own answers only.
 - A MiniMax refusal sent as a single JSON document is shown instead of reported as a cut stream, and StepFun's cache hits are counted as cache reads instead of fresh input.

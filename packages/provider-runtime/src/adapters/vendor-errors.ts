@@ -124,10 +124,31 @@ function baseRespError(frame: Record<string, unknown>): ProviderError | undefine
   return { code: BASE_RESP_CODES[base.status_code] ?? "server", message: `${text} (${base.status_code})`, retryable: false, providerCode: String(base.status_code) };
 }
 
+// https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html: every frame carries `code` (0 for success), `message`, `sid`.
+const SPARK_CODES: Readonly<Record<number, ProviderError["code"]>> = {
+  10007: "rate_limit", // wait for the running answer first
+  10013: "bad_request", // the input failed moderation
+  10014: "bad_request",
+  10019: "bad_request",
+  10907: "bad_request", // history and question too long
+  11200: "auth", // no right to the model, or past the quota
+  11201: "rate_limit",
+  11202: "rate_limit",
+  11203: "rate_limit",
+};
+
+function sparkError(frame: Record<string, unknown>): ProviderError | undefined {
+  const code = frame["code"];
+  if (typeof code !== "number" || code === 0 || typeof frame["sid"] !== "string") return undefined;
+  const text = typeof frame["message"] === "string" && frame["message"].length > 0 ? frame["message"].slice(0, 200) : "the provider refused the request";
+  return { code: SPARK_CODES[code] ?? "server", message: `${text} (${code})`, retryable: false, providerCode: String(code), ...(code === 10907 ? { contextOverflow: true as const } : {}) };
+}
+
 /**
  * A refusal a maker puts in the frame itself, with no HTTP error and no `error` object: the reader for this provider,
  * or `undefined` where no such envelope exists. Gated by id, so no other maker's fields can read as one.
  */
 export function frameRefusalFor(providerId: string): ((frame: Record<string, unknown>) => ProviderError | undefined) | undefined {
+  if (providerId === "iflytek" || providerId === "sparkdesk") return sparkError;
   return providerId.startsWith("minimax") ? baseRespError : undefined;
 }

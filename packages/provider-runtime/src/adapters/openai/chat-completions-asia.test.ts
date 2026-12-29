@@ -401,3 +401,18 @@ describe("Spark", () => {
     expect(seen.bodies[0]!["tool_calls_switch"]).toBeUndefined();
   });
 });
+
+// A nonzero `code` beside `sid` is Spark's refusal (same page, its error code table).
+describe("Spark's refusals", () => {
+  test("a history too long (10907) asks for compaction, and success frames carry code 0", async () => {
+    stubFetch({ chunks: [{ code: 10907, message: "Token count exceeds the limit", sid: "cha1" }] });
+    const last = (await turn("iflytek/4.0Ultra")).at(-1)!;
+    expect(last.type === "error" ? [last.error.code, (last.error as { contextOverflow?: boolean }).contextOverflow] : last.type).toEqual(["bad_request", true]);
+    stubFetch({ chunks: [{ code: 0, message: "Success", sid: "cha1", ...chunk({ role: "assistant", content: "ok" }, "stop") }] });
+    expect(ending(await turn("iflytek/4.0Ultra"))).toBe("end_turn");
+  });
+  test("a rate limit sent as one document is told", async () => {
+    stubFetch({ status: 200, body: { code: 11202, message: "qps limit", sid: "cha1" } });
+    expect(ending(await turn("sparkdesk/4.0Ultra"))).toBe("error:rate_limit");
+  });
+});
