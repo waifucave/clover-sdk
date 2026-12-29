@@ -66,6 +66,14 @@ export interface LoadPluginsResult {
    * `production-wiring.ts` folds these into the same `warnings` list too.
    */
   manifestPathWarnings: string[];
+  /**
+   * A component file inside a plugin that DID load, present on disk but unusable: a `.mcp.json` /
+   * `mcp.json` that is not valid JSON or not a JSON object, a manifest `mcpServers` value that is not
+   * an object, and a skill's `SKILL.md` that cannot be read or has no usable frontmatter. Each entry
+   * names the plugin, the file and the reason. Absent when there is nothing to report.
+   * `production-wiring.ts` folds these into the same `warnings` list as the two fields above.
+   */
+  componentFileWarnings?: string[];
 }
 
 /**
@@ -149,7 +157,7 @@ function isFileEntry(dir: string, e: Dirent): boolean {
  * round 5, every entry a manifest `skills` override names (each an equally-shaped parent directory,
  * scanned exactly the way the default one is).
  */
-function scanPluginSkillsAt(skillsParentDir: string, pluginName: string): PluginSkillEntry[] {
+function scanPluginSkillsAt(skillsParentDir: string, pluginName: string, fileWarnings: string[]): PluginSkillEntry[] {
   let dirs: string[];
   try {
     dirs = readSourceDirectorySync(skillsParentDir, { withFileTypes: true })
@@ -162,15 +170,25 @@ function scanPluginSkillsAt(skillsParentDir: string, pluginName: string): Plugin
   const out: PluginSkillEntry[] = [];
   for (const dir of dirs) {
     const path = join(skillsParentDir, dir, "SKILL.md");
+    // A directory with no SKILL.md is not a skill and is passed over; a SKILL.md that is there but
+    // cannot be used is reported, in the wording `skills/loader.ts` uses for user and project skills.
+    const report = (reason: string): void => {
+      const warning = `plugin "${pluginName}"'s skill "${dir}" was not loaded: ${reason} -- ${path}`;
+      if (!fileWarnings.includes(warning)) fileWarnings.push(warning);
+    };
     let parsed: ReturnType<typeof parseSkillFile>, origin: SourceOrigin;
     try {
       if (!statSourceSync(path).isFile()) continue;
       const read = readSourceTextWithOrigin(path); origin = read.origin;
       parsed = parseSkillFile(read.text, dir);
-    } catch {
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") report(`SKILL.md could not be read: ${err instanceof Error ? err.message : String(err)}`);
       continue;
     }
-    if (!parsed) continue;
+    if (!parsed) {
+      report("no usable frontmatter: a SKILL.md needs a `---` fence at the very top of the file, closed by another `---` line");
+      continue;
+    }
     out.push(bindSourceObject({
       name: parsed.name,
       qualifiedName: `${pluginName}:${parsed.name}`,
@@ -210,12 +228,12 @@ function isInlineCommandsMap(declared: unknown): boolean {
 }
 
 /** A manifest `skills` override, merged additively with the default `skills/` directory (spec: plugin-manifest-paths.md). */
-function resolvePluginSkills(root: string, pluginName: string, declared: PluginManifest["skills"], warnings: string[]): PluginSkillEntry[] {
-  const defaults = scanPluginSkillsAt(join(root, "skills"), pluginName);
+function resolvePluginSkills(root: string, pluginName: string, declared: PluginManifest["skills"], warnings: string[], fileWarnings: string[]): PluginSkillEntry[] {
+  const defaults = scanPluginSkillsAt(join(root, "skills"), pluginName, fileWarnings);
   const override = resolveManifestComponentOverride(root, pluginName, "skills", declared, true, warnings);
   if (override === undefined) return defaults;
   const all: PluginSkillEntry[] = [...defaults];
-  for (const dir of override) all.push(...scanPluginSkillsAt(dir, pluginName));
+  for (const dir of override) all.push(...scanPluginSkillsAt(dir, pluginName, fileWarnings));
   return dedupeByName(all);
 }
 
@@ -392,19 +410,30 @@ function scanPluginAgentsOverride(paths: readonly string[], pluginName: string):
 }
 
 /** Manifest `mcpServers` merged over any root MCP config file. The MANIFEST wins a name collision. */
-function collectMcpServers(root: string, manifest: PluginManifest | undefined): { servers: Record<string, unknown>; configPath?: string } {
+function collectMcpServers(root: string, pluginName: string, manifest: PluginManifest | undefined, warnings: string[]): { servers: Record<string, unknown>; configPath?: string } {
   const servers: Record<string, unknown> = {};
   let configPath: string | undefined;
   for (const file of PLUGIN_MCP_FILES) {
     const path = join(root, file);
-    let parsed: unknown;
+    let raw: string;
     try {
       if (!statSourceSync(path).isFile()) continue;
-      parsed = JSON.parse(stripByteOrderMark(readSourceFileSync(path, "utf8")));
+      raw = readSourceFileSync(path, "utf8");
     } catch {
-      continue; // absent, unreadable or malformed -- a broken plugin file never fails the load
+      continue; // absent or unreadable -- try the next spelling
     }
-    if (!isPlainObject(parsed)) continue;
+    // A malformed file never fails the load: it is reported and contributes nothing.
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(stripByteOrderMark(raw));
+    } catch (err) {
+      warnings.push(`plugin "${pluginName}"'s ${file} is not valid JSON, so no MCP servers were loaded from it: ${err instanceof Error ? err.message : String(err)} -- ${path}`);
+      continue;
+    }
+    if (!isPlainObject(parsed)) {
+      warnings.push(`plugin "${pluginName}"'s ${file} must contain a JSON object, got ${Array.isArray(parsed) ? "an array" : typeof parsed}, so no MCP servers were loaded from it -- ${path}`);
+      continue;
+    }
     // Both shapes accepted: a `{ mcpServers: {...} }` wrapper (the pinned `.mcp.json` shape) and a
     // bare name->config map, which is what `Settings.mcpServers` itself looks like.
     const block = isPlainObject(parsed["mcpServers"]) ? (parsed["mcpServers"] as Record<string, unknown>) : parsed;
@@ -415,6 +444,8 @@ function collectMcpServers(root: string, manifest: PluginManifest | undefined): 
   const declared = manifest?.mcpServers;
   if (isPlainObject(declared)) {
     for (const [name, config] of Object.entries(declared)) servers[name] = config;
+  } else if (declared !== undefined) {
+    warnings.push(`plugin "${pluginName}"'s manifest "mcpServers" must be an object of server name to config, got ${Array.isArray(declared) ? "an array" : declared === null ? "null" : typeof declared} -- ignoring it`);
   }
   return { servers, ...(configPath !== undefined ? { configPath } : {}) };
 }
@@ -667,6 +698,7 @@ export function loadPlugins(plugins: readonly SdkPluginConfig[] | undefined, opt
   const agentFileRejections: AgentDefinitionRejection[] = [];
   const hookFileWarnings: string[] = [];
   const manifestPathWarnings: string[] = [];
+  const componentFileWarnings: string[] = [];
   const seenRoots = new Set<string>();
   const seenNames = new Set<string>();
 
@@ -720,7 +752,7 @@ export function loadPlugins(plugins: readonly SdkPluginConfig[] | undefined, opt
     }
 
     const skipMcpDiscovery = config.skipMcpDiscovery === true;
-    const mcp = skipMcpDiscovery ? { servers: {} } : collectMcpServers(root, manifest);
+    const mcp = skipMcpDiscovery ? { servers: {} } : collectMcpServers(root, name, manifest, componentFileWarnings);
     // Fix round 3 (M-5), CORRECTED: `hooks/hooks.json` (claude's own file) and a manifest-embedded
     // `hooks` block are ADDITIVE, not either/or -- claude loads BOTH (its manifest schema documents
     // the manifest field as "in addition to those in hooks/hooks.json, if it exists"). The
@@ -800,7 +832,7 @@ export function loadPlugins(plugins: readonly SdkPluginConfig[] | undefined, opt
       ...(typeof manifest?.version === "string" ? { version: manifest.version } : {}),
       ...(manifestResult.path !== undefined ? { manifestPath: manifestResult.path } : {}),
       metadata: metadataOf(manifest),
-      skills: resolvePluginSkills(root, name, manifest?.skills, manifestPathWarnings),
+      skills: resolvePluginSkills(root, name, manifest?.skills, manifestPathWarnings, componentFileWarnings),
       commands: scannedCommands,
       agents: scannedAgents.agents,
       ...(hooks !== undefined ? { hooks } : {}),
@@ -815,5 +847,5 @@ export function loadPlugins(plugins: readonly SdkPluginConfig[] | undefined, opt
     });
   }
 
-  return { bundles, rejected, agentFileRejections, hookFileWarnings, manifestPathWarnings };
+  return { bundles, rejected, agentFileRejections, hookFileWarnings, manifestPathWarnings, ...(componentFileWarnings.length > 0 ? { componentFileWarnings } : {}) };
 }
