@@ -999,7 +999,15 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
       ...(auth !== undefined ? { auth } : {}),
     });
     connection = client;
-    const tools = await client.listTools();
+    let tools: McpToolInfo[];
+    try {
+      tools = await client.listTools();
+    } catch (err) {
+      // The connection is open but its tools cannot be read, so the attempt fails -- and nothing else holds
+      // this client: left open, a stdio server's process would run on with no slot to close it through.
+      await client.close().catch(() => {});
+      throw err;
+    }
     if (!isCurrentAttempt(slot, gen)) {
       // Superseded while connecting -- whatever superseded this attempt (disableSlot, removeSlot,
       // reconnectExisting, a replacement addAndConnect, or a second connect attempt on this same
