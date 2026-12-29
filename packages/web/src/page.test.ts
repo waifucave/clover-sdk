@@ -230,6 +230,23 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
     });
   });
 
+  describe("a cut keeps characters whole", () => {
+    const half = /[\ud800-\udbff](?![\udc00-\udfff])/;
+    test("the digest cap does not split a character in two", () => {
+      const text = "x".repeat(WEB_FETCH_DIGEST_CONTENT_CAP - 1) + "\u{1F600}" + "tail";
+      const content = buildWebFetchDigestRequest({ text, prompt: "p" }).messages[0].content;
+      assert.ok(content.includes("x".repeat(WEB_FETCH_DIGEST_CONTENT_CAP - 1) + WEB_FETCH_HTML_TRUNCATION_NOTICE));
+      assert.ok(!half.test(content));
+    });
+
+    test("a document's share of several does not split a character in two", () => {
+      const long = (c: string) => c.repeat(WEB_FETCH_DIGEST_CONTENT_CAP / 2 - 1) + "\u{1F600}".repeat(10);
+      const content = buildWebFetchMultiDigestRequest({ documents: [{ url: "https://a.example/", text: long("a") }, { url: "https://b.example/", text: long("b") }], prompt: "p" }).messages[0].content;
+      assert.ok(content.includes("cut to its first"));
+      assert.ok(!half.test(content));
+    });
+  });
+
   describe("buildWebFetchMultiDigestRequest: one question over several documents", () => {
     test("each document numbered with its title and address, in order, in one user message", () => {
       const content = buildWebFetchMultiDigestRequest({

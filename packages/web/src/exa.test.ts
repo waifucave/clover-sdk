@@ -315,6 +315,12 @@ describe("parseExaResults", () => {
     assert.deepEqual(basic, [{ url: "https://c.example", title: "T", text: "line one\nline two" }]);
   });
 
+  test("a title cut at its cap keeps its last character whole", () => {
+    const title = "t".repeat(299) + "\u{1F600}" + "more";
+    const [result] = parseExaResults(JSON.stringify({ results: [{ url: "https://a.example/1", title }] }));
+    assert.equal(result?.title, "t".repeat(299));
+  });
+
   test("a result's associated image is passed on when it is an https address, and left out otherwise", () => {
     const items = parseExaResults(JSON.stringify({ results: [
       { url: "https://a.example/1", title: "A", image: "https://a.example/og.jpg" },

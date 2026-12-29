@@ -39,6 +39,7 @@
 import { backendExcludableDomains, isDomainBlocked, mergeDomainLists, normalizeDomain } from "./domains.ts";
 import { EXA_AUTH_PATTERN, EXA_RATE_LIMIT_PATTERN, type ExaErrorKind } from "./exa-classify.ts";
 import { createExaMcpHttpTransport, MAX_TIMER_MS } from "./exa-mcp-http.ts";
+import { cutText } from "./html.ts";
 
 export { classifyExaErrorText, EXA_AUTH_PATTERN, EXA_RATE_LIMIT_PATTERN, EXA_UNREACHABLE_PATTERN } from "./exa-classify.ts";
 
@@ -226,9 +227,7 @@ function resultText(result: ExaToolCallResult): string {
 
 // --- parsing --------------------------------------------------------------------------------------
 
-function capText(text: string, max: number): string {
-  return text.length > max ? text.slice(0, max) : text;
-}
+const capText = cutText;
 
 function highlightFrom(value: unknown): string {
   if (typeof value === "string") return value;
