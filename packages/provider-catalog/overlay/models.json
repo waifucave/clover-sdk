@@ -3267,7 +3267,15 @@
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
           "cacheReadPerMTokUsd": 0.075,
-          "validUntil": "2027-01-01T00:00:00Z"
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
         "sourceRef": "https://aistudio.google.com/docs/deprecations (read 2026-12-23): requests to `gemini-2.5-pro` are served by `gemini-3.8-flash` at its rates; https://aistudio.google.com/docs/pricing (read 2026-12-23): Gemini 3.8 Flash, Standard: $0.75 / $3.75, caching $0.075 through December 31, 2026; $1.50 / $7.50 / $0.15 from January 1, 2027.",
@@ -9731,7 +9739,15 @@
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
           "cacheReadPerMTokUsd": 0.075,
-          "validUntil": "2027-01-01T00:00:00Z"
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
         "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing (retrieved 2026-09-08) — Gemini 3.8 Flash, Standard paid tier, per 1M tokens: input \"$0.75 through December 31, 2026. $1.50 starting January 1, 2027\", output \"$3.75 through December 31, 2026. $7.50 starting January 1, 2027\", context caching \"$0.075 through December 31, 2026. $0.15 starting January 1, 2027\". TIERED IN TIME, which `ModelPricing` cannot express: the CURRENT (through 2026-12-31) rate is recorded, so from 2027-01-01 this row UNDER-reports by exactly 2x on every field until it is re-fetched — a disclosed schema gap (PROVENANCE.md), stated here so it travels with the data rather than living in a changelog. The Batch (50%), Flex and Priority tiers are separate rate cards and are not folded in. `cacheReadPerMTokUsd` carries the page's \"context caching\" rate, the same reading `google/gemini-2.5-pro` uses; the page publishes no cache-WRITE rate, so that key is absent. P7a: this row shipped unpriced from P6.6, whose allowed page set did not include this one. — https://aistudio.google.com/docs/pricing (read 2026-12-29): this price holds through December 31, 2026; starting January 1, 2027 it is $1.50 input, $7.50 output, $0.15 cached",
@@ -18432,7 +18448,15 @@
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
           "cacheReadPerMTokUsd": 0.075,
-          "validUntil": "2027-01-01T00:00:00Z"
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
         "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — current Gemini Developer API Standard tier for this model; the one-rate schema records the listed text/image/video or <=200K tier. standard rates through December 31, 2026; they increase to $1.50 input, $7.50 output, and $0.15 cache read on January 1, 2027 (retrieved 2026-09-19). — https://aistudio.google.com/docs/pricing (read 2026-12-29): this price holds through December 31, 2026; starting January 1, 2027 it is $1.50 input, $7.50 output, $0.15 cached — served by `gemini-3.8-flash` at its rates (https://aistudio.google.com/docs/deprecations and /docs/pricing, read 2026-12-29)",
@@ -29747,7 +29771,15 @@
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
           "cacheReadPerMTokUsd": 0.075,
-          "validUntil": "2027-01-01T00:00:00Z"
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
         "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.6 Flash: introductory Standard paid tier through 2026-12-31; 2027-01-01 rates $1.50/$7.50/$0.15; USD per 1M input/output/cache-read tokens — https://aistudio.google.com/docs/pricing (read 2026-12-29): this price holds through December 31, 2026; starting January 1, 2027 it is $1.50 input, $7.50 output, $0.15 cached",
@@ -29905,7 +29937,15 @@
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
           "cacheReadPerMTokUsd": 0.075,
-          "validUntil": "2027-01-01T00:00:00Z"
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
         "sourceRef": "https://aistudio.google.com/docs/pricing (read 2026-12-29) — served by `gemini-3.6-flash` at its rates (https://aistudio.google.com/docs/deprecations, read 2026-12-29)",
@@ -30209,7 +30249,15 @@
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
           "cacheReadPerMTokUsd": 0.075,
-          "validUntil": "2027-01-01T00:00:00Z"
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
         "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.8 Flash: introductory Standard paid tier through 2026-12-31; 2027-01-01 rates $1.50/$7.50/$0.15; USD per 1M input/output/cache-read tokens — https://aistudio.google.com/docs/pricing (read 2026-12-29): this price holds through December 31, 2026; starting January 1, 2027 it is $1.50 input, $7.50 output, $0.15 cached",
@@ -30344,7 +30392,15 @@
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
           "cacheReadPerMTokUsd": 0.075,
-          "validUntil": "2027-01-01T00:00:00Z"
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
         "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.7 Flash: introductory Standard paid tier through 2026-12-31; 2027-01-01 rates $1.50/$7.50/$0.15; USD per 1M input/output/cache-read tokens — https://aistudio.google.com/docs/pricing (read 2026-12-29): this price holds through December 31, 2026; starting January 1, 2027 it is $1.50 input, $7.50 output, $0.15 cached — served by `gemini-3.8-flash` at its rates (https://aistudio.google.com/docs/deprecations and /docs/pricing, read 2026-12-29)",
@@ -30487,7 +30543,15 @@
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
           "cacheReadPerMTokUsd": 0.075,
-          "validUntil": "2027-01-01T00:00:00Z"
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
         "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.6 Flash: introductory Standard paid tier through 2026-12-31; 2027-01-01 rates $1.50/$7.50/$0.15; USD per 1M input/output/cache-read tokens — https://aistudio.google.com/docs/pricing (read 2026-12-29): this price holds through December 31, 2026; starting January 1, 2027 it is $1.50 input, $7.50 output, $0.15 cached",
@@ -30623,7 +30687,15 @@
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
           "cacheReadPerMTokUsd": 0.075,
-          "validUntil": "2027-01-01T00:00:00Z"
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
         "sourceRef": "https://aistudio.google.com/docs/pricing (read 2026-12-29) — served by `gemini-3.6-flash` at its rates (https://aistudio.google.com/docs/deprecations, read 2026-12-29)",
@@ -31304,7 +31376,15 @@
           "inputPerMTokUsd": 0.75,
           "outputPerMTokUsd": 3.75,
           "cacheReadPerMTokUsd": 0.075,
-          "validUntil": "2027-01-01T00:00:00Z"
+          "validUntil": "2027-01-01T00:00:00Z",
+          "changes": [
+            {
+              "from": "2027-01-01T00:00:00Z",
+              "inputPerMTokUsd": 1.5,
+              "outputPerMTokUsd": 7.5,
+              "cacheReadPerMTokUsd": 0.15
+            }
+          ]
         },
         "source": "official-doc",
         "sourceRef": "https://aistudio.google.com/docs/deprecations (read 2026-12-23): requests to `gemini-2.5-pro` are served by `gemini-3.8-flash` at its rates; https://aistudio.google.com/docs/pricing (read 2026-12-23): Gemini 3.8 Flash, Standard: $0.75 / $3.75, caching $0.075 through December 31, 2026; $1.50 / $7.50 / $0.15 from January 1, 2027.",
@@ -69473,10 +69553,28 @@
               "cacheReadPerMTokUsd": 0.6,
               "cacheWritePerMTokUsd": 15.0
             }
+          ],
+          "changes": [
+            {
+              "from": "2027-03-01T00:00:00Z",
+              "inputPerMTokUsd": 12,
+              "outputPerMTokUsd": 60,
+              "cacheReadPerMTokUsd": 0.6,
+              "cacheWritePerMTokUsd": 15,
+              "longContextTiers": [
+                {
+                  "minPromptTokens": 272001,
+                  "inputPerMTokUsd": 24,
+                  "outputPerMTokUsd": 90,
+                  "cacheReadPerMTokUsd": 1.2,
+                  "cacheWritePerMTokUsd": 30
+                }
+              ]
+            }
           ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/fast-mode (read 2026-12-10): \"To opt in to Fast mode for an individual request, set the `service_tier` parameter to `fast`\" (Responses and Chat Completions; a ramp-limited request may be served at standard and answers `service_tier: \"default\"`); https://developers.openai.com/api/docs/guides/ultrafast-mode: \"Set `model` to `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, or `gpt-6.1-sol`\" with `service_tier: \"ultrafast\"` (Responses API). Prices: https://developers.openai.com/api/docs/pricing?latest-pricing=fast, short-context input / cached / output per 1M; Ultrafast GPT-6.2 at the promotion rate (3x Standard through 2027-02-28, 6x from 2027-03-01). Cache writes and long-context tiers are the base row's rates times the mode's input multiplier (the page lists short context only).",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/fast-mode (read 2026-12-10): \"To opt in to Fast mode for an individual request, set the `service_tier` parameter to `fast`\" (Responses and Chat Completions; a ramp-limited request may be served at standard and answers `service_tier: \"default\"`); https://developers.openai.com/api/docs/guides/ultrafast-mode: \"Set `model` to `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, or `gpt-6.1-sol`\" with `service_tier: \"ultrafast\"` (Responses API). Prices: https://developers.openai.com/api/docs/pricing?latest-pricing=fast, short-context input / cached / output per 1M; Ultrafast GPT-6.2 at the promotion rate (3x Standard through 2027-02-28, 6x from 2027-03-01). Cache writes and long-context tiers are the base row's rates times the mode's input multiplier (the page lists short context only). — https://developers.openai.com/api/docs/guides/ultrafast-mode (read 2026-12-29): from March 1, 2027 Ultrafast costs 6x the Standard rate",
         "observedAt": "2026-12-10T00:00:00Z",
         "confidence": "declared"
       },
@@ -70536,10 +70634,28 @@
               "cacheReadPerMTokUsd": 2.4,
               "cacheWritePerMTokUsd": 60.0
             }
+          ],
+          "changes": [
+            {
+              "from": "2027-03-01T00:00:00Z",
+              "inputPerMTokUsd": 48,
+              "outputPerMTokUsd": 240,
+              "cacheReadPerMTokUsd": 2.4,
+              "cacheWritePerMTokUsd": 60,
+              "longContextTiers": [
+                {
+                  "minPromptTokens": 272001,
+                  "inputPerMTokUsd": 96,
+                  "outputPerMTokUsd": 360,
+                  "cacheReadPerMTokUsd": 4.8,
+                  "cacheWritePerMTokUsd": 120
+                }
+              ]
+            }
           ]
         },
         "source": "official-doc",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/fast-mode (read 2026-12-10): \"To opt in to Fast mode for an individual request, set the `service_tier` parameter to `fast`\" (Responses and Chat Completions; a ramp-limited request may be served at standard and answers `service_tier: \"default\"`); https://developers.openai.com/api/docs/guides/ultrafast-mode: \"Set `model` to `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, or `gpt-6.1-sol`\" with `service_tier: \"ultrafast\"` (Responses API). Prices: https://developers.openai.com/api/docs/pricing?latest-pricing=fast, short-context input / cached / output per 1M; Ultrafast GPT-6.2 at the promotion rate (3x Standard through 2027-02-28, 6x from 2027-03-01). Cache writes and long-context tiers are the base row's rates times the mode's input multiplier (the page lists short context only).",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/fast-mode (read 2026-12-10): \"To opt in to Fast mode for an individual request, set the `service_tier` parameter to `fast`\" (Responses and Chat Completions; a ramp-limited request may be served at standard and answers `service_tier: \"default\"`); https://developers.openai.com/api/docs/guides/ultrafast-mode: \"Set `model` to `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, or `gpt-6.1-sol`\" with `service_tier: \"ultrafast\"` (Responses API). Prices: https://developers.openai.com/api/docs/pricing?latest-pricing=fast, short-context input / cached / output per 1M; Ultrafast GPT-6.2 at the promotion rate (3x Standard through 2027-02-28, 6x from 2027-03-01). Cache writes and long-context tiers are the base row's rates times the mode's input multiplier (the page lists short context only). — https://developers.openai.com/api/docs/guides/ultrafast-mode (read 2026-12-29): from March 1, 2027 Ultrafast costs 6x the Standard rate",
         "observedAt": "2026-12-10T00:00:00Z",
         "confidence": "declared"
       },

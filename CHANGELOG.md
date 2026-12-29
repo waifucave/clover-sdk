@@ -17,7 +17,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Gemini 3.5 Flash and 3.7 Flash on an API key: thinking is asked for as a level, which Google's Gemini 3 models take, not as a token budget.
 - Vertex: the DeepSeek V4, GLM 5.1 and Qwen 3.6 rows are no longer offered.
 - Meta: a session still set to a removed contributor model (16 December 2026) can be moved to the Muse Spark model of the same version.
-- Gemini 3.6, 3.7 and 3.8 Flash on an API key: their rows say the introductory price ends on 1 January 2027.
+- Announced price changes are in the catalog and counted from their day: Gemini 3.6, 3.7 and 3.8 Flash from 1 January 2027, GPT-6.2 Ultrafast from 1 March 2027. A price can hold `changes`, and `pricingAt` picks the rate in force; a host that reads a price should read it through that.
 - Gemini 3.5 Flash and 3.7 Flash on an API key are deprecated, as Google now serves them with 3.6 and 3.8 Flash: a session can be moved there, and 3.5 Flash is priced at the rate that is billed.
 - Gemini 3.1 Pro Preview on an API key: a prompt over 200,000 tokens is priced at Google's higher rate.
 - Amazon Nova Micro, Lite and Pro: an answer may be up to 10,000 tokens, as AWS's model cards now say, not 5,000.

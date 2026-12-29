@@ -366,6 +366,14 @@ describe("estimateCostUsd (R6-H)", () => {
     ...over,
   });
 
+  test("a price with an announced change is counted at the rate of the request's day", () => {
+    const value = { inputPerMTokUsd: 3, outputPerMTokUsd: 15, validUntil: "2027-01-01T00:00:00Z", changes: [{ from: "2027-01-01T00:00:00Z", inputPerMTokUsd: 6, outputPerMTokUsd: 30 }] };
+    const dated = priced({ pricing: { value, source: "official-doc", confidence: "verified" } });
+    const usage = { inputTokens: 1_000_000, outputTokens: 1_000_000 };
+    expect(estimateCostUsd(usage, dated, new Date("2026-12-31T23:59:59Z")).costUsd).toBeCloseTo(18, 10);
+    expect(estimateCostUsd(usage, dated, new Date("2027-01-01T00:00:00Z")).costUsd).toBeCloseTo(36, 10);
+  });
+
   test("prices a turn from the descriptor's own list prices", () => {
     const result = estimateCostUsd({ inputTokens: 1_000_000, outputTokens: 100_000 }, priced());
     expect(result.costBasis).toBe("list");

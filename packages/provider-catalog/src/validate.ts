@@ -489,19 +489,13 @@ function checkPromptCache(errs: Errors, v: unknown, path: string): void {
   });
 }
 
-function checkPricing(errs: Errors, v: unknown, path: string): void {
-  if (!isRecord(v)) {
-    errs.add(path, `expected a pricing object, got ${describe(v)}`);
-    return;
-  }
+/** The rates of a price or of an announced change to it: both directions, the cache rates and the prompt-length tiers. */
+function checkPriceRates(errs: Errors, v: Record<string, unknown>, path: string): void {
   for (const k of ["inputPerMTokUsd", "outputPerMTokUsd"]) {
     if (!isFiniteNonNegative(v[k])) errs.add(`${path}.${k}`, `expected a finite non-negative number, got ${describe(v[k])}`);
   }
   for (const k of ["cacheReadPerMTokUsd", "cacheWritePerMTokUsd"]) {
     if (v[k] !== undefined && !isFiniteNonNegative(v[k])) errs.add(`${path}.${k}`, `expected a finite non-negative number when present, got ${describe(v[k])}`);
-  }
-  if (v["validUntil"] !== undefined && (typeof v["validUntil"] !== "string" || !ISO_INSTANT_RE.test(v["validUntil"]) || Number.isNaN(Date.parse(v["validUntil"])))) {
-    errs.add(`${path}.validUntil`, `expected an ISO-8601 instant when present, got ${describe(v["validUntil"])}`);
   }
   // 0.0.56 (W4): prompt-length tiers. Optional; when present, a non-empty array whose thresholds are
   // positive integers in STRICTLY ascending order -- an unordered or repeated threshold would make
@@ -532,6 +526,33 @@ function checkPricing(errs: Errors, v: unknown, path: string): void {
     for (const k of Object.keys(tier)) {
       if (!["minPromptTokens", "inputPerMTokUsd", "outputPerMTokUsd", "cacheReadPerMTokUsd", "cacheWritePerMTokUsd"].includes(k)) errs.add(`${tp}.${k}`, `unknown price tier field`, "pricing-tier-invalid");
     }
+  });
+}
+
+function checkPricing(errs: Errors, v: unknown, path: string): void {
+  if (!isRecord(v)) {
+    errs.add(path, `expected a pricing object, got ${describe(v)}`);
+    return;
+  }
+  checkPriceRates(errs, v, path);
+  if (v["validUntil"] !== undefined && (typeof v["validUntil"] !== "string" || !ISO_INSTANT_RE.test(v["validUntil"]) || Number.isNaN(Date.parse(v["validUntil"])))) {
+    errs.add(`${path}.validUntil`, `expected an ISO-8601 instant when present, got ${describe(v["validUntil"])}`);
+  }
+  const changes = v["changes"];
+  if (changes === undefined) return;
+  if (!Array.isArray(changes) || changes.length === 0) return errs.add(`${path}.changes`, `expected a non-empty array when present, got ${describe(changes)}`);
+  let previous = Number.NEGATIVE_INFINITY;
+  changes.forEach((change: unknown, i: number) => {
+    const cp = `${path}.changes[${i}]`;
+    if (!isRecord(change)) return errs.add(cp, `expected a price, got ${describe(change)}`);
+    checkPriceRates(errs, change, cp);
+    for (const k of Object.keys(change)) if (!["from", "inputPerMTokUsd", "outputPerMTokUsd", "cacheReadPerMTokUsd", "cacheWritePerMTokUsd", "longContextTiers"].includes(k)) errs.add(`${cp}.${k}`, "unknown key");
+    const from = change["from"];
+    const at = typeof from === "string" && ISO_INSTANT_RE.test(from) ? Date.parse(from) : Number.NaN;
+    if (Number.isNaN(at)) errs.add(`${cp}.from`, `expected an ISO-8601 instant, got ${describe(from)}`);
+    else if (at <= previous) errs.add(`${cp}.from`, "changes go from the earliest to the latest");
+    else previous = at;
+    if (i === 0 && v["validUntil"] !== undefined && from !== v["validUntil"]) errs.add(`${cp}.from`, "the first change starts where validUntil ends the price");
   });
 }
 

@@ -1,4 +1,4 @@
-import type { ModelPricing, PricingTier, WinterModelDescriptor } from "./types.ts";
+import type { ModelPricing, PricingTier, WinterModelDescriptor, PricingRates } from "./types.ts";
 
 // Only the five short keys shipped before inference profiles were listed. A chosen profile,
 // an ARN, a custom model or a single-Region ID is already a wire ID and must never be rerouted.
@@ -26,14 +26,15 @@ export function bedrockInferenceId(id: string, region: string): string {
 /** The same price ratio applies to reads, writes and both Haiku tiers. */
 export function scaleBedrockPrice(price: ModelPricing, factor: number): ModelPricing {
   const rate = (n: number) => Number((n * factor).toFixed(8));
-  const scale = <T extends ModelPricing | PricingTier>(p: T): T => ({
+  const scale = <T extends PricingRates>(p: T): T => ({
     ...p,
     inputPerMTokUsd: rate(p.inputPerMTokUsd),
     outputPerMTokUsd: rate(p.outputPerMTokUsd),
     ...(p.cacheReadPerMTokUsd !== undefined ? { cacheReadPerMTokUsd: rate(p.cacheReadPerMTokUsd) } : {}),
     ...(p.cacheWritePerMTokUsd !== undefined ? { cacheWritePerMTokUsd: rate(p.cacheWritePerMTokUsd) } : {}),
+    ...(p.longContextTiers !== undefined ? { longContextTiers: p.longContextTiers.map(scale) } : {}),
   });
-  return { ...scale(price), ...(price.longContextTiers ? { longContextTiers: price.longContextTiers.map(scale) } : {}) };
+  return { ...scale(price), ...(price.changes !== undefined ? { changes: price.changes.map(scale) } : {}) };
 }
 
 /** The catalog holds commercial rates. Apply the connection's price and retirement date to a

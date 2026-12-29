@@ -16,6 +16,7 @@ export type {
   ModelPricing,
   ModelVariant,
   ModelStrength,
+  PricingRates,
   PricingTier,
   PromptCache,
   PromptCacheChoice,
@@ -37,6 +38,7 @@ export type {
 export { MODEL_STRENGTHS } from "./types.ts";
 export { MODEL_STRENGTH, strengthOfCanonicalModel } from "./model-strength.ts";
 // 0.0.154: how long a conversation's prompt cache lives.
+export { pricingAt } from "./pricing.ts";
 export { ASSUMED_CHATGPT_PLAN_CACHE_LIFE_SECONDS, CAREFUL_PROMPT_CACHE_LIFE_SECONDS, promptCacheChoiceFor, promptCacheLifeOf, promptCacheTermsAt } from "./prompt-cache.ts";
 export type { PromptCacheLifeAnswer } from "./prompt-cache.ts";
 export { CATALOG_VOCABULARIES, scanForSecrets, validateCatalog, validateCatalogRows } from "./validate.ts";

@@ -14,7 +14,7 @@
 // resolver. What this module guarantees is that a resolution either produces a fully-identified
 // model or a TYPED refusal — never a silent default (WS-13 §9: no routing, no substitution).
 
-import { promptCacheTermsAt } from "@waifucave/clover-provider-catalog";
+import { pricingAt, promptCacheTermsAt } from "@waifucave/clover-provider-catalog";
 import type { ModelPricing, PricingTier, WinterCatalog, WinterModelDescriptor, WinterProviderDescriptor } from "@waifucave/clover-provider-catalog";
 import type { ProviderAdapter } from "./types.ts";
 
@@ -226,7 +226,8 @@ export function estimateCostUsd(usage: UsageForCost, descriptor: WinterModelDesc
   const writeTimes = (id: string): number | undefined => terms?.longer?.find((choice) => choice.id === id)?.writeInputMultiplier;
   // 0.0.56 (W4): a long-context tier, when the row has them and the whole prompt reaches one, prices the
   // ENTIRE request (every direction, cache rates included); a flat row is priced exactly as before.
-  const tier = pricingTierFor(evidence.value, usage.inputTokens + cacheRead + cacheWrite);
+  // An announced price change is counted from its own day on (`pricingAt`).
+  const tier = pricingTierFor(pricingAt(evidence.value, at), usage.inputTokens + cacheRead + cacheWrite);
   const pricing = tier.rates;
   const costUsd =
     perMillion(usage.inputTokens, pricing.inputPerMTokUsd) +
