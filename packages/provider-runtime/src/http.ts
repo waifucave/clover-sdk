@@ -221,12 +221,20 @@ function isNonReplayableBody(body: BodyInit | null | undefined): boolean {
 }
 
 /** Normalizes whatever `fetch` threw into a typed provider error, distinguishing a caller abort from our own header deadline. */
-function transportError(err: unknown, callerAborted: boolean, timedOut: boolean, timeoutMs: number): ProviderRequestError {
+/** Bun names a refused connection on the error; Node on its cause. */
+function isRefusedConnection(err: unknown): boolean {
+  const { code, cause } = (err ?? {}) as { code?: unknown; cause?: { code?: unknown } | null };
+  return [code, cause?.code].some((c) => c === "ECONNREFUSED" || c === "ConnectionRefused");
+}
+
+function transportError(err: unknown, callerAborted: boolean, timedOut: boolean, timeoutMs: number, localUrl?: string): ProviderRequestError {
   if (callerAborted) return new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
   if (timedOut) return new ProviderRequestError({ code: "timeout", message: `provider did not send response headers within ${timeoutMs}ms`, retryable: true });
   // 0.0.65: a transport hook's own typed refusal (the keyed bridge's: a host the plugin didn't declare) stands as it
   // is, never a retryable network failure.
   if (err instanceof ProviderRequestError) return err;
+  // A server on this computer or this network that refuses the connection is one that isn't running.
+  if (localUrl !== undefined && isRefusedConnection(err)) return new ProviderRequestError({ code: "network", providerCode: "connection_refused", message: `Nothing answers at ${new URL(localUrl).origin}. Start the model server there, or check its address.`, retryable: true });
   return new ProviderRequestError({ code: "network", message: err instanceof Error ? err.message : String(err), retryable: true });
 }
 
@@ -297,7 +305,7 @@ async function fetchResponse(url: string, init: BoundedFetchInit, document: bool
         }, reject);
       });
     } catch (err) {
-      throw transportError(err, callerAborted, timedOut, timeoutMs);
+      throw transportError(err, callerAborted, timedOut, timeoutMs, policy.local ? currentUrl : undefined);
     } finally {
       // Cleared whether or not headers arrived. Leaving it armed would abort the controller
       // mid-BODY, killing exactly the long generations `timeoutMs` was never meant to bound.

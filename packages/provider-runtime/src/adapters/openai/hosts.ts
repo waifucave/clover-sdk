@@ -57,6 +57,13 @@ export function hostOutputDefault(providerId: string, descriptor: WinterModelDes
   return Math.min(limit, Math.max(LEAST_OUTPUT, window - estimate));
 }
 
+/** The catalog's model servers on a person's own computer or network. */
+const LOCAL_SERVERS: ReadonlySet<string> = new Set(["docker-model-runner", "lemonade", "llama-cpp", "llamafile", "lm-studio", "mlx-gemma", "mlx-qwen", "ollama-local", "oobabooga", "triton", "vllm", "xinference"]);
+
+export function isLocalModelServer(providerId: string): boolean {
+  return LOCAL_SERVERS.has(providerId);
+}
+
 /** "Each model has a globally unique name of the form `accounts/<ACCOUNT_ID>/models/<MODEL_ID>`" (https://docs.fireworks.ai/getting-started/concepts). The catalog keeps the model id. */
 const FIREWORKS_MODELS = "accounts/fireworks/models/";
 

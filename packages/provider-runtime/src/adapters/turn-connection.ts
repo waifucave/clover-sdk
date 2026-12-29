@@ -2,6 +2,7 @@ import { boundedFetch, ProviderRequestError, type BoundedFetchInit } from "../ht
 import type { RetryPolicy } from "../retry.ts";
 import type { ProviderContext } from "../types.ts";
 import { freshTurn, lostNetwork, networkAddresses, TurnPools } from "../turn-pool.ts";
+import { isLocalModelServer } from "./openai/hosts.ts";
 
 const pools = new TurnPools();
 // A retry already starts with a new pool. Two consecutive full header
@@ -70,6 +71,11 @@ export async function fetchTurn(
     if (init.signal?.aborted || !(err instanceof ProviderRequestError)) throw err;
     const changed = watch?.signal.aborted && err.code === "aborted";
     if (!changed && err.code !== "network" && err.code !== "timeout") throw err;
+    // Waiting doesn't start a model server. (The shared engine, `local`, is this computer's to restart, so it is tried again.)
+    if (err.providerCode === "connection_refused" && isLocalModelServer(ctx.connection.providerId)) {
+      logTurnConnection(ctx.log, ctx.connection.providerId, start, "network", "stop", attempt);
+      throw new ProviderRequestError({ code: "network", providerCode: "connection_refused", message: err.message, retryable: false });
+    }
     const silent = err.code === "timeout" && err.status === undefined && err.retryable;
     const exhausted = silent && unanswered.has(policy);
     if (silent) unanswered.add(policy);
