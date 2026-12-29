@@ -18501,7 +18501,14 @@
         "observedAt": "2026-09-19T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Codestral, deprecated 2026-11-30, retirement 2026-12-31; no replacement named.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      }
     },
     {
       "key": "mistral/mistral-large-latest",
@@ -18764,7 +18771,21 @@
         "observedAt": "2026-09-19T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "candidate",
+      "endsOn": {
+        "value": "2027-04-30",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Medium 3.5, deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "successor": {
+        "value": "mistral-large-4",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Medium 3.5, deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      }
     },
     {
       "key": "mistral/zai-glm-5-3-flash",
@@ -73283,7 +73304,21 @@
         "observedAt": "2026-09-25T10:33:43Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "candidate",
+      "endsOn": {
+        "value": "2027-04-30",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Large 3, deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "successor": {
+        "value": "mistral-large-4",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Large 3, deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      }
     },
     {
       "key": "mistral/mistral-large-4",
@@ -73544,7 +73579,21 @@
         "observedAt": "2026-09-25T10:33:43Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "candidate",
+      "endsOn": {
+        "value": "2027-04-30",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Medium 3.5 (`mistral-medium-latest`), deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "successor": {
+        "value": "mistral-large-4",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Medium 3.5 (`mistral-medium-latest`), deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      }
     },
     {
       "key": "mistral/mistral-small-2603",
@@ -74018,7 +74067,14 @@
         "observedAt": "2026-09-25T10:33:43Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Codestral, deprecated 2026-11-30, retirement 2026-12-31; no replacement named.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      }
     },
     {
       "key": "mistral/devstral-latest",

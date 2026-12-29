@@ -25,6 +25,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Azure OpenAI on `/openai/v1`: the request names the connection's deployment, so a deployment called differently from its model is reached.
 - OpenAI, Codex, Grok and Azure: an answer that fails as overloaded, slowed down, rate limited or a server fault before any of it arrived is asked for again, after the wait the message names.
 - OpenAI: a key's own reached spend limit (`api_key_spend_limit_exceeded`) is billing, not retried as a rate limit.
+- Mistral: the announced retirement days of Codestral (31 December 2026), Mistral Large 3 and Medium 3.5 (30 April 2027) are on their rows, with Large 4 where Mistral names it as the replacement.
 
 ## 0.0.164
 
