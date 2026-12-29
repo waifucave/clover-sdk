@@ -107,6 +107,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A tool that meets a system error whose code holds a digit (`E2BIG`) answers with that error, as for the other system errors.
 - WebSearch: a call in which no search worked is marked as failed; its text is unchanged.
 - CronDelete: an id no job has is an error that says nothing was deleted. It was answered like a job that was deleted.
+- TaskUpdate: an update that was not made (an unknown task, an unknown or own id in `addBlocks` or `addBlockedBy`) is marked as failed, with the same payload; a call that names nothing to change is refused. It was answered as an update that worked.
 
 ## 0.0.164
 
