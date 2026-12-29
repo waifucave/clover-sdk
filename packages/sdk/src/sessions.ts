@@ -16,7 +16,8 @@
 //     resolved by an implicit "current project wins" rule (there is no current project here).
 //   - every function honors an explicit `winterHome` (tests use this); otherwise the home is
 //     resolved from `opts.brand` when the caller supplies one (P7a fix wave, I-1), and from the
-//     resolver's own default -- Winter's `<PREFIX>HOME` || `~/<homeDirName>` -- when they do not.
+//     brand installed for this process (`installBrand`) when they do not -- that brand's
+//     `<PREFIX>HOME` || `~/<homeDirName>/sdk`. With neither it is refused (`BrandRequiredError`).
 //   - deleteSession cascades via the store's own delete() (WS-05 §6).
 //   - listSubagents is listSubkeys filtered+stripped to the `subagents/<agentId>` convention the
 //     store's own module doc pins -- P4 is what will ever populate a real one; empty until then.
@@ -45,8 +46,9 @@ interface SessionQueryOptions {
    *
    * `winterHome` still wins outright -- it is an explicit path, and a caller that computed one has
    * already made this decision. `brand` is what a caller uses INSTEAD of recomputing the path: the
-   * profile is folded onto Winter's defaults by the same `resolveBrand` `query()` uses, so a partial
-   * `{ homeDirName, envPrefix }` is enough and an invalid one refuses here rather than silently
+   * profile is completed from the brand installed for this process by the same `resolveBrand`
+   * `query()` uses, so with one installed a partial `{ homeDirName, envPrefix }` is enough; an
+   * invalid one, or a partial one with none installed, refuses here rather than silently
    * addressing the wrong store.
    */
   brand?: Partial<BrandProfile>;

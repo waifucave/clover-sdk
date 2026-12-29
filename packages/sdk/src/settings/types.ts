@@ -372,7 +372,8 @@ export interface ResolveSettingsDetailedOptions extends ResolveSettingsOptions {
   /**
    * P7a (D19): the session's resolved brand profile, which decides the PROJECT tier's directory
    * (`<cwd>/<projectDirName>/settings.json`) and the env name the user tier's home is read from.
-   * Absent means Winter's own profile — every caller predating it keeps today's paths exactly.
+   * Absent means the brand installed for this process (`installBrand`); with none installed the
+   * resolution is refused with `BrandRequiredError`. It never means Winter's own profile.
    */
   brand?: SettingsBrand;
   /** The `'flag'` tier -- R5-8's "inline/sdk" position. Unreachable from the pinned options object, which has no inline input. */
