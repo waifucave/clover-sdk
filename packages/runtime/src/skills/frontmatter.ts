@@ -81,6 +81,38 @@ export function capBytes(s: string, maxBytes: number): string {
 }
 
 /**
+ * The `key: value` lines of a frontmatter block, in file order, each with its whole value: one written as
+ * a block (`|` keeps its line breaks, `>` joins its lines) or carried on over more-indented lines is
+ * gathered from those lines, and one pair of surrounding quotes is taken off. The lines a value was
+ * gathered from are not read again as keys of their own, so a key nested under another is not an entry.
+ * This is a reader of flat `key: value` frontmatter, not a YAML parser: anything else is passed over.
+ */
+export function frontmatterEntries(fm: string): Array<[key: string, value: string]> {
+  const lines = fm.split("\n").map((line) => line.replace(/\r$/, ""));
+  const indentOf = (line: string): number => line.length - line.trimStart().length;
+  const entries: Array<[string, string]> = [];
+  for (let i = 0; i < lines.length; ) {
+    const m = /^(\s*)([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)$/.exec(lines[i]!);
+    if (!m) {
+      i++;
+      continue;
+    }
+    const indent = m[1]!.length;
+    const more: string[] = [];
+    let next = i + 1;
+    for (; next < lines.length && (lines[next]!.trim() === "" || indentOf(lines[next]!) > indent); next++) more.push(lines[next]!.trim());
+    let value = m[3]!.trim();
+    const block = /^([|>])[+-]?$/.exec(value);
+    if (block) value = more.join(block[1] === "|" ? "\n" : " ").trim();
+    else if (more.some((line) => line !== "")) value = [value, ...more].filter((line) => line !== "").join(" ");
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+    entries.push([m[2]!, value]);
+    i = next;
+  }
+  return entries;
+}
+
+/**
  * Parse a SKILL.md's raw text. `null` for anything that is not a usable skill: no leading fence, or
  * an unterminated fence.
  *
@@ -112,13 +144,9 @@ export function parseSkillFile(file: string, fallbackName: string): ParsedSkillF
   const body = (eol === -1 ? "" : afterFence.slice(eol + 1)).replace(/^\r?\n/, "");
   let description = "";
   let author = "";
-  for (const line of fm.split("\n")) {
-    const m = /^\s*(description|author)\s*:\s*(.*)\r?$/.exec(line);
-    if (!m) continue;
-    let v = m[2]!.trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
-    if (m[1] === "description") description = v;
-    else author = v;
+  for (const [key, value] of frontmatterEntries(fm)) {
+    if (key === "description") description = value;
+    else if (key === "author") author = value;
   }
   return {
     name: fallbackName,

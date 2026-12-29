@@ -39,6 +39,7 @@ import { type Dirent } from "node:fs";
 import { basename, join } from "node:path";
 import type { BrandProfile, SettingSource } from "@waifucave/clover-agent-sdk";
 import { escapeRegExpLiteral, shellWords } from "../permissions/grammar.ts";
+import { frontmatterEntries } from "../skills/frontmatter.ts";
 import { isUserInvocable, type SkillOverrides } from "../skills/listing.ts";
 import { projectSkillRoots } from "../skills/loader.ts";
 import type { SkillIndex } from "../skills/store.ts";
@@ -99,13 +100,7 @@ function parseCommandFile(file: string): { body: string; description?: string; a
   const end = raw.indexOf("\n---", 3);
   if (end < 0) return { body: file };
   const attrs: Record<string, string> = {};
-  for (const line of raw.slice(3, end).split("\n")) {
-    const m = /^\s*([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)\r?$/.exec(line);
-    if (!m) continue;
-    let v = m[2]!.trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
-    attrs[m[1]!.toLowerCase()] = v;
-  }
+  for (const [key, value] of frontmatterEntries(raw.slice(3, end))) attrs[key.toLowerCase()] = value;
   const afterFence = raw.slice(end + 4);
   const eol = afterFence.indexOf("\n");
   const body = (eol === -1 ? "" : afterFence.slice(eol + 1)).replace(/^\r?\n/, "");

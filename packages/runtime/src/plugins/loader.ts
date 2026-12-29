@@ -16,7 +16,7 @@ import type { Dirent } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
 import type { BrandProfile, SdkPluginConfig } from "@waifucave/clover-agent-sdk";
 import { parseSkillFile } from "../skills/frontmatter.ts";
-import { pluginNameError } from "../skills/frontmatter.ts";
+import { frontmatterEntries, pluginNameError } from "../skills/frontmatter.ts";
 import { parseAgentDefinitionFile } from "../subagents/definitions.ts";
 import type { AgentDefinitionRejection, PluginAgentDefinition } from "../subagents/definitions.ts";
 import { resolvesWithinPluginRoot } from "../permissions/file-rules.ts";
@@ -332,13 +332,7 @@ function frontmatterAttrs(file: string): Record<string, string> {
   const end = raw.indexOf("\n---", 3);
   if (end < 0) return {};
   const attrs: Record<string, string> = {};
-  for (const line of raw.slice(3, end).split("\n")) {
-    const m = /^\s*([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)\r?$/.exec(line);
-    if (!m) continue;
-    let v = m[2]!.trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
-    attrs[m[1]!.toLowerCase()] = v;
-  }
+  for (const [key, value] of frontmatterEntries(raw.slice(3, end))) attrs[key.toLowerCase()] = value;
   return attrs;
 }
 

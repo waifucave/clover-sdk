@@ -41,6 +41,16 @@ describe("frontmatter (ported from Norma skills.ts, WS-11 §2.5)", () => {
     expect(parsed).toEqual({ name: "fallback", description: "reviews code", body: "Do the review." });
   });
 
+  test("a description written as a block, or carried over indented lines, is read whole", () => {
+    expect(parseSkillFile("---\ndescription: |\n  Reviews a change.\n  Use it before merging.\nauthor: ada\n---\nbody", "d")).toMatchObject({ description: "Reviews a change.\nUse it before merging.", author: "ada" });
+    expect(parseSkillFile("---\ndescription: >-\n  Reviews a change\n  before merging.\n---\nbody", "d")?.description).toBe("Reviews a change before merging.");
+    expect(parseSkillFile("---\ndescription: Reviews a change\n  before merging.\n---\nbody", "d")?.description).toBe("Reviews a change before merging.");
+  });
+
+  test("a description nested under another key is not the skill's description", () => {
+    expect(parseSkillFile("---\ndescription: reviews code\nmetadata:\n  description: something else\n---\nbody", "d")?.description).toBe("reviews code");
+  });
+
   test("identity is the directory name whether or not a `name:` is declared; a missing `description` is `\"\"`, kept (WS-21 §6.3 items 9-10)", () => {
     expect(parseSkillFile("---\ndescription: d\n---\nbody", "from-dir")?.name).toBe("from-dir");
     expect(parseSkillFile("---\nname: n\n---\nbody", "from-dir")).toEqual({ name: "from-dir", description: "", body: "body" });
