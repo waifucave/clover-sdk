@@ -9,7 +9,7 @@ import { type BrandProfile, requireBrand } from "@waifucave/clover-agent-sdk";
 // construction. WS-10 §8's own typed unsupported-capability error for "remote" is an
 // INPUT-VALIDATION concern, handled in tools/impl/agent.ts before a SpawnChildRequest is ever built.
 import { join } from "node:path";
-import { runGit, listWorktrees, prepareWorktreesDir } from "../tools/impl/enter-worktree.ts";
+import { runGit, listWorktrees, ignoreWorktreesDir } from "../tools/impl/enter-worktree.ts";
 
 export type IsolationType = "normal" | "worktree";
 export type CleanupPolicy = "auto-remove-if-unchanged" | "keep";
@@ -58,12 +58,12 @@ export async function createWorkspace(opts: {
 
   const worktreesDir = join(opts.parentCwd, requireBrand(opts.brand).projectDirName, "worktrees");
   const target = join(worktreesDir, `agent-${opts.agentId}`);
-  prepareWorktreesDir(worktreesDir);
 
   const add = await runGit(["worktree", "add", target], opts.parentCwd);
   if (!add.ok) {
     return { ok: false, error: `failed to create an isolation worktree at ${target}: ${add.stderr}` };
   }
+  ignoreWorktreesDir(worktreesDir);
   const branchProbe = await runGit(["rev-parse", "--abbrev-ref", "HEAD"], target);
   const branch = branchProbe.ok && branchProbe.stdout !== "HEAD" ? branchProbe.stdout : undefined;
 
