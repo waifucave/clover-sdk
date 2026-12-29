@@ -92,6 +92,30 @@ describe("a stdio MCP server on a bad day", () => {
   }, TEST_MS);
 });
 
+describe("a stdio MCP server that cannot be started", () => {
+  async function failureOf(config: { command: string; args?: string[] }, cwd: string): Promise<string> {
+    const lifecycle = createMcpLifecycle({ cwd, servers: [{ name: "unstartable", origin: "explicit", config: { ...config, env: {} } }], envConfig: ENV, elicitationAsk: createElicitationAsker(undefined) });
+    try {
+      void lifecycle.start();
+      const [state] = await lifecycle.stateSource.waitForPending(undefined, CONNECT_MS);
+      expect(state!.state).toBe("failed");
+      expect(state!.errorCode).toBe("spawn_failed");
+      return state!.error ?? "";
+    } finally {
+      await lifecycle.dispose();
+    }
+  }
+
+  test("a command written with its arguments in one string is failed with where the arguments go", async () => {
+    expect(await failureOf({ command: "example-mcp-server --stdio" }, process.cwd())).toContain('put the program in "command" and its arguments in "args"');
+  }, TEST_MS);
+
+  test("a server whose starting folder is gone is failed with that folder named", async () => {
+    const gone = join(tmpdir(), "mcp-mishap-no-such-folder");
+    expect(await failureOf(mishapFixtureCommand("ok"), gone)).toContain(`The folder the server is started in does not exist: ${gone}`);
+  }, TEST_MS);
+});
+
 // --- Streamable HTTP ---------------------------------------------------------------------------------
 //
 // A hand-written HTTP MCP server on loopback: `initialize`, one `echo` tool, and `onCall` deciding what
