@@ -18,3 +18,15 @@ describe("a tool result's `status`", () => {
     for (const model of OTHERS) expect([model, "status" in resultOf(model)]).toEqual([model, false]);
   });
 });
+
+// `ToolSpecification.description`: "Length Constraints: Minimum length of 1", and it is not required.
+describe("a tool with no description", () => {
+  test("is declared without one, never with an empty one", () => {
+    const tools = [{ name: "lookup", description: "", inputSchema: { type: "object" } }, { name: "Read", description: "reads", inputSchema: { type: "object" } }];
+    const body = buildConverseBody({ model: "anthropic.claude-sonnet-4-6", messages: [{ role: "user", content: "go" }], tools }, undefined, undefined);
+    expect(body.toolConfig!["tools"]).toEqual([
+      { toolSpec: { name: "lookup", inputSchema: { json: { type: "object" } } } },
+      { toolSpec: { name: "Read", description: "reads", inputSchema: { json: { type: "object" } } } },
+    ]);
+  });
+});

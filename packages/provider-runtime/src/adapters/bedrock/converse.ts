@@ -668,7 +668,9 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
     ...(tools.length > 0
       ? {
           toolConfig: {
-            tools: tools.map((tool) => ({ toolSpec: { name: tool.name, description: tool.description, inputSchema: { json: tool.inputSchema } } })),
+            // `description` is optional and, when sent, at least one character (API_runtime_ToolSpecification): a tool that has
+            // none (an MCP server's may) is declared without the field.
+            tools: tools.map((tool) => ({ toolSpec: { name: tool.name, ...(tool.description ? { description: tool.description } : {}), inputSchema: { json: tool.inputSchema } } })),
             ...(toolChoice !== undefined ? { toolChoice } : {}),
           },
         }

@@ -17,6 +17,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Claude: a reached spend limit, the tier's or one set on the account, is reported as billing, not retried for minutes as a rate limit and not as an invalid request.
 - A provider that answers `x-should-retry: false` is not asked again.
 - Bedrock: a tool result carries `status` only for the Claude and Nova models, the ones that take it, so a tool loop on another maker's model is no longer refused.
+- Bedrock: a tool with no description is declared without one; an empty one had the whole request refused.
 
 ## 0.0.164
 
