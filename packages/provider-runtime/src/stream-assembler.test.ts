@@ -14,6 +14,20 @@ const ANTHROPIC: MessageOrigin = { providerId: "anthropic", modelKey: "anthropic
 const OPENROUTER: MessageOrigin = { providerId: "openrouter", modelKey: "openrouter/anthropic/claude-sonnet-5.5", family: "openai" };
 
 describe("foldProviderStream (provider-runtime)", () => {
+  test("repeated message starts produce one frame and a changed response id cannot join two answers", async () => {
+    const start = { type: "message_start", id: "a", model: "fixture" } as const;
+    const delta = { type: "text_delta", text: "ha" } as const;
+    const done = { type: "done", stopReason: "end_turn" } as const;
+    const raw: AssemblerStreamEvent[] = [];
+    const turn = await foldProviderStream(events([start, delta, start, delta, done]), {
+      sink: { onStreamEvent: (e) => raw.push(e) },
+    });
+    expect(turn).toMatchObject({ text: "haha", responseId: "a" });
+    expect(raw.filter((e) => e.type === "message_start")).toHaveLength(1);
+    await expect(foldProviderStream(events([start, delta, { ...start, id: "b" }, delta, done])))
+      .rejects.toMatchObject({ committed: true, error: { retryable: false } });
+  });
+
   test("a nested error cannot undo output already shown by the outer stream", async () => {
     const failure = new ProviderStreamError({ code: "server", message: "busy", retryable: true }, false);
     async function* nested(): AsyncIterable<ProviderEvent> {

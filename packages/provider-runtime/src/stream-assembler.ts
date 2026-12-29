@@ -264,6 +264,7 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
   let stopDetails: { category: string | null; explanation: string | null } | undefined;
   let nativeState: ProviderNativeState | undefined;
   let responseId: string | undefined;
+  let messageStarted = false;
   const emitter = new StreamEventEmitter(sink);
   // Has the STREAM begun? Every event except the pre-stream observations (`retry`, `rate_limit`,
   // `auth_status`) and the failure itself marks it -- the same line the adapters' `policy.commit()`
@@ -287,8 +288,13 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
       if (event.type !== "retry" && event.type !== "rate_limit" && event.type !== "auth_status" && event.type !== "error") committed = true;
       switch (event.type) {
         case "message_start":
-          if (event.id !== undefined) responseId = event.id;
-          emitter.messageStart(event.id, event.model);
+          if (responseId !== undefined && event.id !== undefined && event.id !== responseId) {
+            eventFailure = { value: errors.fromEvent({ code: "server", message: "The provider changed response ids during the stream.", retryable: false }, true) };
+            throw eventFailure.value;
+          }
+          responseId ??= event.id;
+          if (!messageStarted) emitter.messageStart(event.id, event.model);
+          messageStarted = true;
           break;
         case "text_delta": {
           text += event.text;
