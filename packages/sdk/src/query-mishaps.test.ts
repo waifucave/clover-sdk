@@ -4,8 +4,10 @@ import { test, expect } from "bun:test";
 import { query } from "./query.ts";
 import type { Options } from "./options.ts";
 import { WINTER_BRAND } from "./brand.ts";
-import { WinterRpcError } from "./errors.ts";
-import type { SpawnedRuntimeProcess } from "./transport.ts";
+import { CLIConnectionError, ProcessError, WinterRpcError } from "./errors.ts";
+import { defaultSpawn, type SpawnedRuntimeProcess } from "./transport.ts";
+import { encodeFrame } from "./protocol/codec.ts";
+import { PROTOCOL_VERSION } from "./protocol/frames.ts";
 import { inMemoryProcess } from "@waifucave/clover-agent-runtime/testing";
 
 const options = (extra: Partial<Options> = {}): Options => ({
@@ -63,4 +65,29 @@ test("a query closed before its first read closes the runtime's input and settle
   expect(inputClosed).toBe(true);
   expect(await interrupted).toBeInstanceOf(WinterRpcError);
   expect(await q.setModel("other").then(() => "acknowledged", (e: unknown) => e)).toBeInstanceOf(WinterRpcError);
+});
+
+test("a runtime that cannot be started says why", async () => {
+  const start = (extra: Partial<Options>) => read(query({ prompt: "hello", options: options({ spawnClaudeCodeProcess: defaultSpawn, ...extra }) }));
+  const missing = await start({ pathToClaudeCodeExecutable: "/no/such/winter" });
+  expect(missing.thrown).toBeInstanceOf(CLIConnectionError);
+  expect((missing.thrown as CLIConnectionError).reason).toMatch(/ENOENT.*\/no\/such\/winter|\/no\/such\/winter.*ENOENT/);
+  const nowhere = await start({ pathToClaudeCodeExecutable: process.execPath, cwd: "/no/such/folder" });
+  expect((nowhere.thrown as CLIConnectionError).reason).toBe("the working directory /no/such/folder does not exist");
+});
+
+test("a runtime that dies in the middle of a turn says why, where it said so", async () => {
+  const dying: SpawnedRuntimeProcess = {
+    stdin: { write() {}, end() {} },
+    stdout: (async function* () {
+      yield encodeFrame({ type: "init", protocolVersion: PROTOCOL_VERSION, sessionId: "s", cwd: "/x", model: "m", permissionMode: "default", tools: [] });
+    })(),
+    stderr: (async function* () { yield "winter: fatal: Error: the disk is full\n    at write (file.ts:1:1)\n"; })(),
+    kill() {},
+    exited: Promise.resolve({ code: 1, signal: null }),
+    pid: null,
+  };
+  const { thrown } = await read(query({ prompt: "hello", options: options({ spawnClaudeCodeProcess: () => dying }) }));
+  expect(thrown).toBeInstanceOf(ProcessError);
+  expect((thrown as ProcessError).reason).toBe("Error: the disk is full");
 });
