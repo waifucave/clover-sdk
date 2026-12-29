@@ -1604,7 +1604,7 @@ function ruleDenialMessage(entry: SourcedRuleEntry): string {
   // and a saved pattern can contain a whole command or an absolute path.
   return entry.rule.isBareEquivalent
     ? `Denied by permission rule: ${entry.ruleValue.toolName}`
-    : `A permission rule blocks this ${entry.ruleValue.toolName} call.`;
+    : `Denied by permission rule for this ${entry.ruleValue.toolName} call.`;
 }
 
 function ruleAskUnresolvedMessage(entry: SourcedRuleEntry): string {

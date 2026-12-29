@@ -7,7 +7,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 ## Unreleased
 
 - Plan mode asks for approval without claiming a review occurred when no reviewer is configured.
-- A scoped permission denial now explains that the rule blocks this particular call.
+- A scoped permission denial keeps the familiar “Denied by permission rule” wording and identifies the particular call it blocks.
 - A later action can be reviewed again after an outage. Separate patches and host receipts stay independent, and repeating the current mode keeps an open approval valid.
 - Approval requests retain the affected path and the reason a call needs review when the reviewer cannot answer.
 - Host code now uses the same permission defaults and checks as the session when a saved mode is unknown.

@@ -804,7 +804,7 @@ describe("ask-beats-allow (WS-07 §2 stage 3)", () => {
     const result = await evaluate(call("Bash", { command: "npm test -- unit" }), ctx);
     expect(result).toMatchObject({
       decision: "deny", mechanism: "rule", ruleRef: "Bash(npm test:*)",
-      message: "A permission rule blocks this Bash call.",
+      message: "Denied by permission rule for this Bash call.",
     });
   });
 
