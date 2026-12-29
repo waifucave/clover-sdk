@@ -331,7 +331,9 @@ function readJsonIfExists<T>(path: string): T | null {
   try {
     raw = readFileSync(path, "utf8");
   } catch (err) {
-    if ((err as { code?: unknown }).code === "ENOENT") return null;
+    const code = (err as { code?: unknown }).code;
+    // A directory under the sidecar's name holds no sidecar: absent, like the corrupt one below.
+    if (code === "ENOENT" || code === "EISDIR") return null;
     throw err;
   }
   try {
