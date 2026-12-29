@@ -534,3 +534,18 @@ describe("Spark's output ceilings", () => {
     }
   });
 });
+
+// https://developer.ant-ling.com/en/docs/models/deprecation
+describe("Ant Ling's retirements", () => {
+  const row = (id: string) => catalog.models.find((m) => m.key === `ant-ling/${id}`)!;
+  test("the 2.6 models, retired on 15 November, are ended and name their replacement", () => {
+    for (const id of ["Ling-2.6-1T", "Ring-2.6-1T", "Ling-2.6-flash"]) {
+      expect([id, modelEnded(row(id)), successorOf(catalog, `ant-ling/${id}`)?.upstreamId]).toEqual([id, true, "Ling-3.1-flash"]);
+    }
+  });
+  test("the 3.0 Flash models end on 31 December", () => {
+    for (const id of ["Ling-3.0-flash", "Ling-3.0-flash-VL"]) {
+      expect([id, modelEnded(row(id), new Date("2026-12-30T00:00:00Z")), modelEnded(row(id), new Date("2027-01-01T00:00:00Z"))]).toEqual([id, false, true]);
+    }
+  });
+});

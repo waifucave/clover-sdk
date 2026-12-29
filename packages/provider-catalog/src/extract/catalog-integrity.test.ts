@@ -361,6 +361,8 @@ describe("2026-12-23 refresh", () => {
     expect(on("google/gemini-3.1-flash-lite", "2027-05-08")).toEqual([false, undefined]);
     const dated = catalog.models.filter((m) => m.endsOn !== undefined).map((m) => `${m.key} ${m.endsOn!.value}`).sort();
     expect(dated).toEqual([
+      "ant-ling/Ling-3.0-flash 2026-12-31",
+      "ant-ling/Ling-3.0-flash-VL 2026-12-31",
       "anthropic/claude-opus-4.5 2027-01-22",
       "bedrock/anthropic.claude-sonnet-4-5 2027-04-08",
       "bedrock/au.anthropic.claude-sonnet-4-5-20250929-v1:0 2027-04-08",

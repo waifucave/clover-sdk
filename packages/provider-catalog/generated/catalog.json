@@ -19038,7 +19038,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 262144,
         "source": "official-doc",
@@ -19067,6 +19067,13 @@
         "sourceRef": "https://developer.ant-ling.com/en/docs/models/price (read 2026-09-27): \"Ling-2.6-1T Flagship ¥4.50 ¥18.00 ¥0.90\" — CNY 4.5 input / 18.0 output / 0.9 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data)",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "successor": {
+        "value": "Ling-3.1-flash",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): Ling-3.1-flash is the named replacement",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "ling-2.6-1t",
       "modelFamily": "other",
@@ -19114,7 +19121,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 262144,
         "source": "official-doc",
@@ -19132,6 +19139,13 @@
         "sourceRef": "https://developer.ant-ling.com/en/docs/models/price (read 2026-09-27): \"Ling-2.6-flash Cost-effective ¥0.60 ¥1.80 ¥0.12\" — CNY 0.6 input / 1.8 output / 0.12 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data)",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "successor": {
+        "value": "Ling-3.1-flash",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): Ling-3.1-flash is the named replacement",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "ling-2.6-flash",
       "modelFamily": "other",
@@ -19216,6 +19230,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): scheduled for retirement on 2026-12-31 00:00 (UTC+8)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "ling-3.0-flash",
       "modelFamily": "other",
       "strength": "weak"
@@ -19294,6 +19315,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): scheduled for retirement on 2026-12-31 00:00 (UTC+8)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "ling-3.0-flash-vl",
       "modelFamily": "other",
       "strength": "weak"
@@ -19423,7 +19451,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 262144,
         "source": "official-doc",
@@ -19452,6 +19480,13 @@
         "sourceRef": "https://developer.ant-ling.com/en/docs/models/price (read 2026-09-27): \"Ring-2.6-1T Flagship reasoning ¥4.50 ¥18.00 ¥0.90\" — CNY 4.5 input / 18.0 output / 0.9 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data)",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "successor": {
+        "value": "Ling-3.1-flash",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): Ling-3.1-flash is the named replacement",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "ring-2.6-1t",
       "modelFamily": "other",
