@@ -261,12 +261,12 @@ function isModerationFlag(parsed: unknown): boolean {
 }
 
 /**
- * A local server's permanent refusal sent as a 500, each in its own words: llama.cpp without `--jinja`
- * (tools/server/server-common.cpp); Ollama with a model that doesn't fit the memory or the card, or that its version
+ * A local server's permanent refusal sent as a 500, each in its own words: llama.cpp without `--jinja`, or with a
+ * picture and no projector for it (tools/server/server-common.cpp); Ollama with a model that doesn't fit the memory or the card, or that its version
  * can't run (server/sched.go, llm/server.go; the first is older releases'). Asked ten times over, each try loads the
  * model again.
  */
-const PERMANENT_SERVER_FAILURES: readonly RegExp[] = [/requires --jinja flag/i, /model requires more system memory/i, /unable to load full model on gpu/i, /may be incompatible with your version of ollama/i];
+const PERMANENT_SERVER_FAILURES: readonly RegExp[] = [/requires --jinja flag/i, /(image|audio|video) input is not supported/i, /model requires more system memory/i, /unable to load full model on gpu/i, /may be incompatible with your version of ollama/i];
 
 /** OpenRouter's one WAIT-AND-RETRY 402: an in-flight budget, announced with `Retry-After` (https://openrouter.ai/docs/api-reference/errors). */
 function isInFlightBudget402(status: number, parsed: unknown, retryAfterMs: number | undefined): boolean {

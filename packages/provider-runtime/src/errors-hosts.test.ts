@@ -106,6 +106,7 @@ describe("not sending it again is not the end: another model may answer", () => 
 
 describe("a local server's refusal that asking again can't change", () => {
   const rows: Array<[string, unknown]> = [
+    ["llama.cpp given a picture its model can't read", { error: { code: 500, message: "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj", type: "server_error" } }],
     ["llama.cpp started without tool support", { error: { code: 500, message: "tools param requires --jinja flag", type: "server_error" } }],
     ["Ollama, a model too big for the memory (older releases)", { error: { message: "model requires more system memory (8.4 GiB) than is available (3.9 GiB)", type: "api_error" } }],
     ["Ollama, a model too big for the card", { error: { message: "unable to load full model on GPU", type: "api_error" } }],
