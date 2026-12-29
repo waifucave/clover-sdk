@@ -13,6 +13,7 @@ import { stubExecutor } from "./mock.ts";
 import { createMemoryCredentialStore } from "@waifucave/clover-provider-runtime";
 import { buildSessionProvider } from "./session-provider.ts";
 import { foldProviderStream } from "./bridge.ts";
+import { checked, wireNames } from "./history-check.test-support.ts";
 import type { ProviderEvent } from "@waifucave/clover-provider-runtime";
 import { chatCatalog, chatModel, chatProvider, startRawChatFake } from "./raw-chat-fake.test-support.ts";
 
@@ -678,28 +679,46 @@ describe("R6-7: the write-ahead path, with a resolved provider identity", () => 
   });
 });
 
-test("an empty answer reports a provider error and leaves the next request free of empty assistant messages", async () => {
-  const { provider, requests } = recordingProvider([
-    { kind: "text", text: "", stopReason: "end_turn", usage: { inputTokens: 7, outputTokens: 0 } },
-    { kind: "text", text: "ready" },
-  ]);
-  const { host, runtime } = createInMemoryChannel();
-  const done = runEngine({ config: baseConfig(), input: runtime.input, output: runtime.output, provider, tools: stubExecutor });
-  host.output.write({ type: "user", text: "first" });
-  const results: SdkMessage[] = [];
-  for await (const frame of host.input) {
-    if (frame.type !== "data" || frame.message.type !== "result") continue;
-    results.push(frame.message);
-    if (results.length === 1) {
-      host.output.write({ type: "user", text: "next" });
-      host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
+for (const afterTool of [false, true]) {
+  test(`a silent end ${afterTool ? "after a tool round" : "on the first reply"} succeeds and the next prompt reaches every wire`, async () => {
+    const { provider, requests } = recordingProvider([
+      ...(afterTool ? [{
+        kind: "tool_use" as const, calls: [{ id: "sent", name: "Glob", input: { pattern: "*" } }],
+        thinking: { blocks: [{ type: "thinking" as const, thinking: "plan", signature: "signed" }] },
+      }] : []),
+      { kind: "text", text: "", stopReason: "end_turn", usage: { inputTokens: 7, outputTokens: 0 } },
+      { kind: "text", text: "ready" },
+    ]);
+    const { host, runtime } = createInMemoryChannel();
+    const done = runEngine({ config: dispatchingConfig(), input: runtime.input, output: runtime.output, provider, tools: stubExecutor });
+    host.output.write({ type: "user", text: "first" });
+    const results: SdkMessage[] = [];
+    for await (const frame of host.input) {
+      if (frame.type !== "data" || frame.message.type !== "result") continue;
+      results.push(frame.message);
+      if (results.length === 1) {
+        host.output.write({ type: "user", text: "next" });
+        host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
+      }
     }
-  }
-  await done;
-  expect(results[0]).toMatchObject({ is_error: true, terminal_reason: "api_error", usage: { input_tokens: 7 } });
-  expect(results[1]).toMatchObject({ is_error: false, result: "ready" });
-  expect(requests[1]!.messages.some((m) => m.role === "assistant")).toBe(false);
-  expect(JSON.stringify(requests[1]!.messages)).toContain("first");
+    await done;
+    expect(results[0]).toMatchObject({ is_error: false, result: "", usage: { input_tokens: 7 } });
+    expect(results[1]).toMatchObject({ is_error: false, result: "ready" });
+    expect(requests).toHaveLength(afterTool ? 3 : 2);
+    const messages = requests.at(-1)!.messages;
+    if (afterTool) expect(JSON.stringify(messages)).toContain('"tool_use_id":"sent"');
+    for (const wire of wireNames) {
+      const body = await checked(wire, { model: "fixture", messages });
+      expect(JSON.stringify(body)).toContain("first");
+      expect(JSON.stringify(body)).toContain("next");
+    }
+  });
+}
+
+test("an empty output-limit stop reports the limit", async () => {
+  const { provider } = recordingProvider([{ kind: "text", text: "", stopReason: "max_tokens" }]);
+  const messages = await runTurn({ provider });
+  expect(messages.find((m) => m.type === "result")).toMatchObject({ is_error: true, result: expect.stringContaining("output limit") });
 });
 
 test("a provider abort ends the turn without publishing partial text or dispatching a call", async () => {

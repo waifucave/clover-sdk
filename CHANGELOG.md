@@ -12,7 +12,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Nested stream errors keep their original failure type and cannot trigger fallback after output has started.
 - Once a response starts, a feature error no longer resends the prompt or disables a feature for later turns.
 - Stop releases a stalled stream reader and keeps late text and calls out of the next turn.
-- An empty model answer reports an error, retains its usage and leaves the next request free of empty replies.
+- A model can finish silently, including after a tool call. An empty reply cut off by the output limit reports that limit.
 - Cancellation at a retry boundary prevents the next request and any further retry notice.
 - Repeated tool events keep one call and its original arguments. Conflicting or out-of-order events stop the response.
 - Compaction keeps the conversation intact when a model refuses, pauses or cuts off a summary.

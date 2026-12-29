@@ -10901,12 +10901,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       }
 
       if (turn.kind === "text") {
-        // A terminal event alone is not an answer. Keep the request's usage above,
-        // but do not append an empty assistant entry to the next request.
-        if (turn.text.trim().length === 0) {
+        // A bot can finish silently after speaking through a tool. Only an explicit
+        // output limit tells us that the model ran out of room to answer.
+        if (turn.stopReason === "max_tokens" && turn.text.trim().length === 0) {
           finalResult = {
             type: "result", subtype: "success", is_error: true, terminal_reason: "api_error", api_error_status: null,
-            result: turn.stopReason === "max_tokens" ? "The model reached its output limit before answering." : "The model returned an empty answer.",
+            result: "The model reached its output limit before answering.",
           };
           break roundLoop;
         }
