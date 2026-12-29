@@ -37,6 +37,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - README: all eight packages, the size of the catalog, the three tsconfigs and the three test guards are listed as they are.
 - RELEASING: the number of packages and the roots of the npm set are as the scripts have them.
 - Package READMEs: the organisation that owns the packages, the registries of the conformance package, and which package pins which.
+- SDK README: `WINTER_DISABLE_GIT_INSTRUCTIONS` is turned on by any value but a falsy one, and only a query with a prompt stream sees the `idle` state.
 
 ## 0.0.164
 
