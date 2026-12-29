@@ -4590,6 +4590,46 @@
       "$comment": "2026-09-25 refresh: re-admitted on Alibaba's own base-url page (tier fetched-document); CNY per-token billing (https://help.aliyun.com/zh/model-studio/model-pricing). FIRST KEY ONLY (R-FW-3): the refresh fetched and read https://help.aliyun.com/en/model-studio/base-url — Alibaba Cloud Model Studio base-URL reference, retrieved 2026-09-25: Beijing (China) OpenAI-compatible base `https://dashscope.aliyuncs.com/compatible-mode/v1`, Anthropic base `.../apps/anthropic`. — the tier stays `pinned-upstream` until a live-gate pass supplies the second key."
     },
     {
+      "id": "alibaba-us",
+      "displayName": "Alibaba Cloud Model Studio US (Virginia)",
+      "protocols": [
+        "openai-chat-completions"
+      ],
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {},
+      "modelDiscovery": "openai-models",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "family": "openai",
+      "upstream": {
+        "project": "OmniRoute",
+        "commit": "5458026c216f77a3da68ea49152dc33470cfe2cb",
+        "sourcePaths": [
+          "open-sse/config/providers/registry/alibaba/cn/index.ts",
+          "src/shared/constants/providers/apikey/index.ts"
+        ]
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint.",
+          "the workspace id in the host is the OPERATOR'S OWN — the endpoint is evaluated as a user endpoint"
+        ]
+      },
+      "scope": "llm",
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://www.alibabacloud.com/help/en/model-studio/regions — retrieved 2026-12-29: US (Virginia, us-east-1) is served at {WorkspaceId}.us-east-1.maas.aliyuncs.com only; OpenAI-compatible path /compatible-mode/v1.",
+        "tier": "fetched-document"
+      },
+      "$comment": "US (Virginia): each workspace has its own host and there is no shared one, so the user supplies the address. Models are discovered; no prices or per-model rows yet.",
+      "requiresUserEndpoint": true,
+      "endpointTemplate": "https://<workspace-id>.us-east-1.maas.aliyuncs.com/compatible-mode/v1"
+    },
+    {
       "id": "qianfan",
       "displayName": "Baidu Qianfan (OpenAI dialect)",
       "protocols": [

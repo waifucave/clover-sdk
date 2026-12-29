@@ -699,3 +699,12 @@ describe("SenseNova's limit field", () => {
     }
   });
 });
+
+// Model Studio's codes are the same in every region: https://www.alibabacloud.com/help/en/model-studio/error-code
+describe("Alibaba US's refusals", () => {
+  test("an account in arrears is told as billing", async () => {
+    stubFetch({ status: 400, body: { error: { code: "Arrearage", message: "account in arrears" } } });
+    const events = await collect(adapter.streamTurn({ model: "qwen3.8-max", messages: [{ role: "user", content: "Hello." }] }, testContext({ providerId: "alibaba-us", baseUrl: "https://ws-1.us-east-1.maas.aliyuncs.com/compatible-mode/v1" })));
+    expect(ending(events)).toBe("error:billing");
+  });
+});

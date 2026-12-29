@@ -42,3 +42,11 @@ describe("Sarvam 30B", () => {
     expect([modelEnded(row), successorOf(catalog, "sarvam/sarvam-30b")?.upstreamId]).toEqual([true, "sarvam-105b"]);
   });
 });
+
+// US (Virginia) has no shared host, only the workspace's own: https://www.alibabacloud.com/help/en/model-studio/regions
+describe("Alibaba US", () => {
+  test("is offered for the user's own workspace address", () => {
+    const row = catalog.providers.find((p) => p.id === "alibaba-us");
+    expect([row?.requiresUserEndpoint, row?.endpointTemplate]).toEqual([true, "https://<workspace-id>.us-east-1.maas.aliyuncs.com/compatible-mode/v1"]);
+  });
+});

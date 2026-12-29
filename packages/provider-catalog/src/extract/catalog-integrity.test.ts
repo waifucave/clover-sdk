@@ -2120,7 +2120,8 @@ describe("WS-13b §2: `defaultEndpoints.api` carries the API ROOT on both layers
     const perTenant = catalog.providers.filter((p) => p.requiresUserEndpoint === true);
     // cat34 added two: Snowflake Cortex (account host) and Cloudflare Workers AI (account id in the
     // path), each from the vendor's own fetched documentation.
-    expect(perTenant.map((p) => p.id).sort()).toEqual(["azure-ai", "cloudflare-workers-ai", "oci", "snowflake-cortex"]);
+    // 2026-12-29: Model Studio's US region, whose only host is the workspace's own.
+    expect(perTenant.map((p) => p.id).sort()).toEqual(["alibaba-us", "azure-ai", "cloudflare-workers-ai", "oci", "snowflake-cortex"]);
     for (const row of perTenant) {
       // Restated on the SHIPPED document rather than left to the validator: a regeneration that
       // dropped the field would leave a row with a template and a live endpoint, which the validator
