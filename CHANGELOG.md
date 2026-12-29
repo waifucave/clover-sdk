@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- SenseNova gets the output limit as `max_tokens`, the field its reference lists.
 - Kimi K3.2 Flash has its list price and is offered on Moonshot's Messages endpoints too.
 - SiliconFlow China (`siliconflow-cn`, `api.siliconflow.cn`) is offered beside the international site; its models are discovered from the account.
 - StepFun International (`stepfun-intl`, `api.stepfun.ai`) is offered beside the China site, with its USD prices.

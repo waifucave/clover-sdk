@@ -674,3 +674,28 @@ describe("SiliconFlow China's limit field", () => {
     expect([seen.bodies[0]!["max_tokens"], seen.bodies[0]!["max_completion_tokens"]]).toEqual([1000, undefined]);
   });
 });
+
+// A whole answer's tool calls carry no `index`; two of them stay two.
+describe("InternLM's whole answer with two tool calls", () => {
+  test("reads both, each with its own id and arguments", async () => {
+    const calls = [
+      { id: "call_1", type: "function", function: { name: "weather", arguments: '{"city":"Oslo"}' } },
+      { id: "call_2", type: "function", function: { name: "weather", arguments: '{"city":"Lima"}' } },
+    ];
+    stubFetch({ status: 200, body: { id: "1", model: "intern-s2", choices: [{ index: 0, message: { role: "assistant", content: "", tool_calls: calls }, finish_reason: "tool_calls" }] } });
+    const tools = [{ name: "weather", description: "The weather.", inputSchema: { type: "object", properties: {} } }];
+    const message = assembledToMessage(await foldProviderStream(adapter.streamTurn({ model: "intern-s2", messages: [{ role: "user", content: "Both?" }], tools }, testContext({ providerId: "internlm" }))), { providerId: "internlm", modelKey: "internlm/intern-s2", family: "openai" });
+    const used = (message.content as Array<{ type: string; id?: string; input?: unknown }>).filter((b) => b.type === "tool_use").map((b) => [b.id, b.input]);
+    expect(used).toEqual([["call_1", { city: "Oslo" }], ["call_2", { city: "Lima" }]]);
+  });
+});
+
+// `max_tokens` is the one limit its reference lists: https://github.com/OpenSenseNova/SenseNova6.8/blob/main/API.md
+describe("SenseNova's limit field", () => {
+  test("is max_tokens", async () => {
+    for (const key of ["sensenova/deepseek-v4-flash", "sensenova/glm-5.2"]) {
+      const body = await bodyOf(key, { maxOutputTokens: 1000 });
+      expect([key, body["max_tokens"], body["max_completion_tokens"]]).toEqual([key, 1000, undefined]);
+    }
+  });
+});
