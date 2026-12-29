@@ -343,3 +343,18 @@ describe("the coding agent over ACP", () => {
     await server.ended;
   });
 });
+
+describe("the JSON-RPC peer", () => {
+  test("a request whose signal is already aborted is refused and not sent", async () => {
+    const sent: string[] = [];
+    const peer = new RpcPeer({ write: (line) => void sent.push(line) });
+    const stop = new AbortController();
+    stop.abort(new Error("stopped before it began"));
+    const outcome = await Promise.race([
+      peer.request("slow/thing", {}, { signal: stop.signal }).then(() => "answered", (err: Error) => `refused: ${err.message}`),
+      new Promise<string>((r) => setTimeout(() => r("still waiting"), 200)),
+    ]);
+    expect(outcome).toBe("refused: stopped before it began");
+    expect(sent).toEqual([]);
+  });
+});
