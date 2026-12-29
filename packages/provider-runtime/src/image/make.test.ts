@@ -68,6 +68,22 @@ describe("a picture is made", () => {
     });
   });
 
+  test("Google: Nano Banana 3 is asked for a see-through background in the shape", async () => {
+    // https://aistudio.google.com/api-reference/generate-content, ImageConfig.background
+    const p = provider({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: b64(A) } }] } }] });
+    await make("google/gemini-nano-banana-3", p.url, { transparent: true });
+    expect(p.seen[0]!.json.generationConfig).toEqual({ responseModalities: ["TEXT", "IMAGE"], imageConfig: { background: "TRANSPARENT" } });
+  });
+
+  test("Google: 2.5 Flash Image's words are counted at their own price", async () => {
+    const p = provider({
+      candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: b64(A) } }] } }],
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 1_390, candidatesTokensDetails: [{ modality: "IMAGE", tokenCount: 1_290 }] },
+    });
+    const r = await make("google/gemini-2.5-flash-image", p.url);
+    expect(r.costUsd).toBeCloseTo((10 * 0.3 + 1_290 * 30 + 100 * 2.5) / 1e6, 12);
+  });
+
   test("Google: a model of one size isn't told it, and one that is asked for nothing gets no shape", async () => {
     const answer = { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: b64(A) } }] } }] };
     const p = provider(answer, answer);
@@ -85,7 +101,7 @@ describe("no picture is made", () => {
       [openai, { prompt: " " }], [openai, { prompt: "x".repeat(32_001) }], [openai, { images: Array(17).fill(one) }], [openai, { images: [{ bytes: new Uint8Array(), format: "png" }] }], [openai, { mask: A }],
       [openai, { size: "1000x1000" }], [openai, { size: "3840x1264" }], [openai, { size: "512x512" }], [openai, { size: "3840x3840" }], [openai, { size: "1K" }], [openai, { aspectRatio: "1:1" }],
       [openai, { quality: "best" }], [openai, { count: 11 }], [openai, { count: 0 }], [openai, { format: "svg" }], [openai, { transparent: true, format: "jpeg" }],
-      [google, { size: "512" }], [google, { aspectRatio: "7:5" }], [google, { count: 2 }], [google, { format: "png" }], [google, { transparent: true }], [google, { images: [one], mask: A }],
+      [google, { size: "512" }], [google, { aspectRatio: "7:5" }], [google, { count: 2 }], [google, { format: "png" }], ["google/gemini-3-pro-image", { transparent: true }], [google, { images: [one], mask: A }],
       ["black-forest-labs/flux-3-image", {}], ["openai/gpt-6", {}],
     ];
     for (const [model, more] of cases) await expect(make(model, p.url, more)).rejects.toMatchObject({ code: "capability", retryable: false });
@@ -99,6 +115,21 @@ describe("no picture is made", () => {
     for (let i = 0; i < 3; i++) said.push(await make("google/gemini-nano-banana-3", p.url).then(() => "made", (e: Error) => e.message));
     expect(said).toEqual(["Gemini Nano Banana 3 made no picture (PROHIBITED_CONTENT)", "Gemini Nano Banana 3 made no picture (IMAGE_SAFETY)", "Gemini Nano Banana 3 made no picture"]);
   });
+
+  test("OpenAI's refusal of a prompt is `capability`, as Google's is; another 400 is not", async () => {
+    // https://developers.openai.com/api/docs/guides/image-generation: `error.code` "moderation_blocked" is the stable discriminator
+    const refusal = (code: string) => Response.json({ error: { message: `rejected: a red boat ${KEY}`, type: "image_generation_user_error", code } }, { status: 400 });
+    const p = provider(refusal("moderation_blocked"), refusal("invalid_value"));
+    const e = await make("openai/gpt-image-2.6-flare", p.url).then(() => undefined, (x: Error & { code?: string; retryable?: boolean }) => x);
+    expect([e?.code, e?.retryable, e?.message]).toEqual(["capability", false, "GPT Image 2.6 Flare refused the request (moderation_blocked)"]);
+    await expect(make("openai/gpt-image-2.6-flare", p.url)).rejects.toMatchObject({ code: "bad_request" });
+  });
+
+  test("a connection that stalls in the middle of a picture ends", async () => {
+    const half = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new TextEncoder().encode('{"data":[{"b64_json":"AQ')) });
+    const p = provider(new Response(half, { headers: { "content-type": "application/json" } }));
+    await expect(make("openai/gpt-image-2.6-flare", p.url, { timeoutMs: 300 })).rejects.toMatchObject({ code: "timeout" });
+  }, 4_000);
 
   test("a failure has the code of a model call's, is asked for once unless told otherwise, and never holds the key", async () => {
     const busy = (): Response => Response.json({ error: { message: `slow down ${KEY}`, code: "rate_limit_exceeded" } }, { status: 429, headers: { "retry-after": "0" } });

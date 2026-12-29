@@ -42,6 +42,18 @@ describe("the image catalogue", () => {
     }
     for (const p of IMAGE_ONLY_PROVIDERS) expect(IMAGE_MODELS.some((m) => m.provider === p)).toBe(true);
   });
+  test("what was read on the makers' pages on 2026-12-29", () => {
+    const row = (id: string) => IMAGE_MODELS.find((m) => m.id === id);
+    // Google's deprecations page and changelog name different replacements: none is named here.
+    expect(row("google/gemini-3.1-flash-image")!.successor).toBeUndefined();
+    expect(row("google/gemini-nano-banana-3")!.transparent).toBe(true);
+    expect(row("ideogram/ideogram-4-5")!.takes).toEqual({ images: 5, mask: true });
+    for (const id of ["openrouter/openai/gpt-image-2.6-sunburst", "openrouter/openai/gpt-image-2.6-flare"]) expect(row(id)!.tokens).toEqual({ textIn: 5, imageIn: 8, imageOut: 30 });
+    // xAI's pages give one figure a model and no price for a picture that is given.
+    expect(row("xai/grok-imagine-image-2.0")!.price).toEqual([{ usd: 0.04, size: "1k", quality: "low" }]);
+    expect(row("xai/grok-imagine-image")!.price).toEqual([{ usd: 0.02 }]);
+    expect(IMAGE_MODELS.filter((m) => m.provider === "xai" && m.perInputImageUsd !== undefined)).toEqual([]);
+  });
   test("Stability has no row: it retired its image API on 10 December 2026 (https://docs.stability.ai/release-notes)", () => {
     expect(IMAGE_MODELS.filter((m) => m.provider === "stability")).toEqual([]);
   });

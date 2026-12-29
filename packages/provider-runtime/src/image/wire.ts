@@ -73,7 +73,7 @@ const google: ImageWire = {
   request: (m, at, a) => {
     // A model with one size isn't told it: naming a field a model doesn't know is an error there.
     const size = a.size !== undefined && (m.sizes.named?.length ?? 0) > 1 ? { imageSize: a.size } : {};
-    const shape = { ...(a.aspectRatio !== undefined ? { aspectRatio: a.aspectRatio } : {}), ...size };
+    const shape = { ...(a.aspectRatio !== undefined ? { aspectRatio: a.aspectRatio } : {}), ...size, ...(a.transparent ? { background: "TRANSPARENT" } : {}) };
     return {
       url: `${at}/v1beta/models/${encodeURIComponent(m.upstreamId)}:generateContent`, headers: json,
       body: JSON.stringify({

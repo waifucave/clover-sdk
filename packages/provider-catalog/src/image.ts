@@ -1,9 +1,11 @@
 // Image generation: which providers make a picture from words (and change one they are given), with which model, sizes, formats, limits and price. The sister of
 // `speech.ts` and `voice.ts`: a list of its own beside the language models', whose rows never reach a session's model picker.
 //
-// Every fact is the maker's own: from its published SDK, or from its documentation pages (`sources`) as a web search quoted them on `readOn`. These pages were
-// not opened themselves, unlike those of the speech lists. What the maker doesn't state, or states in two ways, is left out here, never guessed. No row has
-// been run against a real account by this repository.
+// Every fact is the maker's own: from its published SDK, or from its documentation pages (`sources`) as a web search quoted them on `readOn`. Not every page was
+// opened itself, unlike those of the speech lists: opened and read on 2026-12-29 were Black Forest Labs' price pages, xAI's, OpenRouter's two endpoint lists,
+// Ideogram's 4.6 and 4.5 references, Stability's release notes, and Google's and OpenAI's pages for what a row here says of transparency, 2.5 Flash Image's
+// price, 3.1 Flash Image's end and a refused prompt. What the maker doesn't state, or states in two ways, is left out here, never guessed. No row has been run
+// against a real account by this repository.
 
 /** How a request is made and answered: the provider's own call. */
 export type ImageProtocol =
@@ -142,7 +144,7 @@ const OPENROUTER = {
   provider: "openrouter", endpoint: "https://openrouter.ai/api/v1", protocol: "openrouter-images", authKinds: ["api-key"], keyHeader: "authorization", takes: {}, sizes: { custom: { multipleOf: 16 } }, price: [], built: false, readOn: READ,
 } as const satisfies Partial<ImageModelDescriptor>;
 const OPENROUTER_PAGES = ["https://openrouter.ai/docs/guides/overview/multimodal/image-generation", "https://openrouter.ai/collections/image-models", "https://www.npmjs.com/package/@openrouter/sdk/v/1.5.291"];
-const OPENROUTER_NOTE = "Two of the many its public list names (GET /images/models); each model's own list of what it takes and costs is at /images/models/<model>/endpoints. Its page gives one price for what goes in and none for words apart. The answer says what the request cost.";
+const OPENROUTER_NOTE = "Two of the many its public list names (GET /images/models); each model's own list of what it takes and costs is at /images/models/<model>/endpoints. Its endpoint list prices words in, pictures in and pictures out, and no cached input. The answer says what the request cost.";
 
 const BFL = {
   provider: "black-forest-labs", endpoint: "https://api.bfl.ai/v1", protocol: "bfl-jobs", authKinds: ["api-key"], keyHeader: "x-key", maxCount: 1, built: false, readOn: READ,
@@ -178,9 +180,9 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
     sources: ["https://developers.openai.com/api/docs/models/gpt-image-2", ...OPENAI_PAGES], $comment: `${OPENAI_NOTE} A see-through background is a preview here. Its page names gpt-image-2.6-flare as a successor too. gpt-image-1, 1-mini and 1.5, chatgpt-image-latest, dall-e-2 and dall-e-3 are shut down and have no row.`,
   },
   {
-    ...GOOGLE, id: "google/gemini-nano-banana-3", upstreamId: "gemini-nano-banana-3", displayName: "Gemini Nano Banana 3", takes: { images: 14 }, sizes: { named: ["1K", "2K", "4K", "8K"] }, aspectRatios: GOOGLE_FOURTEEN,
+    ...GOOGLE, id: "google/gemini-nano-banana-3", upstreamId: "gemini-nano-banana-3", displayName: "Gemini Nano Banana 3", takes: { images: 14 }, sizes: { named: ["1K", "2K", "4K", "8K"] }, aspectRatios: GOOGLE_FOURTEEN, transparent: true,
     price: [{ usd: 0.0336, size: "1K" }, { usd: 0.0504, size: "2K" }, { usd: 0.113, size: "4K" }, { usd: 0.3402, size: "8K" }], tokens: { textIn: 1.5, imageIn: 1.5, imageOut: 30, textOut: 7.5 },
-    sources: ["https://aistudio.google.com/docs/models/gemini-nano-banana-3", ...GOOGLE_PAGES], $comment: GOOGLE_NOTE,
+    sources: ["https://aistudio.google.com/docs/models/gemini-nano-banana-3", "https://aistudio.google.com/api-reference/generate-content", ...GOOGLE_PAGES], $comment: `${GOOGLE_NOTE} A see-through background (imageConfig.background) comes as a PNG.`,
   },
   {
     ...GOOGLE, id: "google/gemini-nano-banana-2.1", upstreamId: "gemini-nano-banana-2.1", displayName: "Gemini Nano Banana 2.1", takes: { images: 14 }, sizes: { named: ["1K", "2K", "4K"] }, aspectRatios: GOOGLE_FOURTEEN,
@@ -194,8 +196,8 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   },
   {
     ...GOOGLE, id: "google/gemini-3.1-flash-image", upstreamId: "gemini-3.1-flash-image", displayName: "Gemini 3.1 Flash Image", takes: { images: 14 }, sizes: { named: ["512", "1K", "2K", "4K"] }, aspectRatios: GOOGLE_FOURTEEN,
-    price: [{ usd: 0.045, size: "512" }, { usd: 0.067, size: "1K" }, { usd: 0.101, size: "2K" }, { usd: 0.151, size: "4K" }], tokens: { textIn: 0.5, imageIn: 0.5, imageOut: 60, textOut: 3 }, successor: "gemini-nano-banana-2.1",
-    sources: ["https://aistudio.google.com/docs/changelog", ...GOOGLE_PAGES], $comment: `${GOOGLE_NOTE} Deprecated since October 2026; no day is named for its end.`,
+    price: [{ usd: 0.045, size: "512" }, { usd: 0.067, size: "1K" }, { usd: 0.101, size: "2K" }, { usd: 0.151, size: "4K" }], tokens: { textIn: 0.5, imageIn: 0.5, imageOut: 60, textOut: 3 },
+    sources: ["https://aistudio.google.com/docs/changelog", ...GOOGLE_PAGES], $comment: `${GOOGLE_NOTE} Deprecated on 2026-10-06, no day named for its end. The changelog says to move to gemini-nano-banana-2.1 and the deprecations page names gemini-nano-banana-3, so no successor is named here.`,
   },
   {
     ...GOOGLE, id: "google/gemini-3.1-flash-lite-image", upstreamId: "gemini-3.1-flash-lite-image", displayName: "Gemini 3.1 Flash-Lite Image", takes: {}, sizes: { named: ["1K"] }, aspectRatios: GOOGLE_FOURTEEN,
@@ -204,24 +206,21 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   },
   {
     ...GOOGLE, id: "google/gemini-2.5-flash-image", upstreamId: "gemini-2.5-flash-image", displayName: "Gemini 2.5 Flash Image", takes: {}, sizes: { named: ["1K"] }, aspectRatios: GOOGLE_TEN,
-    price: [{ usd: 0.039, size: "1K" }], tokens: { textIn: 0.3, imageIn: 0.3, imageOut: 30 }, endsOn: "2027-03-15", successor: "gemini-3.1-flash-lite-image",
+    price: [{ usd: 0.039, size: "1K" }], tokens: { textIn: 0.3, imageIn: 0.3, imageOut: 30, textOut: 2.5 }, endsOn: "2027-03-15", successor: "gemini-3.1-flash-lite-image",
     sources: ["https://aistudio.google.com/docs/models/gemini-2.5-flash-image", ...GOOGLE_PAGES], $comment: `${GOOGLE_NOTE} It works best with up to three pictures; that isn't a limit. The Imagen 4 models are shut down and have no row.`,
   },
   {
-    ...XAI, id: "xai/grok-imagine-image-2.0", upstreamId: "grok-imagine-image-2.0", displayName: "Grok Imagine Image 2.0", sizes: { named: ["1k", "1.5k", "2k"] }, qualities: ["low", "medium"], perInputImageUsd: 0.01,
-    price: [
-      { usd: 0.04, size: "1k", quality: "low" }, { usd: 0.05, size: "1.5k", quality: "low" }, { usd: 0.06, size: "2k", quality: "low" },
-      { usd: 0.06, size: "1k", quality: "medium" }, { usd: 0.07, size: "1.5k", quality: "medium" }, { usd: 0.08, size: "2k", quality: "medium" },
-    ],
+    ...XAI, id: "xai/grok-imagine-image-2.0", upstreamId: "grok-imagine-image-2.0", displayName: "Grok Imagine Image 2.0", sizes: { named: ["1k", "1.5k", "2k"] }, qualities: ["low", "medium"],
+    price: [{ usd: 0.04, size: "1k", quality: "low" }],
     sources: ["https://docs.x.ai/developers/models/grok-imagine-image-2.0", ...XAI_PAGES],
-    $comment: "Without a quality it takes low to make a picture and medium to change one. It answers an address unless base64 is asked for. grok-imagine-image-quality was retired on 2026-11-02 and is served by this model at low quality; it has no row.",
+    $comment: "Its pricing page gives 0.04 USD a picture and names no size or quality; it is recorded for the smallest at low quality, and no price for the others, which its release notes say differ. An edit bills the picture given too, at a rate no page states. Without a quality it takes low to make a picture and medium to change one. It answers an address unless base64 is asked for. grok-imagine-image-quality was retired on 2026-11-02 and is served by this model at low quality; it has no row.",
   },
   {
-    ...XAI, id: "xai/grok-imagine-image", upstreamId: "grok-imagine-image", displayName: "Grok Imagine Image", sizes: { named: ["1k", "2k"] }, perInputImageUsd: 0.002, price: [{ usd: 0.02, size: "1k" }, { usd: 0.02, size: "2k" }], sources: XAI_PAGES,
-    $comment: "The first of the family, still served beside 2.0.",
+    ...XAI, id: "xai/grok-imagine-image", upstreamId: "grok-imagine-image", displayName: "Grok Imagine Image", sizes: { named: ["1k", "2k"] }, price: [{ usd: 0.02 }], sources: XAI_PAGES,
+    $comment: "The first of the family, still served beside 2.0. An edit bills the picture given too, at a rate no page states.",
   },
-  { ...OPENROUTER, id: "openrouter/openai/gpt-image-2.6-sunburst", upstreamId: "openai/gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", tokens: { imageIn: 8, imageCached: 2, imageOut: 30 }, sources: ["https://openrouter.ai/openai/gpt-image-2.6-sunburst", ...OPENROUTER_PAGES], $comment: OPENROUTER_NOTE },
-  { ...OPENROUTER, id: "openrouter/openai/gpt-image-2.6-flare", upstreamId: "openai/gpt-image-2.6-flare", displayName: "GPT Image 2.6 Flare", tokens: { imageIn: 8, imageCached: 2, imageOut: 30 }, sources: ["https://openrouter.ai/openai/gpt-image-2.6-flare", ...OPENROUTER_PAGES], $comment: OPENROUTER_NOTE },
+  { ...OPENROUTER, id: "openrouter/openai/gpt-image-2.6-sunburst", upstreamId: "openai/gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", tokens: { textIn: 5, imageIn: 8, imageOut: 30 }, sources: ["https://openrouter.ai/openai/gpt-image-2.6-sunburst", "https://openrouter.ai/api/v1/images/models/openai/gpt-image-2.6-sunburst/endpoints", ...OPENROUTER_PAGES], $comment: OPENROUTER_NOTE },
+  { ...OPENROUTER, id: "openrouter/openai/gpt-image-2.6-flare", upstreamId: "openai/gpt-image-2.6-flare", displayName: "GPT Image 2.6 Flare", tokens: { textIn: 5, imageIn: 8, imageOut: 30 }, sources: ["https://openrouter.ai/openai/gpt-image-2.6-flare", "https://openrouter.ai/api/v1/images/models/openai/gpt-image-2.6-flare/endpoints", ...OPENROUTER_PAGES], $comment: OPENROUTER_NOTE },
   {
     ...BFL, id: "black-forest-labs/flux-3.1-image", upstreamId: "flux-3.1-image", displayName: "FLUX 3.1 Image", takes: { images: 10, mask: true }, aspectRatios: BFL_RATIOS, qualities: ["fast", "quality"], formats: ["jpeg", "png"],
     sizes: { named: ["1MP", "2MP", "4MP", "8MP", "12MP", "16MP"], custom: { minEdge: 177, minPixels: 250_000, maxPixels: 16_820_000, maxRatio: 8 } },
@@ -243,11 +242,11 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
     price: [{ usd: 0.008, size: "768sq" }, { usd: 0.009, size: "1k" }, { usd: 0.011, size: "1.5k" }, { usd: 0.014, size: "2k" }, { usd: 0.036, size: "4k" }],
     sources: ["https://docs.bfl.ai/flux_3/flux3_image_klein", "https://docs.bfl.ai/api-reference/utility/generate-an-image-with-flux-3-klein", ...BFL_PAGES], $comment: "It changes pictures too; how many it takes wasn't found. A size of one's own costs what the next larger named one does.",
   },
-  { ...FLUX2, id: "black-forest-labs/flux-2-max", upstreamId: "flux-2-max", displayName: "FLUX.2 [max]", takes: { images: 8 }, area: { firstMegapixelUsd: 0.07, nextMegapixelUsd: 0.03 } },
-  { ...FLUX2, id: "black-forest-labs/flux-2-pro", upstreamId: "flux-2-pro", displayName: "FLUX.2 [pro]", takes: { images: 8 }, formats: ["jpeg", "png", "webp"], area: { firstMegapixelUsd: 0.03, nextMegapixelUsd: 0.015 }, $comment: "To change a picture costs from 0.045 USD: what it is given counts too. What goes in and comes out is 9 megapixels at most together." },
-  { ...FLUX2, id: "black-forest-labs/flux-2-flex", upstreamId: "flux-2-flex", displayName: "FLUX.2 [flex]", takes: { images: 8 }, area: { firstMegapixelUsd: 0.05, nextMegapixelUsd: 0.05 }, $comment: "To change a picture costs from 0.10 USD: what it is given counts too." },
-  { ...FLUX2, id: "black-forest-labs/flux-2-klein-9b", upstreamId: "flux-2-klein-9b", displayName: "FLUX.2 [klein] 9B", takes: { images: 4 }, area: { firstMegapixelUsd: 0.015, nextMegapixelUsd: 0.002 } },
-  { ...FLUX2, id: "black-forest-labs/flux-2-klein-4b", upstreamId: "flux-2-klein-4b", displayName: "FLUX.2 [klein] 4B", takes: { images: 4 }, area: { firstMegapixelUsd: 0.014, nextMegapixelUsd: 0.001 } },
+  { ...FLUX2, id: "black-forest-labs/flux-2-max", upstreamId: "flux-2-max", displayName: "FLUX.2 [max]", takes: { images: 8 }, area: { firstMegapixelUsd: 0.07, nextMegapixelUsd: 0.03 }, $comment: "Each picture given is billed by its megapixels too, at 0.03 USD each, which these fields don't hold." },
+  { ...FLUX2, id: "black-forest-labs/flux-2-pro", upstreamId: "flux-2-pro", displayName: "FLUX.2 [pro]", takes: { images: 8 }, formats: ["jpeg", "png", "webp"], area: { firstMegapixelUsd: 0.03, nextMegapixelUsd: 0.015 }, $comment: "Each picture given is billed by its megapixels too, at 0.015 USD each, which these fields don't hold. To change a picture costs from 0.045 USD: what it is given counts too. What goes in and comes out is 9 megapixels at most together." },
+  { ...FLUX2, id: "black-forest-labs/flux-2-flex", upstreamId: "flux-2-flex", displayName: "FLUX.2 [flex]", takes: { images: 8 }, area: { firstMegapixelUsd: 0.05, nextMegapixelUsd: 0.05 }, $comment: "Each picture given is billed by its megapixels too, at 0.05 USD each, which these fields don't hold. To change a picture costs from 0.10 USD: what it is given counts too." },
+  { ...FLUX2, id: "black-forest-labs/flux-2-klein-9b", upstreamId: "flux-2-klein-9b", displayName: "FLUX.2 [klein] 9B", takes: { images: 4 }, area: { firstMegapixelUsd: 0.015, nextMegapixelUsd: 0.002 }, $comment: "Each picture given is billed by its megapixels too, at 0.002 USD each, which these fields don't hold." },
+  { ...FLUX2, id: "black-forest-labs/flux-2-klein-4b", upstreamId: "flux-2-klein-4b", displayName: "FLUX.2 [klein] 4B", takes: { images: 4 }, area: { firstMegapixelUsd: 0.014, nextMegapixelUsd: 0.001 }, $comment: "Each picture given is billed by its megapixels too, at 0.001 USD each, which these fields don't hold." },
   { ...RECRAFT, id: "recraft/recraftv4_1", upstreamId: "recraftv4_1", displayName: "Recraft V4.1", takes: RECRAFT_TAKES, sizes: { exact: RECRAFT_1K }, formats: ["webp", "png"], price: [{ usd: 0.035 }], $comment: RECRAFT_NOTE },
   { ...RECRAFT, id: "recraft/recraftv4_1_pro", upstreamId: "recraftv4_1_pro", displayName: "Recraft V4.1 Pro", takes: RECRAFT_TAKES, sizes: { exact: RECRAFT_2K }, formats: ["webp", "png"], price: [{ usd: 0.21 }], $comment: RECRAFT_NOTE },
   { ...RECRAFT, id: "recraft/recraftv4_1_vector", upstreamId: "recraftv4_1_vector", displayName: "Recraft V4.1 Vector", takes: RECRAFT_TAKES, sizes: {}, formats: ["svg"], price: [{ usd: 0.08 }], $comment: RECRAFT_NOTE },
@@ -267,8 +266,8 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
     $comment: "In a request the names are auto_2k and auto_4k; whatever is no larger than 2048x2048 costs what 2K does. The lowest quality goes up to 2K. With pictures given, high costs 0.22 USD at 2K, and 4K costs 0.06, 0.20 and 0.60.",
   },
   {
-    ...IDEOGRAM, id: "ideogram/ideogram-4-5", upstreamId: "ideogram-4-5", displayName: "Ideogram 4.5", takes: {}, transparent: true, maxPromptChars: 10_000, sizes: {}, qualities: ["low", "medium", "high"], price: [{ usd: 0.03, quality: "low" }, { usd: 0.06, quality: "medium" }, { usd: 0.1, quality: "high" }],
-    sources: ["https://developer.ideogram.ai/v2/api-reference/images/generate/ideogram-4-5", ...IDEOGRAM.sources], $comment: "It takes pictures; how many wasn't found. A size is one of its presets from 1K to 2K, of which only some were seen. It has a very low quality too, whose price wasn't found.",
+    ...IDEOGRAM, id: "ideogram/ideogram-4-5", upstreamId: "ideogram-4-5", displayName: "Ideogram 4.5", takes: { images: 5, mask: true }, transparent: true, maxPromptChars: 10_000, sizes: {}, qualities: ["low", "medium", "high"], price: [{ usd: 0.03, quality: "low" }, { usd: 0.06, quality: "medium" }, { usd: 0.1, quality: "high" }],
+    sources: ["https://developer.ideogram.ai/v2/api-reference/images/generate/ideogram-4-5", ...IDEOGRAM.sources], $comment: "With a mask it takes at most three pictures beside the one that is edited. A size is one of its presets from 1K to 2K, of which only some were seen. It has a very low quality too, whose price wasn't found.",
   },
 ];
 
