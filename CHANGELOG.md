@@ -42,6 +42,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Documents: the plan view and Git settings cases that run on Linux are named, and the guided owner runs say that their workflows were removed.
 - Messaging: with `notify_when_idle`, a subscription that fails after the message was delivered is reported beside the delivery, and a retry of the same call does not deliver the message again.
 - Plugins: an `installed_plugins.json` or `known_marketplaces.json` that is empty, cut short or not shaped as it should be is refused with a `PluginManagerError` that names the file, and the file is left as it is. The calls ended with a bare parse or type error, or read it as empty.
+- Plugins: `removeMarketplace` and `updateMarketplace` before the plugins folder exists answer that the marketplace is not known. They ended with a raw `ENOENT` for a lock.
 
 ## 0.0.164
 

@@ -79,6 +79,14 @@ describe("addMarketplace: a local directory, read in place", () => {
     expect((await listMarketplaces(options)).map((m) => m.name)).toEqual(["m"]);
   });
 
+  test("before the plugins folder exists a marketplace is not known, and nothing is created", async () => {
+    await expect(removeMarketplace(options, "m")).rejects.toThrow('marketplace "m" is not known');
+    await expect(updateMarketplace(options, "m")).rejects.toThrow('marketplace "m" is not known');
+    await updateMarketplace(options);
+    expect(await listMarketplaces(options)).toEqual([]);
+    expect(existsSync(pluginsRoot)).toBe(false);
+  });
+
   test("removeMarketplace forgets it; updateMarketplace re-validates a directory marketplace in place", async () => {
     await addMarketplace(options, marketplaceDir);
     await updateMarketplace(options, "m"); // re-validates the manifest is still there; does not throw
