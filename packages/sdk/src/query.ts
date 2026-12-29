@@ -1930,6 +1930,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       (async () => {
         try {
           if (isStreamingInput) {
+            let childGone = false;
             try {
               for await (const item of prompt) {
                 const wrong = promptProblem(item);
@@ -1939,12 +1940,15 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
                 try {
                   proc.stdin.write(frame);
                 } catch {
-                  /* the child is gone: see the policy note above */
+                  childGone = true; // see the policy note above
                 }
+                // Nobody is left to take a prompt: leaving the loop closes the host's stream (its `return()`).
+                if (childGone) break;
               }
             } catch (e) {
               promptFailure = { error: e };
             }
+            if (childGone) return;
           } else {
             proc.stdin.write(encodeFrame(userFrame(prompt)));
           }
