@@ -8,6 +8,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Hosts and local servers
 
+- Only OpenRouter's `X-RateLimit-Reset` is read as a time; another service's reset header no longer ends a turn early.
+- llama.cpp: a picture its model can't read is not sent ten times over.
 - A session named by its host is never sent to a service as written: only the runtime's own random ids are, anything else goes as its hash.
 - The adapter contract gains one optional field, `mayFallBack` on an error (additive).
 - Baseten answers are no longer cut at 4096 tokens, and a request to Novita names the output limit its API requires, for the models whose maximum Novita publishes.
