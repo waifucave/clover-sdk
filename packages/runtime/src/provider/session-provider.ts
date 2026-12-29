@@ -120,6 +120,7 @@ const API_PROVIDER_BY_PROVIDER_ID: Readonly<Record<string, AccountInfo["apiProvi
   vertex: "vertex",
   "vertex-anthropic": "vertex",
   "azure-openai": "foundry",
+  "azure-anthropic": "foundry",
   openrouter: "gateway",
 };
 

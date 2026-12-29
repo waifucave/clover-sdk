@@ -364,6 +364,7 @@ describe("2026-12-23 refresh", () => {
       "ant-ling/Ling-3.0-flash 2026-12-31",
       "ant-ling/Ling-3.0-flash-VL 2026-12-31",
       "anthropic/claude-opus-4.5 2027-01-22",
+      "azure-anthropic/claude-opus-4-5 2027-01-22",
       "bedrock/anthropic.claude-sonnet-4-5 2027-04-08",
       "bedrock/au.anthropic.claude-sonnet-4-5-20250929-v1:0 2027-04-08",
       "bedrock/eu.anthropic.claude-opus-4-5-20251101-v1:0 2027-05-23",
@@ -562,6 +563,22 @@ describe("pricing (R6-H, R6-9)", () => {
       "anthropic/claude-sonnet-5-5",
       "anthropic/claude-sonnet-5-6",
       "arcee-ai/trinity-large-thinking",
+      "azure-anthropic/claude-fable-5",
+      "azure-anthropic/claude-fable-5-1",
+      "azure-anthropic/claude-fable-5-2",
+      "azure-anthropic/claude-haiku-4-5",
+      "azure-anthropic/claude-haiku-5-5",
+      "azure-anthropic/claude-opus-4-5",
+      "azure-anthropic/claude-opus-4-6",
+      "azure-anthropic/claude-opus-4-7",
+      "azure-anthropic/claude-opus-4-8",
+      "azure-anthropic/claude-opus-5",
+      "azure-anthropic/claude-opus-5-5",
+      "azure-anthropic/claude-opus-5-6",
+      "azure-anthropic/claude-sonnet-4-6",
+      "azure-anthropic/claude-sonnet-5",
+      "azure-anthropic/claude-sonnet-5-5",
+      "azure-anthropic/claude-sonnet-5-6",
       "baidu/ernie-4.5-turbo-128k",
       "baidu/ernie-4.5-turbo-32k",
       "baidu/ernie-4.5-turbo-vl",
@@ -2099,8 +2116,8 @@ describe("WS-13b §2: `defaultEndpoints.api` carries the API ROOT on both layers
   test("the shipped per-tenant set is exactly the reviewed rows, and each ships a template and no endpoint", () => {
     const perTenant = catalog.providers.filter((p) => p.requiresUserEndpoint === true);
     // cat34 added two: Snowflake Cortex (account host) and Cloudflare Workers AI (account id in the
-    // path), each from the vendor's own fetched documentation.
-    expect(perTenant.map((p) => p.id).sort()).toEqual(["azure-ai", "cloudflare-workers-ai", "oci", "snowflake-cortex"]);
+    // path), each from the vendor's own fetched documentation. 2026-12-29: Claude in Microsoft Foundry (resource host).
+    expect(perTenant.map((p) => p.id).sort()).toEqual(["azure-ai", "azure-anthropic", "cloudflare-workers-ai", "oci", "snowflake-cortex"]);
     for (const row of perTenant) {
       // Restated on the SHIPPED document rather than left to the validator: a regeneration that
       // dropped the field would leave a row with a template and a live endpoint, which the validator

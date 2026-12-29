@@ -1,6 +1,6 @@
 # `@waifucave/clover-provider-catalog`
 
-Winter's provider and model catalog as inert, validated DATA: 222 provider rows and 1829 model rows
+Winter's provider and model catalog as inert, validated DATA: 223 provider rows and 1845 model rows
 with their endpoints, auth kinds, pricing evidence, admission tier and provenance, plus the validator
 and the vocabularies the JSON Schema restates.
 
@@ -36,6 +36,10 @@ model; the place is the connection's `location`: `global`, `us`, `eu` or a regio
 global prices, `vertexClaudeModelForLocation(row, location)` gives a place's. `vertexClaudeLocations(row)` lists where Google
 serves a model: 4.7 and later at `global`, `us` and `eu`, the older ones at `global` and a few regions. A model that isn't served
 in the connection's place is refused before a request (`vertexClaudeRefusal(row, location)` has the words). The [table](../../docs/vertex-claude.md) has them all.
+
+**Claude in Microsoft Foundry.** Provider `azure-anthropic`, on the Claude API's adapter. The connection's `baseUrl` is
+`https://<resource>.services.ai.azure.com/anthropic`, the credential the deployment's own key. A request names the deployment:
+the rows carry the default names, so a deployment with a name of its own is reached by that name (`allowUnlisted`).
 
 **Prompt caches.** `promptCache.value` is what the maker states about its prompt cache: `how` it works (`automatic` or `marks`),
 the `life` a plain request gets, the `longer` lives a request can ask for (with the request field and the price of a write as a

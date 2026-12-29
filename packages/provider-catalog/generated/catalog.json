@@ -615,6 +615,43 @@
       "scope": "llm"
     },
     {
+      "id": "azure-anthropic",
+      "displayName": "Claude in Microsoft Foundry",
+      "protocols": [
+        "anthropic-messages"
+      ],
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {},
+      "requiresUserEndpoint": true,
+      "endpointTemplate": "https://<resource>.services.ai.azure.com/anthropic",
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.anthropic-messages",
+      "family": "anthropic",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; no live request has been made against this endpoint.",
+          "the endpoint is the OPERATOR'S OWN Foundry resource and is never reviewed by Winter — it is evaluated as a user endpoint",
+          "Microsoft Foundry has no Models API (the page's list of features not supported), so a key cannot be checked by listing models"
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry — Anthropic documentation, retrieved 2026-12-29: requests go to `https://{resource}.services.ai.azure.com/anthropic/v1/messages`; \"Use either the `api-key` or `x-api-key` header\"; the key is the operator's own, from the deployment's Details tab in the Foundry portal.",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
       "id": "azure-openai",
       "displayName": "Azure OpenAI",
       "protocols": [
@@ -24594,6 +24631,3602 @@
       "canonicalModelId": "trinity-large-thinking",
       "modelFamily": "other",
       "strength": "weak"
+    },
+    {
+      "key": "azure-anthropic/claude-fable-5",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-fable-5",
+      "displayName": "Claude Fable 5 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Fable 5: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-fable-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — a thinking block's text is a summary, never the raw chain of thought; available on Microsoft Foundry for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Microsoft Foundry for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's: a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — thinking blocks go back in every turn, unchanged; Microsoft Foundry is a supported platform",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-fable-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 10,
+          "outputPerMTokUsd": 50,
+          "cacheReadPerMTokUsd": 1,
+          "cacheWritePerMTokUsd": 12.5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Fable 5. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — tool changes are in beta on the same models; this header is accepted on Microsoft Foundry",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — the header table gives inline-tools-2026-09-15 for Microsoft Foundry, on the same models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-fable-5",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-anthropic/claude-fable-5-1",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-fable-5-1",
+      "displayName": "Claude Fable 5.1 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Fable 5.1: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-fable-5-1`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — a thinking block's text is a summary, never the raw chain of thought; available on Microsoft Foundry for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Microsoft Foundry for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's: a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — thinking blocks go back in every turn, unchanged; Microsoft Foundry is a supported platform",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-fable-5-1"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-29) — Microsoft Foundry is a supported platform and the model is listed; `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops a block whose prefix changed instead of a 400",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-29) — beta on Microsoft Foundry; its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 10,
+          "outputPerMTokUsd": 50,
+          "cacheReadPerMTokUsd": 0.25,
+          "cacheWritePerMTokUsd": 12.5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Fable 5.1. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — tool changes are in beta on the same models; this header is accepted on Microsoft Foundry",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — the header table gives inline-tools-2026-09-15 for Microsoft Foundry, on the same models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-fable-5.1",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-anthropic/claude-fable-5-2",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-fable-5-2",
+      "displayName": "Claude Fable 5.2 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Fable 5.2: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-fable-5-2`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — a thinking block's text is a summary, never the raw chain of thought; available on Microsoft Foundry for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Microsoft Foundry for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's: a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — thinking blocks go back in every turn, unchanged; Microsoft Foundry is a supported platform",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-fable-5-2"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-29) — Microsoft Foundry is a supported platform and the model is listed; `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops a block whose prefix changed instead of a 400",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-29) — beta on Microsoft Foundry; its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 8,
+          "outputPerMTokUsd": 40,
+          "cacheReadPerMTokUsd": 0.2,
+          "cacheWritePerMTokUsd": 10
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Fable 5.2. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — tool changes are in beta on the same models; this header is accepted on Microsoft Foundry",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — the header table gives inline-tools-2026-09-15 for Microsoft Foundry, on the same models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-fable-5.2",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-anthropic/claude-haiku-4-5",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-haiku-4-5",
+      "displayName": "Claude Haiku 4.5 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 200000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"These models have a 200k-token context window\": Claude Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Haiku 4.5: Max output 64K tokens; Microsoft Foundry serves this model under the ID `claude-haiku-4-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/extended-thinking (read 2026-12-29) — availability on Microsoft Foundry, both hosting options, lists Claude Haiku 4.5: a manual budget only",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "opaque-provider-state",
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-haiku-4-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 1,
+          "outputPerMTokUsd": 5,
+          "cacheReadPerMTokUsd": 0.1,
+          "cacheWritePerMTokUsd": 1.25
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Haiku 4.5. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 4096
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-haiku-4.5",
+      "modelFamily": "claude",
+      "strength": "weak"
+    },
+    {
+      "key": "azure-anthropic/claude-haiku-5-5",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-haiku-5-5",
+      "displayName": "Claude Haiku 5.5 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Haiku 5.5: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-haiku-5-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — a thinking block's text is a summary, never the raw chain of thought; available on Microsoft Foundry for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — `display` takes \"summarized\" and \"omitted\"",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's: a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — thinking blocks go back in every turn, unchanged; Microsoft Foundry is a supported platform",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-haiku-5-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-29) — Microsoft Foundry is a supported platform and the model is listed; `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops a block whose prefix changed instead of a 400",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-29) — beta on Microsoft Foundry; its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.1,
+          "outputPerMTokUsd": 0.5,
+          "cacheWritePerMTokUsd": 0.125,
+          "cacheReadPerMTokUsd": 0.01,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 100001,
+              "inputPerMTokUsd": 0.5,
+              "outputPerMTokUsd": 2.5,
+              "cacheWritePerMTokUsd": 0.625,
+              "cacheReadPerMTokUsd": 0.05
+            }
+          ]
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Haiku 5.5. Haiku 5.5 has a second price for prompts over 100,000 tokens. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — tool changes are in beta on the same models; this header is accepted on Microsoft Foundry",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — the header table gives inline-tools-2026-09-15 for Microsoft Foundry, on the same models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-haiku-5.5",
+      "modelFamily": "claude",
+      "strength": "weak"
+    },
+    {
+      "key": "azure-anthropic/claude-opus-4-5",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-opus-4-5",
+      "displayName": "Claude Opus 4.5 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 200000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"These models have a 200k-token context window\": Claude Opus 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Opus 4.5: Max output 64K tokens; Microsoft Foundry serves this model under the ID `claude-opus-4-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/extended-thinking (read 2026-12-29) — availability on Microsoft Foundry (hosted on Anthropic) lists Claude Opus 4.5: a manual budget only",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-opus-4-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 5,
+          "outputPerMTokUsd": 25,
+          "cacheReadPerMTokUsd": 0.5,
+          "cacheWritePerMTokUsd": 6.25
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Opus 4.5. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
+      "status": "candidate",
+      "endsOn": {
+        "value": "2027-01-22",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-29) — claude-opus-4-5-20251101: Deprecated November 23, 2026, retirement January 22, 2027; the page's dates apply to Microsoft Foundry",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "successor": {
+        "value": "claude-opus-5-6",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-29) — recommended replacement: `claude-opus-5-6` or `claude-opus-5-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 4096
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-opus-4.5",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-anthropic/claude-opus-4-6",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-opus-4-6",
+      "displayName": "Claude Opus 4.6 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Opus 4.6: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-opus-4-6`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-opus-4-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 5,
+          "outputPerMTokUsd": 25,
+          "cacheReadPerMTokUsd": 0.5,
+          "cacheWritePerMTokUsd": 6.25
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Opus 4.6. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 4096
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-opus-4.6",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-anthropic/claude-opus-4-7",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-opus-4-7",
+      "displayName": "Claude Opus 4.7 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Opus 4.7: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-opus-4-7`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — a thinking block's text is a summary, never the raw chain of thought; available on Microsoft Foundry for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — `display` takes \"summarized\" and \"omitted\"",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's: a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — thinking blocks go back in every turn, unchanged; Microsoft Foundry is a supported platform",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-opus-4-7"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 5,
+          "outputPerMTokUsd": 25,
+          "cacheReadPerMTokUsd": 0.5,
+          "cacheWritePerMTokUsd": 6.25
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Opus 4.7. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 2048
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-opus-4.7",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-anthropic/claude-opus-4-8",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-opus-4-8",
+      "displayName": "Claude Opus 4.8 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Opus 4.8: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-opus-4-8`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — a thinking block's text is a summary, never the raw chain of thought; available on Microsoft Foundry for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — `display` takes \"summarized\" and \"omitted\"",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's: a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — thinking blocks go back in every turn, unchanged; Microsoft Foundry is a supported platform",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-opus-4-8"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 5,
+          "outputPerMTokUsd": 25,
+          "cacheReadPerMTokUsd": 0.5,
+          "cacheWritePerMTokUsd": 6.25
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Opus 4.8. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — tool changes are in beta on the same models; this header is accepted on Microsoft Foundry",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — the header table gives inline-tools-2026-09-15 for Microsoft Foundry, on the same models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 1024
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-opus-4.8",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-anthropic/claude-opus-5",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-opus-5",
+      "displayName": "Claude Opus 5 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Opus 5: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-opus-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — a thinking block's text is a summary, never the raw chain of thought; available on Microsoft Foundry for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — `display` takes \"summarized\" and \"omitted\"",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's: a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — thinking blocks go back in every turn, unchanged; Microsoft Foundry is a supported platform",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-opus-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-29) — beta on Microsoft Foundry; its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 5,
+          "outputPerMTokUsd": 25,
+          "cacheReadPerMTokUsd": 0.5,
+          "cacheWritePerMTokUsd": 6.25
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Opus 5. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled+output_config.effort.xhigh",
+        "thinking.type.disabled+output_config.effort.max"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — tool changes are in beta on the same models; this header is accepted on Microsoft Foundry",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — the header table gives inline-tools-2026-09-15 for Microsoft Foundry, on the same models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-opus-5",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-anthropic/claude-opus-5-5",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-opus-5-5",
+      "displayName": "Claude Opus 5.5 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Opus 5.5: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-opus-5-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — a thinking block's text is a summary, never the raw chain of thought; available on Microsoft Foundry for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Microsoft Foundry for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's: a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — thinking blocks go back in every turn, unchanged; Microsoft Foundry is a supported platform",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-opus-5-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-29) — Microsoft Foundry is a supported platform and the model is listed; `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops a block whose prefix changed instead of a 400",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-29) — beta on Microsoft Foundry; its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 4,
+          "outputPerMTokUsd": 20,
+          "cacheWritePerMTokUsd": 5,
+          "cacheReadPerMTokUsd": 0.2
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Opus 5.5. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — tool changes are in beta on the same models; this header is accepted on Microsoft Foundry",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — the header table gives inline-tools-2026-09-15 for Microsoft Foundry, on the same models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-opus-5.5",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-anthropic/claude-opus-5-6",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-opus-5-6",
+      "displayName": "Claude Opus 5.6 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Opus 5.6: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-opus-5-6`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — a thinking block's text is a summary, never the raw chain of thought; available on Microsoft Foundry for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Microsoft Foundry for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's: a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — thinking blocks go back in every turn, unchanged; Microsoft Foundry is a supported platform",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-opus-5-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-29) — Microsoft Foundry is a supported platform and the model is listed; `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops a block whose prefix changed instead of a 400",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-29) — beta on Microsoft Foundry; its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 4,
+          "outputPerMTokUsd": 20,
+          "cacheReadPerMTokUsd": 0.2,
+          "cacheWritePerMTokUsd": 5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Opus 5.6. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — tool changes are in beta on the same models; this header is accepted on Microsoft Foundry",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — the header table gives inline-tools-2026-09-15 for Microsoft Foundry, on the same models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-opus-5.6",
+      "modelFamily": "claude",
+      "strength": "strong"
+    },
+    {
+      "key": "azure-anthropic/claude-sonnet-4-6",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-sonnet-4-6",
+      "displayName": "Claude Sonnet 4.6 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Sonnet 4.6: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-sonnet-4-6`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-sonnet-4-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 3,
+          "outputPerMTokUsd": 15,
+          "cacheReadPerMTokUsd": 0.3,
+          "cacheWritePerMTokUsd": 3.75
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Sonnet 4.6. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 1024
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-sonnet-4.6",
+      "modelFamily": "claude",
+      "strength": "medium"
+    },
+    {
+      "key": "azure-anthropic/claude-sonnet-5",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-sonnet-5",
+      "displayName": "Claude Sonnet 5 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Sonnet 5: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-sonnet-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — a thinking block's text is a summary, never the raw chain of thought; available on Microsoft Foundry for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — `display` takes \"summarized\" and \"omitted\"",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's: a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — thinking blocks go back in every turn, unchanged; Microsoft Foundry is a supported platform",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-sonnet-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 2,
+          "outputPerMTokUsd": 10,
+          "cacheReadPerMTokUsd": 0.2,
+          "cacheWritePerMTokUsd": 2.5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Sonnet 5. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 1024
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-sonnet-5",
+      "modelFamily": "claude",
+      "strength": "medium"
+    },
+    {
+      "key": "azure-anthropic/claude-sonnet-5-5",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-sonnet-5-5",
+      "displayName": "Claude Sonnet 5.5 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Sonnet 5.5: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-sonnet-5-5`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "high",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — a thinking block's text is a summary, never the raw chain of thought; available on Microsoft Foundry for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Microsoft Foundry for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's: a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — thinking blocks go back in every turn, unchanged; Microsoft Foundry is a supported platform",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-sonnet-5-5"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-29) — Microsoft Foundry is a supported platform and the model is listed; `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops a block whose prefix changed instead of a 400",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-29) — beta on Microsoft Foundry; its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 2,
+          "outputPerMTokUsd": 10,
+          "cacheWritePerMTokUsd": 2.5,
+          "cacheReadPerMTokUsd": 0.1
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Sonnet 5.5. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — tool changes are in beta on the same models; this header is accepted on Microsoft Foundry",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — the header table gives inline-tools-2026-09-15 for Microsoft Foundry, on the same models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-sonnet-5.5",
+      "modelFamily": "claude",
+      "strength": "medium"
+    },
+    {
+      "key": "azure-anthropic/claude-sonnet-5-6",
+      "providerId": "azure-anthropic",
+      "upstreamId": "claude-sonnet-5-6",
+      "displayName": "Claude Sonnet 5.6 (Microsoft Foundry)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry (read 2026-12-29) — \"all available models have a 1M-token context window\" but Opus 4.5 and Haiku 4.5",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 128000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — Claude Sonnet 5.6: Max output 128K tokens; Microsoft Foundry serves this model under the ID `claude-sonnet-5-6`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/vision (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/models/overview (read 2026-12-29) — \"All current models support text and image input, text output, multilingual capabilities, and tool use\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — supported platforms include Microsoft Foundry; the `tool_choice` values a model refuses are its own rule, evidenced on its `anthropic/` row",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — tools declared in `tools`, on Microsoft Foundry for all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "parallelTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use (read 2026-12-29) — \"Parallel tool use is on by default\"; Microsoft Foundry is a supported platform",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-12-29) — availability on Microsoft Foundry: all models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (read 2026-12-29) — Microsoft Foundry is a supported platform; the shortest prompts \"apply wherever the model is available on ... Claude in Microsoft Foundry\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "opaque-provider-state",
+        "defaultEffort": "medium",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort (read 2026-12-29) — availability on Microsoft Foundry lists this model; levels and default as on the Claude API",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "readableState": {
+          "value": "summary",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — a thinking block's text is a summary, never the raw chain of thought; available on Microsoft Foundry for all models",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "summaryRequest": {
+          "value": {
+            "field": "thinking.display",
+            "values": [
+              "summarized",
+              "omitted",
+              "updates"
+            ]
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking (read 2026-12-29) — `display` takes \"summarized\" and \"omitted\"; https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates — \"updates\" is in beta on Microsoft Foundry for this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "completionEvent": {
+          "value": "content_block_stop",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/streaming — the stream is the Messages API's: a thinking block's signature is complete at its content_block_stop",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "replayScope": {
+          "value": "all-turns",
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — thinking blocks go back in every turn, unchanged; Microsoft Foundry is a supported platform",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "azure-anthropic/claude-sonnet-5-6"
+          ],
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (read 2026-12-29) — BOTH halves: a thinking block is read back by the model that wrote it, and belongs to the account that produced it, which on Microsoft Foundry is \"Your organization\" there: never the Claude API's row, never another model's.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks (read 2026-12-29) — Microsoft Foundry is a supported platform and the model is listed; `block_binding.prefix_mismatch_behavior: \"drop_block\"` drops a block whose prefix changed instead of a 400",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message (read 2026-12-29) — beta on Microsoft Foundry; its table lists this model",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 2,
+          "outputPerMTokUsd": 10,
+          "cacheReadPerMTokUsd": 0.1,
+          "cacheWritePerMTokUsd": 2.5
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-29) — Claude in Microsoft Foundry: \"Anthropic rates your token usage in USD at standard per-model, per-feature rates\", billed as Claude Consumption Units of $0.01; model pricing table, Claude Sonnet 5.6. cacheWritePerMTokUsd is the 5-minute write. A US Data Zone Standard deployment costs 1.1 times as much and is not folded in.",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "unsupportedParameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "thinking.type.enabled",
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (read 2026-12-29) — availability on Microsoft Foundry: all models; `tool_reference` blocks for tools declared with `defer_loading`",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — availability on Microsoft Foundry lists this model",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — tool changes are in beta on the same models; this header is accepted on Microsoft Foundry",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "inlineToolDefinitions": {
+        "value": {
+          "beta": "inline-tools-2026-09-15"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2026-12-29) — the header table gives inline-tools-2026-09-15 for Microsoft Foundry, on the same models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "assistantPrefill": {
+        "value": false,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-29) — \"Claude 4.6 and later models and Claude Mythos Preview reject prefill\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCache": {
+        "value": {
+          "how": "marks",
+          "life": {
+            "seconds": 300,
+            "basis": "minimum",
+            "renewedByRead": true,
+            "writeInputMultiplier": 1.25
+          },
+          "longer": [
+            {
+              "id": "1h",
+              "ask": "cache_control.ttl",
+              "seconds": 3600,
+              "basis": "minimum",
+              "renewedByRead": true,
+              "writeInputMultiplier": 2
+            }
+          ],
+          "minPrefixTokens": 512
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching (\"Cache limitations\": the shortest prompts \"apply wherever the model is available on the Claude API, ... and Claude in Microsoft Foundry\")",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "canonicalModelId": "claude-sonnet-5.6",
+      "modelFamily": "claude",
+      "strength": "medium"
     },
     {
       "key": "azure-openai/codex-mini",
