@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { buildConverseBody, createBedrockConverseAdapter, toBedrockMessages } from "./converse.ts";
 import { createMemoryCredentialStore } from "../../credentials/memory.ts";
-import type { ProviderContext, ProviderMessageLike } from "../../types.ts";
+import type { ProviderContext, ProviderMessageLike, TurnRequest } from "../../types.ts";
 
 /** A connection with signing material that is no one's. */
 const context = (): ProviderContext => {
