@@ -85,8 +85,9 @@ export function capBytes(s: string, maxBytes: number): string {
  * keeps its line breaks, `>` joins its lines) or carried on over more-indented lines is gathered from those
  * lines, and one pair of surrounding quotes is taken off. A key nested under another (`author` under
  * `metadata:`) is an entry too, placed before the keys of the level above it: a caller that keeps the last
- * entry of a name takes the outermost one, and the nested one only when there is no other (a key left empty is placed before all, so it hides none). The lines of a
- * block value are text, never keys. This is a reader of flat `key: value` frontmatter, not a YAML parser: anything else is passed over.
+ * entry of a name takes the outermost one, and the nested one only when there is no other. A key left empty
+ * is placed before all of them, so it hides none. The lines of a block value are text, never keys. This is a
+ * reader of flat `key: value` frontmatter, not a YAML parser: anything else is passed over.
  */
 export function frontmatterEntries(fm: string): Array<[key: string, value: string]> {
   const lines = fm.split("\n").map((raw) => {
