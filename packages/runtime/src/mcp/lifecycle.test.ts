@@ -98,10 +98,22 @@ describe("resolveMcpServerSources: precedence, strictMcpConfig, trust gating, va
     expect(reasons["argsAsText"]).toBe("stdio MCP server config 'args' must be a list, one entry per argument; got text");
     expect(reasons["emptyCommand"]).toBe("stdio MCP server config has an empty 'command'");
     expect(reasons["envAsList"]).toBe("stdio MCP server config 'env' must be an object of variable name to value; got a list");
-    expect(reasons["notAUrl"]).toBe('http MCP server config \'url\' must be an http:// or https:// address; got "example.invalid/mcp"');
+    expect(reasons["notAUrl"]).toBe('http MCP server config \'url\' must be an http:// or https:// address; got 19 characters that are not a URL with a host');
     expect(reasons["otherScheme"]).toBe('sse MCP server config \'url\' must be an http:// or https:// address; got "ftp://example.invalid/mcp"');
     expect(reasons["headersAsText"]).toBe("http MCP server config 'headers' must be an object of header name to value; got text");
     expect(result.rejected.every((r) => r.code === "invalid_config")).toBe(true);
+  });
+
+  test("a refused url is shown by its scheme, host and path only, and by its length when it names no host", () => {
+    const reasonFor = (url: string): string => {
+      const { rejected } = resolveMcpServerSources([{ origin: "settings", servers: { remote: { type: "http", url } } }], { trustedWorkspace: true });
+      expect(rejected).toHaveLength(1);
+      return rejected[0]!.reason;
+    };
+    expect(reasonFor("ftp://ada:example-password@example.invalid/mcp?key=example-key#example-fragment")).toBe("http MCP server config 'url' must be an http:// or https:// address; got \"ftp://example.invalid/mcp\"");
+    for (const url of ["example.invalid/mcp?key=example-key", "ada:example-password@example.invalid/mcp", "https//example.invalid?key=example-key", "data:text/plain,example-key"]) {
+      expect(reasonFor(url)).toBe(`http MCP server config 'url' must be an http:// or https:// address; got ${url.length} characters that are not a URL with a host`);
+    }
   });
 
   test("claudeai-proxy is rejected at runtime with a typed error, from any source", () => {

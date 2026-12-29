@@ -124,6 +124,24 @@ function describeShape(value: unknown): string {
   return value === null ? "null" : Array.isArray(value) ? "a list" : typeof value === "object" ? "an object" : typeof value === "string" ? "text" : `a ${typeof value}`;
 }
 
+/**
+ * Why `url` is not an http(s) address, or `undefined` when it is one. A URL can carry a secret in its query
+ * string, its fragment or its user and password, so only its scheme, host and path are ever shown; of a
+ * value that names no host (text that is no URL, or `name:rest`, which reads as one) only the length is.
+ */
+function httpUrlProblem(url: string): string | undefined {
+  let parsed: URL | undefined;
+  try {
+    parsed = new URL(url);
+  } catch {
+    parsed = undefined;
+  }
+  if (parsed?.protocol === "http:" || parsed?.protocol === "https:") return undefined;
+  if (parsed === undefined || parsed.host === "") return `got ${url.length} characters that are not a URL with a host`;
+  const shown = `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+  return `got ${JSON.stringify(shown.length > 200 ? `${shown.slice(0, 200)}...` : shown)}`;
+}
+
 // WS-09 §1.1: "the ordinary McpServerConfig union does not accept that backend-private variant
 // [claudeai-proxy]... Winter MUST NOT accept or emulate it at runtime" -- checked FIRST, ahead of
 // the generic unknown-type rejection below, so its own rejection reason names the exact thing WS-09
@@ -156,13 +174,8 @@ function validateServerConfig(raw: unknown): { ok: true; config: McpServerConfig
     if (typeof url !== "string") {
       return { ok: false, reason: `${type} MCP server config is missing a string 'url'` };
     }
-    let protocol: string | undefined;
-    try {
-      protocol = new URL(url).protocol;
-    } catch {
-      protocol = undefined;
-    }
-    if (protocol !== "http:" && protocol !== "https:") return { ok: false, reason: `${type} MCP server config 'url' must be an http:// or https:// address; got ${JSON.stringify(url.length > 200 ? `${url.slice(0, 200)}...` : url)}` };
+    const urlProblem = httpUrlProblem(url);
+    if (urlProblem !== undefined) return { ok: false, reason: `${type} MCP server config 'url' must be an http:// or https:// address; ${urlProblem}` };
     if (headers !== undefined && !isPlainRecord(headers)) return { ok: false, reason: `${type} MCP server config 'headers' must be an object of header name to value; got ${describeShape(headers)}` };
   } else {
     // type === "sdk"
