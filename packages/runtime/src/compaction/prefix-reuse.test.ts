@@ -17,6 +17,25 @@ const history = (pairs: number): ProviderMessage[] =>
   ]).flat();
 
 describe("the controller's prefix-reusing summary (WS-23 item 4)", () => {
+  test("a refusal or incomplete response never replaces the conversation on either summary path", async () => {
+    for (const reuse of [false, true]) {
+      for (const stopReason of ["refusal", "aborted", "max_tokens", "pause_turn", "model_context_window_exceeded", "tool_use"] as const) {
+        let calls = 0;
+        const messages = history(6);
+        await expect(createCompactionController({ retainedPairs: 2 }).compact({
+          messages, trigger: "auto", customInstructions: null, accountant: createContextAccountant(),
+          ...(reuse ? { prefixRequest: { messages } } : {}),
+          provider: { async generate(): Promise<ProviderTurn> {
+            calls++;
+            return { kind: "text", text: "partial", stopReason };
+          } },
+        })).rejects.toThrow("summary");
+        expect(calls).toBe(1);
+        expect(messages).toEqual(history(6));
+      }
+    }
+  });
+
   test("the session's own request goes out verbatim with the instruction appended as the last user message", async () => {
     const seen: ProviderRequest[] = [];
     const prefix: ProviderRequest = {

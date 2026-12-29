@@ -156,6 +156,13 @@ describe("what goes wrong is said, and neither the key nor the words are in it",
     }
     expect(p.seen).toEqual([]);
   });
+  test("a recording stopped before the first attempt never leaves", async () => {
+    const p = provider();
+    await expect(say("openai/gpt-transcribe", p.url, { signal: AbortSignal.abort() }))
+      .rejects.toMatchObject({ code: "aborted", retryable: false });
+    expect(p.seen).toHaveLength(0);
+  });
+
   test("the person's stop ends it", async () => {
     const p = provider("never");
     const c = new AbortController();

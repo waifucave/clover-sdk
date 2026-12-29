@@ -180,17 +180,59 @@ export interface StreamErrorMapping {
 
 const DEFAULT_ERRORS: StreamErrorMapping = {
   fromEvent: (error, committed) => new ProviderStreamError(error, committed),
-  fromThrown: (err, committed) => (err instanceof ProviderStreamError ? err : new ProviderStreamError(normalizeThrown(err), committed)),
+  fromThrown: (err, committed) => {
+    if (err instanceof ProviderStreamError) return committed && !err.committed ? new ProviderStreamError(err.error, true) : err;
+    return new ProviderStreamError(normalizeThrown(err), committed);
+  },
 };
 
 export interface AssembleOptions {
   sink?: StreamAssemblySink;
-  /** The request's own signal: an interrupt closes the open reasoning blocks at once. */
+  /** The request signal ends pending reads and closes open reasoning blocks at once. */
   signal?: AbortSignal;
   errors?: StreamErrorMapping;
 }
 
 // --- the fold ---------------------------------------------------------------------------------------
+
+// Third-party iterators may keep a read pending after Stop. Attach one listener
+// per outstanding read, so a long stream does not accumulate promise handlers.
+function interruptible(stream: AsyncIterable<ProviderEvent>, signal: AbortSignal): AsyncIterable<ProviderEvent> {
+  const aborted = () => Object.assign(new Error("provider stream aborted"), { name: "AbortError" });
+  return {
+    [Symbol.asyncIterator]() {
+      if (signal.aborted) throw aborted();
+      const iterator = stream[Symbol.asyncIterator]();
+      const close = async () => { await iterator.return?.(); };
+      return {
+        async next() {
+          let cancel: (() => void) | undefined;
+          try {
+            if (signal.aborted) throw aborted();
+            const step = await new Promise<IteratorResult<ProviderEvent>>((resolve, reject) => {
+              cancel = () => reject(aborted());
+              signal.addEventListener("abort", cancel, { once: true });
+              iterator.next().then(resolve, reject);
+            });
+            if (signal.aborted) throw aborted();
+            return step;
+          } catch (err) {
+            // Async generators queue return() behind next(). Request cleanup
+            // without making cancellation wait for the stalled read.
+            if (signal.aborted) void close().catch(() => {});
+            throw err;
+          } finally {
+            if (cancel) signal.removeEventListener("abort", cancel);
+          }
+        },
+        async return() {
+          await close();
+          return { done: true as const, value: undefined };
+        },
+      };
+    },
+  };
+}
 
 /**
  * Folds an adapter's event stream into one turn. Exported under the bridge's own name, so a host tests
@@ -205,7 +247,7 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
   const thinkingBlocks: AssembledContentBlock[] = [];
   const calls: Array<{ id: string; name: string; input: unknown }> = [];
   const callOrder: string[] = [];
-  const pendingCalls = new Map<string, { name: string; argumentsJson: string }>();
+  const pendingCalls = new Map<string, { name: string; argumentsJson: string; ended: boolean }>();
   // WS-23 (block order): the turn's content IN THE ORDER THE STREAM PRODUCED IT, alongside the per-kind
   // buckets above. The buckets alone lose the interleaving: a `[thinking, text, thinking, tool_use]`
   // response used to be persisted as `[thinking, thinking, text, tool_use]`, and Anthropic requires the
@@ -222,6 +264,7 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
   let stopDetails: { category: string | null; explanation: string | null } | undefined;
   let nativeState: ProviderNativeState | undefined;
   let responseId: string | undefined;
+  let messageStarted = false;
   const emitter = new StreamEventEmitter(sink);
   // Has the STREAM begun? Every event except the pre-stream observations (`retry`, `rate_limit`,
   // `auth_status`) and the failure itself marks it -- the same line the adapters' `policy.commit()`
@@ -235,14 +278,23 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
   else signal?.addEventListener("abort", onAbort, { once: true });
   // The failure an `error` EVENT produced, rethrown as-is by the catch below (never re-mapped).
   let eventFailure: { value: unknown } | undefined;
+  function invalidCallOrder(): never {
+    eventFailure = { value: errors.fromEvent({ code: "server", message: "The provider sent inconsistent tool call events.", retryable: false }, true) };
+    throw eventFailure.value;
+  }
 
   try {
-    for await (const event of stream) {
+    consume: for await (const event of signal ? interruptible(stream, signal) : stream) {
       if (event.type !== "retry" && event.type !== "rate_limit" && event.type !== "auth_status" && event.type !== "error") committed = true;
       switch (event.type) {
         case "message_start":
-          if (event.id !== undefined) responseId = event.id;
-          emitter.messageStart(event.id, event.model);
+          if (responseId !== undefined && event.id !== undefined && event.id !== responseId) {
+            eventFailure = { value: errors.fromEvent({ code: "server", message: "The provider changed response ids during the stream.", retryable: false }, true) };
+            throw eventFailure.value;
+          }
+          responseId ??= event.id;
+          if (!messageStarted) emitter.messageStart(event.id, event.model);
+          messageStarted = true;
           break;
         case "text_delta": {
           text += event.text;
@@ -277,26 +329,34 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
           }
           break;
         }
-        case "tool_call_start":
-          // A REPEATED start for an id already open is not a second call.
-          if (!pendingCalls.has(event.id)) {
-            callOrder.push(event.id);
-            ordered.push({ kind: "call", id: event.id });
+        case "tool_call_start": {
+          const prior = pendingCalls.get(event.id);
+          if (prior !== undefined) {
+            if (prior.ended || prior.name !== event.name) invalidCallOrder();
+            break; // A repeated start must not reset arguments already shown to the host.
           }
-          pendingCalls.set(event.id, { name: event.name, argumentsJson: "" });
+          callOrder.push(event.id);
+          ordered.push({ kind: "call", id: event.id });
+          pendingCalls.set(event.id, { name: event.name, argumentsJson: "", ended: false });
           orderedTextOpen = false;
           emitter.toolCallStart(event.id, event.name);
           break;
+        }
         case "tool_call_delta": {
           const pending = pendingCalls.get(event.id);
-          // FRAGMENTED ARGUMENTS are the normal case: accumulated, parsed ONCE at the end.
-          if (pending !== undefined) pending.argumentsJson += event.argumentsJsonDelta;
+          if (pending === undefined || pending.ended) invalidCallOrder();
+          pending.argumentsJson += event.argumentsJsonDelta;
           emitter.toolCallDelta(event.id, event.argumentsJsonDelta);
           break;
         }
-        case "tool_call_end":
+        case "tool_call_end": {
+          const pending = pendingCalls.get(event.id);
+          if (pending === undefined) invalidCallOrder();
+          if (pending.ended) break;
+          pending.ended = true;
           emitter.toolCallEnd(event.id);
           break;
+        }
         case "native_state":
           // CAPTURED FROM THE COMPLETION EVENT ONLY: "the last one wins". `family`/`continuationDomain`
           // are blank until `stampNativeState` -- the fold cannot know either.
@@ -340,8 +400,10 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
         case "done":
           stopReason = event.stopReason;
           stopDetails = event.stopDetails;
+          for (const [id, call] of pendingCalls) if (!call.ended) emitter.toolCallEnd(id);
           emitter.messageStop(event.stopReason, usage?.outputTokens);
-          break;
+          // Close the iterator here. Nothing after a stop can revise its disposition.
+          break consume;
         case "error":
           // An overflow the stream reported before producing anything is not a committed turn --
           // nothing reached the host, nothing ran -- so it may be compacted and retried.
@@ -356,6 +418,12 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
     // Every started block gets its `end`, however the stream stopped.
     signal?.removeEventListener("abort", onAbort);
     progress.closeAll();
+  }
+
+  // A clean iterator EOF is not a provider stop. Even syntactically complete arguments
+  // may belong to a response that was cut off before its final disposition.
+  if (stopReason === undefined) {
+    throw errors.fromEvent({ code: "network", message: "The provider stream ended before the response was complete.", retryable: !committed }, committed);
   }
 
   // The COMPLETE summary still reaches the host once, at the end of the generation. (Outside the fold's

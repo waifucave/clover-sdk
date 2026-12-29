@@ -13,7 +13,7 @@
 // the opaque ones". A summary is model-readable text and is persisted as such (the session JSONL is
 // the only sink for opaque provider state -- a Global Constraint), so the first provider phase that
 // adds an opaque field must NOT have to remember to come back here.
-import type { ContentBlock, Provider, ProviderMessage, ProviderRequest } from "../engine.ts";
+import type { ContentBlock, Provider, ProviderMessage, ProviderRequest, ProviderTurn } from "../engine.ts";
 
 // WS-23 (midconv, fix round 1): the instruction is the request's FINAL USER TURN (no prefill: see
 // `summaryRequestMessages`), sent once, so it reads the conversation "above" -- it used to be the system
@@ -199,6 +199,14 @@ export const SUMMARY_WINDOW_OPENS_MID_CONVERSATION = "[The conversation continue
 
 export class CompactionSummarizerError extends Error {}
 
+// Only a completed answer may replace history. A normal tool call on the prefix
+// path still takes the existing tool-less fallback. Older providers omit the stop.
+function checkSummaryStop(turn: ProviderTurn): void {
+  if (turn.stopReason === undefined || turn.stopReason === "end_turn") return;
+  if (turn.kind === "tool_use" && turn.stopReason === "tool_use") return;
+  throw new CompactionSummarizerError(`the provider stopped before completing the summary (${turn.stopReason})`);
+}
+
 /**
  * One generation on the session provider. Its usage is deliberately NOT recorded into the
  * accountant: the accountant reports the LAST TURN's window occupancy, and a summarizer call is not
@@ -208,6 +216,7 @@ export class CompactionSummarizerError extends Error {}
 export async function summarize(provider: Provider, messages: readonly ProviderMessage[], instruction: string): Promise<string> {
   // The instruction goes out ONCE, as the final user turn (fix round 1): no system prompt as well.
   const turn = await provider.generate({ messages: summaryRequestMessages(messages, instruction) });
+  checkSummaryStop(turn);
   if (turn.kind !== "text") {
     throw new CompactionSummarizerError(`the summarizer provider answered with a ${turn.kind} turn instead of summary text`);
   }
@@ -232,6 +241,7 @@ export async function summarize(provider: Provider, messages: readonly ProviderM
 export async function summarizeOverPrefix(provider: Provider, prefixRequest: ProviderRequest, instruction: string): Promise<string | undefined> {
   const { sink: _sink, ...request } = prefixRequest;
   const turn = await provider.generate({ ...request, messages: [...request.messages, { role: "user", content: instruction }] });
+  checkSummaryStop(turn);
   if (turn.kind !== "text") return undefined;
   const text = turn.text.trim();
   if (text.length === 0) throw new CompactionSummarizerError("the summarizer provider returned an empty summary");

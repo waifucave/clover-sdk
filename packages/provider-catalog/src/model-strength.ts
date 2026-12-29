@@ -548,6 +548,7 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "intern-s1": "weak", // unsure
   "intern-s1-mini": "weak", // unsure
   "intern-s1-pro": "medium", // unsure
+  "intern-s2": "weak", // unsure
   "internvl3.5-latest": "weak", // unsure
   "ising-calibration-1-35b-a3b": "weak",
   "k3-256k": "strong",
@@ -556,6 +557,9 @@ export const MODEL_STRENGTH: Readonly<Record<string, ModelStrength>> = {
   "ling-3.0-flash": "weak", // unsure
   "ling-3.0-flash-vl": "weak", // unsure
   "ling-3.1-flash": "weak", // unsure
+  "ling-3.2-air": "weak", // unsure
+  "ling-3.2-flash": "weak", // unsure
+  "ling-3.3-flash": "weak", // unsure
   "liquid-lfm-40b": "weak", // unsure
   "liquid/lfm-2.5-2.6b": "weak", // unsure
   "liquid/lfm-2.5-24b-a2b": "weak", // unsure

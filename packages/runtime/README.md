@@ -80,6 +80,22 @@ each session needs its own JavaScript realm: run one session per Bun `Worker`.
 - `@waifucave/clover-agent-runtime/version` — `RUNTIME_VERSION`, with no other imports. A host
   should check that it equals the wrapper's `SDK_VERSION` before it runs a session.
 
+## A host's own sandbox rules
+
+A command's sandbox is Seatbelt on macOS and bubblewrap on Linux. Windows has none.
+
+For a folder of projects the host owns, put the parent in both `filesystem.denyWrite` and
+`filesystem.allowWriteWithin`, and each project's existing folder in `filesystem.allowWrite`, with
+`sandboxFromHost: true` in the session's settings. Each project costs one path, however long its name is.
+Only what is inside it opens again: its neighbours, new names beside it and denies inside it stay closed.
+`writeNotReopened` on the command's result names what did not open, and why.
+
+On Linux a read pattern is searched for on the disk before the command starts:
+
+- `denyPatternsNotWalkedEverywhere` lists the patterns searched only under the writable roots.
+- `unfinishedReadWalks` lists the searches that met a limit, with the folder and what was masked instead.
+- A pattern that names no folder to search throws `SandboxConfigError` with the code `unwalkable-read-pattern`.
+
 ## License
 
 MIT — see [`LICENSE`](./LICENSE), which ships in the published tarball.

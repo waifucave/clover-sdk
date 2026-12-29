@@ -44,6 +44,7 @@ import { applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy
 import { ProviderRequestError, fetchDocument, readRefusalBody } from "../../http.ts";
 import { fetchTurn } from "../turn-connection.ts";
 import { historyRequestError } from "../history-refusal.ts";
+import { refineVendorError } from "../vendor-errors.ts";
 import { normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { createRetryPolicy, withRetry, type RetryPolicy, type RetryPolicyOptions } from "../../retry.ts";
 import type {
@@ -448,7 +449,7 @@ export interface ReasoningPlan {
  *     it never asked the model to do. The turn succeeds, the caller is told nothing, and the answer
  *     is the no-think one. Same class as the two above, so it gets the same treatment.
  */
-export function resolveReasoning(req: TurnRequest, descriptor: WinterModelDescriptor | undefined): ReasoningPlan {
+export function resolveReasoning(req: TurnRequest, descriptor: WinterModelDescriptor | undefined, opts: { thinkingNeedsNoEffort?: boolean } = {}): ReasoningPlan {
   const thinking = req.thinking;
   if (thinking?.type === "disabled") {
     if (req.effort !== undefined) {
@@ -480,7 +481,8 @@ export function resolveReasoning(req: TurnRequest, descriptor: WinterModelDescri
   // (`descriptor === undefined`, the `allowUnlisted` gateway case) is the same answer for the same
   // reason — there is no evidence for any effort — while a caller who names one explicitly is
   // honoured as before, because a named tier the pin defines needs no row to be meaningful.
-  if (reasoningRequested && effort === undefined) {
+  // A surface with its own thinking switch needs no level to think (`./thinking-switch.ts`).
+  if (reasoningRequested && effort === undefined && opts.thinkingNeedsNoEffort !== true) {
     throw capabilityRefusal(THINKING_ENABLED_NEEDS_EFFORT(descriptor?.key ?? req.model));
   }
 
@@ -844,7 +846,7 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
         }
       }
       while (!response.ok && plan.onSpeedLimited !== undefined && response.status === 429) {
-        const refusal = await httpErrorFrom(response);
+        const refusal = await httpErrorFrom(response, undefined, plan.ctx.connection.providerId);
         const next = refusal.retryable ? await plan.onSpeedLimited(refusal) : undefined;
         if (next === undefined) {
           // The ordinary path's observer still sees it (it reads headers only, which outlive the read body).
@@ -865,7 +867,7 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
       if (!response.ok) {
         // BEFORE the body is read: `httpErrorFrom` consumes the response.
         plan.onRefused?.(response);
-        throw await httpErrorFrom(response, body);
+        throw await httpErrorFrom(response, body, plan.ctx.connection.providerId);
       }
       return response;
     },
@@ -876,9 +878,10 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
 }
 
 /** Reads an error response's body (bounded by `boundedFetch` already) and normalizes it. Never logs the body. */
-export async function httpErrorFrom(response: Response, requestBody?: string): Promise<ProviderRequestError> {
+export async function httpErrorFrom(response: Response, requestBody?: string, providerId?: string): Promise<ProviderRequestError> {
   const body = await readRefusalBody(response);
-  const normalized = normalizeHttpError(response.status, response.headers, body);
+  const common = normalizeHttpError(response.status, response.headers, body);
+  const normalized = providerId === undefined ? common : refineVendorError(providerId, body, common);
   const error = requestBody ? historyRequestError(normalized, body, requestBody) : new ProviderRequestError(normalized);
   if (isEncryptedContentRefusal(response.status, body)) ENCRYPTED_CONTENT_REFUSALS.add(error);
   const summaryRefusal = reasoningSummaryRefusal(response.status, body);

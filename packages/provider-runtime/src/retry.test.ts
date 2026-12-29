@@ -279,6 +279,24 @@ describe("withRetry — what is NOT retried", () => {
 // --- Minor 3 (round 1): the backoff is ABORTABLE. This test did not exist when the round-1 report
 // claimed it; the code was correct, the coverage was not.
 describe("withRetry — the backoff is abortable (Minor 3)", () => {
+  test("cancellation before an attempt or at the end of its wait sends no further request or retry notice", async () => {
+    for (const phase of ["before", "failed", "waking"]) {
+      const controller = new AbortController();
+      const attempts: number[] = [];
+      const notices: RetryEvent[] = [];
+      if (phase === "before") controller.abort();
+      const policy = createRetryPolicy({ sleep: async () => { controller.abort(); } });
+      await expect(withRetry(async (n) => {
+        attempts.push(n);
+        if (phase === "failed") controller.abort();
+        if (n === 1) throw normalizeHttpError(503, h(), "");
+        return "unexpected";
+      }, policy, (event) => notices.push(event), controller.signal)).rejects.toMatchObject({ name: "AbortError", code: "aborted", retryable: false });
+      expect(attempts).toEqual(phase === "before" ? [] : [1]);
+      expect(notices).toHaveLength(phase === "waking" ? 1 : 0);
+    }
+  });
+
   test("an abort during a long backoff rejects PROMPTLY rather than running the timer down", async () => {
     // With a clamped Retry-After the backoff can be a full minute, so an unabortable sleep makes
     // `interrupt` feel broken for up to that long. A REAL policy is used here (no injected sleep) —
@@ -300,6 +318,7 @@ describe("withRetry — the backoff is abortable (Minor 3)", () => {
     ).then(() => undefined, (e: unknown) => e);
     const elapsed = Date.now() - started;
     expect((err as Error).name).toBe("AbortError");
+    expect(err).toMatchObject({ code: "aborted", retryable: false });
     expect(elapsed).toBeLessThan(500);
     expect(calls).toBe(1);
   });

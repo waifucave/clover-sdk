@@ -6,6 +6,9 @@
 // visible from a unit test of any single function. So each fixture below drives the real engine and
 // asserts on what the PROVIDER received or what the HOST saw.
 import { test, expect, describe } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ProtocolSdkMessage as SdkMessage, RuntimeConfig, WinterFrame } from "@waifucave/clover-agent-sdk";
 import { createInMemoryChannel } from "../protocol/channel.ts";
 import { runEngine, DEFAULT_MAX_PROVIDER_MESSAGE_BYTES, ProviderTurnError, type Provider, type ProviderRequest, type ProviderTurn, type ToolExecutor } from "../engine.ts";
@@ -13,6 +16,7 @@ import { stubExecutor } from "./mock.ts";
 import { createMemoryCredentialStore } from "@waifucave/clover-provider-runtime";
 import { buildSessionProvider } from "./session-provider.ts";
 import { foldProviderStream } from "./bridge.ts";
+import { checked, wireNames } from "./history-check.test-support.ts";
 import type { ProviderEvent } from "@waifucave/clover-provider-runtime";
 import { chatCatalog, chatModel, chatProvider, startRawChatFake } from "./raw-chat-fake.test-support.ts";
 
@@ -676,6 +680,97 @@ describe("R6-7: the write-ahead path, with a resolved provider identity", () => 
     // …and it is nowhere in anything the HOST saw.
     expect(JSON.stringify(frames)).not.toContain("OPAQUE-ITEM");
   });
+});
+
+for (const afterTool of [false, true]) {
+  test(`a silent end ${afterTool ? "after a tool round" : "on the first reply"} succeeds and the next prompt reaches every wire`, async () => {
+    const { provider, requests } = recordingProvider([
+      ...(afterTool ? [{
+        kind: "tool_use" as const, calls: [{ id: "sent", name: "Glob", input: { pattern: "*" } }],
+        thinking: { blocks: [{ type: "thinking" as const, thinking: "plan", signature: "signed" }] },
+      }] : []),
+      { kind: "text", text: "", stopReason: "end_turn", usage: { inputTokens: 7, outputTokens: 0 } },
+      { kind: "text", text: "ready" },
+    ]);
+    const { host, runtime } = createInMemoryChannel();
+    const done = runEngine({ config: dispatchingConfig(), input: runtime.input, output: runtime.output, provider, tools: stubExecutor });
+    host.output.write({ type: "user", text: "first" });
+    const results: SdkMessage[] = [];
+    for await (const frame of host.input) {
+      const message = dataMessages([frame])[0];
+      if (message?.type !== "result") continue;
+      results.push(message);
+      if (results.length === 1) {
+        host.output.write({ type: "user", text: "next" });
+        host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
+      }
+    }
+    await done;
+    expect(results[0]).toMatchObject({ is_error: false, result: "", usage: { input_tokens: 7 } });
+    expect(results[1]).toMatchObject({ is_error: false, result: "ready" });
+    expect(requests).toHaveLength(afterTool ? 3 : 2);
+    const messages = requests.at(-1)!.messages;
+    if (afterTool) expect(JSON.stringify(messages)).toContain('"tool_use_id":"sent"');
+    for (const wire of wireNames) {
+      const body = await checked(wire, { model: "fixture", messages });
+      expect(JSON.stringify(body)).toContain("first");
+      expect(JSON.stringify(body)).toContain("next");
+    }
+  });
+}
+
+test("an empty output-limit stop reports the limit", async () => {
+  const { provider } = recordingProvider([{ kind: "text", text: "", stopReason: "max_tokens" }]);
+  const messages = await runTurn({ provider });
+  expect(messages.find((m) => m.type === "result")).toMatchObject({ is_error: true, result: expect.stringContaining("output limit") });
+});
+
+test("a final provider failure leaves the earlier write and its successful tool result visible", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "winter-turn-write-"));
+  const path = join(cwd, "note.txt");
+  let calls = 0;
+  try {
+    const messages = await runTurn({
+      config: dispatchingConfig({ cwd }),
+      provider: { async generate() {
+        if (++calls === 1) return { kind: "tool_use", calls: [{ id: "w", name: "Write", input: { file_path: path, content: "present" } }] };
+        throw new ProviderTurnError("provider unavailable", { code: "server", status: 503, retryable: false });
+      } },
+      tools: { async execute() {
+        writeFileSync(path, "present");
+        return { output: "saved note.txt" };
+      } },
+    });
+    expect(calls).toBe(2);
+    expect(readFileSync(path, "utf8")).toBe("present");
+    expect(messages.find(m => m.type === "user")).toMatchObject({
+      message: { content: [{ type: "tool_result", tool_use_id: "w", content: "saved note.txt" }] },
+    });
+    expect(messages.filter(m => m.type === "result")).toMatchObject([
+      { is_error: true, terminal_reason: "api_error", api_error_status: 503, result: "provider unavailable" },
+    ]);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("a provider abort ends the turn without publishing partial text or dispatching a call", async () => {
+  const turns: ProviderTurn[] = [
+    { kind: "text", text: "partial", stopReason: "aborted" },
+    { kind: "tool_use", calls: [{ id: "cut", name: "Glob", input: { pattern: "*" } }], stopReason: "aborted" },
+  ];
+  for (const turn of turns) {
+    const { provider, requests } = recordingProvider([turn, { kind: "text", text: "unexpected" }]);
+    const executed: string[] = [];
+    const messages = await runTurn({
+      provider, config: dispatchingConfig(),
+      tools: { execute: async ({ name }) => { executed.push(name); return { output: "ok" }; } },
+    });
+    expect(executed).toEqual([]);
+    expect(requests).toHaveLength(1);
+    expect(messages.some((m) => m.type === "assistant")).toBe(false);
+    expect(messages.find((m) => m.type === "result")).toMatchObject({ interrupted: true });
+  }
 });
 
 describe("R6-C: the pinned refusal frame", () => {

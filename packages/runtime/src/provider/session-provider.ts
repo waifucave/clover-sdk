@@ -61,7 +61,7 @@ import { adapterAsProvider, type HistoryRenderer } from "./bridge.ts";
 import { assertGuestProviderClient, guestProviderFor, type GuestProviderClient } from "../guest/provider-client.ts";
 import { testProviderForNamespace } from "./mock.ts";
 import { createProviderContext, redactCredentialRef, resolveSessionProvider, type SelectionDeps, type SessionProviderSelection, type WinterProviderIdentity } from "./selection.ts";
-import { createModelClassifier, selectClassifierRoute, type ClassifierRoute } from "./classifier/model-classifier.ts";
+import { createModelClassifier, selectClassifierRoute, textVerdictAccepted, type ClassifierRoute } from "./classifier/model-classifier.ts";
 import type { ClassifierInterface } from "../permissions/auto/engine.ts";
 import { buildContinuationChain, type ContinuationChain, type ProviderStateRecord } from "../store/provider-state.ts";
 import type { ModelSwitchResolution, PricedUsage, Provider, ProviderRequest, ProviderTurn, ProviderUsage, ResolveModelSwitch, UsageRowFacts } from "../engine.ts";
@@ -1014,9 +1014,7 @@ export function buildSessionProvider(opts: SessionProviderOptions): SessionProvi
         // P7a fix wave (item 5, M-1): the SESSION's own instructions file, so the classifier prompt
         // labels the operator's `ACME.md` block as theirs instead of naming Winter's.
         ...(config.brand !== undefined ? { instructionsFile: config.brand.instructionsFile } : {}),
-        // WS-24 (M-1 fix round): the SAME evidence `resolveToolChoice` gates its forced-choice
-        // downgrade on -- only such a row gets the classifier's text-fallback path.
-        forcedToolChoiceUnsupported: classifierResolved.descriptor?.unsupportedParameters.includes("tool_choice.tool") === true,
+        forcedToolChoiceUnsupported: textVerdictAccepted(classifierResolved.descriptor),
       });
     } catch (err) {
       classifier = undefined;
@@ -1030,7 +1028,7 @@ export function buildSessionProvider(opts: SessionProviderOptions): SessionProvi
       provider: buildProvider(resolved),
       model: resolved.providerModelId,
       ...(config.brand !== undefined ? { instructionsFile: config.brand.instructionsFile } : {}),
-      forcedToolChoiceUnsupported: resolved.descriptor?.unsupportedParameters.includes("tool_choice.tool") === true,
+      forcedToolChoiceUnsupported: textVerdictAccepted(resolved.descriptor),
     });
     classifierIdentity = { modelKey: resolved.modelKey };
   }

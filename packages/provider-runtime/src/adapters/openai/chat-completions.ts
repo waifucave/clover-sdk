@@ -50,6 +50,8 @@
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { completeToolInput } from "../tool-input.ts";
+import { frameRefusalFor } from "../vendor-errors.ts";
+import { chatThinkingFields, chatThinkingNeedsNoEffort } from "./thinking-switch.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
@@ -214,6 +216,25 @@ const PRESERVE_THINKING_MODELS = /^(qwen4-max|qwen3\.6-(plus|flash)|qwen3\.7-(ma
 export function chatPreserveThinkingFor(providerId: string, descriptor: WinterModelDescriptor | undefined): boolean {
   return PRESERVE_THINKING_PROVIDERS.has(providerId) && descriptor?.reasoning?.continuation === "plaintext" && PRESERVE_THINKING_MODELS.test(descriptor.upstreamId);
 }
+
+/**
+ * Ark's `encrypted_content`: the encrypted original of the turn's thinking, sent in a delta of its own beside the
+ * summarised `reasoning_content`, and taken back on that assistant message, where it wins over the summary ("pass both
+ * back", or a tool loop reasons worse; https://docs.volcengine.com/docs/ark/deep-thinking and
+ * https://docs.volcengine.com/docs/ark/chat-api, read 2026-12-29). OPAQUE: replayed exactly, never read, and only to
+ * the model that wrote it.
+ */
+export interface EncryptedReasoningItem {
+  type: "winter.encrypted_reasoning";
+  content: string;
+}
+
+function isEncryptedReasoningItem(item: unknown): item is EncryptedReasoningItem {
+  return item !== null && typeof item === "object" && (item as { type?: unknown }).type === "winter.encrypted_reasoning" && typeof (item as { content?: unknown }).content === "string";
+}
+
+/** ByteDance's own chat surfaces: the only ones that define `encrypted_content`. */
+const ENCRYPTED_REASONING_PROVIDERS: ReadonlySet<string> = new Set(["doubao", "byteplus", "volcengine", "volcengine-coding-plan", "volcengine-agent-plan"]);
 
 /** Every catalog provider served by Mistral's own API -- the surfaces whose assistant `content` takes a `ThinkChunk`. */
 const THINK_CHUNK_PROVIDERS: ReadonlySet<string> = new Set(["mistral", "codestral"]);
@@ -382,6 +403,8 @@ interface ChatAssistantWire {
   tool_calls?: unknown[];
   reasoning_content?: string;
   reasoning_details?: unknown[];
+  /** Ark's encrypted thinking, one per response. */
+  encrypted_content?: string;
   /** Mistral `ThinkChunk`s, folded into `content` once every message is merged (`withThinkChunks`). */
   thinkChunks?: unknown[];
 }
@@ -392,11 +415,13 @@ function joinParts(a: string, b: string): string {
 }
 
 /** `previous` with the next consecutive assistant message's text, calls and replayed reasoning appended (fix round 24). */
-function mergeChatAssistant(previous: ChatAssistantWire, text: string, toolCalls: unknown[], exposed: string, details: unknown[] = [], thinkChunks: unknown[] = []): ChatAssistantWire {
+function mergeChatAssistant(previous: ChatAssistantWire, text: string, toolCalls: unknown[], exposed: string, details: unknown[] = [], thinkChunks: unknown[] = [], encrypted = ""): ChatAssistantWire {
   const calls = [...(previous.tool_calls ?? []), ...toolCalls];
   const reasoning = joinParts(previous.reasoning_content ?? "", exposed);
   const allDetails = [...(previous.reasoning_details ?? []), ...details];
   const allThink = [...(previous.thinkChunks ?? []), ...thinkChunks];
+  // Two encrypted blobs can't be joined into one: the entries of one split response carry one between them.
+  const blob = previous.encrypted_content ?? encrypted;
   return {
     role: "assistant",
     content: joinParts(previous.content, text),
@@ -404,6 +429,7 @@ function mergeChatAssistant(previous: ChatAssistantWire, text: string, toolCalls
     ...(reasoning.length > 0 ? { reasoning_content: reasoning } : {}),
     ...(allDetails.length > 0 ? { reasoning_details: allDetails } : {}),
     ...(allThink.length > 0 ? { thinkChunks: allThink } : {}),
+    ...(blob.length > 0 ? { encrypted_content: blob } : {}),
   };
 }
 
@@ -486,7 +512,7 @@ function foldIntoLastToolMessage(out: unknown[], trailing: readonly ContentBlock
 export function mapChatMessages(
   messages: readonly ProviderMessageLike[],
   replayExposedReasoning: boolean,
-  opts: { toolResultImages?: ChatToolResultImages; replayReasoningDetails?: boolean; replayToolCallExtraContent?: boolean; replayThinkChunks?: boolean; exposedReasoningField?: ChatExposedReasoningField } = {},
+  opts: { toolResultImages?: ChatToolResultImages; replayReasoningDetails?: boolean; replayToolCallExtraContent?: boolean; replayThinkChunks?: boolean; replayEncryptedReasoning?: boolean; exposedReasoningField?: ChatExposedReasoningField } = {},
 ): unknown[] {
   const mode = opts.toolResultImages ?? "follow-up";
   const out: unknown[] = [];
@@ -585,7 +611,8 @@ export function mapChatMessages(
       const details = opts.replayReasoningDetails === true ? replayableReasoningDetails((message.nativeState?.items ?? []).filter(isReasoningDetailsItem).flatMap((i) => i.details)) : [];
       // 2026-10-29: Mistral's ThinkChunks, the same renderer guarantee again.
       const thinkChunks = opts.replayThinkChunks === true ? (message.nativeState?.items ?? []).filter(isThinkChunksItem).flatMap((i) => i.chunks) : [];
-      if (!text && !toolCalls.length && !exposed && !details.length && !thinkChunks.length) continue;
+      const encrypted = opts.replayEncryptedReasoning === true ? ((message.nativeState?.items ?? []).filter(isEncryptedReasoningItem).at(-1)?.content ?? "") : "";
+      if (!text && !toolCalls.length && !exposed && !details.length && !thinkChunks.length && !encrypted) continue;
       // WS-21 fix round 24: CONSECUTIVE assistant messages become ONE wire message. claude writes a
       // parallel tool batch as one transcript entry per call, so a history rebuilt from its
       // transcript carries the batch as N one-call assistant messages followed by N results. This
@@ -600,7 +627,7 @@ export function mapChatMessages(
       // message maps exactly as before.
       const previous = out.at(-1) as ChatAssistantWire | undefined;
       if (previous !== undefined && previous.role === "assistant") {
-        out[out.length - 1] = mergeChatAssistant(previous, text, toolCalls, exposed, details, thinkChunks);
+        out[out.length - 1] = mergeChatAssistant(previous, text, toolCalls, exposed, details, thinkChunks, encrypted);
         continue;
       }
       out.push({
@@ -610,6 +637,7 @@ export function mapChatMessages(
         ...(exposed.length > 0 ? { reasoning_content: exposed } : {}),
         ...(details.length > 0 ? { reasoning_details: details } : {}),
         ...(thinkChunks.length > 0 ? { thinkChunks } : {}),
+        ...(encrypted.length > 0 ? { encrypted_content: encrypted } : {}),
       });
       continue;
     }
@@ -655,9 +683,22 @@ export function mapChatTools(tools: TurnRequest["tools"]): unknown[] {
   return (tools ?? []).map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } }));
 }
 
-function mapChatToolChoice(choice: TurnRequest["toolChoice"]): unknown {
+/** Whether the body itself says not to think. A host's "off" that no field carries leaves the model thinking. */
+function saysThinkingOff(fields: ReturnType<typeof chatThinkingFields>): boolean {
+  return fields.thinking?.type === "disabled" || fields.enable_thinking === false;
+}
+
+/**
+ * A forced choice goes as `auto` on a row that lists `tool_choice.any` / `tool_choice.tool`, as on the Messages
+ * adapter: the maker refuses it, or ignores it. With thinking off DeepSeek and Tencent TokenHub take both forms and
+ * Alibaba a named tool, so there it stands: https://cloud.tencent.com/document/product/1823/135872, https://api-docs.deepseek.com/api/create-chat-completion/,
+ * https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions (read 2026-12-29).
+ */
+function mapChatToolChoice(choice: TurnRequest["toolChoice"], unsupported: readonly string[] = [], providerId = "", thinkingOff = false): unknown {
   if (choice === undefined) return "auto";
   if (choice.type === "auto") return "auto";
+  const taken = thinkingOff && (/^(deepseek|tencent-tokenhub|tencent-tokenhub-intl)$/.test(providerId) || (choice.type === "tool" && /^(alibaba|alibaba-cn|qwen-cloud)$/.test(providerId)));
+  if (!taken && unsupported.includes(`tool_choice.${choice.type}`)) return "auto";
   if (choice.type === "any") return "required";
   return { type: "function", function: { name: choice.name } };
 }
@@ -781,12 +822,51 @@ export function chatReasoningParameterFor(providerId: string): ChatReasoningPara
 // https://api-docs.deepseek.com/api/create-chat-completion/
 // https://docs.mistral.ai/api/endpoint/chat
 // https://docs.z.ai/api-reference/llm/chat-completion
-const MAX_TOKENS_HOSTS = new Set(["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding"]);
+// https://platform.stepfun.ai/docs/en/api-reference/chat/chat-completion-create; iFlytek's HTTP page,
+// https://internlm.intern-ai.org.cn/doc/docs/Chat/, https://docs.siliconflow.com/en/api-reference/chat-completions/chat-completions,
+// https://longcat.chat/platform/docs/api/chat and https://docs.sarvam.ai/api-reference-docs/chat/chat-completions.
+const MAX_TOKENS_HOSTS = new Set(["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding", "stepfun", "iflytek", "sparkdesk", "internlm", "siliconflow", "longcat", "sarvam"]);
 
 function budgetFieldFor(providerId: string, descriptor: WinterModelDescriptor | undefined): "max_tokens" | "max_completion_tokens" {
   if (MAX_TOKENS_HOSTS.has(providerId)) return "max_tokens";
   return descriptor?.reasoning !== undefined ? "max_completion_tokens" : "max_tokens";
 }
+
+// Ark (https://docs.volcengine.com/docs/ark/chat-api, read 2026-12-29): with no limit sent, `max_tokens` stands at
+// 4,096 for the answer. `max_completion_tokens` (thinking and answer) is 1 to 65536; `max_tokens` takes each model's own
+// range. Seed 2.2 Turbo's own default is 262,144.
+const ARK_HOSTS = new Set(["doubao", "volcengine"]);
+const ARK_MAX_COMPLETION_TOKENS = 65_536;
+// Makers whose answer stops short when no limit is sent, so the row's own is: Sarvam 2,048
+// (https://docs.sarvam.ai/api-reference-docs/chat/chat-completions), CLOVA Studio 512
+// (https://api.ncloud-docs.com/docs/en/clovastudio-openaicompatibility).
+const SHORT_DEFAULT_HOSTS: ReadonlySet<string> = new Set(["sarvam", "clova-studio"]);
+
+/** The limit a turn asks for, and the field it goes in: the host's own, except on Ark, where none means a short answer. */
+function outputBudgetFor(requested: number | undefined, providerId: string, descriptor: WinterModelDescriptor | undefined): { field: "max_tokens" | "max_completion_tokens"; value: number } | undefined {
+  const field = budgetFieldFor(providerId, descriptor);
+  if (requested === undefined && SHORT_DEFAULT_HOSTS.has(providerId)) {
+    const own = descriptor?.maxOutputTokens?.value;
+    return own === undefined ? undefined : { field, value: own };
+  }
+  if (!ARK_HOSTS.has(providerId) || descriptor?.reasoning?.supported.value !== true) return requested === undefined ? undefined : { field, value: requested };
+  // Past the range of the one field the other carries it: a host's limit is never cut.
+  if (requested !== undefined) return { field: requested > ARK_MAX_COMPLETION_TOKENS ? "max_tokens" : field, value: requested };
+  const own = descriptor.maxOutputTokens?.value;
+  if (own === undefined || /^doubao-seed-2-2-/.test(descriptor.upstreamId)) return undefined;
+  return { field, value: Math.min(own, ARK_MAX_COMPLETION_TOKENS) };
+}
+
+const SPARK_HOSTS: ReadonlySet<string> = new Set(["iflytek", "sparkdesk"]);
+
+/** Whether this request can be streamed. InternLM does not stream when tools are declared:
+ *  https://internlm.intern-ai.org.cn/doc/docs/Chat/ (read 2026-12-29). */
+function streamsAnswer(providerId: string, toolCount: number): boolean {
+  return providerId !== "internlm" || toolCount === 0;
+}
+
+/** The wait for the headers of an answer that is sent whole, which arrive only when the model has finished. */
+const WHOLE_ANSWER_TIMEOUT_MS = 600_000;
 
 /** The chat request body. */
 export function buildChatBody(
@@ -800,6 +880,7 @@ export function buildChatBody(
     replayReasoningDetails?: boolean;
     replayToolCallExtraContent?: boolean;
     replayThinkChunks?: boolean;
+    replayEncryptedReasoning?: boolean;
     exposedReasoningField?: ChatExposedReasoningField;
     preserveThinking?: boolean;
     anthropicCacheControl?: boolean;
@@ -825,16 +906,21 @@ export function buildChatBody(
   }
   const tools = mapChatTools(req.tools);
   const providerId = opts.providerId ?? descriptor?.providerId ?? "";
-  const budgetField = budgetFieldFor(providerId, descriptor);
+  const budget = outputBudgetFor(req.maxOutputTokens, providerId, descriptor);
   return {
     model: req.model,
     messages,
-    stream: true,
+    stream: streamsAnswer(providerId, tools.length),
     // Mistral's ChatCompletionRequest has no stream_options. Other surfaces opt into the usage tail.
-    ...(!THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
-    ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice) } : {}),
+    ...(streamsAnswer(providerId, tools.length) && !THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
+    // iFlytek returns tool calls as one object unless asked for OpenAI's array (`tool_calls_switch`, default false):
+    // https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html (read 2026-12-29).
+    ...(tools.length > 0 && SPARK_HOSTS.has(providerId) ? { tool_calls_switch: true } : {}),
+    ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice, descriptor?.unsupportedParameters, providerId, saysThinkingOff(chatThinkingFields(providerId, descriptor, req.thinking, replayExposedReasoning))) } : {}),
     ...(reasoning.enabled && reasoning.effort !== undefined ? (opts.reasoningParameter === "reasoning-object" ? { reasoning: { effort: reasoning.effort } } : { reasoning_effort: reasoning.effort }) : {}),
-    ...(req.maxOutputTokens !== undefined ? { [budgetField]: req.maxOutputTokens } : {}),
+    ...(budget !== undefined ? { [budget.field]: budget.value } : {}),
+    // Whether to think at all, where that is a field of its own (`./thinking-switch.ts`).
+    ...chatThinkingFields(providerId, descriptor, req.thinking, replayExposedReasoning),
     // 2026-10-29: the replayed reasoning is read only when asked for (see `chatPreserveThinkingFor`).
     ...(opts.preserveThinking === true && reasoning.enabled ? { preserve_thinking: true } : {}),
     ...promptCacheOptionsField(req),
@@ -853,6 +939,19 @@ interface PendingCall {
 }
 
 /**
+ * `finish_reason`s a maker documents for an answer it did not finish. Read as `stop` they handed over half an
+ * answer, or half a tool loop, as a finished one. DeepSeek: `insufficient_system_resource`, `aborted`
+ * (https://api-docs.deepseek.com/api/create-chat-completion/); Z.ai: `network_error`
+ * (https://docs.z.ai/api-reference/llm/chat-completion). Z.ai's two others are a refusal (`sensitive`) and a full
+ * context window (`model_context_window_exceeded`), read with the ordinary endings.
+ */
+const UNFINISHED_FINISHES: ReadonlyMap<string, string> = new Map([
+  ["insufficient_system_resource", "the provider ran out of capacity before the answer was finished"],
+  ["aborted", "the provider cut the answer off before it was finished"],
+  ["network_error", "the provider's own connection failed before the answer was finished"],
+]);
+
+/**
  * Chat Completions SSE chunks -> Winter's normalized events.
  *
  * The slot normally identifies fragments. Some hosts rotate ids inside a slot or reuse it
@@ -860,9 +959,10 @@ interface PendingCall {
  */
 export class ChatStreamMapper {
   private started = false;
-  private stopReason: "end_turn" | "tool_use" | "max_tokens" | "refusal" | undefined;
+  private stopReason: "end_turn" | "tool_use" | "max_tokens" | "refusal" | "model_context_window_exceeded" | undefined;
   private refused = false;
   private exposed = "";
+  private encrypted = "";
   private completed = false;
   private readonly callsByIndex = new Map<number, PendingCall>();
   private readonly callsById = new Map<string, PendingCall>();
@@ -886,7 +986,7 @@ export class ChatStreamMapper {
 
   constructor(
     private readonly captureExposedReasoning: boolean,
-    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; reportedCost?: boolean; promptCacheOption?: TurnRequest["promptCacheOption"]; tools?: TurnRequest["tools"] } = {},
+    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; captureEncryptedReasoning?: boolean; reportedCost?: boolean; frameRefusal?: ReturnType<typeof frameRefusalFor>; promptCacheOption?: TurnRequest["promptCacheOption"]; tools?: TurnRequest["tools"] } = {},
   ) {}
 
   /** One piece of exposed reasoning: accumulated for the replay, streamed to the host as it arrives. */
@@ -926,6 +1026,12 @@ export class ChatStreamMapper {
       this.completed = true;
       return [{ type: "error", error: streamFailure(payload) }];
     }
+    // A maker's own refusal envelope, on a stream with no `error` object (`frameRefusalFor`).
+    const refused = this.opts.frameRefusal?.(payload);
+    if (refused !== undefined) {
+      this.completed = true;
+      return [{ type: "error", error: refused }];
+    }
 
     if (!this.started) {
       this.started = true;
@@ -938,11 +1044,13 @@ export class ChatStreamMapper {
 
     const usage = payload.usage;
     if (usage !== null && typeof usage === "object") {
-      const u = usage as { prompt_tokens?: unknown; completion_tokens?: unknown; prompt_tokens_details?: unknown; prompt_cache_hit_tokens?: unknown; completion_tokens_details?: unknown; cost?: unknown };
+      const u = usage as { prompt_tokens?: unknown; completion_tokens?: unknown; prompt_tokens_details?: unknown; prompt_cache_hit_tokens?: unknown; cached_tokens?: unknown; completion_tokens_details?: unknown; cost?: unknown };
       // 0.0.56 (W5): `prompt_tokens_details.cache_write_tokens` -- OpenRouter: "tokens written to cache, returned only for
       // models with explicit caching and cache write pricing" (https://openrouter.ai/docs/use-cases/usage-accounting) -- a
       // subset of `prompt_tokens`, like the reads. DeepSeek reports its cache hits under its own name.
-      const hits = typeof u.prompt_cache_hit_tokens === "number" ? u.prompt_cache_hit_tokens : undefined;
+      // StepFun states its hits as `cached_tokens` beside `prompt_tokens`, with no details object
+      // (https://platform.stepfun.ai/docs/en/api-reference/chat/chat-completion-create, read 2026-12-29).
+      const hits = typeof u.prompt_cache_hit_tokens === "number" ? u.prompt_cache_hit_tokens : typeof u.cached_tokens === "number" ? u.cached_tokens : undefined;
       // WS-24 (I-2): `completion_tokens_details.reasoning_tokens` -- the chat-completions dialect's
       // own name for the SAME fact `responses.ts`'s `output_tokens_details.reasoning_tokens` reports
       // (DeepSeek's `deepseek-reasoner` and any other row that documents it over this wire). A SUBSET
@@ -988,9 +1096,15 @@ export class ChatStreamMapper {
       }
       const finish = record.finish_reason;
       if (typeof finish === "string" && finish.length > 0) {
-        if (finish === "error") return [...events, ...this.fail("the provider ended the answer with an error", "server")];
+        const unfinished = finish === "error" ? "the provider ended the answer with an error" : UNFINISHED_FINISHES.get(finish);
+        if (unfinished !== undefined) return [...events, ...this.fail(unfinished, "server")];
         if (finish === "tool_calls" && !this.order.length && !this.sawText) return [...events, ...this.fail("the provider ended with tool_calls but sent no calls")];
-        this.stopReason = this.refused || finish === "content_filter" ? "refusal" : finish === "length" ? "max_tokens" : this.order.length > 0 ? "tool_use" : "end_turn";
+        this.stopReason =
+          this.refused || finish === "content_filter" || finish === "sensitive" ? "refusal"
+          : finish === "model_context_window_exceeded" ? "model_context_window_exceeded"
+          : finish === "length" || finish === "repetition_truncation" ? "max_tokens" // the second is MiMo's, for a repeating answer
+          : this.order.length > 0 ? "tool_use"
+          : "end_turn";
         events.push(...this.closeCalls());
       }
     }
@@ -1032,6 +1146,7 @@ export class ChatStreamMapper {
     const calls: ToolCallExtraContentItem["calls"] = [];
     for (const call of this.order) if (call.extra) calls.push({ id: call.id, extra_content: call.extra });
     if (calls.length > 0) items.push({ type: "winter.tool_call_extra_content", calls } satisfies ToolCallExtraContentItem);
+    if (this.encrypted.length > 0) items.push({ type: "winter.encrypted_reasoning", content: this.encrypted } satisfies EncryptedReasoningItem);
     const chunks = this.opts.captureThinkChunks === true ? this.thinkChunks.complete : [];
     if (chunks.length > 0) items.push({ type: "winter.think_chunks", chunks } satisfies ThinkChunksItem);
     if (items.length > 0) events.push({ type: "native_state", items });
@@ -1082,6 +1197,9 @@ export class ChatStreamMapper {
       this.sawDeltaDetails = true;
       this.details.add(record.reasoning_details);
     }
+
+    const sealed = (delta as { encrypted_content?: unknown }).encrypted_content;
+    if (this.opts.captureEncryptedReasoning === true && typeof sealed === "string") this.encrypted += sealed;
 
     // DeepSeek spells it `reasoning_content`; OpenRouter re-exports the same channel as `reasoning`.
     // Both are FULL EXPOSED reasoning, which never becomes assistant content (R6-8).
@@ -1211,11 +1329,14 @@ export async function* chatTurn(
   let captureDetails: boolean;
   let captureExtraContent: boolean;
   let captureThinkChunks: boolean;
+  let captureEncrypted = false;
   try {
     const descriptor = options.descriptors?.(req.model, ctx.connection.providerId);
     assertRepresentableTools(req.tools);
-    const reasoning = resolveReasoning(req, descriptor);
+    const reasoning = resolveReasoning(req, descriptor, { thinkingNeedsNoEffort: chatThinkingNeedsNoEffort(ctx.connection.providerId, descriptor) });
     const reasoningParameter = chatReasoningParameterFor(ctx.connection.providerId);
+    // Ark's `encrypted_content`, on a row that replays reasoning.
+    captureEncrypted = ENCRYPTED_REASONING_PROVIDERS.has(ctx.connection.providerId) && descriptor?.reasoning !== undefined && descriptor.reasoning.continuation !== "none";
     assertWithinLimits(req, descriptor, [
       ...(reasoning.effort !== undefined ? [reasoningParameter === "reasoning-object" ? "reasoning" : "reasoning_effort"] : []),
       ...(req.maxOutputTokens !== undefined ? [budgetFieldFor(ctx.connection.providerId, descriptor)] : []),
@@ -1261,6 +1382,7 @@ export async function* chatTurn(
         replayReasoningDetails: captureDetails,
         replayToolCallExtraContent: captureExtraContent,
         replayThinkChunks: captureThinkChunks,
+        replayEncryptedReasoning: captureEncrypted,
         exposedReasoningField: chatExposedReasoningFieldFor(ctx.connection.providerId),
         preserveThinking: captureExposed && chatPreserveThinkingFor(ctx.connection.providerId, descriptor),
         anthropicCacheControl: openRouterAnthropicCaching(ctx.connection.providerId, descriptor),
@@ -1272,11 +1394,12 @@ export async function* chatTurn(
     return;
   }
 
+  const whole = !streamsAnswer(ctx.connection.providerId, req.tools?.length ?? 0);
   let response: Response;
   try {
     response = yield* pumpOpenStream(
       queue,
-      { url, headers, body, policy: endpoint.policy, ctx, options, signal: req.signal },
+      { url, headers, body, policy: endpoint.policy, ctx, options: whole ? { ...options, headerTimeoutMs: Math.max(options.headerTimeoutMs ?? 0, WHOLE_ANSWER_TIMEOUT_MS) } : options, signal: req.signal },
       policy,
       (event) => queue.push(event),
     );
@@ -1288,10 +1411,40 @@ export async function* chatTurn(
     yield { type: "error", error: { code: "network", message: "the provider returned no response body", retryable: false } };
     return;
   }
+  const frameRefusal = frameRefusalFor(ctx.connection.providerId);
+  const mapper = new ChatStreamMapper(captureExposed, { tools: req.tools, captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, captureEncryptedReasoning: captureEncrypted, ...(frameRefusal !== undefined ? { frameRefusal } : {}), reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
+  if (whole && response.headers.get("content-type")?.includes("application/json")) {
+    try {
+      const text = await response.text();
+      policy.commit();
+      for (const event of [...mapper.map(text), ...mapper.finish()]) {
+        yield event;
+        if (event.type === "done" || event.type === "error") return;
+      }
+    } catch (err) {
+      yield errorEvent(err);
+    }
+    return;
+  }
+  // Such a maker can also refuse with one JSON document on a 200 where a stream was asked for.
+  let stream = response.body;
+  if (frameRefusal !== undefined && response.headers.get("content-type")?.includes("application/json")) {
+    try {
+      const text = await response.text();
+      const refused = frameRefusal(parseSseJson(text) ?? {});
+      if (refused !== undefined) {
+        yield { type: "error", error: refused };
+        return;
+      }
+      stream = new Response(text).body!;
+    } catch (err) {
+      yield errorEvent(err);
+      return;
+    }
+  }
 
-  const mapper = new ChatStreamMapper(captureExposed, { tools: req.tools, captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
   try {
-    for await (const sse of parseSse(response.body, {
+    for await (const sse of parseSse(stream, {
       stallTimeoutMs: ctx.stallTimeoutMs,
       ...(req.signal !== undefined ? { signal: req.signal } : {}),
       onBytes: (n) => ctx.log({ kind: "provider.stream", providerId: ctx.connection.providerId, bytes: n }),

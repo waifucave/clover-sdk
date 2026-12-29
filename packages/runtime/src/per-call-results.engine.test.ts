@@ -255,6 +255,41 @@ describe("a round's read-only calls run concurrently; results reach the host as 
 });
 
 describe("failures under concurrency", () => {
+  test("a failed call, a refusal and a stalled sibling keep their own outcomes when stopped", async () => {
+    const started: string[] = [];
+    const gate = gates(["stalled"]);
+    const { frames, roundEntries, result } = await run([read("bad"), read("denied"), read("pending")], async (call) => {
+      started.push(call.id);
+      if (call.id === "bad") {
+        await gate.wait("stalled");
+        throw new Error("read failed");
+      }
+      if (call.id === "pending") {
+        gate.release("stalled");
+        return new Promise<never>(() => {});
+      }
+      return { output: "unexpected" };
+    }, {
+      hooks: { PreToolUse: [{ hookCount: 1, source: "sdk" }], PostToolUseFailure: [{ hookCount: 1, source: "sdk" }] },
+      onFrame(f, host) {
+        const hook = hookRequest(f);
+        if (!hook) return;
+        host.answer(hook.requestId, hook.toolUseID === "denied"
+          ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "declined" } }
+          : {});
+        if (hook.event === "PostToolUseFailure") host.interrupt();
+      },
+    });
+    expect(started).toEqual(["bad", "pending"]);
+    expect(resultFrames(frames).flat().sort()).toEqual(["bad", "denied", "pending"]);
+    expect(roundEntries[0]).toMatchObject([
+      { tool_use_id: "bad", error: true, content: "[error: read failed]" },
+      { tool_use_id: "denied", denied: true },
+      { tool_use_id: "pending", interrupted: true, content: "[interrupted]" },
+    ]);
+    expect(result).toMatchObject({ is_error: true, result: "read failed" });
+  });
+
   test("two concurrent calls throw: each is answered with ITS OWN error, the round's result names the FIRST", async () => {
     const g = gates(["a", "b"]);
     const { roundEntries, result } = await run([read("a"), read("b"), read("c")], async (call) => {

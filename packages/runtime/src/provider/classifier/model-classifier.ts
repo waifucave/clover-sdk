@@ -49,15 +49,10 @@ export interface ModelClassifierOptions {
   /** P7a fix wave (item 5, M-1): the running brand's instructions file, so the classifier prompt labels the operator's own file correctly. */
   instructionsFile?: string;
   /**
-   * WS-24 (M-1 fix round): whether this row's descriptor lists `tool_choice.tool` in its
-   * `unsupportedParameters` -- the SAME evidence `resolveToolChoice` (`adapters/anthropic/
-   * messages.ts`) gates its forced-choice-to-`auto` downgrade on (today: the anthropic/console Opus
-   * 5.5 and Fable 5.1 rows). ONLY on such a row does a text reply get the text-fallback path
-   * (`collapseTextFallback`): the request's own forced `tool_choice` is a documented lie for it, so a
-   * text reply is the expected shape of an honest answer, not a misbehaving model. Everywhere else, a
-   * text reply IS a misbehaving model (a real forced choice reached it and it ignored the tool
-   * anyway) and stays `no_tool_call` -- never given a chance to recover, which would otherwise let
-   * ANY model's ordinary refusal-to-call-the-tool quietly become a verdict. Defaults to `false`.
+   * Whether a reply in TEXT may be this reviewer's verdict (`collapseTextFallback`), for a model whose forced
+   * `tool_choice` the adapter sends as `auto`. Set it from `textVerdictAccepted`, which is narrower than "this row takes
+   * no forced choice": everywhere else only the verdict tool's own call counts and a text reply stays `no_tool_call`.
+   * Defaults to `false`.
    */
   forcedToolChoiceUnsupported?: boolean;
   /**
@@ -66,6 +61,18 @@ export interface ModelClassifierOptions {
    * the envelope, and the envelope contains file paths and command lines.
    */
   onRequest?: (info: { request: ProviderRequest; prompt: ClassifierPromptResult }) => void;
+}
+
+/** The providers whose Claude rows may answer a review in text. */
+const TEXT_VERDICT_PROVIDERS: ReadonlySet<string> = new Set(["anthropic", "console", "bedrock", "vertex-anthropic"]);
+
+/**
+ * Whether a text reply may be a verdict from this row: a Claude model, on Anthropic's own doors, AWS or Google, that takes
+ * no forced tool choice. A catalog row saying only that it takes no forced choice does not say this.
+ */
+export function textVerdictAccepted(descriptor: Pick<WinterModelDescriptor, "providerId" | "upstreamId" | "unsupportedParameters"> | undefined): boolean {
+  if (descriptor === undefined || !TEXT_VERDICT_PROVIDERS.has(descriptor.providerId)) return false;
+  return descriptor.upstreamId.includes("claude") && descriptor.unsupportedParameters.includes("tool_choice.tool");
 }
 
 /**
