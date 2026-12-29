@@ -79,8 +79,17 @@ describe("a level row (Gemini 4) is sent a named level and never a budget", () =
     expect("thinkingConfig" in generationConfig("vertex", "gemini-4-argon")).toBe(false);
   });
 
-  test("a budget has no form on a level row: disabled and a budgeted enabled are refused; adaptive takes the effort's level", () => {
-    expect(() => thinkingOf("google", "gemini-4-hydrogen", { thinking: { type: "disabled" } } as Partial<TurnRequest>)).toThrow(/named level/);
+  // The engine asks `disabled` of its own side calls (reading a web page, say). A level row has no "off", so it takes
+  // its lowest level and no thought summaries, rather than failing the call.
+  test("`disabled` on a level row is the row's lowest level, with no thought summaries", () => {
+    const off = { thinking: { type: "disabled" }, requestSummary: true } as Partial<TurnRequest>;
+    expect(thinkingOf("google", "gemini-4-hydrogen", off)).toEqual({ thinkingLevel: "LOW" });
+    expect(thinkingOf("google", "gemini-helium", off)).toEqual({ thinkingLevel: "MINIMAL" });
+    expect(thinkingOf("vertex", "gemini-3.6-flash", off)).toEqual({ thinkingLevel: "MINIMAL" });
+    expect(thinkingOf("google", "gemini-4-hydrogen", { ...off, effort: "high" })).toEqual({ thinkingLevel: "LOW" });
+  });
+
+  test("a budget has no form on a level row: a budgeted enabled is refused; adaptive takes the effort's level", () => {
     expect(() => thinkingOf("google", "gemini-4-hydrogen", { thinking: { type: "enabled", budgetTokens: 2048 } } as Partial<TurnRequest>)).toThrow(/named level/);
     expect(thinkingOf("google", "gemini-4-hydrogen", { thinking: { type: "adaptive" } } as Partial<TurnRequest>)).toBeUndefined();
     expect(thinkingOf("google", "gemini-4-hydrogen", { thinking: { type: "adaptive" }, effort: "high" } as Partial<TurnRequest>)).toEqual({ thinkingLevel: "HIGH" });
