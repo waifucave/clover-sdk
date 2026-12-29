@@ -47,6 +47,8 @@ function totalOf(contentRange: string | null): number | undefined {
 export async function directFetch(job: Job, url: string, d: DirectDeps): Promise<DirectOutcome> {
   const limitPlace = mediaWords(d.words).limitPlace;
   const maxRequestBytes = d.maxRequestBytes ?? DOWNLOAD_MAX_BYTES;
+  // One request's time: a positive number, no longer than a timer holds; anything else is the default.
+  const requestMs = typeof d.requestMs === "number" && d.requestMs > 0 ? Math.min(d.requestMs, 2 ** 31 - 1) : DOWNLOAD_REQUEST_MAX_MS - 30_000;
   const final = join(job.dir, `${nameBase(url)}.${extFor(d.type, url)}`);
   const part = `${final}.part`;
   job.record(final);
@@ -74,7 +76,7 @@ export async function directFetch(job: Job, url: string, d: DirectDeps): Promise
     if (total !== undefined && have >= total) break;
     const requested = have + d.rangeBytes - 1;
     let res: Response;
-    const signal = anySignal([job.ac.signal, AbortSignal.timeout(d.requestMs ?? DOWNLOAD_REQUEST_MAX_MS - 30_000)]);
+    const signal = anySignal([job.ac.signal, AbortSignal.timeout(requestMs)]);
     try {
       res = await d.fetch(url, { method: "GET", redirect: "follow", signal, headers: { accept: "*/*", range: `bytes=${have}-${requested}` } }, { download: true });
     } catch (err) {
