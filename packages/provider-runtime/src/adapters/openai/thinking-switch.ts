@@ -68,7 +68,7 @@ const RULES: ReadonlyMap<string, SwitchRule> = new Map([
   ...["minimax", "minimax-cn", "minimax-token-plan", "minimax-cn-token-plan"].map((id) => [id, MINIMAX] as const),
   ...["doubao", "byteplus", "volcengine", "volcengine-coding-plan", "volcengine-agent-plan"].map((id) => [id, ARK] as const),
   ...["alibaba", "alibaba-cn", "qwen-cloud"].map((id) => [id, QWEN] as const),
-  ...["tencent-tokenhub", "tencent-tokenhub-intl"].map((id) => [id, HUNYUAN] as const),
+  ...["tencent-tokenhub", "tencent-tokenhub-intl", "tencent-tokenhub-intlsite"].map((id) => [id, HUNYUAN] as const),
 ]);
 
 /** Models of these providers that think whatever the request says: "thinking on" is what they already do. */

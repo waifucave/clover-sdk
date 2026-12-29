@@ -697,7 +697,7 @@ function saysThinkingOff(fields: ReturnType<typeof chatThinkingFields>): boolean
 function mapChatToolChoice(choice: TurnRequest["toolChoice"], unsupported: readonly string[] = [], providerId = "", thinkingOff = false): unknown {
   if (choice === undefined) return "auto";
   if (choice.type === "auto") return "auto";
-  const taken = thinkingOff && (/^(deepseek|tencent-tokenhub|tencent-tokenhub-intl)$/.test(providerId) || (choice.type === "tool" && /^(alibaba|alibaba-cn|qwen-cloud)$/.test(providerId)));
+  const taken = thinkingOff && (/^(deepseek|tencent-tokenhub|tencent-tokenhub-intl|tencent-tokenhub-intlsite)$/.test(providerId) || (choice.type === "tool" && /^(alibaba|alibaba-cn|qwen-cloud)$/.test(providerId)));
   if (!taken && unsupported.includes(`tool_choice.${choice.type}`)) return "auto";
   if (choice.type === "any") return "required";
   return { type: "function", function: { name: choice.name } };

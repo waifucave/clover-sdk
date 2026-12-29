@@ -17,7 +17,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Kimi K3.2 Flash has its list price and is offered on Moonshot's Messages endpoints too.
 - SiliconFlow China (`siliconflow-cn`, `api.siliconflow.cn`) is offered beside the international site; its models are discovered from the account.
 - StepFun International (`stepfun-intl`, `api.stepfun.ai`) is offered beside the China site, with its USD prices.
-- Tencent TokenHub International uses the international site's own address (`tokenhub-intl.tencentcloudmaas.com`). An account made on the China site, using its Singapore region, has to set `tokenhub-intl.tencentmaas.com` itself.
+- Tencent TokenHub International's address from the international site (`tokenhub-intl.tencentcloudmaas.com`) is offered as its own providers (`tencent-tokenhub-intlsite` and its Anthropic one), not yet tried with a real call; `tencent-tokenhub-intl` keeps `tokenhub-intl.tencentmaas.com`.
 - GLM-5.2 has its Alibaba Model Studio price in both regions.
 - Tencent TokenHub's Hy4 and Hy4 flash have their list prices, in China and internationally.
 - Alibaba's and Baidu's Messages rows carry the same length tiers as their chat rows; a long prompt there was counted at the short rate.

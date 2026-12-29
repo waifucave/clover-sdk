@@ -4056,7 +4056,7 @@
         "api-key"
       ],
       "defaultEndpoints": {
-        "api": "https://tokenhub-intl.tencentcloudmaas.com/v1"
+        "api": "https://tokenhub-intl.tencentmaas.com/v1"
       },
       "modelDiscovery": "none",
       "liveCatalogAuthority": "unknown",
@@ -4076,7 +4076,45 @@
       "pricingBasis": "token",
       "admission": {
         "basis": "api-key",
-        "citation": "https://www.tencentcloud.com/document/product/1300/80632 — Tencent Cloud's international documentation, retrieved 2026-12-29: Singapore is `https://tokenhub-intl.tencentcloudmaas.com/v1`, one address for the OpenAI and Anthropic protocols (the path selects), per-token billing in USD with the international site's own keys. The China site lists https://tokenhub-intl.tencentmaas.com for its own accounts' Singapore region and says calls do not cross sites (https://cloud.tencent.com/document/product/1823/130078): such an account sets that address itself.",
+        "citation": "https://cloud.tencent.com/document/product/1823/130079 — Tencent Cloud TokenHub API documentation, retrieved 2026-09-25: one base `https://tokenhub-intl.tencentmaas.com/v1` serves OpenAI Chat Completions (`/chat/completions`), Responses (`/responses`) and Anthropic Messages (`/messages`) with the TokenHub API key; per-token billing. The International site issues its own keys (China `tokenhub.tencentmaas.com`, Singapore `tokenhub-intl.tencentmaas.com`).",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
+      "id": "tencent-tokenhub-intlsite",
+      "displayName": "Tencent TokenHub International, tencentcloud.com address (OpenAI dialect)",
+      "protocols": [
+        "openai-chat-completions",
+        "openai-responses"
+      ],
+      "$comment": "Beside `tencent-tokenhub-intl`: the same service at the address the international site's documentation gives.",
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://tokenhub-intl.tencentcloudmaas.com/v1"
+      },
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "family": "openai",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint.",
+          "The address is from the international site's own documentation and no call has tried this address; the China site's pages list `tokenhub-intl.tencentmaas.com` for Singapore and say calls do not cross sites."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://www.tencentcloud.com/document/product/1300/80632 — Tencent Cloud's international documentation, retrieved 2026-12-29: Singapore is `https://tokenhub-intl.tencentcloudmaas.com/v1`, one address for the OpenAI and Anthropic protocols (the path selects), per-token billing in USD.",
         "tier": "fetched-document"
       },
       "scope": "llm"
@@ -4087,12 +4125,12 @@
       "protocols": [
         "anthropic-messages"
       ],
-      "$comment": "Dialect sibling of `tencent-tokenhub-intl`. Endpoint is the ROOT: the adapter appends `/v1/messages`.",
+      "$comment": "Dialect sibling of `tencent-tokenhub-intl`. Endpoint is the ROOT: the adapter appends `/v1/messages`, reproducing the documented `https://tokenhub-intl.tencentmaas.com/v1/messages`.",
       "authKinds": [
         "api-key"
       ],
       "defaultEndpoints": {
-        "api": "https://tokenhub-intl.tencentcloudmaas.com"
+        "api": "https://tokenhub-intl.tencentmaas.com"
       },
       "modelDiscovery": "none",
       "liveCatalogAuthority": "unknown",
@@ -4113,7 +4151,45 @@
       "pricingBasis": "token",
       "admission": {
         "basis": "api-key",
-        "citation": "https://www.tencentcloud.com/document/product/1300/80632 — Tencent Cloud's international documentation, retrieved 2026-12-29: Singapore is `https://tokenhub-intl.tencentcloudmaas.com/v1`, one address for the OpenAI and Anthropic protocols (the path selects), per-token billing in USD with the international site's own keys. The China site lists https://tokenhub-intl.tencentmaas.com for its own accounts' Singapore region and says calls do not cross sites (https://cloud.tencent.com/document/product/1823/130078): such an account sets that address itself.",
+        "citation": "https://cloud.tencent.com/document/product/1823/130079 — Tencent Cloud TokenHub API documentation, retrieved 2026-09-25: one base `https://tokenhub-intl.tencentmaas.com/v1` serves OpenAI Chat Completions (`/chat/completions`), Responses (`/responses`) and Anthropic Messages (`/messages`) with the TokenHub API key; per-token billing. The International site issues its own keys (China `tokenhub.tencentmaas.com`, Singapore `tokenhub-intl.tencentmaas.com`).",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
+      "id": "tencent-tokenhub-intlsite-anthropic",
+      "displayName": "Tencent TokenHub International, tencentcloud.com address (Anthropic dialect)",
+      "protocols": [
+        "anthropic-messages"
+      ],
+      "$comment": "Beside `tencent-tokenhub-intl-anthropic`: the same service at the address the international site's documentation gives.",
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://tokenhub-intl.tencentcloudmaas.com"
+      },
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.anthropic-messages",
+      "family": "anthropic",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint.",
+          "The vendor's OpenAI-dialect reasoning replay contract must not be assumed for Anthropic Messages without a dialect-specific document or probe.",
+          "The address is from the international site's own documentation and no call has tried this address; the China site's pages list `tokenhub-intl.tencentmaas.com` for Singapore and say calls do not cross sites."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://www.tencentcloud.com/document/product/1300/80632 — Tencent Cloud's international documentation, retrieved 2026-12-29: Singapore is `https://tokenhub-intl.tencentcloudmaas.com/v1`, one address for the OpenAI and Anthropic protocols (the path selects), per-token billing in USD.",
         "tier": "fetched-document"
       },
       "scope": "llm"

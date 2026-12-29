@@ -100,6 +100,8 @@ describe("Tencent TokenHub", () => {
         [`tencent-tokenhub${suffix}/hy4-flash`]: [0.0745, 0.298],
         [`tencent-tokenhub-intl${suffix}/hy4`]: [0.834, 2.501],
         [`tencent-tokenhub-intl${suffix}/hy4-flash`]: [0.07, 0.281],
+        [`tencent-tokenhub-intlsite${suffix}/hy4`]: [0.834, 2.501],
+        [`tencent-tokenhub-intlsite${suffix}/hy4-flash`]: [0.07, 0.281],
       });
     }
   });

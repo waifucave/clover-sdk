@@ -727,3 +727,16 @@ describe("Ling 3.3 Flash and a thinking request", () => {
     expect([(await bodyOf("ant-ling/Ling-3.3-flash", ON))["thinking"], (await bodyOf("ant-ling/Ling-3.3-flash", OFF))["thinking"]]).toEqual([undefined, undefined]);
   });
 });
+
+// The international site's rows are the same service as `tencent-tokenhub-intl` at another address.
+describe("Tencent TokenHub's international-site rows", () => {
+  const tools = [{ name: "verdict", description: "Give the verdict.", inputSchema: { type: "object", properties: {} } }];
+  const toolChoice = { type: "tool" as const, name: "verdict" };
+  test("send the thinking switch and the tool choice as the other international rows do", async () => {
+    for (const providerId of ["tencent-tokenhub-intl", "tencent-tokenhub-intlsite"]) {
+      const on = await bodyOf(`${providerId}/hy4`, { ...ON, tools, toolChoice });
+      const off = await bodyOf(`${providerId}/hy4`, { ...OFF, tools, toolChoice });
+      expect([providerId, on["thinking"], on["tool_choice"], off["thinking"], off["tool_choice"]]).toEqual([providerId, undefined, "auto", { type: "disabled" }, { type: "function", function: { name: "verdict" } }]);
+    }
+  });
+});

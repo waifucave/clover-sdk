@@ -5,13 +5,20 @@ import { loadCatalog, modelEnded, successorOf } from "./index.ts";
 const catalog = loadCatalog();
 const api = (id: string) => catalog.providers.find((p) => p.id === id)?.defaultEndpoints["api"];
 
-// International: https://www.tencentcloud.com/document/product/1300/80632. China: https://cloud.tencent.com/document/product/1823/130078
+// The China site's pages give the Singapore address and say calls do not cross sites
+// (https://cloud.tencent.com/document/product/1823/130078, .../130079); the international site's own documentation gives
+// another host (https://www.tencentcloud.com/document/product/1300/80632). Both are offered, the second as rows of its own.
 describe("Tencent TokenHub", () => {
-  test("the international rows use the international site's host, the China rows the China site's", () => {
-    expect([api("tencent-tokenhub-intl"), api("tencent-tokenhub-intl-anthropic")]).toEqual(["https://tokenhub-intl.tencentcloudmaas.com/v1", "https://tokenhub-intl.tencentcloudmaas.com"]);
+  test("the international rows keep their address, and the China rows theirs", () => {
+    expect([api("tencent-tokenhub-intl"), api("tencent-tokenhub-intl-anthropic")]).toEqual(["https://tokenhub-intl.tencentmaas.com/v1", "https://tokenhub-intl.tencentmaas.com"]);
     expect([api("tencent-tokenhub"), api("tencent-tokenhub-anthropic")]).toEqual(["https://tokenhub.tencentmaas.com/v1", "https://tokenhub.tencentmaas.com"]);
-    for (const id of ["tencent-tokenhub-intl", "tencent-tokenhub-intl-anthropic"]) {
-      expect([id, catalog.providers.find((p) => p.id === id)!.admission.citation.includes("https://tokenhub-intl.tencentcloudmaas.com")]).toEqual([id, true]);
+  });
+  test("the international site's address is offered beside them, with the same models, and says no call has tried it", () => {
+    expect([api("tencent-tokenhub-intlsite"), api("tencent-tokenhub-intlsite-anthropic")]).toEqual(["https://tokenhub-intl.tencentcloudmaas.com/v1", "https://tokenhub-intl.tencentcloudmaas.com"]);
+    for (const [site, beside] of [["tencent-tokenhub-intlsite", "tencent-tokenhub-intl"], ["tencent-tokenhub-intlsite-anthropic", "tencent-tokenhub-intl-anthropic"]] as const) {
+      const ids = (providerId: string) => catalog.models.filter((m) => m.providerId === providerId).map((m) => m.upstreamId).sort();
+      expect([site, ids(site)]).toEqual([site, ids(beside)]);
+      expect([site, catalog.providers.find((p) => p.id === site)!.risk.reasons.some((r) => r.includes("no call has tried this address"))]).toEqual([site, true]);
     }
   });
 });
