@@ -4956,7 +4956,7 @@
       "protocols": [
         "openai-chat-completions"
       ],
-      "$comment": "Cloudflare Workers AI's OpenAI-compatible endpoint. The host is fixed but the path carries the OPERATOR'S OWN account id, so the row is per-tenant. The pricing page states each LLM's USD price per 1M tokens (derived by Cloudflare from its neuron rate).",
+      "$comment": "Cloudflare Workers AI's OpenAI-compatible endpoint. The host is fixed but the path carries the OPERATOR'S OWN account id, so the row is per-tenant. The pricing page states each LLM's USD price per 1M tokens (derived by Cloudflare from its neuron rate). 2026-12-29: prompt caching is routed by a session id, so the conversation's goes in `x-session-affinity` (https://developers.cloudflare.com/workers-ai/features/prompt-caching/: \"send the `x-session-affinity` header with a unique identifier for your session or agent\").",
       "authKinds": [
         "api-key"
       ],
@@ -4966,6 +4966,7 @@
       "modelDiscovery": "none",
       "liveCatalogAuthority": "unknown",
       "adapterId": "winter.openai-chat-completions",
+      "conversationIdHeader": "x-session-affinity",
       "family": "openai",
       "upstream": {
         "project": "winter",

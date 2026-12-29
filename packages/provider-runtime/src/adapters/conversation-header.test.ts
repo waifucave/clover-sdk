@@ -35,9 +35,9 @@ async function send(adapterId: string, providerId: string, model: string, over: 
 }
 
 describe("conversationIdHeader", () => {
-  test("the two OpenCode Go providers name x-opencode-session; no other provider does", () => {
+  test("Cloudflare names x-session-affinity and the two OpenCode Go providers x-opencode-session; no other provider names one", () => {
     const named = catalog.providers.filter((p) => p.conversationIdHeader !== undefined).map((p) => [p.id, p.conversationIdHeader]);
-    expect(named).toEqual([["opencode-go", "x-opencode-session"], ["opencode-go-anthropic", "x-opencode-session"]]);
+    expect(named).toEqual([["cloudflare-workers-ai", "x-session-affinity"], ["opencode-go", "x-opencode-session"], ["opencode-go-anthropic", "x-opencode-session"]]);
   });
 
   test("Chat Completions: the cache key rides in x-opencode-session beside the runtime's own user agent", async () => {

@@ -2,7 +2,7 @@
 // a rule here says something about one host's own API and nothing about anyone else's. Pages read 2026-12-29.
 
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
-import type { ModelCatalogResult } from "../../types.ts";
+import type { ModelCatalogResult, TurnRequest } from "../../types.ts";
 
 /**
  * Hosts whose chat request documents `max_tokens` and no `max_completion_tokens`, so the newer name is dropped or
@@ -55,6 +55,22 @@ export function hostOutputDefault(providerId: string, descriptor: WinterModelDes
   if (window === undefined) return limit;
   const estimate = Math.ceil(JSON.stringify(prompt).replace(/data:[^"]*;base64,[^"]*/g, "").length / 3);
   return Math.min(limit, Math.max(LEAST_OUTPUT, window - estimate));
+}
+
+/**
+ * Groq hands a reasoning model's thinking back inside the answer, between think tags, unless asked otherwise:
+ * `reasoning_format` "Controls how model reasoning is presented in the response", default `raw`
+ * (https://console.groq.com/docs/reasoning). GPT-OSS takes no such field and keeps its reasoning apart.
+ */
+const GROQ_THINKS_IN_THE_ANSWER = /^(qwen|minimaxai|meta-models)\//;
+
+/** The request fields only one host reads. */
+export function hostRequestFields(providerId: string, req: Pick<TurnRequest, "model" | "cacheKey" | "cacheGroup">): Record<string, unknown> {
+  if (providerId === "groq" && GROQ_THINKS_IN_THE_ANSWER.test(req.model)) return { reasoning_format: "parsed" };
+  // "pass a session ID that identifies the conversation", as `prompt_cache_key`, so a request is routed to where its
+  // prefix is cached (https://docs.fireworks.ai/guides/prompt-caching).
+  if (providerId === "fireworks" && req.cacheKey !== undefined) return { prompt_cache_key: req.cacheGroup ?? req.cacheKey };
+  return {};
 }
 
 /** The catalog's model servers on a person's own computer or network. */

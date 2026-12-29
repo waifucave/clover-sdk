@@ -128,3 +128,31 @@ describe("a host's model list", () => {
     expect(listed.models[0]!.contextWindow).toBe(131_072);
   });
 });
+
+describe("what a host is asked besides", () => {
+  test("Groq keeps a model's thinking out of the answer", async () => {
+    // Raw, the default, puts it in the answer between think tags (https://console.groq.com/docs/reasoning).
+    for (const model of ["qwen/qwen3.8-27b", "qwen/qwen3.6-27b"]) expect([model, (await sent("groq", model))["reasoning_format"]]).toEqual([model, "parsed"]);
+    // GPT-OSS takes no `reasoning_format`, and a model that doesn't reason is asked nothing.
+    expect((await sent("groq", "openai/gpt-oss-120b"))["reasoning_format"]).toBeUndefined();
+    expect((await sent("groq", "llama-3.3-70b-versatile"))["reasoning_format"]).toBeUndefined();
+    expect((await sent("cerebras", "gpt-oss-120b"))["reasoning_format"]).toBeUndefined();
+  });
+
+  test("a Fireworks conversation names itself, so it is served where its prefix is cached", async () => {
+    expect((await sent("fireworks", "deepseek-v4-pro", { cacheKey: "session-1" }))["prompt_cache_key"]).toBe("session-1");
+    expect((await sent("fireworks", "deepseek-v4-pro", { cacheKey: "session-1:agent", cacheGroup: "session-1" }))["prompt_cache_key"]).toBe("session-1");
+    expect((await sent("fireworks", "deepseek-v4-pro"))["prompt_cache_key"]).toBeUndefined();
+    expect((await sent("groq", "openai/gpt-oss-120b", { cacheKey: "session-1" }))["prompt_cache_key"]).toBeUndefined();
+  });
+
+  test("a Cloudflare conversation names itself in `x-session-affinity`", async () => {
+    let header: string | null = null;
+    globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+      header = new Headers(init?.headers).get("x-session-affinity");
+      return new Response(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`);
+    }) as unknown as typeof fetch;
+    await collect(chat.streamTurn({ model: "@cf/openai/gpt-oss-120b", messages: [{ role: "user", content: "hello" }], cacheKey: "session-1" }, testContext({ providerId: "cloudflare-workers-ai", baseUrl: CLOUDFLARE })));
+    expect(header as string | null).toBe("session-1");
+  });
+});

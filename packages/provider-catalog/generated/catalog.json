@@ -1238,6 +1238,7 @@
       "modelDiscovery": "none",
       "liveCatalogAuthority": "unknown",
       "adapterId": "winter.openai-chat-completions",
+      "conversationIdHeader": "x-session-affinity",
       "family": "openai",
       "upstream": {
         "project": "winter",

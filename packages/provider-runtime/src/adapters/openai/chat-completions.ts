@@ -50,7 +50,7 @@
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { completeToolInput } from "../tool-input.ts";
-import { hostListing, hostOutputDefault, hostTakesMaxTokensOnly, hostWireModel } from "./hosts.ts";
+import { hostListing, hostOutputDefault, hostRequestFields, hostTakesMaxTokensOnly, hostWireModel } from "./hosts.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
@@ -831,6 +831,7 @@ export function buildChatBody(
   return {
     model: hostWireModel(providerId, req.model),
     messages,
+    ...hostRequestFields(providerId, req),
     stream: true,
     // Mistral's ChatCompletionRequest has no stream_options. Other surfaces opt into the usage tail.
     ...(!THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
