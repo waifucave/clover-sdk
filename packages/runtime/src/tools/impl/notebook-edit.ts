@@ -203,8 +203,10 @@ const notebookEditExecutor: ToolExecutor = {
         } catch {
           return errorResult(`"${resolvedPath}" is not valid JSON`);
         }
-        if (!Array.isArray(notebook["cells"])) return errorResult(`"${resolvedPath}" is not a valid notebook (missing a "cells" array)`);
+        if (typeof notebook !== "object" || notebook === null || !Array.isArray(notebook["cells"])) return errorResult(`"${resolvedPath}" is not a valid notebook (missing a "cells" array)`);
         const cells = notebook["cells"] as NotebookCell[];
+        const notACell = cells.findIndex((cell) => typeof cell !== "object" || cell === null);
+        if (notACell !== -1) return errorResult(`"${resolvedPath}" is not a valid notebook (cell ${notACell + 1} is not an object)`);
         const language = extractLanguage(notebook["metadata"]);
 
         let resultCellId: string;

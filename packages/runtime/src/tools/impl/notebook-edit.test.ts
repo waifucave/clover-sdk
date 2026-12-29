@@ -570,3 +570,24 @@ describe("NotebookEdit -- a cell id the notebook does not hold", () => {
     }
   });
 });
+
+describe("NotebookEdit -- JSON that is not a notebook", () => {
+  test.each([
+    ["null", 'is not a valid notebook (missing a "cells" array)'],
+    ['{"cells":[null,{"cell_type":"code","id":"a","source":"x"}],"nbformat":4}', "is not a valid notebook (cell 1 is not an object)"],
+  ])("%s is refused in plain words and left as it is", async (text, reason) => {
+    const { dir, cleanup } = fixtureDir();
+    try {
+      const file = join(dir, "odd.ipynb");
+      writeFileSync(file, text);
+      const ctx = makeCtx(dir);
+      readFully(ctx.readState, file);
+      const result = await notebookEditExecutor().execute({ notebook_path: file, cell_id: "a", new_source: "y" }, ctx);
+      expect(result.isError).toBe(true);
+      expect(result.output).toBe(`Error: "${file}" ${reason}`);
+      expect(readFileSync(file, "utf8")).toBe(text);
+    } finally {
+      cleanup();
+    }
+  });
+});
