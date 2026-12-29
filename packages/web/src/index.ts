@@ -29,6 +29,7 @@ export {
   type WebResource,
 } from "./net.ts";
 export { createNodeWebFetchTransport, type NodeWebFetchTransportOptions } from "./transport-node.ts";
+export { decodeFetchedText } from "./text.ts";
 export {
   fetchWebPage,
   classifyContentType,

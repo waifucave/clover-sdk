@@ -85,6 +85,8 @@ function makeCtx(overrides: Partial<ToolExecutionContext> = {}): ToolExecutionCo
   };
 }
 
+const SJIS_HELLO = [0x82, 0xb1, 0x82, 0xf1, 0x82, 0xc9, 0x82, 0xbf, 0x82, 0xcd];
+
 let server: ReturnType<typeof Bun.serve>;
 let port: number;
 
@@ -117,6 +119,12 @@ beforeEach(() => {
         return new Response(big, { headers: { "content-type": "text/html" } });
       }
       if (p === "/text") return new Response("plain body text", { headers: { "content-type": "text/plain" } });
+      // こんにちは in Shift_JIS, named by the header or by the page itself.
+      if (p === "/sjis-header") return new Response(new Uint8Array([0x3c, 0x70, 0x3e, ...SJIS_HELLO, 0x3c, 0x2f, 0x70, 0x3e]), { headers: { "content-type": "text/html; charset=Shift_JIS" } });
+      if (p === "/sjis-meta") return new Response(new Uint8Array([...Buffer.from('<html><head><meta http-equiv="Content-Type" content="text/html; charset=shift_jis"></head><body><p>'), ...SJIS_HELLO, ...Buffer.from("</p></body></html>")]), { headers: { "content-type": "text/html" } });
+      if (p === "/latin1-text") return new Response(new Uint8Array([0x63, 0x61, 0x66, 0xe9]), { headers: { "content-type": 'text/plain; charset="iso-8859-1"' } });
+      if (p === "/utf16-bom") return new Response(new Uint8Array([0xff, 0xfe, 0x68, 0x00, 0x69, 0x00, 0x42, 0x30]), { headers: { "content-type": "text/plain" } });
+      if (p === "/unknown-charset") return new Response("plain café", { headers: { "content-type": "text/plain; charset=x-not-a-charset" } });
       if (p === "/markdown-doc") return new Response("# Real Docs\n\nSome real markdown.", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       if (p === "/binary") return new Response(new Uint8Array([0, 1, 2, 3, 255, 254]), { headers: { "content-type": "application/octet-stream" } });
       if (p === "/binary-9mb") return new Response(new Uint8Array(9_000_000), { headers: { "content-type": "application/octet-stream" } });
@@ -1000,5 +1008,24 @@ describe("site icons (host-only ToolResultPayload.siteIcons)", () => {
     const executor = createWebFetchExecutor({ net: { fetchImpl: loopbackFetchImpl() } });
     const result = await runFetch(executor, { url: `http://127.0.0.1:${port}/icon-page`, prompt: "p" }, ctx);
     expect(result).toEqual({ output: "digested" });
+  });
+});
+
+describe("a page that is not UTF-8", () => {
+  test.each([
+    ["/sjis-header", "こんにちは"],
+    ["/sjis-meta", "こんにちは"],
+    ["/latin1-text", "café"],
+    ["/utf16-bom", "hiあ"],
+    ["/unknown-charset", "plain café"],
+  ])("%s reaches the digest as the text it holds", async (path, text) => {
+    const provider = recordingProvider([{ kind: "text", text: "ok" }]);
+    const ctx = makeCtx({ sessionId: `s-charset-${path}` });
+    registerWebSessionRuntime(ctx.sessionId, fakeRuntime(provider));
+    const executor = createWebFetchExecutor({ net: { fetchImpl: loopbackFetchImpl() } });
+    await runFetch(executor, { url: `http://127.0.0.1:${port}${path}`, prompt: "p" }, ctx);
+    const sent = provider.requests[0]!.messages[0]!.content as string;
+    expect(sent).toContain(`---\n${text}\n---`);
+    expect(sent).not.toContain("\ufffd");
   });
 });

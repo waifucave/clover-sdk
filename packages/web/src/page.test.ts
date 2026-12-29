@@ -34,6 +34,17 @@ const server: TestServer = skip !== false ? (undefined as unknown as TestServer)
       res.end("<title>T</title><h1>Head</h1><p>Some <b>bold</b> &amp; <a href='/x'>link</a></p><svg><path d='M0'/></svg><p>after</p>");
       return;
     }
+    if (req.url === "/sjis") {
+      // こんにちは in Shift_JIS, named by the page's own <meta>.
+      res.setHeader("content-type", "text/html");
+      res.end(Buffer.concat([Buffer.from('<html><head><meta charset="Shift_JIS"></head><body><p>'), Buffer.from([0x82, 0xb1, 0x82, 0xf1, 0x82, 0xc9, 0x82, 0xbf, 0x82, 0xcd]), Buffer.from("</p></body></html>")]));
+      return;
+    }
+    if (req.url === "/latin1") {
+      res.setHeader("content-type", "text/plain; charset=ISO-8859-1");
+      res.end(Buffer.from([0x63, 0x61, 0x66, 0xe9]));
+      return;
+    }
     if (req.url === "/json") {
       res.setHeader("content-type", "application/json");
       res.end('{"a":1}');
@@ -66,6 +77,13 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
   });
 
   describe("fetchWebPage", { skip }, () => {
+    test("a page that is not UTF-8 is read in the encoding it names", async () => {
+      const page = await fetchWebPage(`https://public.test:${server.port}/sjis`, opts());
+      assert.equal(page.ok && page.text, "こんにちは");
+      const plain = await fetchWebPage(`https://public.test:${server.port}/latin1`, opts());
+      assert.equal(plain.ok && plain.text, "café");
+    });
+
     test("HTML becomes markdown (an inline SVG icon no longer derails the conversion)", async () => {
       const page = await fetchWebPage(`https://public.test:${server.port}/page`, opts());
       assert.equal(page.ok, true);
