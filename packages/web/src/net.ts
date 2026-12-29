@@ -631,7 +631,7 @@ function positive(value: number | undefined, fallback: number): number {
 }
 
 /** A caller's byte cap: positive and whole (a fraction is rounded down, to one byte at least). */
-function wholeBytes(value: number | undefined, fallback: number): number {
+export function wholeBytes(value: number | undefined, fallback: number): number {
   return Math.max(1, Math.floor(positive(value, fallback)));
 }
 

@@ -8,6 +8,7 @@ import { buildWebFetchDigestRequest, buildWebFetchMultiDigestRequest, digestShar
 import { convertFetchedHtml, convertFetchedHtmlPage, htmlToMarkdown, WEB_FETCH_HTML_TRUNCATION_NOTICE } from "./html.ts";
 import http from "node:http";
 import net from "node:net";
+import { gzipSync } from "node:zlib";
 import { createNodeWebFetchTransport, sameAddress } from "./transport-node.ts";
 import { mappedTransport, PUBLIC_A, startHttpsServer, testPki, type TestServer } from "./servers.test-support.ts";
 
@@ -47,6 +48,22 @@ const server: TestServer = skip !== false ? (undefined as unknown as TestServer)
     if (req.url === "/pdf") {
       res.setHeader("content-type", "application/pdf");
       res.end(Buffer.from("%PDF-1.7 0123456789"));
+      return;
+    }
+    if (req.url === "/long") {
+      res.setHeader("content-type", "text/plain");
+      res.end("0123456789".repeat(10));
+      return;
+    }
+    if (req.url === "/long-gzip") {
+      res.setHeader("content-type", "text/plain");
+      res.setHeader("content-encoding", "gzip");
+      res.end(gzipSync("0123456789".repeat(10), { level: 0 }));
+      return;
+    }
+    if (req.url === "/large-html") {
+      res.setHeader("content-type", "text/html");
+      res.end(`<p>${"word ".repeat(220_000)}</p>`);
       return;
     }
     if (req.url === "/bin") {
@@ -193,6 +210,45 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
       setTimeout(() => controller.abort(), 100);
       const stopped = await Promise.race([fetchWebPage(`https://public.test:${server.port}/json`, opts({ cache: never, signal: controller.signal })), late]);
       assert.ok(stopped !== "still waiting" && !stopped.ok && stopped.code === "aborted");
+    });
+
+    test("a cached page cut short is fetched again for a call that allows more, and served to one that does not", async () => {
+      const cache = new MemoryWebFetchCache();
+      const read = async (path: string, over: Partial<FetchWebPageOptions>) => {
+        const page = await fetchWebPage(`https://public.test:${server.port}${path}`, opts({ cache, ...over }));
+        assert.ok(page.ok);
+        return page.ok ? [page.text.length, page.truncated, page.fromCache] : [];
+      };
+      assert.deepEqual(await read("/long", { maxBytes: 20 }), [20, true, false]);
+      assert.deepEqual(await read("/long", { maxBytes: 20 }), [20, true, true]);
+      assert.deepEqual(await read("/long", { maxBytes: 50 }), [50, true, false]);
+      // The longer copy is the one kept, and a smaller limit is served it as it is.
+      assert.deepEqual(await read("/long", { maxBytes: 20 }), [50, true, true]);
+      // A page that came whole is served to every call.
+      assert.deepEqual(await read("/long", {}), [100, false, false]);
+      assert.deepEqual(await read("/long", { maxBytes: 5_000 }), [100, false, true]);
+      // Cut by the cap on the compressed bytes: only a larger one of those brings more.
+      const [, cut] = await read("/long-gzip", { maxEncodedBytes: 40 });
+      assert.equal(cut, true);
+      assert.equal((await read("/long-gzip", { maxEncodedBytes: 40, maxBytes: 5_000 }))[2], true);
+      assert.deepEqual(await read("/long-gzip", { maxEncodedBytes: 5_000 }), [100, false, false]);
+      // HTML cut by the converter's own cap: no byte limit brings more.
+      assert.deepEqual((await read("/large-html", { maxBytes: 1_090_000 })).slice(1), [true, false]);
+      assert.deepEqual((await read("/large-html", { maxBytes: 5_000_000 })).slice(1), [true, true]);
+    });
+
+    test("a cached entry that does not say where it was cut is served when whole, or when its text is as long as the call allows", async () => {
+      const cache = new MemoryWebFetchCache();
+      const url = `https://public.test:${server.port}/long`;
+      const store = (over: Partial<WebFetchCacheEntry>) => cache.set(url, { finalUrl: url, status: 200, statusText: "OK", contentType: "text/plain", kind: "text", text: "0123456789", truncated: true, bytes: 10, ...over });
+      const cached = async (maxBytes: number) => { const page = await fetchWebPage(url, opts({ cache, maxBytes })); return page.ok && page.fromCache; };
+      store({ truncated: false });
+      assert.equal(await cached(5_000), true);
+      store({});
+      assert.equal(await cached(10), true);
+      assert.equal(await cached(11), false);
+      store({ kind: "html", contentType: "text/html", links: [] });
+      assert.equal(await cached(10), false);
     });
 
     test("a cache that throws is a miss, never an error", async () => {
