@@ -2059,6 +2059,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
     /** The read came to its own end: the last result of a single prompt, or the end of the runtime's output. */
     let ended = false;
     let turnOpen = false;
+    let notificationTurn = false;
     let promptsSent = 0;
     let aborted = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2181,11 +2182,16 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
         // unsolicited turn (for instance a child report) has its own init.
         if (message.type === "result") {
           turnOpen = false;
-          pendingPrompts = Math.max(0, pendingPrompts - 1);
+          // A notification's result does not consume a prompt sent while it ran.
+          if (!notificationTurn) pendingPrompts = Math.max(0, pendingPrompts - 1);
+          notificationTurn = false;
         } else if (message.type === "system") {
           if (message.subtype === "host_input_folded") pendingPrompts = Math.max(0, pendingPrompts - message.count);
           if (message.subtype === "session_state_changed") turnOpen = message.state !== "idle";
-          if (message.subtype === "init" && sawTerminal) turnOpen = true;
+          if (message.subtype === "init" && sawTerminal) {
+            turnOpen = true;
+            notificationTurn = true;
+          }
         }
         yield message; // yield EVERY message, including every terminal result…
         if (message.type === "result") {

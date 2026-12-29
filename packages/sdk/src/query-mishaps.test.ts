@@ -206,7 +206,12 @@ test("leaving a query at its result interrupts nothing", async () => {
 });
 
 test("leaving after a result and a status keeps background work alive, but a new turn is interruptible", async () => {
-  for (const active of [false, true]) {
+  for (const scenario of ["idle", "active", "queued", "folded"] as const) {
+    const second = scenario === "queued" || scenario === "folded";
+    let sendSecond!: () => void;
+    const ready = new Promise<void>(resolve => { sendSecond = resolve; });
+    let sentSecond!: () => void;
+    const written = new Promise<void>(resolve => { sentSecond = resolve; });
     const sent: string[] = [];
     const waits: number[] = [];
     const runtime: SpawnedRuntimeProcess = {
@@ -217,8 +222,15 @@ test("leaving after a result and a status keeps background work alive, but a new
           { type: "system", subtype: "init" },
           { type: "result", subtype: "success", is_error: false },
           { type: "system", subtype: "status", status: null },
-          ...(active ? [{ type: "system", subtype: "init" }] : []),
+          ...(scenario === "idle" ? [] : [{ type: "system", subtype: "init" }]),
         ]) yield encodeFrame({ type: "data", message } as never);
+        if (second) {
+          sendSecond();
+          await written;
+          if (scenario === "folded") yield encodeFrame({ type: "data", message: { type: "system", subtype: "host_input_folded", count: 1 } } as never);
+          yield encodeFrame({ type: "data", message: { type: "result", subtype: "success", is_error: false } } as never);
+          yield encodeFrame({ type: "data", message: { type: "system", subtype: "status", status: null } } as never);
+        }
       })(),
       kill() {}, exited: new Promise(() => {}), pid: null,
     };
@@ -228,12 +240,21 @@ test("leaving after a result and a status keeps background work alive, but a new
       return real(() => {}, 0);
     }) as never);
     try {
-      async function* prompts() { yield "hello"; }
+      async function* prompts() {
+        yield "hello";
+        if (second) {
+          await ready;
+          yield "second";
+          sentSecond();
+        }
+      }
+      const stopAt = { idle: 3, active: 4, queued: 6, folded: 7 }[scenario];
+      const active = scenario === "active" || scenario === "queued";
       let count = 0;
       for await (const _ of query({ prompt: prompts(), options: options({ spawnClaudeCodeProcess: () => runtime }) })) {
-        if (++count === (active ? 4 : 3)) break;
+        if (++count === stopAt) break;
       }
-      expect(count).toBe(active ? 4 : 3);
+      expect(count).toBe(stopAt);
       expect(sent.join("").includes('"interrupt"')).toBe(active);
       expect(waits.includes(65_000)).toBe(active);
     } finally { timers.mockRestore(); }
