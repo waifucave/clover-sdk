@@ -27,6 +27,6 @@ The guest does not take the epoch from `policyRevision`: the host's epoch is a s
 
 - Creating the directory (PID 1, a native-side change).
 - The host's `planViewMounted` stays false until the native owner sends the epoch.
-- No native process starts in the unit tests; the Linux CI fixture (`scripts/guest-supervisor/verify.py`) has no plan-view case yet.
+- No native process starts in the unit tests; the Linux CI fixture (`scripts/guest-supervisor/verify.py`) runs the admission cases as root (`plan_view_cases.py`), without a native process or a service.
 
 The supervisor and tool-launcher change is recorded as `docs/research/guest-plan-view-DATA.patch` (the sixth delta in the `test_guided_guidance_view.py` chain).

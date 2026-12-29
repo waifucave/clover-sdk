@@ -1,5 +1,8 @@
 # Guided owner matrix 2: the successor one-run workflow
 
+> The workflow was removed since (`scripts/retired-workflows.test.ts`); this text is kept as
+> the record.
+
 `.github/workflows/guided-owner-matrix-holder-reviewed.yml` runs the 16-entry guided owner matrix once,
 as root, on a disposable `ubuntu-24.04-arm` runner. It is the successor to the spent first run
 (`docs/guided-owner-matrix-run.md`, run 39133771464, 11 pass + 1 skip on the earlier bytes). It adds the

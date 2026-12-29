@@ -39,6 +39,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Package READMEs: the organisation that owns the packages, the registries of the conformance package, and which package pins which.
 - SDK README: `WINTER_DISABLE_GIT_INSTRUCTIONS` is turned on by any value but a falsy one, and only a query with a prompt stream sees the `idle` state.
 - SDK README: the `/acp` subpath is listed with the others.
+- Documents: the plan view and Git settings cases that run on Linux are named, and the guided owner runs say that their workflows were removed.
 
 ## 0.0.164
 
