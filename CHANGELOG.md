@@ -40,6 +40,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - SDK README: `WINTER_DISABLE_GIT_INSTRUCTIONS` is turned on by any value but a falsy one, and only a query with a prompt stream sees the `idle` state.
 - SDK README: the `/acp` subpath is listed with the others.
 - Documents: the plan view and Git settings cases that run on Linux are named, and the guided owner runs say that their workflows were removed.
+- Messaging: with `notify_when_idle`, a subscription that fails after the message was delivered is reported beside the delivery, and a retry of the same call does not deliver the message again.
 
 ## 0.0.164
 
