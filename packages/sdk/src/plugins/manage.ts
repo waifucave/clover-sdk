@@ -260,7 +260,10 @@ async function withMarketplacesLock<T>(path: string, fn: () => Promise<T>): Prom
       acquired = true;
       break;
     } catch (err) {
-      if ((err as { code?: string } | undefined)?.code !== "EEXIST") throw err;
+      const code = (err as { code?: string } | undefined)?.code;
+      // No plugins folder yet: nothing is in it to guard, and the read inside `fn` finds no file.
+      if (code === "ENOENT") break;
+      if (code !== "EEXIST") throw err;
       await new Promise((r) => setTimeout(r, MARKETPLACES_LOCK_RETRY_DELAY_MS));
     }
   }
@@ -458,6 +461,7 @@ export async function updateMarketplace(o: PluginManagerOptions, name?: string):
   await withMarketplacesLock(path, async () => {
     const file = await readKnownMarketplacesFile(o);
     const names = name !== undefined ? [name] : Object.keys(file);
+    if (names.length === 0) return; // nothing known: nothing to refresh, and nothing to write
     for (const n of names) {
       const rec = knownMarketplace(file, n);
       if (rec === undefined) throw new PluginManagerError(`marketplace "${n}" is not known`);
