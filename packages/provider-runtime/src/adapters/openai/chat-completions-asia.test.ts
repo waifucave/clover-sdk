@@ -338,3 +338,18 @@ describe("Kimi's models", () => {
     }
   });
 });
+
+describe("answers that are not the usual shape", () => {
+  // https://platform.minimax.io/docs/api-reference/text/api/openapi-chat-openai.json: `base_resp` on the response.
+  test("MiniMax: a refusal sent as one JSON document on a 200 is told", async () => {
+    stubFetch({ status: 200, body: { id: "1", choices: null, base_resp: { status_code: 1004, status_msg: "login fail" } } });
+    const last = (await turn("minimax/MiniMax-M3")).at(-1)!;
+    expect(last.type === "error" ? [last.error.code, last.error.message] : last.type).toEqual(["auth", "login fail (1004)"]);
+  });
+  // "cached_tokens" beside prompt_tokens: https://platform.stepfun.ai/docs/en/api-reference/chat/chat-completion-create
+  test("StepFun: cache hits are counted as read from the cache", async () => {
+    stubFetch({ chunks: [chunk({ role: "assistant", content: "ok" }, "stop"), { id: "1", choices: [], usage: { prompt_tokens: 100, cached_tokens: 80, completion_tokens: 5, total_tokens: 105 } }] });
+    const usage = (await turn("stepfun/step-5")).find((e) => e.type === "usage");
+    expect(usage).toMatchObject({ inputTokens: 20, cacheReadTokens: 80, outputTokens: 5 });
+  });
+});
