@@ -26,6 +26,8 @@ interface SmallDefault {
   ceiling: number;
   /** What it asks for where the row states neither an output limit nor a context window. */
   unknown: number;
+  /** The host caps each model's limit by its own maximum, so a row that states none is asked for `unknown` whatever its window. */
+  cappedPerModel?: true;
 }
 
 const SMALL_DEFAULTS: ReadonlyMap<string, SmallDefault> = new Map([
@@ -33,8 +35,9 @@ const SMALL_DEFAULTS: ReadonlyMap<string, SmallDefault> = new Map([
   ["cloudflare-workers-ai", { ceiling: 16_384, unknown: 4096 }],
   // "Default value is 2048 tokens if not specified" (https://docs.fireworks.ai/guides/querying-text-models).
   ["fireworks", { ceiling: 32_768, unknown: 16_384 }],
-  // Per model, 1024 on some pages and 4096 on others (https://docs.api.nvidia.com/nim/reference/google-codegemma-7b-infer).
-  ["nvidia", { ceiling: 16_384, unknown: 4096 }],
+  // Per model, 512 to 4096 (https://docs.api.nvidia.com/nim/reference/google-codegemma-7b-infer), each with its own
+  // maximum, 8192 on some (.../meta-llama-3_2-90b-vision-instruct-infer).
+  ["nvidia", { ceiling: 8192, unknown: 4096, cappedPerModel: true }],
 ]);
 
 /** Room kept for what a chat template adds around the messages. */
@@ -56,7 +59,7 @@ export function hostOutputDefault(providerId: string, descriptor: WinterModelDes
   if (host === undefined) return undefined;
   const window = descriptor?.contextWindow?.value;
   const stated = descriptor?.maxOutputTokens?.value;
-  const limit = Math.min(host.ceiling, stated ?? (window === undefined ? host.unknown : host.ceiling));
+  const limit = Math.min(host.ceiling, stated ?? (window === undefined || host.cappedPerModel ? host.unknown : host.ceiling));
   if (window === undefined) return limit;
   const estimate = Math.ceil(new TextEncoder().encode(JSON.stringify(prompt).replace(/data:[^"]*;base64,[^"]*/g, "")).length / 3);
   return Math.min(limit, Math.max(LEAST_OUTPUT, window - estimate - ESTIMATE_HEADROOM));

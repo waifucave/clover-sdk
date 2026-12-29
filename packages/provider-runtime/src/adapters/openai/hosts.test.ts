@@ -58,7 +58,13 @@ describe("the output limit a host is told", () => {
     const fireworks = await sent("fireworks", "deepseek-v4-pro");
     expect(fireworks["max_tokens"] ?? fireworks["max_completion_tokens"]).toBe(32_768);
     expect((await sent("nvidia", "meta/llama-3.1-8b-instruct"))["max_tokens"]).toBe(4096);
-    expect((await sent("nvidia", "deepseek-ai/deepseek-v4.1-flash"))["max_tokens"]).toBe(16_384);
+    expect((await sent("nvidia", "deepseek-ai/deepseek-v4.1-flash"))["max_tokens"]).toBe(8192);
+  });
+
+  test("an NVIDIA model whose row states no limit is not asked for more than a page allows", async () => {
+    // "maximum": 8192 (https://docs.api.nvidia.com/nim/reference/meta-llama-3_2-90b-vision-instruct-infer).
+    expect((await sent("nvidia", "meta/llama-3.2-90b-vision-instruct"))["max_tokens"]).toBe(4096);
+    expect((await sent("nvidia", "google/gemma-4-31b-it"))["max_tokens"]).toBe(4096);
   });
 
   test("the host's own limit is sent as it is", async () => {
