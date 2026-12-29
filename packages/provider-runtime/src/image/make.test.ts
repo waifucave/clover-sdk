@@ -123,6 +123,8 @@ describe("no picture is made", () => {
     const e = await make("openai/gpt-image-2.6-flare", p.url).then(() => undefined, (x: Error & { code?: string; retryable?: boolean }) => x);
     expect([e?.code, e?.retryable, e?.message]).toEqual(["capability", false, "GPT Image 2.6 Flare refused the request (moderation_blocked)"]);
     await expect(make("openai/gpt-image-2.6-flare", p.url)).rejects.toMatchObject({ code: "bad_request" });
+    const google = provider({ promptFeedback: { blockReason: "PROHIBITED_CONTENT" } });
+    await expect(make("google/gemini-nano-banana-3", google.url)).rejects.toMatchObject({ code: "capability", retryable: false });
   });
 
   test("a connection that stalls in the middle of a picture ends", async () => {

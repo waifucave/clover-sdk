@@ -50,7 +50,7 @@ describe("the image catalogue", () => {
     expect(row("ideogram/ideogram-4-5")!.takes).toEqual({ images: 5, mask: true });
     for (const id of ["openrouter/openai/gpt-image-2.6-sunburst", "openrouter/openai/gpt-image-2.6-flare"]) expect(row(id)!.tokens).toEqual({ textIn: 5, imageIn: 8, imageOut: 30 });
     // xAI's pages give one figure a model and no price for a picture that is given.
-    expect(row("xai/grok-imagine-image-2.0")!.price).toEqual([{ usd: 0.04, size: "1k", quality: "low" }]);
+    expect(row("xai/grok-imagine-image-2.0")!.price).toEqual([{ usd: 0.04 }]);
     expect(row("xai/grok-imagine-image")!.price).toEqual([{ usd: 0.02 }]);
     expect(IMAGE_MODELS.filter((m) => m.provider === "xai" && m.perInputImageUsd !== undefined)).toEqual([]);
   });
