@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- The adapter contract gains an optional `contextWindow` on an error and on a usage event (additive).
 - A local Ollama is spoken to on its own chat API and asked to refuse rather than cut a conversation that doesn't fit. Where its window is smaller than 32k the model is loaded at 32k (or its own maximum); a larger window of the person's own is kept. A model that can't hold the instructions, or can't be loaded, ends the turn with a plain sentence and a `provider_error_code` (`local_model_window_too_small`, `local_model_load_failed`). A release before 0.12.6 keeps the earlier way, with the window read before the turn.
 
 ## 0.0.164
