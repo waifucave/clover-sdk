@@ -61,6 +61,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A runtime stopped by SIGTERM or SIGINT in the middle of a turn takes the command its tool is running with it, as it does background commands. With no turn running, a hook or a stdio tool server is left to finish, as before.
 - `query()`: with a custom transport whose `stdin.write` throws because the runtime is gone, the host's prompt stream is closed (its `return()` is called) and no further prompt is asked for.
 - The review before a model switch reads a compaction boundary without its summary as resuming does: it cuts nothing, and the turns before it count.
+- The runtime's wait for its last output to be taken ends when nobody has taken any of it for ten minutes. A host that kept the pipe open and stopped reading held it forever.
 - MCP: a server that connects but whose tool list cannot be read no longer leaves its process running.
 - MCP: a server whose process exits while connected is reported as failed, with the last it wrote to stderr, and its tools are withdrawn until it is reconnected; the call that met it says so. A server that is switched off stays disabled when its process exits, and is started again when it is switched on.
 - MCP: a tool result that carries only structured content reaches the model as that JSON instead of as an empty answer.

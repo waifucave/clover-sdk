@@ -35,6 +35,7 @@ import { linuxConfineMain } from "./workflows/linux-confinement.ts";
 import { killAllTaskProcessGroups } from "./tools/impl/background-task-runtime.ts";
 import { stopViolationReaders } from "./sandbox/violations.ts";
 import { sweepLinuxRuns } from "./sandbox/linux-runs.ts";
+import { CountedOutput } from "./unread-output.ts";
 import { liveProcessGroups, type ProcessGroupKind } from "./process-groups.ts";
 
 // stdin as text chunks for `runEmbeddedSession`, which owns the framing (the one shared codec). The
@@ -315,13 +316,8 @@ process.once("exit", stopViolationReaders);
 // The parent's death stops the session, mid-turn included (see `stopOnParentDeath`).
 const parentGone = new AbortController();
 stopOnParentDeath(process.argv, () => sessionPhase, parentGone);
-// `process.exit` throws away what is still queued for stdout, and a pipe takes only what its reader has made room
-// for: a long result, or a host that reads slowly, lost its last frames. So each write is counted until it is out
-// (its callback; an empty write's fires at once and says nothing about the ones before it), and the exit below
-// waits for the last. A reader that has closed its end answers with an error, and a host that died ends the wait:
-// neither holds the process.
-let unwritten = 0;
-let allWritten: (() => void) | undefined;
+// The exit below waits for what was written and not taken yet, as long as somebody takes it (unread-output.ts).
+const output = new CountedOutput(process.stdout);
 // Task 8's persistence default, the production provider inputs, the child-engine factory and the
 // fatal-line-then-exit-1 path all live in `runEmbeddedSession` now (see embedded.ts). stdout is the
 // frame stream exclusively; every diagnostic goes to stderr (WS-04 §2/§6).
@@ -329,13 +325,7 @@ const code = await runEmbeddedSession({
   argv: process.argv,
   env: process.env,
   input: stdinChunks(),
-  write: (chunk) => {
-    unwritten += 1;
-    process.stdout.write(chunk, () => {
-      unwritten -= 1;
-      if (unwritten === 0) allWritten?.();
-    });
-  },
+  write: (chunk) => output.write(chunk),
   writeErr: (chunk) => {
     process.stderr.write(chunk);
   },
@@ -344,11 +334,5 @@ const code = await runEmbeddedSession({
     sessionPhase = phase;
   },
 });
-if (unwritten > 0 && !parentGone.signal.aborted) {
-  await new Promise<void>((resolve) => {
-    allWritten = resolve;
-    parentGone.signal.addEventListener("abort", () => resolve(), { once: true });
-    process.stdout.once("error", () => resolve());
-  });
-}
+await output.taken(parentGone.signal);
 process.exit(parentGone.signal.aborted ? PARENT_GONE_EXIT_CODE : code);
