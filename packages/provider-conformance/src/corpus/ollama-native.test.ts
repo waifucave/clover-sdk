@@ -18,6 +18,8 @@ interface Fake {
   loads?: (numCtx: number | undefined) => string | undefined;
   /** What `/api/chat` answers in Ollama's place, for an address that is not all Ollama. */
   chat?: () => Response;
+  /** Why the answer ends, and how many tokens it is. */
+  ends?: { reason: string; tokens: number };
   /** How many reads of `/api/version` and `/api/ps` fail before one answers. */
   versionFails?: number;
   psFails?: number;
@@ -73,7 +75,7 @@ function serve(fake: Fake) {
     held = Math.min(numCtx ?? fake.own, fake.most ?? Number.MAX_SAFE_INTEGER);
     kept = time + 5 * MINUTE;
     if (fake.prompt >= held) return Response.json({ error: TOO_LONG }, { status: 400 });
-    return new Response(`${JSON.stringify({ model: "llama3.2", message: { content: "hello" }, done: false })}\n${JSON.stringify({ model: "llama3.2", message: { content: "" }, done: true, done_reason: "stop", prompt_eval_count: fake.prompt, eval_count: 2 })}\n`);
+    return new Response(`${JSON.stringify({ model: "llama3.2", message: { content: "hello" }, done: false })}\n${JSON.stringify({ model: "llama3.2", message: { content: "" }, done: true, done_reason: fake.ends?.reason ?? "stop", prompt_eval_count: fake.prompt, eval_count: fake.ends?.tokens ?? 2 })}\n`);
   }) as unknown as typeof fetch;
   return {
     paths,
@@ -199,10 +201,10 @@ describe("an address that does not speak Ollama's own API", () => {
     expect(server.paths).not.toContain("/v1/chat/completions");
   });
 
-  test("the address is tried again after ten minutes", async () => {
+  test("the address is tried again after half an hour", async () => {
     const server = serve({ own: 4096, prompt: 100, chat: () => new Response("no", { status: 404 }) });
     await turn();
-    time += 11 * MINUTE;
+    time += 31 * MINUTE;
     await turn();
     expect(chats(server)).toBe(2);
   });
@@ -231,15 +233,15 @@ describe("the 32k a small window needed", () => {
     expect(events.find((e) => e.type === "usage")).toMatchObject({ contextWindow: 131_072 });
   });
 
-  test("stays through an idle unload for ten minutes, then is looked at again", async () => {
+  test("stays through an idle unload for half an hour, then is looked at again", async () => {
     const server = serve({ own: 4096, prompt: 9000 });
     await turn();
     server.unload();
-    time += 6 * MINUTE;
+    time += 20 * MINUTE;
     await turn();
     expect(server.windows()).toEqual([undefined, 32_768, 32_768]);
     server.unload();
-    time += 11 * MINUTE;
+    time += 31 * MINUTE;
     await turn();
     expect(server.windows()).toEqual([undefined, 32_768, 32_768, undefined, 32_768]);
   });
@@ -276,6 +278,31 @@ describe("the 32k a small window needed", () => {
     expect(last).not.toHaveProperty("error.contextWindow");
     expect(silent.windows()).toEqual([undefined]);
   });
+});
+
+describe("a window under 32k that was not asked for", () => {
+  test("is not reported, so the engine does not hold the conversation inside it", async () => {
+    serve({ own: 4096, prompt: 100 });
+    expect((await turn()).find((e) => e.type === "usage")).not.toHaveProperty("contextWindow");
+  });
+
+  test("that cut an answer short is asked larger next time", async () => {
+    const server = serve({ own: 4096, prompt: 4000, ends: { reason: "length", tokens: 96 } });
+    await turn();
+    await turn();
+    expect(server.windows()).toEqual([undefined, 32_768]);
+  });
+});
+
+test("an Ollama that updated itself is spoken to on its own API after half an hour", async () => {
+  const fake: Fake = { own: 65_536, prompt: 100, version: "0.12.5" };
+  const server = serve(fake);
+  await turn();
+  fake.version = "0.40.26";
+  expect(said(await turn())).toBe("old way");
+  time += 31 * MINUTE;
+  expect(said(await turn())).toBe("hello");
+  expect(server.paths.filter((p) => p === "/api/chat")).toHaveLength(2);
 });
 
 describe("a version that can't be read", () => {

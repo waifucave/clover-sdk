@@ -3,7 +3,7 @@
 // that does not fit is refused, never cut; under 32k it is then asked for once more with a window of 32k (the server
 // clamps that to what the model holds), and that window goes with later requests, because another one would load the
 // model again. It is looked at again when the model is no longer loaded and either the server was restarted or the
-// number is ten minutes old. An address without Ollama's own API (a proxy, another server) gets the ordinary turn.
+// number is half an hour old. An address without Ollama's own API (a proxy, another server) gets the ordinary turn.
 
 import { ProviderRequestError, fetchDocument } from "../../http.ts";
 import { createRetryPolicy } from "../../retry.ts";
@@ -37,7 +37,7 @@ const LOAD_HEADER_TIMEOUT_MS = 10 * 60_000;
 const LOAD_FAILURE = /requires more system memory|unable to load|failed to load|out of memory|insufficient memory|unable to allocate|llama runner process/i;
 
 /** How long a learned fact is acted on before it is looked at again. */
-const LOOK_AGAIN_MS = 10 * 60_000;
+const LOOK_AGAIN_MS = 30 * 60_000;
 /** The statuses of a path that isn't there, and Ollama's own 404, which is about the model. */
 const NO_SUCH_PATH = new Set([404, 405, 501]);
 const MODEL_NOT_FOUND = /model ['"][^'"]+['"] not found/i;
@@ -174,8 +174,16 @@ export async function* ollamaTurn(
   };
   const learnt = servers.get(server.root);
   if (learnt?.kind === "older") {
-    yield* olderWay();
-    return;
+    // It may have updated itself since.
+    if (clock() - learnt.at >= LOOK_AGAIN_MS) {
+      const version = await versionOf(server);
+      if (version !== undefined && !olderThan(version, FIRST_WITH_NO_CUT)) servers.delete(server.root);
+      else if (version !== undefined) learnt.at = clock();
+    }
+    if (servers.has(server.root)) {
+      yield* olderWay();
+      return;
+    }
   }
   if (learnt?.kind === "no-native") {
     if (clock() - learnt.at < LOOK_AGAIN_MS) {
@@ -271,14 +279,23 @@ export async function* ollamaTurn(
       return;
     }
     const format = { ollama: true };
+    // A window under 32k that nobody asked for is not told: the engine would compact to it, and the refusal that has 32k
+    // asked for would never come. One that cut an answer short has 32k asked for from the next request.
+    let filled = false;
     for await (const event of readOllamaStream(response.body, { stallTimeoutMs: ctx.stallTimeoutMs, notOllama: () => (format.ollama = false), ...(req.signal !== undefined ? { signal: req.signal } : {}) })) {
       retry.commit();
       if (event.type === "usage") {
         const held = await holding(server, req.model);
         const learned = models.get(key);
         if (learned !== undefined && held?.keptUntil !== undefined) learned.keptUntil = held.keptUntil;
-        yield held?.window !== undefined ? { ...event, contextWindow: held.window } : event;
-      } else yield event;
+        const window = held?.window;
+        const unasked = sentWindow === undefined && window !== undefined && window < OLLAMA_WINDOW;
+        filled = unasked && event.inputTokens + event.outputTokens >= window - 1;
+        yield window !== undefined && !unasked ? { ...event, contextWindow: window } : event;
+      } else {
+        if (filled && event.type === "done" && event.stopReason === "max_tokens") models.set(key, { numCtx: OLLAMA_WINDOW, at: clock() });
+        yield event;
+      }
     }
     if (!format.ollama) {
       servers.set(server.root, { kind: "no-native", at: clock() });

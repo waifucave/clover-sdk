@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 /** An Ollama holding `llama3.2` at `window()` tokens of its own, which refuses what doesn't fit; each answer reports `usage()` prompt tokens. */
-function ollama(window: () => number, usage: (turn: number) => number = () => 100, most = Number.MAX_SAFE_INTEGER, loads: (numCtx: number | undefined) => string | undefined = () => undefined, states = true): Array<Record<string, any>> {
+function ollama(window: () => number, usage: (turn: number, prompt: number) => number = () => 100, most = Number.MAX_SAFE_INTEGER, loads: (numCtx: number | undefined) => string | undefined = () => undefined, states = true): Array<Record<string, any>> {
   const answered: Array<Record<string, any>> = [];
   let held = window();
   forgetOllama();
@@ -43,7 +43,7 @@ function ollama(window: () => number, usage: (turn: number) => number = () => 10
     held = Math.min(numCtx ?? window(), most);
     if (estimatePromptTokens(body.messages) >= held) return Response.json({ error: "the prompt is longer than the context length currently available to the model" }, { status: 400 });
     answered.push(body);
-    return new Response(`${JSON.stringify({ message: { content: `answer ${answered.length}` }, done: true, done_reason: "stop", prompt_eval_count: usage(answered.length), eval_count: 2 })}\n`);
+    return new Response(`${JSON.stringify({ message: { content: `answer ${answered.length}` }, done: true, done_reason: "stop", prompt_eval_count: usage(answered.length, estimatePromptTokens(body.messages)), eval_count: 2 })}\n`);
   }) as unknown as typeof fetch;
   return answered;
 }
@@ -159,6 +159,19 @@ describe("the engine works at the window the server states", () => {
     const s = session();
     const result = await s.turn(words(12_000));
     expect(result).toMatchObject({ is_error: true, provider_error_code: "local_model_load_failed", result: "This computer couldn't load llama3.2 with room for 32,768 tokens. Choose a smaller model for this bot." });
+    await s.end();
+  });
+
+  test("a small window of the server's own is not what the conversation is compacted to: it grows past it, at 32k", async () => {
+    // Each answer counts the prompt it was given, as the server does.
+    const bodies = ollama(() => 4096, (_, prompt) => prompt);
+    const s = session();
+    await s.turn("hello");
+    // The second leaves about 3900 tokens: inside 4096, and past the point where a window of 4096 is compacted to.
+    for (const word of ["alfa ", "beta ", "gama "]) expect(await s.turn(words(1950, word))).toMatchObject({ is_error: false });
+    expect(s.compaction.calls).toBe(0);
+    expect(bodies.at(-1)!.options?.num_ctx).toBe(32_768);
+    expect(await s.window()).toBe(32_768);
     await s.end();
   });
 
