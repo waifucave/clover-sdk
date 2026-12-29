@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- `query()`: a prompt stream that throws ends the query with that error, once the turns already sent have finished. It waited for input forever.
+
 ## 0.0.164
 
 - OpenAI adapters: a turn whose reader leaves while a retry waits, or while the request is still open, ends that work, as on the other adapters.
