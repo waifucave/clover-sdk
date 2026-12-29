@@ -9,7 +9,7 @@ import { keyedTransport } from "../adapter-interface/keyed-bridge.ts";
 import type { KeyedFetch, KeyedFetchInit } from "../adapter-interface/types.ts";
 import { ProviderRequestError, runWithProviderTransport } from "../http.ts";
 import { keyTrouble, keyless, type SpeechHandlerContext } from "../speech/plugin-words.ts";
-import { imageRequestTrouble, makeImages, type GivenImage, type ImageRequest } from "./make.ts";
+import { imageRequestTrouble, makeImages, noPicture, type GivenImage, type ImageRequest } from "./make.ts";
 
 /** What these handlers use of the host's handler context. */
 export type ImageHandlerContext = SpeechHandlerContext;
@@ -74,7 +74,7 @@ export interface ImageAsked {
 /** The first line of what `draw` sends, as JSON; the pictures' bytes follow it in this order, with nothing between. */
 export type ImageDrawn =
   | { model: string; images: { format: ImageFormat; bytes: number }[]; costUsd?: number }
-  /** `billed: "maybe"`: the provider was asked and no answer came that says what became of it. */
+  /** `billed: "maybe"`: the provider was asked, and nothing says that it doesn't bill this. */
   | { refused: string; billed?: "maybe" };
 
 /** A free request that asks for the key. */
@@ -109,24 +109,29 @@ function sized(body: KeyedFetchInit["body"] | undefined): KeyedFetchInit["body"]
   });
 }
 
-/** Why it came to nothing, as the person can act on it. */
+const sentence = (s: string): string => (/[.!?…]$/.test(s) ? s : `${s}.`);
+
+/** Why it came to nothing, as the person can act on it: in the provider's own words where it gave some. */
 function whyNoPicture(err: unknown, name: string, title: string): { refused: string; billed?: "maybe" } {
   const e = err instanceof ProviderRequestError ? err : undefined;
+  const { words, ran } = noPicture(err);
+  const why = (lead: string, otherwise: string): string => (words === undefined ? otherwise : sentence(`${lead}: ${words}`));
   if (e?.code === "auth" && e.status === undefined) return { refused: `To draw, ${keyless(name)}.` };
-  if (e?.code === "billing") return { refused: `Your ${name} account has no credit left.` };
+  if (e?.code === "billing") return { refused: why(`Your ${name} account can't pay for this`, `Your ${name} account has no credit left.`) };
+  // The provider's sentence here can hold a part of the key.
   if (e?.status === 401) return { refused: `${name} didn't take your key.` };
-  if (e?.status === 403 || e?.status === 404) return { refused: `${name} doesn't let your account draw with ${title}.` };
-  if (e?.code === "rate_limit") return { refused: `${name} is busy. Try again in a moment.` };
-  if (e?.code === "network" || e?.code === "timeout" || e?.code === "stall" || e?.code === "server") {
+  if (e?.status === 404 || (e?.status === 403 && e.code === "auth")) return { refused: why(`${name} doesn't let your account draw with ${title}`, `${name} doesn't let your account draw with ${title}.`) };
+  if (e?.code === "rate_limit") return { refused: why(`${name} didn't take the request now`, `${name} is busy. Try again in a moment.`) };
+  // What has no code of its own broke off on the way: the request was sent.
+  if (e === undefined || e.code === "network" || e.code === "timeout" || e.code === "stall" || e.code === "server") {
     return { refused: `${name} didn't finish the picture. It may still be billed, so it wasn't asked for again.`, billed: "maybe" };
   }
-  if (e?.code === "capability") {
-    const blocked = /\((moderation_blocked|[A-Z_]*(?:SAFETY|PROHIBITED|BLOCK|RECITATION)[A-Z_]*)\)$/.exec(e.message)?.[1];
-    return { refused: blocked === undefined ? `${e.message}.` : `${name} refused to draw this: it is against its rules.` };
+  const billed = ran === true ? { billed: "maybe" as const } : {};
+  if (e.code === "capability") {
+    const blocked = /\((moderation_blocked|[A-Z_]*(?:SAFETY|PROHIBITED|BLOCK|RECITATION)[A-Z_]*)\)$/.test(e.message);
+    return { refused: blocked ? why(`${name} refused to draw this`, `${name} refused to draw this: it is against its rules.`) : why(e.message, `${e.message}.`), ...billed };
   }
-  // The maker's own words about a request it didn't take.
-  const said = /"message"\s*:\s*"((?:[^"\\]|\\.){1,240})"/.exec(e?.message ?? "")?.[1]?.replace(/\\(.)/g, "$1");
-  return { refused: said === undefined ? `${name} didn't take the request.` : `${name} didn't take the request: ${said}` };
+  return { refused: why(`${name} didn't take the request`, `${name} didn't take the request.`) };
 }
 
 export function imagePluginHandlers(o: ImagePluginOptions): {

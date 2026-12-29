@@ -62,10 +62,10 @@ describe("a model plugin's picture handlers", () => {
   test("each refusal is one plain sentence, asked for once", async () => {
     const error = (status: number, code: string, message: string) => Response.json({ error: { message, code, type: "invalid_request_error" } }, { status });
     const cases: [Response | object, unknown][] = [
-      [error(400, "moderation_blocked", "rejected"), { refused: "OpenAI refused to draw this: it is against its rules." }],
-      [error(429, "insufficient_quota", "You exceeded your current quota"), { refused: "Your OpenAI account has no credit left." }],
+      [error(400, "moderation_blocked", "rejected"), { refused: "OpenAI refused to draw this: rejected." }],
+      [error(429, "insufficient_quota", "You exceeded your current quota"), { refused: "Your OpenAI account can't pay for this: You exceeded your current quota." }],
       [error(401, "invalid_api_key", "bad key"), { refused: "OpenAI didn't take your key." }],
-      [error(400, "invalid_value", "Invalid size for this request"), { refused: "OpenAI didn't take the request: Invalid size for this request" }],
+      [error(400, "invalid_value", "Invalid size for this request"), { refused: "OpenAI didn't take the request: Invalid size for this request." }],
       [error(500, "server_error", "oops"), { refused: "OpenAI didn't finish the picture. It may still be billed, so it wasn't asked for again.", billed: "maybe" }],
     ];
     for (const [answer, said] of cases) {
@@ -78,6 +78,34 @@ describe("a model plugin's picture handlers", () => {
     const size = host();
     expect((await drawn(google, { model: "google/gemini-nano-banana-3", prompt: "x", size: "3K" }, size.ctx))[0]).toEqual({ refused: "Gemini Nano Banana 3 doesn't make pictures of the size \"3K\"." });
     expect(size.calls).toEqual([]);
+  });
+
+  test("the provider's own words are passed on whole, however long, and as they were written", async () => {
+    const h = (status: number, code: string, message: string) => host(Response.json({ error: { message, code } }, { status }));
+    const say = async (handlers: typeof openai, model: string, ctx: ImageHandlerContext) => ((await drawn(handlers, { model, prompt: "a red boat" }, ctx))[0] as { refused: string }).refused;
+    const flare = "openai/gpt-image-2.6-flare", banana = "google/gemini-nano-banana-3";
+    const verify = `Your organization must be verified to use this model. ${"Open the organization's settings and follow the steps there. ".repeat(4)}It can take 15 minutes.`;
+    expect(await say(openai, flare, h(403, "forbidden", verify).ctx)).toBe(`OpenAI doesn't let your account draw with GPT Image 2.6 Flare: ${verify}`);
+    expect(await say(openai, flare, h(400, "invalid_value", 'The value "x" isn’t\nknown').ctx)).toBe('OpenAI didn\'t take the request: The value "x" isn’t known.');
+    expect(await say(google, banana, h(429, "RESOURCE_EXHAUSTED", "Your plan has no pictures in it.").ctx)).toBe("Google didn't take the request now: Your plan has no pictures in it.");
+    expect(await say(openai, flare, h(401, "invalid_api_key", "Incorrect API key provided: abc***xyz").ctx)).toBe("OpenAI didn't take your key.");
+    expect(await say(openai, flare, h(404, "model_not_found", "").ctx)).toBe("OpenAI doesn't let your account draw with GPT Image 2.6 Flare.");
+    expect(await say(openai, flare, h(400, "invalid_value", `The key sk-proj-${"a1B2".repeat(12)} is odd`).ctx)).toBe("OpenAI didn't take the request.");
+  });
+
+  test("an answer without a picture says what the provider wrote in its place, and that it may be billed", async () => {
+    const say = async (answer: object) => (await drawn(google, { model: "google/gemini-nano-banana-3", prompt: "x" }, host(answer).ctx))[0];
+    expect(await say({ candidates: [{ finishReason: "STOP", content: { parts: [{ thought: true, text: "hm" }, { text: "I can only draw boats." }] } }] })).toEqual({ refused: "Gemini Nano Banana 3 made no picture (STOP): I can only draw boats.", billed: "maybe" });
+    expect(await say({ candidates: [{ finishReason: "IMAGE_SAFETY", finishMessage: "The picture was held back" }] })).toEqual({ refused: "Google refused to draw this: The picture was held back.", billed: "maybe" });
+    expect(await say({ promptFeedback: { blockReason: "OTHER", blockReasonMessage: "Not this one" } })).toEqual({ refused: "Gemini Nano Banana 3 made no picture (OTHER): Not this one." });
+  });
+
+  test("a connection that breaks in the middle of a picture says that it may be billed, and is asked for once", async () => {
+    let n = 0;
+    const cut = new ReadableStream<Uint8Array>({ pull(c) { if (n++ === 0) c.enqueue(new TextEncoder().encode('{"data":[{"b64_json":"AQ')); else c.error(new TypeError("terminated")); } });
+    const h = host(new Response(cut, { headers: { "content-type": "application/json" } }));
+    expect((await drawn(openai, { model: "openai/gpt-image-2.6-flare", prompt: "a red boat" }, h.ctx))[0]).toMatchObject({ billed: "maybe" });
+    expect(h.calls.length).toBe(1);
   });
 
   test("a quote without a size is for the size Google draws unasked", () => {

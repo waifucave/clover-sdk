@@ -24,6 +24,10 @@ export interface ImageWireAnswer {
   images: { bytes: Uint8Array; format: ImageFormat }[];
   /** Why there is none, as the provider names it. */
   why?: string;
+  /** What the provider wrote in place of a picture. */
+  said?: string;
+  /** The model ran, so an answer without a picture may be billed too. */
+  ran?: true;
   /** From the tokens the answer counts, at the row's prices. */
   costUsd?: number;
 }
@@ -65,8 +69,8 @@ const openai: ImageWire = {
     const u = j.usage as { input_tokens_details?: { text_tokens?: unknown; image_tokens?: unknown } | null; output_tokens?: unknown } | null | undefined;
     const words = u?.input_tokens_details?.text_tokens, given = u?.input_tokens_details?.image_tokens, drawn = u?.output_tokens;
     // A count that isn't there isn't nothing: the cost is then not known.
-    if (m.tokens === undefined || !counted(words) || !counted(given) || !counted(drawn)) return { images };
-    return { images, costUsd: (words * (m.tokens.textIn ?? m.tokens.imageIn) + given * m.tokens.imageIn + drawn * m.tokens.imageOut) / 1e6 };
+    if (m.tokens === undefined || !counted(words) || !counted(given) || !counted(drawn)) return { images, ran: true };
+    return { images, ran: true, costUsd: (words * (m.tokens.textIn ?? m.tokens.imageIn) + given * m.tokens.imageIn + drawn * m.tokens.imageOut) / 1e6 };
   },
 };
 
@@ -86,10 +90,11 @@ const google: ImageWire = {
     };
   },
   answer: (m, j) => {
-    const blocked = (j.promptFeedback as { blockReason?: unknown } | undefined)?.blockReason;
-    if (!Array.isArray(j.candidates)) return text(blocked) ? { images: [], why: blocked } : undefined;
-    const candidates = j.candidates as { finishReason?: unknown; content?: { parts?: unknown } }[];
-    const parts = candidates.flatMap((c) => (Array.isArray(c?.content?.parts) ? (c.content.parts as { thought?: unknown; inlineData?: { mimeType?: unknown; data?: unknown } }[]) : []));
+    const feedback = j.promptFeedback as { blockReason?: unknown; blockReasonMessage?: unknown } | null | undefined;
+    const blocked = feedback?.blockReason;
+    if (!Array.isArray(j.candidates)) return text(blocked) ? { images: [], why: blocked, ...(text(feedback?.blockReasonMessage) ? { said: feedback.blockReasonMessage } : {}) } : undefined;
+    const candidates = j.candidates as { finishReason?: unknown; finishMessage?: unknown; content?: { parts?: unknown } }[];
+    const parts = candidates.flatMap((c) => (Array.isArray(c?.content?.parts) ? (c.content.parts as { thought?: unknown; text?: unknown; inlineData?: { mimeType?: unknown; data?: unknown } }[]) : []));
     const images = parts.flatMap((p) => {
       // The drafts it thinks with come as pictures too.
       if (p?.thought === true || !text(p?.inlineData?.data)) return [];
@@ -97,7 +102,9 @@ const google: ImageWire = {
       return format === undefined ? [] : [{ bytes: new Uint8Array(Buffer.from(p.inlineData.data, "base64")), format }];
     });
     const reason = blocked ?? candidates[0]?.finishReason;
-    const why = images.length === 0 && text(reason) ? { why: reason } : {};
+    const wrote = parts.flatMap((p) => (p?.thought !== true && text(p?.text) ? [p.text] : [])).join(" ");
+    const said = [feedback?.blockReasonMessage, candidates[0]?.finishMessage, wrote].find(text);
+    const why = { ...(candidates.length > 0 ? { ran: true as const } : {}), ...(images.length === 0 && text(reason) ? { why: reason } : {}), ...(images.length === 0 && said !== undefined ? { said } : {}) };
     const u = j.usageMetadata as { promptTokenCount?: unknown; candidatesTokenCount?: unknown; candidatesTokensDetails?: Counted[]; thoughtsTokenCount?: unknown } | undefined;
     const drawn = Array.isArray(u?.candidatesTokensDetails) ? u.candidatesTokensDetails.filter((d) => d?.modality === "IMAGE").reduce((n, d) => n + num(d.tokenCount), 0) : 0;
     if (m.tokens === undefined || u === undefined || drawn === 0 || !counted(u.promptTokenCount) || !counted(u.candidatesTokenCount)) return { images, ...why };
