@@ -3078,6 +3078,7 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
   // applies here identically. No `sessionBypassEnabled` gate here (judgment call, documented):
   // unlike §6.8's critical-removal row, WS-07 §6.5's own exploratory-shell sentence names no
   // bypass carve-out for this specific bucket.
+  let reviewReason: string | undefined;
   if (policy.mode === "plan" && isAutoModeDuringPlanEnabled(ctx)) {
     const verdict = await ctx.autoEngine.classify(effectiveCall, ctx);
     if (verdict.verdict === "allow") {
@@ -3092,12 +3093,15 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
         ...(carriedTransform !== undefined ? { transformedInput: carriedTransform } : {}),
       };
     }
-    // "no_verdict" -- falls through to stage 6 below, unchanged.
+    // Keep provider diagnostics private. This text is for an existing approval prompt.
+    reviewReason = verdict.fallbackToPrompt
+      ? "Automatic review is paused after repeated blocks. Please review this action."
+      : "The automatic review returned no decision. Please review this action.";
   }
 
   // --- Stage 6: canUseTool -------------------------------------------------------------------
   const stage6Meta: PromptStageMeta = {
-    decisionReason: shellGate?.reason ?? "unmatched action reached the prompt stage",
+    decisionReason: shellGate?.reason ?? reviewReason ?? "unmatched action reached the prompt stage",
     ...(effectiveCall.toolUseId !== undefined ? { toolUseID: effectiveCall.toolUseId } : {}),
     ...(effectiveCall.agentId !== undefined ? { agentID: effectiveCall.agentId } : {}),
   };

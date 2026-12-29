@@ -1997,6 +1997,22 @@ describe("Task 12 — auto mode arm: broad-allow suspension at stage 5 (WS-07 §
 });
 
 describe("Task 12 — auto mode arm: 3-consecutive/20-total fallback, end-to-end through evaluate() (WS-07 §10.5)", () => {
+  test("a plan command with no reviewer verdict asks once and explains why approval is needed", async () => {
+    for (const reasonCode of ["provider_error", "timeout", "refusal"]) {
+      const classifier = createScriptedClassifier({ verdict: "no_verdict", reasonCode });
+      const prompt = spyPromptStage(() => ({ decision: "deny", message: "Later" }));
+      const ctx = baseCtx({
+        policy: policy({ mode: "plan" }), promptStage: prompt.stage,
+        autoEngine: createAutoEngine({ sessionId: "review", classifier }),
+      });
+      const result = await evaluate(call("Bash", { command: "npm test" }), ctx);
+      expect(result).toMatchObject({ decision: "deny", mechanism: "canUseTool", message: "Later" });
+      expect(classifier.calls).toHaveLength(1);
+      expect(prompt.calls).toHaveLength(1);
+      expect(prompt.calls[0]!.meta.decisionReason).toBe("The automatic review returned no decision. Please review this action.");
+    }
+  });
+
   test("3 consecutive classifier denies trip fallback; the next call routes to the SAME hook/canUseTool pathway, never the classifier again", async () => {
     const scripted = createScriptedClassifier({ verdict: "deny" });
     const autoEngine = createAutoEngine({ sessionId: "s1", classifier: scripted });
