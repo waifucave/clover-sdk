@@ -388,16 +388,27 @@ function isParseableJson(text: string): boolean {
   }
 }
 
-function decodeCompleteLines(buf: Buffer): SessionStoreEntry[] {
+function decodeCompleteLines(buf: Buffer, jsonlPath: string): SessionStoreEntry[] {
   if (buf.length === 0) return [];
-  // Callers only ever pass a byte range ending exactly at a validated newline, so this always
-  // ends in "\n" — the trailing "" from the final split is a guaranteed artifact, not data.
+  // Callers only ever pass a byte range starting at the file's first byte and ending exactly at a
+  // validated newline, so this always ends in "\n" — the trailing "" from the final split is a
+  // guaranteed artifact, not data.
   const lines = buf.toString("utf8").split("\n");
   lines.pop();
-  return lines.map((line) => JSON.parse(line) as SessionStoreEntry);
+  const entries: SessionStoreEntry[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (line.length === 0) continue; // a blank line holds no entry (scanJsonl counts none for it either)
+    try {
+      entries.push(JSON.parse(line) as SessionStoreEntry);
+    } catch (err) {
+      throw new WinterStoreError(`session transcript ${jsonlPath} has a line that is not JSON at line ${i + 1}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return entries;
 }
 
-function parseWithTailRepair(buf: Buffer): TailRepairResult {
+function parseWithTailRepair(buf: Buffer, jsonlPath: string): TailRepairResult {
   if (buf.length === 0) return { entries: [], torn: null };
 
   const endsWithNewline = buf[buf.length - 1] === NEWLINE;
@@ -408,18 +419,18 @@ function parseWithTailRepair(buf: Buffer): TailRepairResult {
     const lastLineStart = prevNL + 1;
     const lastLine = buf.subarray(lastLineStart, buf.length - 1).toString("utf8");
     if (isParseableJson(lastLine)) {
-      return { entries: decodeCompleteLines(buf), torn: null };
+      return { entries: decodeCompleteLines(buf, jsonlPath), torn: null };
     }
     const keepBytes = lastLineStart;
     const tornRaw = Buffer.from(buf.subarray(lastLineStart));
-    return { entries: decodeCompleteLines(buf.subarray(0, keepBytes)), torn: { raw: tornRaw, keepBytes } };
+    return { entries: decodeCompleteLines(buf.subarray(0, keepBytes), jsonlPath), torn: { raw: tornRaw, keepBytes } };
   }
 
   // No trailing newline at all — the final line was never terminated.
   const lastNL = buf.lastIndexOf(NEWLINE);
   const keepBytes = lastNL + 1; // 0 when lastNL === -1 (the WHOLE file is one torn line)
   const tornRaw = Buffer.from(buf.subarray(keepBytes));
-  return { entries: decodeCompleteLines(buf.subarray(0, keepBytes)), torn: { raw: tornRaw, keepBytes } };
+  return { entries: decodeCompleteLines(buf.subarray(0, keepBytes), jsonlPath), torn: { raw: tornRaw, keepBytes } };
 }
 
 // Whole-branch review Important 1 / Ruling P1-S: true iff `lockPath` names a DIFFERENT process
@@ -817,7 +828,7 @@ export class WinterCompatibilitySessionStore implements SessionStore {
       return meta === null ? null : [meta];
     }
 
-    const { entries, torn } = parseWithTailRepair(raw);
+    const { entries, torn } = parseWithTailRepair(raw, jsonlPath);
     if (torn !== null) {
       // Whole-branch review Important 1 / Ruling P1-S: a torn tail does not necessarily mean crash
       // corruption — it can just as well be a LIVE writer's own append() caught mid-flight, between

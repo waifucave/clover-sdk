@@ -295,6 +295,49 @@ describe("a folder where a summary file belongs", () => {
   });
 });
 
+describe("a line in the middle of a transcript that holds no entry", () => {
+  test("a blank line is skipped", async () => {
+    const home = freshHome();
+    try {
+      const dir = join(home, "projects", "proj");
+      mkdirSync(dir, { recursive: true });
+      const first = entry();
+      const second = entry();
+      writeFileSync(join(dir, "sess-1.jsonl"), `${JSON.stringify(first)}\n\n${JSON.stringify(second)}\n`);
+
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      expect(await store.load({ projectKey: "proj", sessionId: "sess-1" })).toEqual([first, second]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("a line that is not JSON is refused with the file and the line number", async () => {
+    const home = freshHome();
+    try {
+      const dir = join(home, "projects", "proj");
+      mkdirSync(dir, { recursive: true });
+      const path = join(dir, "sess-1.jsonl");
+      const body = `${JSON.stringify(entry())}\n{not json\n${JSON.stringify(entry())}\n`;
+      writeFileSync(path, body);
+
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      let caught: unknown;
+      try {
+        await store.load({ projectKey: "proj", sessionId: "sess-1" });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(WinterStoreError);
+      expect((caught as Error).message).toContain(path);
+      expect((caught as Error).message).toContain("line 2");
+      expect(readFileSync(path, "utf8")).toBe(body);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("delete cascade", () => {
   test("deleting a session removes its main jsonl AND its entire subagent subtree", async () => {
     const home = freshHome();

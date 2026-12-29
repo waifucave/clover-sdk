@@ -11,6 +11,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `renameSession`, `tagSession` and `forkSession` release the session when they are done. Another process was refused it until the host exited.
 - `listSessions` and `listSubagents` list sessions and subagents only. The files the runtime keeps beside a transcript were listed as sessions of their own.
 - A folder named like a session's summary file reads as no summary. `listSessions` and `getSessionInfo` failed for the whole project.
+- A blank line in the middle of a transcript is skipped, and a line that is not JSON is reported as a `WinterStoreError` that names the file and the line. Both ended `getSessionMessages` and `forkSession` with a bare parse error.
 
 ## 0.0.164
 
