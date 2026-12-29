@@ -1101,6 +1101,26 @@ describe("a command the system refuses to start", () => {
   });
 });
 
+describe("a command too long for Windows to start", () => {
+  const refusing = (): ToolExecutionContext =>
+    fakeCtx({
+      shellRunner: async () => {
+        throw Object.assign(new Error("ENAMETOOLONG: name too long, uv_spawn"), { code: "ENAMETOOLONG" });
+      },
+    });
+
+  test("the answer says to put the text in a file", async () => {
+    const result = await bash()({ command: `echo ${"x".repeat(40_000)}` }, refusing());
+    expect(result.isError).toBe(true);
+    expect(result.output).toStartWith("Error: the command was not started: ENAMETOOLONG");
+    expect(result.output).toContain("The command is 40005 characters, more than the system passes to a program at once. Put the long text in a file");
+  });
+
+  test("a short command that meets the same code is not told that it is long", async () => {
+    expect((await bash()({ command: "true" }, refusing())).output).toBe("Error: the command was not started: ENAMETOOLONG: name too long, uv_spawn.");
+  });
+});
+
 describe("a command that ran and whose long output cannot be saved", () => {
   /** A temp folder in which `bash-output` is a file, so nothing can be saved under it. */
   function noRoomCtx(): ToolExecutionContext {

@@ -502,7 +502,9 @@ function commandSystemError(err: unknown, command: string, started: boolean): To
   const code = (err as { code?: unknown } | null)?.code;
   if (!(err instanceof Error) || typeof code !== "string" || !/^E[A-Z0-9]+$/.test(code)) return undefined;
   if (started) return { output: `Error: the command was started, but its result was lost: ${err.message}. Check what it did before running it again.`, isError: true };
-  const next = code === "E2BIG" ? ` The command is ${command.length} characters, more than the system passes to a program at once. Put the long text in a file with Write and name that file in the command.` : "";
+  // Windows has its own code for a command line that is too long. Elsewhere that code is about a path, so a short command is not told this.
+  const tooLong = code === "E2BIG" || (code === "ENAMETOOLONG" && command.length > 8_000);
+  const next = tooLong ? ` The command is ${command.length} characters, more than the system passes to a program at once. Put the long text in a file with Write and name that file in the command.` : "";
   return { output: `Error: the command was not started: ${err.message}.${next}`, isError: true };
 }
 
