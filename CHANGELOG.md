@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- Ark's prices: Seed Evolving at its new list, Seed 2.0's length tiers, and Seed 1.8's output at the rate for an answer over 200 tokens (it was a quarter of that).
 - Alibaba's China prices record the ordinary tier with the longer ones beside it; several rows charged every prompt at the top tier.
 - Alibaba's international prices follow its list again, with each length tier: several rows charged every prompt at the top tier or at older figures, and Qwen3 VL Plus had no price.
 - Xiaomi's MiMo V2.5 and V2.5 Pro, retired on 21 October, are marked ended with their V2.6 successors.

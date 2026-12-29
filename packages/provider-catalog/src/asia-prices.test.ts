@@ -45,3 +45,18 @@ describe("Alibaba China", () => {
     });
   });
 });
+
+// https://docs.volcengine.com/docs/82379/1099320, online inference, CNY at 0.149
+describe("Ark", () => {
+  test("list prices and their tiers", () => {
+    check({
+      "doubao/doubao-seed-evolving": [0.447, 2.235],
+      "doubao/doubao-seed-2-0-pro-260215": [0.4768, 2.384, [32769, 0.7152, 3.576], [131073, 1.4304, 7.152]],
+      "doubao/doubao-seed-2-0-code-preview-260215": [0.4768, 2.384, [32769, 0.7152, 3.576], [131073, 1.4304, 7.152]],
+      "doubao/doubao-seed-2-0-lite-260215": [0.0894, 0.5364, [32769, 0.1341, 0.8046], [131073, 0.2682, 1.6092]],
+      "doubao/doubao-seed-2-0-mini-260215": [0.0298, 0.298, [32769, 0.0596, 0.596], [131073, 0.1192, 1.192]],
+      "doubao/doubao-seed-1-8-251228": [0.1192, 1.192, [32769, 0.1788, 2.384], [131073, 0.3576, 3.576]],
+    });
+    expect(catalog.models.find((m) => m.key === "doubao/doubao-seed-evolving")!.pricing!.value.cacheReadPerMTokUsd).toBe(0.02235);
+  });
+});

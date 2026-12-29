@@ -93654,13 +93654,25 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.1192,
-          "outputPerMTokUsd": 0.298,
-          "cacheReadPerMTokUsd": 0.02384
+          "outputPerMTokUsd": 1.192,
+          "cacheReadPerMTokUsd": 0.02384,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.1788,
+              "outputPerMTokUsd": 2.384
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.3576,
+              "outputPerMTokUsd": 3.576
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/2123228 (read 2026-09-27): \"输入长度 [0, 32] 且输出长度 [0, 0.2] 0.80 0.16 2.00 0.017\" — CNY 0.8 input / 2.0 output / 0.16 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data); tiers: tiered by input length: [0,32k]+output[0,0.2k]=in 0.80/out 2.00; [0,32k]+output>0.2k=in0.80/out8.00; (32,128]=in1.20/out16.00; (128,256]=in2.40/out24.00 (all CNY/1M tokens); cacheWrite is CNY/1M tokens/hour (the smallest-context standard tier is stored) — reporting the smallest tier per instructions — the page's other cache column is cache STORAGE (元/百万token/小时, per 1M tokens per HOUR), not a cache-write price, so no cache-write price is recorded (controller review, 2026-09-28)",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (figures read 2026-09-27; not on the part of the page read 2026-12-29), CNY per 1M tokens, tiered by input length; up to 32k the output is 2.0 only for an answer of 200 tokens or fewer, so the rate for a longer one (8.0) is recorded; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       }
     },
     {
@@ -93761,12 +93773,24 @@
         "value": {
           "inputPerMTokUsd": 0.4768,
           "outputPerMTokUsd": 2.384,
-          "cacheReadPerMTokUsd": 0.09536
+          "cacheReadPerMTokUsd": 0.09536,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.7152,
+              "outputPerMTokUsd": 3.576
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 1.4304,
+              "outputPerMTokUsd": 7.152
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-09-27): \"doubao-seed-2.0-code 输入长度 [0, 32] 3.2 - 0.017 0.64 - 16.0\" — CNY 3.2 input / 16.0 output / 0.64 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data); tiers: doubao-seed-2.0-code, tiered by input length: [0,32k]=in3.2/out16.0; (32,128]=in4.8/out24.0; (128,256]=in9.6/out48.0 CNY/1M tokens (the smallest-context standard tier is stored) — pricing table uses the undated generic name 'doubao-seed-2.0-code'; this is the only 2.0-generation code model documented, so I map it to -260215 — the page's other cache column is cache STORAGE (元/百万token/小时, per 1M tokens per HOUR), not a cache-write price, so no cache-write price is recorded (controller review, 2026-09-28)",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (figures read 2026-09-27; not on the part of the page read 2026-12-29), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       }
     },
     {
@@ -93867,12 +93891,26 @@
         "value": {
           "inputPerMTokUsd": 0.0894,
           "outputPerMTokUsd": 0.5364,
-          "cacheReadPerMTokUsd": 0.01788
+          "cacheReadPerMTokUsd": 0.01788,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.1341,
+              "outputPerMTokUsd": 0.8046,
+              "cacheReadPerMTokUsd": 0.02682
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.2682,
+              "outputPerMTokUsd": 1.6092,
+              "cacheReadPerMTokUsd": 0.05364
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-09-27): \"doubao-seed-2.0-lite 输入长度 [0, 32] 0.6 9.0 0.017 0.12 1.8 3.6\" — CNY 0.6 input / 3.6 output / 0.12 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data); tiers: doubao-seed-2.0-lite, tiered by input length: [0,32k]=in0.6(audio9.0)/out3.6; (32,128]=in0.9/out5.4; (128,256]=in1.8/out10.8 CNY/1M (the smallest-context standard tier is stored) — two dated lite variants exist (-260215 retiring and -260428 current); pricing table gives one undated 'doubao-seed-2.0-lite' row, applying to both — the page's other cache column is cache STORAGE (元/百万token/小时, per 1M tokens per HOUR), not a cache-write price, so no cache-write price is recorded (controller review, 2026-09-28)",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-12-29), online inference, CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       }
     },
     {
@@ -93973,12 +94011,26 @@
         "value": {
           "inputPerMTokUsd": 0.0298,
           "outputPerMTokUsd": 0.298,
-          "cacheReadPerMTokUsd": 0.00596
+          "cacheReadPerMTokUsd": 0.00596,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.0596,
+              "outputPerMTokUsd": 0.596,
+              "cacheReadPerMTokUsd": 0.01192
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.1192,
+              "outputPerMTokUsd": 1.192,
+              "cacheReadPerMTokUsd": 0.02384
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-09-27): \"doubao-seed-2.0-mini 输入长度 [0, 32] 0.2 3.0 0.017 0.04 0.6 2.0\" — CNY 0.2 input / 2.0 output / 0.04 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data); tiers: doubao-seed-2.0-mini, tiered by input length: [0,32k]=in0.2(audio3.0)/out2.0; (32,128]=in0.4/out4.0; (128,256]=in0.8/out8.0 CNY/1M (the smallest-context standard tier is stored) — the page's other cache column is cache STORAGE (元/百万token/小时, per 1M tokens per HOUR), not a cache-write price, so no cache-write price is recorded (controller review, 2026-09-28)",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-12-29), online inference, CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       }
     },
     {
@@ -94079,12 +94131,26 @@
         "value": {
           "inputPerMTokUsd": 0.4768,
           "outputPerMTokUsd": 2.384,
-          "cacheReadPerMTokUsd": 0.09536
+          "cacheReadPerMTokUsd": 0.09536,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.7152,
+              "outputPerMTokUsd": 3.576,
+              "cacheReadPerMTokUsd": 0.14304
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 1.4304,
+              "outputPerMTokUsd": 7.152,
+              "cacheReadPerMTokUsd": 0.28608
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-09-27): \"doubao-seed-2.0-pro 输入长度 [0, 32] 3.2 - 0.017 0.64 - 16.0\" — CNY 3.2 input / 16.0 output / 0.64 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data); tiers: doubao-seed-2.0-pro, tiered by input length: [0,32k]=in3.2/out16.0; (32,128]=in4.8/out24.0; (128,256]=in9.6/out48.0 CNY/1M (the smallest-context standard tier is stored) — the page's other cache column is cache STORAGE (元/百万token/小时, per 1M tokens per HOUR), not a cache-write price, so no cache-write price is recorded (controller review, 2026-09-28)",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-12-29), online inference, CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       }
     },
     {
@@ -117979,14 +118045,14 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 4.47,
-          "cacheReadPerMTokUsd": 0.1788
+          "inputPerMTokUsd": 0.447,
+          "outputPerMTokUsd": 2.235,
+          "cacheReadPerMTokUsd": 0.02235
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-09-27): \"doubao-seed-evolving 输入长度 [0, 1024] 6.00 - 0.017 1.20 - 30.00\" — CNY 6.0 input / 30.0 output / 1.2 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data); tiers: tier [0,1024k]: in6.00/out30.00 CNY/1M (the smallest-context standard tier is stored) — the page's other cache column is cache STORAGE (元/百万token/小时, per 1M tokens per HOUR), not a cache-write price, so no cache-write price is recorded (controller review, 2026-09-28)",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-12-29), online inference, CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       }
     },
     {
