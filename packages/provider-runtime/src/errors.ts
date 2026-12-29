@@ -225,13 +225,13 @@ export function isBillingErrorBody(parsed: unknown): boolean {
   }
   const message = envelope["message"];
   if (typeof message === "string" && CREDIT_BALANCE_RE.test(message)) return true;
+  const raw = metadata?.["raw"];
+  if (typeof raw === "string" && CREDIT_BALANCE_RE.test(raw)) return true;
+  if (raw !== null && typeof raw === "object" && isBillingErrorBody(raw)) return true;
   // Cloudflare code 3036 on a 429, "Daily free allocation of neurons is used up; upgrade to the Workers Paid plan"
   // (https://developers.cloudflare.com/workers-ai/platform/errors/). Its envelope is an `errors` list.
   const listed = (parsed as { errors?: unknown }).errors;
   if (Array.isArray(listed) && (listed[0] as { code?: unknown } | null)?.code === 3036) return true;
-  const raw = metadata?.["raw"];
-  if (typeof raw === "string" && CREDIT_BALANCE_RE.test(raw)) return true;
-  if (raw !== null && typeof raw === "object" && isBillingErrorBody(raw)) return true;
   return false;
 }
 

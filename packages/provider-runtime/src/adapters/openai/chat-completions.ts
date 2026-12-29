@@ -50,13 +50,13 @@
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { completeToolInput } from "../tool-input.ts";
-import { hostListing, hostOutputDefault, hostRequestFields, hostTakesMaxTokensOnly, hostWireModel } from "./hosts.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
 import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
 import { carriesToolResultsAt, privilegedHeaders } from "./responses.ts";
 import { cacheControlFor, resolveCacheTtls, type CacheTtl } from "../cache-ttl.ts";
+import { hostListing, hostOutputDefault, hostRequestFields, hostTakesMaxTokensOnly, hostWireModel } from "./hosts.ts";
 import {
   EventQueue,
   asBlocks,
