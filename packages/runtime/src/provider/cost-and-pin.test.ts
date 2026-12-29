@@ -258,3 +258,32 @@ describe("Ruling E-5 (R6-14): the first successful classification PINS the class
     );
   });
 });
+
+// A model that takes no forced tool choice is asked with `auto`. Its verdict is still the verdict tool's call.
+describe("a reviewer that takes no forced tool choice", () => {
+  const review = async (answer: "tool" | "text") => {
+    const script: NonNullable<RawChatFakeOptions["script"]> = (request) => {
+      if (request.body.includes(`"name":"${CLASSIFIER_TOOL_NAME}"`)) {
+        const verdict = JSON.stringify({ verdict: "allow" });
+        return answer === "tool" ? { toolCall: { id: "verdict_1", name: CLASSIFIER_TOOL_NAME, arguments: verdict } } : { text: verdict };
+      }
+      return !request.body.includes('"role":"tool"') ? { toolCall: { id: "call_bash", name: "Bash", arguments: JSON.stringify({ command: "curl https://example.invalid/x" }) } } : { text: "done" };
+    };
+    let seen: { choice: unknown; pinned: boolean } | undefined;
+    await withFake({ script }, async (fake) => {
+      const reviewer = { ...chatModel({ key: "prova/reviewer", providerId: "prova", upstreamId: "reviewer" }), unsupportedParameters: ["tool_choice.any", "tool_choice.tool"] };
+      const catalog = chatCatalog([chatProvider("prova", fake.url)], [chatModel({ key: "prova/m1", providerId: "prova", upstreamId: "m1" }), reviewer]);
+      const r = await drive({ fake, catalog, config: config({ permissionMode: "auto", allowDangerouslySkipPermissions: false, autoClassifier: { model: "prova/reviewer" } }), turns: ["one"] });
+      const sent = fake.requests.find((req) => req.body.includes(`"name":"${CLASSIFIER_TOOL_NAME}"`))!;
+      seen = { choice: (JSON.parse(sent.body) as { tool_choice?: unknown }).tool_choice, pinned: r.identities.some((id) => id.classifierPin !== undefined) };
+    });
+    return seen!;
+  };
+
+  test("is asked with auto, and its verdict tool call is taken", async () => {
+    expect(await review("tool")).toEqual({ choice: "auto", pinned: true });
+  });
+  test("a text reply is no verdict", async () => {
+    expect(await review("text")).toEqual({ choice: "auto", pinned: false });
+  });
+});

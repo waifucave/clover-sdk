@@ -252,7 +252,6 @@ describe("a forced tool choice where the maker refuses one", () => {
   test("a maker that takes a forced choice still gets it", async () => {
     expect([await choiceSent("moonshot/kimi-k3", { toolChoice: named }), await choiceSent("minimax/MiniMax-M4", { toolChoice: { type: "any" } })]).toEqual([forced, "required"]);
   });
-  // The permission classifier reads the row to know a text reply can be an honest answer.
   test("the rows say so, for both dialects", () => {
     for (const key of ["deepseek/deepseek-flash", "deepseek-anthropic/deepseek-flash", "zai/glm-5.3", "zhipu-coding/glm-5.3", "alibaba-cn/qwen3.7-plus", "minimax/MiniMax-M3", "minimax-anthropic/MiniMax-M3", "tencent-tokenhub-intl/hy4"]) {
       const unsupported = catalog.models.find((m) => m.key === key)?.unsupportedParameters ?? [];
