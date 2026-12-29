@@ -18,6 +18,7 @@ import { readSourceFileSync } from "../sandbox/source-read.ts";
 
 import { join } from "node:path";
 import { resolveMarketplacePluginPath } from "@waifucave/clover-agent-sdk";
+import { stripByteOrderMark } from "./manifest.ts";
 
 export interface PluginRecord {
   /** The `installed_plugins.json` key this record came from -- see the header for why. */
@@ -66,7 +67,7 @@ export function readInstalledPlugins(pluginsRoot: string): PluginRecord[] {
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(stripByteOrderMark(raw));
   } catch {
     return [];
   }
@@ -122,7 +123,7 @@ function readKnownDirectoryMarketplaces(pluginsRoot: string): Record<string, str
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(stripByteOrderMark(raw));
   } catch {
     return {};
   }
@@ -155,7 +156,7 @@ function resolveDirectoryMarketplacePluginPath(installLocation: string, pluginNa
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(stripByteOrderMark(raw));
   } catch {
     return undefined;
   }

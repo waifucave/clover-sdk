@@ -20,7 +20,7 @@ import { pluginNameError } from "../skills/frontmatter.ts";
 import { parseAgentDefinitionFile } from "../subagents/definitions.ts";
 import type { AgentDefinitionRejection, PluginAgentDefinition } from "../subagents/definitions.ts";
 import { resolvesWithinPluginRoot } from "../permissions/file-rules.ts";
-import { manifestAuthor, readPluginManifest, type PluginManifest } from "./manifest.ts";
+import { manifestAuthor, readPluginManifest, stripByteOrderMark, type PluginManifest } from "./manifest.ts";
 import type { PluginBundle, PluginCommandEntry, PluginMetadata, PluginSkillEntry } from "./bundle.ts";
 
 export type PluginRejectionKind = "unsupported-type" | "missing" | "invalid-manifest" | "invalid-name" | "duplicate";
@@ -304,7 +304,9 @@ function resolveCommandsManifestOverride(
 }
 
 /** Minimal frontmatter attribute read; the resolver owns the authoritative parse of the same shape. */
-function frontmatterAttrs(raw: string): Record<string, string> {
+function frontmatterAttrs(file: string): Record<string, string> {
+  // Exactly one leading byte-order mark is skipped when looking for the fence.
+  const raw = stripByteOrderMark(file);
   if (!raw.startsWith("---")) return {};
   const end = raw.indexOf("\n---", 3);
   if (end < 0) return {};
@@ -398,7 +400,7 @@ function collectMcpServers(root: string, manifest: PluginManifest | undefined): 
     let parsed: unknown;
     try {
       if (!statSourceSync(path).isFile()) continue;
-      parsed = JSON.parse(readSourceFileSync(path, "utf8"));
+      parsed = JSON.parse(stripByteOrderMark(readSourceFileSync(path, "utf8")));
     } catch {
       continue; // absent, unreadable or malformed -- a broken plugin file never fails the load
     }
@@ -444,7 +446,7 @@ function collectMcpServers(root: string, manifest: PluginManifest | undefined): 
 function readHooksFile(path: string, pluginName: string, sourceLabel: string, warnings: string[]): unknown {
   try {
     if (!statSourceSync(path).isFile()) return undefined;
-    const parsed: unknown = JSON.parse(readSourceFileSync(path, "utf8"));
+    const parsed: unknown = JSON.parse(stripByteOrderMark(readSourceFileSync(path, "utf8")));
     if (!isPlainObject(parsed)) return undefined;
     const inner = parsed["hooks"];
     if (isPlainObject(inner)) return inner;
