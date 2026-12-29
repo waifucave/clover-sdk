@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- StepFun International (`stepfun-intl`, `api.stepfun.ai`) is offered beside the China site, with its USD prices.
 - Tencent TokenHub International uses the international site's own address (`tokenhub-intl.tencentcloudmaas.com`). An account made on the China site, using its Singapore region, has to set `tokenhub-intl.tencentmaas.com` itself.
 - GLM-5.2 has its Alibaba Model Studio price in both regions.
 - Tencent TokenHub's Hy4 and Hy4 flash have their list prices, in China and internationally.

@@ -160457,6 +160457,429 @@
         "confidence": "inferred",
         "observedAt": "2026-12-27T00:00:00Z"
       }
+    },
+    {
+      "key": "stepfun-intl/step-3.5-flash",
+      "providerId": "stepfun-intl",
+      "upstreamId": "step-3.5-flash",
+      "displayName": "Step 3.5 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 262144,
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.5-flash",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "inferred"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image",
+          "video"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"原生图片与视频理解的旗舰多模态推理模型\" — catalog HAS inputModalities=['text'] only; page describes native image and video understanding",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.5-flash — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "unknown"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"🛠️ 工具调用：可靠的 tools / tool_choice 调用能力，支持多步任务分解与计划执行\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"🛠️ 工具调用：可靠的 tools / tool_choice 调用能力，支持多步任务分解与计划执行\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"阶跃星辰的旗舰语言推理模型，具备顶尖推理能力\" — described as a reasoning model but the reasoning_effort parameter is explicitly documented only for step-3.5-flash-2603/step-3.7-flash/step-5-preview, not for plain step-3.5-flash — treated as reasoning-capable without an exposed effort control",
+          "confidence": "declared",
+          "observedAt": "2026-09-27T00:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.1,
+          "outputPerMTokUsd": 0.3,
+          "cacheReadPerMTokUsd": 0.02
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.ai/docs/en/guides/pricing/details (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "$comment": "2026-12-29: the same model on StepFun's international site, listed on its price page; limits and capabilities are those of the maker's China row, which the international pages do not restate."
+    },
+    {
+      "key": "stepfun-intl/step-3.5-flash-2603",
+      "providerId": "stepfun-intl",
+      "upstreamId": "step-3.5-flash-2603",
+      "displayName": "Step 3.5 Flash 2603",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 262144,
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.5-flash-2603",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "inferred"
+      },
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.5-flash-2603",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "inferred"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.5-flash-2603 — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "unknown"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"🛠️ 工具调用：可靠的 tools / tool_choice 调用能力\" — documented on the shared step-3.5-flash family page which explicitly covers the -2603 variant",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"🛠️ 工具调用：可靠的 tools / tool_choice 调用能力\" — documented on the shared step-3.5-flash family page which explicitly covers the -2603 variant",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.5-flash (read 2026-09-27): \"Agent 优化版：基于 step-3.5-flash 针对高频 Agent 场景调优...支持 reasoning_effort 字段（low / high）\" — shared family page distinguishes this Agent-optimized -2603 variant from the base model specifically by this reasoning_effort capability",
+          "confidence": "declared",
+          "observedAt": "2026-09-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.1,
+          "outputPerMTokUsd": 0.3,
+          "cacheReadPerMTokUsd": 0.02
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.ai/docs/en/guides/pricing/details (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "$comment": "2026-12-29: the same model on StepFun's international site, listed on its price page; limits and capabilities are those of the maker's China row, which the international pages do not restate."
+    },
+    {
+      "key": "stepfun-intl/step-3.7-flash",
+      "providerId": "stepfun-intl",
+      "upstreamId": "step-3.7-flash",
+      "displayName": "Step 3.7 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 262144,
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.7-flash",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "inferred"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image",
+          "video"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.7-flash (read 2026-09-27): \"原生支持图片和视频理解，在 Agent 框架中无需额外视觉模型，直接拖入对话框即可使用\" — catalog HAS inputModalities=['text'] only; page explicitly describes native image and video understanding",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "open-sse/config/providers/registry/stepfun/index.ts#step-3.7-flash — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "unknown"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.7-flash (read 2026-09-27): \"工具调用：可靠的工具调用能力，支持多步任务分解与计划执行\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.7-flash (read 2026-09-27): \"工具调用：可靠的工具调用能力，支持多步任务分解与计划执行\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-3.7-flash (read 2026-09-27): \"支持三档推理强度：low（简单问答）、medium（默认推荐，通用推理与多步任务）、high（复杂推理、数学、规划、代码分析）；Chat Completions API 使用 reasoning_effort，Messages API 使用 output_config.effort\" — \"medium\" is labelled the recommended default in the table, not stated as the API's literal default value, so default is left null",
+          "confidence": "declared",
+          "observedAt": "2026-09-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.2,
+          "outputPerMTokUsd": 1.15,
+          "cacheReadPerMTokUsd": 0.04
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.ai/docs/en/guides/pricing/details (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "$comment": "2026-12-29: the same model on StepFun's international site, listed on its price page; limits and capabilities are those of the maker's China row, which the international pages do not restate."
+    },
+    {
+      "key": "stepfun-intl/step-5",
+      "providerId": "stepfun-intl",
+      "upstreamId": "step-5",
+      "displayName": "Step 5",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"上下文窗口 1M tokens\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"最大输出 64K tokens\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image",
+          "video"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"输入类型 文本、图片、视频\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: the source states no output modality for this model, so `text` is Winter's inference for a chat model, NOT a vendor statement",
+        "confidence": "unknown",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"工具调用 支持\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"工具调用 支持\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"支持 low、medium、high、xhigh、max；Chat Completions API 使用 reasoning_effort\".",
+          "confidence": "declared",
+          "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 1.0,
+          "outputPerMTokUsd": 2.7,
+          "cacheReadPerMTokUsd": 0.1
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.ai/docs/en/guides/pricing/details (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"支持 JSON Mode 与 JSON Schema\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5 (read 2026-12-23) — \"提示缓存 支持\".",
+        "confidence": "declared",
+        "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "$comment": "2026-12-29: the same model on StepFun's international site, listed on its price page; limits and capabilities are those of the maker's China row, which the international pages do not restate."
+    },
+    {
+      "key": "stepfun-intl/step-5-preview",
+      "providerId": "stepfun-intl",
+      "upstreamId": "step-5-preview",
+      "displayName": "Step 5 Preview",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5-preview (read 2026-09-27): \"上下文窗口 1M tokens\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 64000,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5-preview (read 2026-09-27): \"最大输出 64k tokens\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image",
+          "video"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5-preview (read 2026-09-27): \"输入类型 文本、图片、视频\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: the source states no output modality for this model, so `text` is Winter's inference for a chat model, NOT a vendor statement",
+        "confidence": "unknown",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5-preview (read 2026-09-27): \"工具调用：支持\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5-preview (read 2026-09-27): \"工具调用：支持\"",
+        "confidence": "declared",
+        "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.stepfun.com/docs/zh/guides/models/step-5-preview (read 2026-09-27): \"支持 low、medium、high；Chat Completions API 使用 reasoning_effort，Messages API 使用 output_config.effort\"",
+          "confidence": "declared",
+          "observedAt": "2026-09-27T00:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "continuation": "none"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 1.0,
+          "outputPerMTokUsd": 2.7,
+          "cacheReadPerMTokUsd": 0.1
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.stepfun.ai/docs/en/guides/pricing/details (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "$comment": "2026-12-29: the same model on StepFun's international site, listed on its price page; limits and capabilities are those of the maker's China row, which the international pages do not restate."
     }
   ]
 }

@@ -12,3 +12,17 @@ describe("Tencent TokenHub", () => {
     expect([api("tencent-tokenhub"), api("tencent-tokenhub-anthropic")]).toEqual(["https://tokenhub.tencentmaas.com/v1", "https://tokenhub.tencentmaas.com"]);
   });
 });
+
+// Its international site, with its own keys and USD prices: https://platform.stepfun.ai/docs/en/guides/developer/openai and
+// .../guides/pricing/details
+describe("StepFun International", () => {
+  test("is offered at its own host, with its USD prices", () => {
+    expect([api("stepfun-intl"), api("stepfun")]).toEqual(["https://api.stepfun.ai/v1", "https://api.stepfun.com/v1"]);
+    const listed = ["step-5", "step-3.7-flash", "step-3.5-flash"].map((id) => catalog.models.find((m) => m.key === `stepfun-intl/${id}`)?.pricing?.value);
+    expect(listed.map((p) => [p?.inputPerMTokUsd, p?.outputPerMTokUsd, p?.cacheReadPerMTokUsd])).toEqual([
+      [1, 2.7, 0.1],
+      [0.2, 1.15, 0.04],
+      [0.1, 0.3, 0.02],
+    ]);
+  });
+});

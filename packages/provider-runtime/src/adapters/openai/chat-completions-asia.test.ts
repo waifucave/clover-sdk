@@ -654,3 +654,11 @@ describe("Xiaomi's retired V2.5 models", () => {
     }
   });
 });
+
+// Same API as the China site: https://platform.stepfun.ai/docs/en/api-reference/chat/chat-completion-create
+describe("StepFun International's limit field", () => {
+  test("is max_tokens", async () => {
+    const body = await bodyOf("stepfun-intl/step-5", { maxOutputTokens: 1000 });
+    expect([body["max_tokens"], body["max_completion_tokens"]]).toEqual([1000, undefined]);
+  });
+});

@@ -2870,6 +2870,42 @@
       "scope": "llm"
     },
     {
+      "id": "stepfun-intl",
+      "displayName": "StepFun International",
+      "protocols": [
+        "openai-chat-completions"
+      ],
+      "$comment": "International twin of `stepfun`: own host, own accounts, USD billing.",
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://api.stepfun.ai/v1"
+      },
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "family": "openai",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://platform.stepfun.ai/docs/en/guides/developer/openai — StepFun's international documentation, retrieved 2026-12-29: OpenAI Chat Completions at `https://api.stepfun.ai/v1`; prices in USD at https://platform.stepfun.ai/docs/en/guides/pricing/details.",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
       "id": "moonshot-cn-anthropic",
       "displayName": "Moonshot AI China (Anthropic dialect)",
       "protocols": [
