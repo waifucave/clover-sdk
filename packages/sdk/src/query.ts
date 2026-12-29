@@ -1826,6 +1826,43 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
     })();
   }
 
+  // What ending the Query does to the connection. Run by iterate()'s own `finally`, and by a `return()`/`throw()`
+  // on a Query that was never read: a generator that never started runs no `finally`, so without this its runtime
+  // child kept waiting on an open stdin and a control call made on it never settled.
+  const closeConnection = (): void => {
+    // Item 1 (P2 fix-wave): set FIRST, before anything else in this finally block — every control
+    // call issued from this point forward (including one racing this very teardown) sees the
+    // generator as terminated and fails fast instead of registering a promise nothing will ever
+    // settle.
+    generatorTerminated = true;
+    preparation?.close();
+    if (contextBindingId !== undefined) closeRuntimeContext();
+    disposeHostCodeRegistration();
+    removeHostCodeAbortListener();
+    removeSpawnAbortListener();
+    // Ruling P2-B (wrapper side): stdin closes HERE — at this generator's own teardown — for
+    // every prompt shape alike, reached only via return (sawTerminal), throw (every error path
+    // above), or an external `.return()`/`.throw()` (a consumer walking away early via `break`/
+    // `for await` early exit). By this point either the whole exchange is genuinely over, or the
+    // consumer has stopped caring — either way it is now safe to stop writing. Never called any
+    // earlier (see the sender IIFE's own comment on the call site this replaced) so a runtime-
+    // originated permission RPC arriving after end_input can still be answered while this
+    // generator is still actively being iterated. Swallowed like every other write/end on a
+    // possibly-already-exited child (established policy throughout this file).
+    try {
+      proc.stdin.end();
+    } catch {
+      /* see policy note above */
+    }
+    // Task 2: a still-pending host-originated request (interrupt/setPermissionMode) whose ack
+    // will now never arrive — the connection is torn down — must not hang its caller forever.
+    if (pendingHostRequests.size > 0) {
+      const err = new WinterRpcError("connection_closed", "runtime connection closed before this control request was acknowledged");
+      for (const pendingReq of pendingHostRequests.values()) pendingReq.reject(err);
+      pendingHostRequests.clear();
+    }
+  };
+
   async function* iterate(): AsyncGenerator<SdkMessage> {
     let aborted = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2070,43 +2107,13 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       const exitInfo = await proc.exited;
       throw new ProcessError("unexpected process death: runtime exited without a terminal result", exitInfo.code, exitInfo.signal);
     } finally {
-      // Item 1 (P2 fix-wave): set FIRST, before anything else in this finally block — every control
-      // call issued from this point forward (including one racing this very teardown) sees the
-      // generator as terminated and fails fast instead of registering a promise nothing will ever
-      // settle.
-      generatorTerminated = true;
-      preparation?.close();
-      if (contextBindingId !== undefined) closeRuntimeContext();
-      disposeHostCodeRegistration();
-      removeHostCodeAbortListener();
       options.abortController?.signal.removeEventListener("abort", onAbort);
-      removeSpawnAbortListener();
       // A requested kill's SIGKILL escalation is NOT cancelled here (third review): the query ending
       // after an abort says nothing about whether the child actually exited, and one that ignores SIGTERM
       // must still be killed. Both escalation timers clear themselves when the child exits.
       void killTimer;
       void spawnKillEscalation;
-      // Ruling P2-B (wrapper side): stdin closes HERE — at this generator's own teardown — for
-      // every prompt shape alike, reached only via return (sawTerminal), throw (every error path
-      // above), or an external `.return()`/`.throw()` (a consumer walking away early via `break`/
-      // `for await` early exit). By this point either the whole exchange is genuinely over, or the
-      // consumer has stopped caring — either way it is now safe to stop writing. Never called any
-      // earlier (see the sender IIFE's own comment on the call site this replaced) so a runtime-
-      // originated permission RPC arriving after end_input can still be answered while this
-      // generator is still actively being iterated. Swallowed like every other write/end on a
-      // possibly-already-exited child (established policy throughout this file).
-      try {
-        proc.stdin.end();
-      } catch {
-        /* see policy note above */
-      }
-      // Task 2: a still-pending host-originated request (interrupt/setPermissionMode) whose ack
-      // will now never arrive — the connection is torn down — must not hang its caller forever.
-      if (pendingHostRequests.size > 0) {
-        const err = new WinterRpcError("connection_closed", "runtime connection closed before this control request was acknowledged");
-        for (const pendingReq of pendingHostRequests.values()) pendingReq.reject(err);
-        pendingHostRequests.clear();
-      }
+      closeConnection();
     }
   }
 
@@ -2114,6 +2121,12 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
   // registered twice fires once.
   const idleNoticeHandlers = new Set<(payload: MessagingIdleNoticePayload) => void>();
   const gen = iterate() as Query;
+  // A Query ended before its first read (see `closeConnection`). A prepared query has its own teardown for this.
+  let readStarted = preparation !== undefined;
+  const startedNext = gen.next.bind(gen), plainReturn = gen.return.bind(gen), plainThrow = gen.throw.bind(gen);
+  gen.next = (...values) => { readStarted = true; return startedNext(...values); };
+  gen.return = (...values) => { if (!readStarted) closeConnection(); return plainReturn(...values); };
+  gen.throw = (...values) => { if (!readStarted) closeConnection(); return plainThrow(...values); };
   // Task 2: real control requests, replacing the P0/P1 stubs (previously `proc.stdin.end()` for
   // interrupt; both setters were no-ops) — both now send a real control_request and resolve/reject
   // on the runtime's ack via sendControlRequest/pendingHostRequests above. The engine already acks
