@@ -21,6 +21,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `removeMarketplace`, `updateMarketplace` and a plugin install refuse a marketplace name such as `constructor` or `toString` as not known. `removeMarketplace` reported success.
 - `viaDirect`: a body longer than the size the server said stops there. It was written to the disk to its end.
 - `fetchWebPage`, `fetchWebResource`, the Exa client and `run`: a timeout longer than a timer can hold is clamped. The call timed out at once.
+- `fetchWebPage`, `fetchWebResource`: a `maxBytes` with a fraction truncates at the whole byte below. A larger body ended as a network error.
 
 ## 0.0.164
 
