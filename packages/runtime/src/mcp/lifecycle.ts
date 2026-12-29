@@ -996,13 +996,15 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
    * A LIVE connection ended by itself (a stdio server's process exited). The slot becomes `failed`, with the
    * reason, and its tools are unregistered -- the same end state a connect that fails reaches -- instead of
    * staying `connected` with tools that can only answer "not connected". Only for the connection that
-   * ended: a slot that already moved on (reconnected, replaced, removed) is left alone.
+   * ended: a slot that already moved on (reconnected, replaced, removed) is left alone. A `disabled` slot
+   * keeps its state: only the dead connection is let go, so switching the server on connects it afresh.
    */
   function markConnectionEnded(slot: ConnectionSlot, ended: ConnectedMcpClient | undefined, reason: string): void {
     if (slots.get(slot.name) !== slot || ended === undefined || slot.client !== ended) return;
     slot.gen++; // supersede anything in flight on this connection
     slot.client = undefined;
     void ended.close().catch(() => {});
+    if (slot.state === "disabled") return;
     unregisterMcpServerTools(slot.name);
     setSlotState(slot.name, "failed", { errorCode: "transport_closed", error: reason });
   }
