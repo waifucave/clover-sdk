@@ -7,7 +7,8 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 ## Unreleased
 
 - Read refuses a named pipe, a device or a socket at once and says so; it no longer waits on one for ever.
-- Bash and Monitor: when the session's working folder has been removed, the command is not run, the session moves to the nearest folder that still exists, and the answer says so. Before, every later command ended with `[exit null]`.
+- Bash and Monitor: when the session's working folder has been removed, the command is not run, the session moves to the nearest of its own folders that still exists, and the answer says so. Before, every later command ended with `[exit null]`. The move waits until every call of that model message is answered, and the message's other calls that depend on the working folder (a command, a relative path, a subagent) are not run either. When none of the session's folders is left, as after a worktree the session entered was deleted by hand, the answer says that and the session does not move. A folder that is there but cannot be reached (no permission, a lost mount) is reported as such, and the session does not move.
+- `run_command`: a command the host starts while the session's working folder is gone is refused, and never moves the session.
 - Bash: a command too long for the system to start is an error that says to put the text in a file; it no longer ends the turn.
 - Bash: a command a signal ended, or one that never started, says so in place of `[exit null]`.
 - NotebookEdit: a cell id the notebook does not hold is answered with the ids it does hold; for a notebook whose cells have no ids, the answer says so and names Edit.

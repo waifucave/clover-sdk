@@ -39,6 +39,9 @@ interface SessionOptions {
   extraHookEntries?: unknown[];
   /** The session's own sandbox (default off here, so the rows run anywhere). */
   sandboxEnabled?: boolean;
+  /** The session's folder (default `dir`), and its added ones. */
+  cwd?: string;
+  additionalDirectories?: string[];
   /** The model's first answer waits for this (a turn that is running while the host calls). */
   holdFirstTurn?: Promise<void>;
 }
@@ -48,7 +51,8 @@ function session(o: SessionOptions = {}) {
   const { host, runtime } = createInMemoryChannel();
   const done = runEngine({
     config: {
-      sessionId: `s-host-run-${Math.random().toString(36).slice(2)}`, cwd: dir, model: "anthropic/claude-sonnet-5-5", permissionMode: "default",
+      sessionId: `s-host-run-${Math.random().toString(36).slice(2)}`, cwd: o.cwd ?? dir, model: "anthropic/claude-sonnet-5-5", permissionMode: "default",
+      ...(o.additionalDirectories !== undefined ? { additionalDirectories: o.additionalDirectories } : {}),
       sandbox: { enabled: o.sandboxEnabled === true },
       ...(o.hooks !== undefined ? { hooks: o.hooks } : {}),
       ...(o.mcpServers !== undefined ? { mcpServers: o.mcpServers } : {}),
@@ -264,6 +268,28 @@ describe("run_command", () => {
       expect(errorOf(await s.control("run_command", { id: "x", tool: "Zsh", input: { command: "true" } })).code).toBe("invalid_request");
       expect(errorOf(await s.control("run_command", { id: "", tool: "Bash", input: { command: "true" } })).code).toBe("invalid_request");
       expect(errorOf(await s.control("run_command", { id: "x", tool: "Bash", input: { command: "" } })).code).toBe("invalid_request");
+    } finally {
+      await s.close();
+    }
+  });
+
+  test("with the session's folder gone, the command is refused and the session does not move", async () => {
+    const sub = join(dir, "sub");
+    mkdirSync(sub);
+    const s = session({ cwd: sub, additionalDirectories: [dir] });
+    try {
+      await s.say("hello");
+      rmSync(sub, { recursive: true });
+      for (const id of ["gone-1", "gone-2"]) {
+        const refusal = errorOf(await s.runCommand(id, "pwd"));
+        expect(refusal.code).toBe("no_task");
+        expect(refusal.message).toContain(`the working folder '${sub}' no longer exists, so the command was not run.`);
+        expect(refusal.message).not.toContain("The working folder is now");
+      }
+      mkdirSync(sub);
+      const taskId = taskIdOf(await s.runCommand("back", "pwd"));
+      const note = await s.waitFor(() => s.system("task_notification").find((n) => n.task_id === taskId), "the notification");
+      expect(readFileSync(note.output_file!, "utf8").trim()).toContain(sub);
     } finally {
       await s.close();
     }
