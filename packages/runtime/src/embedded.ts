@@ -26,7 +26,7 @@ import { claimLinuxSession, linuxSessionHeldInputEpoch, linuxSessionBindings, bi
 // COMPILED-BINARY CONSTRAINTS apply exactly as in `main.ts` (a host compiles this into its own
 // single-file binary): static, literal imports only.
 import type { RuntimeConfig, WinterFrame, HostExecutionFloor } from "@waifucave/clover-agent-sdk";
-import { splitFrames, encodeFrame, MandatoryFloorUnavailableError } from "@waifucave/clover-agent-sdk";
+import { configProblem, splitFrames, encodeFrame, MandatoryFloorUnavailableError } from "@waifucave/clover-agent-sdk";
 import { requireHostCodeProcessBroker } from "./sandbox/host-code-process.ts";
 import { installHostChildFloor } from "./sandbox/host-child-floor.ts";
 import { installHostCodeProtection, type HostCodeProtection, type HostCodeProtectionLease } from "./sandbox/host-code-protection.ts";
@@ -120,7 +120,10 @@ function parseConfigFromArgv(argv: readonly string[]): RuntimeConfig {
   if (raw === undefined) {
     throw new Error("winter: expected '--run --config-json <json>' (missing --config-json <json>)");
   }
-  return JSON.parse(raw) as RuntimeConfig;
+  const config = JSON.parse(raw) as RuntimeConfig;
+  const unusable = configProblem(config);
+  if (unusable !== undefined) throw new Error(`invalid options: ${unusable}`);
+  return config;
 }
 
 // Phase 6 Task 10 (R6-13): the reserved `winter-test/<name>` namespace's resolver.

@@ -204,6 +204,7 @@ function resolveContext(deps: SystemPromptAssemblerDeps, input: SystemPromptInpu
   const memoryOn = deps.admittedGuidanceOnly === true ? false : hostMemory?.enabled ?? autoMemoryEnabled(settings);
   const hostDirectory = hostMemory?.directory !== undefined && hostMemory.directory.trim().length > 0 ? hostMemory.directory : undefined;
   const directoryOverride = deps.admittedGuidanceOnly === true ? undefined : hostDirectory ?? settings?.autoMemoryDirectory;
+  if (memoryOn && directoryOverride !== undefined && typeof directoryOverride !== "string") throw new Error(`the settings' autoMemoryDirectory must be a path; it is ${JSON.stringify(directoryOverride)}`);
   const memoryDir = memoryOn
     ? (input.memoryDir ??
       memoryDirFor({

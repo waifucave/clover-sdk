@@ -73,6 +73,7 @@ export {
 // The pinned process seam (WS-04 §8) — byte-level SpawnedRuntimeProcess handle, shared by the real
 // child transport and winter-agent-runtime/testing's in-memory transport (Task 2).
 export { resolveRuntimeExecutable, defaultSpawn } from "./transport.ts";
+export { configProblem } from "./config-problem.ts";
 export type { SpawnedRuntimeProcess, SpawnRuntimeOptions, SpawnClaudeCodeProcess } from "./transport.ts";
 export { buildMandatoryFloorProfile, applyMandatoryFloorToSpawnOptions, createMandatoryFloorSpawn, hasMandatoryFloor, MandatoryFloorUnavailableError, MANDATORY_FLOOR_CONTRACT_VERSION, HOST_EXECUTION_FLOOR_CAPABILITY } from "./mandatory-floor.ts";
 export type { HostExecutionFloor } from "./mandatory-floor.ts";

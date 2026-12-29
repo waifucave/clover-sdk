@@ -279,6 +279,10 @@ describe("assembler -- auto-memory", () => {
     expect(JSON.stringify(userContext({}, { autoMemoryEnabled: false }))).not.toContain("hidden");
   });
 
+  test("an `autoMemoryDirectory` that is no string is refused by name", () => {
+    expect(() => assemble({}, { autoMemoryDirectory: 7 as unknown as string })).toThrow("the settings' autoMemoryDirectory must be a path; it is 7");
+  });
+
   test("`autoMemoryDirectory` relocates it", () => {
     const elsewhere = join(cwd, "custom-memory");
     mkdirSync(elsewhere, { recursive: true });

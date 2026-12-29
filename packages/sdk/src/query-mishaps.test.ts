@@ -248,3 +248,36 @@ test("a control call made before the first read is refused when the runtime is g
   expect(outcome).toBeInstanceOf(WinterRpcError);
   expect((await read(q)).thrown).toBeInstanceOf(CLIConnectionError);
 });
+
+const agent = { description: "reads", prompt: "You read." };
+test.each([
+  [{ maxTurns: -1 }, "maxTurns must be a whole number, 0 or more (left out, there is no limit); it is -1"],
+  [{ maxTurns: Number.NaN }, "maxTurns must be a whole number"],
+  [{ maxTurns: "5" }, 'maxTurns must be a whole number, 0 or more (left out, there is no limit); it is "5"'],
+  [{ effort: "extreme" }, 'effort must be one of "low", "medium", "high", "xhigh", "max"; it is "extreme"'],
+  [{ thinking: { type: "sometimes" } }, 'thinking must be an object whose type is one of "adaptive", "enabled", "disabled"; its type is "sometimes"'],
+  [{ outputFormat: { type: "yaml", schema: {} } }, 'outputFormat must be { type: "json_schema", schema } with a JSON schema object; its type is "yaml"'],
+  [{ outputFormat: { type: "json_schema" } }, "its schema is undefined"],
+  [{ resumeSessionAt: "some-message" }, "resumeSessionAt needs resume or continue"],
+  [{ autoMemory: { directory: 7 } }, "autoMemory.directory must be a path; it is 7"],
+  [{ agents: { reader: { prompt: "You read." } } }, 'agents: the definition of "reader" needs a description (a string); it is undefined'],
+  [{ agents: { reader: agent, writer: null } }, 'agents: the definition of "writer" must be an object with a description and a prompt; it is null'],
+] as Array<[Record<string, unknown>, string]>)("the options %j are refused before anything is started, naming the option", (extra, says) => {
+  let started = 0;
+  const spawnClaudeCodeProcess: Options["spawnClaudeCodeProcess"] = (opts) => { started += 1; return inMemoryProcess(opts.args); };
+  let refused: unknown;
+  try {
+    query({ prompt: "hello", options: options({ spawnClaudeCodeProcess, ...(extra as Partial<Options>) }) });
+  } catch (e) {
+    refused = e;
+  }
+  expect(refused).toBeInstanceOf(TypeError);
+  expect((refused as Error).message).toContain(says);
+  expect(started).toBe(0);
+});
+
+test("the values the options take are taken", async () => {
+  for (const extra of [{ maxTurns: 0 }, { maxTurns: 3, effort: "max", thinking: { type: "disabled" }, agents: { reader: agent } }] as Array<Partial<Options>>) {
+    expect(await read(query({ prompt: "hello", options: options(extra) }))).toEqual({ seen: ["system", "assistant", "result"], thrown: undefined });
+  }
+});
