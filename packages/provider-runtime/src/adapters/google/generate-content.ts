@@ -650,7 +650,9 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     contents,
     ...(req.system !== undefined ? { systemInstruction: { parts: [{ text: req.system }] } } : {}),
     ...(req.tools !== undefined && req.tools.length > 0
-      ? { tools: [{ functionDeclarations: req.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.inputSchema })) }] }
+      // A tool's parameters are JSON Schema, which has its own field: `parameters` is Google's `Schema`, a subset of
+      // OpenAPI that refuses keywords such as `additionalProperties` (https://ai.google.dev/api/caching#FunctionDeclaration).
+      ? { tools: [{ functionDeclarations: req.tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.inputSchema })) }] }
       : {}),
     ...(req.toolChoice !== undefined && purpose === "generate" ? { toolConfig: { functionCallingConfig: toFunctionCallingConfig(req.toolChoice) } } : {}),
     ...(Object.keys(generationConfig).length > 0 ? { generationConfig } : {}),
