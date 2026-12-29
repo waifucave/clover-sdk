@@ -1091,7 +1091,9 @@ export class ProviderTurnError extends Error {
   readonly imageOverflow: true | undefined;
   /** With `contextOverflow`: the window the server holds the model at, where only the server knows it. */
   readonly contextWindow: number | undefined;
-  constructor(message: string, opts: { status?: number; providerCode?: string; code?: string; retryable?: boolean; committed?: boolean; contextOverflow?: true; contextWindow?: number; imageOverflow?: true; cause?: unknown } = {}) {
+  /** Not retryable, but another model may answer (the adapter's verdict): `fallbackModel` engages on it too. */
+  readonly mayFallBack: true | undefined;
+  constructor(message: string, opts: { status?: number; providerCode?: string; code?: string; retryable?: boolean; committed?: boolean; contextOverflow?: true; contextWindow?: number; imageOverflow?: true; mayFallBack?: true; cause?: unknown } = {}) {
     super(message, opts.cause !== undefined ? { cause: opts.cause } : undefined);
     this.name = "ProviderTurnError";
     if (opts.status !== undefined) Object.assign(this, { status: opts.status });
@@ -1102,6 +1104,7 @@ export class ProviderTurnError extends Error {
     this.contextOverflow = opts.contextOverflow;
     this.imageOverflow = opts.imageOverflow;
     this.contextWindow = opts.contextWindow;
+    this.mayFallBack = opts.mayFallBack;
   }
 }
 
@@ -10830,7 +10833,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           console.error(`winter: the provider refused a mid-conversation tool change (${err instanceof Error ? err.message : String(err)}); session ${config.sessionId} now re-sends its tool list on each change, which restarts the prompt cache`);
           continue roundLoop;
         }
-        if (isProviderTurnError(err) && err.retryable === true && err.committed !== true && engageFallback()) continue roundLoop;
+        if (isProviderTurnError(err) && (err.retryable === true || err.mayFallBack === true) && err.committed !== true && engageFallback()) continue roundLoop;
         const text = err instanceof Error ? err.message : String(err);
         // Phase 6 Task 3 (R6-F, capture (I)): a PROVIDER failure lands on `subtype: "success"` with
         // `is_error: true`, `terminal_reason: "api_error"` and `api_error_status: <status | null>` --

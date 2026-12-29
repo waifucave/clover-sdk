@@ -228,11 +228,16 @@ export function isBillingErrorBody(parsed: unknown): boolean {
   const raw = metadata?.["raw"];
   if (typeof raw === "string" && CREDIT_BALANCE_RE.test(raw)) return true;
   if (raw !== null && typeof raw === "object" && isBillingErrorBody(raw)) return true;
-  // Cloudflare code 3036 on a 429, "Daily free allocation of neurons is used up; upgrade to the Workers Paid plan"
-  // (https://developers.cloudflare.com/workers-ai/platform/errors/). Its envelope is an `errors` list.
-  const listed = (parsed as { errors?: unknown }).errors;
-  if (Array.isArray(listed) && (listed[0] as { code?: unknown } | null)?.code === 3036) return true;
-  return false;
+  return isUsedUpDailyAllocation(parsed);
+}
+
+/**
+ * Cloudflare code 3036 on a 429, "Daily free allocation of neurons is used up; upgrade to the Workers Paid plan"
+ * (https://developers.cloudflare.com/workers-ai/platform/errors/). Its envelope is an `errors` list.
+ */
+function isUsedUpDailyAllocation(parsed: unknown): boolean {
+  const listed = (parsed as { errors?: unknown } | null)?.errors;
+  return Array.isArray(listed) && (listed[0] as { code?: unknown } | null)?.code === 3036;
 }
 
 /** A wait longer than this is over when the turn is long gone: the ten retries are spent in under this. */
@@ -400,7 +405,7 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   // `payment_required`). Ahead of `auth` and `rate_limit`: none of those is retryable either, and the
   // host's remedy is different. OpenRouter's in-flight-budget 402 (with Retry-After) is a wait, not this.
   if (isInFlightBudget402(status, parsedBody, retryAfterMs)) return { code: "rate_limit", message, status, retryable: true, ...extra };
-  if (status === 402 || (status >= 400 && status < 500 && isBillingErrorBody(parsedBody))) return { code: "billing", message, status, retryable: false, ...extra };
+  if (status === 402 || (status >= 400 && status < 500 && isBillingErrorBody(parsedBody))) return { code: "billing", message, status, retryable: false, ...(isUsedUpDailyAllocation(parsedBody) ? { mayFallBack: true as const } : {}), ...extra };
   const parsedMessage = parseProviderErrorMessage(body);
   // Together documents 403 for a prompt and limit that no longer fit, which is no fault of the key.
   if (status === 403 && isContextOverflowRefusal(status, providerCode, parsedMessage)) return { code: "bad_request", message, status, retryable: false, contextOverflow: true, ...extra };
@@ -412,12 +417,12 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
     const billing = providerCode !== undefined && BILLING_CODES.has(providerCode);
     if (resetIn !== undefined && resetIn > LONGEST_RESET_WAITED_OUT_MS) {
       const at = new Date(Date.now() + resetIn).toISOString();
-      return { code: "rate_limit", message: `${message} — the limit resets at ${at.slice(0, 10)} ${at.slice(11, 16)} UTC`, status, retryable: false, ...extra };
+      return { code: "rate_limit", message: `${message} — the limit resets at ${at.slice(0, 10)} ${at.slice(11, 16)} UTC`, status, retryable: false, mayFallBack: true, ...extra };
     }
     return { code: "rate_limit", message, status, retryable: !billing, ...extra };
   }
   if (status === 408) return { code: "timeout", message, status, retryable: true, ...extra };
-  if (status === 500 && parsedMessage !== undefined && PERMANENT_SERVER_FAILURES.some((words) => words.test(parsedMessage))) return { code: "server", message, status, retryable: false, ...extra };
+  if (status === 500 && parsedMessage !== undefined && PERMANENT_SERVER_FAILURES.some((words) => words.test(parsedMessage))) return { code: "server", message, status, retryable: false, mayFallBack: true, ...extra };
   if (status >= 500) return { code: "server", message, status, retryable: true, ...extra };
   // WS-23 (reasoning-state): a prompt that does not fit the model's window is a CONTEXT OVERFLOW, the
   // one refusal the engine can recover from by compacting -- on every surface, not only Anthropic's

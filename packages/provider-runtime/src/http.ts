@@ -79,6 +79,7 @@ export class ProviderRequestError extends Error implements ProviderError {
   declare readonly contextOverflow?: true;
   /** Code-mode images: carried like `contextOverflow` (see `ProviderError.imageOverflow`). */
   declare readonly imageOverflow?: true;
+  declare readonly mayFallBack?: true;
   constructor(fields: ProviderError) {
     super(fields.message);
     this.name = "ProviderRequestError";
@@ -90,6 +91,7 @@ export class ProviderRequestError extends Error implements ProviderError {
       ...(fields.retryAfterMs !== undefined ? { retryAfterMs: fields.retryAfterMs } : {}),
       ...(fields.contextOverflow === true ? { contextOverflow: true } : {}),
       ...(fields.imageOverflow === true ? { imageOverflow: true } : {}),
+      ...(fields.mayFallBack === true ? { mayFallBack: true } : {}),
     });
   }
 }

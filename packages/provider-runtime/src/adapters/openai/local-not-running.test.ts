@@ -18,7 +18,7 @@ describe("a local server that isn't running", () => {
     const origin = await closedPort();
     const events = await collect(adapter.streamTurn({ model: "llama3.2", messages: [{ role: "user", content: "hello" }] }, testContext({ providerId: "ollama-local", baseUrl: `${origin}/v1`, local: true, apiKey: null })));
     expect(events.filter((e) => e.type === "retry")).toEqual([]);
-    expect(soleError(events).error).toMatchObject({ code: "network", retryable: false, message: `Nothing answers at ${origin}. Start the model server there, or check its address.` });
+    expect(soleError(events).error).toMatchObject({ code: "network", retryable: false, mayFallBack: true, message: `Nothing answers at ${origin}. Start the model server there, or check its address.` });
   });
 
   test("listing its models says the same", async () => {

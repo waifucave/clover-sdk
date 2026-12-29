@@ -81,6 +81,21 @@ describe("a limit that waiting inside a turn can't lift", () => {
   });
 });
 
+describe("not sending it again is not the end: another model may answer", () => {
+  const later = new Headers({ "x-ratelimit-reset": String(Date.now() + 5 * 3_600_000) });
+  const daily = JSON.stringify({ error: { code: 429, message: "Rate limit exceeded: free-models-per-day" } });
+
+  test("a used-up daily allowance and a server that can't serve the model leave the fallback open", () => {
+    expect(normalizeHttpError(429, later, daily).mayFallBack).toBe(true);
+    expect(read(429, { errors: [{ message: "Daily free allocation of neurons is used up", code: 3036 }], success: false }).mayFallBack).toBe(true);
+    expect(read(500, { error: { code: 500, message: "tools param requires --jinja flag", type: "server_error" } }).mayFallBack).toBe(true);
+  });
+
+  test("an account that can't pay is not switched away from", () => {
+    expect(read(402, openAiShaped("Insufficient credits")).mayFallBack).toBeUndefined();
+  });
+});
+
 describe("a local server's refusal that asking again can't change", () => {
   const rows: Array<[string, unknown]> = [
     ["llama.cpp started without tool support", { error: { code: 500, message: "tools param requires --jinja flag", type: "server_error" } }],

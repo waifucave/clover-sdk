@@ -433,6 +433,8 @@ function recording(script: Array<ProviderRequest | Error | string>): { provider:
 const retryableFailure = () => new ProviderTurnError("provider request failed (server): scripted 503 after retries", { status: 503, code: "server", retryable: true });
 const terminalFailure = () => new ProviderTurnError("provider request failed (bad_request): scripted 400", { status: 400, code: "bad_request", retryable: false });
 
+const notAgainFailure = () => new ProviderTurnError("provider request failed (rate_limit): the daily limit", { status: 429, code: "rate_limit", retryable: false, mayFallBack: true });
+
 async function driveScripted(opts: { primary: Provider; seam: ResolveModelSwitch; fallbackModels: string[]; turns: number; parkedSetModel?: string; identityDomain?: string }): Promise<{ messages: SdkMessage[]; switches: Array<{ from: string; to: string; reason: string }> }> {
   const switches: Array<{ from: string; to: string; reason: string }> = [];
   const { host, runtime } = createInMemoryChannel();
@@ -470,6 +472,13 @@ async function driveScripted(opts: { primary: Provider; seam: ResolveModelSwitch
 }
 
 describe("Ruling E-3: `fallbackModel` engages on an R6-6 retryable-class failure, silently at parity, announced by Winter", () => {
+  test("a failure not worth sending again, but that another model may answer, engages it too", async () => {
+    const a = recording([notAgainFailure()]);
+    const b = recording(["b served it"]);
+    const r = await driveScripted({ primary: a.provider, seam: scriptedSeam({ "p/a": a.provider, "p/b": b.provider }, () => undefined), fallbackModels: ["p/b"], turns: 1 });
+    expect((r.messages.find((m) => m.type === "result") as Record<string, unknown>).result).toBe("b served it");
+  });
+
   test("the primary fails on a retryable class -> the candidate serves the SAME round; `model_switch{reason:'fallback'}` + providerHistory; the primary is re-tried at the next user turn and restored, announced", async () => {
     const a = recording([retryableFailure(), "a is back"]);
     const b = recording(["b served it"]);

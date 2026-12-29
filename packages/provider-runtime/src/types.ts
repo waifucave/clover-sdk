@@ -513,6 +513,8 @@ export interface ProviderError {
    * a note instead. Absent, never `false`, when the failure is anything else.
    */
   imageOverflow?: true;
+  /** Not worth sending again, but another model may answer: a used-up daily allowance, a server that can't serve this one. */
+  mayFallBack?: true;
   /** With `contextOverflow`: the window the server holds the model at, where only the server knows it. */
   contextWindow?: number;
 }

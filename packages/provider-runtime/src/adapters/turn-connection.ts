@@ -74,7 +74,7 @@ export async function fetchTurn(
     // Waiting doesn't start a model server. (The shared engine, `local`, is this computer's to restart, so it is tried again.)
     if (err.providerCode === "connection_refused" && isLocalModelServer(ctx.connection.providerId)) {
       logTurnConnection(ctx.log, ctx.connection.providerId, start, "network", "stop", attempt);
-      throw new ProviderRequestError({ code: "network", providerCode: "connection_refused", message: err.message, retryable: false });
+      throw new ProviderRequestError({ code: "network", providerCode: "connection_refused", message: err.message, retryable: false, mayFallBack: true });
     }
     const silent = err.code === "timeout" && err.status === undefined && err.retryable;
     const exhausted = silent && unanswered.has(policy);

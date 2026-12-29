@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Hosts and local servers
 
+- A limit or a local server's refusal that ends the turn without further tries still lets the fallback model answer.
 - Vercel AI Gateway: Claude models are cached instead of paid for in full on every turn.
 - Vercel AI Gateway: reranking models are no longer listed as ones to chat with.
 - Groq: a tool call it could not read is asked for once more before anything of the answer is shown, and a turn that still fails says what happened and what to do.
