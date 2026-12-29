@@ -610,6 +610,10 @@ export function removeTask(taskId: string): BackgroundTaskHandle | undefined {
 // an agent's is the SAME text its own settle() reports (`"stopped by request"`, child-engine.ts), so
 // a TaskStop and a parent abort never describe one event two ways (review r1 finding 4).
 export const AGENT_STOPPED_SUMMARY = "stopped by request";
+/** What a subagent's own background agent says when it went with the subagent: nobody asked for that. */
+export const AGENT_ENDED_WITH_STARTER_SUMMARY = "stopped because the agent that started it finished";
+/** Told to a subagent when it starts background work: a subagent's run is over with its reply, and its background work with it. */
+export const ENDS_WITH_YOUR_REPLY_NOTE = "You are a subagent: this background work is stopped when you give your final reply. If you need its result, run it in the foreground or keep working until it is done.";
 
 export function killedTaskSummary(kind: BackgroundTaskKind, description: string): string {
   if (kind === "bash") return `Background command "${description}" was stopped`;

@@ -386,7 +386,7 @@ import { configureBackgroundTaskRoot } from "./tools/background-tasks.ts";
 import { stopOwnTask } from "./tools/impl/task-stop.ts";
 import { trackResumedAgent } from "./tools/impl/agent.ts";
 import { HOST_RUN_COMMAND_SUBTYPE, HostRunCommandRefusal, hostCallTellsModel, parseHostRunCommand, runHostCommand, type HostRunCommandDeps, type HostRunCommandRequest } from "./tools/host-run-command.ts";
-import { getTask, stopSessionShellTasks, listSessionRunningTasks, sweepSessionBackgroundTasks, listRunningTasks, toBackgroundTasksChangedEntry } from "./tools/impl/background-task-runtime.ts";
+import { AGENT_ENDED_WITH_STARTER_SUMMARY, getTask, stopSessionShellTasks, listSessionRunningTasks, sweepSessionBackgroundTasks, listRunningTasks, toBackgroundTasksChangedEntry } from "./tools/impl/background-task-runtime.ts";
 import { sessionTempDir, type SessionTempDirPaths } from "./paths/temp.ts";
 // Task 8 (P3 close-out, "Settings threading" MUST): the resolved-once-per-run fallback every real
 // executor (bash.ts, monitor.ts) used to hardcode as a module constant -- see
@@ -12249,7 +12249,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // exactly that, deliberately, to interact with a child past its parent's turn) keeps its
   // pre-existing lifetime.
   const childTeardown = await Promise.allSettled(childRoster.filter((c) => !foregroundChildren.has(c)).map(async (c) => {
-    await c.stop();
+    await c.stop(config.agentId !== undefined ? AGENT_ENDED_WITH_STARTER_SUMMARY : undefined);
     await c.generationDone?.();
   }));
   if (childTeardown.some(result => result.status === "rejected")) opts.onTeardownUncertain?.();

@@ -118,7 +118,8 @@ export interface ChildHandle {
   steer(msg: GlobalAgentMessage): Promise<DeliveryOutcome>;
   resume(msg: GlobalAgentMessage): Promise<DeliveryOutcome>;
   result(): Promise<ChildResult>;
-  stop(): Promise<void>;
+  /** `because`: what the stopped run's result says, where it is not that somebody asked for it. */
+  stop(because?: string): Promise<void>;
   /**
    * Review r1 finding 4: the CURRENT generation's live usage counters (the same numbers
    * `ChildResult.usage` settles with). Optional -- a hand-built test handle has none. The agent

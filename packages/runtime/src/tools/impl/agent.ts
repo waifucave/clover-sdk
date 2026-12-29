@@ -26,7 +26,7 @@ import { createBackgroundTask } from "../background-tasks.ts";
 // wire spelling itself (background-tasks.ts's WIRE_TASK_TYPES), the second map carried nothing the
 // registry did not already have; the two were kept in lockstep by hand, which is exactly the
 // "per-tool literal" duplication the update/notify doors below exist to remove.
-import { startTracking, updateTask, getTask, removeTask, listRunningTasks, toBackgroundTasksChangedEntry } from "./background-task-runtime.ts";
+import { ENDS_WITH_YOUR_REPLY_NOTE, startTracking, updateTask, getTask, removeTask, listRunningTasks, toBackgroundTasksChangedEntry } from "./background-task-runtime.ts";
 import { loadAgentDefinitions, findAgentByType, formatAgentNotFound, formatAgentAmbiguous, type SourcedAgentDefinition } from "../../subagents/definitions.ts";
 import { getPluginAgents } from "../../subagents/plugin-agents.ts";
 import { resolveForegroundBackground, resolveWorkspaceTrust } from "../../subagents/policy.ts";
@@ -303,11 +303,13 @@ function debugLog(ctx: ToolExecutionContext, line: string): void {
  * not read the output file while it runs, and SendMessage reaches it. `taskId` is a Winter extension
  * (a Winter agent id is not its task id, and TaskStop/TaskOutput take the task id).
  */
-function backgroundLaunchResult(args: { agentId: string; taskId: string; description: string; prompt: string; outputFile: string; canReadOutputFile: boolean }): ToolResultPayload {
+function backgroundLaunchResult(args: { agentId: string; taskId: string; description: string; prompt: string; outputFile: string; canReadOutputFile: boolean; insideAgent: boolean }): ToolResultPayload {
   const guidance = [
     "Keep agentId internal. To direct or resume the agent, use SendMessage with to set to agentId. To cancel, use TaskStop with task_id set to taskId.",
     "You will be notified automatically when it finishes. Do not guess at or describe its results beforehand or duplicate its work.",
-    args.canReadOutputFile
+    args.insideAgent
+      ? `Do not read or tail outputFile while the agent is running. ${ENDS_WITH_YOUR_REPLY_NOTE}`
+      : args.canReadOutputFile
       ? "Do not read or tail outputFile while the agent is running. Work on unrelated tasks or briefly tell the user what you launched and end your turn."
       : "Briefly tell the user what you launched and end your turn.",
   ].join(" ");
@@ -639,6 +641,7 @@ export const agentExecutor: ToolExecutor = {
       prompt,
       outputFile: outputPath,
       canReadOutputFile: advertised === undefined || advertised.includes("Read") || advertised.includes("Bash"),
+      insideAgent: ctx.agentId !== undefined,
     });
   },
 };
