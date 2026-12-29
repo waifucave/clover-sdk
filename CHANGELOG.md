@@ -17,7 +17,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Claude: a reached spend limit, the tier's or one set on the account, is reported as billing, not retried for minutes as a rate limit and not as an invalid request.
 - A provider that answers `x-should-retry: false` is not sent that request again; a faster mode refused that way still runs at standard speed, and a fallback model still takes over.
 - Bedrock: a tool result carries `status` only for the Claude and Nova models, the ones that take it, so a tool loop on another maker's model is no longer refused.
-- Claude Opus 4.5 on Bedrock: adaptive thinking, which it does not take, is refused before the request is sent.
+- Claude 4.5 and earlier on Bedrock: adaptive thinking, which they do not take, is refused before the request is sent.
 - Bedrock: a tool with no description is declared without one; an empty one had the whole request refused.
 - Bedrock: a context window that fills mid-answer is reported as that, so the conversation is compacted and tried again, not reported as a reached output cap.
 - Claude on Bedrock: thinking turned off is said to the model, so the models that think unasked stop. Claude Opus 5 takes that at `high` effort or below; at `xhigh` and `max` it thinks, as before.

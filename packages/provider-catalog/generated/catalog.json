@@ -32563,7 +32563,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -33631,7 +33633,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -34241,7 +34245,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -35315,7 +35321,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -36407,7 +36415,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -37803,7 +37813,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -38887,7 +38899,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -40599,7 +40613,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -41367,7 +41383,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -42137,7 +42155,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -42905,7 +42925,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -44009,7 +44031,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,
@@ -44625,7 +44649,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 32000,
@@ -45859,7 +45885,9 @@
         "confidence": "declared",
         "observedAt": "2026-12-26T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "thinking.type.adaptive"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 64000,

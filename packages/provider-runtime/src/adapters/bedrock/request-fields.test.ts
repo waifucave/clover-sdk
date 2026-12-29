@@ -119,11 +119,11 @@ describe("thinking on Nova 2", () => {
 
 // "Older models (Claude Sonnet 4.5, Claude Opus 4.5, and earlier) don't support adaptive thinking and require
 // `thinking.type: "enabled"` with `budget_tokens`" (claude-messages-adaptive-thinking.html).
-describe("adaptive thinking on Claude Opus 4.5", () => {
-  const rows = loadCatalog().models.filter((m) => m.providerId === "bedrock" && m.upstreamId.includes("claude-opus-4-5"));
+describe("adaptive thinking on Claude 4.5 and earlier", () => {
+  const rows = loadCatalog().models.filter((m) => m.providerId === "bedrock" && /claude-(opus-4-5|sonnet-4-5|haiku-4-5|opus-4-1)/.test(m.upstreamId));
   const build = (row: (typeof rows)[number], thinking: TurnRequest["thinking"]) => buildConverseBody({ model: row.upstreamId, messages: [{ role: "user", content: "go" }], ...(thinking !== undefined ? { thinking } : {}) }, row, undefined).additionalModelRequestFields;
   test("is refused before the request, on every Bedrock id, and a budget goes as it is", () => {
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(17);
     for (const row of rows) {
       expect(() => build(row, { type: "adaptive" })).toThrow(/adaptive/);
       expect(build(row, { type: "enabled", budgetTokens: 2048 })).toEqual({ thinking: { type: "enabled", budget_tokens: 2048 } });
