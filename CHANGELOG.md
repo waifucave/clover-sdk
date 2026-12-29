@@ -15,6 +15,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Gemini, on an API key and on Vertex: a tool's parameters are sent as JSON Schema (`parametersJsonSchema`), so a tool whose schema closes its object or offers choices no longer gets the whole turn refused.
 - Gemini 3 and 4: a call that asks for no thinking, as the engine's own side calls do (reading a web page), runs at the model's lowest thinking level instead of failing.
 - Claude: a reached spend limit, the tier's or one set on the account, is reported as billing, not retried for minutes as a rate limit and not as an invalid request.
+- A provider that answers `x-should-retry: false` is not asked again.
 
 ## 0.0.164
 

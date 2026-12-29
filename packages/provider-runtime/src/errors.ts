@@ -342,6 +342,14 @@ export function redactCredentialMaterial(text: string, secrets: readonly string[
  *   passes nothing and gets exactly the previous behaviour.
  */
 export function normalizeHttpError(status: number, headers: Headers, body: string, secrets: readonly string[] = []): ProviderError {
+  const error = classifyHttpError(status, headers, body, secrets);
+  // "If the response has an `x-should-retry` header (`true` or `false`), the SDK follows it"
+  // (https://platform.claude.com/docs/en/api/errors, "Retries"). Only the refusal is taken: it can never
+  // make a turn be sent more often than the status alone would.
+  return headers.get("x-should-retry") === "false" && error.retryable ? { ...error, retryable: false } : error;
+}
+
+function classifyHttpError(status: number, headers: Headers, body: string, secrets: readonly string[]): ProviderError {
   // Parsed off the FULL, UNREDACTED body BEFORE the redaction, the cap and the scrub: the structured
   // code is the one part of the body a consumer needs, it is never itself a credential, and reading
   // it after a redaction pass would risk losing it to a coincidental overlap.

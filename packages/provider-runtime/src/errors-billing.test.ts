@@ -105,6 +105,18 @@ describe("billing: Anthropic's spend limits", () => {
   });
 });
 
+// "If the response has an `x-should-retry` header (`true` or `false`), the SDK follows it"
+// (https://platform.claude.com/docs/en/api/errors, "Retries").
+describe("a provider that says not to try again", () => {
+  test("is taken at its word on a status that is otherwise retried", () => {
+    const body = JSON.stringify({ type: "error", error: { type: "api_error", message: "Internal server error" } });
+    expect(normalizeHttpError(500, h({ "x-should-retry": "false" }), body).retryable).toBe(false);
+    expect(normalizeHttpError(429, h({ "x-should-retry": "false" }), "").retryable).toBe(false);
+    expect(normalizeHttpError(500, h({ "x-should-retry": "true" }), body).retryable).toBe(true);
+    expect(normalizeHttpError(500, h(), body).retryable).toBe(true);
+  });
+});
+
 describe("billing mid-stream", () => {
   test("Anthropic error frames: billing_error, and invalid_request_error carrying the credit sentence", () => {
     expect(streamErrorFrame({ type: "billing_error", message: "Payment failed." }).code).toBe("billing");
