@@ -60,6 +60,11 @@ const server: TestServer = skip !== false ? (undefined as unknown as TestServer)
       res.end(Buffer.from("%PDF-1.7 0123456789"));
       return;
     }
+    if (req.url === "/bin-as-text") {
+      res.setHeader("content-type", "text/plain");
+      res.end(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]));
+      return;
+    }
     if (req.url === "/bin") {
       res.setHeader("content-type", "image/png");
       res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
@@ -100,6 +105,8 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
       assert.ok(json.ok && json.kind === "text" && json.text === '{"a":1}');
       const bin = await fetchWebPage(`https://public.test:${server.port}/bin`, opts());
       assert.ok(bin.ok && bin.kind === "binary" && bin.text === "" && bin.byteLength === 4);
+      const mislabelled = await fetchWebPage(`https://public.test:${server.port}/bin-as-text`, opts());
+      assert.ok(mislabelled.ok && mislabelled.kind === "binary" && mislabelled.text === "" && mislabelled.byteLength === 8);
     });
 
     test("an HTML page's title and links: absolute, http(s) only, first appearance, in the order of the text", async () => {

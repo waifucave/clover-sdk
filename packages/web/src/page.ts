@@ -1,5 +1,5 @@
 // `fetchWebPage` -- a fetch, read as a page: HTML converted to markdown, text decoded, binary flagged.
-import { decodeFetchedText } from "./text.ts";
+import { decodeFetchedText, isBinaryText } from "./text.ts";
 import { convertFetchedHtmlPage, WEB_FETCH_HTML_TRUNCATION_NOTICE, type HtmlAnchor } from "./html.ts";
 import { MAX_URL_LENGTH } from "./url.ts";
 import { checkHostAllowed, fetchWebResource, type WebFetchFailure, type WebFetchOptions } from "./net.ts";
@@ -170,7 +170,7 @@ export async function fetchWebPage(url: string | URL, options: FetchWebPageOptio
 
   const fetched = await fetchWebResource(url, fetchOptions);
   if (!fetched.ok) return fetched;
-  const kind = classifyContentType(fetched.contentType);
+  let kind = classifyContentType(fetched.contentType);
   let text = "";
   let title: string | undefined;
   let links: WebPageLink[] | undefined;
@@ -183,6 +183,11 @@ export async function fetchWebPage(url: string | URL, options: FetchWebPageOptio
     if (text.endsWith(WEB_FETCH_HTML_TRUNCATION_NOTICE)) truncated = true;
   } else if (kind === "text") {
     text = decodeFetchedText(fetched.body, fetched.contentType, false);
+    // Named as text (or not named at all), and not text.
+    if (isBinaryText(text)) {
+      kind = "binary";
+      text = "";
+    }
   }
   const page: WebPage = {
     ok: true,

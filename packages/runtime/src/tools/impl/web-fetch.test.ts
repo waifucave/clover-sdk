@@ -127,6 +127,8 @@ beforeEach(() => {
       if (p === "/unknown-charset") return new Response("plain café", { headers: { "content-type": "text/plain; charset=x-not-a-charset" } });
       if (p === "/markdown-doc") return new Response("# Real Docs\n\nSome real markdown.", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       if (p === "/binary") return new Response(new Uint8Array([0, 1, 2, 3, 255, 254]), { headers: { "content-type": "application/octet-stream" } });
+      if (p === "/zip-as-text") return new Response(new Uint8Array([0x50, 0x4b, 3, 4, 20, 0, 0, 0]), { headers: { "content-type": "text/plain" } });
+      if (p === "/docx") return new Response(new Uint8Array([0x50, 0x4b, 3, 4, 20, 0, 6, 0]), { headers: { "content-type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" } });
       if (p === "/binary-9mb") return new Response(new Uint8Array(9_000_000), { headers: { "content-type": "application/octet-stream" } });
       if (p === "/xhtml") return new Response("<h1>Title</h1><p>Hello <b>world</b>.</p>", { headers: { "content-type": "application/xhtml+xml; charset=utf-8" } });
       if (p === "/404") return new Response("nf", { status: 404 });
@@ -492,6 +494,18 @@ describe("binary content", () => {
     if (pathMatch === null) throw new Error(`no saved path found in: ${result.output}`);
     const saved = await readFile(pathMatch[1]!);
     expect([...saved]).toEqual([0, 1, 2, 3, 255, 254]);
+  });
+
+  test.each(["zip-as-text", "docx"])("/%s, whose content type reads as text, is saved to a file and never handed on as text", async (name) => {
+    const provider = recordingProvider([{ kind: "text", text: "should not run" }]);
+    const ctx = makeCtx({ sessionId: `s-${name}` });
+    registerWebSessionRuntime(ctx.sessionId, fakeRuntime(provider));
+    const executor = createWebFetchExecutor({ net: { fetchImpl: loopbackFetchImpl() } });
+    const result = await runFetch(executor, { url: `http://127.0.0.1:${port}/${name}`, prompt: "p" }, ctx);
+    expect(result.output).toContain("The fetched content is binary");
+    expect(provider.requests).toHaveLength(0);
+    const saved = await readFile(/saved to (\S+webfetch-\S+)\./.exec(result.output)![1]!);
+    expect([...saved.subarray(0, 4)]).toEqual([0x50, 0x4b, 3, 4]);
   });
 
   test("security review minor: the saved file is 0o600 (owner-only)", async () => {

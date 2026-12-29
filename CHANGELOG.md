@@ -29,6 +29,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - CronDelete: an id no job has is an error that says nothing was deleted. It was answered like a job that was deleted.
 - TaskUpdate: an update that was not made (an unknown task, an unknown or own id in `addBlocks` or `addBlockedBy`) is marked as failed, with the same payload; a call that names nothing to change is refused. It was answered as an update that worked.
 - ReadMcpResourceTool: a resource past the MCP output bound (`MAX_MCP_OUTPUT_TOKENS`) is cut as an MCP tool's answer is: its size, its start and end, and the file that holds all of it. It was returned whole.
+- WebFetch and the web package's `fetchWebPage`: a body sent as text that is not text (an archive or an image under `text/plain`, an Office document) is treated as binary: WebFetch saves it to a file and says so. The web package exports `isBinaryText`.
 
 ## 0.0.164
 
