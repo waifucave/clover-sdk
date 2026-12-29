@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readInstalledPlugins, resolveEnabledPlugins } from "./installed.ts";
+import { describeUnresolvedEnabledPlugins, readInstalledPlugins, resolveEnabledPlugins } from "./installed.ts";
 
 function tempPluginsRoot(): string {
   return mkdtempSync(join(tmpdir(), "winter-installed-plugins-test-"));
@@ -301,6 +301,44 @@ describe("plugin registry files that start with a byte-order mark", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
       rmSync(marketplaceDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("describeUnresolvedEnabledPlugins: what was enabled and not loaded", () => {
+  const describeFor = (root: string, enabled: Record<string, boolean>): string[] => describeUnresolvedEnabledPlugins(root, enabled, resolveEnabledPlugins(root, enabled));
+
+  test("every enabled plugin that is installed leaves nothing to say", () => {
+    const root = tempPluginsRoot();
+    try {
+      writeInstalled(root, { "p@m": [{ scope: "user", installPath: "/plugins/p" }] });
+      expect(describeFor(root, { "p@m": true, "off@m": false })).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("an enabled plugin with no install record is named", () => {
+    const root = tempPluginsRoot();
+    try {
+      writeInstalled(root, { "p@m": [{ scope: "user", installPath: "/plugins/p" }] });
+      expect(describeFor(root, { "p@m": true, "absent@m": true })).toEqual(['plugin "absent@m" is enabled in settings but is not installed, so it was not loaded']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a half-written install registry is reported with its path, and so is each plugin it hid", () => {
+    const root = tempPluginsRoot();
+    try {
+      mkdirSync(root, { recursive: true });
+      writeFileSync(join(root, "installed_plugins.json"), '{"version":2,"plugins":{"p@m":[{"scope":"us');
+      const warnings = describeFor(root, { "p@m": true });
+      expect(warnings).toHaveLength(2);
+      expect(warnings[0]).toContain(`the plugin install registry ${join(root, "installed_plugins.json")} is not valid JSON`);
+      expect(warnings[1]).toBe('plugin "p@m" is enabled in settings but is not installed, so it was not loaded');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });
