@@ -16,6 +16,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - ACP: an `onNotification` handler that rejects is reported to `onBadLine`, as one that throws is. It was an unhandled rejection.
 - The advisor tool handler answers `{ text, isError: true }` when the transcript source hands back something that is not a list of entries, or the reviewer answers with nothing. It rejected.
 - The `sendMessage` tool handler answers `{ text, isError: true }` when the caller function throws, as `listAgents` and `readNotifications` do. It rejected.
+- Messaging: a notification listener that throws stops neither the other listeners nor the notices owed to the other subscribers of the same idle target. They were lost.
 
 ## 0.0.164
 
