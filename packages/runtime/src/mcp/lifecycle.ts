@@ -485,6 +485,20 @@ function resolveToolCallTimeoutMs(config: McpServerConfigForProcessTransport, en
   return env.toolTimeoutMs ?? DEFAULT_TOOL_CALL_TIMEOUT_MS;
 }
 
+/**
+ * How much of a failure's own text is kept. An HTTP server's error page or a JSON-RPC error message is the
+ * server's to size, and it lands in a tool result or on the state board; a stdio server's stderr tail
+ * (4096 characters) fits whole.
+ */
+export const MCP_ERROR_TEXT_CHARS = 10_000;
+
+/** A failure's message, cut to `MCP_ERROR_TEXT_CHARS` with a note saying how much there was. */
+function errorText(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (message.length <= MCP_ERROR_TEXT_CHARS) return message;
+  return `${message.slice(0, MCP_ERROR_TEXT_CHARS)}\n[error text cut: the first ${MCP_ERROR_TEXT_CHARS} of ${message.length} characters]`;
+}
+
 function contentToText(content: readonly unknown[]): string {
   const parts = content.map((block) => {
     if (block && typeof block === "object" && (block as { type?: unknown }).type === "text" && typeof (block as { text?: unknown }).text === "string") {
@@ -844,7 +858,7 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
                 return { output: `Error: mcp server "${slot.name}" is not connected (state: ${slot.state})`, isError: true };
               }
               const code = err instanceof McpConnectError ? err.code : "unknown";
-              const message = err instanceof Error ? err.message : String(err);
+              const message = errorText(err);
               // WS-09 §2.1: "a cached server whose first live call fails re-classifies to failed and
               // its tools are withdrawn rather than left dangling."
               setSlotState(slot.name, code === "needs_auth" ? "needsAuth" : "failed", { errorCode: code, error: message });
@@ -897,7 +911,7 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
             // The server went away under the call: say that, not the transport's own words for it.
             const ended = called.endedBecause?.();
             if (ended !== undefined) return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: ${ended}\nThe server is no longer running, so its tools are unavailable until it is reconnected.`, isError: true };
-            const message = err instanceof Error ? err.message : String(err);
+            const message = errorText(err);
             return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: ${message}`, isError: true };
           }
         },
@@ -1089,7 +1103,7 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
         // replacement connect already succeeded) -- same staleness discipline as the success path.
         if (!isCurrentAttempt(slot, gen)) return;
         const code = err instanceof McpConnectError ? err.code : "unknown";
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorText(err);
         // Whole-branch review M12 (fix wave), the second half: a slot that transitions to
         // failed/needsAuth must not leave tools registered behind it either. WS-09 §2.1 already
         // requires exactly this for the cached-server first-call failure ("its tools are withdrawn
@@ -1251,7 +1265,7 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
     } catch (err) {
       // WS-25: a refresh that finds the sign-in gone ends in `needsAuth`, like a tool call that does.
       if (classifyMcpAuthFailure(err) === "needs_auth") return { ok: false, reason: markNeedsAuth(slot, client, err) };
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorText(err);
       return { ok: false, reason: `refreshing server "${name}" failed: ${message}` };
     }
   }
