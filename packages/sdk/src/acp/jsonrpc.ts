@@ -206,10 +206,14 @@ export class RpcPeer {
     this.#opts.tap?.("in", msg);
     if (typeof msg.method === "string") {
       if (msg.id === undefined || msg.id === null) {
+        const method = msg.method;
+        const threw = (err: unknown): void => this.#opts.onBadLine?.(`the ${method} handler threw: ${err instanceof Error ? err.message : String(err)}`);
         try {
-          this.#opts.onNotification?.(msg.method, msg.params);
+          // A handler written `async` returns a promise although the type says nothing comes back: its rejection goes where its throw goes.
+          const returned: unknown = this.#opts.onNotification?.(method, msg.params);
+          if (returned instanceof Promise) returned.catch(threw);
         } catch (err) {
-          this.#opts.onBadLine?.(`the ${msg.method} handler threw: ${err instanceof Error ? err.message : String(err)}`);
+          threw(err);
         }
         return;
       }
