@@ -371,6 +371,18 @@ describe("a media address", () => {
     } finally { await done(e); }
   });
 
+  test("a cancelled call's refusal is a MediaError", async () => {
+    const ac = new AbortController();
+    const e = setup({ signal: ac.signal, fetch: (_url, init) => new Promise((_res, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("gone")), { once: true })) });
+    try {
+      const call = direct(e, "https://v.example/hang.mp4").then(() => undefined, (err: unknown) => err);
+      setTimeout(() => ac.abort(), 50);
+      const err = await call;
+      expect(err instanceof MediaError).toBe(true);
+      expect((err as Error).message).toBe("stopped");
+    } finally { await done(e); }
+  });
+
   test("a call's wait ends the call, not the download", async () => {
     const body = () => new ReadableStream<Uint8Array>({ pull(c) { c.enqueue(bytes(10)); return new Promise(() => {}); } });
     const e = setup({ jobs: { waitMs: 150 }, table: { "https://v.example/stall.mp4": () => new Response(body(), { headers: { "content-type": "video/mp4" } }) } });

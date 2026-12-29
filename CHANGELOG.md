@@ -28,6 +28,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `viaYtDlp`: a video whose info has `"requested_formats": null` is saved as one file. The call was rejected.
 - Exa `search`: a `query` that is missing, no string or empty is refused with a `TypeError`. It was searched as the word "undefined".
 - README: `retryAfter` on an `http_error` is a string of digits, as the code returns it. The README said a number.
+- `viaYtDlp`, `viaDirect`: a cancelled call is refused with a `MediaError`, as the README says. It was a plain `Error`.
 
 ## 0.0.164
 

@@ -18,7 +18,7 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
 import { extname, isAbsolute, join, resolve, sep } from "node:path";
-import { fmtBytes } from "./media.ts";
+import { fmtBytes, MediaError } from "./media.ts";
 import type { JobHooks, Wanted } from "./extract/resolve/ytdlp.ts";
 
 /** How long one call waits for its job: under the plugin tool call's ten minutes, with room for the hand-back. */
@@ -248,8 +248,8 @@ export class JobManager {
         job.promise.then(() => "done" as const),
         new Promise<"wait">((res) => { timer = setTimeout(() => res("wait"), waitMs); }),
         new Promise<never>((_, rej) => {
-          if (o.signal.aborted) rej(new Error("stopped"));
-          onAbort = () => rej(new Error("stopped"));
+          if (o.signal.aborted) rej(new MediaError("stopped"));
+          onAbort = () => rej(new MediaError("stopped"));
           o.signal.addEventListener("abort", onAbort, { once: true });
         }),
       ]);
