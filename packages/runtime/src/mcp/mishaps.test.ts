@@ -241,6 +241,38 @@ describe("an HTTP MCP server on a bad day", () => {
     });
   }, TEST_MS);
 
+  test("a tool list change announced while the new session is being opened is applied", async () => {
+    let current = "session-1";
+    const tool = (name: string) => ({ name, inputSchema: { type: "object", properties: {} } });
+    const mishap: HttpMishap = {
+      sessionId: () => current,
+      onRequest: (sessionId, id) => (sessionId === current ? undefined : json({ jsonrpc: "2.0", id, error: { code: -32001, message: "Session not found" } }, { status: 404 })),
+      // The new session's first list: the change is announced, and the list from before it is answered
+      // once the client has taken the announcement in (it waits 300 ms for more of them).
+      onList: (n, id) => {
+        if (n === 1) return undefined;
+        if (n > 2) return json({ jsonrpc: "2.0", id, result: { tools: [tool("echo"), tool("added")] } });
+        const event = (message: unknown): string => `event: message\ndata: ${JSON.stringify(message)}\n\n`;
+        const body = new ReadableStream({
+          async start(controller) {
+            controller.enqueue(new TextEncoder().encode(event({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })));
+            await new Promise((resolve) => setTimeout(resolve, 800));
+            controller.enqueue(new TextEncoder().encode(event({ jsonrpc: "2.0", id, result: { tools: [tool("echo")] } })));
+            controller.close();
+          },
+        });
+        return new Response(body, { headers: { "content-type": "text/event-stream" } });
+      },
+    };
+    await withHttpServer("changed", mishap, async ({ lifecycle, call }) => {
+      current = "session-2";
+      expect((await call()).output).toBe("hi");
+      await until(() => lifecycle.stateSource.snapshot()[0]!.toolNames.length === 2);
+      expect(lifecycle.stateSource.snapshot()[0]!.toolNames).toEqual(["echo", "added"]);
+      expect(getRegisteredTool("mcp__changed__added")).toBeDefined();
+    });
+  }, TEST_MS);
+
   test("a server that keeps refusing the session fails the call once, saying so", async () => {
     await withHttpServer("forgetful", { onCall: (_n, id) => json({ jsonrpc: "2.0", id, error: { code: -32001, message: "Session not found" } }, { status: 404 }) }, async ({ call, initializes }) => {
       const result = await call();
