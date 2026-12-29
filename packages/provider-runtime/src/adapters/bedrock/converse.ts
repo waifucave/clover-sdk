@@ -741,7 +741,7 @@ class ConverseFold {
    * delta and closes at its `contentBlockStop` (or, defensively, at `messageStop`).
    */
   private readonly openReasoning = new Set<number>();
-  private stop: "end_turn" | "tool_use" | "max_tokens" | "aborted" | "refusal" | undefined;
+  private stop: "end_turn" | "tool_use" | "max_tokens" | "aborted" | "refusal" | "model_context_window_exceeded" | undefined;
   sawMessageStop = false;
 
   constructor(private readonly wantsSummary: boolean) {}
@@ -755,21 +755,22 @@ class ConverseFold {
   private closeCall(index: number, out: ProviderEvent[], implicit: boolean): void {
     const tool = this.tools.get(index);
     if (!tool) return;
-    if ((implicit || tool.damaged) && this.stop !== "max_tokens" && this.stop !== "refusal" && !completeToolInput(tool.input)) {
+    if ((implicit || tool.damaged) && this.stop !== "max_tokens" && this.stop !== "model_context_window_exceeded" && this.stop !== "refusal" && !completeToolInput(tool.input)) {
       throw new ProviderRequestError({ code: "bad_request", message: "Bedrock ended a block before the tool input was complete", retryable: false });
     }
     out.push({ type: "tool_call_end", id: tool.id });
     this.tools.delete(index);
   }
 
-  /** Bedrock's nine stop reasons -> Winter's five. `stop_sequence` is an ordinary end of turn; the two guardrail outcomes are refusals. */
-  private static mapStopReason(raw: unknown): "end_turn" | "tool_use" | "max_tokens" | "refusal" {
+  /** Bedrock's nine stop reasons -> the seam's. `stop_sequence` is an ordinary end of turn; the two guardrail outcomes are refusals; a full context window is its own, which the engine compacts for. */
+  private static mapStopReason(raw: unknown): "end_turn" | "tool_use" | "max_tokens" | "refusal" | "model_context_window_exceeded" {
     switch (raw) {
       case "tool_use":
         return "tool_use";
       case "max_tokens":
-      case "model_context_window_exceeded":
         return "max_tokens";
+      case "model_context_window_exceeded":
+        return "model_context_window_exceeded";
       case "guardrail_intervened":
       case "content_filtered":
         return "refusal";

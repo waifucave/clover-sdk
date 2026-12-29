@@ -1,8 +1,15 @@
 // What a Converse request carries, model by model, and how its stop reasons come back, against the Bedrock
 // API reference (https://docs.aws.amazon.com/bedrock/latest/APIReference/).
 import { describe, expect, test } from "bun:test";
-import { buildConverseBody, toBedrockMessages } from "./converse.ts";
-import type { ProviderMessageLike, TurnRequest } from "../../types.ts";
+import { buildConverseBody, createBedrockConverseAdapter, toBedrockMessages } from "./converse.ts";
+import { createMemoryCredentialStore } from "../../credentials/memory.ts";
+import type { ProviderContext, ProviderMessageLike } from "../../types.ts";
+
+/** A connection with signing material that is no one's. */
+const context = (): ProviderContext => {
+  const authRef = { kind: "keychain" as const, account: "bedrock:test" };
+  return { connection: { providerId: "bedrock", region: "us-east-1" }, authRef, credentials: createMemoryCredentialStore([[authRef, { kind: "aws", accessKeyId: "test-access-key-id", secretAccessKey: "test-secret-access-key" }]]), stallTimeoutMs: 2000, log() {} };
+};
 
 const OTHERS = ["meta.llama4-maverick-17b-instruct-v1:0", "us.mistral.mistral-large-3-v1:0", "openai.gpt-oss-120b-1:0", "qwen.qwen3-coder-next-v1:0"];
 const CLAUDE_AND_NOVA = ["anthropic.claude-sonnet-4-6", "global.anthropic.claude-opus-5-v1:0", "us.amazon.nova-2-lite-v1:0"];
@@ -28,5 +35,22 @@ describe("a tool with no description", () => {
       { toolSpec: { name: "lookup", inputSchema: { json: { type: "object" } } } },
       { toolSpec: { name: "Read", description: "reads", inputSchema: { json: { type: "object" } } } },
     ]);
+  });
+});
+
+// `stopReason` includes `model_context_window_exceeded` (API_runtime_ConverseStream): the window is full, which the
+// engine answers by compacting, unlike an answer that reached its asked cap.
+describe("the model's context window filling mid-answer", () => {
+  test("is reported as that, not as the output cap", async () => {
+    const adapter = createBedrockConverseAdapter({ descriptors: () => undefined, streaming: () => false });
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ output: { message: { role: "assistant", content: [{ text: "half" }] } }, stopReason: "model_context_window_exceeded", usage: { inputTokens: 1, outputTokens: 1 } }), { status: 200 })) as unknown as typeof fetch;
+    try {
+      const events = [];
+      for await (const event of adapter.streamTurn({ model: "anthropic.claude-sonnet-4-6", messages: [{ role: "user", content: "go" }] }, context())) events.push(event);
+      expect(events.at(-1)).toEqual({ type: "done", stopReason: "model_context_window_exceeded" });
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });

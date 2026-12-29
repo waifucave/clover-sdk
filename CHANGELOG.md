@@ -18,6 +18,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A provider that answers `x-should-retry: false` is not asked again.
 - Bedrock: a tool result carries `status` only for the Claude and Nova models, the ones that take it, so a tool loop on another maker's model is no longer refused.
 - Bedrock: a tool with no description is declared without one; an empty one had the whole request refused.
+- Bedrock: a context window that fills mid-answer is reported as that, so the conversation is compacted and tried again, not reported as a reached output cap.
 
 ## 0.0.164
 
