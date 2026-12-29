@@ -352,6 +352,16 @@ export function bedrockToolResultTakesImages(modelId: string): boolean {
   return /(^|[./:])anthropic\.|(^|[./:])amazon\.nova/.test(modelId.toLowerCase());
 }
 
+/**
+ * Whether the model id plainly names a maker other than Anthropic and Amazon. Two Converse fields are those two
+ * makers' alone: a tool result's `status` ("only supported by Amazon Nova and Anthropic Claude 3 and 4 models",
+ * API_runtime_ToolResultBlock) and a named `toolChoice` (API_runtime_ToolChoice). An id that names no maker at all
+ * (an application inference profile's ARN) is left as it was.
+ */
+function bedrockModelOfAnotherMaker(modelId: string): boolean {
+  return /(^|[./:])(ai21|cohere|deepseek|google|meta|minimax|mistral|moonshot|moonshotai|nvidia|openai|qwen|stability|twelvelabs|writer|zai)\./.test(modelId.toLowerCase());
+}
+
 /** What a `toolResult` says in place of an image that rides after the tool results instead. */
 const TOOL_RESULT_IMAGE_FOLLOWS = "[image: attached after the tool results]";
 
@@ -380,7 +390,7 @@ function imageBlock(block: Extract<ContentBlockLike, { type: "image" }>): Bedroc
 }
 
 /** One Winter message's content -> Bedrock content blocks. Throws a typed refusal for anything Bedrock cannot represent. */
-function mapContent(message: ProviderMessageLike, imagesInResult: boolean): BedrockBlock[] {
+function mapContent(message: ProviderMessageLike, imagesInResult: boolean, takesStatus: boolean): BedrockBlock[] {
   const out: BedrockBlock[] = [];
   /** Code-mode images for a model that takes none in a `toolResult`: they follow this message's tool results, each set captioned with its call id. */
   const followUp: BedrockBlock[] = [];
@@ -416,7 +426,7 @@ function mapContent(message: ProviderMessageLike, imagesInResult: boolean): Bedr
           // Claude takes text alone in a failed result, on Bedrock as on its own API: the images follow it, as they do for a model
           // that takes none in any result.
           const imagesHere = imagesInResult && !isError;
-          out.push({ toolResult: { toolUseId: block.tool_use_id, content: toolResultContent(block.content, imagesHere), status: isError ? "error" : "success" } });
+          out.push({ toolResult: { toolUseId: block.tool_use_id, content: toolResultContent(block.content, imagesHere), ...(takesStatus ? { status: isError ? "error" : "success" } : {}) } });
           if (!imagesHere && Array.isArray(block.content)) {
             const images = block.content.filter((b): b is Extract<ContentBlockLike, { type: "image" }> => b.type === "image");
             if (images.length > 0) {
@@ -478,7 +488,7 @@ export function toBedrockMessages(messages: readonly ProviderMessageLike[], mode
   const imagesInResult = bedrockToolResultTakesImages(modelId);
   for (const message of messages) {
     const role: "user" | "assistant" = message.role === "assistant" ? "assistant" : "user";
-    const content = mapContent(message, imagesInResult);
+    const content = mapContent(message, imagesInResult, !bedrockModelOfAnotherMaker(modelId));
     // A message that mapped to nothing at all is dropped: sending an empty `content` array is a
     // `ValidationException`, and an empty message conveys nothing that merging would preserve.
     if (content.length === 0) continue;
