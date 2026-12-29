@@ -189,13 +189,19 @@ describe("thinking switched off and on", () => {
   });
 
   test("a model that always thinks is never sent the off switch", async () => {
-    for (const key of ["zai/glm-5.3", "zai/glm-5.4", "moonshot/kimi-k2.7-code", "moonshot/kimi-k3", "minimax/MiniMax-M4", "alibaba/glm-5.3"]) {
+    // Thinking-only there: MiniMax M3.1 (https://platform.minimax.io/docs/api-reference/text-anthropic-api.md) and
+    // Alibaba's qwen3.8-2.4t-a95b (https://www.alibabacloud.com/help/en/model-studio/deep-thinking).
+    for (const key of ["zai/glm-5.3", "zai/glm-5.4", "moonshot/kimi-k2.7-code", "moonshot/kimi-k3", "minimax/MiniMax-M4", "minimax/MiniMax-M3.1-Flash", "alibaba/glm-5.3", "alibaba/qwen3.8-2.4t-a95b", "alibaba/qwen3-coder-plus"]) {
       const body = await sent(key, { thinking: { type: "disabled" } });
       expect([key, body["thinking"], body["enable_thinking"]]).toEqual([key, undefined, undefined]);
     }
   });
   test("a model that always thinks takes thinking on", async () => {
-    for (const key of ["moonshot/kimi-k2.7-code", "minimax/MiniMax-M2.7"]) expect([key, (await sent(key, { thinking: { type: "adaptive" } }))["model"]]).toEqual([key, key.split("/")[1]]);
+    for (const key of ["moonshot/kimi-k2.7-code", "minimax/MiniMax-M2.7", "alibaba/qwen3.8-2.4t-a95b"]) expect([key, (await sent(key, { thinking: { type: "adaptive" } }))["model"]]).toEqual([key, key.split("/")[1]]);
+  });
+
+  test("Tencent TokenHub's Hunyuan takes the switch", async () => {
+    expect((await sent("tencent-tokenhub/hy4", { thinking: { type: "disabled" } }))["thinking"]).toEqual({ type: "disabled" });
   });
 
   test("nothing about thinking is sent when the host says nothing", async () => {
@@ -239,12 +245,16 @@ describe("a forced tool choice where the maker refuses one", () => {
       await choiceSent("alibaba/qwen3.7-plus", { toolChoice: named, thinking: { type: "disabled" } }),
     ]).toEqual(["auto", "auto", forced]);
   });
+  // "Returns 400 when thinking is enabled": https://cloud.tencent.com/document/product/1823/135872
+  test("Tencent TokenHub takes a forced choice only with thinking off", async () => {
+    expect([await choiceSent("tencent-tokenhub/hy4", { toolChoice: named }), await choiceSent("tencent-tokenhub/hy4", { toolChoice: named, thinking: { type: "disabled" } })]).toEqual(["auto", forced]);
+  });
   test("a maker that takes a forced choice still gets it", async () => {
     expect([await choiceSent("moonshot/kimi-k3", { toolChoice: named }), await choiceSent("minimax/MiniMax-M4", { toolChoice: { type: "any" } })]).toEqual([forced, "required"]);
   });
   // The permission classifier reads the row to know a text reply can be an honest answer.
   test("the rows say so, for both dialects", () => {
-    for (const key of ["deepseek/deepseek-flash", "deepseek-anthropic/deepseek-flash", "zai/glm-5.3", "zhipu-coding/glm-5.3", "alibaba-cn/qwen3.7-plus", "minimax/MiniMax-M3"]) {
+    for (const key of ["deepseek/deepseek-flash", "deepseek-anthropic/deepseek-flash", "zai/glm-5.3", "zhipu-coding/glm-5.3", "alibaba-cn/qwen3.7-plus", "minimax/MiniMax-M3", "minimax-anthropic/MiniMax-M3", "tencent-tokenhub-intl/hy4"]) {
       const unsupported = catalog.models.find((m) => m.key === key)?.unsupportedParameters ?? [];
       expect([key, unsupported.includes("tool_choice.tool")]).toEqual([key, true]);
     }
@@ -268,17 +278,24 @@ describe("reasoning goes back in a tool loop", () => {
   const thinkAndCall = [chunk({ role: "assistant", reasoning_content: "Look it up." }), chunk({ tool_calls: [call] }), chunk({}, "tool_calls")];
 
   // Tencent TokenHub: https://cloud.tencent.com/document/product/1823/132252; Ark: https://docs.volcengine.com/docs/ark/deep-thinking.
-  for (const key of ["tencent-tokenhub/hy4", "tencent-tokenhub-intl/hy4-flash", "doubao/doubao-seed-1-8-251228", "doubao/doubao-seed-2-1-pro-260915", "volcengine-agent-plan/doubao-seed-evolving"]) {
+  for (const key of ["tencent-tokenhub/hy4", "tencent-tokenhub-intl/hy4-flash", "doubao/doubao-seed-1-8-251228"]) {
     test(`${key} gets its reasoning_content back`, async () => {
       expect((await replayed(key, thinkAndCall))["reasoning_content"]).toBe("Look it up.");
     });
   }
 
   // Ark: the encrypted original arrives in a delta of its own, between the reasoning and the answer.
-  test("Doubao's encrypted_content goes back beside it", async () => {
+  // Seed 2.1 and later return a summary and the encrypted original: Ark asks for both back.
+  for (const key of ["doubao/doubao-seed-2-1-pro-260915", "volcengine-agent-plan/doubao-seed-evolving"]) {
+    test(`${key}: its encrypted_content goes back beside the summary`, async () => {
+      const turn1 = [chunk({ role: "assistant", reasoning_content: "A summary." }), chunk({ encrypted_content: "b3BhcXVl" }), chunk({ tool_calls: [call] }), chunk({}, "tool_calls")];
+      const message = await replayed(key, turn1);
+      expect([message["reasoning_content"], message["encrypted_content"]]).toEqual(["A summary.", "b3BhcXVl"]);
+    });
+  }
+  test("a row that replays nothing is sent no encrypted_content", async () => {
     const turn1 = [chunk({ role: "assistant", reasoning_content: "Look it up." }), chunk({ encrypted_content: "b3BhcXVl" }), chunk({ tool_calls: [call] }), chunk({}, "tool_calls")];
-    const message = await replayed("doubao/doubao-seed-2-1-pro-260915", turn1);
-    expect([message["reasoning_content"], message["encrypted_content"]]).toEqual(["Look it up.", "b3BhcXVl"]);
+    expect((await replayed("volcengine-coding-plan/deepseek-v4-pro", turn1))["encrypted_content"]).toBeUndefined();
   });
   test("no other surface is sent an encrypted_content", async () => {
     const turn1 = [chunk({ role: "assistant", reasoning_content: "Look it up." }), chunk({ encrypted_content: "b3BhcXVl" }), chunk({ tool_calls: [call] }), chunk({}, "tool_calls")];
@@ -306,11 +323,18 @@ describe("the output limit", () => {
   };
   // Ark: left out, the answer stops at 4,096 tokens; `max_completion_tokens` is 1 to 65536.
   // https://docs.volcengine.com/docs/ark/chat-api
-  test("Ark is asked for a full answer when the host sets no limit, and never for more than it takes", async () => {
+  test("Ark is asked for a full answer when the host sets no limit", async () => {
     expect(await limits("doubao/doubao-seed-2-1-pro-260915")).toEqual([undefined, 65536]);
     expect(await limits("doubao/doubao-seed-1-8-251228")).toEqual([undefined, 64000]);
-    expect(await limits("doubao/doubao-seed-2-1-pro-260915", { maxOutputTokens: 200000 })).toEqual([undefined, 65536]);
     expect(await limits("doubao/doubao-seed-2-1-pro-260915", { maxOutputTokens: 1000 })).toEqual([undefined, 1000]);
+  });
+  // Above the range of `max_completion_tokens`, the answer limit (`max_tokens`, the model's own range) carries it.
+  test("a host's limit above 65536 is not cut", async () => {
+    expect(await limits("doubao/doubao-seed-2-1-pro-260915", { maxOutputTokens: 200000 })).toEqual([200000, undefined]);
+  });
+  // Its own default is 262,144: nothing is sent that would lower it.
+  test("Seed 2.2 Turbo keeps its own default", async () => {
+    expect(await limits("doubao/doubao-seed-2-2-turbo-261215")).toEqual([undefined, undefined]);
   });
   test("others are sent a limit only when the host sets one", async () => {
     expect(await limits("moonshot/kimi-k3")).toEqual([undefined, undefined]);

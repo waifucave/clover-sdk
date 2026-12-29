@@ -685,14 +685,14 @@ export function mapChatTools(tools: TurnRequest["tools"]): unknown[] {
 
 /**
  * A forced choice goes as `auto` on a row that lists `tool_choice.any` / `tool_choice.tool`, as on the Messages
- * adapter: the maker refuses it, or ignores it. With thinking off DeepSeek takes both forms and Alibaba a named tool,
- * so there it stands: https://api-docs.deepseek.com/api/create-chat-completion/,
+ * adapter: the maker refuses it, or ignores it. With thinking off DeepSeek and Tencent TokenHub take both forms and
+ * Alibaba a named tool, so there it stands: https://cloud.tencent.com/document/product/1823/135872, https://api-docs.deepseek.com/api/create-chat-completion/,
  * https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions (read 2026-12-29).
  */
 function mapChatToolChoice(choice: TurnRequest["toolChoice"], unsupported: readonly string[] = [], providerId = "", thinkingOff = false): unknown {
   if (choice === undefined) return "auto";
   if (choice.type === "auto") return "auto";
-  const taken = thinkingOff && (providerId === "deepseek" || (choice.type === "tool" && /^(alibaba|alibaba-cn|qwen-cloud)$/.test(providerId)));
+  const taken = thinkingOff && (/^(deepseek|tencent-tokenhub|tencent-tokenhub-intl)$/.test(providerId) || (choice.type === "tool" && /^(alibaba|alibaba-cn|qwen-cloud)$/.test(providerId)));
   if (!taken && unsupported.includes(`tool_choice.${choice.type}`)) return "auto";
   if (choice.type === "any") return "required";
   return { type: "function", function: { name: choice.name } };
@@ -826,15 +826,20 @@ function budgetFieldFor(providerId: string, descriptor: WinterModelDescriptor | 
 }
 
 // Ark (https://docs.volcengine.com/docs/ark/chat-api, read 2026-12-29): with no limit sent, `max_tokens` stands at
-// 4,096 for the answer, and `max_completion_tokens` is 1 to 65536.
+// 4,096 for the answer. `max_completion_tokens` (thinking and answer) is 1 to 65536; `max_tokens` takes each model's own
+// range. Seed 2.2 Turbo's own default is 262,144.
 const ARK_HOSTS = new Set(["doubao", "volcengine"]);
 const ARK_MAX_COMPLETION_TOKENS = 65_536;
 
-/** The limit a turn asks for: the host's own, except on Ark, where none means a short answer and too high a one is refused. */
-function outputBudgetFor(requested: number | undefined, providerId: string, descriptor: WinterModelDescriptor | undefined): number | undefined {
-  if (!ARK_HOSTS.has(providerId) || descriptor?.reasoning?.supported.value !== true) return requested;
-  const wanted = requested ?? descriptor.maxOutputTokens?.value;
-  return wanted === undefined ? undefined : Math.min(wanted, ARK_MAX_COMPLETION_TOKENS);
+/** The limit a turn asks for, and the field it goes in: the host's own, except on Ark, where none means a short answer. */
+function outputBudgetFor(requested: number | undefined, providerId: string, descriptor: WinterModelDescriptor | undefined): { field: "max_tokens" | "max_completion_tokens"; value: number } | undefined {
+  const field = budgetFieldFor(providerId, descriptor);
+  if (!ARK_HOSTS.has(providerId) || descriptor?.reasoning?.supported.value !== true) return requested === undefined ? undefined : { field, value: requested };
+  // Past the range of the one field the other carries it: a host's limit is never cut.
+  if (requested !== undefined) return { field: requested > ARK_MAX_COMPLETION_TOKENS ? "max_tokens" : field, value: requested };
+  const own = descriptor.maxOutputTokens?.value;
+  if (own === undefined || /^doubao-seed-2-2-/.test(descriptor.upstreamId)) return undefined;
+  return { field, value: Math.min(own, ARK_MAX_COMPLETION_TOKENS) };
 }
 
 /** The chat request body. */
@@ -875,7 +880,6 @@ export function buildChatBody(
   }
   const tools = mapChatTools(req.tools);
   const providerId = opts.providerId ?? descriptor?.providerId ?? "";
-  const budgetField = budgetFieldFor(providerId, descriptor);
   const budget = outputBudgetFor(req.maxOutputTokens, providerId, descriptor);
   return {
     model: req.model,
@@ -885,7 +889,7 @@ export function buildChatBody(
     ...(!THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
     ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice, descriptor?.unsupportedParameters, providerId, !reasoning.enabled) } : {}),
     ...(reasoning.enabled && reasoning.effort !== undefined ? (opts.reasoningParameter === "reasoning-object" ? { reasoning: { effort: reasoning.effort } } : { reasoning_effort: reasoning.effort }) : {}),
-    ...(budget !== undefined ? { [budgetField]: budget } : {}),
+    ...(budget !== undefined ? { [budget.field]: budget.value } : {}),
     // Whether to think at all, where that is a field of its own (`./thinking-switch.ts`).
     ...chatThinkingFields(providerId, descriptor, req.thinking, replayExposedReasoning),
     // 2026-10-29: the replayed reasoning is read only when asked for (see `chatPreserveThinkingFor`).
@@ -1296,12 +1300,14 @@ export async function* chatTurn(
   let captureDetails: boolean;
   let captureExtraContent: boolean;
   let captureThinkChunks: boolean;
-  const captureEncrypted = ENCRYPTED_REASONING_PROVIDERS.has(ctx.connection.providerId);
+  let captureEncrypted = false;
   try {
     const descriptor = options.descriptors?.(req.model, ctx.connection.providerId);
     assertRepresentableTools(req.tools);
     const reasoning = resolveReasoning(req, descriptor, { thinkingNeedsNoEffort: chatThinkingNeedsNoEffort(ctx.connection.providerId, descriptor) });
     const reasoningParameter = chatReasoningParameterFor(ctx.connection.providerId);
+    // Ark's `encrypted_content`, on a row that replays reasoning.
+    captureEncrypted = ENCRYPTED_REASONING_PROVIDERS.has(ctx.connection.providerId) && descriptor?.reasoning !== undefined && descriptor.reasoning.continuation !== "none";
     assertWithinLimits(req, descriptor, [
       ...(reasoning.effort !== undefined ? [reasoningParameter === "reasoning-object" ? "reasoning" : "reasoning_effort"] : []),
       ...(req.maxOutputTokens !== undefined ? [budgetFieldFor(ctx.connection.providerId, descriptor)] : []),

@@ -3922,7 +3922,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -4011,7 +4014,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -4100,7 +4106,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -4189,7 +4198,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -4310,7 +4322,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate"
     },
     {
@@ -34402,7 +34417,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -34491,7 +34509,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -34580,7 +34601,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -34682,7 +34706,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate"
     },
     {
@@ -34759,7 +34786,10 @@
         "efforts": [],
         "continuation": "none"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -34836,7 +34866,10 @@
         "efforts": [],
         "continuation": "none"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -54569,7 +54602,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:06:30Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -54672,7 +54708,10 @@
           "observedAt": "2026-12-29T16:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy4-flash"
     },
@@ -54776,7 +54815,10 @@
           "observedAt": "2026-12-29T16:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate"
     },
     {
@@ -54912,7 +54954,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:06:30Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate"
     },
     {
@@ -55755,7 +55800,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate"
     },
     {
@@ -55858,7 +55906,10 @@
           "observedAt": "2026-12-29T16:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy4-flash"
     },
@@ -55962,7 +56013,10 @@
           "observedAt": "2026-12-29T16:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate"
     },
     {
@@ -56098,7 +56152,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate"
     },
     {
@@ -62267,7 +62324,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate"
     },
     {
@@ -62356,7 +62416,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -62445,7 +62508,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -62534,7 +62600,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -62623,7 +62692,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -62712,7 +62784,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -62801,7 +62876,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -62890,7 +62968,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -63327,7 +63408,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate"
     },
     {
@@ -63404,7 +63488,10 @@
         "efforts": [],
         "continuation": "none"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -63481,7 +63568,10 @@
         "efforts": [],
         "continuation": "none"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated"
     },
     {
@@ -100842,7 +100932,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -100920,7 +101010,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -117129,7 +117219,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -117228,7 +117318,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -117327,7 +117417,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -117423,7 +117513,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -117529,7 +117619,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -142088,7 +142178,9 @@
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate"
     },
@@ -142870,7 +142962,9 @@
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate"
     },
@@ -143490,7 +143584,9 @@
         }
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate"
     },
@@ -143968,7 +144064,9 @@
         }
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate"
     },

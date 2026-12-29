@@ -74378,7 +74378,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -74479,7 +74479,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -74580,7 +74580,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -74678,7 +74678,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -74786,7 +74786,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -91359,7 +91359,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2",
       "modelFamily": "minimax",
@@ -91450,7 +91453,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1",
       "modelFamily": "minimax",
@@ -91541,7 +91547,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1-highspeed",
       "modelFamily": "minimax",
@@ -91632,7 +91641,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5",
       "modelFamily": "minimax",
@@ -91723,7 +91735,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5-highspeed",
       "modelFamily": "minimax",
@@ -91814,7 +91829,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
       "modelFamily": "minimax",
@@ -91905,7 +91923,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
       "modelFamily": "minimax",
@@ -92028,7 +92049,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
       "modelFamily": "minimax",
@@ -92160,7 +92184,9 @@
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -92518,7 +92544,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2",
       "modelFamily": "minimax",
@@ -92609,7 +92638,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1",
       "modelFamily": "minimax",
@@ -92700,7 +92732,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1-highspeed",
       "modelFamily": "minimax",
@@ -92791,7 +92826,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5",
       "modelFamily": "minimax",
@@ -92882,7 +92920,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5-highspeed",
       "modelFamily": "minimax",
@@ -92973,7 +93014,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
       "modelFamily": "minimax",
@@ -93064,7 +93108,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
       "modelFamily": "minimax",
@@ -93179,7 +93226,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
       "modelFamily": "minimax",
@@ -93311,7 +93361,9 @@
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -93657,7 +93709,10 @@
         "efforts": [],
         "continuation": "none"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
       "modelFamily": "minimax",
@@ -93736,7 +93791,10 @@
         "efforts": [],
         "continuation": "none"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
       "modelFamily": "minimax",
@@ -93840,7 +93898,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
       "modelFamily": "minimax",
@@ -93961,7 +94022,9 @@
         }
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -96142,7 +96205,10 @@
         "efforts": [],
         "continuation": "none"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
       "modelFamily": "minimax",
@@ -96221,7 +96287,10 @@
         "efforts": [],
         "continuation": "none"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
       "modelFamily": "minimax",
@@ -96325,7 +96394,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
       "modelFamily": "minimax",
@@ -96446,7 +96518,9 @@
         }
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -169008,7 +169082,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy3",
       "modelFamily": "hunyuan",
@@ -169113,7 +169190,10 @@
           "observedAt": "2026-12-29T16:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy4",
       "modelFamily": "hunyuan",
@@ -169218,7 +169298,10 @@
           "observedAt": "2026-12-29T16:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy4-flash",
       "modelFamily": "hunyuan",
@@ -169326,7 +169409,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy4-preview",
       "modelFamily": "hunyuan",
@@ -169642,7 +169728,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:06:30Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy3",
       "modelFamily": "hunyuan",
@@ -169747,7 +169836,10 @@
           "observedAt": "2026-12-29T16:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy4",
       "modelFamily": "hunyuan",
@@ -169852,7 +169944,10 @@
           "observedAt": "2026-12-29T16:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy4-flash",
       "modelFamily": "hunyuan",
@@ -169960,7 +170055,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:06:30Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "hy4-preview",
       "modelFamily": "hunyuan",
@@ -179346,7 +179444,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }
@@ -179426,7 +179524,7 @@
         "readableState": {
           "value": "full-exposed",
           "source": "official-doc",
-          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
           "confidence": "declared",
           "observedAt": "2026-12-29T16:00:00Z"
         }

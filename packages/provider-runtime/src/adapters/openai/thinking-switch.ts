@@ -20,13 +20,18 @@ const GLM: SwitchRule = { field: "thinking", models: /^glm-(4\.[67]|5($|-turbo|\
 const KIMI: SwitchRule = { field: "thinking", models: /^kimi-k2\.[56]($|-)/ };
 // https://mimo.mi.com/docs/en-US/quick-start/usage-guide/text-generation/deep-thinking
 const MIMO: SwitchRule = { field: "thinking", models: /^mimo-v2\.[56]/ };
-// https://platform.minimax.io/docs/api-reference/text-openai-api.md: M3 and M3.1; M4 refuses `disabled`.
-const MINIMAX: SwitchRule = { field: "thinking", models: /^MiniMax-M3/ };
+// https://platform.minimax.io/docs/api-reference/text-anthropic-api.md: M3 alone; M3.1 and M4 can't be switched off.
+const MINIMAX: SwitchRule = { field: "thinking", models: /^MiniMax-M3$/ };
 // https://docs.volcengine.com/docs/6492/2192000 (Ark), and BytePlus ModelArk's Chat API.
 const ARK: SwitchRule = { field: "thinking", models: /^(doubao-(seed|1-5-thinking)|seed-|deepseek-|glm-4\.7)/ };
-// https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions: GLM-5.3 and later there fail on
-// `false`, and the other makers' rows each have rules of their own, so Qwen and DeepSeek.
-const QWEN: SwitchRule = { field: "enable_thinking", models: /^(qwen|deepseek-v4)/ };
+// https://www.alibabacloud.com/help/en/model-studio/deep-thinking, the hybrid rows of "Supported models" and no other:
+// qwen3.8-2.4t-a95b and qwen3.7-max-2026-05-17 only think, and the Coder models aren't listed.
+const QWEN: SwitchRule = {
+  field: "enable_thinking",
+  models: /^(?!qwen3\.7-max-2026-05-17)(qwen4-(max|35b-a3b)|qwen3\.8-(max|flash|27b|omni-flash)|qwen3\.[67]-(max|plus|flash)|qwen3\.5-(plus|flash)|qwen-(plus|flash)|deepseek-v4(\.1)?-(pro|flash))(-\d[\d-]*)?$/,
+};
+// https://cloud.tencent.com/document/product/1823/135872: `thinking.type`, with Hunyuan's forced tool choice only when off.
+const HUNYUAN: SwitchRule = { field: "thinking", models: /^hy[34]($|-flash)/ };
 
 const RULES: ReadonlyMap<string, SwitchRule> = new Map([
   ["deepseek", DEEPSEEK],
@@ -36,12 +41,14 @@ const RULES: ReadonlyMap<string, SwitchRule> = new Map([
   ...["minimax", "minimax-cn", "minimax-token-plan", "minimax-cn-token-plan"].map((id) => [id, MINIMAX] as const),
   ...["doubao", "byteplus", "volcengine", "volcengine-coding-plan", "volcengine-agent-plan"].map((id) => [id, ARK] as const),
   ...["alibaba", "alibaba-cn", "qwen-cloud"].map((id) => [id, QWEN] as const),
+  ...["tencent-tokenhub", "tencent-tokenhub-intl"].map((id) => [id, HUNYUAN] as const),
 ]);
 
 /** Models of these providers that think whatever the request says: "thinking on" is what they already do. */
 const ALWAYS_THINKS: ReadonlyArray<[providers: RegExp, models: RegExp]> = [
   [/^moonshot/, /^kimi-k2\.7/],
-  [/^minimax/, /^MiniMax-M(2|4)/],
+  [/^minimax/, /^MiniMax-M(2|4|3\.1)/],
+  [/^(alibaba|qwen-cloud)/, /^qwen3\.8-2\.4t/],
 ];
 
 function ruleFor(providerId: string, descriptor: WinterModelDescriptor | undefined): SwitchRule | undefined {
