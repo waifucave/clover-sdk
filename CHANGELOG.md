@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- When the configured reviewer is unavailable, auto mode requests approval once for the action. Without approval the action stays blocked.
 - Tool denials keep saved command arguments and path patterns out of the model's explanation. The host still receives the matched rule.
 - Plan mode explains when an automatic review could not decide and a person needs to review the action.
 - When a saved rule requires approval in dontAsk mode, the denial explains why the tool did not run.

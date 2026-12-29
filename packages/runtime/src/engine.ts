@@ -3507,11 +3507,11 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     counters: autoStateStore ?? createInMemoryAutoCounterStore(),
     audit: auditRecorder,
     getClassifierContext: () => accumulatedClassifierContext,
-    // Phase 6 Task 10 (R6-14): the P2 counters go LIVE. Conditionally spread, so a session with a
-    // Manual route keeps `createAutoEngine`'s own always-no-verdict default byte-identically --
-    // which is the point of the distinction: "no reviewer we have evidence for" and "a reviewer that
-    // abstained" are different session states and must stay separable in the audit.
-    ...(pinningClassifier !== undefined ? { classifier: pinningClassifier } : {}),
+    // Distinguish an explicitly selected reviewer that failed resolution from
+    // a session with no reviewer configured at all.
+    ...(pinningClassifier !== undefined ? { classifier: pinningClassifier }
+      : config.autoClassifier !== undefined ? { classifier: { async classify() { return { verdict: "no_verdict" as const, reasonCode: "provider_error" }; } } }
+      : {}),
   });
   // Task 1 (P3, WS-06 §1.1 ToolExecutionContext.session): the session posture-mutation seam's own
   // live state. `currentCwd` starts at `config.cwd` and `extraBoundedRoots` starts empty -- for
