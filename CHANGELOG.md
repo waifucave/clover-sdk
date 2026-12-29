@@ -24,6 +24,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Bedrock Nova 2 Lite: its thinking is asked for in Nova's own `reasoningConfig`, with the efforts low, medium and high.
 - Azure OpenAI on `/openai/v1`: the request names the connection's deployment, so a deployment called differently from its model is reached.
 - OpenAI, Codex, Grok and Azure: an answer that fails as overloaded, slowed down, rate limited or a server fault before any of it arrived is asked for again, after the wait the message names.
+- OpenAI: a key's own reached spend limit (`api_key_spend_limit_exceeded`) is billing, not retried as a rate limit.
 
 ## 0.0.164
 

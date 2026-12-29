@@ -162,7 +162,7 @@ function googleRetryDelay(parsed: unknown): number | undefined {
  * HTTP status. Matched against the error envelope's `code` AND its `type` (OpenAI: "The broader
  * `error.type` can still be `insufficient_quota`", https://developers.openai.com/api/docs/guides/error-codes):
  *   - OpenAI (429): `insufficient_quota`, `credit_balance_exhausted`, `organization_spend_limit_exceeded`,
- *     `project_spend_limit_exceeded`, `organization_usage_limit_exceeded` ("Retrying billing, spend, or
+ *     `project_spend_limit_exceeded`, `api_key_spend_limit_exceeded`, `organization_usage_limit_exceeded` ("Retrying billing, spend, or
  *     quota errors won't restore API access", same page), and the older `billing_hard_limit_reached`,
  *     `billing_not_active`;
  *   - Anthropic: `billing_error` (402, https://platform.claude.com/docs/en/api/errors), and
@@ -175,6 +175,7 @@ const ACCOUNT_BILLING_CODES = new Set([
   "credit_balance_exhausted",
   "organization_spend_limit_exceeded",
   "project_spend_limit_exceeded",
+  "api_key_spend_limit_exceeded",
   "organization_usage_limit_exceeded",
   "billing_hard_limit_reached",
   "billing_not_active",
