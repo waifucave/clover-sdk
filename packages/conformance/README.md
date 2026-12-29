@@ -5,7 +5,7 @@ pinned-upstream ("official SDK") mechanics that back Winter's compatibility clai
 `@anthropic-ai/claude-agent-sdk@0.3.250`. See this package's own `src/` layout and the
 `winter-agent-sdk` repository's packaging conventions for how the corpus is versioned and published.
 
-This package is published to GitHub Packages under restricted access (`@waifucave` scope). The
+This package is published to GitHub Packages and public npm (`@waifucave` scope). The
 registry is chosen by the release workflow, not by a committed pin — see
 [RELEASING.md](https://github.com/waifucave/clover-sdk/blob/main/RELEASING.md).
 
