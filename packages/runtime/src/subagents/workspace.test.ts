@@ -109,6 +109,16 @@ describe("createWorkspace (WS-10 §8)", () => {
   });
 });
 
+test("a worktree git refuses to make leaves nothing in the checkout", async () => {
+  const cwd = mkdtempRepoDir();
+  await initFixtureRepo(cwd);
+  await runGitFixture(["checkout", "-b", "agent-a1"], cwd); // git checks a branch out in one place only
+  const result = await createWorkspace({ parentCwd: cwd, isolation: "worktree", agentId: "a1", brand: { projectDirName: ".winter" } });
+  expect(result.ok).toBe(false);
+  expect(existsSync(join(cwd, ".winter", "worktrees", ".gitignore"))).toBe(false);
+  expect((await runGitFixture(["status", "--porcelain"], cwd)).stdout).toBe("");
+});
+
 describe("cleanupWorkspace (WS-10 §8 'auto-cleaned when unchanged')", () => {
   test("a 'normal' workspace is a no-op (nothing to clean up)", async () => {
     const cwd = mkdtempRepoDir();

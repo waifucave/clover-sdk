@@ -10,7 +10,7 @@
 // that exit-worktree.ts imports -- the two tools share one repository model rather than each
 // hand-rolling its own `git worktree list --porcelain` parser (a task-7 review judgment call: both
 // files are Lane E's own, so this is an intra-lane import, not a cross-lane dependency R3-5 forbids).
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { requireBrand } from "@waifucave/clover-agent-sdk";
 import { gitProgram } from "../../git-program.ts";
@@ -74,12 +74,12 @@ export interface WorktreeInfo {
 // record (the final `flush()` after the loop is a no-op when the porcelain output already ended on a
 // blank line, since `current` is empty by then).
 /**
- * The folder the worktrees are made in, inside the repository's own checkout. It holds a `.gitignore` of `*`, so git
+ * Called once a worktree was made (a failed `git worktree add` leaves nothing behind). The folder the worktrees are
+ * made in, inside the repository's own checkout, holds a `.gitignore` of `*`, so git
  * in that checkout never offers the worktrees to `git add -A` (which would commit each one as an embedded
  * repository) or lists them as untracked. A worktree's own checkout does not read it: ignore files stop at its root.
  */
-export function prepareWorktreesDir(worktreesDir: string): void {
-  mkdirSync(worktreesDir, { recursive: true });
+export function ignoreWorktreesDir(worktreesDir: string): void {
   try {
     writeFileSync(join(worktreesDir, ".gitignore"), "*\n", { flag: "wx" });
   } catch {
@@ -153,12 +153,12 @@ export const enterWorktreeExecutor: ToolExecutor = {
     if (name !== undefined) {
       const worktreesDir = join(ctx.cwd, requireBrand(ctx.brand).projectDirName, "worktrees");
       const target = join(worktreesDir, name);
-      prepareWorktreesDir(worktreesDir);
 
       const add = await runGit(["worktree", "add", target], ctx.cwd);
       if (!add.ok) {
         return { output: `Error: EnterWorktree failed to create a worktree at ${target}: ${add.stderr}`, isError: true };
       }
+      ignoreWorktreesDir(worktreesDir);
 
       // `git worktree add <path>` with no explicit <commit-ish>/-b auto-creates a branch named after
       // <path>'s basename off HEAD (git's own documented convenience) -- but re-deriving the branch

@@ -224,6 +224,15 @@ describe("EnterWorktree (task-7 brief)", () => {
 });
 
 describe("EnterWorktree -- the main checkout after a worktree is made in it", () => {
+  test("a worktree git refuses to make leaves nothing in the checkout", async () => {
+    const repo = mkdtempRepo();
+    await initFixtureRepo(repo);
+    await runGitFixture(["checkout", "-b", "taken"], repo); // git checks a branch out in one place only
+    const result = await enterWorktreeExecutor.execute({ name: "taken" }, makeCtx(repo).ctx);
+    expect(result.isError).toBe(true);
+    expect(await Bun.file(join(repo, ".winter", "worktrees", ".gitignore")).exists()).toBe(false);
+  });
+
   test("git offers nothing of the worktree to add or commit", async () => {
     const repo = mkdtempRepo();
     await initFixtureRepo(repo);
