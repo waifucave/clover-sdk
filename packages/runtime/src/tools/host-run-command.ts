@@ -102,7 +102,7 @@ export interface HostRunCommandDeps {
   /** The PostToolUse (or, for a failed start, PostToolUseFailure) hooks, with `host_started`. Observational. */
   postToolUse(call: { toolUseId: string; toolName: string; input: Record<string, unknown>; output: string; isError: boolean; tellsModel: boolean }): Promise<void>;
   /** Runs the session's registered tool for one call, with the call's own cwd and frame sink. */
-  execute(call: { id: string; name: string; input: Record<string, unknown> }, opts: { cwd?: string; emitFrame: (frame: BackgroundTaskMessage) => void }): Promise<{ output: string; isError?: boolean }>;
+  execute(call: { id: string; name: string; input: Record<string, unknown> }, opts: { cwd?: string; hostStarted: true; emitFrame: (frame: BackgroundTaskMessage) => void }): Promise<{ output: string; isError?: boolean }>;
   /** The session's frame sink (what the tool would have written to). */
   emitFrame(frame: BackgroundTaskMessage): void;
 }
@@ -208,7 +208,7 @@ async function start(req: HostRunCommandRequest, deps: HostRunCommandDeps, onSta
   // start the command again). A failure after the start is the host's to hear, and the answer is still the task.
   let result: { output: string; isError?: boolean };
   try {
-    result = await deps.execute({ id: toolUseId, name: req.tool, input }, { ...(cwd !== undefined ? { cwd } : {}), emitFrame });
+    result = await deps.execute({ id: toolUseId, name: req.tool, input }, { ...(cwd !== undefined ? { cwd } : {}), hostStarted: true, emitFrame });
   } catch (err) {
     if (taskId === undefined) throw err;
     deps.noticeToHost(`run_command ${req.id}: ${req.tool} failed after its task ${taskId} started: ${errorText(err)}`);

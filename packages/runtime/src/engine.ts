@@ -385,6 +385,7 @@ import { configureBackgroundTaskRoot } from "./tools/background-tasks.ts";
 // task's own notification apart from a background one -- see the `emitFrame` closure below for why.
 import { stopOwnTask } from "./tools/impl/task-stop.ts";
 import { HOST_RUN_COMMAND_SUBTYPE, HostRunCommandRefusal, hostCallTellsModel, parseHostRunCommand, runHostCommand, type HostRunCommandDeps, type HostRunCommandRequest } from "./tools/host-run-command.ts";
+import { dependsOnWorkingFolder, notRunFolderGone } from "./tools/working-folder.ts";
 import { getTask, stopSessionShellTasks, listSessionRunningTasks, sweepSessionBackgroundTasks, listRunningTasks, toBackgroundTasksChangedEntry } from "./tools/impl/background-task-runtime.ts";
 import { sessionTempDir, type SessionTempDirPaths } from "./paths/temp.ts";
 // Task 8 (P3 close-out, "Settings threading" MUST): the resolved-once-per-run fallback every real
@@ -3522,6 +3523,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // ever touched -- which is always, for every one of this engine's ~1272 pre-existing tests (they
   // supply their own `tools` and never reach the registry's `session` seam at all).
   let currentCwd = config.cwd;
+  // Set when a shell call found the working folder gone (tools/working-folder.ts): where the session moves once every
+  // call of the model message in hand is answered. While it is set, that message's calls that depend on the folder are refused.
+  let cwdAfterRound: string | undefined;
   const requiredContext = systemPromptAssembler?.requiredContext;
   let requiredContextAttempt = 0;
   const currentRequiredSnapshot = (purpose: "generation" | "compaction", signal?: AbortSignal) =>
@@ -5131,6 +5135,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       session: {
         setCwd(p: string): void {
           currentCwd = p;
+        },
+        moveAfterRound(p: string): void {
+          cwdAfterRound = p;
+        },
+        movingAfterRound(): string | undefined {
+          return cwdAfterRound;
         },
         addBoundedRoot(p: string): void {
           extraBoundedRoots.push(p);
@@ -11329,6 +11339,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           record({ type: "tool_result", tool_use_id: call.id, content: "This call did not run. Send it again with complete, valid JSON arguments.", is_error: true });
           return "next";
         }
+        // An earlier call of this message found the working folder gone: a call written for that folder is not run, and
+        // nobody is asked about it.
+        if (cwdAfterRound !== undefined && dependsOnWorkingFolder(call.name, call.input)) {
+          record({ type: "tool_result", tool_use_id: call.id, content: notRunFolderGone(currentCwd, call.name === "Bash" || call.name === "PowerShell" || call.name === "Monitor" ? "command" : "call"), is_error: true });
+          return "next";
+        }
         // --- Phase 5 Task 3 (R5-10): the host-generated StructuredOutput tool -----------------------
         //
         // Handled BEFORE every other execution-boundary check, and deliberately outside the try:
@@ -11853,6 +11869,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         const resolvedName = currentToolName(emitted.name);
         const call = resolvedName !== emitted.name ? { ...emitted, name: resolvedName } : emitted;
         if (structuredOutputActive && call.name === STRUCTURED_OUTPUT_TOOL_NAME) return;
+        if (cwdAfterRound !== undefined && dependsOnWorkingFolder(call.name, call.input)) return;
         let permissionCall: PermissionCall;
         let result: Promise<HookDecision>;
         let entryAbort: AbortController;
@@ -11904,6 +11921,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         for (const o of prefetchedPreToolUse.values()) discardedPrefetchCalls.add(o.call);
         prefetchedPreToolUse.clear();
       };
+      // Only this message's own calls ask for a move: one left by a call that an earlier interrupt abandoned is dropped.
+      cwdAfterRound = undefined;
       for (let index = 0; index < turn.calls.length; index++) {
         const emitted = turn.calls[index]!;
         const scheduling = schedulingForCall(currentToolName(emitted.name), emitted.input, bashReadOnlyContext());
@@ -11973,6 +11992,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       await settleConcurrent();
       await discardPrefetchedHooks();
       nestedCallDoor = undefined;
+      if (cwdAfterRound !== undefined) {
+        currentCwd = cwdAfterRound;
+        cwdAfterRound = undefined;
+      }
 
       if (toolThrowText !== null) {
         // Ruling P1-H: the tool_use/tool_result pairing invariant must hold in ACCUMULATED HISTORY

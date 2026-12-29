@@ -1,10 +1,11 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, mkdirSync, realpathSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, realpathSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BackgroundTaskMessage } from "@waifucave/clover-agent-sdk";
 import "./bash.ts"; // triggers replaceExecutor("Bash", ...) at module load
 import { getRegisteredTool } from "../registry.ts";
+import { workingFolderGone } from "../working-folder.ts";
 import type { ToolExecutionContext } from "../registry.ts";
 import { createSessionReadState } from "../read-state.ts";
 import { configureBackgroundTaskRoot, resetBackgroundTaskRootForTest } from "../background-tasks.ts";
@@ -1051,6 +1052,39 @@ describe("a working folder that no longer exists", () => {
     expect(result.isError).toBe(true);
     expect(result.output).toBe(`Error: the working folder '${cwd}' no longer exists, and no folder of this session is left to move to; the command was not run.`);
     expect(moves).toEqual([]);
+  });
+
+  test("a command the host started does not move the session", async () => {
+    const root = proj();
+    const cwd = join(root, "gone");
+    const moves: string[] = [];
+    const result = await bash()({ command: "echo hi", run_in_background: true }, { ...goneCtx(root, cwd, moves), hostStarted: true });
+    expect(result.isError).toBe(true);
+    expect(result.output).toBe(`Error: the working folder '${cwd}' no longer exists, so the command was not run.`);
+    expect(moves).toEqual([]);
+  });
+
+  const failingStat = (code: string) => () => {
+    throw Object.assign(new Error(`${code}: invented`), { code });
+  };
+
+  for (const code of ["EACCES", "EIO", "ESTALE", "ENOTCONN"]) {
+    test(`a folder that answers ${code} cannot be reached: the command is not run and the session stays`, () => {
+      const root = proj();
+      const moves: string[] = [];
+      const result = workingFolderGone(goneCtx(root, join(root, "far"), moves), failingStat(code));
+      expect(result).toEqual({ output: `Error: the working folder '${join(root, "far")}' cannot be reached (${code}), so the command was not run. The working folder has not changed.`, isError: true });
+      expect(moves).toEqual([]);
+    });
+  }
+
+  test("a folder that answers ENOTDIR (a file stands where a folder above it was) is gone, and the session moves", () => {
+    const root = proj();
+    writeFileSync(join(root, "build"), "a file now");
+    const moves: string[] = [];
+    const result = workingFolderGone(goneCtx(root, join(root, "build", "out"), moves));
+    expect(result?.output).toContain(`The working folder is now '${root}'.`);
+    expect(moves).toEqual([root]);
   });
 });
 
