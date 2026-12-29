@@ -1926,6 +1926,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       // leaves), and the read loop's end throws it. Without that the session waits for input forever.
       const isStreamingInput = isPromptStream(prompt);
       let promptFailure: { error: unknown } | undefined;
+      let promptsSent = 0;
       (async () => {
         try {
           if (isStreamingInput) {
@@ -1934,6 +1935,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
                 const wrong = promptProblem(item);
                 if (wrong !== undefined) throw new TypeError(`query(): each item of a prompt stream must be a string or { text, images? }; one is ${wrong}`);
                 const frame = encodeFrame(userFrame(item));
+                promptsSent += 1;
                 try {
                   proc.stdin.write(frame);
                 } catch {
@@ -2124,6 +2126,8 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
         throw failed;
       }
       const exitInfo = await proc.exited;
+      // A prompt stream that ended without an item asked for no turn, so no result is missing.
+      if (isStreamingInput && promptsSent === 0 && exitInfo.code === 0) return;
       const died = new ProcessError("unexpected process death: runtime exited without a terminal result", exitInfo.code, exitInfo.signal);
       const reason = await whyEnded();
       if (reason !== undefined) died.reason = reason;
