@@ -108,6 +108,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - WebSearch: a call in which no search worked is marked as failed; its text is unchanged.
 - CronDelete: an id no job has is an error that says nothing was deleted. It was answered like a job that was deleted.
 - TaskUpdate: an update that was not made (an unknown task, an unknown or own id in `addBlocks` or `addBlockedBy`) is marked as failed, with the same payload; a call that names nothing to change is refused. It was answered as an update that worked.
+- ReadMcpResourceTool: a resource past the MCP output bound (`MAX_MCP_OUTPUT_TOKENS`) is cut as an MCP tool's answer is: its size, its start and end, and the file that holds all of it. It was returned whole.
 
 ## 0.0.164
 

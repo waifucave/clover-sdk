@@ -12,6 +12,8 @@ import "../descriptors/read-mcp-resource-tool.ts";
 import { replaceExecutor, type ToolExecutionContext, type ToolExecutor, type ToolResultPayload } from "../registry.ts";
 import { getSessionMcpLifecycle } from "../../mcp/lifecycle.ts";
 import type { McpLifecycle } from "../../mcp/lifecycle.ts";
+import { parseMcpEnvConfig } from "../../mcp/env.ts";
+import { capMcpOutput, estimateTokens } from "../../mcp/output-cap.ts";
 import type { McpLifecycleResolver } from "./list-mcp-resources-tool.ts";
 
 export const READ_MCP_RESOURCE_TOOL_NAME = "ReadMcpResourceTool";
@@ -63,6 +65,27 @@ export function saveBlobToTempDir(tempDir: string, blobBase64: string, mimeType:
   return writeNewFileUnder(tempDir, ["mcp-resources", `${randomUUID()}${extensionFor(mimeType)}`], Buffer.from(blobBase64, "base64"));
 }
 
+/**
+ * The answer within the bound every MCP tool's answer has (`MAX_MCP_OUTPUT_TOKENS`, mcp/output-cap.ts). Past it, the
+ * longest texts are saved to files of their own, each shown as its start and end with its size and its file, until the
+ * rest fits; an answer that is too long without any long text (a great many small ones) is saved as a whole.
+ */
+function boundedContents(contents: ReadonlyArray<{ uri: string; text?: string }>, server: string, ctx: ToolExecutionContext): string {
+  const { maxOutputTokens } = parseMcpEnvConfig(ctx.env ?? process.env);
+  const target = { sessionDir: () => ctx.tempDir, serverName: server, toolName: "resource" };
+  const shown = [...contents];
+  let output = JSON.stringify({ contents: shown });
+  const longestFirst = contents.map((c, index) => ({ index, text: c.text ?? "" })).sort((a, b) => b.text.length - a.text.length);
+  for (const { index, text } of longestFirst) {
+    if (estimateTokens(output) <= maxOutputTokens) return output;
+    const saved = capMcpOutput(text, 1, target).text;
+    if (saved.length >= text.length) break;
+    shown[index] = { ...shown[index]!, text: saved };
+    output = JSON.stringify({ contents: shown });
+  }
+  return capMcpOutput(output, maxOutputTokens, target).text;
+}
+
 export function createReadMcpResourceExecutor(deps: ReadMcpResourceDeps): ToolExecutor {
   return {
     async execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
@@ -92,7 +115,7 @@ export function createReadMcpResourceExecutor(deps: ReadMcpResourceDeps): ToolEx
           }
           return { uri: c.uri, ...(c.mimeType !== undefined ? { mimeType: c.mimeType } : {}), text: c.text ?? "" };
         });
-        return { output: JSON.stringify({ contents: mapped }) };
+        return { output: boundedContents(mapped, server, ctx) };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         return { output: JSON.stringify({ contents: [{ uri, error: message }] }), isError: true };
