@@ -54,6 +54,8 @@ describe("billing at HTTP time (normalizeHttpError)", () => {
       { code: "project_spend_limit_exceeded" },
       { code: "organization_usage_limit_exceeded" },
       { code: "api_key_spend_limit_exceeded" },
+      { type: "usage_not_included" },
+      { type: "usage_limit_reached", code: "spend_limit_reached" },
       { type: "insufficient_quota" },
     ]) {
       const err = normalizeHttpError(429, h(), JSON.stringify({ error: { message: "You exceeded your current quota.", ...error } }));

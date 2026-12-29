@@ -176,6 +176,10 @@ const ACCOUNT_BILLING_CODES = new Set([
   "organization_spend_limit_exceeded",
   "project_spend_limit_exceeded",
   "api_key_spend_limit_exceeded",
+  // The Codex backend's two 429s no wait mends, as OpenAI's own client reads them: a plan with no Codex in it, and a
+  // gateway's spend limit (https://github.com/openai/codex, codex-rs/codex-api/src/api_bridge.rs).
+  "usage_not_included",
+  "spend_limit_reached",
   "organization_usage_limit_exceeded",
   "billing_hard_limit_reached",
   "billing_not_active",

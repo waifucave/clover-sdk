@@ -27,6 +27,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - OpenAI: a key's own reached spend limit (`api_key_spend_limit_exceeded`) is billing, not retried as a rate limit.
 - Mistral: the announced retirement days of Codestral (31 December 2026), Mistral Large 3 and Medium 3.5 (30 April 2027) are on their rows, with Large 4 where Mistral names it as the replacement.
 - Grok: a GIF, which xAI doesn't read, goes as a note in its place, so a conversation that holds one isn't refused from then on.
+- Codex: a plan with no Codex in it, and a reached gateway spend limit, are reported as billing instead of being retried as rate limits.
 
 ## 0.0.164
 
