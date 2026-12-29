@@ -271,23 +271,64 @@ function ensureSecureDir(path: string): void {
 const APPEND_FLAGS = fsConstants.O_WRONLY | fsConstants.O_APPEND | fsConstants.O_CREAT | fsConstants.O_NOFOLLOW;
 const RW_EXISTING_FLAGS = fsConstants.O_RDWR | fsConstants.O_NOFOLLOW;
 
-/** Returns the file's byte length before and after this append (the writer holds the lease, so nothing else appends between). */
+/**
+ * Returns the file's byte length before and after this append (the writer holds the lease, so nothing else appends between).
+ *
+ * ALL OR NOTHING, and never glued. A write that fails partway (a full disk) is cut off again at once, so the file stays
+ * as it was and the next append starts on its own line. Where that cut fails too, the file is left with a piece of a line
+ * at its end; the next append sees it (the last byte is no newline), sets it aside and cuts it as load() does, and when
+ * even that fails it refuses to write: a line put behind the piece would make one broken line of both, and that line,
+ * once others follow it, keeps the whole session from opening.
+ */
 function appendLinesAtomically(path: string, lines: string[]): { before: number; after: number } {
   const data = Buffer.from(
     lines.map((l) => l + "\n").join(""),
     "utf8",
   );
+  cutUnfinishedLine(path);
   const fd = openSync(path, APPEND_FLAGS, 0o600);
   let after: number;
   try {
-    writeAllSync(fd, data);
-    fsyncSync(fd);
+    const before = fstatSync(fd).size;
+    try {
+      writeAllSync(fd, data);
+      fsyncSync(fd);
+    } catch (err) {
+      try {
+        ftruncateSync(fd, before);
+      } catch {
+        /* the next append, or the next load, cuts it */
+      }
+      throw err;
+    }
     after = fstatSync(fd).size;
   } finally {
     closeSync(fd);
   }
   chmodSync(path, 0o600); // self-heal — a pre-existing file's mode isn't affected by the open() mode arg
   return { before: after - data.length, after };
+}
+
+/** Cuts the piece of a line an earlier failed write left at the end of `path`, keeping it in the quarantine file. Costs one one-byte read when there is none. */
+function cutUnfinishedLine(path: string): void {
+  let fd: number;
+  try {
+    fd = openSync(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+  } catch (err) {
+    if ((err as { code?: unknown }).code === "ENOENT") return;
+    throw err;
+  }
+  try {
+    const size = fstatSync(fd).size;
+    const last = Buffer.alloc(1);
+    if (size === 0 || readSync(fd, last, 0, 1, size - 1) === 0 || last[0] === NEWLINE) return;
+  } finally {
+    closeSync(fd);
+  }
+  const whole = readFileSync(path);
+  const keepBytes = whole.lastIndexOf(NEWLINE) + 1;
+  quarantineTornTail(path, whole.subarray(keepBytes));
+  repairTruncate(path, keepBytes);
 }
 
 function quarantineTornTail(jsonlPath: string, tornRaw: Buffer): void {

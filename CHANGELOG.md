@@ -62,6 +62,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `query()`: with a custom transport whose `stdin.write` throws because the runtime is gone, the host's prompt stream is closed (its `return()` is called) and no further prompt is asked for.
 - The review before a model switch reads a compaction boundary without its summary as resuming does: it cuts nothing, and the turns before it count.
 - The runtime's wait for its last output to be taken ends when nobody has taken any of it for ten minutes. A host that kept the pipe open and stopped reading held it forever.
+- A write to a session's file that fails partway (a full disk) is cut off again, so the session goes on and opens later. The next line was glued to the broken one, and the session could not be resumed.
 
 ## 0.0.164
 
