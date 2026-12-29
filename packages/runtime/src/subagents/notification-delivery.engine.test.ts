@@ -385,6 +385,47 @@ describe("the input-closed hold", () => {
     clearNotificationQueue(sessionId);
   });
 
+  test.each([[false], [true]])("an agent started by the SECOND of two prompts sent together is waited for too (first turn interrupted: %p)", async (interruptFirst) => {
+    const sessionId = `notify-second-prompt-${interruptFirst}`;
+    clearNotificationQueue(sessionId);
+    resetBackgroundTaskRuntimeForTest();
+    const requests: ProviderRequest[] = [];
+    const { host, runtime } = createInMemoryChannel();
+    const done = runEngine({
+      config: { sessionId, cwd, model: "winter-test/notify", permissionMode: "bypassPermissions", allowDangerouslySkipPermissions: true },
+      input: runtime.input,
+      output: runtime.output,
+      tools: stubExecutor,
+      provider: {
+        async generate(req): Promise<ProviderTurn> {
+          requests.push({ ...req, messages: structuredClone(req.messages) as ProviderMessage[] });
+          const said = textsOf(lastMessage(req)).join("\n");
+          // An interrupted first turn left no reply, so the second request carries both prompts.
+          if (said.includes("first prompt") && !said.includes("second prompt")) {
+            if (interruptFirst) host.output.write({ type: "control_request", requestId: "stop", subtype: "interrupt", payload: undefined });
+            await new Promise((r) => setTimeout(r, 20));
+          } else if (said.includes("second prompt")) {
+            registerBackgroundRow(sessionId, "second-agent", "agent");
+            setTimeout(() => updateTask("second-agent", { status: "completed", notification: { summary: "done", modelNotification: agentXml("second-agent", "bg") } }), 50);
+          }
+          return { kind: "text", text: "ok" };
+        },
+      },
+    });
+    const reader = (async () => {
+      for await (const _ of host.input) { /* drained */ }
+    })();
+    host.output.write({ type: "user", text: "first prompt" });
+    host.output.write({ type: "user", text: "second prompt" });
+    host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
+    await done;
+    await reader;
+    expect(requests).toHaveLength(3);
+    expect(textsOf(lastMessage(requests[2]!)).join("\n")).toContain('<summary>Agent "bg" finished</summary>');
+    resetBackgroundTaskRuntimeForTest();
+    clearNotificationQueue(sessionId);
+  });
+
   test("with nothing running, a closed-input session holds nothing at all", async () => {
     const sessionId = "notify-nohold";
     clearNotificationQueue(sessionId);

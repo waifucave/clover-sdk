@@ -7061,17 +7061,21 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     try {
       for (;;) {
         pumpNotifications();
+        // A prompt the host sent before it closed its input still has its turn to come. Between two turns
+        // nothing is active, so without this the wait ended there for good, and an agent the next prompt's
+        // turn started was stopped at the session's end with its report never delivered.
+        const promptWaiting = !sessionHardStopped && userFrames.firstWaiting() !== undefined;
         // An interrupted turn stops the wait outright: the caller asked for the session to end, not
         // for more background work.
-        if (sessionAborted) break;
+        if (sessionAborted && !promptWaiting) break;
         const running = runningBackgroundTasks();
         const queued = notifications.peekMain() !== undefined;
-        if (!turnActive && !queued && running.length === 0) break;
+        if (!turnActive && !promptWaiting && !queued && running.length === 0) break;
         const now = Date.now();
         const ceiling = backgroundWaitCeilingMs();
         // The ceiling clock runs only while the wait is making no progress -- a turn that ran,
         // or a command still queued, restarts it.
-        const progressing = turnActive || queued || turnsCompleted !== ceilingClockTurns;
+        const progressing = turnActive || promptWaiting || queued || turnsCompleted !== ceilingClockTurns;
         if (progressing) {
           ceilingClockStartedAt = null;
           ceilingClockTurns = turnsCompleted;
@@ -7081,7 +7085,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         const ceilingExceeded = ceiling > 0 && ceilingClockStartedAt !== null && now - ceilingClockStartedAt >= ceiling;
         // The wind-down arms only when nothing model-facing is pending -- either the
         // ceiling blew, or the only thing left running is work whose result the model does not need.
-        const armed = !queued && running.length > 0 && (ceilingExceeded || !holdingTasksRunning());
+        const armed = !queued && !promptWaiting && running.length > 0 && (ceilingExceeded || !holdingTasksRunning());
         if (!armed) sweepDeadline = null;
         else if (sweepDeadline === null) sweepDeadline = ceilingExceeded ? now : now + BG_WAIT_GRACE_MS;
         if (armed && !swept && sweepDeadline !== null && now >= sweepDeadline) {
