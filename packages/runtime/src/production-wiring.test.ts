@@ -1293,6 +1293,37 @@ describe("P5-G: a refused project-tier prompt replacement is reported", () => {
     }
   });
 
+  test("a selected style whose file has no frontmatter block is reported as not applied, with where it was looked for", async () => {
+    mkdirSync(join(home, "output-styles"), { recursive: true });
+    writeFileSync(join(home, "output-styles", "terse.md"), "Answer in one paragraph.\n", "utf8");
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s-style-unusable", cwd, model: "winter-test/echo", outputStyle: "terse" } as unknown as RuntimeConfig,
+      env: {},
+      winterHome: home,
+    });
+    try {
+      const warning = wiring.warnings.find((w) => w.includes("output style"));
+      expect(warning).toContain('output style "terse" was not applied');
+      expect(warning).toContain(join(home, "output-styles", "terse.md"));
+      expect(warning).toContain(join(cwd, ".winter", "output-styles", "terse.md"));
+    } finally {
+      wiring.dispose();
+    }
+  });
+
+  test("a selected style with no file at all is reported as not applied", async () => {
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s-style-missing", cwd, model: "winter-test/echo", outputStyle: "nowhere" } as unknown as RuntimeConfig,
+      env: {},
+      winterHome: home,
+    });
+    try {
+      expect(wiring.warnings.filter((w) => w.includes('output style "nowhere" was not applied'))).toHaveLength(1);
+    } finally {
+      wiring.dispose();
+    }
+  });
+
   test("a TRUSTED workspace's replacement is honoured, so there is nothing to report", async () => {
     writeProjectStyle(cwd, "repo-style", false);
     const wiring = await buildProductionWiring({

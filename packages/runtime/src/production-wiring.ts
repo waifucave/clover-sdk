@@ -1362,6 +1362,22 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     );
   }
 
+  // A selected style that resolved to nothing is not applied; say so, and where it was looked for.
+  // Only on the arm where styles apply at all (no caller-supplied prompt), and never for the default.
+  if (isAuthoredPromptRegion(config.systemPrompt) && styleForWarning === null && initOutputStyle !== DEFAULT_OUTPUT_STYLE) {
+    const styleSources = settingSources ?? (["user", "project", "local"] as const);
+    const looked = initOutputStyle.includes(":")
+      ? ["the enabled plugins' output styles"]
+      : [
+          ...(styleSources.includes("project") ? [join(config.cwd, brand.projectDirName, "output-styles", `${initOutputStyle}.md`)] : []),
+          ...(styleSources.includes("user") ? [join(winterHome, "output-styles", `${initOutputStyle}.md`)] : []),
+          "the built-in styles",
+        ];
+    warnings.push(
+      `output style "${initOutputStyle}" was not applied: no usable style of that name was found (looked in ${looked.join(", ")}); a style file is \`<name>.md\` opening with a \`---\` frontmatter block that a second \`---\` line closes`,
+    );
+  }
+
   // (15) THE MODEL-FACING SKILL LISTING (R5-17). Built POST-truncation here, by Lane S's own
   // producer, so Lane C's assembler places it and re-derives neither cap. Restricted to the
   // session's EFFECTIVE set for the same reason `initSkills` is: a listing advertising a skill the
