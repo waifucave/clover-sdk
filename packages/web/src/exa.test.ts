@@ -258,6 +258,17 @@ describe("Exa client, built-in transport", () => {
     });
   });
 
+  test("a callTimeoutMs or connectTimeoutMs that is no positive number is the default", async () => {
+    await withFake({}, async (endpoint) => {
+      for (const ms of [Number.NaN, 0, -5]) {
+        const c = client(endpoint, { callTimeoutMs: ms, connectTimeoutMs: ms });
+        const result = await c.search({ query: "q" });
+        assert.equal(result.ok, true, String(ms));
+        await c.close();
+      }
+    });
+  });
+
   test("a key resolver that never answers ends with the signal", async () => {
     await withFake({ gate: rateLimited }, async (endpoint) => {
       const controller = new AbortController();

@@ -51,6 +51,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `fetchWebPage`: a cache whose `get` or `set` never answers is waited for no longer than `timeoutMs` or the `signal`, and is then a miss. The call never ended.
 - `run`: a child stopped by its timeout or its signal is answered when it is gone. A program that child had started kept the call waiting until it ended too.
 - Exa `search`: an `includeDomains` whose entries name no domain says so. The message said the client's configuration blocked them.
+- Exa client: a `callTimeoutMs` or `connectTimeoutMs` that is NaN, zero or negative is the default, as with the fetch options. The search timed out at once.
 
 ## 0.0.164
 
