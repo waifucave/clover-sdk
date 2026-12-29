@@ -15,6 +15,7 @@ import {
   setPluginEnabled,
   uninstallPlugin,
   updateMarketplace,
+  updatePlugin,
   type PluginManagerOptions,
 } from "./manage.ts";
 
@@ -263,6 +264,38 @@ describe("installPlugin: writes the V2 record AND enabledPlugins", () => {
 // real bug this test exists to catch; it is refused by construction (write-temp-then-rename never
 // exposes a partial write), so this test's job is to prove that holds under a REAL race, not to
 // pick which of the two legitimate outcomes shows up on this machine.
+describe("a management file that cannot be read as what it should be", () => {
+  const BAD = ["", "{\"plugins\": {", "[]", "null", "\"words\""];
+
+  test("a bad installed_plugins.json is refused by name and left as it is", async () => {
+    await addMarketplace(options, marketplaceDir);
+    const path = join(pluginsRoot, "installed_plugins.json");
+    for (const body of [...BAD, JSON.stringify({ plugins: [] }), JSON.stringify({ plugins: { "p@m": null } }), JSON.stringify({ plugins: { "p@m": [null] } })]) {
+      writeFileSync(path, body);
+      for (const call of [() => listPlugins(options), () => installPlugin(options, "p@m", "user"), () => uninstallPlugin(options, "p@m", "user"), () => updatePlugin(options, "p@m")]) {
+        const err = await call().then(() => undefined, (e: unknown) => e);
+        expect(err).toBeInstanceOf(PluginManagerError);
+        expect((err as Error).message).toContain(path);
+      }
+      expect(readFileSync(path, "utf8")).toBe(body);
+    }
+  });
+
+  test("a bad known_marketplaces.json is refused by name and left as it is", async () => {
+    mkdirSync(pluginsRoot, { recursive: true });
+    const path = join(pluginsRoot, "known_marketplaces.json");
+    for (const body of [...BAD, JSON.stringify({ m: null }), JSON.stringify({ m: { installLocation: marketplaceDir } })]) {
+      writeFileSync(path, body);
+      for (const call of [() => listMarketplaces(options), () => addMarketplace(options, marketplaceDir), () => removeMarketplace(options, "m"), () => updateMarketplace(options, "m"), () => installPlugin(options, "p@m", "user")]) {
+        const err = await call().then(() => undefined, (e: unknown) => e);
+        expect(err).toBeInstanceOf(PluginManagerError);
+        expect((err as Error).message).toContain(path);
+      }
+      expect(readFileSync(path, "utf8")).toBe(body);
+    }
+  });
+});
+
 describe("installed_plugins.json under real concurrent writers (two separate bun processes)", () => {
   test("two processes installing different plugins leave the file valid, holding one or both", async () => {
     await addMarketplace(options, marketplaceDir);

@@ -194,16 +194,43 @@ async function writeJsonAtomicNoLock(path: string, data: unknown): Promise<void>
   }
 }
 
-async function readInstalledPluginsFile(o: PluginManagerOptions): Promise<InstalledPluginsFileV2> {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * One of the two management files, read whole: `undefined` when it is not there. A file that is there
+ * and cannot be read as what it should be is REFUSED by name, the way a malformed settings file is --
+ * read as empty, the next write would replace it. It is never rewritten or repaired here.
+ */
+async function readManagementFile(path: string): Promise<Record<string, unknown> | undefined> {
+  let raw: string;
   try {
-    const raw = await readFile(installedPluginsPath(o), "utf8");
-    const parsed = JSON.parse(raw) as Partial<InstalledPluginsFileV2> | null;
-    const plugins = parsed !== null && typeof parsed === "object" && typeof parsed.plugins === "object" && parsed.plugins !== null ? (parsed.plugins as Record<string, InstalledPluginRecordV2[]>) : {};
-    return { version: 2, plugins };
+    raw = await readFile(path, "utf8");
   } catch (err) {
-    if (isEnoent(err)) return { version: 2, plugins: {} };
+    if (isEnoent(err)) return undefined;
     throw err;
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new PluginManagerError(`${path}: malformed JSON (${(err as Error).message}); fix it by hand first`);
+  }
+  if (!isPlainObject(parsed)) throw new PluginManagerError(`${path}: expected a JSON object at the top level; fix it by hand first`);
+  return parsed;
+}
+
+async function readInstalledPluginsFile(o: PluginManagerOptions): Promise<InstalledPluginsFileV2> {
+  const path = installedPluginsPath(o);
+  const parsed = await readManagementFile(path);
+  if (parsed === undefined || parsed["plugins"] === undefined) return { version: 2, plugins: {} };
+  const plugins = parsed["plugins"];
+  if (!isPlainObject(plugins)) throw new PluginManagerError(`${path}: "plugins" is not an object; fix it by hand first`);
+  for (const [key, records] of Object.entries(plugins)) {
+    if (!Array.isArray(records) || !records.every(isPlainObject)) throw new PluginManagerError(`${path}: the entry for "${key}" is not a list of install records; fix it by hand first`);
+  }
+  return { version: 2, plugins: plugins as Record<string, InstalledPluginRecordV2[]> };
 }
 
 // --- known_marketplaces.json: written under a `.lock`, bounded retries, degrade-not-refuse (F15) --
@@ -255,14 +282,13 @@ async function withMarketplacesLock<T>(path: string, fn: () => Promise<T>): Prom
 }
 
 async function readKnownMarketplacesFile(o: PluginManagerOptions): Promise<KnownMarketplacesFile> {
-  try {
-    const raw = await readFile(knownMarketplacesPath(o), "utf8");
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as KnownMarketplacesFile) : {};
-  } catch (err) {
-    if (isEnoent(err)) return {};
-    throw err;
+  const path = knownMarketplacesPath(o);
+  const parsed = await readManagementFile(path);
+  if (parsed === undefined) return {};
+  for (const [name, record] of Object.entries(parsed)) {
+    if (!isPlainObject(record) || !isPlainObject(record["source"])) throw new PluginManagerError(`${path}: the entry for "${name}" is not a marketplace record; fix it by hand first`);
   }
+  return parsed as KnownMarketplacesFile;
 }
 
 /** The record the file itself holds under `name`: a name every object answers to ("constructor", "toString") is not one. */
