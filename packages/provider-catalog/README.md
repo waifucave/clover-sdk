@@ -47,6 +47,26 @@ multiple of the input price), `minPrefixTokens`, and announced `changes` with th
 stated by the maker. Read it through `promptCacheLifeOf(row, { upToSeconds?, at? })`, which always gives a time to reckon with
 and says in `stated` whether it is the maker's.
 
+**Image generation.** `IMAGE_MODELS` is a list of its own, as `SPEECH_MODELS`, `VOICE_MODELS` and `CONVERSATION_MODELS` are: no session's model picker shows
+it, and `catalog.json` doesn't hold it. It is written by hand in `src/image.ts`, a row per provider and model:
+
+| Field | What it says |
+| --- | --- |
+| `id`, `provider`, `upstreamId`, `displayName` | `id` is `<provider>/<upstream id>`. A provider that only makes pictures is in `IMAGE_ONLY_PROVIDERS`. |
+| `endpoint`, `protocol` | Where the call goes and which call it is (`ImageProtocol`). |
+| `authKinds`, `keyHeader` | How one signs in, and the header the key goes in. |
+| `takes` | The most pictures of one request to change or to go by (0: words alone), whether it takes a `mask`, and what each picture may be. |
+| `sizes`, `aspectRatios` | Sizes by name, the exact ones, or the bounds of any size; the shapes a request can name. |
+| `qualities`, `maxCount`, `formats`, `transparent`, `maxPromptChars` | What else a request can ask for, and its limits. |
+| `price`, `tokens`, `area`, `perInputImageUsd` | USD per picture (by size, quality and day), per million tokens, or per megapixel. `estimated`: the price per picture follows from `tokens`. |
+| `streams` | Whether unfinished pictures can be streamed. |
+| `built` | Whether `@waifucave/clover-provider-runtime` calls it (`makeImages`). |
+| `endsOn`, `successor` | The first day it is no longer served, and what its provider names instead. A `successor` alone: deprecated, with no day named. |
+| `sources`, `readOn`, `$comment` | The maker's pages, the day they were read, and what the fields can't say. |
+
+A field that is absent is one the maker doesn't state, or states in two ways. `imagePriceAt(row, date, { size, quality })` gives one picture's price,
+`imageModelsOf(provider)` a provider's rows, `imageModelEnded(row)` whether it is over.
+
 ## Install
 
 This package is published to **two registries**, and which one you want depends on who you are.
