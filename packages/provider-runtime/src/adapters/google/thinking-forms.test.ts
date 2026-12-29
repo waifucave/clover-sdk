@@ -184,3 +184,15 @@ describe("rows the references do not cover stay on the budget ladder", () => {
     });
   }
 });
+
+// Gemma 4 takes a level too: "high" enables its thinking and "minimal" disables it
+// (https://ai.google.dev/gemma/docs/core/gemma_on_gemini_api).
+describe("Gemma 4 on an API key takes the level form", () => {
+  for (const model of ["gemma-4-26b-a4b-it", "gemma-4-31b-it"]) {
+    test(model, () => {
+      expect(thinkingOf("google", model, { effort: "high" })).toEqual({ thinkingLevel: "HIGH" });
+      expect(thinkingOf("google", model, { thinking: { type: "disabled" } } as Partial<TurnRequest>)).toEqual({ thinkingLevel: "MINIMAL" });
+      expect(generationConfig("google", model)?.["thinkingConfig"]).toBeUndefined();
+    });
+  }
+});

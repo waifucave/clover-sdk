@@ -82936,9 +82936,23 @@
           "observedAt": "2026-09-25T08:40:00Z"
         },
         "efforts": [
+          "minimal",
           "high"
         ],
-        "continuation": "none"
+        "continuation": "none",
+        "effortRequest": {
+          "value": {
+            "field": "thinkingConfig.thinkingLevel",
+            "levels": {
+              "minimal": "MINIMAL",
+              "high": "HIGH"
+            }
+          },
+          "source": "official-doc",
+          "sourceRef": "https://ai.google.dev/gemma/docs/core/gemma_on_gemini_api (read 2026-12-29): Gemma 4's thinking is controlled with a thinking level, \"high\" to enable it and \"minimal\" to disable it; the enum spellings are generateContent's",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -83004,9 +83018,23 @@
           "observedAt": "2026-09-25T08:40:00Z"
         },
         "efforts": [
+          "minimal",
           "high"
         ],
-        "continuation": "none"
+        "continuation": "none",
+        "effortRequest": {
+          "value": {
+            "field": "thinkingConfig.thinkingLevel",
+            "levels": {
+              "minimal": "MINIMAL",
+              "high": "HIGH"
+            }
+          },
+          "source": "official-doc",
+          "sourceRef": "https://ai.google.dev/gemma/docs/core/gemma_on_gemini_api (read 2026-12-29): Gemma 4's thinking is controlled with a thinking level, \"high\" to enable it and \"minimal\" to disable it; the enum spellings are generateContent's",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T00:00:00Z"
+        }
       },
       "unsupportedParameters": [],
       "status": "candidate",
