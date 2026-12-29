@@ -114,7 +114,7 @@ function startFake(opts: { refuse?: boolean; hangUpgrade?: boolean; redirectUpgr
       const step = nextStep();
       const id = `resp_http_${++responses}`;
       recorded.push({ transport: "http", conn: 0, body, bytes: Buffer.byteLength(text), context: body["input"] as unknown[] });
-      const events = eventsFor(id, step.out);
+      const events = step.failedOnSocket === undefined ? eventsFor(id, step.out) : [eventsFor(id, [])[0]!, { type: "response.failed", response: { id, status: "failed", error: { code: step.failedOnSocket, message: "Busy." } } }];
       const cut = step.dropAfterCreated === true ? 1 : events.length;
       const sse = events
         .slice(0, cut)
@@ -759,17 +759,31 @@ describe("Responses WebSocket mode: an answer that fails before any of it arrive
   const script = (code: string) => (n: number): Step => (n === 0 ? { out: [], failedOnSocket: code } : { out: [{ type: "text", text: "Hello." }] });
   const retrying = { retry: { ...FAST_RETRY, maxRetries: 2 } };
 
-  test("overloaded: HTTP runs the turn", async () => {
-    const ws = fake({ script: script("server_is_overloaded") });
-    const events = await turn(adapterFor(ws, retrying), [{ role: "user", content: "go" }]);
-    expect(events.filter((e) => e.type === "error")).toEqual([]);
-    expect(events.filter((e) => e.type === "text_delta")).toHaveLength(1);
-    expect([wsFrames(ws).length, http(ws).length]).toEqual([1, 1]);
+  const retriesOf = (events: ProviderEvent[]) => events.flatMap((e) => (e.type === "retry" ? [[e.attempt, e.maxRetries, e.errorStatus]] : []));
+  const run = (f: Fake) => collect(adapterFor(f, retrying).streamTurn(request([{ role: "user", content: "go" }]), testContext()));
+
+  for (const [code, status] of [["server_is_overloaded", undefined], ["rate_limit_exceeded", 429], ["slow_down", 429]] as const) {
+    test(`${code}: sent again over HTTP, and the retry is told`, async () => {
+      const ws = fake({ script: script(code) });
+      const events = await run(ws);
+      expect(events.filter((e) => e.type === "error")).toEqual([]);
+      expect(events.filter((e) => e.type === "text_delta")).toHaveLength(1);
+      expect(retriesOf(events)).toEqual([[1, 2, status]]);
+      expect([wsFrames(ws).length, http(ws).length]).toEqual([1, 1]);
+    });
+  }
+
+  test("the socket's try counts in the one budget", async () => {
+    const ws = fake({ script: () => ({ out: [], failedOnSocket: "server_is_overloaded" }) });
+    const events = await run(ws);
+    expect(retriesOf(events).map((r) => r[0])).toEqual([1, 2]);
+    expect([wsFrames(ws).length, http(ws).length]).toEqual([1, 2]);
+    expect(events.filter((e) => e.type === "error")).toHaveLength(1);
   });
 
-  test("a rate limit is told once and not sent again", async () => {
-    const ws = fake({ script: script("rate_limit_exceeded") });
-    const events = await collect(adapterFor(ws, retrying).streamTurn(request([{ role: "user", content: "go" }]), testContext()));
+  test("a subscription limit, which no wait mends, is told once", async () => {
+    const ws = fake({ script: script("usage_limit_reached") });
+    const events = await run(ws);
     expect(events.filter((e) => e.type === "error").map((e) => e.type === "error" && e.error.code)).toEqual(["rate_limit"]);
     expect([wsFrames(ws).length, http(ws).length]).toEqual([1, 0]);
   });

@@ -30,7 +30,8 @@ import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { withReadablePictures } from "../content-blocks.ts";
 import { completeToolInput } from "../tool-input.ts";
-import { streamFailure } from "../../errors.ts";
+import { streamFailure, toSdkAssistantMessageError } from "../../errors.ts";
+import type { RetryPolicy } from "../../retry.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -1451,16 +1452,17 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
     if (started) socketFrames = socket.frames();
     else socket.finish();
   }
+  // Retries already spent on this request before it went over HTTP.
+  let spent = 0;
   if (socketFrames !== undefined) {
-    let opened: OpenedAnswer;
+    let failure: ProviderError;
     try {
-      opened = await openResponsesAnswer(socketFrames);
-      // Overloaded or a server fault before any of the answer: HTTP runs the turn, as when the socket takes no
-      // request. A rate limit is told once, as a first-frame one is (`sendAndWait`).
-      if (opened.failure === undefined || opened.failure.code === "rate_limit" || policy.maxRetries === 0) {
+      const opened = await openResponsesAnswer(socketFrames);
+      if (opened.failure === undefined || policy.maxRetries === 0) {
         yield* consumeResponsesFrames(opened.frames, plan, policy, mapper, queue, withSpeed, socket);
         return;
       }
+      failure = opened.failure;
       // Read to its end, so the finished response leaves its socket open.
       for await (const _frame of opened.frames);
     } catch (err) {
@@ -1469,7 +1471,29 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
       return;
     }
     socket!.finish();
+    // Sent again as on HTTP, which runs the turn: told, after its wait, and counted in the same budget.
+    spent = 1;
+    const retryDelayMs = policy.delayMs(1, failure.retryAfterMs);
+    const told: Extract<ProviderEvent, { type: "retry" }> = { type: "retry", attempt: 1, maxRetries: policy.maxRetries, retryDelayMs, ...(failure.code === "rate_limit" ? { errorStatus: 429 } : {}), error: toSdkAssistantMessageError(failure) };
+    if (failure.code === "rate_limit") plan.onRateLimited?.(told, queue);
+    yield told;
+    for (const event of queue.drain()) yield event;
+    try {
+      await policy.sleep(retryDelayMs, signal);
+    } catch (err) {
+      yield errorEvent(err);
+      return;
+    }
   }
+  const http: RetryPolicy = spent === 0 ? policy : {
+    maxRetries: policy.maxRetries - spent,
+    get committed() {
+      return policy.committed;
+    },
+    commit: () => policy.commit(),
+    delayMs: (attempt, retryAfterMs) => policy.delayMs(attempt + spent, retryAfterMs),
+    sleep: (ms, abort) => policy.sleep(ms, abort),
+  };
   for (;;) {
     try {
       yield* pumpOpenStream(
@@ -1489,15 +1513,16 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
           onAnswer: async (accepted, attempt, live) => {
             if (accepted.body === null) return;
             const opened = await openResponsesAnswer(sseData(accepted.body, plan, live));
-            if (opened.failure !== undefined && attempt <= policy.maxRetries) {
+            if (opened.failure !== undefined && attempt <= http.maxRetries) {
               await opened.close();
               throw new ProviderRequestError({ ...opened.failure, retryable: true, ...(opened.failure.code === "rate_limit" ? { status: 429 } : {}) });
             }
             answer = opened.frames;
           },
         },
-        policy,
-        (event) => {
+        http,
+        (raw) => {
+          const event = spent > 0 && raw.type === "retry" ? { ...raw, attempt: raw.attempt + spent, maxRetries: policy.maxRetries } : raw;
           // R6-B: the quota manager is the ONE producer of `rate_limit`. It observes the retry here
           // — before the backoff is taken — so a subscription-quota state reaches the host at the
           // same moment the retry does, never after the turn.
