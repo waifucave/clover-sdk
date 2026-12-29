@@ -701,6 +701,7 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
     const scopeChallenge = insufficientScopeOf(err);
     if (scopeChallenge !== undefined && opts.auth !== undefined) await opts.auth.reportInsufficientScope(scopeChallenge.requiredScope).catch(() => {});
     const stderrTail = transport instanceof WinterStdioTransport ? (transport as WinterStdioTransport).stderrTail.trim() : "";
+    const stdoutNoise = transport instanceof WinterStdioTransport ? (transport as WinterStdioTransport).stdoutNoise : undefined;
     // WS-24: observed on the transport, for `classifyConnectError` -- see `ConnectAttemptFacts`. Read
     // off the stdio transport's own "the server exited by itself" flag, which neither the v2 client's
     // teardown of a failed negotiation nor the close() below can set (both close it FROM this side).
@@ -712,11 +713,15 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
       /* transport may never have started, or may already be closed -- either is fine here */
     }
     const classified = classifyConnectError(err, facts);
-    if (stderrTail === "" || classified.message.includes(stderrTail)) throw classified;
+    // A stdio server that printed something other than the protocol on stdout (its log lines, a banner):
+    // the usual reason such a server never answers, so the failure names it.
+    const noise = stdoutNoise === undefined ? "" : `\n--- the server wrote ${stdoutNoise.lines} line${stdoutNoise.lines === 1 ? "" : "s"} to stdout that ${stdoutNoise.lines === 1 ? "is not an MCP message" : "are not MCP messages"} (a stdio server must write only protocol messages to stdout, and its logs to stderr); the first: ---\n${stdoutNoise.first}`;
+    const tail = stderrTail === "" || classified.message.includes(stderrTail) ? "" : `\n--- server stderr (last ${stderrTail.length} chars) ---\n${stderrTail}`;
+    if (noise === "" && tail === "") throw classified;
     // A NEW error of the same code, never a mutated one: McpConnectError.message is read back by
     // lifecycle.ts into the slot's own `error` field, and rewriting a thrown object in place is the
     // kind of aliasing that surprises a second reader of the same reference.
-    throw new McpConnectError(classified.code, `${classified.message}\n--- server stderr (last ${stderrTail.length} chars) ---\n${stderrTail}`, classified.httpStatus);
+    throw new McpConnectError(classified.code, `${classified.message}${noise}${tail}`, classified.httpStatus);
   }
 }
 
