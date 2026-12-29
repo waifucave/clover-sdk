@@ -786,6 +786,19 @@ describe("ask-beats-allow (WS-07 §2 stage 3)", () => {
     expect(promptSpy.calls.length).toBe(0);
   });
 
+  test("saved command rules give a short explanation and keep the full rule in the decision record", async () => {
+    const command = 'npm test -- "日本語 notes" ' + "sample ".repeat(100).trimEnd();
+    const raw = `Bash(${command})`;
+    for (const behavior of ["deny", "ask"] as const) {
+      const ctx = baseCtx({ policy: policy({ rules: withRules(rule(raw, behavior, "user")) }) });
+      const result = await evaluate(call("Bash", { command }), ctx);
+      expect(result).toMatchObject({ decision: "deny", mechanism: "rule", ruleRef: raw });
+      expect(result.message).toContain("Bash");
+      expect(result.message).not.toContain("日本語 notes");
+      expect(result.message!.length).toBeLessThan(140);
+    }
+  });
+
   test("an ask rule in dontAsk explains that approval is unavailable without quoting the saved command", async () => {
     const promptSpy = spyPromptStage(() => null);
     const ctx = baseCtx({

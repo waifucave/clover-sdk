@@ -1596,11 +1596,13 @@ function formatRuleRef(entry: SourcedRuleEntry): string {
 }
 
 function ruleDenialMessage(entry: SourcedRuleEntry): string {
-  return `Denied by permission rule: ${formatRuleRef(entry)}`;
+  // The host has the exact rule in ruleRef. The model already has its call,
+  // and a saved pattern can contain a whole command or an absolute path.
+  return `Denied by permission rule: ${entry.ruleValue.toolName}`;
 }
 
 function ruleAskUnresolvedMessage(entry: SourcedRuleEntry): string {
-  return `Denied: ask rule ${formatRuleRef(entry)} requires approval and no prompt handler answered it`;
+  return `A permission rule requires approval for this ${entry.ruleValue.toolName} call. No approval was received, so the call did not run.`;
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -2539,7 +2541,7 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
       policyVersion,
       source: readBlockEntry.source,
       ruleRef: formatRuleRef(readBlockEntry),
-      message: `Denied: deny rule ${formatRuleRef(readBlockEntry)} blocks writes to this path (WS-07 §3.1)`,
+      message: "A permission rule blocks reading this path, so the write did not run.",
       ...(carriedTransform !== undefined ? { transformedInput: carriedTransform } : {}),
     };
   }

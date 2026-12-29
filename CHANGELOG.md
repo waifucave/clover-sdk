@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Tool denials keep saved command arguments and path patterns out of the model's explanation. The host still receives the matched rule.
 - Plan mode explains when an automatic review could not decide and a person needs to review the action.
 - When a saved rule requires approval in dontAsk mode, the denial explains why the tool did not run.
 - When an approval is declined without a note, the tool result and the host both say permission was denied.
