@@ -36,9 +36,13 @@ const HUNYUAN: SwitchRule = { field: "thinking", models: /^hy[34]($|-flash)/ };
 // https://internlm.intern-ai.org.cn/doc/docs/Chat/: `thinking_mode`, on the Intern-S series.
 const INTERN: SwitchRule = { field: "thinking_mode", models: /^intern-s/ };
 
+// https://longcat.chat/platform/docs/api/chat
+const LONGCAT: SwitchRule = { field: "thinking", models: /^LongCat-/ };
+
 const RULES: ReadonlyMap<string, SwitchRule> = new Map([
   ["deepseek", DEEPSEEK],
   ["internlm", INTERN],
+  ["longcat", LONGCAT],
   ...["zai", "zai-coding", "zhipu", "zhipu-coding"].map((id) => [id, GLM] as const),
   ...["moonshot", "moonshot-cn"].map((id) => [id, KIMI] as const),
   ...["xiaomi", "xiaomi-token-plan", "xiaomi-token-plan-cn", "xiaomi-token-plan-eu"].map((id) => [id, MIMO] as const),

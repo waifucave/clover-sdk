@@ -465,3 +465,10 @@ describe("InternLM's thinking_mode", () => {
     expect([(await bodyOf("internlm/intern-s1", OFF))["thinking_mode"], (await bodyOf("internlm/intern-s1", ON))["thinking_mode"], (await bodyOf("internlm/intern-s1"))["thinking_mode"]]).toEqual([false, true, undefined]);
   });
 });
+
+// `thinking.type`: https://longcat.chat/platform/docs/api/chat
+describe("LongCat's thinking", () => {
+  test("off and on are sent", async () => {
+    expect([(await bodyOf("longcat/LongCat-2.5", OFF))["thinking"], (await bodyOf("longcat/LongCat-2.5", ON))["thinking"]]).toEqual([{ type: "disabled" }, { type: "enabled" }]);
+  });
+});
