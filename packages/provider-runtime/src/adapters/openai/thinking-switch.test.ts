@@ -56,7 +56,7 @@ describe("a level saved from another model, on a model that is only on or off", 
     expect(thinking(await sent(providerId, model, { effort: "low" }))).toEqual(on);
     expect(thinking(await sent(providerId, model, { effort: "max" }))).toEqual(on);
     expect(thinking(await sent(providerId, model, { effort: "high", thinking: { type: "disabled" } }))).toEqual(off);
-    expect(thinking(await sent(providerId, model, { effort: "none" as TurnRequest["effort"] }))).toEqual(off);
+    expect(thinking(await sent(providerId, model, { effort: "none" as NonNullable<TurnRequest["effort"]> }))).toEqual(off);
   });
 
   test("a level outside the ones a model does list is refused as before", async () => {
