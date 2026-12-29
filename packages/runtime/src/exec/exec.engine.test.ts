@@ -75,6 +75,20 @@ describe("exec: what comes back", () => {
     expect(existsSync(join(dir, "x.txt"))).toBe(true);
   });
 
+  test("a call the script did not await and that failed is named, with its error; one that worked is not", async () => {
+    const failed = 'tools.write_file({path: "y.txt", content: "y"}); tools.edit_file({path: "missing.txt", old: "a", new: "b"}); tools.nope({}); text("end");';
+    const worked = 'tools.write_file({path: "z.txt", content: "z"}); text("end");';
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: failed } }, { exec: { code: worked } }] });
+    const lines = run.resultText(1).split("\n");
+    expect(lines[0]).toBe("end");
+    expect(lines[1]).toStartWith("edit_file was called without await and failed: Error: ");
+    expect(lines[1]).toContain("missing.txt");
+    expect(lines[2]).toBe('nope was called without await and failed: no tool named "nope" in this script (ALL_TOOLS lists them)');
+    expect(lines).toHaveLength(3);
+    expect(readFileSync(join(dir, "y.txt"), "utf8")).toBe("y");
+    expect(run.resultText(2)).toBe("end");
+  });
+
   test("yield_control and generatedImage throw one plain line", async () => {
     const run = await runExec({
       cwd: dir,
