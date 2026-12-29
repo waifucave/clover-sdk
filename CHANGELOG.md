@@ -14,6 +14,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Google's image models: Gemini Nano Banana 3 and 2.1, Gemini 3 Pro Image, 3.1 Flash Image and Flash-Lite Image, and 2.5 Flash Image with its end on 2027-03-15.
 - xAI's image models: Grok Imagine Image 2.0 and the first Grok Imagine Image.
 - OpenRouter's image call, with the two GPT Image 2.6 models.
+- Black Forest Labs' image models: FLUX 3.1 Image, FLUX 3 Image and its Klein, and the five of FLUX.2.
 
 ## 0.0.164
 
