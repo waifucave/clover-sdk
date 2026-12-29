@@ -32,7 +32,7 @@ import type { McpServerState, McpServerStateKind, McpServerStateSource } from ".
 import type { McpControlSeam } from "./control-seam.ts";
 import type { McpEnvConfig } from "./env.ts";
 import { capMcpOutput } from "./output-cap.ts";
-import { TOOL_USE_ID_META_KEY, classifyMcpAuthFailure, connectMcpServer, insufficientScopeOf, isMcpRequestTimeout, isMcpSessionGone, McpConnectError, type McpToolInfo, type ConnectedMcpClient } from "./client.ts";
+import { TOOL_USE_ID_META_KEY, classifyMcpAuthFailure, connectMcpServer, insufficientScopeOf, isMcpRequestTimeout, isMcpSessionGone, McpConnectError, unusableConfigReason, type McpToolInfo, type ConnectedMcpClient } from "./client.ts";
 import { createSessionAuthProvider, type McpSessionAuthProvider, type McpSessionOAuth } from "../mcp-auth/session-provider.ts";
 import { validateMcpOAuthConfig } from "../mcp-auth/config.ts";
 import type { ElicitationAsker } from "./elicitation.ts";
@@ -115,37 +115,13 @@ export interface ResolveMcpServerSourcesResult {
 
 const KNOWN_TYPES = new Set(["stdio", "http", "sse", "sdk"]);
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** What a wrongly shaped config value is, for a rejection's reason. */
-function describeShape(value: unknown): string {
-  return value === null ? "null" : Array.isArray(value) ? "a list" : typeof value === "object" ? "an object" : typeof value === "string" ? "text" : `a ${typeof value}`;
-}
-
-/**
- * Why `url` is not an http(s) address, or `undefined` when it is one. A URL can carry a secret in its query
- * string, its fragment or its user and password, so only its scheme, host and path are ever shown; of a
- * value that names no host (text that is no URL, or `name:rest`, which reads as one) only the length is.
- */
-function httpUrlProblem(url: string): string | undefined {
-  let parsed: URL | undefined;
-  try {
-    parsed = new URL(url);
-  } catch {
-    parsed = undefined;
-  }
-  if (parsed?.protocol === "http:" || parsed?.protocol === "https:") return undefined;
-  if (parsed === undefined || parsed.host === "") return `got ${url.length} characters that are not a URL with a host`;
-  const shown = `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
-  return `got ${JSON.stringify(shown.length > 200 ? `${shown.slice(0, 200)}...` : shown)}`;
-}
-
 // WS-09 §1.1: "the ordinary McpServerConfig union does not accept that backend-private variant
 // [claudeai-proxy]... Winter MUST NOT accept or emulate it at runtime" -- checked FIRST, ahead of
 // the generic unknown-type rejection below, so its own rejection reason names the exact thing WS-09
 // §1.1 is about rather than a generic "unrecognized type" message.
+//
+// Only what names no server at all is refused here. A field of a wrong shape is the connection's to judge
+// (client.ts's `unusableConfigReason`), so such a server is listed as `failed` with the reason.
 function validateServerConfig(raw: unknown): { ok: true; config: McpServerConfigForProcessTransport } | { ok: false; reason: string } {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, reason: "MCP server config must be an object" };
@@ -160,23 +136,13 @@ function validateServerConfig(raw: unknown): { ok: true; config: McpServerConfig
   // `type` absent or "stdio" -- WS-09 derived-shapes item (a): `type` is the ONLY optional
   // discriminant of the four variants; absence structurally means stdio.
   if (type === undefined || type === "stdio") {
-    const { command, args, env } = raw as { command?: unknown; args?: unknown; env?: unknown };
-    if (typeof command !== "string") {
+    if (typeof (raw as { command?: unknown }).command !== "string") {
       return { ok: false, reason: "stdio MCP server config is missing a string 'command'" };
     }
-    // The shapes a start would otherwise trip over with the system's words for it: an empty program
-    // name, arguments written as one string (taken one character each), an `env` that is not a map.
-    if (command.trim() === "") return { ok: false, reason: "stdio MCP server config has an empty 'command'" };
-    if (args !== undefined && !Array.isArray(args)) return { ok: false, reason: `stdio MCP server config 'args' must be a list, one entry per argument; got ${describeShape(args)}` };
-    if (env !== undefined && !isPlainRecord(env)) return { ok: false, reason: `stdio MCP server config 'env' must be an object of variable name to value; got ${describeShape(env)}` };
   } else if (type === "http" || type === "sse") {
-    const { url, headers } = raw as { url?: unknown; headers?: unknown };
-    if (typeof url !== "string") {
+    if (typeof (raw as { url?: unknown }).url !== "string") {
       return { ok: false, reason: `${type} MCP server config is missing a string 'url'` };
     }
-    const urlProblem = httpUrlProblem(url);
-    if (urlProblem !== undefined) return { ok: false, reason: `${type} MCP server config 'url' must be an http:// or https:// address; ${urlProblem}` };
-    if (headers !== undefined && !isPlainRecord(headers)) return { ok: false, reason: `${type} MCP server config 'headers' must be an object of header name to value; got ${describeShape(headers)}` };
   } else {
     // type === "sdk"
     if (typeof (raw as { name?: unknown }).name !== "string") {
@@ -355,6 +321,14 @@ const ORIGIN_LABEL: Record<McpConfigSourceOrigin, string> = {
 /** One line per rejected declaration, for the operator: the server's name, where it was declared and why it was not loaded. */
 export function rejectedMcpServerWarnings(rejected: readonly RejectedMcpServerEntry[]): string[] {
   return rejected.map((entry) => `winter: mcp: server ${JSON.stringify(entry.name)} (declared in ${ORIGIN_LABEL[entry.origin]}) was not loaded -- ${entry.reason}`);
+}
+
+/** The same line for each declaration that is listed but whose config can never be connected; it is `failed` with the same reason. */
+export function unusableMcpServerWarnings(resolved: readonly ResolvedMcpServerEntry[]): string[] {
+  return resolved.flatMap((entry) => {
+    const reason = entry.disabledReason === undefined ? unusableConfigReason(entry.config) : undefined;
+    return reason === undefined ? [] : [`winter: mcp: server ${JSON.stringify(entry.name)} (declared in ${ORIGIN_LABEL[entry.origin]}) cannot be connected -- ${reason}`];
+  });
 }
 
 // --- The state board: this lane's REAL McpServerStateSource (mcp/state.ts's own interface) -------

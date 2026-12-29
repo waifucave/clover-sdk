@@ -76,44 +76,11 @@ describe("resolveMcpServerSources: precedence, strictMcpConfig, trust gating, va
     expect(result.rejected).toEqual([]);
   });
 
-  test("an entry whose shape a start would trip over is rejected with the field and what it must be", () => {
-    const sources: McpServerSource[] = [
-      {
-        origin: "settings",
-        servers: {
-          argsAsText: { command: "example-server", args: "--stdio --verbose" },
-          emptyCommand: { command: "  " },
-          envAsList: { command: "example-server", env: ["KEY=value"] },
-          notAUrl: { type: "http", url: "example.invalid/mcp" },
-          otherScheme: { type: "sse", url: "ftp://example.invalid/mcp" },
-          headersAsText: { type: "http", url: "https://example.invalid/mcp", headers: "Authorization: none" },
-          fine: { command: "example-server", args: ["--stdio"], env: { KEY: "value" } },
-          fineRemote: { type: "http", url: "https://example.invalid/mcp", headers: { "X-Example": "1" } },
-        },
-      },
-    ];
-    const result = resolveMcpServerSources(sources, { trustedWorkspace: true });
-    expect(result.resolved.map((r) => r.name)).toEqual(["fine", "fineRemote"]);
-    const reasons = Object.fromEntries(result.rejected.map((r) => [r.name, r.reason]));
-    expect(reasons["argsAsText"]).toBe("stdio MCP server config 'args' must be a list, one entry per argument; got text");
-    expect(reasons["emptyCommand"]).toBe("stdio MCP server config has an empty 'command'");
-    expect(reasons["envAsList"]).toBe("stdio MCP server config 'env' must be an object of variable name to value; got a list");
-    expect(reasons["notAUrl"]).toBe('http MCP server config \'url\' must be an http:// or https:// address; got 19 characters that are not a URL with a host');
-    expect(reasons["otherScheme"]).toBe('sse MCP server config \'url\' must be an http:// or https:// address; got "ftp://example.invalid/mcp"');
-    expect(reasons["headersAsText"]).toBe("http MCP server config 'headers' must be an object of header name to value; got text");
-    expect(result.rejected.every((r) => r.code === "invalid_config")).toBe(true);
-  });
-
-  test("a refused url is shown by its scheme, host and path only, and by its length when it names no host", () => {
-    const reasonFor = (url: string): string => {
-      const { rejected } = resolveMcpServerSources([{ origin: "settings", servers: { remote: { type: "http", url } } }], { trustedWorkspace: true });
-      expect(rejected).toHaveLength(1);
-      return rejected[0]!.reason;
-    };
-    expect(reasonFor("ftp://ada:example-password@example.invalid/mcp?key=example-key#example-fragment")).toBe("http MCP server config 'url' must be an http:// or https:// address; got \"ftp://example.invalid/mcp\"");
-    for (const url of ["example.invalid/mcp?key=example-key", "ada:example-password@example.invalid/mcp", "https//example.invalid?key=example-key", "data:text/plain,example-key"]) {
-      expect(reasonFor(url)).toBe(`http MCP server config 'url' must be an http:// or https:// address; got ${url.length} characters that are not a URL with a host`);
-    }
+  test("an entry with a wrongly shaped field is resolved, so that it can be listed with what is wrong with it", () => {
+    const servers = { argsAsText: { command: "example-server", args: "--stdio" }, emptyCommand: { command: "" }, nullFields: { command: "example-server", args: null, env: null }, notAUrl: { type: "http", url: "example.invalid/mcp", headers: null } };
+    const result = resolveMcpServerSources([{ origin: "settings", servers }], { trustedWorkspace: true });
+    expect(result.resolved.map((r) => r.name)).toEqual(Object.keys(servers));
+    expect(result.rejected).toEqual([]);
   });
 
   test("claudeai-proxy is rejected at runtime with a typed error, from any source", () => {

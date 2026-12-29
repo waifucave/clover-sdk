@@ -66,7 +66,7 @@ import { McpAuthRefreshUnavailableError, McpNeedsAuthError, type McpSessionAuthP
 // RIGHT NOW (the authorization server or the network did not answer) -- a retryable failure, deliberately
 // not `needs_auth`, which would send the user to sign in again for an outage. A sign-in that is actually
 // gone (no refresh token, `invalid_grant`) is `needs_auth`.
-export type McpConnectErrorCode = "timeout" | "spawn_failed" | "handshake_failed" | "version_mismatch" | "transport_closed" | "needs_auth" | "auth_refresh_failed" | "unknown";
+export type McpConnectErrorCode = "timeout" | "spawn_failed" | "handshake_failed" | "version_mismatch" | "transport_closed" | "needs_auth" | "auth_refresh_failed" | "invalid_config" | "unknown";
 
 export class McpConnectError extends Error {
   readonly code: McpConnectErrorCode;
@@ -467,9 +467,66 @@ async function listAllPagesManually<T>(fetchPage: (cursor: string | undefined) =
   throw new Error(`mcp client: ${what} did not finish within ${MANUAL_LIST_MAX_PAGES} pages (the server's pagination never converged)`);
 }
 
+// --- The shape of a server's config --------------------------------------------------------------
+
+/** What a wrongly shaped config value is, for a failure's reason. */
+function describeShape(value: unknown): string {
+  return Array.isArray(value) ? "a list" : typeof value === "object" ? "an object" : typeof value === "string" ? "text" : `a ${typeof value}`;
+}
+
+/**
+ * Why `url` is not an http(s) address, or `undefined` when it is one. A URL can carry a secret in its query
+ * string, its fragment or its user and password, so only its scheme, host and path are ever shown; of a
+ * value that names no host (text that is no URL, or `name:rest`, which reads as one) only the length is.
+ */
+function httpUrlProblem(url: string): string | undefined {
+  let parsed: URL | undefined;
+  try {
+    parsed = new URL(url);
+  } catch {
+    parsed = undefined;
+  }
+  if (parsed?.protocol === "http:" || parsed?.protocol === "https:") return undefined;
+  if (parsed === undefined || parsed.host === "") return `got ${url.length} characters that are not a URL with a host`;
+  const shown = `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+  return `got ${JSON.stringify(shown.length > 200 ? `${shown.slice(0, 200)}...` : shown)}`;
+}
+
+/** Why a server of this config can never be started or reached, naming the field; `undefined` when a connection may be tried. */
+export function unusableConfigReason(config: McpServerConfigForProcessTransport): string | undefined {
+  if (config.type === "sdk") return undefined;
+  if (config.type === "http" || config.type === "sse") {
+    const problem = httpUrlProblem(config.url);
+    return problem === undefined ? undefined : `${config.type} MCP server config 'url' must be an http:// or https:// address; ${problem}`;
+  }
+  if (config.command.trim() === "") return "stdio MCP server config has an empty 'command'";
+  const args: unknown = config.args;
+  if (args === undefined || args === null || typeof args === "string" || Array.isArray(args)) return undefined;
+  return `stdio MCP server config 'args' must be a list, one entry per argument; got ${describeShape(args)}`;
+}
+
+/**
+ * What to say beside the failure of a server whose config has a field of a shape that is not the documented
+ * one but does not by itself keep the server from starting: such a server is started as it is written.
+ */
+function configShapeNote(config: McpServerConfigForProcessTransport): string {
+  if (config.type === "sdk") return "";
+  const isMapOrEmpty = (value: unknown): boolean => !value || (Array.isArray(value) ? value.length === 0 : typeof value === "object");
+  if (config.type === "http" || config.type === "sse") {
+    return isMapOrEmpty(config.headers) ? "" : `\nThe config's 'headers' must be an object of header name to value; got ${describeShape(config.headers)}.`;
+  }
+  const args: unknown = config.args;
+  const notes: string[] = [];
+  if (typeof args === "string" && args !== "") notes.push("\nThe config's 'args' must be a list, one entry per argument; got text, each character of which was passed as an argument.");
+  if (!isMapOrEmpty(config.env)) notes.push(`\nThe config's 'env' must be an object of variable name to value; got ${describeShape(config.env)}.`);
+  return notes.join("");
+}
+
 // --- The connector -----------------------------------------------------------------------------
 
 export async function connectMcpServer(opts: ConnectMcpServerOptions): Promise<ConnectedMcpClient> {
+  const unusable = unusableConfigReason(opts.config);
+  if (unusable !== undefined) throw new McpConnectError("invalid_config", unusable);
   const mode = resolveVersionNegotiation(opts.config);
   if (mode !== "auto") return connectOnce(opts, mode, opts.connectTimeoutMs);
   const started = Date.now();
@@ -724,7 +781,8 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
     // A stdio server that could not be started: the system's own words name the command either way, so
     // the two usual reasons that are not "no such program" are said beside them.
     const hint = failure.code === "spawn_failed" && transport instanceof WinterStdioTransport ? spawnFailureHint(config as { command: string; args?: readonly string[] }, opts.cwd) : "";
-    const classified = hint === "" ? failure : new McpConnectError(failure.code, `${failure.message}${hint}`, failure.httpStatus);
+    const shapeNote = configShapeNote(config);
+    const classified = hint === "" && shapeNote === "" ? failure : new McpConnectError(failure.code, `${failure.message}${hint}${shapeNote}`, failure.httpStatus);
     // A stdio server that printed something other than the protocol on stdout (its log lines, a banner):
     // the usual reason such a server never answers, so the failure names it.
     const noise = stdoutNoise === undefined ? "" : `\n--- the server wrote ${stdoutNoise.lines} line${stdoutNoise.lines === 1 ? "" : "s"} to stdout that ${stdoutNoise.lines === 1 ? "is not an MCP message" : "are not MCP messages"} (a stdio server must write only protocol messages to stdout, and its logs to stderr); the first: ---\n${stdoutNoise.first}`;
