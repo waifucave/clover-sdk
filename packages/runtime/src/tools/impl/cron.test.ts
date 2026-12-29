@@ -78,6 +78,26 @@ test("durable creation honors native write denial through an empty parent-direct
   } finally { f.cleanup(); }
 });
 
+describe("CronCreate -- a date that is in no year", () => {
+  test("is refused, and nothing is scheduled", async () => {
+    const { dir, cleanup } = tempProjectDir();
+    try {
+      for (const cron of ["0 9 31 2 *", "0 9 30,31 feb *", "0 9 31 4,6,9-11/2 *"]) {
+        const result = await run("CronCreate", { cron, prompt: "check" }, makeCtx(dir));
+        expect(result.isError).toBe(true);
+        expect(result.output).toBe(`Error: "${cron}" names a day none of its months has, so it would never run. Choose a day of the month the month has.`);
+      }
+      expect(JSON.parse((await run("CronList", {}, makeCtx(dir))).output)).toEqual({ jobs: [] });
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("29 February, the 31st of any month, and a date with a weekday beside it are kept", async () => {
+    for (const cron of ["0 9 29 2 *", "0 9 31 * *", "0 9 31 1-2 *", "0 9 31 2 mon", "0 9 */30 2 *"]) expect(() => validateCronExpression(cron)).not.toThrow();
+  });
+});
+
 describe("validateCronExpression", () => {
   test("accepts a fully-wildcard expression", () => {
     expect(() => validateCronExpression("* * * * *")).not.toThrow();

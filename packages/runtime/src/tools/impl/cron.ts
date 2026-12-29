@@ -170,6 +170,31 @@ export function validateCronExpression(cron: string): void {
     throw new Error(`expected exactly 5 space-separated fields (minute hour day-of-month month day-of-week), got ${fields.length}: "${cron}"`);
   }
   fields.forEach((f, i) => validateField(FIELD_SPECS[i]!, f));
+  if (neverComes(fields[2]!, fields[3]!, fields[4]!)) {
+    throw new Error(`"${cron}" names a day none of its months has, so it would never run. Choose a day of the month the month has.`);
+  }
+}
+
+/** The values a (valid) field names. */
+function fieldValues(spec: FieldSpec, raw: string): number[] {
+  return raw.split(",").flatMap((part) => {
+    const [base, step] = part.split("/");
+    const range = base === "*" ? [spec.min, spec.max] : base!.split("-").map((token) => resolveToken(spec, token));
+    const lo = range[0]!;
+    const hi = range[1] ?? (step !== undefined ? spec.max : lo);
+    const values: number[] = [];
+    for (let v = lo; v <= hi; v += Number(step ?? 1)) values.push(v);
+    return values;
+  });
+}
+
+const LONGEST_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/** 31 February: every day named is past the end of every month named. A weekday beside it runs on that weekday too. */
+function neverComes(dayOfMonth: string, month: string, dayOfWeek: string): boolean {
+  if (dayOfWeek !== "*") return false;
+  const longest = Math.max(...fieldValues(FIELD_SPECS[3]!, month).map((m) => LONGEST_MONTH[m - 1]!));
+  return Math.min(...fieldValues(FIELD_SPECS[2]!, dayOfMonth)) > longest;
 }
 
 // --- Humanizer (T8 note 3 above: modest, best-effort, never wrong -- just sometimes unembellished) --
