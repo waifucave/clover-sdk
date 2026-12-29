@@ -297,6 +297,26 @@ describe("Grep (Phase 3, Lane A, Task 4)", () => {
       expect(r.files).toEqual([join(dir, "a.ts")]);
     });
 
+    test("a `glob` with no folder in it matches in every folder, as ripgrep's does", async () => {
+      mkdirSync(join(dir, "src", "deep"), { recursive: true });
+      writeFileSync(join(dir, "top.ts"), "needle");
+      writeFileSync(join(dir, "src", "mid.ts"), "needle");
+      writeFileSync(join(dir, "src", "deep", "low.tsx"), "needle");
+      writeFileSync(join(dir, "src", "notes.md"), "needle");
+      const r = parse(await runGrep({ pattern: "needle", glob: "*.ts" }, makeCtx(dir)));
+      expect(r.files).toEqual([join(dir, "src", "mid.ts"), join(dir, "top.ts")]);
+      const both = parse(await runGrep({ pattern: "needle", glob: "*.{ts,tsx}" }, makeCtx(dir)));
+      expect(both.files).toEqual([join(dir, "src", "deep", "low.tsx"), join(dir, "src", "mid.ts"), join(dir, "top.ts")]);
+    });
+
+    test("a `glob` that names a folder stays under that folder", async () => {
+      mkdirSync(join(dir, "src", "deep"), { recursive: true });
+      writeFileSync(join(dir, "src", "mid.ts"), "needle");
+      writeFileSync(join(dir, "src", "deep", "low.ts"), "needle");
+      const r = parse(await runGrep({ pattern: "needle", glob: "src/*.ts" }, makeCtx(dir)));
+      expect(r.files).toEqual([join(dir, "src", "mid.ts")]);
+    });
+
     test("`type` filters by a recognized extension set", async () => {
       writeFileSync(join(dir, "a.ts"), "needle");
       writeFileSync(join(dir, "a.md"), "needle");
