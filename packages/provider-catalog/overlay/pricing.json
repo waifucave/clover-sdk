@@ -114,25 +114,25 @@
       "observedAt": "2026-09-19T00:00:00Z"
     },
     "alibaba/qwen3.5-122b-a10b": {
-      "value": { "inputPerMTokUsd": 0.438363, "outputPerMTokUsd": 3.506606 },
+      "value": { "inputPerMTokUsd": 0.4, "outputPerMTokUsd": 3.2 },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.5-122b-a10b at CNY 2.936 input / CNY 23.486 output per MTok. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba/qwen3.5-397b-a17b": {
-      "value": { "inputPerMTokUsd": 0.657545, "outputPerMTokUsd": 3.94482 },
+      "value": { "inputPerMTokUsd": 0.6, "outputPerMTokUsd": 3.6 },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.5-397b-a17b at CNY 4.404 input / CNY 26.421 output per MTok. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba/qwen3.5-plus": {
-      "value": { "inputPerMTokUsd": 0.547954, "outputPerMTokUsd": 3.287425 },
+      "value": { "inputPerMTokUsd": 0.4, "outputPerMTokUsd": 2.4, "longContextTiers": [{ "minPromptTokens": 262145, "inputPerMTokUsd": 0.5, "outputPerMTokUsd": 3 }] },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.5-plus at CNY 2.936/17.614 per MTok through 256K and CNY 3.67/22.018 at 256K-1M. ModelPricing records the higher CNY 3.67 input / CNY 22.018 output tier so estimates do not under-report long prompts. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba/qwen3.6-27b": {
       "value": { "inputPerMTokUsd": 0.6, "outputPerMTokUsd": 3.6 },
@@ -142,18 +142,18 @@
       "observedAt": "2026-11-24T00:00:00Z"
     },
     "alibaba/qwen3.6-35b-a3b": {
-      "value": { "inputPerMTokUsd": 0.419599, "outputPerMTokUsd": 2.517594 },
+      "value": { "inputPerMTokUsd": 0.375, "outputPerMTokUsd": 2.25 },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.6-35b-a3b at CNY 2.810325 input / CNY 16.86195 output per MTok. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba/qwen3.6-plus": {
-      "value": { "inputPerMTokUsd": 2.237862, "outputPerMTokUsd": 6.713555 },
+      "value": { "inputPerMTokUsd": 0.5, "outputPerMTokUsd": 3, "longContextTiers": [{ "minPromptTokens": 262145, "inputPerMTokUsd": 2, "outputPerMTokUsd": 6 }] },
       "source": "official-doc",
-      "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.6-plus at CNY 3.7471/22.4826 per MTok through 256K and CNY 14.9884/44.965 at 256K-1M. ModelPricing records the higher CNY 14.9884 input / CNY 44.965 output tier so estimates do not under-report long prompts. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-      "confidence": "inferred",
-      "observedAt": "2026-09-19T00:00:00Z"
+      "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+      "confidence": "declared",
+      "observedAt": "2026-12-29T18:00:00Z"
     },
     "alibaba/qwen3.7-max": {
       "value": { "inputPerMTokUsd": 2.5, "outputPerMTokUsd": 7.5 },
@@ -359,108 +359,63 @@
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-fable-5-1": {
-      "value": {
-        "inputPerMTokUsd": 10,
-        "outputPerMTokUsd": 50,
-        "cacheReadPerMTokUsd": 0.25,
-        "cacheWritePerMTokUsd": 12.5
-      },
+      "value": { "inputPerMTokUsd": 10, "outputPerMTokUsd": 50, "cacheReadPerMTokUsd": 0.25, "cacheWritePerMTokUsd": 12.5 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Fable 5.1, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-fable-5": {
-      "value": {
-        "inputPerMTokUsd": 10,
-        "outputPerMTokUsd": 50,
-        "cacheReadPerMTokUsd": 1,
-        "cacheWritePerMTokUsd": 12.5
-      },
+      "value": { "inputPerMTokUsd": 10, "outputPerMTokUsd": 50, "cacheReadPerMTokUsd": 1, "cacheWritePerMTokUsd": 12.5 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Fable 5, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-mythos-5-1": {
-      "value": {
-        "inputPerMTokUsd": 10,
-        "outputPerMTokUsd": 50,
-        "cacheReadPerMTokUsd": 0.25,
-        "cacheWritePerMTokUsd": 12.5
-      },
+      "value": { "inputPerMTokUsd": 10, "outputPerMTokUsd": 50, "cacheReadPerMTokUsd": 0.25, "cacheWritePerMTokUsd": 12.5 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Mythos 5.1, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-mythos-5-2": {
-      "value": {
-        "inputPerMTokUsd": 8,
-        "outputPerMTokUsd": 40,
-        "cacheReadPerMTokUsd": 0.2,
-        "cacheWritePerMTokUsd": 10
-      },
+      "value": { "inputPerMTokUsd": 8, "outputPerMTokUsd": 40, "cacheReadPerMTokUsd": 0.2, "cacheWritePerMTokUsd": 10 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Mythos 5.2, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-opus-5": {
-      "value": {
-        "inputPerMTokUsd": 5,
-        "outputPerMTokUsd": 25,
-        "cacheReadPerMTokUsd": 0.5,
-        "cacheWritePerMTokUsd": 6.25
-      },
+      "value": { "inputPerMTokUsd": 5, "outputPerMTokUsd": 25, "cacheReadPerMTokUsd": 0.5, "cacheWritePerMTokUsd": 6.25 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Opus 5, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-sonnet-5": {
-      "value": {
-        "inputPerMTokUsd": 2,
-        "outputPerMTokUsd": 10,
-        "cacheReadPerMTokUsd": 0.2,
-        "cacheWritePerMTokUsd": 2.5
-      },
+      "value": { "inputPerMTokUsd": 2, "outputPerMTokUsd": 10, "cacheReadPerMTokUsd": 0.2, "cacheWritePerMTokUsd": 2.5 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Sonnet 5, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-opus-4-8": {
-      "value": {
-        "inputPerMTokUsd": 5,
-        "outputPerMTokUsd": 25,
-        "cacheReadPerMTokUsd": 0.5,
-        "cacheWritePerMTokUsd": 6.25
-      },
+      "value": { "inputPerMTokUsd": 5, "outputPerMTokUsd": 25, "cacheReadPerMTokUsd": 0.5, "cacheWritePerMTokUsd": 6.25 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Opus 4.8, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/global.anthropic.claude-opus-4-5-20251101-v1:0": {
-      "value": {
-        "inputPerMTokUsd": 5,
-        "outputPerMTokUsd": 25,
-        "cacheReadPerMTokUsd": 0.5,
-        "cacheWritePerMTokUsd": 6.25
-      },
+      "value": { "inputPerMTokUsd": 5, "outputPerMTokUsd": 25, "cacheReadPerMTokUsd": 0.5, "cacheWritePerMTokUsd": 6.25 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Opus 4.5, standard global. Geography and single-Region rates are 1.1 times these prices, cache writes for an hour twice the input price.",
       "confidence": "declared",
       "observedAt": "2026-12-26T00:00:00Z"
     },
     "bedrock/us.anthropic.claude-opus-4-1-20250805-v1:0": {
-      "value": {
-        "inputPerMTokUsd": 15,
-        "outputPerMTokUsd": 75,
-        "cacheReadPerMTokUsd": 1.5,
-        "cacheWritePerMTokUsd": 18.75
-      },
+      "value": { "inputPerMTokUsd": 15, "outputPerMTokUsd": 75, "cacheReadPerMTokUsd": 1.5, "cacheWritePerMTokUsd": 18.75 },
       "source": "official-doc",
       "sourceRef": "https://aws.amazon.com/bedrock/pricing/ — https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json (2026-12-22), Claude Opus 4.1, US, 5-minute cache writes only.",
       "confidence": "declared",

@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- Alibaba's international prices follow its list again, with each length tier: several rows charged every prompt at the top tier or at older figures, and Qwen3 VL Plus had no price.
 - Xiaomi's MiMo V2.5 and V2.5 Pro, retired on 21 October, are marked ended with their V2.6 successors.
 - Tencent's Hy3 and Hy4 are no longer sent `thinking: enabled`, which came with a budget of 8,192 thinking tokens; they think by default at the chosen effort.
 - A forced tool choice goes as `auto` on a model that keeps thinking because it has no off switch.

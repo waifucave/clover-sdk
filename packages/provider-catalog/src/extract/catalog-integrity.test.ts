@@ -518,6 +518,7 @@ describe("pricing (R6-H, R6-9)", () => {
       "alibaba/kimi-k3.1-pro-prime",
       "alibaba/qwen3-coder-next",
       "alibaba/qwen3-coder-plus",
+      "alibaba/qwen3-vl-plus",
       "alibaba/qwen3.5-122b-a10b",
       "alibaba/qwen3.5-397b-a17b",
       "alibaba/qwen3.5-plus",

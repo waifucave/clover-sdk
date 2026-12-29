@@ -16717,12 +16717,24 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.3,
-          "outputPerMTokUsd": 1.5
+          "outputPerMTokUsd": 1.5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.5,
+              "outputPerMTokUsd": 2.5
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.8,
+              "outputPerMTokUsd": 4
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-next — Singapore qwen3-coder-next: input $0.3, output $1.5 per million tokens; ≤32K input; >32K–128K $0.5/$2.5; >128K–256K $0.8/$4",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-next (read 2026-09-27), Singapore, USD per 1M tokens, tiered by input length",
         "confidence": "declared",
-        "observedAt": "2026-09-25T09:40:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any"
@@ -16822,12 +16834,29 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 1,
-          "outputPerMTokUsd": 5
+          "outputPerMTokUsd": 5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.8,
+              "outputPerMTokUsd": 9
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 3,
+              "outputPerMTokUsd": 15
+            },
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 6,
+              "outputPerMTokUsd": 60
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-plus — Singapore qwen3-coder-plus: input $1, output $5 per million tokens; ≤32K input; >32K–128K $1.8/$9; >128K–256K $3/$15; >256K–1M $6/$60",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-plus (read 2026-09-27), Singapore, USD per 1M tokens, tiered by input length",
         "confidence": "declared",
-        "observedAt": "2026-09-25T09:40:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any"
@@ -16972,6 +17001,28 @@
         "efforts": [],
         "continuation": "none"
       },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.2,
+          "outputPerMTokUsd": 1.6,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.3,
+              "outputPerMTokUsd": 2.4
+            },
+            {
+              "minPromptTokens": 131073,
+              "inputPerMTokUsd": 0.6,
+              "outputPerMTokUsd": 4.8
+            }
+          ]
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "qwen3-vl-plus",
       "modelFamily": "qwen",
       "strength": "medium"
@@ -17067,13 +17118,13 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.438363,
-          "outputPerMTokUsd": 3.506606
+          "inputPerMTokUsd": 0.4,
+          "outputPerMTokUsd": 3.2
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.5-122b-a10b at CNY 2.936 input / CNY 23.486 output per MTok. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -17175,13 +17226,13 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.657545,
-          "outputPerMTokUsd": 3.94482
+          "inputPerMTokUsd": 0.6,
+          "outputPerMTokUsd": 3.6
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.5-397b-a17b at CNY 4.404 input / CNY 26.421 output per MTok. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -17269,13 +17320,20 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.547954,
-          "outputPerMTokUsd": 3.287425
+          "inputPerMTokUsd": 0.4,
+          "outputPerMTokUsd": 2.4,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 0.5,
+              "outputPerMTokUsd": 3
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.5-plus at CNY 2.936/17.614 per MTok through 256K and CNY 3.67/22.018 at 256K-1M. ModelPricing records the higher CNY 3.67 input / CNY 22.018 output tier so estimates do not under-report long prompts. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -17485,13 +17543,13 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.419599,
-          "outputPerMTokUsd": 2.517594
+          "inputPerMTokUsd": 0.375,
+          "outputPerMTokUsd": 2.25
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.6-35b-a3b at CNY 2.810325 input / CNY 16.86195 output per MTok. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -17610,12 +17668,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.25,
-          "outputPerMTokUsd": 1.5
+          "outputPerMTokUsd": 1.5,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 1,
+              "outputPerMTokUsd": 4
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing — Singapore qwen3.6-flash: input $0.25, output $1.5 per million tokens; ≤256K input; >256K–1M $1/$4",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
         "confidence": "declared",
-        "observedAt": "2026-09-25T09:40:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
@@ -17737,13 +17802,20 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 2.237862,
-          "outputPerMTokUsd": 6.713555
+          "inputPerMTokUsd": 0.5,
+          "outputPerMTokUsd": 3,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 262145,
+              "inputPerMTokUsd": 2,
+              "outputPerMTokUsd": 6
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://help.aliyun.com/en/model-studio/model-pricing — Model Studio International (Singapore) lists qwen3.6-plus at CNY 3.7471/22.4826 per MTok through 256K and CNY 14.9884/44.965 at 256K-1M. ModelPricing records the higher CNY 14.9884 input / CNY 44.965 output tier so estimates do not under-report long prompts. Converted using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens, tiered by input length",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any",
