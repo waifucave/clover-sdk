@@ -132,6 +132,13 @@ const GOOGLE_TEN = ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16
 const GOOGLE_FOURTEEN = [...GOOGLE_TEN, "1:4", "4:1", "1:8", "8:1"] as const;
 const GOOGLE_NOTE = "Billed by tokens; the price per picture is Google's own reckoning of them. This call has no field for a file's format or for how many pictures.";
 
+const XAI = {
+  provider: "xai", endpoint: "https://api.grok.com/v1", protocol: "xai-images", authKinds: ["api-key"], keyHeader: "authorization", maxCount: 10, built: false, readOn: READ,
+  takes: { images: 5, maxImageBytes: 20 * 1024 * 1024, imageTypes: ["jpeg", "png"] },
+  aspectRatios: ["1:1", "3:4", "4:3", "9:16", "16:9", "2:3", "3:2", "9:19.5", "19.5:9", "9:20", "20:9", "1:2", "2:1", "21:9", "5:2"],
+} as const satisfies Partial<ImageModelDescriptor>;
+const XAI_PAGES = ["https://docs.x.ai/developers/pricing", "https://docs.x.ai/developers/model-capabilities/imagine", "https://docs.x.ai/developers/model-capabilities/images/multi-image-editing", "https://docs.x.ai/developers/release-notes", "https://pypi.org/project/xai-sdk/1.21.0/"];
+
 export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   { ...OPENAI, id: "openai/gpt-image-2.6-sunburst", upstreamId: "gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
   { ...OPENAI, id: "openai/gpt-image-2.6-flare", upstreamId: "gpt-image-2.6-flare", displayName: "GPT Image 2.6 Flare", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-flare", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
@@ -170,6 +177,19 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
     ...GOOGLE, id: "google/gemini-2.5-flash-image", upstreamId: "gemini-2.5-flash-image", displayName: "Gemini 2.5 Flash Image", takes: {}, sizes: { named: ["1K"] }, aspectRatios: GOOGLE_TEN,
     price: [{ usd: 0.039, size: "1K" }], tokens: { textIn: 0.3, imageIn: 0.3, imageOut: 30 }, endsOn: "2027-03-15", successor: "gemini-3.1-flash-lite-image",
     sources: ["https://aistudio.google.com/docs/models/gemini-2.5-flash-image", ...GOOGLE_PAGES], $comment: `${GOOGLE_NOTE} It works best with up to three pictures; that isn't a limit. The Imagen 4 models are shut down and have no row.`,
+  },
+  {
+    ...XAI, id: "xai/grok-imagine-image-2.0", upstreamId: "grok-imagine-image-2.0", displayName: "Grok Imagine Image 2.0", sizes: { named: ["1k", "1.5k", "2k"] }, qualities: ["low", "medium"], perInputImageUsd: 0.01,
+    price: [
+      { usd: 0.04, size: "1k", quality: "low" }, { usd: 0.05, size: "1.5k", quality: "low" }, { usd: 0.06, size: "2k", quality: "low" },
+      { usd: 0.06, size: "1k", quality: "medium" }, { usd: 0.07, size: "1.5k", quality: "medium" }, { usd: 0.08, size: "2k", quality: "medium" },
+    ],
+    sources: ["https://docs.x.ai/developers/models/grok-imagine-image-2.0", ...XAI_PAGES],
+    $comment: "Without a quality it takes low to make a picture and medium to change one. It answers an address unless base64 is asked for. grok-imagine-image-quality was retired on 2026-11-02 and is served by this model at low quality; it has no row.",
+  },
+  {
+    ...XAI, id: "xai/grok-imagine-image", upstreamId: "grok-imagine-image", displayName: "Grok Imagine Image", sizes: { named: ["1k", "2k"] }, perInputImageUsd: 0.002, price: [{ usd: 0.02, size: "1k" }, { usd: 0.02, size: "2k" }], sources: XAI_PAGES,
+    $comment: "The first of the family, still served beside 2.0.",
   },
 ];
 
