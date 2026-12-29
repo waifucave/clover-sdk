@@ -6745,7 +6745,7 @@
       "pricingBasis": "token",
       "admission": {
         "basis": "api-key",
-        "citation": "https://cloud.tencent.com/document/product/1823/130079 — Tencent Cloud TokenHub API documentation, retrieved 2026-09-25: one base `https://tokenhub-intl.tencentmaas.com/v1` serves OpenAI Chat Completions (`/chat/completions`), Responses (`/responses`) and Anthropic Messages (`/messages`) with the TokenHub API key; per-token billing. The International site issues its own keys (China `tokenhub.tencentmaas.com`, Singapore `tokenhub-intl.tencentmaas.com`). — 2026-12-29: the endpoint is the international site's, https://www.tencentcloud.com/document/product/1300/80632, which is where the accounts billed at these USD rows are made. The China site lists https://tokenhub-intl.tencentmaas.com for its own accounts' Singapore region (https://cloud.tencent.com/document/product/1823/130078, \"no cross-site calls\"): such an account sets that address itself.",
+        "citation": "https://www.tencentcloud.com/document/product/1300/80632 — Tencent Cloud's international documentation, retrieved 2026-12-29: Singapore is `https://tokenhub-intl.tencentcloudmaas.com/v1`, one address for the OpenAI and Anthropic protocols (the path selects), per-token billing in USD with the international site's own keys. The China site lists https://tokenhub-intl.tencentmaas.com for its own accounts' Singapore region and says calls do not cross sites (https://cloud.tencent.com/document/product/1823/130078): such an account sets that address itself.",
         "tier": "fetched-document"
       },
       "scope": "llm"
@@ -6781,7 +6781,7 @@
       "pricingBasis": "token",
       "admission": {
         "basis": "api-key",
-        "citation": "https://cloud.tencent.com/document/product/1823/130079 — Tencent Cloud TokenHub API documentation, retrieved 2026-09-25: one base `https://tokenhub-intl.tencentmaas.com/v1` serves OpenAI Chat Completions (`/chat/completions`), Responses (`/responses`) and Anthropic Messages (`/messages`) with the TokenHub API key; per-token billing. The International site issues its own keys (China `tokenhub.tencentmaas.com`, Singapore `tokenhub-intl.tencentmaas.com`). — 2026-12-29: the endpoint is the international site's, https://www.tencentcloud.com/document/product/1300/80632, which is where the accounts billed at these USD rows are made. The China site lists https://tokenhub-intl.tencentmaas.com for its own accounts' Singapore region (https://cloud.tencent.com/document/product/1823/130078, \"no cross-site calls\"): such an account sets that address itself.",
+        "citation": "https://www.tencentcloud.com/document/product/1300/80632 — Tencent Cloud's international documentation, retrieved 2026-12-29: Singapore is `https://tokenhub-intl.tencentcloudmaas.com/v1`, one address for the OpenAI and Anthropic protocols (the path selects), per-token billing in USD with the international site's own keys. The China site lists https://tokenhub-intl.tencentmaas.com for its own accounts' Singapore region and says calls do not cross sites (https://cloud.tencent.com/document/product/1823/130078): such an account sets that address itself.",
         "tier": "fetched-document"
       },
       "scope": "llm"

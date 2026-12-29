@@ -10,6 +10,9 @@ describe("Tencent TokenHub", () => {
   test("the international rows use the international site's host, the China rows the China site's", () => {
     expect([api("tencent-tokenhub-intl"), api("tencent-tokenhub-intl-anthropic")]).toEqual(["https://tokenhub-intl.tencentcloudmaas.com/v1", "https://tokenhub-intl.tencentcloudmaas.com"]);
     expect([api("tencent-tokenhub"), api("tencent-tokenhub-anthropic")]).toEqual(["https://tokenhub.tencentmaas.com/v1", "https://tokenhub.tencentmaas.com"]);
+    for (const id of ["tencent-tokenhub-intl", "tencent-tokenhub-intl-anthropic"]) {
+      expect([id, catalog.providers.find((p) => p.id === id)!.admission.citation.includes("https://tokenhub-intl.tencentcloudmaas.com")]).toEqual([id, true]);
+    }
   });
 });
 
