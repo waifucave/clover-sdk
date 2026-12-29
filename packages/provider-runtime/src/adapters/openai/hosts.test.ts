@@ -95,3 +95,36 @@ describe("how a host names its models", () => {
     expect(listed.models.map((m) => m.id)).toEqual(["deepseek-v4-pro", "accounts/someone/models/mine"]);
   });
 });
+
+describe("a host's model list", () => {
+  const answers = (body: unknown) => {
+    globalThis.fetch = (async () => Response.json(body)) as unknown as typeof fetch;
+  };
+
+  test("Together answers with the list itself, and its picture and embedding models are not offered", async () => {
+    answers([
+      { id: "Qwen/Qwen3.5-9B", type: "chat", display_name: "Qwen 3.5 9B", context_length: 262_144 },
+      { id: "black-forest-labs/FLUX.1-schnell", type: "image" },
+      { id: "BAAI/bge-large-en-v1.5", type: "embedding" },
+      { id: "Salesforce/Llama-Rank-V1", type: "rerank" },
+      { id: "meta-llama/Meta-Llama-3-8B", type: "language" },
+    ]);
+    const listed = await chat.listModels(testDiscoveryContext({ providerId: "together" }));
+    expect(listed.models.map((m) => m.id)).toEqual(["Qwen/Qwen3.5-9B", "meta-llama/Meta-Llama-3-8B"]);
+    expect(listed.models[0]).toMatchObject({ displayName: "Qwen 3.5 9B", contextWindow: 262_144 });
+    expect(listed.warnings).toEqual([]);
+  });
+
+  test("vLLM states the window as `max_model_len`", async () => {
+    answers({ object: "list", data: [{ id: "meta-llama/Llama-3.3-70B-Instruct", object: "model", max_model_len: 8192 }] });
+    const local = createShippedAdapters(catalog).find((a) => a.id === "winter.local-openai")!;
+    const listed = await local.listModels(testDiscoveryContext({ providerId: "vllm", baseUrl: "http://127.0.0.1:8000/v1", local: true, apiKey: null }));
+    expect(listed.models).toEqual([{ id: "meta-llama/Llama-3.3-70B-Instruct", contextWindow: 8192 }]);
+  });
+
+  test("Hugging Face states it per service: the smallest of those serving", async () => {
+    answers({ object: "list", data: [{ id: "deepseek-ai/DeepSeek-V4.1-Flash", object: "model", providers: [{ provider: "a", status: "live", context_length: 1_048_576 }, { provider: "b", status: "live", context_length: 131_072 }, { provider: "c", status: "error", context_length: 4096 }, { provider: "d", status: "live" }] }] });
+    const listed = await chat.listModels(testDiscoveryContext({ providerId: "huggingface" }));
+    expect(listed.models[0]!.contextWindow).toBe(131_072);
+  });
+});

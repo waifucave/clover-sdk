@@ -1010,8 +1010,10 @@ export async function fetchOpenAiModels(
     } catch {
       throw new ProviderRequestError({ code: "bad_request", message: `model discovery for "${ctx.connection.providerId}" returned a body that is not JSON`, retryable: false });
     }
-    const rows = Array.isArray(payload.data) ? payload.data : [];
-    if (!Array.isArray(payload.data)) warnings.push(`discovery page ${page + 1} had no \`data\` array; it contributed no models`);
+    // Together answers with the list itself (https://github.com/togethercomputer/together-python, `models.list`).
+    const listed = Array.isArray(payload) ? (payload as unknown[]) : payload.data;
+    const rows = Array.isArray(listed) ? listed : [];
+    if (!Array.isArray(listed)) warnings.push(`discovery page ${page + 1} had no \`data\` array; it contributed no models`);
     for (const row of rows) {
       if (models.length >= ctx.limits.maxItems) {
         // DISCLOSED IN PROSE AS WELL AS BY THE FLAG. `discoverModels` warns only when the ADAPTER
@@ -1023,7 +1025,7 @@ export async function fetchOpenAiModels(
         warnings.push(`discovery returned more than the ${ctx.limits.maxItems}-model limit; the list was truncated and is PARTIAL`);
         break;
       }
-      models.push(rowToModel(row));
+      if (!isOtherKindOfModel(row)) models.push(rowToModel(row));
     }
     const last = rows.at(-1);
     const lastId = last !== null && typeof last === "object" ? (last as { id?: unknown }).id : undefined;
@@ -1045,13 +1047,29 @@ export async function fetchOpenAiModels(
   return { models, partial, cached: false, warnings };
 }
 
+/** A row that says it is no language model: Together's lists carry these beside the chat models. */
+const OTHER_MODEL_KINDS = new Set(["image", "video", "audio", "transcribe", "embedding", "rerank", "moderation"]);
+
+function isOtherKindOfModel(row: unknown): boolean {
+  const type = row !== null && typeof row === "object" ? (row as { type?: unknown }).type : undefined;
+  return typeof type === "string" && OTHER_MODEL_KINDS.has(type);
+}
+
+/** The window where a row states it under another name: vLLM's `max_model_len`; Hugging Face's per-service `context_length`, the smallest of those serving. */
+function otherContextWindow(row: { max_model_len?: unknown; providers?: unknown }): number | undefined {
+  if (typeof row.max_model_len === "number") return row.max_model_len;
+  if (!Array.isArray(row.providers)) return undefined;
+  const windows = row.providers.flatMap((p: { status?: unknown; context_length?: unknown } | null) => (p !== null && typeof p === "object" && p.status !== "error" && typeof p.context_length === "number" ? [p.context_length] : []));
+  return windows.length > 0 ? Math.min(...windows) : undefined;
+}
+
 /** One `/v1/models` row -> the catalog-result shape. Untrusted: nothing here is interpolated anywhere, and `discoverModels` does the validation. */
 export function rowToModel(row: unknown): ModelCatalogResult["models"][number] {
   if (row === null || typeof row !== "object") return { id: "" };
   const record = row as { id?: unknown; display_name?: unknown; name?: unknown; context_window?: unknown; context_length?: unknown };
   const id = typeof record.id === "string" ? record.id : "";
   const displayName = typeof record.display_name === "string" ? record.display_name : typeof record.name === "string" ? record.name : undefined;
-  const contextWindow = typeof record.context_window === "number" ? record.context_window : typeof record.context_length === "number" ? record.context_length : undefined;
+  const contextWindow = typeof record.context_window === "number" ? record.context_window : typeof record.context_length === "number" ? record.context_length : otherContextWindow(row);
   return { id, ...(displayName !== undefined ? { displayName } : {}), ...(contextWindow !== undefined ? { contextWindow } : {}) };
 }
 
