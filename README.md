@@ -108,7 +108,6 @@ gates.test.ts`'s r3 (I3) derives the carrier set from the source rather than a h
 
 - `@waifucave/clover-provider-runtime` — the xAI OAuth provider's client id, endpoints, scope set
   and request field names;
-- `@waifucave/clover-agent-runtime` — its source names that repository too;
 - `@waifucave/clover-provider-conformance` — its xAI OAuth fake mirrors the same flow;
 - `@waifucave/clover-provider-catalog` — several xAI model-catalogue rows in `generated/
   catalog.json` cite the same pinned commit as their `sourceRef`.
