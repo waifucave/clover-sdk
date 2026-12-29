@@ -11,7 +11,7 @@ import { basename, join } from "node:path";
 import { makeFakeFfmpeg } from "./media-fake-ffmpeg.test-support.ts";
 import { mergeDomainLists } from "./domains.ts";
 import {
-  checkAddress, describeSaved, fileDuration, findMedia, IMAGE_MAX_BYTES, JOB_RECORD_FILE, MIN_FREE_BYTES, JobManager, MediaError, planPageMedia, saveResponse, savePageMedia,
+  checkAddress, describeSaved, fileDuration, findMedia, pageTitle, pickVariant, IMAGE_MAX_BYTES, JOB_RECORD_FILE, MIN_FREE_BYTES, JobManager, MediaError, planPageMedia, saveResponse, savePageMedia,
   videoCapBytes, videoLimitBytes, viaDirect, type CoreFetch, type MediaCtx, type MediaWords, type Saved, type VideoResult,
 } from "./media/index.ts";
 
@@ -494,6 +494,22 @@ describe("a page with media", () => {
     expect((await pageMedia(e, page, "https://post.example/p/8")).saved).toHaveLength(1);
     expect((await pageMedia(e, page, "https://post.example/p/8", "all")).saved).toHaveLength(11);
     expect(e.calls.some((c) => c.url.endsWith("-small.jpg"))).toBe(false);
+  });
+});
+
+describe("a long page or playlist", () => {
+  test("a page of many tags that never close, and a playlist of many variant lines, are read in ordinary time", () => {
+    const started = Date.now();
+    for (const piece of ["<meta ", "<title>", "<script type=application/ld+json>", "<main><img "]) {
+      const page = piece.repeat(50_000);
+      expect(findMedia(page, true)).toEqual({ candidates: [], skipped: [] });
+      expect(pageTitle(page)).toBeUndefined();
+    }
+    const closed = `${"<meta ".repeat(50_000)}><title>The page</title><meta property="og:image" content="https://cdn.example/a.jpg">`;
+    expect(pageTitle(closed)).toBe("The page");
+    expect(findMedia(closed, false).candidates).toEqual([{ kind: "image", raw: "https://cdn.example/a.jpg", declared: true }]);
+    expect(pickVariant(`#EXTM3U\n${"#EXT-X-STREAM-INF:BANDWIDTH=1\n".repeat(30_000)}#EXT-X-STREAM-INF:BANDWIDTH=2\nlast.m3u8\n`, "https://s.example/")).toEqual({ url: "https://s.example/last.m3u8", bandwidth: 2 });
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 });
 
