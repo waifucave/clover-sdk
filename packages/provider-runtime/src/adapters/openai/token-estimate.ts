@@ -4,8 +4,12 @@
 /** A picture is charged by the model's own tiles, never by its bytes. */
 const PICTURE_TOKENS = 1000;
 
-/** Text that is no prose: base64, hashes, keys. A run this long without a space is taken for it. */
-const ENCODED_RUN = /[A-Za-z0-9+/=_-]{40,}/g;
+/**
+ * A long stretch without a space or a `/`: taken for base64, a hash or a key where it is all hex or mixes digits with
+ * both cases. A file path or a long name in words is prose.
+ */
+const LONG_RUN = /[A-Za-z0-9+=_-]{40,}/g;
+const isEncoded = (run: string): boolean => /^[0-9a-fA-F]+$/.test(run) || (/[0-9]/.test(run) && /[a-z]/.test(run) && /[A-Z]/.test(run));
 const TOKENS_PER_ENCODED_CHARACTER = 0.75;
 
 const digitsIn = (text: string): number => text.match(/[0-9]/g)?.length ?? 0;
@@ -23,7 +27,8 @@ export function estimatePromptTokens(prompt: unknown): number {
     return picture ? "" : value;
   });
   let encoded = 0;
-  const prose = text.replace(ENCODED_RUN, (run) => {
+  const prose = text.replace(LONG_RUN, (run) => {
+    if (!isEncoded(run)) return run;
     encoded += Math.max(Math.ceil(run.length * TOKENS_PER_ENCODED_CHARACTER), digitsIn(run) + Math.ceil((run.length - digitsIn(run)) / 3));
     return "";
   });

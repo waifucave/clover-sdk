@@ -66,6 +66,15 @@ describe("the output limit a host is told", () => {
     // Base64 and hashes split into far more tokens than prose of the same length.
     const body = await sent("cloudflare-workers-ai", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: [{ role: "user", content: "QmFzZTY0IGlzIGRlbnNl".repeat(1100) }] });
     expect(body["max_tokens"]).toBeLessThanOrEqual(24_000 - 16_000 - 256);
+    const hashes = await sent("cloudflare-workers-ai", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: [{ role: "user", content: `${"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 ".repeat(300)}` }] });
+    expect(hashes["max_tokens"]).toBeLessThanOrEqual(24_000 - 14_000 - 256);
+  });
+
+  test("file paths and long names are counted as the text they are", async () => {
+    for (const line of ["packages/provider-runtime/src/adapters/openai/chat-completions.ts\n", "test_that_a_conversation_is_never_cut_short_without_anyone_knowing\n"]) {
+      const body = await sent("cloudflare-workers-ai", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: [{ role: "user", content: line.repeat(Math.floor(45_000 / line.length)) }] });
+      expect(body["max_tokens"]).toBeGreaterThan(8000);
+    }
   });
 
   test("a picture's bytes do not count as prompt text", async () => {
