@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- iFlytek's Max-32K and Pro-128K take an output limit up to 32,768, as iFlytek states; a larger host limit was refused before the request.
 - CLOVA Studio is no longer sent `stream_options`, which it lists as unsupported.
 - CLOVA Studio is asked for the model's full answer when the host sets no limit; its own default is 512 tokens.
 - Sarvam is asked for the model's full answer when the host sets no limit; its own default is 2,048 tokens.

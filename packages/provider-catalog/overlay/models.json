@@ -95799,11 +95799,11 @@
       "unsupportedParameters": [],
       "status": "candidate",
       "maxOutputTokens": {
-        "value": 8192,
+        "value": 32768,
         "source": "official-doc",
-        "sourceRef": "https://www.xfyun.cn/doc/spark/HTTP调用文档.html (read 2026-09-27): \"最大输出长度 ... Max-32K 8K\" — Max-32K's max OUTPUT is 8K despite its 32K max INPUT length",
+        "sourceRef": "https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html (read 2026-12-29): max_tokens for Max-32K and Pro-128K is 1 to 32768, default 4096",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       }
     },
     {
@@ -95858,11 +95858,11 @@
       "unsupportedParameters": [],
       "status": "candidate",
       "maxOutputTokens": {
-        "value": 4096,
+        "value": 32768,
         "source": "official-doc",
-        "sourceRef": "https://www.xfyun.cn/doc/spark/HTTP调用文档.html (read 2026-09-27): \"最大输出长度 ... Pro-128K 4K\" — the HTTP-protocol doc (matching this catalog's OpenAI-compatible endpoint) states 4096; a separate legacy WebSocket-protocol doc states a different max_tokens request range (131072) for the same model name — flagging this cross-protocol conflict for manual confirmation, reporting the HTTP-doc fig...",
+        "sourceRef": "https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html (read 2026-12-29): max_tokens for Max-32K and Pro-128K is 1 to 32768, default 4096",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       }
     },
     {
@@ -100211,11 +100211,11 @@
       "unsupportedParameters": [],
       "status": "candidate",
       "maxOutputTokens": {
-        "value": 4096,
+        "value": 32768,
         "source": "official-doc",
-        "sourceRef": "https://www.xfyun.cn/doc/spark/HTTP调用文档.html (read 2026-09-27): \"最大输出长度 ... Pro-128K 4K\" — same cross-protocol conflict caveat as iflytek/pro-128k applies here",
+        "sourceRef": "https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html (read 2026-12-29): max_tokens for Max-32K and Pro-128K is 1 to 32768, default 4096",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       }
     },
     {

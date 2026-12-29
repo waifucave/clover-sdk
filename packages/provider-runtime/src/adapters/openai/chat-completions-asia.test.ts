@@ -521,3 +521,12 @@ describe("CLOVA Studio's stream", () => {
     expect("stream_options" in (await bodyOf("deepseek/deepseek-flash"))).toBe(true);
   });
 });
+
+// Max-32K and Pro-128K take max_tokens up to 32,768: https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html
+describe("Spark's output ceilings", () => {
+  test("are the maker's, so a host's larger limit is not refused here", async () => {
+    for (const key of ["iflytek/max-32k", "iflytek/pro-128k", "sparkdesk/pro-128k"]) {
+      expect([key, (await bodyOf(key, { maxOutputTokens: 32768 }))["max_tokens"]]).toEqual([key, 32768]);
+    }
+  });
+});
