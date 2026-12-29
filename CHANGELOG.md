@@ -10,6 +10,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `query()`: `return()` or `throw()` on a query that was never read closes the runtime's input, so the runtime leaves, and a control call still waiting on it is refused. The runtime stayed and the call never settled.
 - `renameSession`, `tagSession` and `forkSession` release the session when they are done. Another process was refused it until the host exited.
 - `listSessions` and `listSubagents` list sessions and subagents only. The files the runtime keeps beside a transcript were listed as sessions of their own.
+- A folder named like a session's summary file reads as no summary. `listSessions` and `getSessionInfo` failed for the whole project.
 
 ## 0.0.164
 

@@ -8,7 +8,7 @@
 // Every winterHome in this file is a fresh mkdtemp under the OS temp dir — never ~/.winter,
 // ~/.norma, ~/.claude, or a real shared path. No real usernames appear anywhere below.
 import { test, expect, describe } from "bun:test";
-import { readdirSync, mkdtempSync, rmSync, statSync, lstatSync, readFileSync, writeFileSync, existsSync, symlinkSync } from "node:fs";
+import { readdirSync, mkdirSync, mkdtempSync, rmSync, statSync, lstatSync, readFileSync, writeFileSync, existsSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -268,6 +268,27 @@ describe("what is kept beside a transcript is not a session", () => {
 
       expect((await store.listSessions("proj")).map((s) => s.sessionId)).toEqual(["sess-1"]);
       expect(await store.listSubkeys({ projectKey: "proj", sessionId: "sess-1" })).toEqual(["subagents/agent-1"]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a folder where a summary file belongs", () => {
+  test("a folder named like a summary file reads as no summary", async () => {
+    const home = freshHome();
+    try {
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      await store.append({ projectKey: "proj", sessionId: "sess-1" }, [entry()]);
+      await store.releaseSessionLease({ projectKey: "proj", sessionId: "sess-1" });
+      const dir = join(home, "projects", "proj");
+      writeFileSync(join(dir, "sess-2.jsonl"), `${JSON.stringify(entry())}\n`);
+      mkdirSync(join(dir, "sess-2.summary.json"));
+
+      const reader = new WinterCompatibilitySessionStore({ winterHome: home });
+      expect((await reader.listSessionSummaries("proj")).map((s) => s.sessionId)).toEqual(["sess-1"]);
+      expect(await reader.readSessionSummary({ projectKey: "proj", sessionId: "sess-2" })).toBeNull();
+      expect((await reader.listSessions("proj")).map((s) => s.sessionId).sort()).toEqual(["sess-1", "sess-2"]);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
