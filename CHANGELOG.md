@@ -86,7 +86,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Output styles: a selected style whose file is missing or has no frontmatter is reported as not applied, and a style file may start with a byte-order mark.
 - Agents: a rejected agent definition file is reported with the remedy for its own reason (an unclosed frontmatter block, a name that is not text, an empty body) instead of always "add name and description".
 - MCP: a malformed server entry in an MCP config or a settings `mcpServers` block is named on stderr with where it was declared and why it was not loaded, instead of vanishing.
-- MCP: a server entry whose shape cannot work (`args` written as one string, an empty `command`, `env` or `headers` that is not a map, a `url` that is not an http(s) address) is refused with the field and what it must be, instead of failing later with the system's own words. A refused `url` is shown by its scheme, host and path only.
+- MCP: a server that can never be reached as its entry is written (an empty `command`, `args` that is not a list, a `url` that is not an http(s) address) is listed as failed with the field and what it must be, and named on stderr, instead of failing with the system's own words. A wrong `url` is shown by its scheme, host and path only. An entry with an unusual field that does not keep its server from starting (`args`, `env` or `headers` null or empty, `env` as a list) is started as before; when it fails, the failure says how the field is written.
 
 ## 0.0.164
 
