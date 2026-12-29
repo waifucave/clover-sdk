@@ -2353,6 +2353,13 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             const usage = payload["usage"] as Record<string, unknown> | undefined;
             if (typeof usage?.["output_tokens"] === "number") outputTokens = usage["output_tokens"];
             if (typeof usage?.["input_tokens"] === "number") inputTokens = usage["input_tokens"];
+            // These counts are cumulative, the cache's too: a server tool's loop grows them past the start's. A smaller
+            // one (an endpoint that sends zeros here) doesn't take back what the start reported.
+            const grown = (seen: number | undefined, told: unknown): number | undefined => (typeof told === "number" && told > (seen ?? -1) ? told : seen);
+            cacheReadTokens = grown(cacheReadTokens, usage?.["cache_read_input_tokens"]);
+            cacheWriteTokens = grown(cacheWriteTokens, usage?.["cache_creation_input_tokens"]);
+            const hour = (usage?.["cache_creation"] as Record<string, unknown> | undefined)?.["ephemeral_1h_input_tokens"];
+            if (typeof hour === "number" && hour > (cacheWrite1hTokens ?? 0)) cacheWrite1hTokens = hour;
             if (typeof usage?.["speed"] === "string") reportedSpeed = usage["speed"];
             // A reply a fallback model wrote is not stored in the thread (the page's "Use fallbacks with a thread").
             if (Array.isArray(usage?.["iterations"]) && (usage["iterations"] as unknown[]).some((i) => i !== null && typeof i === "object" && (i as Record<string, unknown>)["type"] === "fallback_message")) holder.fallbackModel = true;
