@@ -207,6 +207,13 @@ describe("a media address", () => {
     expect(describeSaved(s)).toContain("0:10 long");
   });
 
+  row("a requestMaxMs of half a minute or less, or one that is no number, still saves the file", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
+    for (const requestMaxMs of [20_000, Number.NaN]) {
+      const r = await viaDirect(e.ctx, "https://v.example/clip.mp4", { kind: "video", type: "video/mp4" }, undefined, { jobs: e.jobs, requestMaxMs });
+      expect(savedOf(r).kind).toBe("video");
+    }
+  });
+
   row("a video whose size passes the person's limit is refused before a byte is fetched", { maxVideoMB: 1 }, async (e) => {
     const r = await direct(e, "https://v.example/big.mp4", 5 * 1024 * 1024);
     expect(stoppedText(r)).toContain("5.0 MB, over the 1.0 MB limit set in the settings");
