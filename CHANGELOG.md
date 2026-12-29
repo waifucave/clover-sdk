@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- A later action can be reviewed again after an outage. Separate patches and host receipts stay independent, and repeating the current mode keeps an open approval valid.
 - Approval requests retain the affected path and the reason a call needs review when the reviewer cannot answer.
 - Host code now uses the same permission defaults and checks as the session when a saved mode is unknown.
 - A saved permission mode of the wrong type now follows the same plan-mode fallback as an unknown name.

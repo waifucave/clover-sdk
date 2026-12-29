@@ -9,7 +9,7 @@ import "../provider/mock.ts";
 
 type Review = "offline" | "billing" | "timeout" | "refusal" | "allow" | "deny" | "unresolved";
 async function exercise(review: Review, answer: "yes" | "no" | "unhandled", options: {
-  mode?: RuntimeConfig["permissionMode"]; repeat?: boolean; hook?: "allow" | "deny"; turns?: number;
+  mode?: RuntimeConfig["permissionMode"]; repeat?: boolean; recover?: boolean; resendMode?: boolean; hook?: "allow" | "deny"; turns?: number;
 } = {}) {
   const { host, runtime } = createInMemoryChannel();
   const requests: ProviderRequest[] = [], prompts: Array<{ decisionReason: string; toolUseID: string }> = [];
@@ -18,6 +18,7 @@ async function exercise(review: Review, answer: "yes" | "no" | "unhandled", opti
   const classifier = createModelClassifier({ model: "review", timeoutMs: 30, provider: {
     async generate(): Promise<ProviderTurn> {
       reviews++;
+      if (options.recover && reviews > 1) return { kind: "tool_use", calls: [{ id: "v", name: CLASSIFIER_TOOL_NAME, input: { verdict: "allow" } }] };
       if (review === "timeout") return new Promise(() => {});
       if (review === "offline" || review === "billing") throw new ProviderTurnError("fixture detail", { code: review === "offline" ? "network" : "billing" });
       if (review === "refusal") return { kind: "text", text: "fixture detail", stopReason: "refusal" };
@@ -52,6 +53,9 @@ async function exercise(review: Review, answer: "yes" | "no" | "unhandled", opti
       } else {
         expect(subtype).toBe("permission");
         prompts.push(payload as typeof prompts[number]);
+        if (options.resendMode && prompts.length === 1) {
+          host.output.write({ type: "control_request", requestId: "same", subtype: "set_permission_mode", payload: "auto" });
+        }
         host.output.write(answer === "unhandled"
           ? { type: "control_response", requestId, ok: false, error: { code: "unhandled", message: "no handler" } }
           : { type: "control_response", requestId, ok: true, payload: answer === "yes" ? { behavior: "allow" } : { behavior: "deny", message: "not now" } });
@@ -90,9 +94,29 @@ for (const reason of ["offline", "billing", "timeout", "refusal", "unresolved"] 
 test("a repeat in the same turn never reuses a person's approval or asks twice", async () => {
   const run = await exercise("offline", "yes", { repeat: true, turns: 2 });
   expect(run.prompts).toHaveLength(2);
-  expect(run.reviews).toBe(2);
+  expect(run.reviews).toBe(4);
   expect(run.executions).toEqual(["a", "a"]);
   expect(run.tools).toMatchObject([{ content: "ok" }, { denied: true }]);
+});
+
+test("a recovered reviewer can decide a later command after a timeout", async () => {
+  const run = await exercise("timeout", "yes", { repeat: true, recover: true });
+  expect(run.prompts).toHaveLength(1);
+  expect(run.executions).toEqual(["a", "b"]);
+  expect(run.reviews).toBe(2);
+});
+
+test("resending the current mode while a card is open preserves the answer", async () => {
+  const run = await exercise("offline", "yes", { resendMode: true });
+  expect(run.prompts).toHaveLength(1);
+  expect(run.executions).toEqual(["a"]);
+});
+
+test("a declined command and its declined repeat never claim that either ran", async () => {
+  const run = await exercise("offline", "no", { repeat: true });
+  expect(run.executions).toEqual([]);
+  expect(run.prompts).toHaveLength(1);
+  expect(run.tools).toMatchObject([{ denied: true }, { denied: true, content: expect.stringContaining("did not run.") }]);
 });
 
 test("a hook can refuse the action but cannot substitute for the person's approval", async () => {

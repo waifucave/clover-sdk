@@ -344,6 +344,8 @@ export interface EvaluationContext {
    * outside a turn (and in every hand-built test context): the request then waits as it always has.
    */
   signal?: AbortSignal;
+  /** Only the turn loop owns this set. Patch probes and host receipts are separate evaluations. */
+  reviewPrompts?: Set<string>;
   // RULING P3-L (fix wave, P3 close-out): the engine-owned session root -- see registry.ts's own
   // ToolExecutionContext.session.getSessionRoot doc comment. Distinct from `cwd` (which drifts with
   // every `cd`): moved only by EnterWorktree/ExitWorktree. Consumed today by CronCreate(durable)'s
@@ -2312,7 +2314,7 @@ async function resolveAutoDecision(
     return {
       decision: "deny", mechanism: "autoEngine", policyVersion,
       message: verdict.reviewUnavailable === "repeat"
-        ? "This action already needed approval in this turn. It did not run again. Wait for a new request."
+        ? "Approval was already requested this turn. This call did not run. Wait for a new request."
         : "Automatic review was unavailable and no approval was received. Ask the user before retrying.",
       ...(carriedTransform !== undefined ? { transformedInput: carriedTransform } : {}),
     };

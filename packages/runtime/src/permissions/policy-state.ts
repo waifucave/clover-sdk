@@ -157,7 +157,9 @@ export class PolicyStateStore {
   setMode(mode: PermissionMode): SetModeResult | SetModeError {
     const check = checkBypassGate(mode, this.gate);
     if (!check.ok) return check;
-    this.state = { ...this.state, mode, version: this.state.version + 1 };
+    // A host can restate the current mode while an approval is pending.
+    // Only a change invalidates that decision.
+    if (mode !== this.state.mode) this.state = { ...this.state, mode, version: this.state.version + 1 };
     return { ok: true, effectiveMode: mode };
   }
 

@@ -45,6 +45,20 @@ test("real host auto engine/classifier is used; absent reviewer stays unresolved
   let reviewed=0;f.snapshot.autoEngine=createAutoEngine({sessionId:"session",classifier:{async classify(){reviewed++;return{verdict:"allow"}}}});
   expect((await f.evaluator.evaluate(request())).status).toBe("allow");expect(reviewed).toBe(1);
 });
+test("a host can apply the exact approval receipt after a failed review with the same signal", async () => {
+  const f = fixture();
+  f.snapshot.config.permissionMode = "auto";
+  f.snapshot.autoEngine = createAutoEngine({ sessionId: "session", classifier: {
+    async classify() { return { verdict: "no_verdict", reasonCode: "timeout" }; },
+  } });
+  const call = request("npm test");
+  const signal = new AbortController().signal;
+  expect((await f.evaluator.evaluate(call, signal)).status).toBe("needs_prompt");
+  f.evaluator.recordPromptResult({ ...call, cwd: f.snapshot.cwd, policyRevision: 1, result: { behavior: "allow" } });
+  expect((await f.evaluator.evaluate(call, signal)).status).toBe("allow");
+  expect((await f.evaluator.evaluate({ ...call, scope: { ...scope, toolUseId: "next" } }, signal)).status).toBe("needs_prompt");
+});
+
 test("policy changes during host classification fence the delayed allow",async()=>{
   const f=fixture();f.snapshot.config.permissionMode="auto";f.snapshot.autoConfig={classifyAllShell:true};let finish!:(verdict:{verdict:"allow"})=>void;let entered!:()=>void;const started=new Promise<void>(resolve=>{entered=resolve});
   f.snapshot.autoEngine=createAutoEngine({sessionId:"session",classifier:{classify:()=>new Promise(resolve=>{finish=resolve;entered()})}});

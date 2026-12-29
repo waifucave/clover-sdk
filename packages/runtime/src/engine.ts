@@ -4185,15 +4185,19 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // decision is stale and must be discarded, never executed against a policy that has since moved
   // on. Re-evaluating under the now-current snapshot is the correct recovery (not merely rejecting):
   // the call still needs an answer under WHATEVER policy is active now.
+  const reviewPromptsByTurn = new WeakMap<AbortSignal, Set<string>>();
   async function evaluateWithFreshPolicy(call: PermissionCall) {
     // The turn's signal is captured ONCE, here (review of f2bbe09): a policy-change RETRY of an
     // evaluation an interrupt abandoned must stay bound to ITS turn. Rebuilding the context from the
     // mutable current-turn signal let a retry that ran after the next turn had started raise a
     // permission prompt on that turn's live signal -- a prompt no turn was waiting on.
     const signal = currentTurnSignal;
-    let record = await evaluate(call, makeEvalCtx(signal));
+    const reviewPrompts = (signal && reviewPromptsByTurn.get(signal)) ?? new Set<string>();
+    if (signal) reviewPromptsByTurn.set(signal, reviewPrompts);
+    const check = () => evaluate(call, { ...makeEvalCtx(signal), reviewPrompts });
+    let record = await check();
     while (record.policyVersion !== policyStateStore.getState().version) {
-      record = await evaluate(call, makeEvalCtx(signal));
+      record = await check();
     }
     return record;
   }

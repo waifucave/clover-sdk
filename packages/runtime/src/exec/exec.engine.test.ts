@@ -405,6 +405,28 @@ describe("exec: apply_patch, write_stdin, workdir", () => {
     expect(parsed.files[0]!.diff.length).toBeGreaterThan(0);
   });
 
+  test("two patches of the same protected file each get their own approval card when review is unavailable", async () => {
+    const cards: string[] = [];
+    const run = await runExec({
+      cwd: dir, permissionMode: "auto",
+      classifier: { async classify() { return { verdict: "no_verdict", reasonCode: "timeout" }; } },
+      rounds: ["first", "second"].map(text => ({ exec: {
+        code: "try { await tools.apply_patch(texts.p) } catch (e) { text(e.message) }",
+        texts: { p: patch("*** Add File: package.json", "+" + text) },
+      } })),
+      onFrame: (f, host) => {
+        const card = permissionRequest(f);
+        if (!card) return;
+        cards.push(card.toolName ?? "");
+        host.answer(card.requestId, { behavior: "deny", message: "later" });
+      },
+    });
+    expect(cards).toEqual(["apply_patch", "apply_patch"]);
+    expect(run.resultText(1)).toContain("later");
+    expect(run.resultText(2)).toContain("later");
+    expect(existsSync(join(dir, "package.json"))).toBe(false);
+  });
+
   test("a patch raises ONE card, naming its paths", async () => {
     const cards: Array<{ toolName?: string; input?: Record<string, unknown> }> = [];
     const run = await runExec({

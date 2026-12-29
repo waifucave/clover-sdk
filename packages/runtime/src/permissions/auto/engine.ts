@@ -200,9 +200,6 @@ export function createAutoEngine(options: AutoEngineOptions): AutoEngine {
   const counters = options.counters ?? createInMemoryAutoCounterStore();
   const cache = options.cache ?? createInMemoryVerdictCache();
   const audit = options.audit ?? NO_OP_AUTO_AUDIT_RECORDER;
-  // A review outage is not a lasting verdict. Remember only that this turn
-  // already asked about the action, never a person's answer to it.
-  const failedReviews = new WeakMap<AbortSignal, Set<string>>();
 
   async function recordAudit(entry: AutoAuditRecord): Promise<void> {
     try {
@@ -283,8 +280,6 @@ export function createAutoEngine(options: AutoEngineOptions): AutoEngine {
         actionFingerprint: computeActionFingerprint(call),
         ...(envelope.networkDestinations?.[0] !== undefined ? { host: envelope.networkDestinations[0] } : {}),
       };
-      const asked = ctx.signal && failedReviews.get(ctx.signal);
-      if (asked?.has(stableHash(cacheKey))) return { verdict: "no_verdict", reviewUnavailable: "repeat" };
       const cached = cache.get(cacheKey);
       if (cached !== undefined) {
         await recordAudit({
@@ -375,12 +370,12 @@ export function createAutoEngine(options: AutoEngineOptions): AutoEngine {
 
       if (ctx.policy.mode === "auto" && verdict === "no_verdict" &&
           (raw.reasonCode === "provider_error" || raw.reasonCode === "timeout" || raw.reasonCode === "refusal")) {
-        if (ctx.signal) {
-          const key = stableHash(cacheKey);
-          const seen = failedReviews.get(ctx.signal) ?? new Set<string>();
-          if (seen.has(key)) return { verdict, reviewUnavailable: "repeat" };
-          seen.add(key);
-          failedReviews.set(ctx.signal, seen);
+        // A fresh review can succeed after an outage. Only suppress a second
+        // human prompt after it fails again in the same live policy.
+        if (ctx.reviewPrompts) {
+          const key = stableHash({ cacheKey, policyVersion });
+          if (ctx.reviewPrompts.has(key)) return { verdict, reviewUnavailable: "repeat" };
+          ctx.reviewPrompts.add(key);
         }
         // Only the approval stage knows whether the call was actually denied.
         return { verdict, reviewUnavailable: "ask", reasonCode: raw.reasonCode };
