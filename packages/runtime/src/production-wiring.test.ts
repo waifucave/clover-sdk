@@ -1795,6 +1795,23 @@ describe("WS-13c: the wiring's model-family surface", () => {
     }
   });
 
+  test("with no Claude key anywhere, a slot's own probes end at slot-unservable, not at a per-tenant provider", async () => {
+    const wiring = await buildProductionWiring({ config: localSession("s-foundry-slot"), env: {}, winterHome: home, provider: hermetic });
+    try {
+      const resolveSlot = wiring.engineOptions.resolveSlot!;
+      // Nothing here spawns a child: only the background probes a resolution starts can tell the view.
+      let answer = resolveSlot("opus", undefined);
+      for (let i = 0; i < 200 && answer.ok; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        answer = resolveSlot("opus", undefined);
+      }
+      expect(answer).toMatchObject({ ok: false, code: "slot-unservable" });
+      expect(!answer.ok && answer.wouldServe.some((w) => w.providerId === "azure-anthropic")).toBe(true);
+    } finally {
+      wiring.dispose();
+    }
+  });
+
   test("the credential view learns from the child-provider probe, and a slot nothing can serve becomes slot-unservable", async () => {
     const wiring = await buildProductionWiring({ config: localSession("s-slots-warm"), env: {}, winterHome: home, provider: hermetic });
     try {
