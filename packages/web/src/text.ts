@@ -1,8 +1,10 @@
 // A fetched page's bytes as text, in the encoding the page is written in.
 //
 // The order is the one browsers use: a byte-order mark, then the `charset` of the Content-Type header, then (HTML
-// only) a `<meta>` in the first kilobyte, then UTF-8. A label no decoder knows is read as UTF-8. Decoding never throws:
-// a byte that is not valid in the chosen encoding becomes U+FFFD, as before.
+// only) a `<meta>` in the first kilobyte, then UTF-8. A label no decoder knows is passed over for the next one. A
+// single-byte label (ISO-8859-1 and the like, often only a server's default) gives way to UTF-8 when the bytes are valid
+// UTF-8 with accented letters or other scripts in them: text in a single-byte encoding practically never is. Decoding
+// never throws: a byte that is not valid in the chosen encoding becomes U+FFFD, as before.
 
 const META_SCAN_BYTES = 1024;
 
@@ -23,13 +25,38 @@ function metaCharset(body: Uint8Array): string | undefined {
   return /<meta\b[^>]*?\bcharset\s*=\s*["']?\s*([A-Za-z0-9_:.-]+)/i.exec(head)?.[1];
 }
 
-export function decodeFetchedText(body: Uint8Array, contentType: string, html: boolean): string {
-  const label = bomEncoding(body) ?? headerCharset(contentType) ?? (html ? metaCharset(body) : undefined) ?? "utf-8";
-  let decoder: TextDecoder;
+/** A decoder for `label`, or undefined for a label no decoder knows. */
+function decoderFor(label: string | undefined): TextDecoder | undefined {
+  if (label === undefined) return undefined;
   try {
-    decoder = new TextDecoder(label, { fatal: false });
+    return new TextDecoder(label, { fatal: false });
   } catch {
-    decoder = new TextDecoder("utf-8", { fatal: false });
+    return undefined;
   }
-  return decoder.decode(body);
+}
+
+/** The `<meta>` label's decoder. The label was found by reading the bytes as ASCII, so the page is not UTF-16, whatever it says: UTF-8. */
+function metaDecoder(body: Uint8Array): TextDecoder | undefined {
+  const decoder = decoderFor(metaCharset(body));
+  return decoder?.encoding.startsWith("utf-16") ? decoderFor("utf-8") : decoder;
+}
+
+const SINGLE_BYTE = /^(?:ibm866|iso-8859-|koi8-|macintosh|windows-|x-mac-)/;
+
+/** Valid UTF-8 with a character of more than one byte in it. A character cut at the very end (a body cut at its size limit) is let pass. */
+function isMultiByteUtf8(body: Uint8Array): boolean {
+  if (!body.some((byte) => byte >= 0x80)) return false;
+  try {
+    return /[^\x00-\x7f]/.test(new TextDecoder("utf-8", { fatal: true }).decode(body, { stream: true }));
+  } catch {
+    return false;
+  }
+}
+
+export function decodeFetchedText(body: Uint8Array, contentType: string, html: boolean): string {
+  const marked = decoderFor(bomEncoding(body));
+  if (marked !== undefined) return marked.decode(body);
+  const named = decoderFor(headerCharset(contentType)) ?? (html ? metaDecoder(body) : undefined);
+  if (named === undefined || (SINGLE_BYTE.test(named.encoding) && isMultiByteUtf8(body))) return new TextDecoder("utf-8", { fatal: false }).decode(body);
+  return named.decode(body);
 }
