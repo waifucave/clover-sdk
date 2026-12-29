@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.166
 
 - A model that can only think or not, with no levels of its own, no longer refuses a turn carrying a level chosen for another model: the level means on, and none means off.
 - Volcano Ark's Seed 2.0 models dated 15 February carry the days its retirement notice gives: Code preview, Lite and Mini have ended, Pro ends on 22 January 2027.
