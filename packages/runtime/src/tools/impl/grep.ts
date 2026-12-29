@@ -507,6 +507,11 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
       // `glob` that would have excluded this exact file, had it been reached via directory
       // traversal, has no effect when the file is named directly.
       candidateFiles = [scanRoot];
+      // The one file asked for, too large to be searched: said as an error. A result with no matches and a count of
+      // skipped files reads as "nothing found".
+      if (st.size > GREP_MAX_FILE_BYTES) {
+        return { output: `Error: ${input.path ?? scanRoot} is ${st.size} bytes, over the ${GREP_MAX_FILE_BYTES / (1024 * 1024)} MB Grep searches in one file, so it was not searched. Search it with a shell command.`, isError: true };
+      }
     } else if (st.isDirectory()) {
       // A `glob` with no folder in it ("*.ts") matches a file's name in every folder, as ripgrep's `--glob` does; one
       // that names a folder ("src/*.ts") is read from the searched folder.
