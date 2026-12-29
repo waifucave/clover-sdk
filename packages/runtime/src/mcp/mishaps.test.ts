@@ -39,7 +39,7 @@ async function withServer<T>(name: string, mode: string, fn: (use: { lifecycle: 
     return await fn({
       lifecycle,
       pid: () => Number(readFileSync(pidFile, "utf8")),
-      call: (tool) => getRegisteredTool(`mcp__${name}__${tool}`)!.executor.execute({}, {} as ToolExecutionContext),
+      call: (tool) => getRegisteredTool(`mcp__${name}__${tool}`)!.executor!.execute({}, {} as ToolExecutionContext),
     });
   } finally {
     await lifecycle.dispose();
