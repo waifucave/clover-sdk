@@ -40,6 +40,20 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Codex: a plan with no Codex in it, and a reached gateway spend limit, are reported as billing instead of being retried as rate limits.
 - The adapter contract gains an optional `contextWindow` on an error and on a usage event (additive).
 - A local Ollama is spoken to on its own chat API and asked to refuse rather than cut a conversation that doesn't fit. Where its window is smaller than 32k the model is loaded at 32k (or its own maximum); a larger window of the person's own is kept, and the 32k is looked at again after a restart or once half an hour old and the model put out. A path in front of the server's address is kept, and an address without Ollama's own API gets the ordinary Chat Completions turn. A model that can't hold the instructions, or can't be loaded, ends the turn with a plain sentence and a `provider_error_code` (`local_model_window_too_small`, `local_model_load_failed`). A release before 0.12.6 keeps the earlier way, with the window read before the turn.
+- A session that started in plan mode because its saved mode was unreadable explains why bypass is unavailable and how to start a new session.
+- Plan mode asks for approval without claiming a review occurred when no reviewer is configured.
+- A scoped permission denial keeps the familiar “Denied by permission rule” wording and identifies the particular call it blocks.
+- A later action can be reviewed again after an outage. Separate patches and host receipts stay independent, and repeating the current mode keeps an open approval valid.
+- Approval requests retain the affected path and the reason a call needs review when the reviewer cannot answer.
+- Host code now uses the same permission defaults and checks as the session when a saved mode is unknown.
+- A saved permission mode of the wrong type now follows the same plan-mode fallback as an unknown name.
+- When a `query()` host omits the permission mode, default approvals stay in effect. A saved plan applies, an unknown mode falls back to plan, and other nondefault modes require an explicit choice. The host is notified once when a saved mode is ignored.
+- A session with an unknown saved permission mode starts in plan mode, names the unrecognized value once and leaves settings unchanged.
+- When the configured reviewer is unavailable, auto mode requests approval once for the action. Without approval the action stays blocked.
+- Tool denials keep saved command arguments and path patterns out of the model's explanation. The host still receives the matched rule.
+- Plan mode explains when an automatic review could not decide and a person needs to review the action.
+- When a saved rule requires approval in dontAsk mode, the denial explains why the tool did not run.
+- When an approval is declined without a note, the tool result and the host both say permission was denied.
 
 ### Asian providers
 

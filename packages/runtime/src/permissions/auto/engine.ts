@@ -18,6 +18,7 @@ import { buildActionEnvelope, type ActionEnvelope } from "./envelope.ts";
 import { normalizeAutoModeConfig, resolveAutoTier, type NormalizedAutoModeConfig } from "./config.ts";
 import {
   computePolicyHash,
+  stableHash,
   computeEnvHash,
   computeActionFingerprint,
   createInMemoryVerdictCache,
@@ -330,7 +331,14 @@ export function createAutoEngine(options: AutoEngineOptions): AutoEngine {
         latencyMs: Date.now() - startedAtMs,
         ...callIdentity,
       });
-      const raw = await classifier.classify(envelope, classifierContext);
+      let raw: ClassifierRawResult;
+      try {
+        raw = await classifier.classify(envelope, classifierContext);
+      } catch {
+        // The built-in model classifier already normalizes transport failures.
+        // An injected reviewer can also fail before returning a verdict.
+        raw = { verdict: "no_verdict", reasonCode: "provider_error" };
+      }
       const redactedReason = redactAuditReason(raw.auditReason, { cwd: ctx.cwd, home: ctx.home });
       await recordAudit({
         type: "classifier_result",
@@ -360,6 +368,18 @@ export function createAutoEngine(options: AutoEngineOptions): AutoEngine {
       if (verdict === "deny") counters.recordDeny(options.sessionId);
       else if (verdict === "allow") counters.recordAllow(options.sessionId);
 
+      if (ctx.policy.mode === "auto" && verdict === "no_verdict" &&
+          (raw.reasonCode === "provider_error" || raw.reasonCode === "timeout" || raw.reasonCode === "refusal")) {
+        // A fresh review can succeed after an outage. Only suppress a second
+        // human prompt after it fails again in the same live policy.
+        if (ctx.reviewPrompts) {
+          const key = stableHash({ cacheKey, policyVersion });
+          if (ctx.reviewPrompts.has(key)) return { verdict, reviewUnavailable: "repeat" };
+          ctx.reviewPrompts.add(key);
+        }
+        // Only the approval stage knows whether the call was actually denied.
+        return { verdict, reviewUnavailable: "ask", reasonCode: raw.reasonCode };
+      }
       const result: AutoEngineVerdict = {
         verdict,
         ...(raw.category !== undefined ? { category: raw.category } : {}),
@@ -372,9 +392,8 @@ export function createAutoEngine(options: AutoEngineOptions): AutoEngine {
 
       // Fix round 1 (§10.6-12): the auto arm's own denial-as-tool_result outcome. NOT simply
       // `verdict !== "allow"` — classify() has THREE production callers (evaluator.ts) and they do
-      // not treat "no_verdict" identically: `resolveAutoDecision` (real `auto` mode) maps BOTH
-      // "deny" and "no_verdict" straight to a denied tool_result carrying the stable
-      // BLOCKED_BY_CLASSIFIER_MESSAGE string, never a prompt -- terminal either way. Both plan-mode
+      // not treat "no_verdict" identically. After handling unavailable reviews above,
+      // remaining auto denials and abstentions are terminal. Both plan-mode
       // classifier-borrow call sites (WS-07 §6.5) map "no_verdict" DIFFERENTLY: it falls through to
       // the ordinary hook/prompt path, which can still end in a human "allow" -- classify() cannot
       // see that outcome from here, so asserting `permission_denied` for a plan-mode "no_verdict"
@@ -420,7 +439,7 @@ export function createAutoEngine(options: AutoEngineOptions): AutoEngine {
     // classify()-scoped policyVersion/policyHash/latencyMs to reuse; both are recomputed fresh here,
     // and latencyMs is 0 (no classifier round-trip happened for this specific denial — it never
     // reached the classifier at all, per WS-07 §10.5's own "auto pauses" semantics).
-    async noteHeadlessFallbackDenial(call: PermissionCall, ctx: EvaluationContext): Promise<void> {
+    async noteHeadlessFallbackDenial(call: PermissionCall, ctx: EvaluationContext, reasonCode = "auto_fallback_no_prompt_handler"): Promise<void> {
       await recordAudit({
         type: "permission_denied",
         sessionId: options.sessionId,
@@ -429,7 +448,7 @@ export function createAutoEngine(options: AutoEngineOptions): AutoEngine {
         policyVersion: ctx.policy.version,
         policyHash: computePolicyHash(ctx.policy),
         latencyMs: 0,
-        reasonCode: "auto_fallback_no_prompt_handler",
+        reasonCode,
         ...(call.toolUseId !== undefined ? { toolUseId: call.toolUseId } : {}),
         ...(call.agentId !== undefined ? { agentId: call.agentId } : {}),
       });

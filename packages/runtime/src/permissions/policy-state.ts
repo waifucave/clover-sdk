@@ -77,7 +77,19 @@ export function assertKnownPermissionMode(mode: string | undefined): PermissionM
   return mode;
 }
 
+/** Only a saved default may be unknown. Never turn its fallback into a bypass-enabled plan. */
+export function initialPermissionPolicy(config: { permissionMode?: string; allowDangerouslySkipPermissions?: boolean }, saved?: string) {
+  const unknownSavedMode = config.permissionMode === undefined && saved !== undefined && !isPermissionMode(saved);
+  return {
+    mode: unknownSavedMode ? "plan" as const : assertKnownPermissionMode(config.permissionMode ?? saved),
+    allowBypass: !unknownSavedMode && config.allowDangerouslySkipPermissions === true,
+    unknownSavedMode,
+  };
+}
+
 export interface BypassGateConfig {
+  /** Startup used the strict fallback even if the host supplied the flag. */
+  unknownSavedMode?: boolean;
   allowDangerouslySkipPermissions: boolean;
   disableBypassPermissionsMode: boolean;
 }
@@ -105,6 +117,15 @@ function checkBypassGate(mode: PermissionMode, gate: BypassGateConfig): GateChec
     return {
       ok: false,
       error: { code: "bypass_disabled", message: "bypassPermissions is disabled by managed configuration (permissions.disableBypassPermissionsMode)" },
+    };
+  }
+  if (gate.unknownSavedMode) {
+    return {
+      ok: false,
+      error: {
+        code: "bypass_not_allowed",
+        message: "This session started in plan mode because the saved permission mode was not recognized. To allow bypassPermissions, start a new session with a valid explicit mode and allowDangerouslySkipPermissions set to true.",
+      },
     };
   }
   if (!gate.allowDangerouslySkipPermissions) {
@@ -147,7 +168,9 @@ export class PolicyStateStore {
   setMode(mode: PermissionMode): SetModeResult | SetModeError {
     const check = checkBypassGate(mode, this.gate);
     if (!check.ok) return check;
-    this.state = { ...this.state, mode, version: this.state.version + 1 };
+    // A host can restate the current mode while an approval is pending.
+    // Only a change invalidates that decision.
+    if (mode !== this.state.mode) this.state = { ...this.state, mode, version: this.state.version + 1 };
     return { ok: true, effectiveMode: mode };
   }
 

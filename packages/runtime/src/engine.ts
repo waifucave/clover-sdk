@@ -180,7 +180,7 @@ import { createHostMessagingPort } from "./messaging/host-port.ts";
 import { computeChildPolicy } from "./permissions/auto/inheritance.ts";
 import { withToolWords } from "./tools/tool-words.ts";
 import { currentToolName as resolveCurrentToolName, inheritDefinitionTools } from "./tools/current-tool-name.ts";
-import { PolicyStateStore, WinterPermissionError, assertKnownPermissionMode, isPermissionMode, BUBBLE_PERMISSION_MODE } from "./permissions/policy-state.ts";
+import { PolicyStateStore, WinterPermissionError, initialPermissionPolicy, isPermissionMode, BUBBLE_PERMISSION_MODE } from "./permissions/policy-state.ts";
 import { emptyRuleSet, buildSdkSourcedEntries, flushHookAuditJournals, sourceRule, type SourcedRuleEntry } from "./permissions/ruleset.ts";
 import { escapeFileRulePathSegment, FileRuleCompileError, fileRuleRootAnchor, windowsFileRulePlacementNotices } from "./permissions/file-rules.ts";
 import { createBridgePromptStage } from "./permissions/prompt-stage.ts";
@@ -2306,6 +2306,7 @@ export interface EngineSettingsRuleSeed {
   entries: readonly SourcedRuleEntry[];
   directories: ReadonlyArray<{ path: string; source: RuleSource }>;
   defaultMode?: string;
+  ignoredQueryMode?: string;
   disableBypassPermissionsMode?: boolean;
 }
 
@@ -2884,7 +2885,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // override, and a host that asked for a mode must get it. The file's value has already been through
   // the pinned `filterEscalatingDefaultMode` in the wiring, so a repo-committed `bypassPermissions`
   // can never arrive here at all.
-  const initialMode = assertKnownPermissionMode(config.permissionMode ?? settingsRules?.defaultMode);
+  // A file can come from a newer runtime. Only an unknown file default falls
+  // back to plan, the strictest prompting mode. Explicit options stay strict.
+  const savedMode = settingsRules?.defaultMode;
+  const { mode: initialMode, allowBypass, unknownSavedMode } = initialPermissionPolicy(config, savedMode);
   // Task 8 (P3 close-out, "Baseline read denial" MUST; WS-12 §2 / D6): the sole baseline read
   // denial -- `~/.winter/run` -- enforced at the TOOL-FENCE layer (the standing evaluator's own
   // Read-deny machinery, WS-07 §3.1), independent of whether a call ever reaches the OS sandbox at
@@ -3130,7 +3134,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     getDefaultMessagingRuntime()?.adapter.firePeerIdleTransition(buildSessionAddress(config.sessionId));
   }
   const bypassGate = {
-    allowDangerouslySkipPermissions: config.allowDangerouslySkipPermissions === true,
+    unknownSavedMode,
+    allowDangerouslySkipPermissions: allowBypass,
     // C1: WS-07 §6.4's veto binds from ANY tier, not only from `Options`. Restrictive, so no trust
     // question arises and `true` anywhere wins.
     disableBypassPermissionsMode: config.permissions?.disableBypassPermissionsMode === true || settingsRules?.disableBypassPermissionsMode === true,
@@ -3139,7 +3144,13 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // session." Extracted from the gate above (rather than re-derived from a mode name) because it is
   // the same fact `PolicyStateStore` enforces on every `setMode` -- one answer, two consumers.
   const bypassAvailableToThisSession = bypassGate.allowDangerouslySkipPermissions && !bypassGate.disableBypassPermissionsMode;
-  const policyStateStore = new PolicyStateStore({ mode: initialMode, rules: initialRules }, bypassGate);
+  // A plan inherited by query may add approval requirements, but must never
+  // replace a default-mode prompt with an automatic review or skip it.
+  const inheritedPlan = config.queryPermissionDefault === true && config.permissionMode === undefined && initialMode === "plan";
+  const policyStateStore = new PolicyStateStore({
+    mode: initialMode, rules: initialRules,
+    ...(inheritedPlan ? { autoConfig: { useAutoModeDuringPlan: false } } : {}),
+  }, bypassGate);
   // Task 6: the resolved, fixed-at-startup home directory used for `~`-anchored file rules
   // (WS-07 §3.1). A plain `os.homedir()` read — no WINTER_HOME-style override exists for this at P2
   // (it is the invoking OS user's real home, exactly like every other tool would see it; tests that
@@ -3517,11 +3528,11 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     counters: autoStateStore ?? createInMemoryAutoCounterStore(),
     audit: auditRecorder,
     getClassifierContext: () => accumulatedClassifierContext,
-    // Phase 6 Task 10 (R6-14): the P2 counters go LIVE. Conditionally spread, so a session with a
-    // Manual route keeps `createAutoEngine`'s own always-no-verdict default byte-identically --
-    // which is the point of the distinction: "no reviewer we have evidence for" and "a reviewer that
-    // abstained" are different session states and must stay separable in the audit.
-    ...(pinningClassifier !== undefined ? { classifier: pinningClassifier } : {}),
+    // Distinguish an explicitly selected reviewer that failed resolution from
+    // a session with no reviewer configured at all.
+    ...(pinningClassifier !== undefined ? { classifier: pinningClassifier }
+      : config.autoClassifier !== undefined ? { classifier: { async classify() { return { verdict: "no_verdict" as const, reasonCode: "provider_error" }; } } }
+      : {}),
   });
   // Task 1 (P3, WS-06 §1.1 ToolExecutionContext.session): the session posture-mutation seam's own
   // live state. `currentCwd` starts at `config.cwd` and `extraBoundedRoots` starts empty -- for
@@ -4143,7 +4154,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       sessionRoot,
       home: permissionHome,
       trustedWorkspace,
-      sessionBypassEnabled: config.allowDangerouslySkipPermissions === true,
+      sessionBypassEnabled: allowBypass && !inheritedPlan,
       ...(additionalDirectories !== undefined ? { additionalDirectories } : {}),
       // Phase 5 Task 8 (rider 18): every name a skill answers to, out of THIS session's own skill
       // runtime -- keyed exactly as the Skill executor reads it, so a `Skill(...)` rule and the
@@ -4192,15 +4203,19 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // decision is stale and must be discarded, never executed against a policy that has since moved
   // on. Re-evaluating under the now-current snapshot is the correct recovery (not merely rejecting):
   // the call still needs an answer under WHATEVER policy is active now.
+  const reviewPromptsByTurn = new WeakMap<AbortSignal, Set<string>>();
   async function evaluateWithFreshPolicy(call: PermissionCall) {
     // The turn's signal is captured ONCE, here (review of f2bbe09): a policy-change RETRY of an
     // evaluation an interrupt abandoned must stay bound to ITS turn. Rebuilding the context from the
     // mutable current-turn signal let a retry that ran after the next turn had started raise a
     // permission prompt on that turn's live signal -- a prompt no turn was waiting on.
     const signal = currentTurnSignal;
-    let record = await evaluate(call, makeEvalCtx(signal));
+    const reviewPrompts = (signal && reviewPromptsByTurn.get(signal)) ?? new Set<string>();
+    if (signal) reviewPromptsByTurn.set(signal, reviewPrompts);
+    const check = () => evaluate(call, { ...makeEvalCtx(signal), reviewPrompts });
+    let record = await check();
     while (record.policyVersion !== policyStateStore.getState().version) {
-      record = await evaluate(call, makeEvalCtx(signal));
+      record = await check();
     }
     return record;
   }
@@ -6580,6 +6595,18 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     output.write({ type: "data", ...buildSdkInitMessage() } as Parameters<typeof output.write>[0]);
     if (ruleNoticesStarted) return;
     ruleNoticesStarted = true;
+    if (config.queryPermissionDefault && config.permissionMode === undefined && settingsRules?.ignoredQueryMode !== undefined) {
+      const content = `The saved permission mode "${settingsRules.ignoredQueryMode}" was not applied because the host named no mode. This session uses default permissions.`;
+      output.write({ type: "data", message: { type: "system", subtype: "informational", content, level: "warning", uuid: randomUUID(), session_id: config.sessionId } });
+    }
+    if (unknownSavedMode && savedMode !== undefined) {
+      const shown = Array.from(savedMode.slice(0, 160)).slice(0, 80).join("");
+      const label = JSON.stringify(shown);
+      const preview = label.length > 120 || shown.length < savedMode.length ? label.slice(0, 120) + " (shortened)" : label;
+      const suffix = config.allowDangerouslySkipPermissions ? " with permission checks enabled" : "";
+      const content = `The saved permission mode ${preview} is unknown, so this session started in plan mode${suffix}.`;
+      output.write({ type: "data", message: { type: "system", subtype: "informational", content, level: "warning", uuid: randomUUID(), session_id: config.sessionId } });
+    }
     sayRuleNotices();
     // Command hooks with no shell to run in (Windows, none named by the host): said once, after the first init; each such hook fails with the same sentence.
     if (hookShellMissing) {
@@ -11594,7 +11621,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             // tool_result, `denied: true`, flowing through the SAME emit/push/record cluster below
             // as every other result — this is what makes dontAsk's deny-not-hang fall out
             // structurally (WS-07 §6.3).
-            const deniedMessage = decision.message ?? "Permission denied";
+            const deniedMessage = decision.message?.trim() ? decision.message : "Permission denied";
             await denyCall(deniedMessage, decision.mechanism, decision.ruleRef);
             // Task 8 (WS-07 §7.2): a deny's `interrupt: true` ADDITIONALLY triggers the engine's
             // existing interrupt path — "interrupt can stop more than the individual call." Mirrors

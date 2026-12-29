@@ -19,7 +19,8 @@ export interface ExecRunOptions {
   /** One model round per entry: an `exec` call with this input (id `exec_<n>`), or a direct tool call. */
   rounds: Array<{ exec: unknown } | { call: { name: string; input: unknown } }>;
   execTool?: boolean;
-  permissionMode?: "bypassPermissions" | "default";
+  permissionMode?: "bypassPermissions" | "default" | "auto";
+  classifier?: EngineOptions["classifier"];
   disallowedTools?: string[];
   allowedTools?: string[];
   hooks?: RuntimeHooksConfig;
@@ -78,6 +79,7 @@ export async function runExec(opts: ExecRunOptions): Promise<ExecRun> {
         ...(opts.execManualNote !== undefined ? { execManualNote: opts.execManualNote } : {}),
         ...(opts.topLevelNames !== undefined ? { topLevelNames: opts.topLevelNames } : {}),
       },
+      ...(opts.classifier ? { classifier: opts.classifier } : {}),
       input: runtime.input,
       output: runtime.output,
       provider: {

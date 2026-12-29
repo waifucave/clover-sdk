@@ -10,6 +10,18 @@ test("host evaluator reuses standing allow and deny precedence without a prompt 
   const f=fixture();f.snapshot.config.permissions={allow:["Bash(custom-build)"]};expect((await f.evaluator.evaluate(request())).status).toBe("allow");
   f.snapshot.config.permissions.deny=["Bash(custom-build)"];f.snapshot.policyRevision++;expect((await f.evaluator.evaluate(request())).status).toBe("deny");
 });
+test("host code uses the same prompting plan for an unknown saved mode with either skip setting", async () => {
+  for (const skip of [false, true]) {
+    const f = fixture();
+    f.snapshot.config = { allowDangerouslySkipPermissions: skip, allowedTools: ["Edit"] };
+    f.snapshot.settingsRules = { defaultMode: "future", entries: [], directories: [] };
+    const call = { scope, toolName: "Edit", input: { file_path: "/synthetic/work/notes.txt", old_string: "a", new_string: "b" } };
+    expect((await f.evaluator.evaluate(call)).status).toBe("needs_prompt");
+    f.snapshot.config.permissionMode = "default";
+    expect((await f.evaluator.evaluate(call)).status).toBe("allow");
+  }
+});
+
 test("prepared project settings retain the existing trust gate",async()=>{
   const f=fixture();f.snapshot.settingsRules={entries:[sourceRule({toolName:"Bash",ruleContent:"custom-build"},"allow","project")],directories:[]};
   expect((await f.evaluator.evaluate(request())).status).toBe("needs_prompt");f.snapshot.trustedWorkspace=true;f.snapshot.policyRevision++;expect((await f.evaluator.evaluate(request())).status).toBe("allow");
@@ -33,6 +45,20 @@ test("real host auto engine/classifier is used; absent reviewer stays unresolved
   let reviewed=0;f.snapshot.autoEngine=createAutoEngine({sessionId:"session",classifier:{async classify(){reviewed++;return{verdict:"allow"}}}});
   expect((await f.evaluator.evaluate(request())).status).toBe("allow");expect(reviewed).toBe(1);
 });
+test("a host can apply the exact approval receipt after a failed review with the same signal", async () => {
+  const f = fixture();
+  f.snapshot.config.permissionMode = "auto";
+  f.snapshot.autoEngine = createAutoEngine({ sessionId: "session", classifier: {
+    async classify() { return { verdict: "no_verdict", reasonCode: "timeout" }; },
+  } });
+  const call = request("npm test");
+  const signal = new AbortController().signal;
+  expect((await f.evaluator.evaluate(call, signal)).status).toBe("needs_prompt");
+  f.evaluator.recordPromptResult({ ...call, cwd: f.snapshot.cwd, policyRevision: 1, result: { behavior: "allow" } });
+  expect((await f.evaluator.evaluate(call, signal)).status).toBe("allow");
+  expect((await f.evaluator.evaluate({ ...call, scope: { ...scope, toolUseId: "next" } }, signal)).status).toBe("needs_prompt");
+});
+
 test("policy changes during host classification fence the delayed allow",async()=>{
   const f=fixture();f.snapshot.config.permissionMode="auto";f.snapshot.autoConfig={classifyAllShell:true};let finish!:(verdict:{verdict:"allow"})=>void;let entered!:()=>void;const started=new Promise<void>(resolve=>{entered=resolve});
   f.snapshot.autoEngine=createAutoEngine({sessionId:"session",classifier:{classify:()=>new Promise(resolve=>{finish=resolve;entered()})}});

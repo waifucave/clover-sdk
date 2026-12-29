@@ -30,7 +30,7 @@
 import { test, expect, describe } from "bun:test";
 import { mkdtempSync, mkdirSync, symlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { PermissionMode, PermissionRuleValue, PermissionUpdate, RuleSource } from "@waifucave/clover-agent-sdk";
 import {
   evaluate,
@@ -784,6 +784,42 @@ describe("ask-beats-allow (WS-07 §2 stage 3)", () => {
     const record = await evaluate(call("Bash", { command: "git push" }), ctx);
     expect(record.decision).toBe("deny");
     expect(promptSpy.calls.length).toBe(0);
+  });
+
+  test("saved command rules give a short explanation and keep the full rule in the decision record", async () => {
+    const command = 'npm test -- "日本語 notes" ' + "sample ".repeat(100).trimEnd();
+    const raw = `Bash(${command})`;
+    for (const behavior of ["deny", "ask"] as const) {
+      const ctx = baseCtx({ policy: policy({ rules: withRules(rule(raw, behavior, "user")) }) });
+      const result = await evaluate(call("Bash", { command }), ctx);
+      expect(result).toMatchObject({ decision: "deny", mechanism: "rule", ruleRef: raw });
+      expect(result.message).toContain("Bash");
+      expect(result.message).not.toContain("日本語 notes");
+      expect(result.message!.length).toBeLessThan(140);
+    }
+  });
+
+  test("a scoped deny describes the call and does not imply the whole tool is denied", async () => {
+    const ctx = baseCtx({ policy: policy({ rules: withRules(rule("Bash(npm test:*)", "deny")) }) });
+    const result = await evaluate(call("Bash", { command: "npm test -- unit" }), ctx);
+    expect(result).toMatchObject({
+      decision: "deny", mechanism: "rule", ruleRef: "Bash(npm test:*)",
+      message: "Denied by permission rule for this Bash call.",
+    });
+  });
+
+  test("an ask rule in dontAsk explains that approval is unavailable without quoting the saved command", async () => {
+    const promptSpy = spyPromptStage(() => null);
+    const ctx = baseCtx({
+      promptStage: promptSpy.stage,
+      policy: policy({ mode: "dontAsk", rules: withRules(rule("Bash(npm test -- notes)", "ask", "user")) }),
+    });
+    const result = await evaluate(call("Bash", { command: "npm test -- notes" }), ctx);
+    expect(result).toMatchObject({ decision: "deny", mechanism: "rule", ruleRef: "Bash(npm test -- notes)" });
+    expect(result.message).toContain("requires approval");
+    expect(result.message).toContain("dontAsk");
+    expect(result.message).not.toContain("npm test");
+    expect(promptSpy.calls).toHaveLength(0);
   });
 
   test("an ask rule with no answering host (no-opinion prompt stage) fails CLOSED — never silently allowed", async () => {
@@ -1983,6 +2019,56 @@ describe("Task 12 — auto mode arm: broad-allow suspension at stage 5 (WS-07 §
 });
 
 describe("Task 12 — auto mode arm: 3-consecutive/20-total fallback, end-to-end through evaluate() (WS-07 §10.5)", () => {
+  test("when automatic review fails, the approval card retains the reason and any protected path", async () => {
+    const cases = [
+      { action: call("Edit", { file_path: "/work/notes.txt" }), checks: { ...NO_SPECIAL_CHECKS, isProtectedWrite: () => true }, reason: "protected path", path: true },
+      { action: call("Bash", { command: "cleanup" }), checks: { ...NO_SPECIAL_CHECKS, isCriticalRemoval: () => ({ critical: true, reason: "project folder" }) }, reason: "project folder", path: false },
+      { action: call("Bash", { command: "echo hello > /other/notes.txt" }), checks: NO_SPECIAL_CHECKS, reason: "outside the allowed working directories", path: false },
+    ];
+    for (const { action, checks, reason, path } of cases) {
+      const prompt = spyPromptStage(() => ({ decision: "deny", message: "later" }));
+      const ctx = baseCtx({
+        policy: policy({ mode: "auto" }), promptStage: prompt.stage, specialChecks: checks,
+        autoEngine: createAutoEngine({ sessionId: "review", classifier: createScriptedClassifier({ verdict: "no_verdict", reasonCode: "timeout" }) }),
+      });
+      const result = await evaluate(action, ctx);
+      expect(result.decision).toBe("deny");
+      expect(prompt.calls).toHaveLength(1);
+      const meta = prompt.calls[0]!.meta;
+      expect(meta.decisionReason).toContain(reason);
+      expect(meta.decisionReason).toContain("review");
+      expect(meta.blockedPath).toBe(path ? resolve(ctx.cwd, "notes.txt") : undefined);
+    }
+  });
+
+  test("plan prompts without a reviewer never claim a review took place", async () => {
+    const prompt = spyPromptStage(() => ({ decision: "deny", message: "later" }));
+    const ctx = baseCtx({
+      policy: policy({ mode: "plan" }), promptStage: prompt.stage,
+      autoEngine: createAutoEngine({ sessionId: "no-reviewer" }),
+    });
+    const result = await evaluate(call("Bash", { command: "npm test" }), ctx);
+    expect(result.decision).toBe("deny");
+    expect(prompt.calls).toHaveLength(1);
+    expect(prompt.calls[0]!.meta.decisionReason).toBe("This action needs your approval in plan mode.");
+  });
+
+  test("a plan command with no reviewer verdict asks once and explains why approval is needed", async () => {
+    for (const reasonCode of ["provider_error", "timeout", "refusal"]) {
+      const classifier = createScriptedClassifier({ verdict: "no_verdict", reasonCode });
+      const prompt = spyPromptStage(() => ({ decision: "deny", message: "Later" }));
+      const ctx = baseCtx({
+        policy: policy({ mode: "plan" }), promptStage: prompt.stage,
+        autoEngine: createAutoEngine({ sessionId: "review", classifier }),
+      });
+      const result = await evaluate(call("Bash", { command: "npm test" }), ctx);
+      expect(result).toMatchObject({ decision: "deny", mechanism: "canUseTool", message: "Later" });
+      expect(classifier.calls).toHaveLength(1);
+      expect(prompt.calls).toHaveLength(1);
+      expect(prompt.calls[0]!.meta.decisionReason).toBe("The automatic review returned no decision. Please review this action.");
+    }
+  });
+
   test("3 consecutive classifier denies trip fallback; the next call routes to the SAME hook/canUseTool pathway, never the classifier again", async () => {
     const scripted = createScriptedClassifier({ verdict: "deny" });
     const autoEngine = createAutoEngine({ sessionId: "s1", classifier: scripted });

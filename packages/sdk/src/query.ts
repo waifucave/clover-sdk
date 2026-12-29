@@ -1269,7 +1269,9 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
     sessionId: options.sessionId ?? randomUUID(),
     cwd: options.cwd ?? process.cwd(),
     model: options.model ?? "sonnet",
-    permissionMode: options.permissionMode ?? "default",
+    // Distinguish query's default from a direct runtime launch and from an
+    // explicit "default". Selecting settings files does not select their mode.
+    ...(options.permissionMode !== undefined ? { permissionMode: options.permissionMode } : { queryPermissionDefault: true as const }),
     ...(options.maxTurns !== undefined ? { maxTurns: options.maxTurns } : {}),
     ...(options.resume !== undefined ? { resume: options.resume } : {}),
     ...(options.continue !== undefined ? { continue: options.continue } : {}),

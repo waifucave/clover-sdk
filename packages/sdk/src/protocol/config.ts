@@ -712,6 +712,8 @@ export interface RuntimeConfig {
   cwd: string;
   model: string;
   permissionMode?: string;
+  /** Internal query provenance. A host that omitted its mode retains default approvals. */
+  queryPermissionDefault?: true;
   maxTurns?: number;
   resume?: string;
   continue?: boolean;
