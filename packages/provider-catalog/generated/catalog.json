@@ -102150,6 +102150,131 @@
       "strength": "strong"
     },
     {
+      "key": "moonshot-anthropic/kimi-k3.2-flash",
+      "providerId": "moonshot-anthropic",
+      "upstreamId": "kimi-k3.2-flash",
+      "displayName": "Kimi K3.2 Flash (Anthropic dialect)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): max_completion_tokens for K3 models, default 131072, maximum 1048576",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): listed among the multi-modal models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/messages — Messages API defines tools/tool_choice and tool_use blocks",
+        "confidence": "declared",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/messages — native function/tool use documented",
+        "confidence": "declared",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/messages — `output_config.format` supports json_schema",
+        "confidence": "declared",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/guide/context-caching — \"`kimi-k3.1-pro` and `kimi-k3` support Cache Write\"; https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart: \"Context caching is automatic for regular model requests\" (5m default / 1h TTL)",
+        "confidence": "declared",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.ai/docs/api/messages.md (read 2026-12-29): KimiK32FlashMessagesRequest, model kimi-k3.2-flash, output_config.effort low|medium|high|xhigh|max, default max",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T18:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "max",
+        "continuation": "opaque-provider-state",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.ai/docs/api/messages.md (read 2026-12-29): KimiK32FlashMessagesRequest, model kimi-k3.2-flash, output_config.effort low|medium|high|xhigh|max, default max",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T18:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "moonshot-anthropic/kimi-k3.2-flash"
+          ],
+          "source": "official-doc",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://platform.kimi.ai/docs/api/messages.md (read 2026-12-29), the model's own request schema on the Messages API, whose replies' thinking blocks go back unchanged with their signature as on the K3 rows. Why the domain is NARROW: the state is valid only for the model that produced it on this route.",
+          "confidence": "inferred",
+          "observedAt": "2026-12-29T18:00:00Z"
+        }
+      },
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.3,
+          "outputPerMTokUsd": 1.2,
+          "cacheReadPerMTokUsd": 0.006
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart.md (read 2026-12-29), USD per 1M tokens; the page gives no cache-write rate",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "canonicalModelId": "kimi-k3.2-flash",
+      "modelFamily": "kimi",
+      "strength": "medium"
+    },
+    {
       "key": "moonshot-cn-anthropic/kimi-k3",
       "providerId": "moonshot-cn-anthropic",
       "upstreamId": "kimi-k3",
@@ -102523,6 +102648,131 @@
       "canonicalModelId": "kimi-k3.1-pro-highspeed",
       "modelFamily": "kimi",
       "strength": "strong"
+    },
+    {
+      "key": "moonshot-cn-anthropic/kimi-k3.2-flash",
+      "providerId": "moonshot-cn-anthropic",
+      "upstreamId": "kimi-k3.2-flash",
+      "displayName": "Kimi K3.2 Flash (Anthropic dialect)",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): max_completion_tokens for K3 models, default 131072, maximum 1048576",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): listed among the multi-modal models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: upstream declares no output modality for ANY model, so `text` is Winter's inference for a chat registry, NOT an upstream statement. Stamped `source: winter-default` — the `EvidenceSource` member added for exactly this — so a reader filtering evidence BY SOURCE does not get a Winter guess wearing an upstream label. See PROVENANCE.md.",
+        "confidence": "unknown",
+        "observedAt": "2026-09-25T00:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/messages — Messages API defines tools/tool_choice and tool_use blocks",
+        "confidence": "declared",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/messages — native function/tool use documented",
+        "confidence": "declared",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "structuredOutput": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/messages — `output_config.format` supports json_schema",
+        "confidence": "declared",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/guide/context-caching — \"`kimi-k3.1-pro` and `kimi-k3` support Cache Write\"; https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart: \"Context caching is automatic for regular model requests\" (5m default / 1h TTL)",
+        "confidence": "declared",
+        "observedAt": "2026-10-29T12:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.com/docs/api/messages.md (read 2026-12-29): KimiK32FlashMessagesRequest, model kimi-k3.2-flash, output_config.effort low|medium|high|xhigh|max, default max",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T18:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "max",
+        "continuation": "opaque-provider-state",
+        "effortRequest": {
+          "value": {
+            "field": "output_config.effort"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.com/docs/api/messages.md (read 2026-12-29): KimiK32FlashMessagesRequest, model kimi-k3.2-flash, output_config.effort low|medium|high|xhigh|max, default max",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T18:00:00Z"
+        },
+        "continuationDomain": {
+          "value": [
+            "moonshot-cn-anthropic/kimi-k3.2-flash"
+          ],
+          "source": "official-doc",
+          "sourceRef": "BOTH halves. Own-state acceptance: https://platform.kimi.com/docs/api/messages.md (read 2026-12-29), the model's own request schema on the Messages API, whose replies' thinking blocks go back unchanged with their signature as on the K3 rows. Why the domain is NARROW: the state is valid only for the model that produced it on this route.",
+          "confidence": "inferred",
+          "observedAt": "2026-12-29T18:00:00Z"
+        }
+      },
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
+      "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.298,
+          "outputPerMTokUsd": 1.192,
+          "cacheReadPerMTokUsd": 0.00596
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/guide/kimi-k3-2-flash-quickstart.md (read 2026-12-29), CNY per 1M tokens; USD = CNY x 0.149; the page gives no cache-write rate",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "canonicalModelId": "kimi-k3.2-flash",
+      "modelFamily": "kimi",
+      "strength": "medium"
     },
     {
       "key": "moonshot-cn/kimi-k2.6",
@@ -103378,6 +103628,17 @@
         "thinking"
       ],
       "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.298,
+          "outputPerMTokUsd": 1.192,
+          "cacheReadPerMTokUsd": 0.00596
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/guide/kimi-k3-2-flash-quickstart.md (read 2026-12-29), CNY per 1M tokens; USD = CNY x 0.149; the page gives no cache-write rate",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k3.2-flash",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -104286,6 +104547,17 @@
         "thinking"
       ],
       "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.3,
+          "outputPerMTokUsd": 1.2,
+          "cacheReadPerMTokUsd": 0.006
+        },
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart.md (read 2026-12-29), USD per 1M tokens; the page gives no cache-write rate",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k3.2-flash",
       "modelFamily": "kimi",
       "strength": "medium"

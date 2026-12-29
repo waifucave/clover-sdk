@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- Kimi K3.2 Flash has its list price and is offered on Moonshot's Messages endpoints too.
 - SiliconFlow China (`siliconflow-cn`, `api.siliconflow.cn`) is offered beside the international site; its models are discovered from the account.
 - StepFun International (`stepfun-intl`, `api.stepfun.ai`) is offered beside the China site, with its USD prices.
 - Tencent TokenHub International uses the international site's own address (`tokenhub-intl.tencentcloudmaas.com`). An account made on the China site, using its Singapore region, has to set `tokenhub-intl.tencentmaas.com` itself.

@@ -110,3 +110,13 @@ describe("GLM-5.2 on Model Studio", () => {
     check({ "alibaba/glm-5.2": [1.4, 4.4], "alibaba-cn/glm-5.2": [1.1, 3.851] });
   });
 });
+
+// https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart.md (USD), platform.kimi.com's (CNY at 0.149); both
+// Messages references list the model: .../docs/api/messages.md
+describe("Kimi K3.2 Flash", () => {
+  test("is priced, and offered on the Messages rows too", () => {
+    for (const suffix of ["", "-anthropic"]) {
+      check({ [`moonshot${suffix}/kimi-k3.2-flash`]: [0.3, 1.2], [`moonshot-cn${suffix}/kimi-k3.2-flash`]: [0.298, 1.192] });
+    }
+  });
+});
