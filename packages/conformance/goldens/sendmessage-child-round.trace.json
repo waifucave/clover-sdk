@@ -171,6 +171,39 @@
   {
     "sequence": 7,
     "direction": "runtime-to-host",
+    "kind": "system/task_started",
+    "payload": {
+      "type": "system",
+      "subtype": "task_started",
+      "task_id": "TASKID_2",
+      "tool_use_id": "agent-call-1",
+      "description": "message target",
+      "subagent_type": "general-purpose",
+      "is_backgrounded": true,
+      "spawn_depth": 1,
+      "task_type": "local_agent",
+      "prompt": "steer: wrap up"
+    }
+  },
+  {
+    "sequence": 8,
+    "direction": "runtime-to-host",
+    "kind": "system/background_tasks_changed",
+    "payload": {
+      "type": "system",
+      "subtype": "background_tasks_changed",
+      "tasks": [
+        {
+          "task_id": "TASKID_2",
+          "task_type": "local_agent",
+          "description": "message target"
+        }
+      ]
+    }
+  },
+  {
+    "sequence": 9,
+    "direction": "runtime-to-host",
     "kind": "user",
     "payload": {
       "type": "user",
@@ -179,14 +212,14 @@
           {
             "type": "tool_result",
             "tool_use_id": "sendmsg-call-1",
-            "content": "{\"status\":\"resumed_and_delivered\",\"messageId\":\"<scrubbed>\"}"
+            "content": "{\"status\":\"resumed_and_delivered\",\"messageId\":\"<scrubbed>\",\"taskId\":\"<scrubbed>\"}"
           }
         ]
       }
     }
   },
   {
-    "sequence": 8,
+    "sequence": 10,
     "direction": "runtime-to-host",
     "kind": "assistant",
     "payload": {
@@ -202,7 +235,125 @@
     }
   },
   {
-    "sequence": 9,
+    "sequence": 11,
+    "direction": "runtime-to-host",
+    "kind": "system/task_updated",
+    "payload": {
+      "type": "system",
+      "subtype": "task_updated",
+      "task_id": "TASKID_2",
+      "patch": {
+        "status": "completed",
+        "end_time": "<end_time>"
+      }
+    }
+  },
+  {
+    "sequence": 12,
+    "direction": "runtime-to-host",
+    "kind": "system/task_notification",
+    "payload": {
+      "type": "system",
+      "subtype": "task_notification",
+      "task_id": "TASKID_2",
+      "tool_use_id": "agent-call-1",
+      "status": "completed",
+      "output_file": "/winter-fixture-tasks/TASKID_2.output",
+      "summary": "child finished",
+      "usage": {
+        "total_tokens": "<total_tokens>",
+        "tool_uses": 0
+      }
+    }
+  },
+  {
+    "sequence": 13,
+    "direction": "runtime-to-host",
+    "kind": "system/background_tasks_changed",
+    "payload": {
+      "type": "system",
+      "subtype": "background_tasks_changed",
+      "tasks": []
+    }
+  },
+  {
+    "sequence": 14,
+    "direction": "runtime-to-host",
+    "kind": "system/init",
+    "payload": {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/winter-fixture",
+      "model": "winter-test/echo",
+      "permissionMode": "default",
+      "tools": [
+        "Agent",
+        "AskUserQuestion",
+        "Bash",
+        "CronCreate",
+        "CronDelete",
+        "CronList",
+        "Edit",
+        "EnterPlanMode",
+        "EnterWorktree",
+        "ExitPlanMode",
+        "ExitWorktree",
+        "Glob",
+        "Grep",
+        "ListAgents",
+        "Monitor",
+        "NotebookEdit",
+        "PushNotification",
+        "Read",
+        "ReadNotifications",
+        "ReportFindings",
+        "ScheduleWakeup",
+        "SendMessage",
+        "Skill",
+        "TaskCreate",
+        "TaskGet",
+        "TaskList",
+        "TaskOutput",
+        "TaskStop",
+        "TaskUpdate",
+        "WebFetch",
+        "WebSearch",
+        "Workflow",
+        "Write"
+      ],
+      "apiKeySource": "none",
+      "slash_commands": [
+        "compact"
+      ],
+      "output_style": "default",
+      "skills": [],
+      "plugins": [],
+      "agents": [
+        "claude",
+        "Explore",
+        "general-purpose",
+        "Plan"
+      ]
+    }
+  },
+  {
+    "sequence": 15,
+    "direction": "runtime-to-host",
+    "kind": "assistant",
+    "payload": {
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "text",
+            "text": "messaging done"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "sequence": 16,
     "direction": "runtime-to-host",
     "kind": "result",
     "payload": {
