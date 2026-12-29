@@ -401,6 +401,17 @@ describe("a media address", () => {
     } finally { await done(e); }
   });
 
+  test("a job manager's waitMs of 0 answers at once with the progress; a negative or NaN one is the default", async () => {
+    const body = () => new ReadableStream<Uint8Array>({ pull(c) { c.enqueue(bytes(10)); return new Promise(() => {}); } });
+    const e = setup({ jobs: { waitMs: 0 }, table: { "https://v.example/slow.mp4": () => new Response(body(), { headers: { "content-type": "video/mp4" } }) } });
+    try {
+      expect(e.jobs.waitMs).toBe(0);
+      const r = await direct(e, "https://v.example/slow.mp4");
+      expect(r.kind === "progress" && r.text).toMatch(/^Download started/);
+      for (const waitMs of [-1, Number.NaN]) expect(new JobManager({ waitMs }).waitMs).toBe(new JobManager().waitMs);
+    } finally { await done(e); }
+  });
+
   test("a call's wait ends the call, not the download", async () => {
     const body = () => new ReadableStream<Uint8Array>({ pull(c) { c.enqueue(bytes(10)); return new Promise(() => {}); } });
     const e = setup({ jobs: { waitMs: 150 }, table: { "https://v.example/stall.mp4": () => new Response(body(), { headers: { "content-type": "video/mp4" } }) } });
