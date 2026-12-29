@@ -50,7 +50,7 @@
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { completeToolInput } from "../tool-input.ts";
-import { hostOutputDefault, hostTakesMaxTokensOnly } from "./hosts.ts";
+import { hostListing, hostOutputDefault, hostTakesMaxTokensOnly, hostWireModel } from "./hosts.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
@@ -829,7 +829,7 @@ export function buildChatBody(
   const budgetField = budgetFieldFor(providerId, descriptor);
   const outputLimit = req.maxOutputTokens ?? (descriptor?.unsupportedParameters.includes(budgetField) ? undefined : hostOutputDefault(providerId, descriptor, [messages, tools]));
   return {
-    model: req.model,
+    model: hostWireModel(providerId, req.model),
     messages,
     stream: true,
     // Mistral's ChatCompletionRequest has no stream_options. Other surfaces opt into the usage tail.
@@ -1330,7 +1330,7 @@ export function createChatCompletionsAdapter(options: ChatTurnOptions): Provider
       const endpoint = resolveEndpoint(ctx, options, vendorFallbackFor(ctx));
       const auth = await resolveAuth(ctx, options.authStyle ?? "bearer");
       const headers = buildHeaders({ policy: endpoint.policy, protocol: { accept: "application/json", ...auth.headers }, privileged: privilegedHeaders(options), identity: identityFor(options, ctx), userSupplied: ctx.connection.headers });
-      return fetchOpenAiModels(ctx, endpoint, headers, options);
+      return hostListing(ctx.connection.providerId, await fetchOpenAiModels(ctx, endpoint, headers, options));
     },
 
     streamTurn: withHistoryRecovery("openai", (req, ctx) => {

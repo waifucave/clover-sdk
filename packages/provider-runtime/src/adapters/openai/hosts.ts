@@ -2,6 +2,7 @@
 // a rule here says something about one host's own API and nothing about anyone else's. Pages read 2026-12-29.
 
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
+import type { ModelCatalogResult } from "../../types.ts";
 
 /**
  * Hosts whose chat request documents `max_tokens` and no `max_completion_tokens`, so the newer name is dropped or
@@ -54,4 +55,18 @@ export function hostOutputDefault(providerId: string, descriptor: WinterModelDes
   if (window === undefined) return limit;
   const estimate = Math.ceil(JSON.stringify(prompt).replace(/data:[^"]*;base64,[^"]*/g, "").length / 3);
   return Math.min(limit, Math.max(LEAST_OUTPUT, window - estimate));
+}
+
+/** "Each model has a globally unique name of the form `accounts/<ACCOUNT_ID>/models/<MODEL_ID>`" (https://docs.fireworks.ai/getting-started/concepts). The catalog keeps the model id. */
+const FIREWORKS_MODELS = "accounts/fireworks/models/";
+
+/** The name a request calls the model by. */
+export function hostWireModel(providerId: string, model: string): string {
+  return providerId === "fireworks" && !model.startsWith("accounts/") ? `${FIREWORKS_MODELS}${model}` : model;
+}
+
+/** A host's model list, under the names the catalog knows its models by. */
+export function hostListing(providerId: string, listed: ModelCatalogResult): ModelCatalogResult {
+  if (providerId !== "fireworks") return listed;
+  return { ...listed, models: listed.models.map((m) => (m.id.startsWith(FIREWORKS_MODELS) ? { ...m, id: m.id.slice(FIREWORKS_MODELS.length) } : m)) };
 }

@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Hosts and local servers
 
+- Fireworks: a catalog model is asked for by its full name (`accounts/fireworks/models/...`), and its model list reads under the same names as the catalog's.
 - Cloudflare Workers AI, Fireworks and NVIDIA: a request names an output limit when the host sets none, so an answer is no longer cut at the service's own 256, 2048 or 1024 tokens. Cloudflare, DeepInfra, Hugging Face, NVIDIA and Together are sent `max_tokens` on reasoning models too.
 
 ## 0.0.164

@@ -2,7 +2,7 @@
 // stubbed, and each row reads what a host would have received, shaped on its own documentation.
 import { afterEach, describe, expect, test } from "bun:test";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
-import { collect, testContext } from "./testing.ts";
+import { collect, testContext, testDiscoveryContext } from "./testing.ts";
 import { createShippedAdapters } from "../index.ts";
 import type { TurnRequest } from "../../types.ts";
 
@@ -77,5 +77,21 @@ describe("the output limit a host is told", () => {
       const body = await sent(providerId, model);
       expect([providerId, body["max_tokens"], body["max_completion_tokens"]]).toEqual([providerId, undefined, undefined]);
     }
+  });
+});
+
+describe("how a host names its models", () => {
+  test("Fireworks is asked for a model by its full name", async () => {
+    expect((await sent("fireworks", "deepseek-v4-pro"))["model"]).toBe("accounts/fireworks/models/deepseek-v4-pro");
+    // A name that already says where it lives goes as written: a router, or the person's own account.
+    expect((await sent("fireworks", "accounts/fireworks/routers/glm-latest"))["model"]).toBe("accounts/fireworks/routers/glm-latest");
+    expect((await sent("fireworks", "accounts/someone/deployments/abc"))["model"]).toBe("accounts/someone/deployments/abc");
+    expect((await sent("groq", "openai/gpt-oss-120b"))["model"]).toBe("openai/gpt-oss-120b");
+  });
+
+  test("Fireworks' own list reads under the catalog's names", async () => {
+    globalThis.fetch = (async () => Response.json({ object: "list", data: [{ id: "accounts/fireworks/models/deepseek-v4-pro", context_length: 1_048_576 }, { id: "accounts/someone/models/mine" }] })) as unknown as typeof fetch;
+    const listed = await chat.listModels(testDiscoveryContext({ providerId: "fireworks" }));
+    expect(listed.models.map((m) => m.id)).toEqual(["deepseek-v4-pro", "accounts/someone/models/mine"]);
   });
 });
