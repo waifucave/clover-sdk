@@ -46,7 +46,7 @@ export function adoptLeftBehind(left: LeftBehind, input: { command: string; desc
     ...(ctx.agentId !== undefined ? { ownerAgentId: ctx.agentId } : {}),
     emitter,
   });
-  if (ctx.taskOutputRoot !== undefined) task.hostOnly = true;
+  if (ctx.hostOnlyShellTasks) task.hostOnly = true;
   const changed = () => {
     try {
       ctx.emitFrame({ type: "system", subtype: "background_tasks_changed", tasks: listRunningTasks().map(toBackgroundTasksChangedEntry), uuid: randomUUID(), session_id: ctx.sessionId });

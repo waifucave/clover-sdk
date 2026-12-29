@@ -216,6 +216,7 @@ export function createShellTasks(deps: ShellTasksDeps): ShellTasks {
     tempDir: paths.scratchpad,
     sandboxSettings: deps.sandboxSettings ?? {},
     taskOutputRoot: paths,
+    hostOnlyShellTasks: true,
     ...(spawner !== undefined ? { shellRunner: spawner } : {}),
     ...(signal !== undefined ? { signal } : {}),
     session: {

@@ -312,7 +312,9 @@ export interface ToolExecutionContext {
    * runtime's own `runCommand` (a host's own fenced spawner). Absent: the runtime's.
    */
   shellRunner?: (opts: import("../sandbox/spawn.ts").RunCommandOptions) => Promise<import("../sandbox/spawn.ts").RunCommandResult>;
-  /** The shell kit only: where a background command's output file goes, in place of the one the engine configured for its run. */
+  /** The shell kit handles its own notifications. A custom output folder alone does not imply this. */
+  hostOnlyShellTasks?: true;
+  /** Where a background command's output file goes, in place of the one the engine configured for its run. */
   taskOutputRoot?: import("../paths/temp.ts").SessionTempDirPaths;
   cwd: string;
   home: string;
