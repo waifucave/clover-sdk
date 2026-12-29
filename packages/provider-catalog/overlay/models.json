@@ -74805,7 +74805,7 @@
       "upstreamId": "muse-spark-1.3-contributor",
       "displayName": "Muse Spark 1.3 Contributor (Meta trains on your data)",
       "aliases": [],
-      "$comment": "https://dev.meta.ai/docs/models — muse-spark-1.3-contributor is listed on Chat Completions, Responses, and Messages. https://dev.meta.ai/docs/reasoning — reasoning_effort=\"none\" returns HTTP 400; thinking cannot be disabled. Default effort is model-determined. Reasoning is private. Responses can preserve it via previous_response_id or encrypted reasoning replay, and request summaries; Chat Completions cannot replay external API reasoning_content (it is redacted). https://dev.meta.ai/docs/protocols/chat-completions — max_output_tokens is rejected on Chat; use max_completion_tokens there. n>1 is rejected. https://dev.meta.ai/docs/models — Contributor tier costs less but allows Meta to train on prompts/completions; not interchangeable with Standard. https://dev.meta.ai/docs/models — 1.3 audio understanding not fully supported; quality may degrade, use 1.2 for audio. — The vendor also serves this model on its OpenAI Responses endpoint (same host and key); `endpoints` lists only what this row's Chat Completions adapter routes, so `responses` is omitted until adapter-level Responses support lands (tracked follow-up, 2026-09-25). — 2026-12-23 refresh: status `deprecated`: https://dev.meta.ai/docs/pricing-rate-limits (read 2026-12-23): Contributor mode \"is no longer available on Model API\"; the Contributor variants \"were removed from Model API and Muse Code pay-as-you-go on December 16, 2026, and requests to them fail\". Use `muse-spark-1.3`.",
+      "$comment": "https://dev.meta.ai/docs/models — muse-spark-1.3-contributor is listed on Chat Completions, Responses, and Messages. https://dev.meta.ai/docs/reasoning — reasoning_effort=\"none\" returns HTTP 400; thinking cannot be disabled. Default effort is model-determined. Reasoning is private. Responses can preserve it via previous_response_id or encrypted reasoning replay, and request summaries; Chat Completions cannot replay external API reasoning_content (it is redacted). https://dev.meta.ai/docs/protocols/chat-completions — max_output_tokens is rejected on Chat; use max_completion_tokens there. n>1 is rejected. https://dev.meta.ai/docs/models — Contributor tier costs less but allows Meta to train on prompts/completions; not interchangeable with Standard. https://dev.meta.ai/docs/models — 1.3 audio understanding not fully supported; quality may degrade, use 1.2 for audio. — The vendor also serves this model on its OpenAI Responses endpoint (same host and key); `endpoints` lists only what this row's Chat Completions adapter routes, so `responses` is omitted until adapter-level Responses support lands (tracked follow-up, 2026-09-25). — 2026-12-23 refresh: status `deprecated`: https://dev.meta.ai/docs/pricing-rate-limits (read 2026-12-23): Contributor mode \"is no longer available on Model API\"; the Contributor variants \"were removed from Model API and Muse Code pay-as-you-go on December 16, 2026, and requests to them fail\". Use `muse-spark-1.3`. — Meta removed the contributor models on 16 December 2026 (https://dev.meta.ai/docs/pricing, read 2026-12-29). The page says to change to muse-spark-1.3 or muse-spark-1.2 (Standard mode, $1.25/$4.25 against $0.10/$0.20 here) and, for a lower-cost model, to try muse-ember-1.1 ($0.07/$0.35). These are suggestions for a person: no successor is named, so nobody is moved to another price without choosing it.",
       "endpoints": [
         "chat"
       ],
@@ -74902,14 +74902,7 @@
         "observedAt": "2026-09-25T10:38:08Z"
       },
       "unsupportedParameters": [],
-      "status": "deprecated",
-      "successor": {
-        "value": "muse-spark-1.3",
-        "source": "official-doc",
-        "sourceRef": "https://dev.meta.ai/docs/pricing (read 2026-12-29): the contributor models were removed on December 16, 2026; \"Switch to `muse-spark-1.3` or `muse-spark-1.2`\"",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T00:00:00Z"
-      }
+      "status": "deprecated"
     },
     {
       "key": "meta/muse-spark-1.2",
@@ -75023,7 +75016,7 @@
       "upstreamId": "muse-spark-1.2-contributor",
       "displayName": "Muse Spark 1.2 Contributor (Meta trains on your data)",
       "aliases": [],
-      "$comment": "https://dev.meta.ai/docs/models — muse-spark-1.2-contributor is listed on Chat Completions, Responses, and Messages. https://dev.meta.ai/docs/reasoning — reasoning_effort=\"none\" returns HTTP 400; thinking cannot be disabled. Default effort is model-determined. Reasoning is private. Responses can preserve it via previous_response_id or encrypted reasoning replay, and request summaries; Chat Completions cannot replay external API reasoning_content (it is redacted). https://dev.meta.ai/docs/protocols/chat-completions — max_output_tokens is rejected on Chat; use max_completion_tokens there. n>1 is rejected. https://dev.meta.ai/docs/models — Contributor tier costs less but allows Meta to train on prompts/completions; not interchangeable with Standard.  — The vendor also serves this model on its OpenAI Responses endpoint (same host and key); `endpoints` lists only what this row's Chat Completions adapter routes, so `responses` is omitted until adapter-level Responses support lands (tracked follow-up, 2026-09-25). — 2026-12-23 refresh: status `deprecated`: https://dev.meta.ai/docs/pricing-rate-limits (read 2026-12-23): Contributor mode \"is no longer available on Model API\"; the Contributor variants \"were removed from Model API and Muse Code pay-as-you-go on December 16, 2026, and requests to them fail\". Use `muse-spark-1.2`.",
+      "$comment": "https://dev.meta.ai/docs/models — muse-spark-1.2-contributor is listed on Chat Completions, Responses, and Messages. https://dev.meta.ai/docs/reasoning — reasoning_effort=\"none\" returns HTTP 400; thinking cannot be disabled. Default effort is model-determined. Reasoning is private. Responses can preserve it via previous_response_id or encrypted reasoning replay, and request summaries; Chat Completions cannot replay external API reasoning_content (it is redacted). https://dev.meta.ai/docs/protocols/chat-completions — max_output_tokens is rejected on Chat; use max_completion_tokens there. n>1 is rejected. https://dev.meta.ai/docs/models — Contributor tier costs less but allows Meta to train on prompts/completions; not interchangeable with Standard.  — The vendor also serves this model on its OpenAI Responses endpoint (same host and key); `endpoints` lists only what this row's Chat Completions adapter routes, so `responses` is omitted until adapter-level Responses support lands (tracked follow-up, 2026-09-25). — 2026-12-23 refresh: status `deprecated`: https://dev.meta.ai/docs/pricing-rate-limits (read 2026-12-23): Contributor mode \"is no longer available on Model API\"; the Contributor variants \"were removed from Model API and Muse Code pay-as-you-go on December 16, 2026, and requests to them fail\". Use `muse-spark-1.2`. — Meta removed the contributor models on 16 December 2026 (https://dev.meta.ai/docs/pricing, read 2026-12-29). The page says to change to muse-spark-1.3 or muse-spark-1.2 (Standard mode, $1.25/$4.25 against $0.10/$0.20 here) and, for a lower-cost model, to try muse-ember-1.1 ($0.07/$0.35). These are suggestions for a person: no successor is named, so nobody is moved to another price without choosing it.",
       "endpoints": [
         "chat"
       ],
@@ -75120,14 +75113,7 @@
         "observedAt": "2026-09-25T10:38:08Z"
       },
       "unsupportedParameters": [],
-      "status": "deprecated",
-      "successor": {
-        "value": "muse-spark-1.2",
-        "source": "official-doc",
-        "sourceRef": "https://dev.meta.ai/docs/pricing (read 2026-12-29): the contributor models were removed on December 16, 2026; \"Switch to `muse-spark-1.3` or `muse-spark-1.2`\"",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T00:00:00Z"
-      }
+      "status": "deprecated"
     },
     {
       "key": "meta/muse-spark-1.1",

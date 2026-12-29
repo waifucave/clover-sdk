@@ -350,8 +350,11 @@ describe("2026-12-23 refresh", () => {
     expect([successorOf(catalog, "xai/grok-4.7"), successorOf(catalog, "xai/none")]).toEqual([undefined, undefined]);
   });
 
-  test("Meta's removed contributor models name the model to switch to (https://dev.meta.ai/docs/pricing, read 2026-12-29)", () => {
-    for (const version of ["1.2", "1.3"]) expect(successorOf(catalog, `meta/muse-spark-${version}-contributor`)?.key).toBe(`meta/muse-spark-${version}`);
+  test("Meta's removed contributor models name no successor: nobody is moved to a dearer model without choosing it", () => {
+    for (const version of ["1.2", "1.3"]) {
+      const contributor = catalog.models.find((m) => m.key === `meta/muse-spark-${version}-contributor`)!;
+      expect([contributor.key, contributor.status, contributor.successor, successorOf(catalog, contributor.key)]).toEqual([contributor.key, "deprecated", undefined, undefined]);
+    }
   });
 
   test("Gemini 3.1 Pro costs more for a prompt over 200,000 tokens (https://ai.google.dev/gemini-api/docs/pricing, read 2026-12-29)", () => {
