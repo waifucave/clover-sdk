@@ -92,3 +92,18 @@ describe("a forced tool choice", () => {
     ]);
   });
 });
+
+// `any` and `tool` force a call "in non-thinking mode": https://api-docs.deepseek.com/guides/anthropic_api
+describe("DeepSeek's forced choice on Messages", () => {
+  const tools = [{ name: "verdict", description: "Give the verdict.", inputSchema: { type: "object", properties: {} } }];
+  const named = { type: "tool" as const, name: "verdict" };
+  const choice = async (toolChoice: TurnRequest["toolChoice"], thinking?: TurnRequest["thinking"]) => {
+    const seen = stubFetch();
+    await turn("deepseek-anthropic/deepseek-flash", { tools, toolChoice: toolChoice!, ...(thinking !== undefined ? { thinking } : {}) });
+    return seen.bodies[0]!["tool_choice"];
+  };
+  test("stands with thinking off, and goes as auto while it thinks", async () => {
+    expect([await choice(named, { type: "disabled" }), await choice({ type: "any" }, { type: "disabled" })]).toEqual([named, { type: "any" }]);
+    expect([await choice(named), await choice(named, { type: "adaptive" })]).toEqual([{ type: "auto" }, { type: "auto" }]);
+  });
+});

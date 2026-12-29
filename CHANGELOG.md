@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- DeepSeek's Messages endpoint is sent a forced tool choice as it is when thinking is off.
 - MiniMax M4 Highspeed, which takes `auto` only, is no longer sent a forced tool choice.
 - Qwen3 Coder and Qwen3 VL Plus are sent a named tool the host forces; it went as `auto`.
 - MiMo's thinking switch goes to the V2.6 series only, which is what Xiaomi's page names.

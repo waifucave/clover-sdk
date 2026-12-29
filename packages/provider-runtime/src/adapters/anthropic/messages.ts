@@ -985,6 +985,12 @@ function buildThinking(req: TurnRequest, descriptor: WinterModelDescriptor | und
  * and `none` are unaffected. Extended thinking also rejects both forced choices
  * (https://platform.claude.com/docs/en/build-with-claude/thinking/reference/tool-use).
  */
+/** DeepSeek's Messages surface takes a forced choice once thinking is off, whatever the row says of it otherwise:
+ *  https://api-docs.deepseek.com/guides/anthropic_api (read 2026-12-29). */
+function takesForcedChoiceWithThinkingOff(descriptor: WinterModelDescriptor | undefined, thinking: WireThinking | undefined): boolean {
+  return descriptor?.providerId === "deepseek-anthropic" && thinking?.type === "disabled";
+}
+
 function resolveToolChoice(toolChoice: NonNullable<TurnRequest["toolChoice"]>, unsupported: ReadonlySet<string>, extended: boolean): Record<string, unknown> {
   if (extended) return { type: "auto" };
   if (toolChoice.type === "any" && unsupported.has("tool_choice.any")) return { type: "auto" };
@@ -1378,7 +1384,7 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     stream: true,
     ...(wireSystem !== undefined ? { system: wireSystem } : req.system !== undefined ? { system: req.system } : {}),
     ...(req.tools !== undefined && req.tools.length > 0 ? { tools: req.tools.map(toWireTool) } : {}),
-    ...(req.toolChoice !== undefined ? { tool_choice: resolveToolChoice(req.toolChoice, unsupported, thinking.value?.type === "enabled") } : {}),
+    ...(req.toolChoice !== undefined ? { tool_choice: resolveToolChoice(req.toolChoice, takesForcedChoiceWithThinkingOff(descriptor, thinking.value) ? new Set() : unsupported, thinking.value?.type === "enabled") } : {}),
     ...(thinking.value !== undefined ? { thinking: thinking.value } : {}),
     // `output_config` is Anthropic's own top-level effort field (GA, no beta header:
     // https://platform.claude.com/docs/en/build-with-claude/effort). Nothing else in this file sends
