@@ -55,8 +55,10 @@ export function parseProviderErrorCode(body: string): string | undefined {
   // there is one, is the TOP-LEVEL `code`. Reached only when `error` is a string, so the structured
   // envelope below — OpenAI's, Anthropic's, Gemini's — is read exactly as before.
   if (typeof error === "string") return parseFlatError(body)?.code;
-  if (error === null || typeof error !== "object") return undefined;
-  const envelope = error as { code?: unknown; type?: unknown; status?: unknown };
+  // Cerebras, and older vLLM, answer with no envelope: `{"message", "type", "param", "code"}` at the top.
+  const bare = error === undefined && typeof (err as { message?: unknown } | null | undefined)?.message === "string" ? err : error;
+  if (bare === null || typeof bare !== "object") return undefined;
+  const envelope = bare as { code?: unknown; type?: unknown; status?: unknown };
   for (const candidate of [envelope.code, envelope.type, envelope.status]) {
     if (typeof candidate === "string" && candidate.length > 0) return candidate;
   }
@@ -241,8 +243,46 @@ export function isBillingErrorBody(parsed: unknown): boolean {
   const raw = metadata?.["raw"];
   if (typeof raw === "string" && CREDIT_BALANCE_RE.test(raw)) return true;
   if (raw !== null && typeof raw === "object" && isBillingErrorBody(raw)) return true;
-  return false;
+  return isUsedUpDailyAllocation(parsed);
 }
+
+/**
+ * Cloudflare code 3036 on a 429, "Daily free allocation of neurons is used up; upgrade to the Workers Paid plan"
+ * (https://developers.cloudflare.com/workers-ai/platform/errors/). Its envelope is an `errors` list.
+ */
+function isUsedUpDailyAllocation(parsed: unknown): boolean {
+  const { errors: listed, error } = (parsed ?? {}) as { errors?: unknown; error?: { message?: unknown } };
+  const first = Array.isArray(listed) ? (listed[0] as { code?: unknown; message?: unknown } | null) : undefined;
+  return first?.code === 3036 || [first?.message, error?.message].some((said) => typeof said === "string" && /used up your daily free allocation/i.test(said));
+}
+
+/** A wait longer than this is over when the turn is long gone: the ten retries are spent in under this. */
+const LONGEST_RESET_WAITED_OUT_MS = 10 * 60_000;
+
+/**
+ * OpenRouter: "The `X-RateLimit-Reset` header gives the reset time in milliseconds since the Unix epoch"
+ * (https://openrouter.ai/docs/api-reference/limits). Read for OpenRouter alone, and only a value of that form: a reset
+ * header elsewhere is a counter, no retry instruction.
+ */
+function resetTimeDelay(headers: Headers, parsed: unknown): number | undefined {
+  const inBody = (parsed as { error?: { metadata?: { headers?: Record<string, unknown> } } } | null | undefined)?.error?.metadata?.headers?.["X-RateLimit-Reset"];
+  const value = headers.get("x-ratelimit-reset")?.trim() ?? (typeof inBody === "string" ? inBody : "");
+  return /^\d{13}$/.test(value) ? positiveMs(Number(value) - Date.now()) : undefined;
+}
+
+/** A moderation flag on the input, which OpenRouter answers 403 with `metadata.reasons` and `flagged_input`: nothing about the key. */
+function isModerationFlag(parsed: unknown): boolean {
+  const metadata = (parsed as { error?: { metadata?: { reasons?: unknown; flagged_input?: unknown } } } | null | undefined)?.error?.metadata;
+  return Array.isArray(metadata?.reasons) && typeof metadata.flagged_input === "string";
+}
+
+/**
+ * A local server's permanent refusal sent as a 500, each in its own words: llama.cpp without `--jinja`, or with a
+ * picture and no projector for it (tools/server/server-common.cpp); Ollama with a model that doesn't fit the memory or the card, or that its version
+ * can't run (server/sched.go, llm/server.go; the first is older releases'). Asked ten times over, each try loads the
+ * model again.
+ */
+const PERMANENT_SERVER_FAILURES: readonly RegExp[] = [/requires --jinja flag/i, /(image|audio|video) input is not supported/i, /model requires more system memory/i, /unable to load full model on gpu/i, /may be incompatible with your version of ollama/i];
 
 /** OpenRouter's one WAIT-AND-RETRY 402: an in-flight budget, announced with `Retry-After` (https://openrouter.ai/docs/api-reference/errors). */
 function isInFlightBudget402(status: number, parsed: unknown, retryAfterMs: number | undefined): boolean {
@@ -346,15 +386,15 @@ export function redactCredentialMaterial(text: string, secrets: readonly string[
  *   before the snippet is taken. Optional and empty by default: a family with nothing to declare
  *   passes nothing and gets exactly the previous behaviour.
  */
-export function normalizeHttpError(status: number, headers: Headers, body: string, secrets: readonly string[] = []): ProviderError {
-  const error = classifyHttpError(status, headers, body, secrets);
+export function normalizeHttpError(status: number, headers: Headers, body: string, secrets: readonly string[] = [], providerId?: string): ProviderError {
+  const error = classifyHttpError(status, headers, body, secrets, providerId);
   // "If the response has an `x-should-retry` header (`true` or `false`), the SDK follows it"
   // (https://platform.claude.com/docs/en/api/errors, "Retries"). Only the refusal is taken: it can never
   // make a turn be sent more often than the status alone would.
   return headers.get("x-should-retry") === "false" && error.retryable ? { ...error, noResend: true } : error;
 }
 
-function classifyHttpError(status: number, headers: Headers, body: string, secrets: readonly string[]): ProviderError {
+function classifyHttpError(status: number, headers: Headers, body: string, secrets: readonly string[], providerId?: string): ProviderError {
   // Parsed off the FULL, UNREDACTED body BEFORE the redaction, the cap and the scrub: the structured
   // code is the one part of the body a consumer needs, it is never itself a credential, and reading
   // it after a redaction pass would risk losing it to a coincidental overlap.
@@ -373,7 +413,9 @@ function classifyHttpError(status: number, headers: Headers, body: string, secre
     ? `HTTP ${status} — usage limit reached${usage.planType !== undefined ? ` (plan: ${usage.planType})` : ""}${resetNote}`
     : `HTTP ${status} — ${snippet || refusalReason(status)}`;
   const parsedBody = parseJson(body);
-  const retryAfterMs = retryDelayFromHeaders(headers) ?? googleRetryDelay(parsedBody) ?? (usage.resetsInSeconds !== undefined ? usage.resetsInSeconds * 1000 : undefined);
+  const told = retryDelayFromHeaders(headers) ?? googleRetryDelay(parsedBody) ?? (usage.resetsInSeconds !== undefined ? usage.resetsInSeconds * 1000 : undefined);
+  const resetIn = told === undefined && status === 429 && providerId === "openrouter" ? resetTimeDelay(headers, parsedBody) : undefined;
+  const retryAfterMs = told ?? resetIn;
 
   // Spread as optionals so an error with no structured code / no Retry-After keeps a minimal shape
   // (exactOptionalPropertyTypes is on: an absent key, never an explicit undefined).
@@ -387,18 +429,29 @@ function classifyHttpError(status: number, headers: Headers, body: string, secre
   // `payment_required`). Ahead of `auth` and `rate_limit`: none of those is retryable either, and the
   // host's remedy is different. OpenRouter's in-flight-budget 402 (with Retry-After) is a wait, not this.
   if (isInFlightBudget402(status, parsedBody, retryAfterMs)) return { code: "rate_limit", message, status, retryable: true, ...extra };
-  if (status === 402 || (status >= 400 && status < 500 && isBillingErrorBody(parsedBody))) return { code: "billing", message, status, retryable: false, ...extra };
+  if (status === 402 || (status >= 400 && status < 500 && isBillingErrorBody(parsedBody))) return { code: "billing", message, status, retryable: false, ...(isUsedUpDailyAllocation(parsedBody) ? { mayFallBack: true as const } : {}), ...extra };
+  const parsedMessage = parseProviderErrorMessage(body);
+  // Together has listed this under 403 and lists it under 400 (https://docs.together.ai/docs/error-codes): a prompt and
+  // limit that no longer fit are no fault of the key at either.
+  if (status === 403 && isContextOverflowRefusal(status, providerCode, parsedMessage)) return { code: "bad_request", message, status, retryable: false, contextOverflow: true, ...extra };
+  if (status === 403 && isModerationFlag(parsedBody)) return { code: "bad_request", message, status, retryable: false, ...extra };
+  // Fireworks answers 412 for a suspended account, "possibly due to reaching the monthly spending limit".
+  if (status === 412 && parsedMessage !== undefined && /\baccount\b.*\bis suspended\b/i.test(parsedMessage)) return { code: "billing", message, status, retryable: false, ...extra };
   if (status === 401 || status === 403 || isFlatCredentialRejection(status, flat)) return { code: "auth", message, status, retryable: false, ...extra };
   if (status === 429) {
     const billing = providerCode !== undefined && BILLING_CODES.has(providerCode);
+    if (resetIn !== undefined && resetIn > LONGEST_RESET_WAITED_OUT_MS) {
+      const at = new Date(Date.now() + resetIn).toISOString();
+      return { code: "rate_limit", message: `${message} — the limit resets at ${at.slice(0, 10)} ${at.slice(11, 16)} UTC`, status, retryable: false, mayFallBack: true, ...extra };
+    }
     return { code: "rate_limit", message, status, retryable: !billing, ...extra };
   }
   if (status === 408) return { code: "timeout", message, status, retryable: true, ...extra };
+  if (status === 500 && parsedMessage !== undefined && PERMANENT_SERVER_FAILURES.some((words) => words.test(parsedMessage))) return { code: "server", message, status, retryable: false, mayFallBack: true, ...extra };
   if (status >= 500) return { code: "server", message, status, retryable: true, ...extra };
   // WS-23 (reasoning-state): a prompt that does not fit the model's window is a CONTEXT OVERFLOW, the
   // one refusal the engine can recover from by compacting -- on every surface, not only Anthropic's
   // (whose adapter recognises its own "prompt is too long" envelope).
-  const parsedMessage = parseProviderErrorMessage(body);
   if (isImageRefusal(status, parsedMessage)) return { code: "bad_request", message, status, retryable: false, imageOverflow: true, ...extra };
   if (isContextOverflowRefusal(status, providerCode, parsedMessage)) return { code: "bad_request", message, status, retryable: false, contextOverflow: true, ...extra };
   if (status >= 400) return { code: "bad_request", message, status, retryable: status === 409, ...extra };
@@ -506,7 +559,8 @@ function messageOf(parsed: unknown, depth: number): string | undefined {
  * unrelated error.
  */
 function isContextOverflowRefusal(status: number, providerCode: string | undefined, message: string | undefined): boolean {
-  if (status !== 400 && status !== 413) return false;
+  // 422 is text-generation-inference's validation status; 403 is Together's (matched on its words only, see the caller).
+  if (status !== 400 && status !== 413 && status !== 422 && status !== 403) return false;
   if (providerCode === "context_length_exceeded") return true;
   if (status === 413 && providerCode === "request_too_large") return true;
   // llama.cpp's server types its refusal (`exceed_context_size_error`).
@@ -538,6 +592,19 @@ const CONTEXT_OVERFLOW_PHRASES: readonly RegExp[] = [
   /too large for model with \d+ maximum context length/i,
   /exceeded model token limit/i,
   /exceeds the available context size/i,
+  // The hosts and local servers (read 2026-12-29, each the server's own sentence): Groq and Cerebras; Fireworks;
+  // text-generation-inference, behind Hugging Face and Together; Cloudflare (code 5021); Ollama's cloud and Ollama;
+  // LM Studio's two engines; vLLM's older releases.
+  /reduce the length of the messages or completion/i,
+  /prompt is too long: \d+, model maximum context length: \d+/i,
+  /`inputs` tokens \+ `max_new_tokens` must be <=/i,
+  /`inputs` must have less than \d+ tokens/i,
+  /exceeded this model context window limit/i,
+  /exceeded max context length/i,
+  /longer than the context length currently available/i,
+  /greater than the context length/i,
+  /loaded with context length of only \d+/i,
+  /longer than the maximum model length of \d+/i,
 ];
 
 /**

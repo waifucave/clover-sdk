@@ -317,6 +317,7 @@ function providerErrorToTurnError(error: ProviderError, committed = false): Prov
     // WS-23: the adapter's own context-overflow verdict, carried as a flag -- the engine's reactive
     // compaction reads it, never the (capped, redacted) message text.
     ...(error.contextOverflow === true ? { contextOverflow: true } : {}),
+    ...(error.mayFallBack === true ? { mayFallBack: true } : {}),
     // Code-mode images: the adapter's verdict that the request was refused for its IMAGES.
     ...(error.imageOverflow === true ? { imageOverflow: true } : {}),
   });
@@ -366,6 +367,7 @@ export function toProviderTurnError(err: unknown, committed = false): ProviderTu
     committed,
     ...(normalized.contextOverflow === true ? { contextOverflow: true as const } : {}),
     ...(normalized.imageOverflow === true ? { imageOverflow: true as const } : {}),
+    ...(normalized.mayFallBack === true ? { mayFallBack: true as const } : {}),
   });
 }
 

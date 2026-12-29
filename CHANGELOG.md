@@ -59,6 +59,29 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Alibaba's China prices record the ordinary tier with the longer ones beside it; several rows charged every prompt at the top tier.
 - Alibaba's international prices follow its list again, with each length tier: several rows charged every prompt at the top tier or at older figures, and Qwen3 VL Plus had no price.
 
+### Hosts and local servers
+
+- Hyperbolic is available again, at its current address with its current models and their prices.
+- Only OpenRouter's `X-RateLimit-Reset` is read as a time; another service's reset header no longer ends a turn early.
+- llama.cpp: a picture its model can't read is not sent ten times over.
+- A session named by its host is never sent to a service as written: only the runtime's own random ids are, anything else goes as its hash.
+- The adapter contract gains one optional field, `mayFallBack` on an error (additive).
+- Baseten answers are no longer cut at 4096 tokens, and a request to Novita names the output limit its API requires, for the models whose maximum Novita publishes.
+- Wafer: cached prompt tokens are counted and priced as cached, and thinking that was asked for is turned on.
+- A limit or a local server's refusal that ends the turn without further tries still lets the fallback model answer.
+- Vercel AI Gateway: Claude models are cached instead of paid for in full on every turn.
+- Vercel AI Gateway: reranking models are no longer listed as ones to chat with.
+- Groq: a tool call it could not read is asked for once more before anything of the answer is shown, and a turn that still fails says what happened and what to do.
+- llama.cpp without tool support, and an Ollama model that doesn't fit the machine or its version, end the turn with the server's words instead of being tried ten times.
+- Groq: Qwen and MiniMax thinking no longer appears inside the answer.
+- Fireworks, Together, Cloudflare, Vercel and OpenCode Zen: a conversation's requests name it, so its cached prefix is found again. Cached tokens Together reports at the top of its usage are counted as cached.
+- A limit that no wait inside a turn lifts ends it at once and says why: OpenRouter's daily free limit (with its reset time), Cloudflare's used-up daily allocation and a suspended Fireworks account. A prompt OpenRouter's moderation flags is no longer reported as a bad key.
+- A local model server that isn't running is reported after about twenty seconds, the while one that is still starting needs, with the address nothing answers at, instead of after ten silent attempts.
+- Model lists: Together's is read (it was empty), without its picture, audio and embedding models, and the context window is read from vLLM and Hugging Face too.
+- A prompt that no longer fits is recognised on Fireworks, Cerebras, Groq, Hugging Face, Together, Cloudflare, Ollama, LM Studio and older vLLM, so the conversation is compacted instead of ending in the same refusal.
+- Fireworks: a catalog model is asked for by its full name (`accounts/fireworks/models/...`), and its model list reads under the same names as the catalog's.
+- Cloudflare Workers AI, Fireworks and NVIDIA: a request names an output limit when the host sets none and the service's own would cut ordinary answers (256 tokens on many Cloudflare models, 2048 on Fireworks, 512 to 2048 on some NVIDIA models). Where the service's own is already large, nothing is named. Cloudflare, DeepInfra, Hugging Face, NVIDIA and Together are sent `max_tokens` on reasoning models too.
+
 ## 0.0.165
 
 - Stopping before a request or during a retry wait now gives speech and model callers the same cancellation code as stopping an active request.

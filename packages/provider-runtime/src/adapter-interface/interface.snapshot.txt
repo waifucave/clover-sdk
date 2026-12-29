@@ -473,6 +473,7 @@ export interface ProviderError {
     noResend?: true;
     contextOverflow?: true;
     imageOverflow?: true;
+    mayFallBack?: true;
 }
 
 // packages/provider-runtime/src/types.ts ProviderErrorCode

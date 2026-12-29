@@ -59,6 +59,8 @@ import { parseSse } from "../../sse.ts";
 import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
 import { carriesToolResultsAt, privilegedHeaders } from "./responses.ts";
 import { cacheControlFor, resolveCacheTtls, type CacheTtl } from "../cache-ttl.ts";
+import { groqToolRetry } from "./groq-tool-retry.ts";
+import { hostListing, hostOutputDefault, hostRequestFields, hostTakesMaxTokensOnly, hostWireModel } from "./hosts.ts";
 import {
   EventQueue,
   asBlocks,
@@ -831,7 +833,7 @@ export function chatReasoningParameterFor(providerId: string): ChatReasoningPara
 const MAX_TOKENS_HOSTS = new Set(["cohere", "deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding", "stepfun", "stepfun-intl", "iflytek", "sparkdesk", "internlm", "siliconflow", "siliconflow-cn", "longcat", "sarvam", "sensenova"]);
 
 function budgetFieldFor(providerId: string, descriptor: WinterModelDescriptor | undefined): "max_tokens" | "max_completion_tokens" {
-  if (MAX_TOKENS_HOSTS.has(providerId)) return "max_tokens";
+  if (MAX_TOKENS_HOSTS.has(providerId) || hostTakesMaxTokensOnly(providerId)) return "max_tokens";
   return descriptor?.reasoning !== undefined ? "max_completion_tokens" : "max_tokens";
 }
 
@@ -910,9 +912,13 @@ export function buildChatBody(
   const tools = mapChatTools(req.tools);
   const providerId = opts.providerId ?? descriptor?.providerId ?? "";
   const budget = outputBudgetFor(req.maxOutputTokens, providerId, descriptor);
+  // A host that answers with a small default of its own when no limit is asked (`./hosts.ts`).
+  const budgetField = budgetFieldFor(providerId, descriptor);
+  const hostLimit = req.maxOutputTokens !== undefined || budget !== undefined || descriptor?.unsupportedParameters.includes(budgetField) ? undefined : hostOutputDefault(providerId, req.model, descriptor, [messages, tools]);
   return {
-    model: req.model,
+    model: hostWireModel(providerId, req.model),
     messages,
+    ...hostRequestFields(providerId, req),
     stream: streamsAnswer(providerId, tools.length),
     // Mistral's ChatCompletionRequest has no stream_options. Other surfaces opt into the usage tail.
     ...(streamsAnswer(providerId, tools.length) && !THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
@@ -922,7 +928,7 @@ export function buildChatBody(
     // Cohere's Compatibility API names no `tool_choice`, so the default choice is left unsaid there.
     ...(tools.length > 0 ? { tools, ...(providerId === "cohere" && mapChatToolChoice(req.toolChoice) === "auto" ? {} : { tool_choice: mapChatToolChoice(req.toolChoice, descriptor?.unsupportedParameters, providerId, saysThinkingOff(chatThinkingFields(providerId, descriptor, req.thinking, replayExposedReasoning))) }) } : {}),
     ...(reasoning.enabled && reasoning.effort !== undefined ? (opts.reasoningParameter === "reasoning-object" ? { reasoning: { effort: reasoning.effort } } : { reasoning_effort: reasoning.effort }) : {}),
-    ...(budget !== undefined ? { [budget.field]: budget.value } : {}),
+    ...(budget !== undefined ? { [budget.field]: budget.value } : hostLimit !== undefined ? { [budgetField]: hostLimit } : {}),
     // Whether to think at all, where that is a field of its own (`./thinking-switch.ts`).
     ...chatThinkingFields(providerId, descriptor, req.thinking, replayExposedReasoning),
     // 2026-10-29: the replayed reasoning is read only when asked for (see `chatPreserveThinkingFor`).
@@ -1055,6 +1061,7 @@ export class ChatStreamMapper {
       // 0.0.56 (W5): `prompt_tokens_details.cache_write_tokens` -- OpenRouter: "tokens written to cache, returned only for
       // models with explicit caching and cache write pricing" (https://openrouter.ai/docs/use-cases/usage-accounting) -- a
       // subset of `prompt_tokens`, like the reads. DeepSeek reports its cache hits under its own name.
+      // Some Together models put `cached_tokens` at the top of `usage` (https://docs.together.ai/docs/inference/chat/prompt-caching).
       // StepFun states its hits as `cached_tokens` beside `prompt_tokens`, with no details object
       // (https://platform.stepfun.ai/docs/en/api-reference/chat/chat-completion-create, read 2026-12-29).
       const hits = typeof u.prompt_cache_hit_tokens === "number" ? u.prompt_cache_hit_tokens : typeof u.cached_tokens === "number" ? u.cached_tokens : undefined;
@@ -1327,6 +1334,7 @@ export async function* chatTurn(
   fallbackBaseUrl: string | undefined,
   urlFor: (endpoint: ResolvedEndpoint) => string,
   extraProtocolHeaders: Record<string, string> = {},
+  extraBody: Record<string, unknown> = {},
 ): AsyncIterable<ProviderEvent> {
   const queue = new EventQueue();
   const policy = makeRetryPolicy(options);
@@ -1384,8 +1392,8 @@ export async function* chatTurn(
       userSupplied: ctx.connection.headers,
     });
     url = urlFor(endpoint);
-    body = JSON.stringify(
-      buildChatBody(withReadablePictures(completeToolRounds(req, ctx, "chat"), ctx.connection.providerId), reasoning, descriptor, captureExposed, {
+    body = JSON.stringify({
+      ...buildChatBody(withReadablePictures(completeToolRounds(req, ctx, "chat"), ctx.connection.providerId), reasoning, descriptor, captureExposed, {
         providerId: ctx.connection.providerId,
         toolResultImages: chatToolResultImagesFor(ctx.connection.providerId),
         replayReasoningDetails: captureDetails,
@@ -1397,7 +1405,8 @@ export async function* chatTurn(
         anthropicCacheControl: openRouterAnthropicCaching(ctx.connection.providerId, descriptor),
         reasoningParameter,
       }),
-    );
+      ...extraBody,
+    });
   } catch (err) {
     yield errorEvent(err);
     return;
@@ -1490,11 +1499,12 @@ export function createChatCompletionsAdapter(options: ChatTurnOptions): Provider
       const endpoint = resolveEndpoint(ctx, options, vendorFallbackFor(ctx));
       const auth = await resolveAuth(ctx, options.authStyle ?? "bearer");
       const headers = buildHeaders({ policy: endpoint.policy, protocol: { accept: "application/json", ...auth.headers }, privileged: privilegedHeaders(options), identity: identityFor(options, ctx), userSupplied: ctx.connection.headers });
-      return fetchOpenAiModels(ctx, endpoint, headers, options);
+      return hostListing(ctx.connection.providerId, await fetchOpenAiModels(ctx, endpoint, headers, options));
     },
 
     streamTurn: withHistoryRecovery("openai", (req, ctx) => {
-      return chatTurn(req, ctx, options, vendorFallbackFor(ctx), (endpoint) => `${endpoint.baseUrl}/chat/completions`);
+      const send = (extraBody?: Record<string, unknown>) => chatTurn(req, ctx, options, vendorFallbackFor(ctx), (endpoint) => `${endpoint.baseUrl}/chat/completions`, {}, extraBody);
+      return ctx.connection.providerId === "groq" ? groqToolRetry(send) : send();
     }),
 
     mapEffort(effort: TurnRequest["effort"], model: WinterModelDescriptor) {
