@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Hosts and local servers
 
+- Wafer: cached prompt tokens are counted and priced as cached, and thinking that was asked for is turned on.
 - A limit or a local server's refusal that ends the turn without further tries still lets the fallback model answer.
 - Vercel AI Gateway: Claude models are cached instead of paid for in full on every turn.
 - Vercel AI Gateway: reranking models are no longer listed as ones to chat with.
