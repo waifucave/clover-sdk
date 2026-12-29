@@ -16,7 +16,7 @@ import { estimatePromptTokens } from "./token-estimate.ts";
  *   - https://docs.api.nvidia.com/nim/reference/mistralai-mistral-large-4-1t-a52b-infer (per-model schema)
  *   - https://docs.together.ai/reference/chat-completions
  */
-const MAX_TOKENS_ONLY_HOSTS: ReadonlySet<string> = new Set(["cloudflare-workers-ai", "deepinfra", "huggingface", "nvidia", "together"]);
+const MAX_TOKENS_ONLY_HOSTS: ReadonlySet<string> = new Set(["cloudflare-workers-ai", "deepinfra", "huggingface", "novita", "nvidia", "together"]);
 
 export function hostTakesMaxTokensOnly(providerId: string): boolean {
   return MAX_TOKENS_ONLY_HOSTS.has(providerId);
@@ -82,6 +82,14 @@ function smallDefault(providerId: string, model: string, descriptor: WinterModel
     // "max_tokens will be lowered to fit in the context window" (.../api-reference/post-chatcompletions).
     case "fireworks":
       return { gives: 2048, ask: Math.min(32_768, stated ?? (window === undefined ? 16_384 : 32_768)), hostFits: true };
+    // "Default: 4096", thinking included; "the model's output limit and remaining context can reduce" what is asked
+    // (https://docs.baseten.co/reference/inference-api/chat-completions).
+    case "baseten":
+      return { gives: 4096, ask: Math.min(32_768, stated ?? 16_384), hostFits: true };
+    // `max_tokens` is required, and lowered to fit the window by default
+    // (https://docs.novita.ai/api-reference/model-apis-llm-create-chat-completion).
+    case "novita":
+      return { gives: 0, ask: stated ?? 16_384, hostFits: true };
     default:
       return undefined;
   }

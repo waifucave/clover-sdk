@@ -85,6 +85,19 @@ describe("the output limit a host is told", () => {
     expect(body["max_tokens"] ?? body["max_completion_tokens"]).toBe(32_768);
   });
 
+  test("Baseten is not left at its 4096, thinking included", async () => {
+    // "Default: 4096" (https://docs.baseten.co/reference/inference-api/chat-completions).
+    const body = await sent("baseten", "deepseek-ai/DeepSeek-V3");
+    expect(body["max_tokens"] ?? body["max_completion_tokens"]).toBe(16_384);
+  });
+
+  test("Novita, which requires `max_tokens`, is given the model's own maximum", async () => {
+    // Required, and lowered to fit the window (https://docs.novita.ai/api-reference/model-apis-llm-create-chat-completion).
+    expect((await sent("novita", "moonshotai/kimi-k2.6"))["max_tokens"]).toBe(262_144);
+    expect((await sent("novita", "moonshotai/kimi-k3.1-pro", { maxOutputTokens: 500 }))["max_tokens"]).toBe(500);
+    expect((await sent("novita", "moonshotai/kimi-k3.1-pro"))["max_tokens"]).toBe(16_384);
+  });
+
   // `max_tokens`' "default" and "maximum" on each model's own page, docs.api.nvidia.com/nim/reference/<model>-infer.
   test("an NVIDIA model that answers long by itself is told nothing", async () => {
     for (const model of ["moonshotai/kimi-k2.6", "moonshotai/kimi-k3", "nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "z-ai/glm-5.2", "minimaxai/minimax-m2.7", "openai/gpt-oss-120b", "deepseek-ai/deepseek-v4.1-flash"]) {
