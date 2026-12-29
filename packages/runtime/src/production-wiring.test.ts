@@ -199,9 +199,9 @@ describe("T8 production wiring: the guards it carries", () => {
         // 0.0.80: the row's hand-set class for the read-before-edit rule.
         strength: "strong",
       });
-      // Sonnet 5: effort via output_config, but neither per-message effort nor tool search -- only the
-      // WS-24 live-probe evidence that it takes a call to a tool absent from `tools`.
-      expect(wiring.engineOptions.describeModel("anthropic/claude-sonnet-5")?.wire).toEqual({ undeclaredToolCalls: true });
+      // Sonnet 5: effort via output_config and tools loaded on demand (the tool search page, 2026-12-29),
+      // but no per-message effort; the WS-24 live-probe evidence says it takes a call to a tool absent from `tools`.
+      expect(wiring.engineOptions.describeModel("anthropic/claude-sonnet-5")?.wire).toEqual({ deferredToolLoading: true, undeclaredToolCalls: true });
       // Sonnet 5.5 (2026-09-29): Opus 5.5's wire features -- per-message effort, tool search, mid-conversation
       // system messages and inline tool changes -- on both first-party providers, with its own default
       // effort (`high`). No `undeclaredToolCalls`: that is live-probe evidence only, and no probe has run on it.
