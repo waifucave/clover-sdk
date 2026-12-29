@@ -345,6 +345,28 @@ describe("the coding agent over ACP", () => {
 });
 
 describe("the JSON-RPC peer", () => {
+  test("a notification handler that rejects is reported like one that throws", async () => {
+    const stray: unknown[] = [];
+    const onStray = (err: unknown): void => void stray.push(err);
+    process.on("unhandledRejection", onStray);
+    try {
+      const reported: string[] = [];
+      const peer = new RpcPeer({
+        write: () => {},
+        onNotification: async () => {
+          throw new Error("the note could not be kept");
+        },
+        onBadLine: (reason) => void reported.push(reason),
+      });
+      peer.feed('{"jsonrpc":"2.0","method":"note/added"}\n');
+      await new Promise((r) => setTimeout(r, 50));
+      expect(reported).toEqual(["the note/added handler threw: the note could not be kept"]);
+      expect(stray).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onStray);
+    }
+  });
+
   test("a request whose signal is already aborted is refused and not sent", async () => {
     const sent: string[] = [];
     const peer = new RpcPeer({ write: (line) => void sent.push(line) });
