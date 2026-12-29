@@ -18288,7 +18288,7 @@
           ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — current Gemini Developer API Standard tier for this model; the one-rate schema records the listed text/image/video or <=200K tier. standard prompts at or below 200K tokens; above 200K is $4.00 input, $18.00 output, and $0.40 cache read (retrieved 2026-09-19). — https://ai.google.dev/gemini-api/docs/pricing (read 2026-12-29): over 200k prompt tokens, $4 input, $18 output, $0.40 cached",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — current Gemini Developer API Standard tier for this model; the one-rate schema records the listed text/image/video or <=200K tier. standard prompts at or below 200K tokens; above 200K is $4.00 input, $18.00 output, and $0.40 cache read (retrieved 2026-09-19). — https://aistudio.google.com/docs/pricing (read 2026-12-29): over 200k prompt tokens, $4 input, $18 output, $0.40 cached",
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
@@ -18422,7 +18422,7 @@
             }
           },
           "source": "official-doc",
-          "sourceRef": "https://ai.google.dev/gemini-api/docs/generate-content/thinking — gemini-3.7-flash supports thinkingLevel low/medium/high; default medium (read 2026-09-25); https://docs.cloud.google.com/vertex-ai/generative-ai/docs/thinking (read 2026-11-24): \"The `thinking_budget` parameter is deprecated for Gemini 3 and later models\". The enum spellings are generateContent's",
+          "sourceRef": "https://ai.google.dev/gemini-api/docs/generate-content/thinking — gemini-3.7-flash supports thinkingLevel low/medium/high; default medium (read 2026-09-25); https://docs.cloud.google.com/vertex-ai/generative-ai/docs/thinking (read 2026-11-24): \"The `thinking_budget` parameter is deprecated for Gemini 3 and later models\". The enum spellings are generateContent's; https://aistudio.google.com/docs/deprecations (read 2026-12-29): the endpoint routes to gemini-3.8-flash, which https://aistudio.google.com/docs/thinking (read 2026-12-29) gives levels low/medium/high",
           "confidence": "declared",
           "observedAt": "2026-12-29T00:00:00Z"
         }
@@ -29895,7 +29895,7 @@
             }
           },
           "source": "official-doc",
-          "sourceRef": "https://ai.google.dev/gemini-api/docs/generate-content/thinking — gemini-3.5-flash supports thinkingLevel minimal/low/medium/high; default medium (read 2026-09-25); https://docs.cloud.google.com/vertex-ai/generative-ai/docs/thinking (read 2026-11-24): \"The `thinking_budget` parameter is deprecated for Gemini 3 and later models\". The enum spellings are generateContent's",
+          "sourceRef": "https://ai.google.dev/gemini-api/docs/generate-content/thinking — gemini-3.5-flash supports thinkingLevel minimal/low/medium/high; default medium (read 2026-09-25); https://docs.cloud.google.com/vertex-ai/generative-ai/docs/thinking (read 2026-11-24): \"The `thinking_budget` parameter is deprecated for Gemini 3 and later models\". The enum spellings are generateContent's; https://aistudio.google.com/docs/deprecations (read 2026-12-29): the endpoint routes to gemini-3.6-flash, which https://aistudio.google.com/docs/thinking (read 2026-12-29) gives levels minimal/low/medium/high",
           "confidence": "declared",
           "observedAt": "2026-12-29T00:00:00Z"
         }
@@ -29996,7 +29996,7 @@
             }
           },
           "source": "official-doc",
-          "sourceRef": "https://ai.google.dev/gemma/docs/core/gemma_on_gemini_api (read 2026-12-29): Gemma 4's thinking is controlled with a thinking level, \"high\" to enable it and \"minimal\" to disable it; the enum spellings are generateContent's",
+          "sourceRef": "https://gemma.ai/deployment/gemini-api/ (where https://ai.google.dev/gemma/docs/core/gemma_on_gemini_api redirects; read 2026-12-29): Gemma 4's thinking is controlled with a thinking level, \"high\" to enable it and \"minimal\" to disable it; the enum spellings are generateContent's",
           "confidence": "declared",
           "observedAt": "2026-12-29T00:00:00Z"
         }
@@ -30076,7 +30076,7 @@
             }
           },
           "source": "official-doc",
-          "sourceRef": "https://ai.google.dev/gemma/docs/core/gemma_on_gemini_api (read 2026-12-29): Gemma 4's thinking is controlled with a thinking level, \"high\" to enable it and \"minimal\" to disable it; the enum spellings are generateContent's",
+          "sourceRef": "https://gemma.ai/deployment/gemini-api/ (where https://ai.google.dev/gemma/docs/core/gemma_on_gemini_api redirects; read 2026-12-29): Gemma 4's thinking is controlled with a thinking level, \"high\" to enable it and \"minimal\" to disable it; the enum spellings are generateContent's",
           "confidence": "declared",
           "observedAt": "2026-12-29T00:00:00Z"
         }
@@ -31060,7 +31060,7 @@
           ]
         },
         "source": "official-doc",
-        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.1 Pro Preview: Standard paid tier <=200k prompt tokens; >200k $4/$18/$0.40; USD per 1M input/output/cache-read tokens — https://ai.google.dev/gemini-api/docs/pricing (read 2026-12-29): over 200k prompt tokens, $4 input, $18 output, $0.40 cached",
+        "sourceRef": "https://ai.google.dev/gemini-api/docs/pricing — Gemini 3.1 Pro Preview: Standard paid tier <=200k prompt tokens; >200k $4/$18/$0.40; USD per 1M input/output/cache-read tokens — https://aistudio.google.com/docs/pricing (read 2026-12-29): over 200k prompt tokens, $4 input, $18 output, $0.40 cached",
         "confidence": "declared",
         "observedAt": "2026-09-25T08:40:00Z"
       },

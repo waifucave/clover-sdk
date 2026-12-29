@@ -1931,10 +1931,7 @@ describe("review round 1 — the three Importants, pinned where they broke", () 
     }
   });
 
-  test("the four Vertex MaaS partner rows are not offered: no path reaches them", () => {
-    // Google serves open models on `endpoints/openapi/chat/completions` under `publisher/name-maas` ids
-    // (https://docs.cloud.google.com/vertex-ai/generative-ai/docs/maas/call-open-model-apis); these rows name no
-    // id of Google's, and the `vertex` adapter speaks GenerateContent only.
+  test("the four Vertex MaaS partner rows are not offered", () => {
     for (const id of ["DeepSeek-V4-Pro", "DeepSeek-V4-Flash", "GLM-5.1-FP8", "Qwen3.6-35B-A3B"]) {
       const row = catalog.models.find((m) => m.key === `vertex/${id}`)!;
       expect([id, row.status]).toEqual([id, "blocked"]);
