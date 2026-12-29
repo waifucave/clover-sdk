@@ -1,6 +1,6 @@
 // The Asian makers that run one site per region, each with its own accounts and keys: every row points at its own site's host.
 import { describe, expect, test } from "bun:test";
-import { loadCatalog } from "./index.ts";
+import { loadCatalog, modelEnded, successorOf } from "./index.ts";
 
 const catalog = loadCatalog();
 const api = (id: string) => catalog.providers.find((p) => p.id === id)?.defaultEndpoints["api"];
@@ -32,5 +32,13 @@ describe("SiliconFlow China", () => {
   test("is offered at its own host, with its models discovered", () => {
     expect([api("siliconflow-cn"), api("siliconflow")]).toEqual(["https://api.siliconflow.cn/v1", "https://api.siliconflow.com/v1"]);
     expect(catalog.providers.find((p) => p.id === "siliconflow-cn")?.modelDiscovery).toBe("openai-models");
+  });
+});
+
+// "Removed", and the API rejects it: https://docs.sarvam.ai/api-reference-docs/getting-started/models
+describe("Sarvam 30B", () => {
+  test("is ended, with Sarvam 105B in its place", () => {
+    const row = catalog.models.find((m) => m.key === "sarvam/sarvam-30b")!;
+    expect([modelEnded(row), successorOf(catalog, "sarvam/sarvam-30b")?.upstreamId]).toEqual([true, "sarvam-105b"]);
   });
 });

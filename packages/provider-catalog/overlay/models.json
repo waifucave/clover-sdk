@@ -100274,7 +100274,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "maxOutputTokens": {
         "value": 4096,
         "source": "official-doc",
@@ -100297,6 +100297,13 @@
         ],
         "defaultEffort": "low",
         "continuation": "none"
+      },
+      "successor": {
+        "value": "sarvam-105b",
+        "source": "official-doc",
+        "sourceRef": "https://docs.sarvam.ai/api-reference-docs/getting-started/models (read 2026-12-29): sarvam-30b is removed and rejected by the API; migrate to sarvam-105b",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       }
     },
     {
