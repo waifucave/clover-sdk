@@ -1,7 +1,8 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { WinterSDKError } from "./errors.ts";
 import type { GuidedQueryClaim } from "./guided-query-preparation.ts";
 
@@ -101,6 +102,37 @@ function textChunks(stream: NodeJS.ReadableStream): AsyncIterable<string> {
   })();
 }
 
+/** Linux takes no single argument over 128 KiB; a config near that travels in a file instead. */
+const MAX_CONFIG_ARGUMENT_BYTES = 100_000;
+
+/**
+ * The arguments a LOCAL child is started with: the ones given, but for a `--config-json` too long for a command line
+ * (a long system prompt), which becomes `--config-file <path>`. The file is in a folder of its own, both readable by
+ * their owner only; the runtime removes them once it has read them (runtime/src/config-file.ts), and `drop` does when
+ * the child never got that far. A host's own `spawnClaudeCodeProcess` always gets the whole `--config-json`.
+ */
+function childArguments(args: string[]): { args: string[]; drop(): void } {
+  const at = args.indexOf("--config-json");
+  const config = at === -1 ? undefined : args[at + 1];
+  if (config === undefined || Buffer.byteLength(config) <= MAX_CONFIG_ARGUMENT_BYTES) return { args, drop() {} };
+  const folder = mkdtempSync(join(tmpdir(), "winter-config-")); // 0700
+  const drop = (): void => {
+    try {
+      rmSync(folder, { recursive: true, force: true });
+    } catch {
+      /* nothing more can be done about it here */
+    }
+  };
+  const path = join(folder, "config.json");
+  try {
+    writeFileSync(path, config, { mode: 0o600, flag: "wx" });
+  } catch (err) {
+    drop();
+    throw err;
+  }
+  return { args: [...args.slice(0, at), "--config-file", path, ...args.slice(at + 2)], drop };
+}
+
 // Real child via node:child_process (Node ≥18-safe; no Bun-only APIs — packages/sdk ships to
 // consumers running plain Node, WS-02 global constraints).
 export function defaultSpawn(opts: SpawnRuntimeOptions): SpawnedRuntimeProcess {
@@ -110,7 +142,8 @@ export function defaultSpawn(opts: SpawnRuntimeOptions): SpawnedRuntimeProcess {
   // wrapper (query.ts) already implements its own explicit SIGTERM→SIGKILL escalation via kill(),
   // so Node's built-in abort-kill path is redundant here and is the crash trigger being removed. A
   // custom spawnClaudeCodeProcess hook still receives the field and may choose to honor it itself.
-  const child = spawn(opts.command, opts.args, {
+  const { args, drop } = childArguments(opts.args);
+  const child = spawn(opts.command, args, {
     cwd: opts.cwd,
     // The runtime's parent is THIS process: say so (see `SpawnRuntimeOptions.hostPidEnv`).
     env: opts.hostPidEnv !== undefined ? { ...opts.env, [opts.hostPidEnv]: String(process.pid) } : opts.env,
@@ -123,6 +156,7 @@ export function defaultSpawn(opts: SpawnRuntimeOptions): SpawnedRuntimeProcess {
     resolveExited = resolve;
   });
   child.on("close", (code, signal) => {
+    drop();
     if (exitedSettled) return;
     exitedSettled = true;
     resolveExited({ code, signal });
@@ -135,6 +169,7 @@ export function defaultSpawn(opts: SpawnRuntimeOptions): SpawnedRuntimeProcess {
   // with a synthetic, clearly-non-clean pair so query.ts's exit-before-init / unexpected-death
   // mapping (WS-04 §6.1) produces the typed error once its stdio streams end (see textChunks above).
   child.on("error", (err) => {
+    if (child.pid === undefined) drop();
     if (!exitedSettled) {
       exitedSettled = true;
       // The system answers ENOENT for a missing working directory too, and names the program.
