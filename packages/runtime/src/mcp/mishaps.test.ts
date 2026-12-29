@@ -75,6 +75,25 @@ describe("a stdio MCP server on a bad day", () => {
     });
   }, TEST_MS);
 
+  test("a server that is switched off stays disabled when its process exits, and starts again when switched on", async () => {
+    await withServer("switchedoff", "ok", async ({ lifecycle, pid, call }) => {
+      await lifecycle.controlSeam.toggle("switchedoff", false);
+      const first = pid();
+      const states: string[] = [];
+      lifecycle.stateSource.subscribe(([state]) => void states.push(state!.state));
+      process.kill(first, "SIGKILL");
+      await until(() => !isRunning(first));
+      await new Promise((resolve) => setTimeout(resolve, 300)); // time for the exit to be noticed
+      expect(lifecycle.stateSource.snapshot()[0]).toMatchObject({ state: "disabled", toolNames: expect.arrayContaining(["echo"]) });
+      expect(lifecycle.stateSource.snapshot()[0]!.error).toBeUndefined();
+      expect(states).toEqual([]);
+      await lifecycle.controlSeam.toggle("switchedoff", true);
+      expect(lifecycle.stateSource.snapshot()[0]!.state).toBe("connected");
+      expect(pid()).not.toBe(first);
+      expect((await call("echo")).output).toBe("hi");
+    });
+  }, TEST_MS);
+
   test("a result that carries only structured content reaches the model as that content", async () => {
     await withServer("structured", "ok", async ({ call }) => {
       expect((await call("structured")).output).toBe('{"answer":42}');

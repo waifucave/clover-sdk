@@ -59,7 +59,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Several prompts sent together with the input then closed: an agent started by a later one is waited for and its report reaches the model. It was stopped at the session's end.
 - A process that ends in the middle of writing a compaction loses nothing: the boundary and its summary are written together, and a boundary without a summary no longer cuts the resumed conversation.
 - MCP: a server that connects but whose tool list cannot be read no longer leaves its process running.
-- MCP: a server whose process exits while connected is reported as failed, with the last it wrote to stderr, and its tools are withdrawn until it is reconnected; the call that met it says so.
+- MCP: a server whose process exits while connected is reported as failed, with the last it wrote to stderr, and its tools are withdrawn until it is reconnected; the call that met it says so. A server that is switched off stays disabled when its process exits, and is started again when it is switched on.
 - MCP: a tool result that carries only structured content reaches the model as that JSON instead of as an empty answer.
 - MCP: when a stdio server that fails to connect has printed something other than protocol messages on stdout, the failure quotes the first such line and says where logs belong.
 - MCP: the text of a failed call or connection (an HTTP error page, a JSON-RPC error message) is cut at 10,000 characters, with a note of its full length.
