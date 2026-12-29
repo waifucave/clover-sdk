@@ -50,7 +50,7 @@ import type { DefaultChildEngineFactoryOptions } from "./subagents/register-defa
 import { resolveOutputStyle, type PluginOutputStyleSource } from "./context/output-styles.ts";
 import { isAuthoredPromptRegion } from "./context/assembler.ts";
 import { loadPlugins } from "./plugins/loader.ts";
-import { resolveEnabledPlugins } from "./plugins/installed.ts";
+import { describeUnresolvedEnabledPlugins, resolveEnabledPlugins } from "./plugins/installed.ts";
 import { pluginAgentDefinitions, pluginCommandContributions, pluginInitInfo, pluginSkillContributions } from "./plugins/bundle.ts";
 import { SkillIndex } from "./skills/store.ts";
 import { buildSkillListing, type SkillOverrides } from "./skills/listing.ts";
@@ -972,6 +972,8 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // a second pass here.
   const pluginsRoot = pluginCacheDir ?? join(storeHome ?? winterHome, "plugins");
   const enabledPluginRecords = resolveEnabledPlugins(pluginsRoot, asEnabledPlugins(effective["enabledPlugins"]));
+  // An enabled plugin that could not be found, and an install registry that cannot be read, are said.
+  for (const warning of describeUnresolvedEnabledPlugins(pluginsRoot, asEnabledPlugins(effective["enabledPlugins"]), enabledPluginRecords)) warnings.push(warning);
   const resolvedPluginConfigs: SdkPluginConfig[] = enabledPluginRecords.map((record) => ({ type: "local", path: record.installPath }));
   const plugins = loadPlugins([...(config.plugins ?? []), ...resolvedPluginConfigs], { cwd: config.cwd, brand });
   for (const rejection of plugins.rejected) {

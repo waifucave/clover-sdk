@@ -216,3 +216,39 @@ export function resolveEnabledPlugins(pluginsRoot: string, enabled: Record<strin
   }
   return out;
 }
+
+/**
+ * What `resolveEnabledPlugins` passed over without loading, one line each, for the session's warnings:
+ * an install registry that is there but cannot be read as one, and every plugin the settings turn on
+ * that resolved to nothing (`resolved` is that function's own result for the same arguments).
+ */
+export function describeUnresolvedEnabledPlugins(pluginsRoot: string, enabled: Record<string, boolean> | undefined, resolved: readonly PluginRecord[]): string[] {
+  if (enabled === undefined) return [];
+  const wanted = Object.entries(enabled).filter(([, isEnabled]) => isEnabled === true).map(([key]) => key);
+  if (wanted.length === 0) return [];
+  const warnings: string[] = [];
+  const registryPath = join(pluginsRoot, "installed_plugins.json");
+  let raw: string | undefined;
+  try {
+    raw = readSourceFileSync(registryPath, "utf8");
+  } catch {
+    raw = undefined; // absent or unreadable: every enabled plugin is then simply not installed
+  }
+  if (raw !== undefined) {
+    let parsed: unknown;
+    let problem: string | undefined;
+    try {
+      parsed = JSON.parse(stripByteOrderMark(raw));
+    } catch (err) {
+      problem = `is not valid JSON (${err instanceof Error ? err.message : String(err)})`;
+    }
+    const plugins = typeof parsed === "object" && parsed !== null ? (parsed as RawInstalledPluginsFile).plugins : undefined;
+    if (problem === undefined && (typeof plugins !== "object" || plugins === null || Array.isArray(plugins))) problem = 'has no "plugins" object';
+    if (problem !== undefined) warnings.push(`the plugin install registry ${registryPath} ${problem}, so no installed plugin could be found through it`);
+  }
+  const found = new Set(resolved.map((record) => record.id));
+  for (const key of wanted) {
+    if (!found.has(key)) warnings.push(`plugin "${key}" is enabled in settings but is not installed, so it was not loaded`);
+  }
+  return warnings;
+}
