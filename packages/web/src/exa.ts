@@ -455,6 +455,21 @@ function normalizeKey(answer: ExaKeyResolution): KeyAnswer {
   return { status: "missing" };
 }
 
+const ABORTED = Symbol("aborted");
+
+/** `work`'s answer, or `ABORTED` when the signal comes first (the work is then left to end by itself). */
+function orAborted<T>(work: T | Promise<T>, signal: AbortSignal | undefined): Promise<T | typeof ABORTED> {
+  const pending = Promise.resolve(work);
+  if (signal === undefined) return pending;
+  pending.catch(() => {});
+  return new Promise<T | typeof ABORTED>((resolve, reject) => {
+    const onAbort = (): void => resolve(ABORTED);
+    if (signal.aborted) return onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
 export function createExaSearchClient(options: ExaSearchClientOptions = {}): ExaSearchClient {
   const state = options.state ?? sharedExaBackendState;
   const now = options.now ?? Date.now;
@@ -667,7 +682,10 @@ export function createExaSearchClient(options: ExaSearchClientOptions = {}): Exa
         secret = { status: "found", key: foundKey };
       } else {
         try {
-          secret = normalizeKey(options.resolveKey === undefined ? undefined : await options.resolveKey());
+          const answer = options.resolveKey === undefined ? undefined : await orAborted(options.resolveKey(), signal);
+          // The caller left while the key was looked for: its late answer is dropped.
+          if (answer === ABORTED) return { ok: false, code: "aborted", message: "the search was interrupted" };
+          secret = normalizeKey(answer);
         } catch (err) {
           // A resolver that throws must not throw out of `search()`. Its error's NAME only.
           secret = { status: "unreadable", message: `the key resolver failed with ${err instanceof Error ? err.name : "an unknown error"}` };

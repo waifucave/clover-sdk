@@ -258,6 +258,17 @@ describe("Exa client, built-in transport", () => {
     });
   });
 
+  test("a key resolver that never answers ends with the signal", async () => {
+    await withFake({ gate: rateLimited }, async (endpoint) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 100);
+      const search = client(endpoint, { resolveKey: () => new Promise<string>(() => {}) }).search({ query: "q" }, { signal: controller.signal });
+      const result = await Promise.race([search, new Promise<"still waiting">((resolve) => setTimeout(() => resolve("still waiting"), 2_000))]);
+      assert.notEqual(result, "still waiting");
+      assert.equal(typeof result === "object" && !result.ok && result.code, "aborted");
+    });
+  });
+
   test("an SSE response is read up to the matching JSON-RPC response, without waiting for the stream to end", async () => {
     await withFake({ sse: true }, async (endpoint) => {
       const started = Date.now();
