@@ -90,6 +90,7 @@ import { createHostBrokeredMcpOAuthStore, mcpOAuthTestStoreEnvName, resolveSessi
 import type { Provider } from "./engine.ts";
 import type { ClassifierInterface } from "./permissions/auto/engine.ts";
 import { WinterProviderResolutionError } from "@waifucave/clover-provider-runtime";
+import type { CredentialRef } from "@waifucave/clover-agent-sdk";
 import { redactCredentialRef } from "./provider/selection.ts";
 // WS-13c (P6.6): the family layer. `slots.ts` is Lane A's resolver, `family-listing.ts` Lane C's
 // listing builder, `validateModelSlots` Lane B's whole-set validator -- one wiring composes all
@@ -1515,7 +1516,14 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
     if (rowKey === undefined) return false; // a provider with no rows can serve nothing anyway
     const resolvedRow = providerWiring.registry.resolve({ model: rowKey });
     if (resolvedRow instanceof WinterProviderResolutionError) return false;
-    const material = providerWiring.describeTargetMaterial(resolvedRow);
+    let material;
+    try {
+      material = providerWiring.describeTargetMaterial(resolvedRow);
+    } catch (err) {
+      // A per-tenant provider this session has no address for can serve nothing here: the same answer as no credential.
+      if (err instanceof WinterProviderResolutionError && err.code === "endpoint-required") return false;
+      throw err;
+    }
     // Only a `provider-record` target needs a store lookup; `route`/`session` material IS configured
     // (and a keyless `local-none` provider's `{ kind: "none" }` ref is a real, sufficient answer).
     if (material.source !== "provider-record") return true;
@@ -2095,7 +2103,34 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
         // the spawn commits: a child that would only discover the missing key at its first
         // generation is a child that fails after the parent already delegated to it. The probe reads
         // presence only; the material itself never leaves the store (R6-10).
-        const material = providerWiring.describeTargetMaterial(resolvedChild);
+        /** A child that can't be built: its first generation lands on R6-F with no request anywhere. */
+        const refusedChild = (refusal: WinterProviderResolutionError, reason: string, authRefKind?: CredentialRef["kind"]) => ({
+          refused: { providerId: resolvedChild.providerId, modelKey: resolvedChild.modelKey, reason },
+          provider: {
+            async generate(): Promise<never> {
+              throw refusal;
+            },
+          },
+          identity: {
+            providerId: resolvedChild.providerId,
+            modelKey: resolvedChild.modelKey,
+            family: String(resolvedChild.adapter.family),
+            ...(resolvedChild.continuationDomain !== undefined ? { continuationDomain: resolvedChild.continuationDomain } : {}),
+            adapterId: resolvedChild.adapterId,
+            adapterVersion: resolvedChild.adapter.version,
+            catalogVersion: resolvedChild.catalogVersion,
+            ...(authRefKind !== undefined ? { authRefKind } : {}),
+          },
+        });
+        let material;
+        try {
+          material = providerWiring.describeTargetMaterial(resolvedChild);
+        } catch (err) {
+          // A per-tenant provider this session has no address for: refused like a missing credential.
+          if (!(err instanceof WinterProviderResolutionError) || err.code !== "endpoint-required") throw err;
+          recordCredentialPresence(resolvedChild.providerId, false);
+          return refusedChild(err, err.message);
+        }
         if (material.source === "provider-record") {
           let present = false;
           try {
@@ -2113,24 +2148,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
             // shape an unresolvable session model gets. Its first generation lands on R6-F with NO
             // request anywhere: never the parent's provider with the foreign key on the parent's wire.
             const refusal = new WinterProviderResolutionError("no-credential-for-provider", `no credential is configured for provider "${resolvedChild.providerId}": ${reason}`);
-            return {
-              refused: { providerId: resolvedChild.providerId, modelKey: resolvedChild.modelKey, reason },
-              provider: {
-                async generate(): Promise<never> {
-                  throw refusal;
-                },
-              },
-              identity: {
-                providerId: resolvedChild.providerId,
-                modelKey: resolvedChild.modelKey,
-                family: String(resolvedChild.adapter.family),
-                ...(resolvedChild.continuationDomain !== undefined ? { continuationDomain: resolvedChild.continuationDomain } : {}),
-                adapterId: resolvedChild.adapterId,
-                adapterVersion: resolvedChild.adapter.version,
-                catalogVersion: resolvedChild.catalogVersion,
-                authRefKind: material.authRef.kind,
-              },
-            };
+            return refusedChild(refusal, reason, material.authRef.kind);
           }
         }
         return {

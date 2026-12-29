@@ -1784,6 +1784,17 @@ describe("WS-13c: the wiring's model-family surface", () => {
     }
   });
 
+  test("a child on a provider this session has no address for is refused by name, not thrown", async () => {
+    const wiring = await buildProductionWiring({ config: localSession("s-foundry-child"), env: {}, winterHome: home, provider: hermetic });
+    try {
+      const child = await wiring.childFactoryOptions.resolveChildProvider!("azure-anthropic/claude-opus-5-6");
+      expect(child).toMatchObject({ refused: { providerId: "azure-anthropic", modelKey: "azure-anthropic/claude-opus-5-6" } });
+      await expect((child as unknown as { provider: { generate(): Promise<never> } }).provider.generate()).rejects.toMatchObject({ code: "endpoint-required" });
+    } finally {
+      wiring.dispose();
+    }
+  });
+
   test("the credential view learns from the child-provider probe, and a slot nothing can serve becomes slot-unservable", async () => {
     const wiring = await buildProductionWiring({ config: localSession("s-slots-warm"), env: {}, winterHome: home, provider: hermetic });
     try {
