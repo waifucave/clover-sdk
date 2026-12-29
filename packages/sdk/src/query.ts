@@ -1060,7 +1060,14 @@ interface QueryPreparationLifecycle {
 type QueryPrompt = PromptInput | AsyncIterable<PromptInput>;
 
 function isPromptStream(prompt: QueryPrompt): prompt is AsyncIterable<PromptInput> {
-  return typeof prompt !== "string" && Symbol.asyncIterator in prompt;
+  return typeof prompt === "object" && prompt !== null && Symbol.asyncIterator in prompt;
+}
+
+/** What is wrong with one prompt a host handed over, or `undefined`. The runtime dies on a prompt that has no text. */
+function promptProblem(input: unknown): string | undefined {
+  if (typeof input === "string") return undefined;
+  if (typeof input !== "object" || input === null) return input === null ? "null" : `of type ${typeof input}`;
+  return typeof (input as { text?: unknown }).text === "string" ? undefined : "an object without a text string";
 }
 
 function userFrame(input: PromptInput): UserFrame {
@@ -1069,7 +1076,11 @@ function userFrame(input: PromptInput): UserFrame {
   return { type: "user", text: input.text, ...(images?.length ? { images } : {}) };
 }
 
-export function query(args: { prompt: QueryPrompt; options: Options }): Query {
+export function query(asked: { prompt: QueryPrompt; options?: Options | undefined }): Query {
+  const wrong = isPromptStream(asked?.prompt) ? undefined : promptProblem(asked?.prompt);
+  if (wrong !== undefined) throw new TypeError(`query(): prompt must be a string, { text, images? } or an async iterable of those; it is ${wrong}`);
+  // A host that installed its brand may have nothing else to say.
+  const args = { prompt: asked.prompt, options: asked.options ?? {} };
   const preparation = args.options.guidedQueryPreparation;
   if (preparation === undefined) return queryImplementation(args);
   let closed = false, teardown: (() => void) | undefined;
@@ -1920,6 +1931,8 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
           if (isStreamingInput) {
             try {
               for await (const item of prompt) {
+                const wrong = promptProblem(item);
+                if (wrong !== undefined) throw new TypeError(`query(): each item of a prompt stream must be a string or { text, images? }; one is ${wrong}`);
                 const frame = encodeFrame(userFrame(item));
                 try {
                   proc.stdin.write(frame);
