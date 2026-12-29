@@ -8,7 +8,8 @@ Status: **applied, not yet run on a kernel.** Both DATA patches under
 record: a test reverses them to the previously pinned bytes and re-applies them.
 Option A was chosen: a successor one-run reviewed workflow
 (`.github/workflows/guided-owner-matrix-holder-reviewed.yml`, `docs/guided-owner-matrix-run-2.md`)
-carries the new cases. It is authored, never triggered here.
+carries the new cases. It was authored, never triggered here, and has been removed since
+(`scripts/retired-workflows.test.ts`).
 
 Tests: `scripts/guest-supervisor/test_guided_owner_holder.py` (portable, runs on
 this Mac and in ordinary CI; the Linux compile class is compile-only and is never

@@ -22,6 +22,6 @@ the environment disk's `etc/gitconfig`, at `/etc/gitconfig`, read-only, nosuid, 
 single-link, root-owned file nobody else can write, at most 64 KiB; a file that fails that refuses the launch. A missing file is skipped. Only the process worker is given it (the
 file worker, the runtime launcher and browse never are), and after the root change the launcher proves the mount sealed. Nothing else of `/etc` exists in the view.
 
-Not done here: the environment image carrying `etc/gitconfig` (with an empty `init.templateDir`) is the guest image's work, and the Linux native tests do not yet run a case that clones with it.
+Not done here: the environment image carrying `etc/gitconfig` (with an empty `init.templateDir`) is the guest image's work, and the Linux native test (`scripts/guest-supervisor/test_gitconfig_native.py`) clones with a fixture's `etc/gitconfig`, not yet with the image's own.
 
 The supervisor and tool-launcher change is `docs/research/guest-memory-gitconfig-DATA.patch` (the seventh delta in the `test_guided_guidance_view.py` chain). Image pins that move: `linux-supervisor.py` and `linux-tool-compartment.c`.
