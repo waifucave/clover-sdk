@@ -13509,8 +13509,7 @@
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [
-        "tool_choice.any",
-        "tool_choice.tool"
+        "tool_choice.any"
       ],
       "status": "candidate",
       "canonicalModelId": "qwen3-coder-next",
@@ -13615,8 +13614,7 @@
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [
-        "tool_choice.any",
-        "tool_choice.tool"
+        "tool_choice.any"
       ],
       "status": "candidate",
       "canonicalModelId": "qwen3-coder-plus",
@@ -16727,8 +16725,7 @@
         "observedAt": "2026-09-25T09:40:00Z"
       },
       "unsupportedParameters": [
-        "tool_choice.any",
-        "tool_choice.tool"
+        "tool_choice.any"
       ],
       "status": "candidate",
       "canonicalModelId": "qwen3-coder-next",
@@ -16833,8 +16830,7 @@
         "observedAt": "2026-09-25T09:40:00Z"
       },
       "unsupportedParameters": [
-        "tool_choice.any",
-        "tool_choice.tool"
+        "tool_choice.any"
       ],
       "status": "candidate",
       "canonicalModelId": "qwen3-coder-plus",
@@ -16962,8 +16958,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [
-        "tool_choice.any",
-        "tool_choice.tool"
+        "tool_choice.any"
       ],
       "status": "candidate",
       "reasoning": {

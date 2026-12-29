@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- Qwen3 Coder and Qwen3 VL Plus are sent a named tool the host forces; it went as `auto`.
 - MiMo's thinking switch goes to the V2.6 series only, which is what Xiaomi's page names.
 - MiniMax M3 is asked to think with `adaptive`, the value its model page lists.
 - Thinking off and on reaches GLM-4.5 too.

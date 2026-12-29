@@ -597,3 +597,15 @@ describe("MiMo V2.5's thinking", () => {
     expect((await bodyOf("xiaomi/mimo-v2.5-pro", OFF))["thinking"]).toBeUndefined();
   });
 });
+
+// Alibaba refuses a named tool only while thinking, and its thinking page lists no Coder model and no VL model:
+// https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions
+describe("Alibaba's Coder and VL models", () => {
+  const tools = [{ name: "verdict", description: "Give the verdict.", inputSchema: { type: "object", properties: {} } }];
+  test("are sent the named tool the host forces, and still no `required`", async () => {
+    for (const key of ["alibaba/qwen3-coder-next", "alibaba/qwen3-coder-plus", "alibaba-cn/qwen3-coder-next", "alibaba-cn/qwen3-coder-plus", "alibaba/qwen3-vl-plus"]) {
+      expect([key, (await bodyOf(key, { tools, toolChoice: { type: "tool", name: "verdict" } }))["tool_choice"]]).toEqual([key, { type: "function", function: { name: "verdict" } }]);
+      expect([key, (await bodyOf(key, { tools, toolChoice: { type: "any" } }))["tool_choice"]]).toEqual([key, "auto"]);
+    }
+  });
+});
