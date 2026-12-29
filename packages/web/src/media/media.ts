@@ -387,12 +387,20 @@ export function pickVariant(master: string, base: string): HlsVariant | undefine
     const a = attrs(l.slice(13));
     if (a.TYPE === "AUDIO" && a.URI !== undefined && a["GROUP-ID"] !== undefined) separateAudio.add(a["GROUP-ID"]);
   }
+  // The address line after each line (the next that is neither empty nor a tag), read once from the end.
+  const following: (string | undefined)[] = new Array(lines.length);
+  let address: string | undefined;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    following[i] = address;
+    const l = lines[i]!;
+    if (l !== "" && !l.startsWith("#")) address = l;
+  }
   let best: HlsVariant | undefined;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]!;
     if (!l.startsWith("#EXT-X-STREAM-INF:")) continue;
     const a = attrs(l.slice(18));
-    const next = lines.slice(i + 1).find((x) => x !== "" && !x.startsWith("#"));
+    const next = following[i];
     if (next === undefined) continue;
     if (a.AUDIO !== undefined && separateAudio.has(a.AUDIO)) continue;
     const bandwidth = Number(a.BANDWIDTH ?? 0) || 0;
@@ -609,15 +617,41 @@ function tagAttrs(s: string): Record<string, string> {
   return out;
 }
 
+/** The attributes of each `<name ...>` in `html`, in order: what `/<name\b([^>]*)>/gi` captures, in one pass. An opening
+ *  that is never closed ends the walk: nothing after it can close either. */
+function* openTags(html: string, name: string): Generator<string> {
+  const opener = new RegExp(`<${name}\\b`, "gi");
+  for (let m = opener.exec(html); m !== null; m = opener.exec(html)) {
+    const end = html.indexOf(">", opener.lastIndex);
+    if (end < 0) return;
+    yield html.slice(opener.lastIndex, end);
+    opener.lastIndex = end + 1;
+  }
+}
+
+/** What is between the tags of the first `<name ...>...</name>` in `html`: what `/<name\b[^>]*>([\s\S]*?)<\/name>/i`
+ *  captures, in one pass. */
+function firstElement(html: string, name: string): string | undefined {
+  const opener = new RegExp(`<${name}\\b`, "gi");
+  if (opener.exec(html) === null) return undefined;
+  const open = html.indexOf(">", opener.lastIndex);
+  if (open < 0) return undefined;
+  const closer = new RegExp(`</${name}>`, "gi");
+  closer.lastIndex = open + 1;
+  const close = closer.exec(html);
+  if (close === null) return undefined;
+  return html.slice(open + 1, close.index);
+}
+
 const isVideoType = (t: string): boolean => t.startsWith("video/") || HLS_TYPES.includes(t) || t.startsWith("audio/");
 
 /** The title: `og:title`, else `<title>`. */
 export function pageTitle(html: string): string | undefined {
-  for (const m of html.matchAll(/<meta\b([^>]*)>/gi)) {
-    const a = tagAttrs(m[1]!);
+  for (const tag of openTags(html, "meta")) {
+    const a = tagAttrs(tag);
     if ((a.property ?? a.name)?.toLowerCase() === "og:title" && (a.content ?? "").trim() !== "") return a.content!.replace(/\s+/g, " ").trim();
   }
-  const t = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
+  const t = firstElement(html, "title");
   return t === undefined || t.trim() === "" ? undefined : entity(t).replace(/\s+/g, " ").trim();
 }
 
@@ -652,9 +686,21 @@ function ldMedia(html: string, out: { videos: { raw: string; type?: string }[]; 
     if ("image" in o) imageOf(o.image, 0);
     for (const x of Object.values(o)) if (x !== null && typeof x === "object") walk(x, depth + 1);
   };
-  for (const m of html.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
+  // Each `<script type="application/ld+json">`: a script of another type is passed over to the next one.
+  const opener = /<script\b/gi;
+  const closer = /<\/script>/gi;
+  while (opener.exec(html) !== null) {
+    const open = html.indexOf(">", opener.lastIndex);
+    if (open < 0) break;
+    const isLd = /type\s*=\s*["']?application\/ld\+json/i.test(html.slice(opener.lastIndex, open));
+    opener.lastIndex = open + 1;
+    if (!isLd) continue;
+    closer.lastIndex = open + 1;
+    const close = closer.exec(html);
+    if (close === null) break;
+    opener.lastIndex = closer.lastIndex;
     try {
-      walk(JSON.parse(m[1]!), 0);
+      walk(JSON.parse(html.slice(open + 1, close.index)), 0);
     } catch {
       // not JSON
     }
@@ -685,8 +731,8 @@ export function findMedia(html: string, all: boolean): Found {
     else videos.push({ raw: v.raw });
   };
   const pending: { raw: string; type?: string }[] = [];
-  for (const m of html.matchAll(/<meta\b([^>]*)>/gi)) {
-    const a = tagAttrs(m[1]!);
+  for (const tag of openTags(html, "meta")) {
+    const a = tagAttrs(tag);
     const key = (a.property ?? a.name ?? "").toLowerCase();
     const val = (a.content ?? "").trim();
     if (val === "") continue;
@@ -714,18 +760,18 @@ export function findMedia(html: string, all: boolean): Found {
     ...images.map((raw) => ({ kind: "image" as const, raw, declared: true })),
   ];
   if (all) {
-    const region = /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(html)?.[1] ?? /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(html)?.[1];
+    const region = firstElement(html, "main") ?? firstElement(html, "article");
     if (region !== undefined) {
-      for (const m of region.matchAll(/<video\b([^>]*)>/gi)) {
-        const a = tagAttrs(m[1]!);
+      for (const tag of openTags(region, "video")) {
+        const a = tagAttrs(tag);
         if (a.src) candidates.push({ kind: "video", raw: a.src, declared: false });
       }
-      for (const m of region.matchAll(/<source\b([^>]*)>/gi)) {
-        const a = tagAttrs(m[1]!);
+      for (const tag of openTags(region, "source")) {
+        const a = tagAttrs(tag);
         if (a.src && (a.type ?? "").toLowerCase().startsWith("video/")) candidates.push({ kind: "video", raw: a.src, declared: false });
       }
-      for (const m of region.matchAll(/<img\b([^>]*)>/gi)) {
-        const a = tagAttrs(m[1]!);
+      for (const tag of openTags(region, "img")) {
+        const a = tagAttrs(tag);
         const w = Number.parseInt(a.width ?? "", 10);
         const h = Number.parseInt(a.height ?? "", 10);
         if ((Number.isFinite(w) && w < 50) || (Number.isFinite(h) && h < 50)) continue;

@@ -46,6 +46,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - ACP: a value that cannot be sent as JSON (a BigInt, a cycle) refuses that one `request` or `notify` with a `TypeError`, and a handler's result of that kind is answered with an internal error. It closed the whole link.
 - `renameSession` with a name that is no string and `tagSession` with tags that are no array of strings are refused with a `TypeError` before anything is written. The value was stored as it came.
 - Messaging: `releaseAccepted` with a negative count, or one that is no number, releases nothing. The count of accepted messages went wrong.
+- `findMedia`, `pageTitle`, `pickVariant`: a page of many tags that never close, or a playlist of many variant lines, is read in one pass. A few hundred KB took many seconds.
 
 ## 0.0.164
 
