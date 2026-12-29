@@ -50,6 +50,7 @@
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { completeToolInput } from "../tool-input.ts";
+import { baseRespError } from "../vendor-errors.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
@@ -938,6 +939,12 @@ export class ChatStreamMapper {
     if (payload.error != null) {
       this.completed = true;
       return [{ type: "error", error: streamFailure(payload) }];
+    }
+    // MiniMax's own refusal envelope (`base_resp`), on a stream with no `error` object.
+    const refused = baseRespError(payload);
+    if (refused !== undefined) {
+      this.completed = true;
+      return [{ type: "error", error: refused }];
     }
 
     if (!this.started) {

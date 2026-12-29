@@ -59,6 +59,7 @@ import { fetchDocument, ProviderRequestError, readRefusalBody } from "../../http
 import { fetchTurn } from "../turn-connection.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { historyRequestError } from "../history-refusal.ts";
+import { refineVendorError } from "../vendor-errors.ts";
 import { isBillingErrorBody, normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
@@ -2119,7 +2120,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
           }
           if (!res.ok) {
             const text = await readRefusalBody(res);
-            const normalized = normalizeHttpError(res.status, res.headers, text);
+            const normalized = refineVendorError(ctx.connection.providerId, text, normalizeHttpError(res.status, res.headers, text));
             // WS-23: the context-overflow 400 is TYPED here, where the full body is still in hand, so
             // the engine's reactive compaction reads a flag rather than re-parsing a capped message.
             throw isAnthropicPromptTooLong(res.status, text) ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : historyRequestError(normalized, text);

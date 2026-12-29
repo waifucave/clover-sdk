@@ -80,3 +80,80 @@ describe("a maker's own finish_reason", () => {
     });
   }
 });
+
+describe("a maker's own refusal codes", () => {
+  const refused = async (key: string, status: number, body: unknown) => {
+    const seen = stubFetch({ status, body });
+    const events = await turn(key);
+    const last = events.at(-1)!;
+    if (last.type !== "error") throw new Error(`expected an error, got ${last.type}`);
+    return { error: last.error, requests: seen.bodies.length };
+  };
+
+  // https://docs.z.ai/api-reference/api-code and https://docs.bigmodel.cn/cn/api/api-code: everything on 429.
+  test("Z.ai: an empty account (1113) is billing, sent once", async () => {
+    const { error, requests } = await refused("zai/glm-5.3", 429, { error: { code: "1113", message: "Insufficient balance or no resource package. Please recharge." } });
+    expect([error.code, error.retryable, requests]).toEqual(["billing", false, 1]);
+  });
+  for (const code of ["1308", "1310"]) {
+    test(`Zhipu: a used-up usage window (${code}) is a rate limit that is not retried`, async () => {
+      const { error, requests } = await refused("zhipu/glm-5.3", 429, { error: { code, message: "Usage limit reached. Resets at 18:00." } });
+      expect([error.code, error.retryable, requests]).toEqual(["rate_limit", false, 1]);
+    });
+  }
+  test("Z.ai: an ordinary request limit (1302) is still retried", async () => {
+    const { error, requests } = await refused("zai/glm-5.3", 429, { error: { code: "1302", message: "Rate limit reached." } });
+    expect([error.code, error.retryable]).toEqual(["rate_limit", true]);
+    expect(requests).toBeGreaterThan(1);
+  });
+  test("Z.ai: a prompt too long (1261) asks for compaction", async () => {
+    const { error } = await refused("zai/glm-5.3", 400, { error: { code: "1261", message: "Prompt exceeds max length" } });
+    expect([error.code, (error as { contextOverflow?: boolean }).contextOverflow]).toEqual(["bad_request", true]);
+  });
+
+  // https://platform.kimi.ai/docs/api/errors
+  test("Kimi: no balance left (exceeded_current_quota_error) is billing, sent once", async () => {
+    const { error, requests } = await refused("moonshot/kimi-k3", 429, { error: { type: "exceeded_current_quota_error", message: "Your account balance is insufficient." } });
+    expect([error.code, error.retryable, requests]).toEqual(["billing", false, 1]);
+  });
+  test("Kimi: an input too long asks for compaction", async () => {
+    const { error } = await refused("moonshot/kimi-k3", 400, { error: { type: "invalid_request_error", message: "Input token length too long" } });
+    expect((error as { contextOverflow?: boolean }).contextOverflow).toBe(true);
+  });
+
+  // https://www.alibabacloud.com/help/en/model-studio/error-code
+  test("Alibaba: insufficient_quota is its per-minute token limit, and is retried", async () => {
+    const { error, requests } = await refused("alibaba/qwen3.7-plus", 429, { error: { code: "insufficient_quota", type: "insufficient_quota", message: "You exceeded your current quota, please check your plan and billing details." } });
+    expect([error.code, error.retryable]).toEqual(["rate_limit", true]);
+    expect(requests).toBeGreaterThan(1);
+  });
+  for (const code of ["Arrearage", "PostpaidBillOverdue", "BudgetLimitExceeded", "AllocationQuota.FreeTierOnly"]) {
+    test(`Alibaba: ${code} is billing, sent once`, async () => {
+      const { error, requests } = await refused("alibaba/qwen3.7-plus", code === "AllocationQuota.FreeTierOnly" ? 403 : 429, { error: { code, message: "Refused for the account." } });
+      expect([error.code, error.retryable, requests]).toEqual(["billing", false, 1]);
+    });
+  }
+  test("Alibaba Coding Plan: a used-up window is not retried", async () => {
+    const { error, requests } = await refused("qwen-coding/qwen3.7-plus", 429, { error: { code: "Throttling", message: "week allocated quota exceeded" } });
+    expect([error.code, error.retryable, requests]).toEqual(["rate_limit", false, 1]);
+  });
+  test("Alibaba: an input over the range asks for compaction", async () => {
+    const { error } = await refused("alibaba/qwen3.7-plus", 400, { error: { code: "invalid_parameter_error", message: "<400> InternalError.Algo.InvalidParameter: Range of input length should be [1, 991808]" } });
+    expect((error as { contextOverflow?: boolean }).contextOverflow).toBe(true);
+  });
+  test("another provider's insufficient_quota stays billing", async () => {
+    const { error } = await refused("deepseek/deepseek-flash", 429, { error: { code: "insufficient_quota", message: "You exceeded your current quota." } });
+    expect([error.code, error.retryable]).toEqual(["billing", false]);
+  });
+
+  // https://platform.minimax.io/docs/api-reference/errorcode -- its own envelope, `base_resp`, on a 200.
+  test("MiniMax: a refusal carried in base_resp is told, not read as a cut stream", async () => {
+    stubFetch({ chunks: [{ id: "1", choices: null, base_resp: { status_code: 1008, status_msg: "insufficient balance" } }] });
+    const last = (await turn("minimax/MiniMax-M3")).at(-1)!;
+    expect(last.type === "error" ? [last.error.code, last.error.message] : last.type).toEqual(["billing", "insufficient balance (1008)"]);
+  });
+  test("MiniMax: an ordinary answer carries base_resp 0", async () => {
+    stubFetch({ chunks: [{ ...chunk({ role: "assistant", content: "ok" }, "stop"), base_resp: { status_code: 0, status_msg: "" } }] });
+    expect(ending(await turn("minimax/MiniMax-M3"))).toBe("end_turn");
+  });
+});

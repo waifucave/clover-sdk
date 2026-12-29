@@ -44,6 +44,7 @@ import { applyPrivilegedHeaders, connectionEndpointOptions, createEndpointPolicy
 import { ProviderRequestError, fetchDocument, readRefusalBody } from "../../http.ts";
 import { fetchTurn } from "../turn-connection.ts";
 import { historyRequestError } from "../history-refusal.ts";
+import { refineVendorError } from "../vendor-errors.ts";
 import { normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { createRetryPolicy, withRetry, type RetryPolicy, type RetryPolicyOptions } from "../../retry.ts";
 import type {
@@ -844,7 +845,7 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
         }
       }
       while (!response.ok && plan.onSpeedLimited !== undefined && response.status === 429) {
-        const refusal = await httpErrorFrom(response);
+        const refusal = await httpErrorFrom(response, undefined, plan.ctx.connection.providerId);
         const next = refusal.retryable ? await plan.onSpeedLimited(refusal) : undefined;
         if (next === undefined) {
           // The ordinary path's observer still sees it (it reads headers only, which outlive the read body).
@@ -865,7 +866,7 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
       if (!response.ok) {
         // BEFORE the body is read: `httpErrorFrom` consumes the response.
         plan.onRefused?.(response);
-        throw await httpErrorFrom(response, body);
+        throw await httpErrorFrom(response, body, plan.ctx.connection.providerId);
       }
       return response;
     },
@@ -876,9 +877,10 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
 }
 
 /** Reads an error response's body (bounded by `boundedFetch` already) and normalizes it. Never logs the body. */
-export async function httpErrorFrom(response: Response, requestBody?: string): Promise<ProviderRequestError> {
+export async function httpErrorFrom(response: Response, requestBody?: string, providerId?: string): Promise<ProviderRequestError> {
   const body = await readRefusalBody(response);
-  const normalized = normalizeHttpError(response.status, response.headers, body);
+  const common = normalizeHttpError(response.status, response.headers, body);
+  const normalized = providerId === undefined ? common : refineVendorError(providerId, body, common);
   const error = requestBody ? historyRequestError(normalized, body, requestBody) : new ProviderRequestError(normalized);
   if (isEncryptedContentRefusal(response.status, body)) ENCRYPTED_CONTENT_REFUSALS.add(error);
   const summaryRefusal = reasoningSummaryRefusal(response.status, body);
