@@ -7,6 +7,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 ## Unreleased
 
 - Read goes through a file in pieces and holds only the lines it shows, for a PDF's page count too. What the model gets is unchanged. Two lines out of a 224 MB log took 600 MB of memory before and take 13 MB now.
+- Read on a very large file (a disk image, a log of many gigabytes) answers from what it needs: a range asked for ends when it is complete, a file that isn't text is refused at its first NUL byte, and nothing past the first 2 GiB is counted or looked for, which it says. Such a file was refused as too big before. Other work goes on meanwhile, and Stop ends the read.
 
 ## 0.0.164
 

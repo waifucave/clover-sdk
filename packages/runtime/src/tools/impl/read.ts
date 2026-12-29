@@ -173,6 +173,24 @@ export function* fileChunks(target: string, st: Pick<Stats, "size" | "isFile">, 
   } finally { closeSync(fd); }
 }
 
+/** How far a read goes into a file: about two seconds' work. More than this no read ever took in; what lies past it is for a shell command. */
+export const READ_REACH_BYTES = 2 * 2 ** 30;
+
+class ReadInterrupted extends Error {}
+
+/** `chunks`, with a turn for everything else between two of them, and an end when the person stops the read. */
+async function* paced(chunks: Iterable<Buffer>, signal: AbortSignal | undefined): AsyncGenerator<Buffer> {
+  let first = true;
+  for (const chunk of chunks) {
+    if (!first) {
+      await new Promise<void>((turn) => setImmediate(turn));
+      if (signal?.aborted === true) throw new ReadInterrupted();
+    }
+    first = false;
+    yield chunk;
+  }
+}
+
 /** How much of `b`, which goes on, is whole characters: a sequence begun in its last bytes is left for the next piece, so that the pieces decode to
  *  what the whole does, ill-formed bytes too. No sequence reaches past three continuation bytes. */
 function wholeCharacters(b: Uint8Array): number {
@@ -185,8 +203,13 @@ const LINE_HEAD_BYTES = 3 * LINE_TRUNCATE_LENGTH + 16;
 
 interface WindowLine { /** What is shown of it, without the mark of a cut. */ text: string; /** Its length in UTF-16 units. */ length: number; /** Its first bytes, `text`'s among them. */ head: Buffer }
 interface TextScan {
+  /** The lines met: all of the text's, unless the scan ended before its end. */
   totalLines: number;
   totalBytes: number;
+  /** The text was gone through to its end. */
+  ended: boolean;
+  /** The window's last line was met, whatever comes after it. */
+  full: boolean;
   /** A NUL byte in the window's lines, shown or not. */
   nul: boolean;
   /** The window's lines, as long as what they show stays within MAX_RESULT_CHARS, and the one that passes it. */
@@ -200,9 +223,10 @@ interface TextScan {
 const CUT_MARK = "…[line truncated]";
 const shownOf = (line: WindowLine): string => (line.length > LINE_TRUNCATE_LENGTH ? line.text + CUT_MARK : line.text);
 
-/** Goes once through a text's bytes: counts its lines and takes in the `count` lines from `start` (0-based). */
-function scanText(chunks: Iterable<Buffer>, start: number, count: number): TextScan {
-  const out: TextScan = { totalLines: 0, totalBytes: 0, nul: false, lines: [], shownChars: 0 };
+/** Goes once through a text's bytes and takes in the `count` lines from `start` (0-based). It ends with the window, or `counted`, goes on to count the lines
+ *  after it, as far as READ_REACH_BYTES; and with a NUL byte in the window where that `refuses` the text. */
+async function scanText(chunks: AsyncIterable<Buffer>, start: number, count: number, counted: boolean, refuses: boolean): Promise<TextScan> {
+  const out: TextScan = { totalLines: 0, totalBytes: 0, ended: false, full: false, nul: false, lines: [], shownChars: 0 };
   const end = start + count;
   let line = 0;
   let pieces = 0;
@@ -230,7 +254,8 @@ function scanText(chunks: Iterable<Buffer>, start: number, count: number): TextS
     bytes = units = 0;
     rest = head;
   };
-  for (const chunk of chunks) {
+  out.ended = true;
+  for await (const chunk of chunks) {
     pieces++;
     if (pieces === 1 && chunk.length <= WHOLE_TEXT_BYTES) {
       const content = chunk.toString("utf8");
@@ -248,10 +273,13 @@ function scanText(chunks: Iterable<Buffer>, start: number, count: number): TextS
       line++;
       pos = nl + 1;
     }
+    // The rest of a piece that holds the whole text is counted all the same.
     for (; pos < chunk.length; pos++) if (chunk[pos] === 0x0a) line++;
+    if ((refuses && out.nul) || (line >= end && !counted) || out.totalBytes >= READ_REACH_BYTES) { out.ended = false; break; }
   }
+  out.full = line >= end;
   if (pieces === 0) out.content = "";
-  if (line >= start && line < end) { add(Buffer.alloc(0), true); take(); }
+  if (out.ended && line >= start && line < end) { add(Buffer.alloc(0), true); take(); }
   out.totalLines = line + 1;
   return out;
 }
@@ -287,24 +315,27 @@ function invalidUtf8BytesWithin(bytes: Uint8Array, shownUnits: number): number {
 }
 
 /** `chunks`: the text's bytes, in order. `trusted`: they come from a confined guest, whose reader already refuses what is not UTF-8 text. Exported for its tests. */
-export function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fileVersion?: string }, input: Pick<ReadInput, "file_path" | "offset" | "limit">, usedWindow: boolean, ctx: Pick<ToolExecutionContext, "readState">, chunks: Iterable<Buffer>, trusted = false): ToolResultPayload {
+export async function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { size?: number; fileVersion?: string }, input: Pick<ReadInput, "file_path" | "offset" | "limit">, usedWindow: boolean, ctx: Pick<ToolExecutionContext, "readState" | "signal">, chunks: Iterable<Buffer>, trusted = false): Promise<ToolResultPayload> {
   const offset = input.offset ?? 1;
   const hasExplicitLimit = input.limit !== undefined;
   const effectiveLimit = input.limit ?? DEFAULT_LINE_LIMIT;
   const good = (n: number): boolean => Number.isSafeInteger(n) && n >= 1;
-  const scan = good(offset) && good(effectiveLimit) ? scanText(chunks, offset - 1, effectiveLimit) : scanText(chunks, 0, 0);
-  const totalLines = scan.totalLines;
+  const asks = good(offset) && good(effectiveLimit);
+  const scan = await scanText(paced(chunks, ctx.signal), good(offset) ? offset - 1 : 0, asks ? effectiveLimit : 0, asks && !hasExplicitLimit, !trusted);
+  const totalLines = scan.totalLines, totalBytes = Math.max(scan.totalBytes, st.size ?? 0);
 
   if (!good(offset)) return { output: `Error: offset must be an integer >= 1 (got ${offset})`, isError: true };
   const startIdx = offset - 1;
+  // A NUL byte in the window's lines refuses the file; ill-formed UTF-8 is counted below, once it is known how much of them is actually shown.
+  if (!trusted && scan.nul) return { output: `Error: ${input.file_path} is not a text file (${totalBytes} bytes)`, isError: true };
+  if (!scan.ended && !scan.full) {
+    return { output: `Error: the lines asked for (from line ${offset}) don't end within the first 2 GiB of ${basename(target)} (${totalBytes} bytes), which is as far as Read goes. Take them out with a shell command, for example \`tail -c\`, \`grep\` or \`sed -n\`, and read that.`, isError: true };
+  }
   if (startIdx >= totalLines) {
     return { output: `Error: offset ${offset} is beyond ${basename(target)}'s ${totalLines} line${totalLines === 1 ? "" : "s"}`, isError: true };
   }
   if (!good(effectiveLimit)) return { output: `Error: limit must be an integer >= 1 (got ${effectiveLimit})`, isError: true };
   const endIdx = Math.min(startIdx + effectiveLimit, totalLines);
-
-  // A NUL byte in the window's lines refuses the file; ill-formed UTF-8 is counted below, once it is known how much of them is actually shown.
-  if (!trusted && scan.nul) return { output: `Error: ${input.file_path} is not a text file (${scan.totalBytes} bytes)`, isError: true };
 
   if (hasExplicitLimit && scan.shownChars > MAX_RESULT_CHARS) {
     return {
@@ -332,12 +363,14 @@ export function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> & { fil
   // would show a spurious "[PARTIAL...]" footer on a continuation call that lands exactly on EOF
   // (offset=2001 on a 2500-line file: reachedEnd is true, but startIdx!==0).
   const shownBody = body; // before any footer is added
-  const reachedEnd = endIdx >= totalLines;
+  const reachedEnd = scan.ended && endIdx >= totalLines;
+  // (Of a text not gone through to its end, the last line met may go on.)
+  const ofLines = scan.ended ? `${totalLines}` : `more than ${totalLines - 1}`;
   if (shownEnd < endIdx) {
     // The character cap can fall inside a line. Continue from that line, even in the last window.
-    body += `\n\n[PARTIAL: ${body.length} characters shown. Continue with offset=${shownEnd + 1} of ${totalLines} lines.]`;
+    body += `\n\n[PARTIAL: ${body.length} characters shown. Continue with offset=${shownEnd + 1} of ${ofLines} lines.]`;
   } else if (!hasExplicitLimit && !reachedEnd) {
-    body += `\n\n[PARTIAL: showing lines ${offset}-${endIdx} of ${totalLines} total lines in ${basename(target)}. Call again with offset=${endIdx + 1} to continue.]`;
+    body += `\n\n[PARTIAL: showing lines ${offset}-${endIdx} of ${scan.ended ? `${ofLines} total lines in ${basename(target)}` : `${ofLines} lines in ${basename(target)} (${totalBytes} bytes)`}. Call again with offset=${endIdx + 1} to continue.]`;
   }
   let leftOut = 0;
   for (const line of scan.lines.slice(0, shownEnd - startIdx)) leftOut += line.length - line.text.length;
@@ -521,13 +554,19 @@ const PDF_RANGE_MAX_PAGES = 20;
 // to a raw byte scan. Callers MUST treat `undefined` as "can't validate against a real page count,"
 // never as zero.
 export function countPdfPages(bytes: Buffer | Iterable<Buffer>): number | undefined {
+  const count = pdfPageCounter();
+  for (const chunk of Buffer.isBuffer(bytes) ? [bytes] : bytes) count.take(chunk);
+  return count.pages();
+}
+
+function pdfPageCounter(): { take(chunk: Buffer): void; pages(): number | undefined } {
   // `/\/Type\s*\/Page\b/g` over the bytes as Latin-1 characters, a byte at a time, so that a PDF needn't be held whole for its page count.
   // `at`: how much of "/Type", then of "/Page", has been met; `second`: "/Type" and any white space are behind.
   let pages = 0, at = 0, second = false;
   const Type = [0x2f, 0x54, 0x79, 0x70, 0x65], Page = [0x2f, 0x50, 0x61, 0x67, 0x65];
   const space = (c: number): boolean => c === 0x20 || (c >= 0x09 && c <= 0x0d) || c === 0xa0;
   const word = (c: number): boolean => (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || c === 0x5f || (c >= 0x61 && c <= 0x7a);
-  for (const chunk of Buffer.isBuffer(bytes) ? [bytes] : bytes) {
+  const take = (chunk: Buffer): void => {
     for (let i = 0; i < chunk.length; i++) {
       if (at === 0 && !second) {
         i = chunk.indexOf(0x2f, i);
@@ -549,9 +588,14 @@ export function countPdfPages(bytes: Buffer | Iterable<Buffer>): number | undefi
       }
       at = c === 0x2f ? 1 : 0;
     }
-  }
-  if (second && at === Page.length) pages++;
-  return pages > 0 ? pages : undefined;
+  };
+  return {
+    take,
+    pages: () => {
+      if (second && at === Page.length) { pages++; second = false; }
+      return pages > 0 ? pages : undefined;
+    },
+  };
 }
 
 function parsePageRangeArg(pagesStr: string, totalPages: number | undefined): { start: number; end: number } | { error: string } {
@@ -569,8 +613,14 @@ function parsePageRangeArg(pagesStr: string, totalPages: number | undefined): { 
   return { start, end };
 }
 
-function readPdf(target: string, st: Stats, pagesStr: string | undefined, usedWindow: boolean, ctx: ToolExecutionContext): ToolResultPayload {
-  const totalPages = countPdfPages(fileChunks(target, st));
+async function readPdf(target: string, st: Stats, pagesStr: string | undefined, usedWindow: boolean, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
+  const count = pdfPageCounter();
+  let gone = 0;
+  for await (const chunk of paced(fileChunks(target, st), ctx.signal)) {
+    count.take(chunk);
+    if ((gone += chunk.length) >= READ_REACH_BYTES) break;
+  }
+  const totalPages = gone < READ_REACH_BYTES ? count.pages() : undefined;
 
   let requestedPages: { start: number; end: number } | undefined;
   if (pagesStr !== undefined) {
@@ -610,7 +660,7 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
       const target = guestTarget(ctx, input.file_path), ext = extname(target).toLowerCase();
       if (IMAGE_EXTS.has(ext) || ext === ".pdf" || ext === ".ipynb" || input.pages !== undefined) return { output: "Error [guest_file_type_unsupported]: confined guest Read currently supports UTF-8 text only", isError: true };
       const snapshot = await guest.read(target, ctx.signal);
-      return readPlainText(target, snapshot, input, input.offset !== undefined || input.limit !== undefined, { readState: guest.readState }, [Buffer.from(guestText(snapshot), "utf8")], true);
+      return await readPlainText(target, snapshot, input, input.offset !== undefined || input.limit !== undefined, { readState: guest.readState }, [Buffer.from(guestText(snapshot), "utf8")], true);
     }
   } catch (error) { return guestFileError(error); }
   // Fix round 10, item B: trim FIRST, as claude does -- see write.ts's identical comment.
@@ -634,7 +684,7 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
 
   try {
     if (IMAGE_EXTS.has(ext)) return await readImage(target, st, usedWindow, ctx);
-    if (ext === ".pdf") return readPdf(target, st, input.pages, usedWindow, ctx);
+    if (ext === ".pdf") return await readPdf(target, st, input.pages, usedWindow, ctx);
     if (ext === ".ipynb") {
       const rendered = renderNotebookParts(readFileSync(target, "utf8"));
       if (rendered !== undefined) {
@@ -644,8 +694,9 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
       }
       // malformed JSON / no `cells` array -- fall through to plain text below.
     }
-    return readPlainText(target, st, input, usedWindow, ctx, fileChunks(target, st));
+    return await readPlainText(target, st, input, usedWindow, ctx, fileChunks(target, st));
   } catch (e) {
+    if (e instanceof ReadInterrupted) return { output: "Read was interrupted.", isError: true };
     return { output: `Error reading ${input.file_path}: ${(e as Error).message}`, isError: true };
   }
 }
