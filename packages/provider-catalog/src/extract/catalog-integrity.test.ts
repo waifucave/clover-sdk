@@ -360,6 +360,10 @@ describe("2026-12-23 refresh", () => {
     }
   });
 
+  test("Nova Micro, Lite and Pro answer with up to 10K tokens, as their Bedrock model cards say (read 2026-12-29)", () => {
+    for (const id of ["micro", "lite", "pro"]) expect([id, row(`bedrock/amazon.nova-${id}-v1:0`).maxOutputTokens?.value]).toEqual([id, 10_000]);
+  });
+
   test("a model with an announced end is served until that day, and has its successor from then on, whatever the catalog's age", () => {
     const on = (key: string, day: string) => [modelEnded(row(key), new Date(`${day}T12:00:00Z`)), successorOf(catalog, key, new Date(`${day}T12:00:00Z`))?.key];
     expect(row("openai/gpt-4o").status).toBe("candidate");

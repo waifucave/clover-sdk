@@ -18,6 +18,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Vertex: the DeepSeek V4, GLM 5.1 and Qwen 3.6 rows are no longer offered. Google serves open models under other ids and on another endpoint, which this adapter does not speak.
 - Meta: a session still set to a removed contributor model (16 December 2026) can be moved to the Muse Spark model of the same version.
 - Gemini 3.1 Pro Preview on an API key: a prompt over 200,000 tokens is priced at Google's higher rate.
+- Amazon Nova Micro, Lite and Pro: an answer may be up to 10,000 tokens, as AWS's model cards now say, not 5,000.
 - Gemini 3 and 4 models that take a thinking level: a call that asks for no thinking, as the engine's own side calls do (reading a web page), runs at the model's lowest level instead of failing.
 - Claude: a reached spend limit, the tier's or one set on the account, is reported as billing, not retried for minutes as a rate limit and not as an invalid request.
 - A provider that answers `x-should-retry: false` is not sent that request again; a faster mode refused that way still runs at standard speed, and a fallback model still takes over.

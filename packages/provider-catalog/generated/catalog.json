@@ -32089,11 +32089,11 @@
         "observedAt": "2026-09-25T11:00:00Z"
       },
       "maxOutputTokens": {
-        "value": 5000,
+        "value": 10000,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html — Amazon Nova Lite per-model card maximum output 5000 tokens",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html — Amazon Nova Lite per-model card \"Max output tokens: 10K\" (read 2026-12-29)",
         "confidence": "declared",
-        "observedAt": "2026-09-25T11:00:00Z"
+        "observedAt": "2026-12-29T00:00:00Z"
       },
       "inputModalities": {
         "value": [
@@ -32189,11 +32189,11 @@
         "observedAt": "2026-09-25T11:00:00Z"
       },
       "maxOutputTokens": {
-        "value": 5000,
+        "value": 10000,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-micro.html — Amazon Nova Micro per-model card maximum output 5000 tokens",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-micro.html — Amazon Nova Micro per-model card \"Max output tokens: 10K\" (read 2026-12-29)",
         "confidence": "declared",
-        "observedAt": "2026-09-25T11:00:00Z"
+        "observedAt": "2026-12-29T00:00:00Z"
       },
       "inputModalities": {
         "value": [
@@ -32386,11 +32386,11 @@
         "observedAt": "2026-09-25T11:00:00Z"
       },
       "maxOutputTokens": {
-        "value": 5000,
+        "value": 10000,
         "source": "official-doc",
-        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-pro.html — Amazon Nova Pro per-model card maximum output 5000 tokens",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-pro.html — Amazon Nova Pro per-model card \"Max output tokens: 10K\" (read 2026-12-29)",
         "confidence": "declared",
-        "observedAt": "2026-09-25T11:00:00Z"
+        "observedAt": "2026-12-29T00:00:00Z"
       },
       "inputModalities": {
         "value": [
