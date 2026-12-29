@@ -26,3 +26,11 @@ describe("StepFun International", () => {
     ]);
   });
 });
+
+// The China site and the international one are separate accounts: https://docs.siliconflow.cn/cn/api-reference/chat-completions/chat-completions
+describe("SiliconFlow China", () => {
+  test("is offered at its own host, with its models discovered", () => {
+    expect([api("siliconflow-cn"), api("siliconflow")]).toEqual(["https://api.siliconflow.cn/v1", "https://api.siliconflow.com/v1"]);
+    expect(catalog.providers.find((p) => p.id === "siliconflow-cn")?.modelDiscovery).toBe("openai-models");
+  });
+});

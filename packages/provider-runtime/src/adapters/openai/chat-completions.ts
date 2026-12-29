@@ -825,7 +825,7 @@ export function chatReasoningParameterFor(providerId: string): ChatReasoningPara
 // https://platform.stepfun.ai/docs/en/api-reference/chat/chat-completion-create; iFlytek's HTTP page,
 // https://internlm.intern-ai.org.cn/doc/docs/Chat/, https://docs.siliconflow.com/en/api-reference/chat-completions/chat-completions,
 // https://longcat.chat/platform/docs/api/chat and https://docs.sarvam.ai/api-reference-docs/chat/chat-completions.
-const MAX_TOKENS_HOSTS = new Set(["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding", "stepfun", "stepfun-intl", "iflytek", "sparkdesk", "internlm", "siliconflow", "longcat", "sarvam"]);
+const MAX_TOKENS_HOSTS = new Set(["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding", "stepfun", "stepfun-intl", "iflytek", "sparkdesk", "internlm", "siliconflow", "siliconflow-cn", "longcat", "sarvam"]);
 
 function budgetFieldFor(providerId: string, descriptor: WinterModelDescriptor | undefined): "max_tokens" | "max_completion_tokens" {
   if (MAX_TOKENS_HOSTS.has(providerId)) return "max_tokens";

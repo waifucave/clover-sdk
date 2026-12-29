@@ -6117,6 +6117,41 @@
       "scope": "llm"
     },
     {
+      "id": "siliconflow-cn",
+      "displayName": "SiliconFlow China",
+      "protocols": [
+        "openai-chat-completions"
+      ],
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://api.siliconflow.cn/v1"
+      },
+      "modelDiscovery": "openai-models",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "family": "openai",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint."
+        ]
+      },
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://docs.siliconflow.cn/cn/api-reference/chat-completions/chat-completions — SiliconFlow's China documentation, retrieved 2026-12-29: OpenAI Chat Completions at `https://api.siliconflow.cn/v1` with a Bearer key.",
+        "tier": "fetched-document"
+      },
+      "scope": "llm"
+    },
+    {
       "id": "snowflake-cortex",
       "displayName": "Snowflake Cortex REST API (OpenAI dialect)",
       "protocols": [

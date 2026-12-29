@@ -662,3 +662,15 @@ describe("StepFun International's limit field", () => {
     expect([body["max_tokens"], body["max_completion_tokens"]]).toEqual([1000, undefined]);
   });
 });
+
+// `max_tokens` is its field: https://docs.siliconflow.cn/cn/api-reference/chat-completions/chat-completions
+describe("SiliconFlow China's limit field", () => {
+  test("is max_tokens on a discovered model", async () => {
+    const seen = stubFetch(DONE_ANSWER);
+    await collect(createChatCompletionsAdapter({ catalog, retry: FAST_RETRY }).streamTurn(
+      { model: "deepseek-ai/DeepSeek-V4-Flash", messages: [{ role: "user", content: "Hello." }], maxOutputTokens: 1000 },
+      testContext({ providerId: "siliconflow-cn", baseUrl: "https://api.siliconflow.cn/v1" }),
+    ));
+    expect([seen.bodies[0]!["max_tokens"], seen.bodies[0]!["max_completion_tokens"]]).toEqual([1000, undefined]);
+  });
+});
