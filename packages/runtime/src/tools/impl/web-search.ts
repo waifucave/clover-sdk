@@ -385,7 +385,9 @@ export function createWebSearchExecutor(deps: WebSearchExecutorDeps = {}): ToolE
     // END, which is exactly where the REMINDER footer lives (review fix; see
     // `renderWebSearchToolResultCapped`'s own header).
     const siteIcons = collectSiteIcons(iconEntries);
-    return { output: assembleWebSearchOutputCapped(query, events, resultCap), ...(siteIcons !== undefined ? { siteIcons } : {}) };
+    // Not one search worked: the call failed. One that did is a result, whatever happened to the others.
+    const failed = attemptedSearches > 0 && successfulSearches === 0;
+    return { output: assembleWebSearchOutputCapped(query, events, resultCap), ...(failed ? { isError: true } : {}), ...(siteIcons !== undefined ? { siteIcons } : {}) };
   }
 
   return { execute };
