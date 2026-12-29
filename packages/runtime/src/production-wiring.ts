@@ -1044,6 +1044,8 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // same fold, for any manifest custom-path override entry the loader could not use, across every
   // component the loader resolves one for.
   for (const warning of plugins.manifestPathWarnings) warnings.push(warning);
+  // Same fold, for a plugin's MCP config or SKILL.md that is present but could not be used.
+  for (const warning of plugins.componentFileWarnings ?? []) warnings.push(warning);
 
   // (3) SKILL INDEX. Addressed by the RESOLVED winter root -- never `permissionHome`.
   const skillIndex = SkillIndex.build({

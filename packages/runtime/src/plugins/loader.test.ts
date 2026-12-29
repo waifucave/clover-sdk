@@ -207,6 +207,44 @@ describe("loadPlugins: aggregation with resolved absolute paths", () => {
     expect(bundle.mcpServers).toEqual({ shared: { command: "from-manifest" }, only: { command: "m" }, other: { command: "f" } });
   });
 
+  test("a plugin `.mcp.json` that is not valid JSON is reported, and the rest of the plugin still loads", () => {
+    const root = plugin();
+    const path = write(join(root, ".mcp.json"), "{ tools: ");
+    const result = loadPlugins([{ type: "local", path: root }]);
+    expect(result.rejected).toEqual([]);
+    expect(result.bundles[0]!.mcpServers).toEqual({});
+    expect(result.bundles[0]!.skills).toHaveLength(1);
+    expect(result.componentFileWarnings).toHaveLength(1);
+    expect(result.componentFileWarnings![0]).toStartWith('plugin "my-plugin"\'s .mcp.json is not valid JSON, so no MCP servers were loaded from it: ');
+    expect(result.componentFileWarnings![0]).toEndWith(` -- ${path}`);
+  });
+
+  test("a plugin `.mcp.json` that is not a JSON object is reported", () => {
+    const root = plugin();
+    const path = write(join(root, ".mcp.json"), JSON.stringify(["tools"]));
+    const result = loadPlugins([{ type: "local", path: root }]);
+    expect(result.bundles[0]!.mcpServers).toEqual({});
+    expect(result.componentFileWarnings).toEqual([`plugin "my-plugin"'s .mcp.json must contain a JSON object, got an array, so no MCP servers were loaded from it -- ${path}`]);
+  });
+
+  test("a manifest `mcpServers` that is not an object is reported, and the plugin's `.mcp.json` still contributes", () => {
+    const root = plugin({ manifestDir: WINTER_PLUGIN_MANIFEST_DIR, manifest: { mcpServers: ["tools"] } });
+    const result = loadPlugins([{ type: "local", path: root }]);
+    expect(result.bundles[0]!.mcpServers).toEqual({ tools: { command: "tools-server" } });
+    expect(result.componentFileWarnings).toEqual(['plugin "my-plugin"\'s manifest "mcpServers" must be an object of server name to config, got an array -- ignoring it']);
+  });
+
+  test("a plugin skill whose SKILL.md has no frontmatter is reported, and the plugin's other skills still load", () => {
+    const root = plugin();
+    const path = write(join(root, "skills", "notes", "SKILL.md"), "Keep the notes tidy.");
+    mkdirSync(join(root, "skills", "empty-dir"));
+    const result = loadPlugins([{ type: "local", path: root }]);
+    expect(result.bundles[0]!.skills.map((s) => s.name)).toEqual(["ship"]);
+    expect(result.componentFileWarnings).toEqual([
+      `plugin "my-plugin"'s skill "notes" was not loaded: no usable frontmatter: a SKILL.md needs a \`---\` fence at the very top of the file, closed by another \`---\` line -- ${path}`,
+    ]);
+  });
+
   test("`skipMcpDiscovery` loads everything EXCEPT the MCP servers (sdk.d.ts:4609)", () => {
     const bundle = loadPlugins([{ type: "local", path: plugin(), skipMcpDiscovery: true }]).bundles[0]!;
     expect(bundle.skipMcpDiscovery).toBe(true);
