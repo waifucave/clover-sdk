@@ -5,8 +5,9 @@ import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { ModelCatalogResult, TurnRequest } from "../../types.ts";
 
 /**
- * Hosts whose chat request documents `max_tokens` and no `max_completion_tokens`, so the newer name is dropped or
- * refused there, reasoning model or not:
+ * Hosts to send `max_tokens`, reasoning model or not, because the newer name is not documented there and may be
+ * dropped. Cloudflare's newest model pages deprecate `max_tokens` for `max_completion_tokens`, but its others list
+ * `max_tokens` alone, so that is the one every model there takes:
  *   - https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/ (input schema)
  *   - https://docs.deepinfra.com/api-reference/chat-completions/openai-chat-completions
  *   - https://huggingface.co/docs/inference-providers/tasks/chat-completion
@@ -36,6 +37,9 @@ const SMALL_DEFAULTS: ReadonlyMap<string, SmallDefault> = new Map([
   ["nvidia", { ceiling: 16_384, unknown: 4096 }],
 ]);
 
+/** Room kept for what a chat template adds around the messages. */
+const ESTIMATE_HEADROOM = 256;
+
 /** A model that reasons spends its limit on reasoning first; below this an answer is rarely left. */
 const LEAST_OUTPUT = 1024;
 
@@ -44,7 +48,8 @@ const LEAST_OUTPUT = 1024;
  * everywhere else, where saying nothing already means "as much as the model can".
  *
  * The window holds the prompt and the answer together (Cloudflare counts "input and maximum output tokens"), so the
- * limit leaves room for the prompt, estimated at three characters a token without its picture bytes.
+ * limit leaves room for the prompt, estimated without its picture bytes at three bytes of UTF-8 a token: generous for
+ * English, and about a token a character for Japanese.
  */
 export function hostOutputDefault(providerId: string, descriptor: WinterModelDescriptor | undefined, prompt: unknown): number | undefined {
   const host = SMALL_DEFAULTS.get(providerId);
@@ -53,8 +58,8 @@ export function hostOutputDefault(providerId: string, descriptor: WinterModelDes
   const stated = descriptor?.maxOutputTokens?.value;
   const limit = Math.min(host.ceiling, stated ?? (window === undefined ? host.unknown : host.ceiling));
   if (window === undefined) return limit;
-  const estimate = Math.ceil(JSON.stringify(prompt).replace(/data:[^"]*;base64,[^"]*/g, "").length / 3);
-  return Math.min(limit, Math.max(LEAST_OUTPUT, window - estimate));
+  const estimate = Math.ceil(new TextEncoder().encode(JSON.stringify(prompt).replace(/data:[^"]*;base64,[^"]*/g, "")).length / 3);
+  return Math.min(limit, Math.max(LEAST_OUTPUT, window - estimate - ESTIMATE_HEADROOM));
 }
 
 /**

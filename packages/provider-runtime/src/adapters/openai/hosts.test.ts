@@ -41,6 +41,13 @@ describe("the output limit a host is told", () => {
     expect(long["max_tokens"]).toBeLessThan(9100);
   });
 
+  test("a long Japanese prompt leaves a limit that still fits the window", async () => {
+    // About a token a character, where English is about a token for four.
+    const body = await sent("cloudflare-workers-ai", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: [{ role: "user", content: "\u3042".repeat(12_000) }] });
+    expect(body["max_tokens"]).toBeGreaterThan(10_000);
+    expect(body["max_tokens"]).toBeLessThanOrEqual(24_000 - 12_000 - 256);
+  });
+
   test("a picture's bytes do not count as prompt text", async () => {
     const data = "A".repeat(200_000);
     const body = await sent("cloudflare-workers-ai", "@cf/meta/llama-4-scout-17b-16e-instruct", { messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data } }] }] });
