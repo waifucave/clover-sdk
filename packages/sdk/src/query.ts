@@ -1859,16 +1859,30 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       // Replaces the P0 `firstOf` stub, which sent only the iterable's first item and silently
       // discarded the rest.
       //
-      // Policy for a throwing iterable / a write after the child has already exited: swallow here,
-      // matching the stderr-forwarding task above — this detached task cannot itself correct
-      // anything in the read loop, and the ONE place a real failure must surface is the stdout-side
-      // WS-04 §6.1 lifecycle mapping (unexpected death / nonzero exit), not a second, competing
-      // rejection from this side.
+      // Policy for a write after the child has already exited: swallow here, matching the
+      // stderr-forwarding task above — this detached task cannot itself correct anything in the read
+      // loop, and the ONE place a real failure must surface is the stdout-side WS-04 §6.1 lifecycle
+      // mapping (unexpected death / nonzero exit), not a second, competing rejection from this side.
+      // A prompt stream that THROWS is the host's own failure and nothing on the stdout side will ever
+      // report it: its error is kept, input is ended (so the turns already sent finish and the runtime
+      // leaves), and the read loop's end throws it. Without that the session waits for input forever.
       const isStreamingInput = isPromptStream(prompt);
+      let promptFailure: { error: unknown } | undefined;
       (async () => {
         try {
           if (isStreamingInput) {
-            for await (const item of prompt) proc.stdin.write(encodeFrame(userFrame(item)));
+            try {
+              for await (const item of prompt) {
+                const frame = encodeFrame(userFrame(item));
+                try {
+                  proc.stdin.write(frame);
+                } catch {
+                  /* the child is gone: see the policy note above */
+                }
+              }
+            } catch (e) {
+              promptFailure = { error: e };
+            }
           } else {
             proc.stdin.write(encodeFrame(userFrame(prompt)));
           }
@@ -2039,6 +2053,8 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       // A terminal result seen before the revocation does not make the query a clean completion.
       if (revoked()) throw new Error("required_context_unavailable");
       if (terminalError) throw new ResultError(terminalError); // …then throw (error-result-then-throw, report §9)
+      // The host's own prompt stream threw: that is why input ended, whatever the turns before it did.
+      if (promptFailure !== undefined && !aborted) throw promptFailure.error;
       if (sawTerminal) return;
       if (aborted) throw new AbortError("query aborted: runtime process killed");
       if (!sawInit) {
