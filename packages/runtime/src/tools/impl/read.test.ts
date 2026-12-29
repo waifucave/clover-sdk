@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
 import "./read.ts";
 import { getRegisteredTool, type ToolExecutionContext, type ToolResultPayload } from "../registry.ts";
 import { createSessionReadState } from "../read-state.ts";
@@ -606,5 +607,34 @@ describe("Read (Phase 3, Lane A, Task 4)", () => {
       expect(() => tool!.extractPaths!(null)).not.toThrow();
       expect(tool!.extractPaths!({})).toEqual({ reads: [], writes: [] });
     });
+  });
+});
+
+describe("Read -- a path that is not a regular file", () => {
+  // A writer waits on the pipe, so a Read that opens it gets its line back at once instead of waiting forever.
+  test.skipIf(process.platform === "win32")("a named pipe is refused without being opened", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "winter-read-pipe-"));
+    const pipe = join(dir, "events.pipe");
+    expect(spawnSync("mkfifo", [pipe]).status).toBe(0);
+    const writer = spawn("sh", ["-c", 'echo "from the pipe" > "$1"', "sh", pipe], { stdio: "ignore" });
+    try {
+      const result = await runRead({ file_path: pipe }, makeCtx(dir));
+      expect(result.isError).toBe(true);
+      expect(result.output).toBe(`Error: ${pipe} is a named pipe, not a regular file. Read opens regular files only; use a shell command for this one.`);
+    } finally {
+      writer.kill("SIGKILL");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test.skipIf(process.platform === "win32")("a device is refused", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "winter-read-dev-"));
+    try {
+      const result = await runRead({ file_path: "/dev/zero" }, makeCtx(dir));
+      expect(result.isError).toBe(true);
+      expect(result.output).toBe("Error: /dev/zero is a device, not a regular file. Read opens regular files only; use a shell command for this one.");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

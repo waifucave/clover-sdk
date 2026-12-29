@@ -87,6 +87,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Agents: a rejected agent definition file is reported with the remedy for its own reason (an unclosed frontmatter block, a name that is not text, an empty body) instead of always "add name and description".
 - MCP: a malformed server entry in an MCP config or a settings `mcpServers` block is named on stderr with where it was declared and why it was not loaded, instead of vanishing.
 - MCP: a server that can never be reached as its entry is written (an empty `command`, `args` that is not a list, a `url` that is not an http(s) address) is listed as failed with the field and what it must be, and named on stderr, instead of failing with the system's own words. A wrong `url` is shown by its scheme, host and path only. An entry with an unusual field that does not keep its server from starting (`args`, `env` or `headers` null or empty, `env` as a list) is started as before; when it fails, the failure says how the field is written.
+- Read refuses a named pipe, a device or a socket at once and says so; it no longer waits on one for ever.
 
 ## 0.0.164
 

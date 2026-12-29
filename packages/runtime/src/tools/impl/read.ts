@@ -678,6 +678,11 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
   if (st.isDirectory()) {
     return { output: `Error: ${input.file_path} is a directory. Choose a file inside it.`, isError: true };
   }
+  // A pipe, a device or a socket is never opened: a read of one can wait for ever, or never end, and it holds the whole process while it does.
+  if (!st.isFile()) {
+    const what = st.isFIFO() ? "a named pipe" : st.isSocket() ? "a socket" : st.isCharacterDevice() || st.isBlockDevice() ? "a device" : "a special file";
+    return { output: `Error: ${input.file_path} is ${what}, not a regular file. Read opens regular files only; use a shell command for this one.`, isError: true };
+  }
 
   const usedWindow = input.offset !== undefined || input.limit !== undefined || input.pages !== undefined;
   const ext = extname(target).toLowerCase();
