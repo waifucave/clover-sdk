@@ -7,6 +7,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 ## Unreleased
 
 - A runtime stopped by SIGTERM or SIGINT in the middle of a turn takes the command its tool was running with it, as it already did for background commands.
+- A resumed session whose file lacks a tool's result (a write that failed) answers that call before the model's next reply. Providers refused such a history, on every later turn.
 
 ## 0.0.164
 

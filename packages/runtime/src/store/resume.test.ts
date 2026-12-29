@@ -341,6 +341,22 @@ describe("rebuildProviderMessages — hard-exit tool history", () => {
     ]);
   });
 
+  test.each([
+    ["text", [{ type: "text", text: "done" }]],
+    ["another call", [{ type: "tool_use", id: "two", name: "t", input: {} }]],
+  ])("a call whose result was never written is answered before the model's next reply (%s)", (_kind, content) => {
+    const reply = (uuid: string, parentUuid: string, blocks: unknown[]): SessionStoreEntry =>
+      rawEntry({ type: "assistant", uuid, parentUuid, message: { id: `msg-${uuid}`, role: "assistant", content: blocks } });
+    const entries = toDialectEntries([
+      rawEntry({ uuid: "u", message: { role: "user", content: "start" } }),
+      reply("a", "u", [{ type: "tool_use", id: "one", name: "t", input: {} }]),
+      reply("b", "a", content),
+    ]);
+    const rebuilt = rebuildProviderMessages(entries);
+    expect(rebuilt.map((message) => message.role).slice(0, 4)).toEqual(["user", "assistant", "tool", "assistant"]);
+    expect(rebuilt[2]).toEqual({ role: "tool", content: [interrupted("one")] });
+  });
+
   test("completes partial results inside a mixed user message before ordinary text", () => {
     const entries = [user("u", null, "start"), assistant("a", "u", ["one", "two"]), user("r", "a", [
       { type: "text", text: "followup" }, { type: "tool_result", tool_use_id: "one", content: "done" },
