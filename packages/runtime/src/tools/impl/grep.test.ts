@@ -362,6 +362,14 @@ describe("Grep (Phase 3, Lane A, Task 4)", () => {
       expect(r.truncated).toBe(true);
     });
 
+    test("an oversized file named as the path is an error that says so, not an empty result", async () => {
+      const big = join(dir, "server.log");
+      writeFileSync(big, "needle\n" + "x".repeat(5 * 1024 * 1024));
+      const result = await runGrep({ pattern: "needle", path: big, output_mode: "count" }, makeCtx(dir));
+      expect(result.isError).toBe(true);
+      expect(result.output).toBe(`Error: ${big} is ${7 + 5 * 1024 * 1024} bytes, over the 5 MB Grep searches in one file, so it was not searched. Search it with a shell command.`);
+    });
+
     test("a file denied by the time it is scanned isn't counted as oversized: the path check comes before the size check", async () => {
       const real = realpathSync(dir);
       const bigFile = join(real, "huge.txt");
