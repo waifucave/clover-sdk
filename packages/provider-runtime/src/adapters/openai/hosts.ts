@@ -67,9 +67,9 @@ const GROQ_THINKS_IN_THE_ANSWER = /^(qwen|minimaxai|meta-models)\//;
 /** The request fields only one host reads. */
 export function hostRequestFields(providerId: string, req: Pick<TurnRequest, "model" | "cacheKey" | "cacheGroup">): Record<string, unknown> {
   if (providerId === "groq" && GROQ_THINKS_IN_THE_ANSWER.test(req.model)) return { reasoning_format: "parsed" };
-  // "pass a session ID that identifies the conversation", as `prompt_cache_key`, so a request is routed to where its
-  // prefix is cached (https://docs.fireworks.ai/guides/prompt-caching).
-  if (providerId === "fireworks" && req.cacheKey !== undefined) return { prompt_cache_key: req.cacheGroup ?? req.cacheKey };
+  // A session id as `prompt_cache_key`, so a request is routed to where its prefix is cached
+  // (https://docs.fireworks.ai/guides/prompt-caching, https://docs.together.ai/docs/inference/chat/prompt-caching).
+  if ((providerId === "fireworks" || providerId === "together") && req.cacheKey !== undefined) return { prompt_cache_key: req.cacheGroup ?? req.cacheKey };
   return {};
 }
 

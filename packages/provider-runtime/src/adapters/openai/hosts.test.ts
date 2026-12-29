@@ -139,7 +139,8 @@ describe("what a host is asked besides", () => {
     expect((await sent("cerebras", "gpt-oss-120b"))["reasoning_format"]).toBeUndefined();
   });
 
-  test("a Fireworks conversation names itself, so it is served where its prefix is cached", async () => {
+  test("a Fireworks or Together conversation names itself, so it is served where its prefix is cached", async () => {
+    expect((await sent("together", "openai/gpt-oss-120b", { cacheKey: "session-1" }))["prompt_cache_key"]).toBe("session-1");
     expect((await sent("fireworks", "deepseek-v4-pro", { cacheKey: "session-1" }))["prompt_cache_key"]).toBe("session-1");
     expect((await sent("fireworks", "deepseek-v4-pro", { cacheKey: "session-1:agent", cacheGroup: "session-1" }))["prompt_cache_key"]).toBe("session-1");
     expect((await sent("fireworks", "deepseek-v4-pro"))["prompt_cache_key"]).toBeUndefined();
@@ -154,5 +155,13 @@ describe("what a host is asked besides", () => {
     }) as unknown as typeof fetch;
     await collect(chat.streamTurn({ model: "@cf/openai/gpt-oss-120b", messages: [{ role: "user", content: "hello" }], cacheKey: "session-1" }, testContext({ providerId: "cloudflare-workers-ai", baseUrl: CLOUDFLARE })));
     expect(header as string | null).toBe("session-1");
+  });
+});
+
+describe("what a host reports", () => {
+  test("cached tokens at the top of `usage`, where Together puts them for some models, are counted as cached", async () => {
+    globalThis.fetch = (async () => new Response(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }], usage: { prompt_tokens: 3417, completion_tokens: 2, cached_tokens: 3327 } })}\n\ndata: [DONE]\n\n`)) as unknown as typeof fetch;
+    const events = await collect(chat.streamTurn({ model: "openai/gpt-oss-120b", messages: [{ role: "user", content: "hello" }] }, testContext({ providerId: "together" })));
+    expect(events.find((e) => e.type === "usage")).toMatchObject({ inputTokens: 90, cacheReadTokens: 3327 });
   });
 });

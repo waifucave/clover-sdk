@@ -945,7 +945,9 @@ export class ChatStreamMapper {
       // 0.0.56 (W5): `prompt_tokens_details.cache_write_tokens` -- OpenRouter: "tokens written to cache, returned only for
       // models with explicit caching and cache write pricing" (https://openrouter.ai/docs/use-cases/usage-accounting) -- a
       // subset of `prompt_tokens`, like the reads. DeepSeek reports its cache hits under its own name.
-      const hits = typeof u.prompt_cache_hit_tokens === "number" ? u.prompt_cache_hit_tokens : undefined;
+      // Some Together models put `cached_tokens` at the top of `usage` (https://docs.together.ai/docs/inference/chat/prompt-caching).
+      const flat = (u as { cached_tokens?: unknown }).cached_tokens;
+      const hits = typeof u.prompt_cache_hit_tokens === "number" ? u.prompt_cache_hit_tokens : typeof flat === "number" ? flat : undefined;
       // WS-24 (I-2): `completion_tokens_details.reasoning_tokens` -- the chat-completions dialect's
       // own name for the SAME fact `responses.ts`'s `output_tokens_details.reasoning_tokens` reports
       // (DeepSeek's `deepseek-reasoner` and any other row that documents it over this wire). A SUBSET
