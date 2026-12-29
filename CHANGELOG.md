@@ -25,6 +25,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `fetchWebPage`: an office document (`application/vnd.openxmlformats-…`) is binary. It was read as text.
 - `viaDirect`: a `requestMaxMs` of 30 seconds or less, or one that is no number, no longer throws. One request then runs a second at least, or the default time.
 - `audioOnly` on a one-file path: when ffprobe or ffmpeg cannot be started, the full file stays and the result says why. The call was rejected.
+- `viaYtDlp`: a video whose info has `"requested_formats": null` is saved as one file. The call was rejected.
 
 ## 0.0.164
 
