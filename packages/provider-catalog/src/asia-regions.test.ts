@@ -53,3 +53,13 @@ describe("Alibaba US", () => {
     expect([row?.requiresUserEndpoint, row?.endpointTemplate]).toEqual([true, "https://<workspace-id>.us-east-1.maas.aliyuncs.com/compatible-mode/v1"]);
   });
 });
+
+// No page read for K3.2 Flash on the Messages API states these; they are its K3.1 sibling's, and say so.
+describe("Kimi K3.2 Flash's Messages rows", () => {
+  test("mark what is carried from K3.1 Pro as inferred", () => {
+    for (const providerId of ["moonshot-anthropic", "moonshot-cn-anthropic"]) {
+      const row = catalog.models.find((m) => m.key === `${providerId}/kimi-k3.2-flash`)!;
+      expect([row.toolCalling, row.nativeTools, row.structuredOutput, row.promptCaching].map((e) => e?.confidence ?? "inferred")).toEqual(["inferred", "inferred", "inferred", "inferred"]);
+    }
+  });
+});

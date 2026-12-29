@@ -4625,7 +4625,7 @@
         "citation": "https://www.alibabacloud.com/help/en/model-studio/regions — retrieved 2026-12-29: US (Virginia, us-east-1) is served at {WorkspaceId}.us-east-1.maas.aliyuncs.com only; OpenAI-compatible path /compatible-mode/v1.",
         "tier": "fetched-document"
       },
-      "$comment": "US (Virginia): each workspace has its own host and there is no shared one, so the user supplies the address. Models are discovered; no prices or per-model rows yet.",
+      "$comment": "US (Virginia): each workspace has its own host and there is no shared one, so the user supplies the address. No model rows or prices yet.",
       "requiresUserEndpoint": true,
       "endpointTemplate": "https://<workspace-id>.us-east-1.maas.aliyuncs.com/compatible-mode/v1"
     },

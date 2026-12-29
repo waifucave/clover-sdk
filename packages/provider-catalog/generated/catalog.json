@@ -102279,29 +102279,29 @@
       "toolCalling": {
         "value": "native",
         "source": "official-doc",
-        "sourceRef": "https://platform.kimi.ai/docs/api/messages — Messages API defines tools/tool_choice and tool_use blocks",
-        "confidence": "declared",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/api/messages — Messages API defines tools/tool_choice and tool_use blocks",
+        "confidence": "inferred",
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "nativeTools": {
         "value": true,
         "source": "official-doc",
-        "sourceRef": "https://platform.kimi.ai/docs/api/messages — native function/tool use documented",
-        "confidence": "declared",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/api/messages — native function/tool use documented",
+        "confidence": "inferred",
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "structuredOutput": {
         "value": true,
         "source": "official-doc",
-        "sourceRef": "https://platform.kimi.ai/docs/api/messages — `output_config.format` supports json_schema",
-        "confidence": "declared",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/api/messages — `output_config.format` supports json_schema",
+        "confidence": "inferred",
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "promptCaching": {
         "value": true,
         "source": "official-doc",
-        "sourceRef": "https://platform.kimi.ai/docs/guide/context-caching — \"`kimi-k3.1-pro` and `kimi-k3` support Cache Write\"; https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart: \"Context caching is automatic for regular model requests\" (5m default / 1h TTL)",
-        "confidence": "declared",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/guide/context-caching — \"`kimi-k3.1-pro` and `kimi-k3` support Cache Write\"; https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart: \"Context caching is automatic for regular model requests\" (5m default / 1h TTL)",
+        "confidence": "inferred",
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "reasoning": {
@@ -102779,29 +102779,29 @@
       "toolCalling": {
         "value": "native",
         "source": "official-doc",
-        "sourceRef": "https://platform.kimi.ai/docs/api/messages — Messages API defines tools/tool_choice and tool_use blocks",
-        "confidence": "declared",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/api/messages — Messages API defines tools/tool_choice and tool_use blocks",
+        "confidence": "inferred",
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "nativeTools": {
         "value": true,
         "source": "official-doc",
-        "sourceRef": "https://platform.kimi.ai/docs/api/messages — native function/tool use documented",
-        "confidence": "declared",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/api/messages — native function/tool use documented",
+        "confidence": "inferred",
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "structuredOutput": {
         "value": true,
         "source": "official-doc",
-        "sourceRef": "https://platform.kimi.ai/docs/api/messages — `output_config.format` supports json_schema",
-        "confidence": "declared",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/api/messages — `output_config.format` supports json_schema",
+        "confidence": "inferred",
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "promptCaching": {
         "value": true,
         "source": "official-doc",
-        "sourceRef": "https://platform.kimi.ai/docs/guide/context-caching — \"`kimi-k3.1-pro` and `kimi-k3` support Cache Write\"; https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart: \"Context caching is automatic for regular model requests\" (5m default / 1h TTL)",
-        "confidence": "declared",
+        "sourceRef": "Carried from the K3.1 Pro Messages row, not read from a K3.2 Flash page: https://platform.kimi.ai/docs/guide/context-caching — \"`kimi-k3.1-pro` and `kimi-k3` support Cache Write\"; https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart: \"Context caching is automatic for regular model requests\" (5m default / 1h TTL)",
+        "confidence": "inferred",
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "reasoning": {
