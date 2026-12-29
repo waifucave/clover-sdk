@@ -50,7 +50,7 @@ JavaScript a consumer imports and the `.d.ts` declarations their type-checker re
 a patch.
 
 This package, `@waifucave/clover-agent-sdk` and its platform binary package are released together
-at one version, and each pins the others exactly.
+at one version. This package pins the wrapper exactly, and the wrapper pins its platform package.
 
 ## Embedding a session
 

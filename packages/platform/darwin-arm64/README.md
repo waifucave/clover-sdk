@@ -23,7 +23,7 @@ npm install @waifucave/clover-agent-sdk-darwin-arm64
 You will not normally run this directly — `npm install @waifucave/clover-agent-sdk` brings it in
 as an optional dependency on a matching platform.
 
-### From GitHub Packages (the `yanlingLabs` org)
+### From GitHub Packages (the `waifucave` org)
 
 GitHub Packages needs the scope pointed at it and an authenticated read, even for a public package.
 In your project's `.npmrc`:
