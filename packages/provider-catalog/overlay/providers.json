@@ -5148,6 +5148,43 @@
         "tier": "pinned-upstream"
       },
       "$comment": "cat34 review (2026-09-28): BLOCKED as a dead endpoint, following PROVENANCE.md's citation-liveness precedent (a citation or endpoint that resolves to nothing is a row with no evidence). This is the upstream-extracted row verbatim except `risk`."
+    },
+    {
+      "id": "vercel-ai-gateway",
+      "displayName": "Vercel AI Gateway",
+      "protocols": [
+        "openai-chat-completions"
+      ],
+      "$comment": "Vercel AI Gateway's OpenAI-compatible endpoint, serving other makers' models under `maker/model`. 2026-12-29: the conversation's id goes in `x-session-affinity`, which the gateway uses to keep it on the provider that holds its cache and forwards to that provider (https://vercel.com/docs/ai-gateway/models-and-providers/session-affinity).",
+      "authKinds": [
+        "api-key"
+      ],
+      "defaultEndpoints": {
+        "api": "https://ai-gateway.vercel.sh/v1"
+      },
+      "modelDiscovery": "none",
+      "liveCatalogAuthority": "unknown",
+      "adapterId": "winter.openai-chat-completions",
+      "conversationIdHeader": "x-session-affinity",
+      "family": "openai",
+      "upstream": {
+        "project": "winter",
+        "commit": "",
+        "sourcePaths": []
+      },
+      "risk": {
+        "class": "review-required",
+        "reasons": [
+          "Admitted on the vendor's own fetched documentation; this application has not run a live key gate against this endpoint."
+        ]
+      },
+      "scope": "llm",
+      "pricingBasis": "token",
+      "admission": {
+        "basis": "api-key",
+        "citation": "https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions — Vercel documentation, retrieved 2026-12-29: base URL `https://ai-gateway.vercel.sh/v1`, \"Use your AI Gateway API key with the `Authorization: Bearer <token>` header\".",
+        "tier": "fetched-document"
+      }
     }
   ]
 }

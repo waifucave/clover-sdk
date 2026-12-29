@@ -8,12 +8,13 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Hosts and local servers
 
+- Vercel AI Gateway: Claude models are cached instead of paid for in full on every turn.
 - Vercel AI Gateway: reranking models are no longer listed as ones to chat with.
 - Groq: a tool call it could not read is asked for once more before anything of the answer is shown, and a turn that still fails says what happened and what to do.
 - Ollama: the window the server holds the model at is read before each turn. The conversation is compacted at that size instead of losing its start without a word, and where nothing can be compacted the turn says what to raise.
 - llama.cpp without tool support, and an Ollama model that doesn't fit the machine or its version, end the turn with the server's words instead of being tried ten times.
 - Groq: Qwen and MiniMax thinking no longer appears inside the answer.
-- Fireworks, Together, Cloudflare and OpenCode Zen: a conversation's requests name it, so its cached prefix is found again. Cached tokens Together reports at the top of its usage are counted as cached.
+- Fireworks, Together, Cloudflare, Vercel and OpenCode Zen: a conversation's requests name it, so its cached prefix is found again. Cached tokens Together reports at the top of its usage are counted as cached.
 - A limit that no wait inside a turn lifts ends it at once and says why: OpenRouter's daily free limit (with its reset time), Cloudflare's used-up daily allocation and a suspended Fireworks account. A prompt OpenRouter's moderation flags is no longer reported as a bad key.
 - A local model server that isn't running is reported at once, with the address nothing answers at, instead of after ten silent attempts.
 - Model lists: Together's is read (it was empty), without its picture, audio and embedding models, and the context window is read from vLLM and Hugging Face too.

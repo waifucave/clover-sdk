@@ -35,9 +35,9 @@ async function send(adapterId: string, providerId: string, model: string, over: 
 }
 
 describe("conversationIdHeader", () => {
-  test("Cloudflare names x-session-affinity and the OpenCode providers x-opencode-session; no other provider names one", () => {
+  test("Cloudflare and Vercel name x-session-affinity and the OpenCode providers x-opencode-session; no other provider names one", () => {
     const named = catalog.providers.filter((p) => p.conversationIdHeader !== undefined).map((p) => [p.id, p.conversationIdHeader]);
-    expect(named).toEqual([["cloudflare-workers-ai", "x-session-affinity"], ["opencode", "x-opencode-session"], ["opencode-go", "x-opencode-session"], ["opencode-go-anthropic", "x-opencode-session"]]);
+    expect(named).toEqual([["cloudflare-workers-ai", "x-session-affinity"], ["opencode", "x-opencode-session"], ["opencode-go", "x-opencode-session"], ["opencode-go-anthropic", "x-opencode-session"], ["vercel-ai-gateway", "x-session-affinity"]]);
   });
 
   test("Chat Completions: the cache key rides in x-opencode-session beside the runtime's own user agent", async () => {

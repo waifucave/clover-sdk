@@ -110,6 +110,12 @@ describe("how a host names its models", () => {
 });
 
 describe("Vercel's gateway", () => {
+  // "For Anthropic, you'll need to set `caching: 'auto'`" (https://vercel.com/docs/ai-gateway/models-and-providers/automatic-caching).
+  test("is asked to cache what a conversation repeats", async () => {
+    expect((await sent("vercel-ai-gateway", "anthropic/claude-sonnet-5"))["providerOptions"]).toEqual({ gateway: { caching: "auto" } });
+    expect((await sent("openrouter", "anthropic/claude-sonnet-5"))["providerOptions"]).toBeUndefined();
+  });
+
   test("its models that don't chat are not offered", async () => {
     // The kinds: https://vercel.com/docs/ai-gateway/models-and-providers
     globalThis.fetch = (async () => Response.json({ object: "list", data: ["language", "reranking", "embedding", "image", "video"].map((type) => ({ id: `maker/${type}`, type, context_window: 200_000 })) })) as unknown as typeof fetch;

@@ -74,6 +74,9 @@ const GROQ_THINKS_IN_THE_ANSWER = /^(qwen|minimaxai|meta-models)\//;
 /** The request fields only one host reads. */
 export function hostRequestFields(providerId: string, req: Pick<TurnRequest, "model" | "cacheKey" | "cacheGroup">): Record<string, unknown> {
   if (providerId === "groq" && GROQ_THINKS_IN_THE_ANSWER.test(req.model)) return { reasoning_format: "parsed" };
+  // Claude behind Vercel's gateway caches nothing unless asked; its models that cache on their own are left to it
+  // (https://vercel.com/docs/ai-gateway/models-and-providers/automatic-caching).
+  if (providerId === "vercel-ai-gateway") return { providerOptions: { gateway: { caching: "auto" } } };
   // A session id as `prompt_cache_key`, so a request is routed to where its prefix is cached
   // (https://docs.fireworks.ai/guides/prompt-caching, https://docs.together.ai/docs/inference/chat/prompt-caching).
   if ((providerId === "fireworks" || providerId === "together") && req.cacheKey !== undefined) return { prompt_cache_key: req.cacheGroup ?? req.cacheKey };
