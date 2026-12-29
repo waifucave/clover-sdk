@@ -88,6 +88,8 @@ export function initialPermissionPolicy(config: { permissionMode?: string; allow
 }
 
 export interface BypassGateConfig {
+  /** Startup used the strict fallback even if the host supplied the flag. */
+  unknownSavedMode?: boolean;
   allowDangerouslySkipPermissions: boolean;
   disableBypassPermissionsMode: boolean;
 }
@@ -115,6 +117,15 @@ function checkBypassGate(mode: PermissionMode, gate: BypassGateConfig): GateChec
     return {
       ok: false,
       error: { code: "bypass_disabled", message: "bypassPermissions is disabled by managed configuration (permissions.disableBypassPermissionsMode)" },
+    };
+  }
+  if (gate.unknownSavedMode) {
+    return {
+      ok: false,
+      error: {
+        code: "bypass_not_allowed",
+        message: "This session started in plan mode because the saved permission mode was not recognized. To allow bypassPermissions, start a new session with a valid explicit mode and allowDangerouslySkipPermissions set to true.",
+      },
     };
   }
   if (!gate.allowDangerouslySkipPermissions) {

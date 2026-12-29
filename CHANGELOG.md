@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- A session that started in plan mode because its saved mode was unreadable explains why bypass is unavailable and how to start a new session.
 - Plan mode asks for approval without claiming a review occurred when no reviewer is configured.
 - A scoped permission denial keeps the familiar “Denied by permission rule” wording and identifies the particular call it blocks.
 - A later action can be reviewed again after an outage. Separate patches and host receipts stay independent, and repeating the current mode keeps an open approval valid.

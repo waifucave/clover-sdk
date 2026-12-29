@@ -3126,6 +3126,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     getDefaultMessagingRuntime()?.adapter.firePeerIdleTransition(buildSessionAddress(config.sessionId));
   }
   const bypassGate = {
+    unknownSavedMode,
     allowDangerouslySkipPermissions: allowBypass,
     // C1: WS-07 §6.4's veto binds from ANY tier, not only from `Options`. Restrictive, so no trust
     // question arises and `true` anywhere wins.

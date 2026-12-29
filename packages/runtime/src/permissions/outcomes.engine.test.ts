@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { ControlRequestFrame, ProtocolSdkMessage, RuntimeConfig } from "@waifucave/clover-agent-sdk";
+import type { ControlRequestFrame, ControlResponseFrame, ProtocolSdkMessage, RuntimeConfig } from "@waifucave/clover-agent-sdk";
 import { runEngine, type ProviderRequest } from "../engine.ts";
 import { createInMemoryChannel } from "../protocol/channel.ts";
 import "../provider/mock.ts";
@@ -34,6 +34,31 @@ async function decide(config: Partial<RuntimeConfig>, response: { behavior: "all
   const denied = messages.filter(m => m.type === "system" && m.subtype === "permission_denied");
   return { runs, asks, tool, denied };
 }
+
+test("a session using plan after an unknown saved mode explains why a later bypass switch is refused", async () => {
+  const { host, runtime } = createInMemoryChannel();
+  const done = runEngine({
+    config: { sessionId: "unknown-mode", cwd: process.cwd(), model: "fixture", persistSession: false, allowDangerouslySkipPermissions: true },
+    settingsRules: { entries: [], directories: [], defaultMode: "newer-mode" },
+    input: runtime.input, output: runtime.output,
+    provider: { async generate() { return { kind: "text", text: "ok" }; } },
+  });
+  const answers: ControlResponseFrame[] = [];
+  host.output.write({ type: "control_request", requestId: "switch", subtype: "set_permission_mode", payload: "bypassPermissions" });
+  host.output.write({ type: "user", text: "hello" });
+  host.output.write({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined });
+  for await (const frame of host.input) {
+    if (frame.type === "control_response" && frame.requestId === "switch") answers.push(frame as ControlResponseFrame);
+  }
+  await done;
+  expect(answers).toHaveLength(1);
+  const answer = answers[0]!;
+  expect(answer.ok).toBe(false);
+  expect(answer.error?.code).toBe("bypass_not_allowed");
+  expect(answer.error?.message).toContain("saved permission mode");
+  expect(answer.error?.message).toContain("new session");
+  expect(answer.error?.message).not.toContain("requires allowDangerouslySkipPermissions");
+});
 
 test("a refusal without a note still tells the model and the host that permission was denied", async () => {
   for (const message of ["", "  \n "]) {
