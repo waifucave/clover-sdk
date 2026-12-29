@@ -271,12 +271,14 @@ function withProcessOutput<T extends object>(value: T, processOutput: HookProces
 }
 
 interface HookProcess {
-  /** Settles when the process has exited and its pipes closed; rejects only when it could not be spawned. */
+  /** Settles when the process has exited and its pipes closed, or shortly after its exit when it has already answered (see `startHookProcess`); rejects only when it could not be spawned. */
   exited: Promise<{ code: number | null; signalName: NodeJS.Signals | null }>;
   /** Resolves with the first stdout line once one is complete (never, if the process exits first). */
   firstLine: Promise<string>;
   stdout(): string;
   stderr(): string;
+  /** The hook's answer is what stdout holds from this offset on: past the line that announced it as async. */
+  answerFrom(offset: number): void;
   /** SIGTERM the whole group now, SIGKILL after `graceMs` (the runner's timeout). */
   terminate(graceMs: number): void;
   /** SIGKILL the whole group now. Idempotent; a no-op once the process has exited. */
@@ -288,10 +290,24 @@ interface HookProcess {
 /** WS-24: the most bytes the first stdout line may take and still be read as an `{"async": true}` announcement. */
 const MAX_ASYNC_ANNOUNCEMENT_CHARS = 4096;
 
-/** How long after its shell has exited a hook's output pipes are still read (see `startHookProcess`). */
+/** How long after its shell has exited a hook whose output pipes are still open is waited for before its stdout is looked at (see `startHookProcess`). */
 const EXITED_PIPE_GRACE_MS = 1_000;
 
-function startHookProcess(command: string, input: Record<string, unknown>, cfg: { cwd: string; env: Record<string, string | undefined>; shellPath: string }): HookProcess {
+/**
+ * Whether a hook's stdout already holds its whole answer: one JSON object and nothing after it. Text that is
+ * not JSON may have more to come, and an `async` object only announces a later one, so neither is complete.
+ */
+function isCompleteAnswer(stdout: string): boolean {
+  const trimmed = stdout.trim();
+  if (!trimmed.startsWith("{")) return false;
+  try {
+    return (JSON.parse(trimmed) as { async?: unknown }).async !== true;
+  } catch {
+    return false;
+  }
+}
+
+function startHookProcess(command: string, input: Record<string, unknown>, cfg: { cwd: string; env: Record<string, string | undefined>; shellPath: string; strictJson: boolean }): HookProcess {
   // ARGV FORM, never `shell: true`. The command itself is an author-supplied shell string (that is
   // what a `{type:"command"}` block IS), so a shell interprets it -- but it is passed as an ARGUMENT
   // to that shell, never concatenated into a larger command line. Nothing from the REQUEST is ever
@@ -315,14 +331,16 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
   child.once("error", releaseGroup);
 
   let killTimer: ReturnType<typeof setTimeout> | undefined;
-  // Once the hook's shell has exited, its output pipes are let go after a short grace: a process that still holds them (one the command left running in
-  // the background, or one outside the tree a stop reached) must not keep the invocation waiting for the pipes to close. What the shell itself wrote is
-  // already read by then, so the hook's answer is the one it gave.
+  // Once the hook is stopped and its shell has exited, its output pipes are let go after a short grace: a process outside the tree the stop reached (one that
+  // left it) must not keep the invocation waiting for the pipes to close.
+  let stopped = false;
   child.once("exit", () => {
+    if (!stopped) return;
     const t = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, EXITED_PIPE_GRACE_MS);
     t.unref?.();
   });
   const killTree = (sig: NodeJS.Signals): void => {
+    stopped = true;
     if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
     // Windows has no process group to signal: the system's own `taskkill` (by its full path) ends the shell and the processes Windows counts under it, then
     // the shell is ended directly too, should `taskkill` not run. (Every signal is a forced end there, as Node's own kill is.)
@@ -351,6 +369,7 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
 
   let stdout = "";
   let stderr = "";
+  let answerOffset = 0;
   let resolveFirstLine!: (line: string) => void;
   const firstLine = new Promise<string>((resolve) => (resolveFirstLine = resolve));
   let firstLineSeen = false;
@@ -387,6 +406,18 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
       rejectExit(error);
     });
     child.on("close", (code, signalName) => resolveExit({ code, signalName }));
+    // A hook that ended well with its whole answer printed, and left something running in the background that still holds the pipes, is answered without
+    // waiting for that process. Any other hook is waited for until the pipes close, since the background part may be what answers; so is every fail-closed
+    // gating hook (`strictJson`), whose call may only run on all it said. The pipes stay open and read either way: the process that holds them must be able to
+    // go on printing.
+    child.once("exit", (code, signalName) => {
+      if (code !== 0 || cfg.strictJson) return;
+      const t = setTimeout(() => {
+        if (stopped || !isCompleteAnswer(stdout.slice(answerOffset))) return;
+        resolveExit({ code, signalName });
+      }, EXITED_PIPE_GRACE_MS);
+      t.unref?.();
+    });
   });
 
   // claude's snake_case input (see this file's header). Written fire-and-forget: a hook that exits
@@ -402,6 +433,7 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
     firstLine,
     stdout: () => stdout,
     stderr: () => stderr.slice(0, MAX_STDERR_CAPTURE),
+    answerFrom: (offset) => { answerOffset = offset; },
     terminate(graceMs: number): void {
       killTree("SIGTERM");
       killTimer = setTimeout(() => killTree("SIGKILL"), graceMs);
@@ -444,6 +476,7 @@ interface BackgroundTarget {
 }
 
 function adoptInBackground(proc: HookProcess, target: BackgroundTarget, stdoutOffset: number, announcedTimeoutMs?: number): void {
+  proc.answerFrom(stdoutOffset);
   target.queue.adopt({
     event: target.event,
     hookName: target.hookName,
