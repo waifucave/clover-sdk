@@ -943,7 +943,8 @@ describe("0.0.47: the live reasoning stream (`reasoning_progress`)", () => {
     const controller = new AbortController();
     controller.abort();
     const rec = recordingSink();
-    await foldProviderStream(scripted([p("k", "start", "hidden"), p("k", "delta", "summary", "late"), done]), rec.sink, controller.signal);
+    await expect(foldProviderStream(scripted([p("k", "start", "hidden"), p("k", "delta", "summary", "late"), done]), rec.sink, controller.signal))
+      .rejects.toMatchObject({ code: "aborted", retryable: false });
     expect(rec.progress).toEqual([]);
   });
 
@@ -993,7 +994,7 @@ describe("0.0.47: the live reasoning stream (`reasoning_progress`)", () => {
     controller.abort();
     expect(rec.progress.map((s) => s.phase)).toEqual(["start", "end"]);
     release();
-    await generating;
+    await expect(generating).rejects.toMatchObject({ code: "aborted", retryable: false });
     expect(rec.progress).toHaveLength(2);
   });
 });

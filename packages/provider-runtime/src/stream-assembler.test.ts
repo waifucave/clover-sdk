@@ -14,6 +14,30 @@ const ANTHROPIC: MessageOrigin = { providerId: "anthropic", modelKey: "anthropic
 const OPENROUTER: MessageOrigin = { providerId: "openrouter", modelKey: "openrouter/anthropic/claude-sonnet-5.5", family: "openai" };
 
 describe("foldProviderStream (provider-runtime)", () => {
+  test("Stop releases a silent read and late text and calls never reach the host", async () => {
+    const controller = new AbortController();
+    const seen: string[] = [];
+    let reading!: () => void, release!: () => void;
+    const started = new Promise<void>((resolve) => { reading = resolve; });
+    const resume = new Promise<void>((resolve) => { release = resolve; });
+    async function* stalled(): AsyncGenerator<ProviderEvent> {
+      yield { type: "text_delta", text: "first" };
+      reading();
+      await resume;
+      yield { type: "text_delta", text: "late" };
+      yield* fakeToolCallTurn([{ id: "late", name: "lookup", input: {} }]);
+    }
+    const result = foldProviderStream(stalled(), { signal: controller.signal, sink: { onTextDelta: (s) => seen.push(s) } })
+      .catch((err: unknown) => err);
+    await started;
+    controller.abort();
+    const atStop = await Promise.race([result, new Promise((resolve) => setTimeout(() => resolve("still waiting"), 0))]);
+    release();
+    await result;
+    expect(seen).toEqual(["first"]);
+    expect(atStop).toMatchObject({ committed: true, error: { code: "aborted", retryable: false } });
+  });
+
   test("repeated tool boundaries keep the original arguments and one live block", async () => {
     const raw: AssemblerStreamEvent[] = [];
     const start = { type: "tool_call_start", id: "a", name: "lookup" } as const;

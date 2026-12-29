@@ -185,12 +185,51 @@ const DEFAULT_ERRORS: StreamErrorMapping = {
 
 export interface AssembleOptions {
   sink?: StreamAssemblySink;
-  /** The request's own signal: an interrupt closes the open reasoning blocks at once. */
+  /** The request signal ends pending reads and closes open reasoning blocks at once. */
   signal?: AbortSignal;
   errors?: StreamErrorMapping;
 }
 
 // --- the fold ---------------------------------------------------------------------------------------
+
+// Third-party iterators may keep a read pending after Stop. Attach one listener
+// per outstanding read, so a long stream does not accumulate promise handlers.
+function interruptible(stream: AsyncIterable<ProviderEvent>, signal: AbortSignal): AsyncIterable<ProviderEvent> {
+  const aborted = () => Object.assign(new Error("provider stream aborted"), { name: "AbortError" });
+  return {
+    [Symbol.asyncIterator]() {
+      if (signal.aborted) throw aborted();
+      const iterator = stream[Symbol.asyncIterator]();
+      const close = async () => { await iterator.return?.(); };
+      return {
+        async next() {
+          let cancel: (() => void) | undefined;
+          try {
+            if (signal.aborted) throw aborted();
+            const step = await new Promise<IteratorResult<ProviderEvent>>((resolve, reject) => {
+              cancel = () => reject(aborted());
+              signal.addEventListener("abort", cancel, { once: true });
+              iterator.next().then(resolve, reject);
+            });
+            if (signal.aborted) throw aborted();
+            return step;
+          } catch (err) {
+            // Async generators queue return() behind next(). Request cleanup
+            // without making cancellation wait for the stalled read.
+            if (signal.aborted) void close().catch(() => {});
+            throw err;
+          } finally {
+            if (cancel) signal.removeEventListener("abort", cancel);
+          }
+        },
+        async return() {
+          await close();
+          return { done: true as const, value: undefined };
+        },
+      };
+    },
+  };
+}
 
 /**
  * Folds an adapter's event stream into one turn. Exported under the bridge's own name, so a host tests
@@ -241,7 +280,7 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
   }
 
   try {
-    consume: for await (const event of stream) {
+    consume: for await (const event of signal ? interruptible(stream, signal) : stream) {
       if (event.type !== "retry" && event.type !== "rate_limit" && event.type !== "auth_status" && event.type !== "error") committed = true;
       switch (event.type) {
         case "message_start":
