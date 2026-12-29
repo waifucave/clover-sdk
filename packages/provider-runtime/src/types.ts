@@ -408,8 +408,6 @@ export type ProviderEvent =
       outputTokens: number;
       cacheReadTokens?: number;
       cacheWriteTokens?: number;
-      /** The window the server holds the model at, where only the server knows it (a local server). */
-      contextWindow?: number;
       cacheWrite1hTokens?: number;
       /** 0.0.154: the part of `cacheWriteTokens` written for 12 hours (OpenAI). A subset, as `cacheWrite1hTokens` is. */
       cacheWrite12hTokens?: number;
@@ -515,8 +513,6 @@ export interface ProviderError {
   imageOverflow?: true;
   /** Not worth sending again, but another model may answer: a used-up daily allowance, a server that can't serve this one. */
   mayFallBack?: true;
-  /** With `contextOverflow`: the window the server holds the model at, where only the server knows it. */
-  contextWindow?: number;
 }
 
 /**

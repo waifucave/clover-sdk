@@ -1,5 +1,5 @@
-// A prompt's size in tokens, estimated before it is sent, where a server's window is the limit. Leaning high: a
-// prompt taken for smaller than it is gets cut or refused by the server.
+// A prompt's size in tokens, estimated before it is sent, where a host's window holds the prompt and the answer together
+// and the limit named for the answer has to fit beside it. Leaning high: a prompt taken for smaller than it is is refused.
 
 /** A picture is charged by the model's own tiles, never by its bytes. */
 const PICTURE_TOKENS = 1000;

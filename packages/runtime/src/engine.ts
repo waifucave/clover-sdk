@@ -1089,11 +1089,9 @@ export class ProviderTurnError extends Error {
    * (`imagesOnlyNewest`), sticky for the rest of the run. `undefined` for any other failure.
    */
   readonly imageOverflow: true | undefined;
-  /** With `contextOverflow`: the window the server holds the model at, where only the server knows it. */
-  readonly contextWindow: number | undefined;
   /** Not retryable, but another model may answer (the adapter's verdict): `fallbackModel` engages on it too. */
   readonly mayFallBack: true | undefined;
-  constructor(message: string, opts: { status?: number; providerCode?: string; code?: string; retryable?: boolean; committed?: boolean; contextOverflow?: true; contextWindow?: number; imageOverflow?: true; mayFallBack?: true; cause?: unknown } = {}) {
+  constructor(message: string, opts: { status?: number; providerCode?: string; code?: string; retryable?: boolean; committed?: boolean; contextOverflow?: true; imageOverflow?: true; mayFallBack?: true; cause?: unknown } = {}) {
     super(message, opts.cause !== undefined ? { cause: opts.cause } : undefined);
     this.name = "ProviderTurnError";
     if (opts.status !== undefined) Object.assign(this, { status: opts.status });
@@ -1103,7 +1101,6 @@ export class ProviderTurnError extends Error {
     this.committed = opts.committed;
     this.contextOverflow = opts.contextOverflow;
     this.imageOverflow = opts.imageOverflow;
-    this.contextWindow = opts.contextWindow;
     this.mayFallBack = opts.mayFallBack;
   }
 }
@@ -1183,8 +1180,6 @@ export interface ProviderUsage {
   speed?: string;
   /** 0.0.108: why a faster mode's request ran at standard speed; the turn shows it as a notice. */
   speedNote?: string;
-  /** The window the server holds the model at, where only the server knows it (a local server). */
-  contextWindow?: number;
 }
 
 // Phase 6 Task 3 (R6-3): both production kinds gain `usage`/`stopReason`/`thinking`/`nativeState`,
@@ -3240,8 +3235,6 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // wire). Same precedence convention as `mcpServerStateSource`/`mcpControlSeam` below.
   const contextAccountant: ContextAccountant =
     injectedContextAccountant ?? createContextAccountant(config.contextWindowTokens !== undefined ? { limit: config.contextWindowTokens } : {});
-  /** The window a server stated for the model it serves (a local server): no row has it, and it can change between turns. */
-  let servedWindow: { model: string | undefined; tokens: number } | undefined;
   // Phase 5 Task 8 (rider 5 / T2's rider): `SourcedHookEntry.command` EXECUTES now (T3's
   // `createCommandHookInvoker`), so settings-file and plugin-manifest hook blocks are real behaviour
   // rather than typed-but-inert declarations. `production-wiring.ts` parses both through
@@ -9046,7 +9039,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   };
 
   /** The live model's window, or `undefined` when its row declares none (nothing to check against). */
-  const liveWindow = (): number | undefined => servedWindowOfLiveModel() ?? currentModelDescription()?.contextWindow;
+  const liveWindow = (): number | undefined => currentModelDescription()?.contextWindow;
 
   /**
    * The fit of one outbound request on the live model. Counted: the system prompt, the tool specs, every
@@ -9102,10 +9095,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   const summarizerInputChars = (): number | undefined => {
     const window = liveWindow();
     if (window === undefined) return undefined;
-    // A served window is checked against a higher estimate than this one (its server cuts what does not fit), and
-    // the summary needs room to be written: less of it is history.
-    const threshold = servedWindowOfLiveModel() === undefined ? compactionThreshold() : Math.min(compactionThreshold(), 0.6);
-    return Math.floor((fitBudgetTokens(window, threshold) * ESTIMATE_CHARS_PER_TOKEN) / ESTIMATE_MARGIN);
+    return Math.floor((fitBudgetTokens(window, compactionThreshold()) * ESTIMATE_CHARS_PER_TOKEN) / ESTIMATE_MARGIN);
   };
 
   /**
@@ -10016,17 +10006,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   function resourceContextLimit(): void {
     const key = currentProviderIdentity?.modelKey ?? currentModel;
     const window = key !== undefined ? describeModel?.(key, currentProviderIdentity?.providerId)?.contextWindow : undefined;
-    const next = servedWindowOfLiveModel() ?? window ?? (servedWindow === undefined ? undefined : (config.contextWindowTokens ?? DEFAULT_CONTEXT_WINDOW_TOKENS));
-    if (next !== undefined) contextAccountant.setLimit?.(next);
-  }
-
-  function servedWindowOfLiveModel(): number | undefined {
-    return servedWindow !== undefined && servedWindow.model === (currentProviderIdentity?.modelKey ?? currentModel) ? servedWindow.tokens : undefined;
-  }
-
-  function learnServedWindow(tokens: number): void {
-    servedWindow = { model: currentProviderIdentity?.modelKey ?? currentModel, tokens };
-    contextAccountant.setLimit?.(tokens);
+    if (window !== undefined) contextAccountant.setLimit?.(window);
   }
 
   /**
@@ -10706,7 +10686,6 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // 3's and Lane K's, which is why the accountant is also an EngineOptions injection point.
         if (turn.usage !== undefined) {
           contextAccountant.record(turn.usage);
-          if (turn.usage.contextWindow !== undefined) learnServedWindow(turn.usage.contextWindow);
           // The request's own history, and the tools it had loaded; its answer joins them next.
           contextCounted = { messages: messages.length, loaded: new Set(advertisedPartition.deferred.filter((d) => loadedToolSet.isLoaded(d.canonicalName)).map((d) => d.canonicalName)) };
           priceGeneration(turn.usage);
@@ -10778,7 +10757,6 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           continue roundLoop;
         }
         if (isProviderTurnError(err) && err.contextOverflow === true && err.committed !== true) {
-          if (err.contextWindow !== undefined) learnServedWindow(err.contextWindow);
           const recovery = await recoverFromContextOverflow();
           if (turnAbort.signal.aborted) {
             interrupted = true;
@@ -10786,8 +10764,6 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           }
           if (recovery.retry) continue roundLoop;
           finalResult = contextOverflowResult(recovery.why, err.status ?? null);
-          // A window only the server knows is the person's to raise: its refusal says how.
-          if (err.contextWindow !== undefined) finalResult = { ...finalResult, result: `${err.message}\n${finalResult.result ?? ""}` };
           break roundLoop;
         }
         // RULING E-3 (whole-branch I-1): a retryable-class provider failure -- `withRetry` has already

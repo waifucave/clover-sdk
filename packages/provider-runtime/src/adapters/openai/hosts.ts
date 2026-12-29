@@ -106,7 +106,8 @@ const LEAST_OUTPUT = 1024;
  * everywhere else, where saying nothing already gives what the model can.
  *
  * The window holds the prompt and the answer together (Cloudflare counts "input and maximum output tokens"), so the
- * limit leaves room for the prompt (`token-estimate.ts`).
+ * limit leaves room for the prompt, estimated without its picture bytes at three bytes of UTF-8 a token: generous for
+ * English, and about a token a character for Japanese.
  */
 export function hostOutputDefault(providerId: string, model: string, descriptor: WinterModelDescriptor | undefined, prompt: unknown): number | undefined {
   const small = smallDefault(providerId, model, descriptor);
