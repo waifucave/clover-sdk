@@ -54,6 +54,58 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Plan mode explains when an automatic review could not decide and a person needs to review the action.
 - When a saved rule requires approval in dontAsk mode, the denial explains why the tool did not run.
 - When an approval is declined without a note, the tool result and the host both say permission was denied.
+- `query()`: a prompt stream that throws ends the query with that error, once the turns already sent have finished. It waited for input forever.
+- `query()`: `return()` or `throw()` on a query that was never read closes the runtime's input, so the runtime leaves, and a control call still waiting on it is refused. The runtime stayed and the call never settled.
+- `renameSession`, `tagSession` and `forkSession` release the session when they are done. Another process was refused it until the host exited.
+- `listSessions` and `listSubagents` list sessions and subagents only. The files the runtime keeps beside a transcript were listed as sessions of their own.
+- A folder named like a session's summary file reads as no summary. `listSessions` and `getSessionInfo` failed for the whole project.
+- A blank line in the middle of a transcript is skipped, and a line that is not JSON is reported as a `WinterStoreError` that names the file and the line. Both ended `getSessionMessages` and `forkSession` with a bare parse error.
+- ACP: `RpcPeer.request` with a signal that is already aborted is refused at once and nothing is sent. It was sent and never settled.
+- ACP: an `onNotification` handler that rejects is reported to `onBadLine`, as one that throws is. It was an unhandled rejection.
+- The advisor tool handler answers `{ text, isError: true }` when the transcript source hands back something that is not a list of entries, or the reviewer answers with nothing. It rejected.
+- The `sendMessage` tool handler answers `{ text, isError: true }` when the caller function throws, as `listAgents` and `readNotifications` do. It rejected.
+- Messaging: a notification listener that throws stops neither the other listeners nor the notices owed to the other subscribers of the same idle target. They were lost.
+- `installBrand()` with no profile is refused with the same "the profile must be complete" message as an incomplete one.
+- `removeMarketplace`, `updateMarketplace` and a plugin install refuse a marketplace name such as `constructor` or `toString` as not known. `removeMarketplace` reported success.
+- `viaDirect`: a body longer than the size the server said stops there. It was written to the disk to its end.
+- `fetchWebPage`, `fetchWebResource`, the Exa client and `run`: a timeout longer than a timer can hold is clamped. The call timed out at once.
+- `fetchWebPage`, `fetchWebResource`: a `maxBytes` with a fraction truncates at the whole byte below. A larger body ended as a network error.
+- `fetchWebPage`: an office document (`application/vnd.openxmlformats-…`) is binary. It was read as text.
+- `viaDirect`: a `requestMaxMs` of 30 seconds or less, or one that is no number, no longer throws. One request then runs a second at least, or the default time.
+- `audioOnly` on a one-file path: when ffprobe or ffmpeg cannot be started, the full file stays and the result says why. The call was rejected.
+- `viaYtDlp`: a video whose info has `"requested_formats": null` is saved as one file. The call was rejected.
+- Exa `search`: a `query` that is missing, no string or empty is refused with a `TypeError`. It was searched as the word "undefined".
+- README: `retryAfter` on an `http_error` is a string of digits, as the code returns it. The README said a number.
+- `viaYtDlp`, `viaDirect`: a cancelled call is refused with a `MediaError`, as the README says. It was a plain `Error`.
+- The digest request and Exa results: a text cut at its cap keeps its last character whole. An emoji at the cap was cut in half.
+- The runtime leaves only when all it wrote has been taken. A result of a few hundred KB, or one a slow host had not read yet, was cut off, and the query ended as "unexpected process death".
+- `query()`: when the runtime could not be started (no such program, no such working directory), or died in the middle of a turn, the error's `reason` says why. It said only that the runtime had exited.
+- `query()`: a prompt, or an item of a prompt stream, that is no string and has no `text` is refused with a `TypeError` that says what a prompt is. The runtime was started and died on it. `options` may be left out where a brand is installed.
+- `query()`: a prompt stream that ends without an item ends the query without an error. It was reported as "unexpected process death".
+- README: all eight packages, the size of the catalog, the three tsconfigs and the three test guards are listed as they are.
+- RELEASING: the number of packages and the roots of the npm set are as the scripts have them.
+- Package READMEs: the organisation that owns the packages, the registries of the conformance package, and which package pins which.
+- SDK README: `WINTER_DISABLE_GIT_INSTRUCTIONS` is turned on by any value but a falsy one, and only a query with a prompt stream sees the `idle` state.
+- SDK README: the `/acp` subpath is listed with the others.
+- Documents: the plan view and Git settings cases that run on Linux are named, and the guided owner runs say that their workflows were removed.
+- Messaging: with `notify_when_idle`, a subscription that fails after the message was delivered is reported beside the delivery, and a retry of the same call does not deliver the message again.
+- Plugins: an `installed_plugins.json` or `known_marketplaces.json` that is empty, cut short or not shaped as it should be is refused with a `PluginManagerError` that names the file, and the file is left as it is. The calls ended with a bare parse or type error, or read it as empty.
+- Plugins: `removeMarketplace` and `updateMarketplace` before the plugins folder exists answer that the marketplace is not known. They ended with a raw `ENOENT` for a lock.
+- ACP: a value that cannot be sent as JSON (a BigInt, a cycle) refuses that one `request` or `notify` with a `TypeError`, and a handler's result of that kind is answered with an internal error. It closed the whole link.
+- `renameSession` with a name that is no string and `tagSession` with tags that are no array of strings are refused with a `TypeError` before anything is written. The value was stored as it came.
+- Messaging: `releaseAccepted` with a negative count, or one that is no number, releases nothing. The count of accepted messages went wrong.
+- `findMedia`, `pageTitle`, `pickVariant`: a page of many tags that never close, or a playlist of many variant lines, is read in one pass. A few hundred KB took many seconds.
+- Exa `search`: a `resolveKey` that never answers ends with the signal, as `aborted`. The search waited forever.
+- `fetchWebPage`: a cache whose `get` or `set` never answers is waited for no longer than `timeoutMs` or the `signal`, and is then a miss. The call never ended.
+- `run`: a child stopped by its timeout or its signal is answered when it is gone. A program that child had started kept the call waiting until it ended too.
+- Exa `search`: an `includeDomains` whose entries name no domain says so. The message said the client's configuration blocked them.
+- Exa client: a `callTimeoutMs` or `connectTimeoutMs` that is NaN, zero or negative is the default, as with the fetch options. The search timed out at once.
+- `fetchWebPage`, `fetchWebResource`: a timeout's message says the time to a tenth of a second. A `timeoutMs` of 1400 was reported as "1s".
+- `JobManager`: a `waitMs` or `pollMs` longer than a timer can hold is clamped, and one that is no positive number is the default. A call answered "started" at once, however short the download.
+- `directFetch`: a `requestMs` that is negative, zero or NaN is the default time, and one longer than a timer can hold is clamped. The download was rejected with a range error.
+- A resumed session whose file lacks a tool's result (a write that failed) answers that call before the model's next reply. Providers refused such a history, on every later turn.
+- Several prompts sent together with the input then closed: an agent started by a later one is waited for and its report reaches the model. It was stopped at the session's end.
+- A process that ends in the middle of writing a compaction loses nothing: the boundary and its summary are written together, and a boundary without a summary no longer cuts the resumed conversation.
 
 ### Asian providers
 

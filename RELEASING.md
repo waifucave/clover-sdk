@@ -13,7 +13,7 @@ An `npm pack` or `npm publish` of these packages therefore produces a tarball wh
 says `"bun": "./src/index.ts"` while `files` ships no `src/`. Measured: such a tarball installs
 cleanly and imports fine **under Node**, and dies under **Bun** with
 `Cannot find module '@waifucave/clover-provider-catalog'` — a package that looks healthy everywhere
-except the runtime this SDK is built for. The three packages carrying workspace dependencies are
+except the runtime this SDK is built for. The packages carrying workspace dependencies are
 worse still: `workspace:*` survives into the manifest and `npm install` of the tarball is impossible.
 
 Every publishable package therefore declares a `prepack` guard that **refuses a non-pnpm packer** with
@@ -29,8 +29,8 @@ pnpm strips `scripts` from the packed manifest, so the published package carries
 
 | Registry | Job | Packages | Credential |
 | --- | --- | --- | --- |
-| GitHub Packages | `publish` | all six | `secrets.GITHUB_TOKEN`, `packages: write` |
-| public npm | `publish-npm` | the closure of the wrapper + the two harness roots + the wrapper's `optionalDependency` — all six today | `secrets.NPM_TOKEN`, `id-token: write` for provenance |
+| GitHub Packages | `publish` | all eight | `secrets.GITHUB_TOKEN`, `packages: write` |
+| public npm | `publish-npm` | the closure of the wrapper + the runtime + the two harness roots + the wrapper's `optionalDependency` — all eight today | `secrets.NPM_TOKEN`, `id-token: write` for provenance |
 
 **GitHub Packages only, for now.** The owner chose GitHub Packages as the one registry. The npm job
 is **opt-in**: it runs only when the repository *variable* `PUBLISH_NPM` is exactly `true`
@@ -118,7 +118,7 @@ needs `dist/winter` built from an SDK checkout once it installs from a real rele
 see that repo's `runtime-sdk/executable.ts` and P9a-8/P9a-9.
 
 The npm set is **data** (`winter.publish.npm` per manifest), asserted to equal the transitive
-workspace `dependencies` closure of the ROOTS: the wrapper, plus every package flagged
+workspace `dependencies` closure of the ROOTS: the wrapper, the runtime (a host that embeds it installs it by name), plus every package flagged
 `winter.publish.harness` (R-7b-5 — the two conformance harnesses, which the out-of-repo router
 package `@yanlinglabs/winter-runtime-sdk` needs as dev dependencies). `winter-provider-runtime` is on
 npm by closure, not as a harness: `winter-provider-conformance` imports values from it, and a
@@ -168,7 +168,7 @@ Either way the re-drive finishes the half that failed and reports the half that 
 
 A probe that cannot be answered — an auth failure, a network error — is treated as **not published**
 and the publish is attempted: the registry refuses a genuine duplicate with a legible 409, whereas
-reading an unanswerable probe as "already there" would silently ship four packages instead of five.
+reading an unanswerable probe as "already there" would silently ship one package too few.
 
 ## The docs gates are heuristics
 
@@ -183,7 +183,7 @@ English, and a regex over English is a heuristic:
 Round 4 narrowed the negation skip to the matched clause and accepts unbackticked `src/`, which closes
 the two evasions the review demonstrated. The class remains: these gates catch the mistakes people
 actually make (a stale sentence surviving a rewrite) and cannot prove a README is true. **When you
-change what ships, re-read the six package READMEs** — the gate is a net, not a proof.
+change what ships, re-read every package README** — the gate is a net, not a proof.
 
 ## What ships
 

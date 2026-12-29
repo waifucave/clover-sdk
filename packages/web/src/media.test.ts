@@ -11,8 +11,8 @@ import { basename, join } from "node:path";
 import { makeFakeFfmpeg } from "./media-fake-ffmpeg.test-support.ts";
 import { mergeDomainLists } from "./domains.ts";
 import {
-  checkAddress, describeSaved, fileDuration, findMedia, IMAGE_MAX_BYTES, JOB_RECORD_FILE, MIN_FREE_BYTES, JobManager, MediaError, planPageMedia, saveResponse, savePageMedia,
-  videoCapBytes, videoLimitBytes, viaDirect, type CoreFetch, type MediaCtx, type MediaWords, type Saved, type VideoResult,
+  checkAddress, describeSaved, fileDuration, findMedia, pageTitle, pickVariant, IMAGE_MAX_BYTES, JOB_RECORD_FILE, MIN_FREE_BYTES, JobManager, MediaError, planPageMedia, saveResponse, savePageMedia,
+  videoCapBytes, videoLimitBytes, viaDirect, directFetch, jobHash, type CoreFetch, type MediaCtx, type MediaWords, type Saved, type VideoResult,
 } from "./media/index.ts";
 
 // @ts-ignore -- `bun:test` has no types under the Node-only configs (the fence, this package's own tsconfig); it is imported only under Bun.
@@ -189,6 +189,14 @@ describe("a media address", () => {
     expect(r.kind === "saved" && r.settingsNotApplied).toBe("audio only could not be applied (no ffmpeg was given); the full file was saved");
   });
 
+  row("audio only with a folder that holds no ffprobe: the full file is kept, and the result says why", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
+    const r = await viaDirect(e.ctx, "https://v.example/clip.mp4", { kind: "video", type: "video/mp4" }, undefined,
+      { jobs: e.jobs, programs: () => ({ ytDlp: "/none", jsRuntime: { kind: "deno", path: "/none" }, ffmpegDir: join(e.dir, "no-such-folder") }) }, { audioOnly: true });
+    expect(savedOf(r).kind).toBe("video");
+    expect(r.kind === "saved" && r.settingsNotApplied).toBe("audio only could not be applied (ffprobe could not be started); the full file was saved");
+    expect(e.files().filter((f) => f.endsWith(".mp4"))).toHaveLength(1);
+  });
+
   row("audio only on a file with no sound track: the full file is kept, and the result says so", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
     const ff = makeFakeFfmpeg(join(e.dir, "..", `${basename(e.dir)}-ff`), { codec: "" });
     try {
@@ -205,6 +213,13 @@ describe("a media address", () => {
     expect(e.calls.map((c) => c.download)).toEqual([true]);
     expect(describeSaved(s)).toContain("video, video/mp4");
     expect(describeSaved(s)).toContain("0:10 long");
+  });
+
+  row("a requestMaxMs of half a minute or less, or one that is no number, still saves the file", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
+    for (const requestMaxMs of [20_000, Number.NaN]) {
+      const r = await viaDirect(e.ctx, "https://v.example/clip.mp4", { kind: "video", type: "video/mp4" }, undefined, { jobs: e.jobs, requestMaxMs });
+      expect(savedOf(r).kind).toBe("video");
+    }
   });
 
   row("a video whose size passes the person's limit is refused before a byte is fetched", { maxVideoMB: 1 }, async (e) => {
@@ -236,6 +251,17 @@ describe("a media address", () => {
     const e = setup({ maxVideoMB: 1, table: { "https://v.example/endless.mp4": () => new Response(body(), { headers: { "content-type": "video/mp4" } }) } });
     try {
       expect(stoppedText(await direct(e, "https://v.example/endless.mp4"))).toContain("past the 1.0 MB limit");
+      expect(pulls).toBeLessThan(10);
+      expect(e.files()).toEqual([]);
+    } finally { await done(e); }
+  });
+
+  test("a body longer than the size the server said stops there and leaves no file", async () => {
+    let pulls = 0;
+    const body = () => new ReadableStream<Uint8Array>({ pull(c) { pulls += 1; if (pulls > 50) { c.close(); return; } c.enqueue(bytes(300 * 1024)); } });
+    const e = setup({ fetch: async () => new Response(body(), { status: 206, headers: { "content-type": "video/mp4", "content-range": "bytes 0-9999/10000" } }) });
+    try {
+      expect(stoppedText(await direct(e, "https://v.example/long.mp4", 10_000))).toContain("not the 9.8 KB the server said");
       expect(pulls).toBeLessThan(10);
       expect(e.files()).toEqual([]);
     } finally { await done(e); }
@@ -342,6 +368,36 @@ describe("a media address", () => {
       clock += 61 * 60_000;
       await e.jobs.sweep();
       expect(e.files()).toEqual([]);
+    } finally { await done(e); }
+  });
+
+  test("a cancelled call's refusal is a MediaError", async () => {
+    const ac = new AbortController();
+    const e = setup({ signal: ac.signal, fetch: (_url, init) => new Promise((_res, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("gone")), { once: true })) });
+    try {
+      const call = direct(e, "https://v.example/hang.mp4").then(() => undefined, (err: unknown) => err);
+      setTimeout(() => ac.abort(), 50);
+      const err = await call;
+      expect(err instanceof MediaError).toBe(true);
+      expect((err as Error).message).toBe("stopped");
+    } finally { await done(e); }
+  });
+
+  row("directFetch with a requestMs that is no positive number, or too long for a timer, still saves the file", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
+    for (const requestMs of [-5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const r = await e.jobs.call(jobHash("direct", `https://v.example/clip.mp4#${requestMs}`), e.dir, (job) => directFetch(job, "https://v.example/clip.mp4", {
+        fetch: e.ctx.fetch, freeBytes: e.ctx.freeBytes, videoLimit: undefined, type: "video/mp4", mediaKind: "video", knownSize: undefined, rangeBytes: e.jobs.rangeBytes, requestMs,
+      }), { signal: e.ctx.signal });
+      expect(r.done && r.settled.ok && r.settled.value.kind).toBe("saved");
+    }
+  });
+
+  test("a job manager's waitMs too long for a timer still waits, and a pollMs that is no positive number is the default", async () => {
+    const e = setup({ jobs: { waitMs: 2 ** 31, pollMs: Number.NaN }, table: { "https://v.example/clip.mp4": () => new Response(new ReadableStream<Uint8Array>({ async pull(c) { await new Promise((r) => setTimeout(r, 200)); c.enqueue(mp4(true)); c.close(); } }), { headers: { "content-type": "video/mp4" } }) } });
+    try {
+      expect((await direct(e, "https://v.example/clip.mp4")).kind).toBe("saved");
+      expect(e.jobs.waitMs).toBe(2 ** 31 - 1);
+      expect(e.jobs.pollMs).toBe(new JobManager().pollMs);
     } finally { await done(e); }
   });
 
@@ -456,6 +512,22 @@ describe("a page with media", () => {
     expect((await pageMedia(e, page, "https://post.example/p/8")).saved).toHaveLength(1);
     expect((await pageMedia(e, page, "https://post.example/p/8", "all")).saved).toHaveLength(11);
     expect(e.calls.some((c) => c.url.endsWith("-small.jpg"))).toBe(false);
+  });
+});
+
+describe("a long page or playlist", () => {
+  test("a page of many tags that never close, and a playlist of many variant lines, are read in ordinary time", () => {
+    const started = Date.now();
+    for (const piece of ["<meta ", "<title>", "<script type=application/ld+json>", "<main><img "]) {
+      const page = piece.repeat(50_000);
+      expect(findMedia(page, true)).toEqual({ candidates: [], skipped: [] });
+      expect(pageTitle(page)).toBeUndefined();
+    }
+    const closed = `${"<meta ".repeat(50_000)}><title>The page</title><meta property="og:image" content="https://cdn.example/a.jpg">`;
+    expect(pageTitle(closed)).toBe("The page");
+    expect(findMedia(closed, false).candidates).toEqual([{ kind: "image", raw: "https://cdn.example/a.jpg", declared: true }]);
+    expect(pickVariant(`#EXTM3U\n${"#EXT-X-STREAM-INF:BANDWIDTH=1\n".repeat(30_000)}#EXT-X-STREAM-INF:BANDWIDTH=2\nlast.m3u8\n`, "https://s.example/")).toEqual({ url: "https://s.example/last.m3u8", bandwidth: 2 });
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 });
 

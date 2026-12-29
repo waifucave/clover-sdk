@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { WinterSDKError } from "./errors.ts";
 import type { GuidedQueryClaim } from "./guided-query-preparation.ts";
 
@@ -21,7 +22,8 @@ export interface SpawnedRuntimeProcess {
   stdout: AsyncIterable<string>; // text chunks; framing (NDJSON split/decode) is the wrapper's job
   stderr?: AsyncIterable<string>;
   kill(signal?: string): void;
-  readonly exited: Promise<{ code: number | null; signal: string | null }>;
+  /** `error`: why the process could not be started, where it could not. */
+  readonly exited: Promise<{ code: number | null; signal: string | null; error?: string }>;
   readonly pid: number | null; // null for virtual handles (WS-04 §1.1)
 }
 
@@ -116,8 +118,8 @@ export function defaultSpawn(opts: SpawnRuntimeOptions): SpawnedRuntimeProcess {
   });
 
   let exitedSettled = false;
-  let resolveExited!: (v: { code: number | null; signal: string | null }) => void;
-  const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) => {
+  let resolveExited!: (v: { code: number | null; signal: string | null; error?: string }) => void;
+  const exited = new Promise<{ code: number | null; signal: string | null; error?: string }>((resolve) => {
     resolveExited = resolve;
   });
   child.on("close", (code, signal) => {
@@ -132,10 +134,12 @@ export function defaultSpawn(opts: SpawnRuntimeOptions): SpawnedRuntimeProcess {
   // settle `exited` (idempotently: "close" may or may not additionally fire per Node's own docs)
   // with a synthetic, clearly-non-clean pair so query.ts's exit-before-init / unexpected-death
   // mapping (WS-04 §6.1) produces the typed error once its stdio streams end (see textChunks above).
-  child.on("error", () => {
+  child.on("error", (err) => {
     if (!exitedSettled) {
       exitedSettled = true;
-      resolveExited({ code: null, signal: null });
+      // The system answers ENOENT for a missing working directory too, and names the program.
+      const error = child.pid !== undefined ? undefined : existsSync(opts.cwd) ? err.message : `the working directory ${opts.cwd} does not exist`;
+      resolveExited({ code: null, signal: null, ...(error !== undefined ? { error } : {}) });
     }
   });
 

@@ -2,7 +2,7 @@
 // one user message carrying the page (capped at 100,000 characters) and the caller's question, then
 // the guidelines. There is no system prompt; `system` is `undefined` so the shape can be spread into
 // a model call as is. The caller makes the model call.
-import { WEB_FETCH_HTML_TRUNCATION_NOTICE } from "./html.ts";
+import { cutText, WEB_FETCH_HTML_TRUNCATION_NOTICE } from "./html.ts";
 
 /** The most page text a digest request carries. Longer text is cut and the truncation notice appended. */
 export const WEB_FETCH_DIGEST_CONTENT_CAP = 100_000;
@@ -35,7 +35,7 @@ export interface WebFetchDigestRequest {
 
 /** The page text as a digest request carries it: capped, with the notice appended when cut. */
 export function cappedForDigest(text: string): string {
-  return text.length > WEB_FETCH_DIGEST_CONTENT_CAP ? text.slice(0, WEB_FETCH_DIGEST_CONTENT_CAP) + WEB_FETCH_HTML_TRUNCATION_NOTICE : text;
+  return text.length > WEB_FETCH_DIGEST_CONTENT_CAP ? cutText(text, WEB_FETCH_DIGEST_CONTENT_CAP) + WEB_FETCH_HTML_TRUNCATION_NOTICE : text;
 }
 
 /** The digest pass's one user message, byte for byte. */
@@ -98,7 +98,7 @@ export function webFetchMultiDigestPrompt(documents: readonly WebFetchDigestDocu
     const share = shares[i]!;
     const cut = d.text.length > share;
     const head = `Document ${i + 1} of ${documents.length}: ${d.title === undefined || d.title === "" ? d.url : `${d.title} (${d.url})`}`;
-    const body = cut ? `${d.text.slice(0, share)}\n\n[This document was cut to its first ${share.toLocaleString("en-US")} of ${d.text.length.toLocaleString("en-US")} characters.]` : d.text;
+    const body = cut ? `${cutText(d.text, share)}\n\n[This document was cut to its first ${share.toLocaleString("en-US")} of ${d.text.length.toLocaleString("en-US")} characters.]` : d.text;
     return `${head}\n\n${body}`;
   });
   return `\nWeb pages content:\n---\n${parts.join("\n---\n")}\n---\n\n${prompt}\n\n${rules}\n`;

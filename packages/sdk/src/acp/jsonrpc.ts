@@ -145,6 +145,7 @@ export class RpcPeer {
 
   request(method: string, params?: unknown, opts: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<unknown> {
     if (this.#closed) return Promise.reject(this.#closed);
+    if (opts.signal?.aborted) return Promise.reject(opts.signal.reason ?? new Error("aborted")); // nothing is sent
     const n = this.#nextId++;
     const id: JsonRpcId = this.#opts.stringIds ? String(n) : n;
     return new Promise<unknown>((resolve, reject) => {
@@ -162,13 +163,19 @@ export class RpcPeer {
         }
       }, { once: true });
       this.#pending.set(String(id), p);
-      this.#send({ jsonrpc: "2.0", id, method, ...(params === undefined ? {} : { params }) });
+      const unsendable = this.#send({ jsonrpc: "2.0", id, method, ...(params === undefined ? {} : { params }) });
+      if (unsendable && this.#pending.delete(String(id))) {
+        if (p.timer) clearTimeout(p.timer);
+        reject(new TypeError(`${method}: the params cannot be sent as JSON (${unsendable.message})`));
+      }
     });
   }
 
+  /** Throws a `TypeError` when `params` cannot be sent as JSON; the link stays open. */
   notify(method: string, params?: unknown): void {
     if (this.#closed) return;
-    this.#send({ jsonrpc: "2.0", method, ...(params === undefined ? {} : { params }) });
+    const unsendable = this.#send({ jsonrpc: "2.0", method, ...(params === undefined ? {} : { params }) });
+    if (unsendable) throw new TypeError(`${method}: the params cannot be sent as JSON (${unsendable.message})`);
   }
 
   /** Ends the link: every request still waiting is rejected with `reason`. */
@@ -183,13 +190,22 @@ export class RpcPeer {
     this.#opts.onClose?.(reason);
   }
 
-  #send(msg: JsonRpcMessage): void {
+  /** Sends one message. A message that cannot be made JSON (a BigInt, a cycle) is not sent and its error is
+   *  returned: that is the one message's fault, not the link's. A write that fails closes the link. */
+  #send(msg: JsonRpcMessage): Error | undefined {
+    let line: string;
+    try {
+      line = `${JSON.stringify(msg)}\n`;
+    } catch (err) {
+      return err instanceof Error ? err : new Error(String(err));
+    }
     this.#opts.tap?.("out", msg);
     try {
-      this.#opts.write(`${JSON.stringify(msg)}\n`);
+      this.#opts.write(line);
     } catch (err) {
       this.close(err instanceof Error ? err : new Error(String(err)));
     }
+    return undefined;
   }
 
   #onLine(line: string): void {
@@ -205,10 +221,14 @@ export class RpcPeer {
     this.#opts.tap?.("in", msg);
     if (typeof msg.method === "string") {
       if (msg.id === undefined || msg.id === null) {
+        const method = msg.method;
+        const threw = (err: unknown): void => this.#opts.onBadLine?.(`the ${method} handler threw: ${err instanceof Error ? err.message : String(err)}`);
         try {
-          this.#opts.onNotification?.(msg.method, msg.params);
+          // A handler written `async` returns a promise although the type says nothing comes back: its rejection goes where its throw goes.
+          const returned: unknown = this.#opts.onNotification?.(method, msg.params);
+          if (returned instanceof Promise) returned.catch(threw);
         } catch (err) {
-          this.#opts.onBadLine?.(`the ${msg.method} handler threw: ${err instanceof Error ? err.message : String(err)}`);
+          threw(err);
         }
         return;
       }
@@ -238,11 +258,13 @@ export class RpcPeer {
     try {
       const result = await this.#opts.onRequest(method, params, id);
       if (this.#closed) return;
-      this.#send({ jsonrpc: "2.0", id, result: result === undefined ? null : result });
+      const unsendable = this.#send({ jsonrpc: "2.0", id, result: result === undefined ? null : result });
+      if (unsendable) this.#send({ jsonrpc: "2.0", id, error: { code: RPC_INTERNAL_ERROR, message: `the ${method} handler's result cannot be sent as JSON (${unsendable.message})` } });
     } catch (err) {
       if (this.#closed) return;
       const e = err instanceof RpcError ? err : new RpcError(RPC_INTERNAL_ERROR, err instanceof Error ? err.message : String(err));
-      this.#send({ jsonrpc: "2.0", id, error: { code: e.code, message: e.message, ...(e.data === undefined ? {} : { data: e.data }) } });
+      const unsendable = this.#send({ jsonrpc: "2.0", id, error: { code: e.code, message: e.message, ...(e.data === undefined ? {} : { data: e.data }) } });
+      if (unsendable) this.#send({ jsonrpc: "2.0", id, error: { code: e.code, message: e.message } });
     }
   }
 }

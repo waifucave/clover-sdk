@@ -345,7 +345,14 @@ export async function sendMessage(deps: MessagingRuntimeDeps, caller: CallerCont
   if (!SUCCESS_CLASS_STATUSES.has(bodyOutcome.status)) {
     return settle(bodyOutcome, { refused: `message was not delivered (status: ${bodyOutcome.status}); notify_when_idle was not attempted` });
   }
-  const idleOutcome = await deps.adapter.subscribeIdle(to, { messageId });
+  // The body is delivered by now: whatever the subscription does, the delivery's outcome is recorded, so
+  // a retry of this tool call answers from the ledger and never delivers the body a second time.
+  let idleOutcome: DeliveryOutcome;
+  try {
+    idleOutcome = await deps.adapter.subscribeIdle(to, { messageId });
+  } catch (err) {
+    return settle(bodyOutcome, { refused: `notify_when_idle could not be set up: ${describeThrow(err)}` });
+  }
   return settle(bodyOutcome, idleOutcome.status === "subscribed" ? { subscribed: true } : { refused: outcomeReason(idleOutcome) });
 }
 

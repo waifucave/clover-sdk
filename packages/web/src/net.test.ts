@@ -387,6 +387,15 @@ describe("fetchWebResource", () => {
       }
     });
 
+    test("a maxBytes with a fraction truncates at the whole byte below", async () => {
+      const result = await fetchWebResource(`https://public.test:${server.port}/big`, opts({ maxBytes: 10.5 }));
+      assert.equal(result.ok, true);
+      if (result.ok) {
+        assert.equal(result.body.byteLength, 10);
+        assert.equal(result.truncated, true);
+      }
+    });
+
     test("onOverflow: fail refuses an oversized body", async () => {
       const result = await fetchWebResource(`https://public.test:${server.port}/big`, opts({ maxBytes: 1000, onOverflow: "fail" }));
       expectFailure(result, "too_large");
@@ -429,6 +438,25 @@ describe("fetchWebResource", () => {
     test("slow headers past timeoutMs are a timeout", async () => {
       const result = await fetchWebResource(`https://public.test:${server.port}/slow-headers`, opts({ timeoutMs: 300 }));
       expectFailure(result, "timeout");
+    });
+
+    test("a timeoutMs or connectBudgetMs too long for a timer is clamped", async () => {
+      const result = await fetchWebResource(`https://public.test:${server.port}/ok`, opts({ timeoutMs: 2 ** 31 }));
+      assert.equal(result.ok, true);
+      const seen: WebFetchTransportRequest[] = [];
+      const budget = await fetchWebResource(`https://public.test:${server.port}/ok`, opts({ connectBudgetMs: 30 * 24 * 3600 * 1000, resolveHost: resolver({ "public.test": [PUBLIC_A, PUBLIC_B] }) }, seen));
+      assert.equal(budget.ok, true);
+      assert.deepEqual(seen.map((r) => r.address), [PUBLIC_A]);
+    });
+
+    test("a timeout's message names the time that was set", async () => {
+      const said = async (timeoutMs: number) => {
+        const result = await fetchWebResource("https://hang.test/", opts({ timeoutMs, resolveHost: () => new Promise(() => {}) }));
+        return result.ok ? "" : result.message;
+      };
+      assert.equal(await said(1_400), "the fetch timed out after 1.4s");
+      assert.equal(await said(1_000), "the fetch timed out after 1s");
+      assert.equal(await said(300), "the fetch timed out after 300ms");
     });
 
     test("a body that stalls past timeoutMs is a timeout, not a truncated success", async () => {

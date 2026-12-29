@@ -158,6 +158,23 @@ describe("run and fetchToFile", () => {
     expect(big.truncated).toBe(true);
   });
 
+  test("run answers when the child it stopped is gone, though a program that child started still holds its output", async () => {
+    const script = "require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>{}, 8000)'], { stdio: 'inherit' }); setTimeout(()=>{}, 60000)";
+    const started = Date.now();
+    const t = await run(process.execPath, ["-e", script], { timeoutMs: 500 });
+    expect(t.code).not.toBe(0);
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 500);
+    const a = await run(process.execPath, ["-e", script], { signal: ac.signal });
+    expect(a.code).not.toBe(0);
+    expect(Date.now() - started).toBeLessThan(6_000);
+  });
+
+  test("run with a timeout too long for a timer runs to its end", async () => {
+    const r = await run(process.execPath, ["-e", "setTimeout(() => console.log('done'), 300)"], { timeoutMs: 2 ** 31 });
+    expect([r.stdout.trim(), r.code]).toEqual(["done", 0]);
+  });
+
   test("fetchToFile writes a 2xx body, reports a non-2xx status without touching the file, and uses the download form", async () => {
     const dir = mk("web-dl-");
     const seen: (boolean | undefined)[] = [];

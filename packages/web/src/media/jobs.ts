@@ -18,7 +18,7 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
 import { extname, isAbsolute, join, resolve, sep } from "node:path";
-import { fmtBytes } from "./media.ts";
+import { fmtBytes, MediaError } from "./media.ts";
 import type { JobHooks, Wanted } from "./extract/resolve/ytdlp.ts";
 
 /** How long one call waits for its job: under the plugin tool call's ten minutes, with room for the hand-back. */
@@ -52,6 +52,12 @@ export interface JobManagerOptions {
   /** A direct link is fetched in Range requests of this many bytes (under the core's 2 GiB for one request). */
   rangeBytes?: number;
   log?: (line: string) => void;
+}
+
+/** A time a timer is set to: a positive number, no longer than a timer holds (2^31 - 1 ms; a longer one fires at
+ *  once); anything else is the default. */
+function timerMs(value: number | undefined, fallback: number): number {
+  return Math.min(typeof value === "number" && value > 0 ? value : fallback, 2 ** 31 - 1);
 }
 
 type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
@@ -196,10 +202,10 @@ export class JobManager {
 
   constructor(o: JobManagerOptions = {}) {
     this.now = o.now ?? Date.now;
-    this.waitMs = o.waitMs ?? JOB_WAIT_MS;
+    this.waitMs = timerMs(o.waitMs, JOB_WAIT_MS);
     this.stallMs = o.stallMs ?? JOB_STALL_MS;
     this.idleMs = o.idleMs ?? JOB_IDLE_MS;
-    this.pollMs = o.pollMs ?? JOB_POLL_MS;
+    this.pollMs = timerMs(o.pollMs, JOB_POLL_MS);
     this.rangeBytes = o.rangeBytes ?? 1024 ** 3;
     this.log = o.log ?? ((l) => console.error(l));
   }
@@ -248,8 +254,8 @@ export class JobManager {
         job.promise.then(() => "done" as const),
         new Promise<"wait">((res) => { timer = setTimeout(() => res("wait"), waitMs); }),
         new Promise<never>((_, rej) => {
-          if (o.signal.aborted) rej(new Error("stopped"));
-          onAbort = () => rej(new Error("stopped"));
+          if (o.signal.aborted) rej(new MediaError("stopped"));
+          onAbort = () => rej(new MediaError("stopped"));
           o.signal.addEventListener("abort", onAbort, { once: true });
         }),
       ]);

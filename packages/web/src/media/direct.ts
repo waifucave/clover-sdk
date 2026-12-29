@@ -47,6 +47,8 @@ function totalOf(contentRange: string | null): number | undefined {
 export async function directFetch(job: Job, url: string, d: DirectDeps): Promise<DirectOutcome> {
   const limitPlace = mediaWords(d.words).limitPlace;
   const maxRequestBytes = d.maxRequestBytes ?? DOWNLOAD_MAX_BYTES;
+  // One request's time: a positive number, no longer than a timer holds; anything else is the default.
+  const requestMs = typeof d.requestMs === "number" && d.requestMs > 0 ? Math.min(d.requestMs, 2 ** 31 - 1) : DOWNLOAD_REQUEST_MAX_MS - 30_000;
   const final = join(job.dir, `${nameBase(url)}.${extFor(d.type, url)}`);
   const part = `${final}.part`;
   job.record(final);
@@ -74,7 +76,7 @@ export async function directFetch(job: Job, url: string, d: DirectDeps): Promise
     if (total !== undefined && have >= total) break;
     const requested = have + d.rangeBytes - 1;
     let res: Response;
-    const signal = anySignal([job.ac.signal, AbortSignal.timeout(d.requestMs ?? DOWNLOAD_REQUEST_MAX_MS - 30_000)]);
+    const signal = anySignal([job.ac.signal, AbortSignal.timeout(requestMs)]);
     try {
       res = await d.fetch(url, { method: "GET", redirect: "follow", signal, headers: { accept: "*/*", range: `bytes=${have}-${requested}` } }, { download: true });
     } catch (err) {
@@ -144,6 +146,8 @@ export async function directFetch(job: Job, url: string, d: DirectDeps): Promise
             have += value.byteLength;
             // No size given up front: the person's limit is held as the bytes come.
             if (d.videoLimit !== undefined && have > d.videoLimit) return { kind: "stopped", text: `it went past the ${fmtBytes(d.videoLimit)} limit set in ${limitPlace}, so it wasn't saved` };
+            // More than the server said the file holds: it is not that file, and it is not read on.
+            if (total !== undefined && have > total) return { kind: "stopped", text: `it came to ${fmtBytes(have)}, not the ${fmtBytes(total)} the server said` };
           }
         } catch (err) {
           if (job.ac.signal.aborted) { if (job.stalledMs !== undefined) return stalled(); throw err; }

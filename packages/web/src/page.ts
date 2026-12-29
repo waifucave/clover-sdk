@@ -1,7 +1,7 @@
 // `fetchWebPage` -- a fetch, read as a page: HTML converted to markdown, text decoded, binary flagged.
-import { convertFetchedHtmlPage, WEB_FETCH_HTML_TRUNCATION_NOTICE, type HtmlAnchor } from "./html.ts";
+import { convertFetchedHtmlPage, cutText, WEB_FETCH_HTML_TRUNCATION_NOTICE, type HtmlAnchor } from "./html.ts";
 import { MAX_URL_LENGTH } from "./url.ts";
-import { checkHostAllowed, fetchWebResource, type WebFetchFailure, type WebFetchOptions } from "./net.ts";
+import { checkHostAllowed, fetchWebResource, timerMs, WEB_FETCH_TIMEOUT_MS, type WebFetchFailure, type WebFetchOptions } from "./net.ts";
 import type { WebFetchCache, WebFetchCacheEntry } from "./cache.ts";
 
 export type WebPageKind = "html" | "text" | "binary";
@@ -63,8 +63,14 @@ export interface FetchWebPageOptions extends WebFetchOptions {
 export function classifyContentType(contentType: string): WebPageKind {
   const ct = contentType.toLowerCase();
   if (ct.includes("text/html")) return "html";
-  if (ct === "" || ct.startsWith("text/") || ct.includes("json") || ct.includes("xml") || ct.includes("javascript") || ct.includes("csv")) return "text";
+  if (ct === "" || ct.startsWith("text/") || ct.includes("json") || isXmlType(ct) || ct.includes("javascript") || ct.includes("csv")) return "text";
   return "binary";
+}
+
+/** XML by its type: `…/xml`, `…/xml-…` or `…+xml`. A type that only has "xml" in a longer name (an office document's) is not. */
+function isXmlType(ct: string): boolean {
+  const type = (ct.split(";")[0] ?? "").trim();
+  return /\/xml(-|$)/.test(type) || type.endsWith("+xml");
 }
 
 function hostOf(url: string): string | undefined {
@@ -74,13 +80,6 @@ function hostOf(url: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** Cuts `text` to at most `max` UTF-16 units without splitting a surrogate pair. */
-function cutText(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const code = text.charCodeAt(max - 1);
-  return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
 }
 
 /** A page's anchors as `WebPage.links`: resolved against `base`, http(s) only, deduplicated by URL at first appearance, capped. */
@@ -113,20 +112,41 @@ function utf8Length(text: string): number {
   return new TextEncoder().encode(text).byteLength;
 }
 
-async function cacheGet(cache: WebFetchCache, key: string): Promise<WebFetchCacheEntry | undefined> {
+/** How long the cache may take to answer, and the call's own signal: a cache is waited for no longer than either. */
+type CacheWait = Pick<WebFetchOptions, "signal" | "timeoutMs">;
+
+/** `work`'s answer, or `undefined` when it throws, when the wait's time runs out, or when its signal comes first. */
+async function within<T>(work: () => T | Promise<T>, wait: CacheWait): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
   try {
-    return (await cache.get(key)) ?? undefined;
+    if (wait.signal?.aborted === true) return undefined;
+    const pending = Promise.resolve(work());
+    pending.catch(() => {});
+    return await Promise.race([
+      pending,
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), timerMs(wait.timeoutMs, WEB_FETCH_TIMEOUT_MS));
+        onAbort = () => resolve(undefined);
+        wait.signal?.addEventListener("abort", onAbort, { once: true });
+      }),
+    ]);
   } catch {
     return undefined;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (onAbort !== undefined) wait.signal?.removeEventListener("abort", onAbort);
   }
 }
 
-async function cacheSet(cache: WebFetchCache, key: string, entry: WebFetchCacheEntry): Promise<void> {
-  try {
-    await cache.set(key, entry);
-  } catch {
-    /* a failing cache is a cache that did not store */
-  }
+/** A cache that fails, or does not answer in time, is a miss. */
+async function cacheGet(cache: WebFetchCache, key: string, wait: CacheWait): Promise<WebFetchCacheEntry | undefined> {
+  return (await within(() => cache.get(key), wait)) ?? undefined;
+}
+
+/** A cache that fails, or does not answer in time, is a cache that did not store. */
+async function cacheSet(cache: WebFetchCache, key: string, entry: WebFetchCacheEntry, wait: CacheWait): Promise<void> {
+  await within(() => cache.set(key, entry), wait);
 }
 
 /**
@@ -137,7 +157,7 @@ export async function fetchWebPage(url: string | URL, options: FetchWebPageOptio
   const key = url instanceof URL ? url.toString() : url;
   const { cache, binary, ...fetchOptions } = options;
   if (cache !== undefined) {
-    const stored = await cacheGet(cache, key);
+    const stored = await cacheGet(cache, key, fetchOptions);
     // An HTML entry without links (stored by 0.0.58, or by a cache that keeps only the fields it knows)
     // is a miss: a served HTML page always carries its links.
     const hit = stored !== undefined && !(stored.kind === "html" && stored.links === undefined) ? stored : undefined;
@@ -200,7 +220,7 @@ export async function fetchWebPage(url: string | URL, options: FetchWebPageOptio
   };
   if (cache !== undefined && kind !== "binary") {
     const bytes = utf8Length(text) + (title !== undefined ? utf8Length(title) : 0) + (links ?? []).reduce((sum, link) => sum + utf8Length(link.url) + utf8Length(link.text), 0);
-    await cacheSet(cache, key, { finalUrl: page.finalUrl, status: page.status, statusText: page.statusText, contentType: page.contentType, kind, text, ...(title !== undefined ? { title } : {}), ...(links !== undefined ? { links: copyLinks(links) } : {}), truncated, bytes });
+    await cacheSet(cache, key, { finalUrl: page.finalUrl, status: page.status, statusText: page.statusText, contentType: page.contentType, kind, text, ...(title !== undefined ? { title } : {}), ...(links !== undefined ? { links: copyLinks(links) } : {}), truncated, bytes }, fetchOptions);
   }
   return page;
 }

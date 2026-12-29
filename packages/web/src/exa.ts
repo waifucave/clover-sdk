@@ -38,7 +38,8 @@
 // `parseExaResults` reads both and is deliberately tolerant: the payload is a third party's, unversioned.
 import { backendExcludableDomains, isDomainBlocked, mergeDomainLists, normalizeDomain } from "./domains.ts";
 import { EXA_AUTH_PATTERN, EXA_RATE_LIMIT_PATTERN, type ExaErrorKind } from "./exa-classify.ts";
-import { createExaMcpHttpTransport } from "./exa-mcp-http.ts";
+import { createExaMcpHttpTransport, MAX_TIMER_MS } from "./exa-mcp-http.ts";
+import { cutText } from "./html.ts";
 
 export { classifyExaErrorText, EXA_AUTH_PATTERN, EXA_RATE_LIMIT_PATTERN, EXA_UNREACHABLE_PATTERN } from "./exa-classify.ts";
 
@@ -112,7 +113,7 @@ export type ExaTier = "anonymous" | "key";
  *   `key_unreadable`    ...and a key IS configured but `resolveKey` could not read it.
  *   `rate_limited`      the KEY tier answered rate-limited or out of credit.
  *   `key_rejected`      the key tier answered 401/403.
- *   `blocked_domains`   every `includeDomains` entry is on the client's `blockedDomains`: nothing may be searched.
+ *   `blocked_domains`   every `includeDomains` entry is on the client's `blockedDomains`, or none names a domain: nothing may be searched.
  *   `timeout` / `aborted` / `unavailable` (the backend could not be reached) / `backend_error` (it answered with an error).
  */
 export type ExaSearchFailureCode = "quota_exhausted" | "key_unreadable" | "rate_limited" | "key_rejected" | "blocked_domains" | "timeout" | "aborted" | "unavailable" | "backend_error";
@@ -226,9 +227,7 @@ function resultText(result: ExaToolCallResult): string {
 
 // --- parsing --------------------------------------------------------------------------------------
 
-function capText(text: string, max: number): string {
-  return text.length > max ? text.slice(0, max) : text;
-}
+const capText = cutText;
 
 function highlightFrom(value: unknown): string {
   if (typeof value === "string") return value;
@@ -414,7 +413,7 @@ export interface ExaSearchClientOptions {
 }
 
 export interface ExaSearchClient {
-  /** Never rejects for a search failure (those are typed results); rejects with a `TypeError`, before any request, for an invalid published-date filter. */
+  /** Never rejects for a search failure (those are typed results); rejects with a `TypeError`, before any request, for a `query` that is no string or is empty, or an invalid published-date filter. */
   search(params: ExaSearchParams, options?: { signal?: AbortSignal }): Promise<ExaSearchResult>;
   /** Closes both tiers' connections. Idempotent; never throws. */
   close(): Promise<void>;
@@ -456,13 +455,33 @@ function normalizeKey(answer: ExaKeyResolution): KeyAnswer {
   return { status: "missing" };
 }
 
+/** A caller's wait in milliseconds: a positive number, no longer than a timer holds; anything else is the default. */
+function waitMs(value: number | undefined, fallback: number): number {
+  return Math.min(typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback, MAX_TIMER_MS);
+}
+
+const ABORTED = Symbol("aborted");
+
+/** `work`'s answer, or `ABORTED` when the signal comes first (the work is then left to end by itself). */
+function orAborted<T>(work: T | Promise<T>, signal: AbortSignal | undefined): Promise<T | typeof ABORTED> {
+  const pending = Promise.resolve(work);
+  if (signal === undefined) return pending;
+  pending.catch(() => {});
+  return new Promise<T | typeof ABORTED>((resolve, reject) => {
+    const onAbort = (): void => resolve(ABORTED);
+    if (signal.aborted) return onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
 export function createExaSearchClient(options: ExaSearchClientOptions = {}): ExaSearchClient {
   const state = options.state ?? sharedExaBackendState;
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? defaultSleep;
   const transport = options.transport ?? createExaMcpHttpTransport();
-  const callTimeoutMs = options.callTimeoutMs ?? EXA_CALL_TIMEOUT_MS;
-  const connectTimeoutMs = options.connectTimeoutMs ?? EXA_CONNECT_TIMEOUT_MS;
+  const callTimeoutMs = waitMs(options.callTimeoutMs, EXA_CALL_TIMEOUT_MS);
+  const connectTimeoutMs = waitMs(options.connectTimeoutMs, EXA_CONNECT_TIMEOUT_MS);
   const maxResultChars = options.maxResultChars ?? EXA_MAX_RESULT_CHARS;
   const floor = mergeDomainLists(options.blockedDomains);
   const url = exaEndpointUrl(options.endpoint);
@@ -516,7 +535,7 @@ export function createExaSearchClient(options: ExaSearchClientOptions = {}): Exa
     // What a failure may quote of the backend's own words: short, and with the key scrubbed.
     const detailOf = (text: string): string => capText(apiKey !== undefined && apiKey.length > 0 ? text.split(apiKey).join("***") : text, 300);
     if (isAborted()) return { kind: "aborted" };
-    const boundMs = callTimeoutMs + (connections[tier] === undefined ? connectTimeoutMs : 0);
+    const boundMs = Math.min(callTimeoutMs + (connections[tier] === undefined ? connectTimeoutMs : 0), MAX_TIMER_MS);
     // Set when the caller stopped waiting: a connect that lands afterwards must not go on to search.
     let abandoned = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -607,8 +626,11 @@ export function createExaSearchClient(options: ExaSearchClientOptions = {}): Exa
 
       // The floor rides EVERY search: applied to the allow-list itself, excluded otherwise, and in
       // every case applied again to the results.
-      const include = mergeDomainLists(params.includeDomains).filter((domain) => !isDomainBlocked(domain, floor));
+      const named = mergeDomainLists(params.includeDomains);
+      const include = named.filter((domain) => !isDomainBlocked(domain, floor));
       if ((params.includeDomains?.length ?? 0) > 0 && include.length === 0) {
+        // An allow-list that names nothing is not searched without one.
+        if (named.length === 0) return { ok: false, code: "blocked_domains", message: "no entry of includeDomains names a domain (a host name such as example.com is expected), so there is nothing that may be searched" };
         return { ok: false, code: "blocked_domains", message: "every domain in the allow-list is blocked by this client's configuration, so there is nothing that may be searched" };
       }
       // `localExclude` is everything that must not come back; `exclude` is the part the BACKEND's
@@ -620,7 +642,10 @@ export function createExaSearchClient(options: ExaSearchClientOptions = {}): Exa
       const dates = publishedDateArgs(params, now());
       const filtered = include.length > 0 || exclude.length > 0 || Object.keys(dates).length > 0;
       const tool = filtered ? EXA_ADVANCED_SEARCH_TOOL : EXA_SEARCH_TOOL;
-      const query = typeof params.query === "string" ? params.query : String(params.query);
+      const query: unknown = params.query;
+      if (typeof query !== "string" || query.length === 0) {
+        throw new TypeError(`query must be a string that is not empty, got ${typeof query === "string" ? "an empty one" : query === null ? "null" : `a value of type ${typeof query}`}`);
+      }
       const args: Record<string, unknown> = filtered
         ? {
             query,
@@ -665,7 +690,10 @@ export function createExaSearchClient(options: ExaSearchClientOptions = {}): Exa
         secret = { status: "found", key: foundKey };
       } else {
         try {
-          secret = normalizeKey(options.resolveKey === undefined ? undefined : await options.resolveKey());
+          const answer = options.resolveKey === undefined ? undefined : await orAborted(options.resolveKey(), signal);
+          // The caller left while the key was looked for: its late answer is dropped.
+          if (answer === ABORTED) return { ok: false, code: "aborted", message: "the search was interrupted" };
+          secret = normalizeKey(answer);
         } catch (err) {
           // A resolver that throws must not throw out of `search()`. Its error's NAME only.
           secret = { status: "unreadable", message: `the key resolver failed with ${err instanceof Error ? err.name : "an unknown error"}` };

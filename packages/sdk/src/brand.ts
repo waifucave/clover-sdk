@@ -237,7 +237,7 @@ export function installedBrand(): Readonly<BrandProfile> | undefined {
  * first and stays.
  */
 export function installBrand(brand: BrandProfile): boolean {
-  const missing = missingBrandFields(brand);
+  const missing = missingBrandFields(brand ?? {}); // no profile at all has none of the fields
   if (missing.length > 0) throw new TypeError(`installBrand: the profile must be complete; it has no ${missing.join(", ")}`);
   const checked = resolveBrand(brand);
   if (!checked.ok) throw new TypeError(`installBrand: ${checked.reason}`);

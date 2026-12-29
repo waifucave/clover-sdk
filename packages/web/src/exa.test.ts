@@ -249,12 +249,52 @@ describe("Exa client, built-in transport", () => {
     });
   });
 
+  test("a callTimeoutMs or connectTimeoutMs too long for a timer is clamped", async () => {
+    await withFake({}, async (endpoint) => {
+      const c = client(endpoint, { callTimeoutMs: 2 ** 31, connectTimeoutMs: 2 ** 31 });
+      const result = await c.search({ query: "q" });
+      assert.equal(result.ok, true);
+      await c.close();
+    });
+  });
+
+  test("a callTimeoutMs or connectTimeoutMs that is no positive number is the default", async () => {
+    await withFake({}, async (endpoint) => {
+      for (const ms of [Number.NaN, 0, -5]) {
+        const c = client(endpoint, { callTimeoutMs: ms, connectTimeoutMs: ms });
+        const result = await c.search({ query: "q" });
+        assert.equal(result.ok, true, String(ms));
+        await c.close();
+      }
+    });
+  });
+
+  test("a key resolver that never answers ends with the signal", async () => {
+    await withFake({ gate: rateLimited }, async (endpoint) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 100);
+      const search = client(endpoint, { resolveKey: () => new Promise<string>(() => {}) }).search({ query: "q" }, { signal: controller.signal });
+      const result = await Promise.race([search, new Promise<"still waiting">((resolve) => setTimeout(() => resolve("still waiting"), 2_000))]);
+      assert.notEqual(result, "still waiting");
+      assert.equal(typeof result === "object" && !result.ok && result.code, "aborted");
+    });
+  });
+
   test("an SSE response is read up to the matching JSON-RPC response, without waiting for the stream to end", async () => {
     await withFake({ sse: true }, async (endpoint) => {
       const started = Date.now();
       const result = await client(endpoint).search({ query: "q" });
       assert.equal(result.ok, true);
       assert.ok(Date.now() - started < 1_500);
+    });
+  });
+
+  test("an allow-list whose entries name no domain says so, without a request", async () => {
+    await withFake({}, async (endpoint, seen) => {
+      const result = await client(endpoint).search({ query: "q", includeDomains: ["not a domain!!", ""] });
+      assert.equal(!result.ok && result.code, "blocked_domains");
+      assert.match(result.ok ? "" : result.message, /no entry of includeDomains names a domain/);
+      assert.equal(seen.length, 0);
     });
   });
 
@@ -283,6 +323,27 @@ describe("Exa client, built-in transport", () => {
   });
 });
 
+describe("the query", () => {
+  test("a query that is missing, no string, or empty is refused with a TypeError before any request", async () => {
+    await withFake({}, async (endpoint, seen) => {
+      const c = client(endpoint);
+      for (const query of [undefined, null, 42, {}, ""]) {
+        await assert.rejects(c.search({ query } as never), TypeError, JSON.stringify(query));
+      }
+      assert.equal(seen.length, 0);
+      await c.close();
+    });
+  });
+
+  test("a query of spaces is searched as it is", async () => {
+    await withFake({}, async (endpoint) => {
+      const c = client(endpoint);
+      assert.equal((await c.search({ query: "  " })).ok, true);
+      await c.close();
+    });
+  });
+});
+
 describe("parseExaResults", () => {
   test("the advanced JSON form and the basic text form; unlinkable URLs dropped; text capped", () => {
     const json = parseExaResults(JSON.stringify({ results: [{ url: "javascript:alert(1)" }, { id: "https://b.example", title: "", text: "x".repeat(5000) }] }));
@@ -291,6 +352,12 @@ describe("parseExaResults", () => {
     assert.equal(json[0]!.text.length, 1200);
     const basic = parseExaResults("Title: T\nURL: https://c.example\nPublished: N/A\nAuthor: N/A\nHighlights:\nline one\nline two\n\n---\n\nTitle: U\nURL: ftp://nope");
     assert.deepEqual(basic, [{ url: "https://c.example", title: "T", text: "line one\nline two" }]);
+  });
+
+  test("a title cut at its cap keeps its last character whole", () => {
+    const title = "t".repeat(299) + "\u{1F600}" + "more";
+    const [result] = parseExaResults(JSON.stringify({ results: [{ url: "https://a.example/1", title }] }));
+    assert.equal(result?.title, "t".repeat(299));
   });
 
   test("a result's associated image is passed on when it is an https address, and left out otherwise", () => {

@@ -5,7 +5,7 @@
 // checkpoint), which runs the version-pinned probe against the real `bun build --compile` artifact.
 import { describe, test, expect } from "bun:test";
 import { fileURLToPath } from "node:url";
-import { SDK_VERSION } from "@waifucave/clover-agent-sdk";
+import { SDK_VERSION, WINTER_BRAND, encodeFrame, splitFrames } from "@waifucave/clover-agent-sdk";
 
 const MAIN_PATH = fileURLToPath(new URL("./main.ts", import.meta.url));
 
@@ -51,4 +51,31 @@ describe("winter --version (P9a-6)", () => {
     expect(stdout).not.toBe(`${SDK_VERSION}\n`);
     expect(exitCode).not.toBe(0);
   });
+});
+
+test("a long result reaches a host that reads late, whole and before the exit", async () => {
+  const config = {
+    sessionId: crypto.randomUUID(),
+    cwd: import.meta.dir,
+    model: "winter-test/echo",
+    permissionMode: "default",
+    persistSession: false,
+    settingSources: [],
+    brand: WINTER_BRAND,
+  };
+  const said = "long ".repeat(200_000);
+  const proc = Bun.spawn([process.execPath, MAIN_PATH, "--run", "--config-json", JSON.stringify(config)], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  proc.stdin.write(encodeFrame({ type: "user", text: said }) + encodeFrame({ type: "control_request", requestId: "end", subtype: "end_input", payload: undefined }));
+  await proc.stdin.flush();
+  let out = "";
+  const decoder = new TextDecoder();
+  for await (const chunk of proc.stdout) {
+    if (out === "") await Bun.sleep(1_500); // the host is busy while the runtime finishes
+    out += decoder.decode(chunk, { stream: true });
+  }
+  expect(await proc.exited).toBe(0);
+  expect(out.endsWith("\n")).toBe(true);
+  const messages = splitFrames(out, "").frames.flatMap((f) => (f.type === "data" ? [(f as { message: { type: string; result?: string } }).message] : []));
+  const result = messages.find((m) => m.type === "result");
+  expect(result?.result?.length).toBeGreaterThan(said.length);
 });

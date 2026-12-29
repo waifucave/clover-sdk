@@ -113,6 +113,10 @@ export const DIALECT_RECORD_ENTRY_TYPE = "winter_dialect_record";
 export const PROVIDER_STATE_FILE_SUFFIX = ".provider-state.jsonl";
 /** What the runtime itself keeps beside a session (its permission journal, its durable approvals, its auto-mode counters): it goes with the session. */
 export const RUNTIME_SIDECAR_SUFFIXES = [".permission-journal.jsonl", ".approvals.jsonl", ".auto-state.json"] as const;
+/** A file kept beside a transcript whose name also ends in `.jsonl`: never a transcript of its own. */
+function isSidecarJsonl(name: string): boolean {
+  return name.endsWith(PROVIDER_STATE_FILE_SUFFIX) || RUNTIME_SIDECAR_SUFFIXES.some((suffix) => name.endsWith(suffix));
+}
 
 // WS-03 §10 pins this as EXACTLY these six members — Task 9 fix-round 1 (MAJOR finding) reverted an
 // earlier `listProjectKeys?()` addition here after review: exports.json's lack of field-level detail
@@ -327,7 +331,9 @@ function readJsonIfExists<T>(path: string): T | null {
   try {
     raw = readFileSync(path, "utf8");
   } catch (err) {
-    if ((err as { code?: unknown }).code === "ENOENT") return null;
+    const code = (err as { code?: unknown }).code;
+    // A directory under the sidecar's name holds no sidecar: absent, like the corrupt one below.
+    if (code === "ENOENT" || code === "EISDIR") return null;
     throw err;
   }
   try {
@@ -382,16 +388,27 @@ function isParseableJson(text: string): boolean {
   }
 }
 
-function decodeCompleteLines(buf: Buffer): SessionStoreEntry[] {
+function decodeCompleteLines(buf: Buffer, jsonlPath: string): SessionStoreEntry[] {
   if (buf.length === 0) return [];
-  // Callers only ever pass a byte range ending exactly at a validated newline, so this always
-  // ends in "\n" — the trailing "" from the final split is a guaranteed artifact, not data.
+  // Callers only ever pass a byte range starting at the file's first byte and ending exactly at a
+  // validated newline, so this always ends in "\n" — the trailing "" from the final split is a
+  // guaranteed artifact, not data.
   const lines = buf.toString("utf8").split("\n");
   lines.pop();
-  return lines.map((line) => JSON.parse(line) as SessionStoreEntry);
+  const entries: SessionStoreEntry[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (line.length === 0) continue; // a blank line holds no entry (scanJsonl counts none for it either)
+    try {
+      entries.push(JSON.parse(line) as SessionStoreEntry);
+    } catch (err) {
+      throw new WinterStoreError(`session transcript ${jsonlPath} has a line that is not JSON at line ${i + 1}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return entries;
 }
 
-function parseWithTailRepair(buf: Buffer): TailRepairResult {
+function parseWithTailRepair(buf: Buffer, jsonlPath: string): TailRepairResult {
   if (buf.length === 0) return { entries: [], torn: null };
 
   const endsWithNewline = buf[buf.length - 1] === NEWLINE;
@@ -402,18 +419,18 @@ function parseWithTailRepair(buf: Buffer): TailRepairResult {
     const lastLineStart = prevNL + 1;
     const lastLine = buf.subarray(lastLineStart, buf.length - 1).toString("utf8");
     if (isParseableJson(lastLine)) {
-      return { entries: decodeCompleteLines(buf), torn: null };
+      return { entries: decodeCompleteLines(buf, jsonlPath), torn: null };
     }
     const keepBytes = lastLineStart;
     const tornRaw = Buffer.from(buf.subarray(lastLineStart));
-    return { entries: decodeCompleteLines(buf.subarray(0, keepBytes)), torn: { raw: tornRaw, keepBytes } };
+    return { entries: decodeCompleteLines(buf.subarray(0, keepBytes), jsonlPath), torn: { raw: tornRaw, keepBytes } };
   }
 
   // No trailing newline at all — the final line was never terminated.
   const lastNL = buf.lastIndexOf(NEWLINE);
   const keepBytes = lastNL + 1; // 0 when lastNL === -1 (the WHOLE file is one torn line)
   const tornRaw = Buffer.from(buf.subarray(keepBytes));
-  return { entries: decodeCompleteLines(buf.subarray(0, keepBytes)), torn: { raw: tornRaw, keepBytes } };
+  return { entries: decodeCompleteLines(buf.subarray(0, keepBytes), jsonlPath), torn: { raw: tornRaw, keepBytes } };
 }
 
 // Whole-branch review Important 1 / Ruling P1-S: true iff `lockPath` names a DIFFERENT process
@@ -444,6 +461,8 @@ function walkResourceStems(dir: string, prefix: string, out: Set<string>): void 
     const relPath = prefix === "" ? dirent.name : `${prefix}/${dirent.name}`;
     if (dirent.isDirectory()) {
       walkResourceStems(join(dir, dirent.name), relPath, out);
+    } else if (dirent.isFile() && isSidecarJsonl(dirent.name)) {
+      continue;
     } else if (dirent.isFile() && dirent.name.endsWith(".jsonl")) {
       out.add(relPath.slice(0, -".jsonl".length));
     } else if (dirent.isFile() && dirent.name.endsWith(".meta.json")) {
@@ -809,7 +828,7 @@ export class WinterCompatibilitySessionStore implements SessionStore {
       return meta === null ? null : [meta];
     }
 
-    const { entries, torn } = parseWithTailRepair(raw);
+    const { entries, torn } = parseWithTailRepair(raw, jsonlPath);
     if (torn !== null) {
       // Whole-branch review Important 1 / Ruling P1-S: a torn tail does not necessarily mean crash
       // corruption — it can just as well be a LIVE writer's own append() caught mid-flight, between
@@ -853,7 +872,7 @@ export class WinterCompatibilitySessionStore implements SessionStore {
     const result: Array<{ sessionId: string; mtime: number }> = [];
     const seenSessionIds = new Set<string>();
     for (const name of names) {
-      if (!name.endsWith(".jsonl")) continue; // excludes .lock/.summary.json/.meta.json/.tail-quarantine and the bare <sessionId>/ subagent dir
+      if (!name.endsWith(".jsonl") || isSidecarJsonl(name)) continue; // excludes .lock/.summary.json/.meta.json/.tail-quarantine and the bare <sessionId>/ subagent dir
       if (this.sessionAuthority && name !== `${this.sessionAuthority.sessionId}.jsonl`) continue;
       const full = join(dir, name);
       const stat = statSync(full);
@@ -1104,6 +1123,13 @@ export class WinterCompatibilitySessionStore implements SessionStore {
     const lockPath = `${sessionStem(this.winterHome, key.projectKey, key.sessionId)}.lock`;
     acquireLease(lockPath, this.leaseIdentity);
     chmodSync(lockPath, 0o600);
+  }
+
+  /** Whether THIS process holds the writer lease for `key` right now. Reads only; never takes, renews or releases it. */
+  holdsSessionLease(key: { projectKey: string; sessionId: string }): boolean {
+    this.sessionAuthority?.assertAccess(key.sessionId);
+    const held = readLeaseInfo(`${sessionStem(this.winterHome, key.projectKey, key.sessionId)}.lock`);
+    return held !== null && isLeaseOwnedByCurrentProcess(held, this.leaseIdentity);
   }
 
   /**

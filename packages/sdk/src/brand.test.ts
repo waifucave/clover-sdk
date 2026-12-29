@@ -14,6 +14,7 @@ import {
   FIRST_PARTY_ORIGINATORS,
   WINTER_BRAND,
   envName,
+  installBrand,
   mcpToolName,
   resolveBrand,
   userAgent,
@@ -251,5 +252,13 @@ describe("brand.productVersion", () => {
   test("a non-string is refused like every other field", () => {
     const resolved = resolveBrand({ ...acme, productVersion: 7 as unknown as string });
     expect(resolved.ok).toBe(false);
+  });
+});
+
+describe("installBrand with no profile", () => {
+  test("no profile at all is refused with the same message as an incomplete one", () => {
+    for (const nothing of [undefined, null]) {
+      expect(() => installBrand(nothing as unknown as BrandProfile)).toThrow("installBrand: the profile must be complete; it has no productName");
+    }
   });
 });
