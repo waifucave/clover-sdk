@@ -66,7 +66,7 @@ function sizeFits(m: ImageModelDescriptor, size: string): boolean {
 }
 
 /** Why the model can't be asked for that, or `undefined`. */
-function trouble(m: ImageModelDescriptor, r: ImageRequest): string | undefined {
+export function imageRequestTrouble(m: ImageModelDescriptor, r: ImageRequest): string | undefined {
   const images = r.images ?? [];
   if (typeof r.prompt !== "string" || r.prompt.trim() === "") return "there are no words to make a picture from";
   if (m.maxPromptChars !== undefined && r.prompt.length > m.maxPromptChars) return `${m.displayName} takes at most ${m.maxPromptChars} characters`;
@@ -89,7 +89,7 @@ export async function makeImages(req: ImageRequest): Promise<MadeImages> {
   const wire = model?.built === true ? IMAGE_WIRES[model.protocol] : undefined;
   if (model === undefined || wire === undefined) throw refused(`"${String(req.model)}" isn't an image model this package calls`);
   if (req.apiKey === undefined && !providerTransportActive()) throw new ProviderRequestError({ code: "auth", message: `no key for ${model.provider}`, retryable: false });
-  const why = trouble(model, req);
+  const why = imageRequestTrouble(model, req);
   if (why !== undefined) throw refused(why);
 
   const at = (req.baseUrl ?? model.endpoint).replace(/\/+$/, "");

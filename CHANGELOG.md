@@ -203,6 +203,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Ideogram's image models: 4.6 and 4.5.
 - `makeImages({ model, prompt, images?, mask?, size?, aspectRatio?, quality?, count?, format?, transparent?, apiKey? })` in `@waifucave/clover-provider-runtime` makes pictures with OpenAI's and Google's image models. What a model's row doesn't list is refused before anything is sent.
 - A stop while a picture or a transcription is arriving is reported as `aborted`, like a stop before it. A picture has ten minutes to begin and five to arrive (`timeoutMs`, `bodyTimeoutMs`).
+- `imagePluginHandlers({ provider, auth, name })`: OpenAI's and Google's image models as the `ready`, `models`, `quote` and `draw` a plugin that owns the key exports. `draw` is a stream: a line of JSON, then the pictures' bytes. A refusal is one plain sentence.
 
 ### Asian providers
 
