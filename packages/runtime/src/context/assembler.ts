@@ -203,7 +203,13 @@ function resolveContext(deps: SystemPromptAssemblerDeps, input: SystemPromptInpu
   const hostMemory = deps.admittedGuidanceOnly === true ? undefined : config.autoMemory;
   const memoryOn = deps.admittedGuidanceOnly === true ? false : hostMemory?.enabled ?? autoMemoryEnabled(settings);
   const hostDirectory = hostMemory?.directory !== undefined && hostMemory.directory.trim().length > 0 ? hostMemory.directory : undefined;
-  const directoryOverride = deps.admittedGuidanceOnly === true ? undefined : hostDirectory ?? settings?.autoMemoryDirectory;
+  // A settings value that is not text names no directory, so it is read as absent. The key is read
+  // only on the arm that uses it, and once.
+  const settingsDirectory = (): string | undefined => {
+    const value: unknown = settings?.autoMemoryDirectory;
+    return typeof value === "string" ? value : undefined;
+  };
+  const directoryOverride = deps.admittedGuidanceOnly === true ? undefined : hostDirectory ?? settingsDirectory();
   const memoryDir = memoryOn
     ? (input.memoryDir ??
       memoryDirFor({
