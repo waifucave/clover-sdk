@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- Moonshot and MiMo on the Messages protocol get the key as `Authorization: Bearer`, as they document. MiMo's `content_filter` and `repetition_truncation` endings are read as a refusal and a cut-off answer, and a forced tool choice goes as `auto` on MiMo and as a named tool on Moonshot's Messages rows.
 - A tool loop on Tencent TokenHub's `hy4` and `hy4-flash` and on Doubao's Seed 1.8 and 2.x models gets its `reasoning_content` back, and Ark's `encrypted_content` is kept and returned with it; neither was sent.
 - A forced tool choice goes as `auto` where the maker refuses or ignores it (Zhipu and Z.ai, DeepSeek and Alibaba while thinking, MiniMax before M4), and the model rows say so, so the permission review accepts an answer in text there.
 - Thinking off and on now reaches DeepSeek, Zhipu and Z.ai, Kimi, MiniMax, Xiaomi, Doubao/Ark and Alibaba through each one's own switch; it was not sent, so these models went on thinking. Thinking on is no longer refused for models without effort levels, and Z.ai keeps the replayed reasoning of GLM before 5.4.

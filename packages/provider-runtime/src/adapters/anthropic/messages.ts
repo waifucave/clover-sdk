@@ -1520,6 +1520,24 @@ function resolveEndpoint(ctx: ProviderContext, defaultBaseUrl: string): Endpoint
  * account-scoped header lands in the right place.
  */
 /**
+ * Makers that document the Messages protocol with bearer authentication for a model API key, and no `x-api-key`
+ * (read 2026-12-29): https://dev.meta.ai/docs/protocols/messages, https://docs.z.ai/devpack/tool/claude,
+ * https://platform.kimi.ai/docs/api/messages,
+ * https://mimo.mi.com/docs/zh-CN/api/chat/anthropic-api-post ("api-key" or "Authorization: Bearer").
+ */
+const BEARER_KEY_HOSTS: ReadonlySet<string> = new Set([
+  "meta-anthropic",
+  "zai-anthropic",
+  "zai-coding-anthropic",
+  "moonshot-anthropic",
+  "moonshot-cn-anthropic",
+  "xiaomi-anthropic",
+  "xiaomi-token-plan-anthropic",
+  "xiaomi-token-plan-cn-anthropic",
+  "xiaomi-token-plan-eu-anthropic",
+]);
+
+/**
  * Is this connection one of Anthropic's OWN rows -- `anthropic`, or (WS-23) the `console` row WS-20
  * split out -- as opposed to a sibling third-party row sharing this adapter (R6b-5)? The gate on the
  * bearer beta header (D20) and on the bearer's account guard. See `ANTHROPIC_BEARER_PROVIDER_IDS`.
@@ -1636,10 +1654,7 @@ export async function buildHeaders(ctx: ProviderContext, bodyBetas: string | rea
   };
   if (material !== null) {
     if (material.kind === "api-key") {
-      // These hosts document the Messages protocol with bearer authentication for a model API key.
-      // https://dev.meta.ai/docs/protocols/messages and https://docs.z.ai/devpack/tool/claude
-      const id = ctx.connection.providerId;
-      if (id === "meta-anthropic" || id === "zai-anthropic" || id === "zai-coding-anthropic") headers.authorization = `Bearer ${material.key}`;
+      if (BEARER_KEY_HOSTS.has(ctx.connection.providerId)) headers.authorization = `Bearer ${material.key}`;
       else headers["x-api-key"] = material.key;
     }
     else if (material.kind === "bearer") headers["authorization"] = `Bearer ${material.token}`;
@@ -1717,8 +1732,11 @@ function toStopReason(raw: unknown): AnthropicStopReason {
     case "tool_use":
       return "tool_use";
     case "max_tokens":
+    // MiMo's cut-off for a repeating answer: https://mimo.mi.com/docs/zh-CN/api/chat/anthropic-api-post
+    case "repetition_truncation":
       return "max_tokens";
     case "refusal":
+    case "content_filter":
       return "refusal";
     case "pause_turn":
       return "pause_turn";

@@ -285,3 +285,15 @@ describe("reasoning goes back in a tool loop", () => {
     expect((await replayed("deepseek/deepseek-flash", turn1))["encrypted_content"]).toBeUndefined();
   });
 });
+
+// https://mimo.mi.com/docs/zh-CN/api/chat/openai-api-post
+describe("MiMo", () => {
+  test("repetition_truncation is a cut-off answer, not a finished one", async () => {
+    stubFetch({ chunks: [chunk({ role: "assistant", content: "la la" }), chunk({}, "repetition_truncation")] });
+    expect(ending(await turn("xiaomi/mimo-v2.6-pro"))).toBe("max_tokens");
+  });
+  test("its rows say a forced tool choice is not taken", () => {
+    const unsupported = catalog.models.find((m) => m.key === "xiaomi/mimo-v2.6-pro")!.unsupportedParameters;
+    expect([unsupported.includes("tool_choice.any"), unsupported.includes("tool_choice.tool")]).toEqual([true, true]);
+  });
+});

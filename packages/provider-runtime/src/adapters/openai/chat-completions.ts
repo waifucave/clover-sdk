@@ -1053,7 +1053,7 @@ export class ChatStreamMapper {
         this.stopReason =
           this.refused || finish === "content_filter" || finish === "sensitive" ? "refusal"
           : finish === "model_context_window_exceeded" ? "model_context_window_exceeded"
-          : finish === "length" ? "max_tokens"
+          : finish === "length" || finish === "repetition_truncation" ? "max_tokens" // the second is MiMo's, for a repeating answer
           : this.order.length > 0 ? "tool_use"
           : "end_turn";
         events.push(...this.closeCalls());

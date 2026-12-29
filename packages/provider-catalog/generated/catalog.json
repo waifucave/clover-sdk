@@ -100999,7 +100999,9 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:45:47Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -101137,7 +101139,9 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -101275,7 +101279,9 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "kimi-k3.1-pro-highspeed",
       "modelFamily": "kimi",
@@ -101398,7 +101404,9 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "kimi-k3",
       "modelFamily": "kimi",
@@ -101521,7 +101529,9 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "kimi-k3.1-pro",
       "modelFamily": "kimi",
@@ -101644,7 +101654,9 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "kimi-k3.1-pro-highspeed",
       "modelFamily": "kimi",
@@ -182708,7 +182720,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
@@ -182828,7 +182843,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
@@ -182951,7 +182969,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -183074,7 +183095,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -183197,7 +183221,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro-ultraspeed",
       "modelFamily": "mimo",
@@ -183309,7 +183336,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
@@ -183418,7 +183448,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
@@ -183530,7 +183563,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -183642,7 +183678,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -183754,7 +183793,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
@@ -183863,7 +183905,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
@@ -183975,7 +184020,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -184087,7 +184135,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -184206,7 +184257,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
@@ -184322,7 +184376,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
@@ -184441,7 +184498,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -184560,7 +184620,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -184672,7 +184735,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
@@ -184781,7 +184847,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
@@ -184893,7 +184962,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -185005,7 +185077,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -185124,7 +185199,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
@@ -185240,7 +185318,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
@@ -185359,7 +185440,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -185478,7 +185562,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -185597,7 +185684,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
@@ -185713,7 +185803,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
@@ -185832,7 +185925,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -185951,7 +186047,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -186081,7 +186180,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
@@ -186208,7 +186310,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
@@ -186338,7 +186443,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -186468,7 +186576,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -186598,7 +186709,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro-ultraspeed",
       "modelFamily": "mimo",
