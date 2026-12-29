@@ -117,12 +117,14 @@ export const HOST_MANAGED_DISABLED_SETTINGS_KEYS: readonly string[] = ["apiKeyHe
 
 /**
  * Filters one settings tier's `env` block before it reaches the child's process env. `undefined`
- * input (no `env` block at all) yields `{}`, never a throw.
+ * input (no `env` block at all) yields `{}`, never a throw; so does an `env` that is not an object of
+ * names to values, and a value that is not a string is left out.
  */
 export function filterSettingsEnv(env: Record<string, string> | undefined, tier: EnvFilterTier, opts: { hostManaged: boolean }): Record<string, string> {
-  if (env === undefined) return {};
+  if (typeof env !== "object" || env === null || Array.isArray(env)) return {};
   const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
+  for (const [key, value] of Object.entries(env) as Array<[string, unknown]>) {
+    if (typeof value !== "string") continue;
     if (ALL_TIER_REFUSED_ENV.includes(key)) continue;
     if ((tier === "project" || tier === "local") && PROJECT_TIER_REFUSED_ENV.includes(key)) continue;
     if (opts.hostManaged && HOST_MANAGED_REFUSED_ENV_PATTERNS.some((re) => re.test(key))) continue;

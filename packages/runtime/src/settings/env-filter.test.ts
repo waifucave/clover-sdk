@@ -71,3 +71,14 @@ describe("filterSettingsEnv: host-managed (F20)", () => {
     expect(filterSettingsEnv(env, "user", { hostManaged: false })).toEqual(env);
   });
 });
+
+describe("filterSettingsEnv: an env block that is not a map of names to text", () => {
+  test.each([[null], ["A=1"], [["A=1"]]] as Array<[unknown]>)("%p yields no variables", (env) => {
+    expect(filterSettingsEnv(env as Record<string, string>, "user", { hostManaged: false })).toEqual({});
+  });
+
+  test("only string values are kept", () => {
+    const env = { A: 1, B: "kept", C: { x: 1 }, D: null } as unknown as Record<string, string>;
+    expect(filterSettingsEnv(env, "user", { hostManaged: false })).toEqual({ B: "kept" });
+  });
+});

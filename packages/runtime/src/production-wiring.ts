@@ -1732,10 +1732,22 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // nothing observable; it exists purely because `EnvFilterTier` has no fifth "managed" member.
   const settingsEnv: Record<string, string> = {};
   for (const tier of resolved.perSource) {
-    const tierEnv = tier.values.env;
+    const tierEnv: unknown = tier.values.env;
     if (tierEnv === undefined) continue;
+    const tierLabel = `settings (${tier.source}${tier.path !== undefined ? ` at ${tier.path}` : ""})`;
+    // An `env` block is a map of variable names to text. A tier whose `env` is any other shape
+    // contributes no variables, and a value that is not text is left out; both are named here.
+    if (typeof tierEnv !== "object" || tierEnv === null || Array.isArray(tierEnv)) {
+      warnings.push(`${tierLabel}: \`env\` must be an object of string values, so it is ignored -- got ${tierEnv === null ? "null" : Array.isArray(tierEnv) ? "an array" : `a ${typeof tierEnv}`}`);
+      continue;
+    }
+    const stringEnv: Record<string, string> = {};
+    for (const [key, value] of Object.entries(tierEnv)) {
+      if (typeof value === "string") stringEnv[key] = value;
+      else warnings.push(`${tierLabel}: env.${key} must be a string, so it is not set -- write the value in quotes`);
+    }
     const filterTier: EnvFilterTier = tier.source === "project" || tier.source === "local" || tier.source === "user" ? tier.source : "flag";
-    const filtered = filterSettingsEnv(tierEnv, filterTier, { hostManaged });
+    const filtered = filterSettingsEnv(stringEnv, filterTier, { hostManaged });
     for (const [key, value] of Object.entries(filtered)) {
       if (!(key in settingsEnv)) settingsEnv[key] = value;
     }

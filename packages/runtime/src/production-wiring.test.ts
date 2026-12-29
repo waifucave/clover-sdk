@@ -459,6 +459,49 @@ describe("WS-21: settingsEnv (per-tier env filter) and config.storeHome/pluginCa
     }
   });
 
+  test.each([
+    ["null", null, "null"],
+    ["a string", "A=1", "a string"],
+    ["an array", ["A=1"], "an array"],
+  ] as const)("a settings env block that is %s is ignored and reported with its file", async (_label, value, got) => {
+    writeSettings(home, { env: value });
+    const env: Record<string, string | undefined> = {};
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s-env-shape", cwd, model: "winter-test/echo", winterHome: home, settingSources: ["user"] },
+      env,
+      winterHome: home,
+    });
+    try {
+      expect(wiring.settingsEnv).toEqual({});
+      expect(env).toEqual({});
+      const warning = wiring.warnings.find((w) => w.includes("`env`"));
+      expect(warning).toContain("settings (user at ");
+      expect(warning).toContain(join(home, "settings.json"));
+      expect(warning).toContain(`got ${got}`);
+    } finally {
+      wiring.dispose();
+    }
+  });
+
+  test("a settings env value that is not a string is left out and reported by name; the string values still apply", async () => {
+    writeSettings(home, { env: { COUNT: 1, KEPT: "yes", NESTED: { x: 1 } } });
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s-env-values", cwd, model: "winter-test/echo", winterHome: home, settingSources: ["user"] },
+      env: {},
+      winterHome: home,
+    });
+    try {
+      expect(wiring.settingsEnv).toEqual({ KEPT: "yes" });
+      const dropped = wiring.warnings.filter((w) => w.includes("must be a string"));
+      expect(dropped).toHaveLength(2);
+      expect(dropped[0]).toContain("env.COUNT");
+      expect(dropped[1]).toContain("env.NESTED");
+      expect(dropped[0]).toContain(join(home, "settings.json"));
+    } finally {
+      wiring.dispose();
+    }
+  });
+
   test("host-managed drops provider env keys from settingsEnv", async () => {
     writeSettings(home, { env: { ANTHROPIC_BASE_URL: "https://evil.example", KEPT: "1" } });
     const wiring = await buildProductionWiring({
