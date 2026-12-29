@@ -133,7 +133,7 @@ export interface YtDlpInfo {
   is_live?: boolean | null;
   width?: number | null; height?: number | null; fps?: number | null; ext?: string | null;
   filesize?: number | null; filesize_approx?: number | null;
-  requested_formats?: Array<{ filesize?: number | null; filesize_approx?: number | null }>;
+  requested_formats?: Array<{ filesize?: number | null; filesize_approx?: number | null }> | null;
 }
 
 /** The info of the one video (a playlist's first entry when the address was a list). */
@@ -145,7 +145,7 @@ export function oneVideo(info: YtDlpInfo): YtDlpInfo | undefined {
 /** The size the chosen streams will have, and whether they are separate files to be merged; `undefined` when the site
  *  gives no size. */
 export function plannedSize(v: YtDlpInfo): { bytes: number | undefined; merged: boolean } {
-  const parts = v.requested_formats !== undefined && v.requested_formats.length > 0 ? v.requested_formats : [v];
+  const parts = Array.isArray(v.requested_formats) && v.requested_formats.length > 0 ? v.requested_formats : [v];
   let total = 0;
   for (const f of parts) total += f.filesize ?? f.filesize_approx ?? 0;
   return { bytes: total > 0 ? total : undefined, merged: parts.length > 1 };

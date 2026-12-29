@@ -208,6 +208,10 @@ describe("a known video site", () => {
     expect(e.fake.runs()).toHaveLength(1);
   });
 
+  row("info with requested_formats null is one file, and it is saved", { info: info({ requested_formats: null, filesize: 5 * MiB }), fileBytes: 500 }, {}, async (e) => {
+    expect((await e.call()).kind).toBe("saved");
+  });
+
   test("an unset maxVideoMB holds nothing back", async () => {
     for (const unset of [undefined, 0]) {
       const e = setup({ info: info({ requested_formats: [{ filesize: 300 * MiB }] }), fileBytes: 500 }, { maxVideoMB: unset });
