@@ -562,7 +562,7 @@ const CONTEXT_OVERFLOW_PHRASES: readonly RegExp[] = [
   /`inputs` must have less than \d+ tokens/i,
   /exceeded this model context window limit/i,
   /exceeded max context length/i,
-  /input length exceeds the context length/i,
+  /longer than the context length currently available/i,
   /greater than the context length/i,
   /loaded with context length of only \d+/i,
   /longer than the maximum model length of \d+/i,

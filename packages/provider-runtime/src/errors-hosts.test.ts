@@ -15,7 +15,7 @@ describe("a prompt that no longer fits asks for compaction", () => {
     ["Together, which documents 403 for it", 403, openAiShaped("Input validation error: `inputs` tokens + `max_new_tokens` must be <= 32768. Given: 40000 `inputs` tokens and 512 `max_new_tokens`")],
     ["Cloudflare", 413, { errors: [{ message: "AiError: Ai: The estimated number of input and maximum output tokens (101276) exceeded this model context window limit (24000).", code: 5021 }], success: false, result: {}, messages: [] }],
     ["Ollama's cloud", 400, { error: "prompt too long; exceeded max context length by 668997 tokens" }],
-    ["Ollama", 400, openAiShaped("the input length exceeds the context length")],
+    ["Ollama", 400, openAiShaped("the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a model with a longer context length")],
     ["LM Studio", 400, { error: "The number of tokens to keep from the initial prompt is greater than the context length." }],
     ["LM Studio, older engine", 400, { error: "Trying to keep the first 15857 tokens when context the overflows. However, the model is loaded with context length of only 4096 tokens, which is not enough." }],
     ["vLLM, older releases", 400, { object: "error", message: "The decoder prompt (length 40000) is longer than the maximum model length of 32768.", type: "BadRequestError", param: null, code: 400 }],
@@ -54,13 +54,18 @@ describe("a limit that waiting inside a turn can't lift", () => {
     expect(error.retryAfterMs).toBeLessThanOrEqual(30_000);
   });
 
+  test("the reset is read where OpenRouter repeats it, inside the body", () => {
+    const body = { error: { code: 429, message: "Rate limit exceeded: free-models-per-day.", metadata: { headers: { "X-RateLimit-Limit": "50", "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": String(Date.now() + 5 * 3_600_000) }, limit_source: "openrouter_free_tier_daily" } } };
+    expect(read(429, body)).toMatchObject({ code: "rate_limit", retryable: false });
+  });
+
   test("a `Retry-After` still comes first, and a reset in another form is left alone", () => {
     expect(normalizeHttpError(429, new Headers({ "retry-after": "2", "x-ratelimit-reset": String(Date.now() + 5 * 3_600_000) }), JSON.stringify(freeDaily))).toMatchObject({ retryable: true, retryAfterMs: 2000 });
     expect(normalizeHttpError(429, new Headers({ "x-ratelimit-reset": "12" }), JSON.stringify(freeDaily)).retryAfterMs).toBeUndefined();
   });
 
   test("Cloudflare's used-up daily allocation is an account matter", () => {
-    expect(read(429, { errors: [{ message: "AiError: Ai: you have used up your daily free allocation of 10,000 neurons, please upgrade to Cloudflare's Workers Paid plan.", code: 3036 }], success: false })).toMatchObject({ code: "billing", retryable: false });
+    expect(read(429, { errors: [{ message: "Daily free allocation of neurons is used up; upgrade to the Workers Paid plan", code: 3036 }], success: false })).toMatchObject({ code: "billing", retryable: false });
     // Out of capacity is the other 429, and is tried again.
     expect(read(429, { errors: [{ message: "AiError: Ai: Capacity temporarily exceeded, please try again.", code: 3040 }], success: false })).toMatchObject({ code: "rate_limit", retryable: true });
   });
