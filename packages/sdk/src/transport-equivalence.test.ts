@@ -614,6 +614,8 @@ function buildRawProc(leg: LegName, testProviderName: TestProviderName | undefin
   // configuration as `--config-json` -- there is no other channel, so a raw-driven scenario that
   // needs a non-default option (checkpointing, a context window) has to put it here.
   // A1: a host always sends its brand (the SDK has no default, and a real child installs nothing else).
+  // Named per leg by every caller: a session has one writer, so under one id the second leg could not save its
+  // conversation, and would say so in a notice.
   const config: RuntimeConfig = { sessionId, cwd: FIXTURE_CWD, model: FIXTURE_MODEL, brand: WINTER_BRAND, ...extraConfig };
   return hook({
     command: "winter", // placeholder — ignored by both legs' hooks above (matches query.ts's own "winter" placeholder when a custom spawn hook is set)
@@ -627,7 +629,7 @@ function buildRawProc(leg: LegName, testProviderName: TestProviderName | undefin
 }
 
 async function traceMultiTurn(leg: LegName): Promise<ConformanceTraceEntry[]> {
-  const proc = buildRawProc(leg, undefined, "multi-turn-fixture");
+  const proc = buildRawProc(leg, undefined, `multi-turn-fixture-${leg}`);
   // Exception-safe reaping (review finding 1): the `finally` below is CLEANUP-ONLY —
   // proc.kill() then await proc.exited, unconditionally — so an assertion failure ANYWHERE in the
   // body still reaps the process. It does NOT replace the natural `await proc.exited` at the end of
@@ -687,7 +689,7 @@ async function traceMultiTurn(leg: LegName): Promise<ConformanceTraceEntry[]> {
 }
 
 async function traceInterrupt(leg: LegName): Promise<ConformanceTraceEntry[]> {
-  const proc = buildRawProc(leg, "hang", "interrupt-fixture");
+  const proc = buildRawProc(leg, "hang", `interrupt-fixture-${leg}`);
   // Exception-safe reaping (review finding 1) — see traceMultiTurn's comment for the full
   // rationale. This function is the sharper case: the "hang" provider's generate() NEVER resolves
   // on its own (no stdin-EOF exit — end_input only arrives after we already observed the
@@ -745,7 +747,7 @@ async function traceInterrupt(leg: LegName): Promise<ConformanceTraceEntry[]> {
 // decode to exactly one frame once both slices have arrived. Bypasses driver.send() (which always
 // writes one full encoded frame per call) to get raw, sub-frame control over what hits the wire.
 async function traceSplitFrameCarry(leg: LegName): Promise<ConformanceTraceEntry[]> {
-  const proc = buildRawProc(leg, undefined, "split-carry-fixture");
+  const proc = buildRawProc(leg, undefined, `split-carry-fixture-${leg}`);
   try {
     const driver = createDriver(proc);
     const entries: ConformanceTraceEntry[] = [];
@@ -1819,6 +1821,7 @@ function registerEquivalenceScenarios(legA: LegName, legB: LegName): void {
         model: FIXTURE_MODEL,
         cwd: FIXTURE_CWD,
         sessionId,
+        persistSession: false, // both legs carry one id, and a session on disk has one writer
         allowedTools: ["Agent"],
         permissionMode: "default",
         canUseTool: async () => {
@@ -1911,6 +1914,7 @@ function registerEquivalenceScenarios(legA: LegName, legB: LegName): void {
           model: FIXTURE_MODEL,
           cwd: FIXTURE_CWD,
           sessionId,
+          persistSession: false, // both legs carry one id, and a session on disk has one writer
           allowedTools: ["Agent"],
           permissionMode: "default",
           canUseTool: async () => {
