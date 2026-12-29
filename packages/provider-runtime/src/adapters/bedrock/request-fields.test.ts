@@ -82,3 +82,28 @@ describe("a named tool choice", () => {
     for (const model of OTHERS) expect([model, choice(model)]).toEqual([model, { any: {} }]);
   });
 });
+
+// Nova 2's extended thinking is its own field, `reasoningConfig: { type, maxReasoningEffort: low|medium|high }`,
+// off unless asked, and at `high` "maxTokens must be unset"
+// (https://docs.aws.amazon.com/nova/latest/nova2-userguide/extended-thinking.html).
+describe("thinking on Nova 2", () => {
+  const id = "us.amazon.nova-2-lite-v1:0";
+  const row = loadCatalog().models.find((m) => m.providerId === "bedrock" && m.upstreamId === id)!;
+  const body = (extra: Partial<TurnRequest>, effort?: string) => buildConverseBody({ model: id, messages: [{ role: "user", content: "go" }], maxOutputTokens: 9000, ...extra }, row, effort);
+
+  test("is asked for in `reasoningConfig`, at the named effort or at medium", () => {
+    expect(body({ thinking: { type: "adaptive" } }).additionalModelRequestFields).toEqual({ reasoningConfig: { type: "enabled", maxReasoningEffort: "medium" } });
+    expect(body({ effort: "low" }, "low").additionalModelRequestFields).toEqual({ reasoningConfig: { type: "enabled", maxReasoningEffort: "low" } });
+    expect(body({}).additionalModelRequestFields).toBeUndefined();
+    expect(body({ thinking: { type: "disabled" } }).additionalModelRequestFields).toBeUndefined();
+  });
+
+  test("sends no output cap at `high`, and keeps it below", () => {
+    expect(body({ effort: "high" }, "high").inferenceConfig).toBeUndefined();
+    expect(body({ effort: "low" }, "low").inferenceConfig).toEqual({ maxTokens: 9000 });
+  });
+
+  test("offers its three efforts", () => {
+    expect(row.reasoning?.efforts).toEqual(["low", "medium", "high"]);
+  });
+});

@@ -76644,7 +76644,11 @@
           "confidence": "declared",
           "observedAt": "2026-09-25T11:00:00Z"
         },
-        "efforts": [],
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
         "continuation": "none"
       },
       "unsupportedParameters": [],

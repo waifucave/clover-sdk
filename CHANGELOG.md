@@ -21,6 +21,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Bedrock: a context window that fills mid-answer is reported as that, so the conversation is compacted and tried again, not reported as a reached output cap.
 - Claude on Bedrock: thinking turned off is said to the model, so the models that think unasked stop.
 - Bedrock: a named tool choice, which only Claude and Nova take, goes to another maker's model as `any`.
+- Bedrock Nova 2 Lite: its thinking is asked for in Nova's own `reasoningConfig`, with the efforts low, medium and high.
 
 ## 0.0.164
 

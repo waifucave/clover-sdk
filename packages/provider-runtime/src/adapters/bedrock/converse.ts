@@ -642,7 +642,12 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
     throw refuse(`model "${descriptor.key}" does not advertise image input, so an image block is refused before the request rather than sent and rejected upstream`);
   }
 
-  const thinking = thinkingFields(req.thinking, descriptor, req.model, mappedEffort);
+  // Nova 2 takes its thinking in `reasoningConfig`, off unless asked, not in Claude's `thinking` object
+  // (https://docs.aws.amazon.com/nova/latest/nova2-userguide/extended-thinking.html).
+  const nova2 = /(^|[./:])amazon\.nova-2/.test(req.model.toLowerCase());
+  if (nova2 && req.thinking?.type === "enabled" && req.thinking.budgetTokens !== undefined) throw refuse(`"${req.model}" takes its thinking as an effort (low, medium or high), not as a token budget; name an effort instead`);
+  const reasoningEffort = nova2 && req.thinking?.type !== "disabled" ? (mappedEffort ?? (req.thinking !== undefined ? "medium" : undefined)) : undefined;
+  const thinking = nova2 ? undefined : thinkingFields(req.thinking, descriptor, req.model, mappedEffort);
   if (thinking?.type === "enabled") {
     const budget = Number(thinking.budget_tokens);
     if (!Number.isInteger(budget) || budget < 1024 || (req.maxOutputTokens !== undefined && budget >= req.maxOutputTokens)) {
@@ -653,10 +658,12 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
   // "inside a separate output_config object in additionalModelRequestFields"
   // (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html).
   const effortField = descriptor?.reasoning?.effortRequest?.value.field === "output_config.effort" ? { output_config: { effort: mappedEffort } } : { effort: mappedEffort };
-  const additional: BedrockBlock = {
-    ...(thinking !== undefined ? { thinking } : {}),
-    ...(mappedEffort !== undefined ? effortField : {}),
-  };
+  const additional: BedrockBlock = nova2
+    ? reasoningEffort !== undefined ? { reasoningConfig: { type: "enabled", maxReasoningEffort: reasoningEffort } } : {}
+    : {
+        ...(thinking !== undefined ? { thinking } : {}),
+        ...(mappedEffort !== undefined ? effortField : {}),
+      };
   const toolChoice = thinking?.type === "enabled" && req.toolChoice ? { auto: {} } : toolChoiceOf(req.toolChoice, descriptor?.unsupportedParameters ?? [], req.model);
   const systemBlocks = cachingByMarks(req, descriptor) ? req.systemBlocks!.filter((block) => block.text.length > 0) : undefined;
   const systemMarks = systemBlocks?.filter((block) => block.cacheScope !== null).length ?? 0;
@@ -671,7 +678,8 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
   return {
     messages: ttls === undefined ? messages : withCachePoints(messages, MAX_CACHE_POINTS - systemMarks, ttls),
     ...(system.length > 0 ? { system } : {}),
-    ...(req.maxOutputTokens !== undefined ? { inferenceConfig: { maxTokens: req.maxOutputTokens } } : {}),
+    // At Nova 2's `high`, "maxTokens must be unset".
+    ...(req.maxOutputTokens !== undefined && reasoningEffort !== "high" ? { inferenceConfig: { maxTokens: req.maxOutputTokens } } : {}),
     ...(tools.length > 0
       ? {
           toolConfig: {
