@@ -19,15 +19,17 @@ refuse that stronger requirement. See the
 | Package | What it is | Registries |
 | --- | --- | --- |
 | [`@waifucave/clover-agent-sdk`](packages/sdk) | The wrapper: `query()`, the `Options` surface, session management, settings, the transcript store, the brand profile. | npm + GitHub Packages |
-| [`@waifucave/clover-provider-catalog`](packages/provider-catalog) | The provider/model catalog as inert validated data — 213 providers, 1000 models, with provenance. | npm + GitHub Packages |
+| [`@waifucave/clover-agent-runtime`](packages/runtime) | The agent engine itself, for a host that runs sessions in its own process. Bun only. | npm + GitHub Packages |
+| [`@waifucave/clover-agent-sdk-darwin-arm64`](packages/platform/darwin-arm64) | The compiled `winter` binary the wrapper spawns, for macOS on Apple Silicon. No JavaScript API. | npm + GitHub Packages |
+| [`@waifucave/clover-provider-catalog`](packages/provider-catalog) | The provider/model catalog as inert validated data — 222 providers, 1823 models, with provenance. | npm + GitHub Packages |
 | [`@waifucave/clover-provider-runtime`](packages/provider-runtime) | The provider layer: adapters, credential refs, endpoint policy, retry and identity headers. | npm + GitHub Packages |
 | [`@waifucave/clover-conformance`](packages/conformance) | The drop-in conformance corpus: trace normalizer, goldens, pinned-upstream mechanics. | npm + GitHub Packages |
 | [`@waifucave/clover-provider-conformance`](packages/provider-conformance) | The provider-layer conformance harness and its loopback fakes. Bun only. | npm + GitHub Packages |
 | [`@waifucave/clover-web`](packages/web) | Web search (Exa) and SSRF-guarded web fetching for agents -- what the runtime's WebSearch/WebFetch use. No dependencies; Node >= 20 and Bun. | npm + GitHub Packages |
 
-Public npm carries the **closure of two kinds of root**: the wrapper — what
-`npm install @waifucave/clover-agent-sdk` needs at run time — and the two conformance harnesses,
-which are the org's own test tooling but are consumed out of this repository by the router package
+Public npm carries the **closure of three kinds of root**: the wrapper — what
+`npm install @waifucave/clover-agent-sdk` needs at run time — the runtime, which a host that runs
+sessions in its own process installs by name, and the two conformance harnesses, which are the org's own test tooling but are consumed out of this repository by the router package
 `@yanlinglabs/winter-runtime-sdk`, whose CI would otherwise need a cross-repo token solely to fetch
 test fixtures. `@waifucave/clover-provider-runtime` follows by closure: the provider-conformance
 harness imports it, and a published manifest pins its dependencies at an exact version.
@@ -72,15 +74,15 @@ issue, or send a patch.
 
 ```sh
 pnpm install --frozen-lockfile   # never `bun install`
-bun run typecheck                # both tsconfigs
+bun run typecheck                # all three tsconfigs
 bun test                         # the whole suite; run it alone
 bun run build:packages           # the compiled emit every published tarball ships
 ```
 
 Run `bun test` from the repository root or from a package's own directory, never from anywhere else:
-Bun reads the `bunfig.toml` of the directory it starts in, and those are what preload the two test
-guards -- no test reaches a non-loopback host (`scripts/test-network-guard.ts`) or the real macOS
-Keychain (`scripts/test-keychain-guard.ts`). The compiled-binary gates (`bun run verify:*`) and
+Bun reads the `bunfig.toml` of the directory it starts in, and those are what preload the three
+test guards -- no test reaches a non-loopback host (`scripts/test-network-guard.ts`), the real macOS
+Keychain (`scripts/test-keychain-guard.ts`) or the real home folder (`scripts/test-home-guard.ts`). The compiled-binary gates (`bun run verify:*`) and
 `differential` run outside `bun test` and keep off the Keychain through `scripts/test-keychain-env.ts`.
 
 In-repo, Bun resolves each package's `bun` export condition and runs the TypeScript **source**
@@ -106,6 +108,7 @@ gates.test.ts`'s r3 (I3) derives the carrier set from the source rather than a h
 
 - `@waifucave/clover-provider-runtime` — the xAI OAuth provider's client id, endpoints, scope set
   and request field names;
+- `@waifucave/clover-agent-runtime` — its source names that repository too;
 - `@waifucave/clover-provider-conformance` — its xAI OAuth fake mirrors the same flow;
 - `@waifucave/clover-provider-catalog` — several xAI model-catalogue rows in `generated/
   catalog.json` cite the same pinned commit as their `sourceRef`.

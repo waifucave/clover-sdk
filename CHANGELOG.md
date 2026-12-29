@@ -34,6 +34,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `query()`: when the runtime could not be started (no such program, no such working directory), or died in the middle of a turn, the error's `reason` says why. It said only that the runtime had exited.
 - `query()`: a prompt, or an item of a prompt stream, that is no string and has no `text` is refused with a `TypeError` that says what a prompt is. The runtime was started and died on it. `options` may be left out where a brand is installed.
 - `query()`: a prompt stream that ends without an item ends the query without an error. It was reported as "unexpected process death".
+- README: all eight packages, the size of the catalog, the three tsconfigs and the three test guards are listed as they are.
 
 ## 0.0.164
 
