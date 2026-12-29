@@ -84,6 +84,27 @@ describe("billing at HTTP time (normalizeHttpError)", () => {
   });
 });
 
+// Anthropic's two spend limits (https://platform.claude.com/docs/en/api/rate-limits, "Spend limits"): a tier's
+// cap is a 429 with no `retry-after`, marked in `details`; a limit the account set itself is a 400.
+describe("billing: Anthropic's spend limits", () => {
+  test("a tier's spend cap is billing, and not tried again", () => {
+    const err = normalizeHttpError(429, h(), JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: "You have reached your API usage limits: your organization has crossed its monthly API usage threshold.", details: { error_code: "enforced_spend_limit_reached" } } }));
+    expect([err.code, err.retryable, toSdkAssistantMessageError(err)]).toEqual(["billing", false, "billing_error"]);
+  });
+
+  for (const words of ["You have reached your specified API usage limits. You will regain access on 2026-09-01 at 00:00 UTC.", "You have reached your specified workspace API usage limits."]) {
+    test(`a limit the account set itself is billing: ${words.slice(0, 48)}`, () => {
+      const err = normalizeHttpError(400, h(), JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: words } }));
+      expect([err.code, err.retryable]).toEqual(["billing", false]);
+    });
+  }
+
+  test("an ordinary rate limit is still waited out", () => {
+    const err = normalizeHttpError(429, h({ "retry-after": "7" }), JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: "Number of request tokens has exceeded your per-minute rate limit.", details: { error_code: "ramp_limit_exceeded" } } }));
+    expect([err.code, err.retryable, err.retryAfterMs]).toEqual(["rate_limit", true, 7000]);
+  });
+});
+
 describe("billing mid-stream", () => {
   test("Anthropic error frames: billing_error, and invalid_request_error carrying the credit sentence", () => {
     expect(streamErrorFrame({ type: "billing_error", message: "Payment failed." }).code).toBe("billing");

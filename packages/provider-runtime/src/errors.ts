@@ -203,6 +203,15 @@ const BILLING_CODES = new Set([...ACCOUNT_BILLING_CODES, ...USAGE_WINDOW_CODES])
 const CREDIT_BALANCE_RE = /\bcredit balance is too low\b/i;
 
 /**
+ * Anthropic's spend limits, which no wait restores before the month turns or somebody raises them
+ * (https://platform.claude.com/docs/en/api/rate-limits, "Spend limits"): the tier's cap is a 429 with no
+ * `retry-after`, told apart by `details.error_code`; a limit the account set itself is a 400 whose message
+ * "starts with `You have reached your specified API usage limits`" (or `... workspace API usage limits`).
+ */
+const SPEND_LIMIT_CODE = "enforced_spend_limit_reached";
+const SPEND_LIMIT_RE = /^You have reached your specified (workspace )?API usage limits/i;
+
+/**
  * 0.0.57: whether an error body says the account cannot pay. Reads only structured fields and the
  * provider's own message: the envelope's `code` and `type` (strings), OpenRouter's `metadata.error_type`
  * and `metadata.provider_code`, the error message, and OpenRouter's `metadata.raw`. Exported for the
@@ -222,7 +231,8 @@ export function isBillingErrorBody(parsed: unknown): boolean {
     if (typeof value === "string" && ACCOUNT_BILLING_CODES.has(value)) return true;
   }
   const message = envelope["message"];
-  if (typeof message === "string" && CREDIT_BALANCE_RE.test(message)) return true;
+  if (typeof message === "string" && (CREDIT_BALANCE_RE.test(message) || SPEND_LIMIT_RE.test(message))) return true;
+  if ((envelope["details"] as { error_code?: unknown } | null | undefined)?.error_code === SPEND_LIMIT_CODE) return true;
   const raw = metadata?.["raw"];
   if (typeof raw === "string" && CREDIT_BALANCE_RE.test(raw)) return true;
   if (raw !== null && typeof raw === "object" && isBillingErrorBody(raw)) return true;
