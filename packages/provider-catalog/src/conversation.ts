@@ -119,9 +119,9 @@ export const CONVERSATION_MODELS: readonly ConversationModelDescriptor[] = [
   {
     id: "xai/grok-voice-3.0", provider: "xai", upstreamId: "grok-voice-3.0", displayName: "Grok Voice 3.0", endpoint: "https://api.grok.com", authKinds: ["api-key"], words: "itself", settings: ["instructions", "history", "language", "terms"],
     // 0.08 USD a minute.
-    price: [{ usd: 4.8, per: "hour" }], perTextUsd: 0.004, receipts: false, built: true, readOn: READ,
+    price: [{ usd: 4.8, per: "hour" }], perTextUsd: 0.004, maxSeconds: 7_200, receipts: false, built: true, readOn: READ,
     languages: ["en", "ar", "bn", "zh", "fr", "de", "hi", "id", "it", "ja", "ko", "pt", "ru", "es", "tr", "vi"], defaultVoice: "eve", voices: voices("Eve"), otherVoices: "any voice of xAI's text to speech, by its id (speechVoices), or a custom one",
-    sources: ["https://docs.x.ai/developers/model-capabilities/audio/speech-to-speech", "https://docs.x.ai/developers/rest-api-reference/inference/voice", "https://docs.x.ai/developers/pricing"],
+    sources: ["https://docs.x.ai/developers/model-capabilities/audio/speech-to-speech", "https://docs.x.ai/developers/rest-api-reference/inference/voice", "https://docs.x.ai/developers/pricing", "https://docs.x.ai/developers/models/speech-to-speech"],
     $comment: "It finds the person's language itself; `language` helps it write their words down (Spanish and Portuguese with their region). What counts as a text input isn't defined: each message given to it is counted as one.",
   },
   {
