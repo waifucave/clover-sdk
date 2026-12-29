@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- Tencent's Hy3 and Hy4 are no longer sent `thinking: enabled`, which came with a budget of 8,192 thinking tokens; they think by default at the chosen effort.
 - A forced tool choice goes as `auto` on a model that keeps thinking because it has no off switch.
 - DeepSeek's Messages endpoint is sent a forced tool choice as it is when thinking is off.
 - MiniMax M4 Highspeed, which takes `auto` only, is no longer sent a forced tool choice.

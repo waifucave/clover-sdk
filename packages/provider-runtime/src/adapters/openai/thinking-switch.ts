@@ -11,8 +11,8 @@ interface SwitchRule {
   field: "thinking" | "enable_thinking" | "thinking_mode" | "reasoning_effort";
   /** The upstream ids whose thinking can be switched both ways. */
   models: RegExp;
-  /** What "on" is called where it is not `enabled`. */
-  on?: "adaptive";
+  /** What "on" is called where it is not `enabled`; `omit` where saying nothing is on and saying it costs something. */
+  on?: "adaptive" | "omit";
 }
 
 // https://api-docs.deepseek.com/guides/thinking_mode/
@@ -35,7 +35,9 @@ const QWEN: SwitchRule = {
   models: /^(?!qwen3\.7-max-2026-05-17)(qwen4-(max|35b-a3b)|qwen3\.8-(max|flash|27b|omni-flash)|qwen3\.[67]-(max|plus|flash)|qwen3\.5-(plus|flash)|qwen-(plus|flash)|deepseek-v4(\.1)?-(pro|flash))(-\d[\d-]*)?$/,
 };
 // https://cloud.tencent.com/document/product/1823/135872: `thinking.type`, with Hunyuan's forced tool choice only when off.
-const HUNYUAN: SwitchRule = { field: "thinking", models: /^hy[34]($|-flash)/ };
+// Hy3 and Hy4 think unless told not to (.../1823/131208), and `enabled` with no budget is given one of 8,192 tokens, so
+// "on" is said by saying nothing.
+const HUNYUAN: SwitchRule = { field: "thinking", models: /^hy[34]($|-flash)/, on: "omit" };
 
 // https://internlm.intern-ai.org.cn/doc/docs/Chat/: `thinking_mode`, on the Intern-S series.
 const INTERN: SwitchRule = { field: "thinking_mode", models: /^intern-s/ };
@@ -105,6 +107,6 @@ export function chatThinkingFields(
   // https://docs.z.ai/guides/capabilities/thinking-mode, "Preserved thinking": on by default from GLM-5.4 and on the Coding Plan.
   const preserve = replaying && (providerId === "zai" || providerId === "zhipu") && /^glm-(4\.7|5($|-turbo|\.[12]))/.test(descriptor!.upstreamId);
   if (preserve) return { thinking: { type: "enabled", clear_thinking: false } };
-  if (thinking === undefined) return {};
+  if (thinking === undefined || rule.on === "omit") return {};
   return rule.field === "thinking" ? { thinking: { type: rule.on ?? "enabled" } } : { [rule.field]: true };
 }

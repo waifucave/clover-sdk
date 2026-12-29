@@ -630,3 +630,15 @@ describe("a forced choice on a model whose thinking was never switched off", () 
     }
   });
 });
+
+// \`type: enabled\` with no budget is filled in with 8,192 thinking tokens; these think by default, at "high".
+// https://cloud.tencent.com/document/product/1823/135872, .../1823/131208
+describe("Tencent's thinking on", () => {
+  test("sends no thinking object, so the effort alone decides how long it thinks", async () => {
+    for (const key of ["tencent-tokenhub/hy3", "tencent-tokenhub/hy4", "tencent-tokenhub-intl/hy4-flash"]) {
+      const body = await bodyOf(key, { ...ON, effort: "high" });
+      expect([key, body["thinking"], body["reasoning_effort"]]).toEqual([key, undefined, "high"]);
+      expect([key, (await bodyOf(key, ON))["thinking"], (await bodyOf(key, OFF))["thinking"]]).toEqual([key, undefined, { type: "disabled" }]);
+    }
+  });
+});
