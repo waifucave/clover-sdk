@@ -93965,19 +93965,21 @@
             {
               "minPromptTokens": 32769,
               "inputPerMTokUsd": 0.1788,
-              "outputPerMTokUsd": 2.384
+              "outputPerMTokUsd": 2.384,
+              "cacheReadPerMTokUsd": 0.02384
             },
             {
               "minPromptTokens": 131073,
               "inputPerMTokUsd": 0.3576,
-              "outputPerMTokUsd": 3.576
+              "outputPerMTokUsd": 3.576,
+              "cacheReadPerMTokUsd": 0.02384
             }
           ]
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (figures read 2026-09-27; not on the part of the page read 2026-12-29), CNY per 1M tokens, tiered by input length; up to 32k the output is 2.0 only for an answer of 200 tokens or fewer, so the rate for a longer one (8.0) is recorded; USD = CNY x 0.149",
+        "sourceRef": "https://docs.volcengine.com/docs/ark/bytedance-seed-1-8?lang=zh (read 2026-12-29), online inference, CNY per 1M tokens: cached input 0.16 in every tier; up to 32k the output is 2.0 only for an answer of 200 tokens or fewer, so the rate for a longer one (8.0) is recorded; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T20:00:00Z"
       }
     },
     {
@@ -94078,22 +94080,10 @@
         "value": {
           "inputPerMTokUsd": 0.4768,
           "outputPerMTokUsd": 2.384,
-          "cacheReadPerMTokUsd": 0.09536,
-          "longContextTiers": [
-            {
-              "minPromptTokens": 32769,
-              "inputPerMTokUsd": 0.7152,
-              "outputPerMTokUsd": 3.576
-            },
-            {
-              "minPromptTokens": 131073,
-              "inputPerMTokUsd": 1.4304,
-              "outputPerMTokUsd": 7.152
-            }
-          ]
+          "cacheReadPerMTokUsd": 0.09536
         },
         "source": "official-doc",
-        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (figures read 2026-09-27; not on the part of the page read 2026-12-29), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
+        "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (read 2026-09-27): \"doubao-seed-2.0-code 输入长度 [0, 32] 3.2 - 0.017 0.64 - 16.0\" — CNY 3.2 input / 16.0 output / 0.64 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data); tiers: doubao-seed-2.0-code, tiered by input length: [0,32k]=in3.2/out16.0; (32,128]=in4.8/out24.0; (128,256]=in9.6/out48.0 CNY/1M tokens (the smallest-context standard tier is stored) — pricing table uses the undated generic name 'doubao-seed-2.0-code'; this is the only 2.0-generation code model documented, so I map it to -260215 — the page's other cache column is cache STORAGE (元/百万token/小时, per 1M tokens per HOUR), not a cache-write price, so no cache-write price is recorded (controller review, 2026-09-28)",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       }

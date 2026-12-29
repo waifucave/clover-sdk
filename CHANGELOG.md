@@ -22,7 +22,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Tencent TokenHub's Hy4 and Hy4 flash have their list prices, in China and internationally.
 - Alibaba's and Baidu's Messages rows carry the same length tiers as their chat rows; a long prompt there was counted at the short rate.
 - Baidu's ERNIE 5.0 and 5.1 are priced by prompt length; most rows charged every prompt at the longer tier.
-- Ark's prices: Seed Evolving at its new list, Seed 2.0's length tiers, and Seed 1.8's output at the rate for an answer over 200 tokens (it was a quarter of that).
+- Ark's prices: Seed Evolving at its new list, the length tiers of Seed 2.0 Pro, Lite and Mini and of Seed 1.8, and Seed 1.8's output at the rate for an answer over 200 tokens (it was a quarter of that).
 - Alibaba's China prices record the ordinary tier with the longer ones beside it; several rows charged every prompt at the top tier.
 - Alibaba's international prices follow its list again, with each length tier: several rows charged every prompt at the top tier or at older figures, and Qwen3 VL Plus had no price.
 

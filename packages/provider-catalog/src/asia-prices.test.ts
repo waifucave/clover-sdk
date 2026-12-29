@@ -53,7 +53,8 @@ describe("Ark", () => {
     check({
       "doubao/doubao-seed-evolving": [0.447, 2.235],
       "doubao/doubao-seed-2-0-pro-260215": [0.4768, 2.384, [32769, 0.7152, 3.576], [131073, 1.4304, 7.152]],
-      "doubao/doubao-seed-2-0-code-preview-260215": [0.4768, 2.384, [32769, 0.7152, 3.576], [131073, 1.4304, 7.152]],
+      // No tiers: the page's rows for its longer prompts could not be read, so neither could their cache price.
+      "doubao/doubao-seed-2-0-code-preview-260215": [0.4768, 2.384],
       "doubao/doubao-seed-2-0-lite-260215": [0.0894, 0.5364, [32769, 0.1341, 0.8046], [131073, 0.2682, 1.6092]],
       "doubao/doubao-seed-2-0-mini-260215": [0.0298, 0.298, [32769, 0.0596, 0.596], [131073, 0.1192, 1.192]],
       "doubao/doubao-seed-1-8-251228": [0.1192, 1.192, [32769, 0.1788, 2.384], [131073, 0.3576, 3.576]],
@@ -128,7 +129,6 @@ describe("figures not read again on 2026-12-29", () => {
       ...["baidu", "qianfan", "qianfan-anthropic"].map((p) => `${p}/ernie-5.0`),
       ...["exp", "latest", "preview"].flatMap((v) => [`qianfan/ernie-5.0-thinking-${v}`, `qianfan-anthropic/ernie-5.0-thinking-${v}`]),
       "doubao/doubao-seed-2-0-code-preview-260215",
-      "doubao/doubao-seed-1-8-251228",
       ...["qwen3.5-122b-a10b", "qwen3.5-397b-a17b", "qwen3-coder-next", "qwen3-coder-plus"].flatMap((m) => [`alibaba-cn/${m}`, `alibaba-cn-anthropic/${m}`]),
       ...["qwen3-coder-next", "qwen3-coder-plus"].flatMap((m) => [`alibaba/${m}`, `alibaba-anthropic/${m}`]),
     ];
@@ -136,5 +136,21 @@ describe("figures not read again on 2026-12-29", () => {
       const price = catalog.models.find((m) => m.key === key)!.pricing!;
       expect([key, (price.observedAt ?? "") < "2026-12-29"]).toEqual([key, true]);
     }
+  });
+});
+
+// A tier that states no cache price charges cached tokens at its full input price (types.ts, PricingTier), so a row whose
+// base has one has it on every tier.
+describe("a tiered price keeps the cache rate", () => {
+  test("on every Asian maker's row", () => {
+    const makers = /^(alibaba|alibaba-cn|qianfan|baidu|doubao|volcengine|tencent|stepfun|xiaomi|moonshot|minimax|zai|zhipu|deepseek)/;
+    const dropped = catalog.models
+      .filter((m) => makers.test(m.providerId) && m.pricing?.value.longContextTiers !== undefined)
+      .filter((m) => {
+        const v = m.pricing!.value;
+        return (v.cacheReadPerMTokUsd !== undefined && v.longContextTiers!.some((t) => t.cacheReadPerMTokUsd === undefined)) || (v.cacheWritePerMTokUsd !== undefined && v.longContextTiers!.some((t) => t.cacheWritePerMTokUsd === undefined));
+      })
+      .map((m) => m.key);
+    expect(dropped).toEqual([]);
   });
 });
