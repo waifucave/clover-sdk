@@ -171,7 +171,8 @@ export function imagePluginHandlers(o: ImagePluginOptions): {
       if (m === undefined) return none(a.model);
       const r = request(m, a);
       // The pictures given aren't needed to say what it costs: their number and kind are checked when it is drawn.
-      const why = imageRequestTrouble(m, { ...r, prompt: r.prompt || "a picture", images: [], mask: undefined });
+      const { images: _given, mask: _mask, ...asked } = r;
+      const why = imageRequestTrouble(m, { ...asked, prompt: asked.prompt || "a picture" });
       if (why !== undefined) return { refused: `${why}.` };
       const count = r.count ?? 1;
       const one = each(m, r.size, r.quality);
