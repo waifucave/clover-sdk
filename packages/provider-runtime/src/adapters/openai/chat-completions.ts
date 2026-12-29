@@ -217,6 +217,25 @@ export function chatPreserveThinkingFor(providerId: string, descriptor: WinterMo
   return PRESERVE_THINKING_PROVIDERS.has(providerId) && descriptor?.reasoning?.continuation === "plaintext" && PRESERVE_THINKING_MODELS.test(descriptor.upstreamId);
 }
 
+/**
+ * Ark's `encrypted_content`: the encrypted original of the turn's thinking, sent in a delta of its own beside the
+ * summarised `reasoning_content`, and taken back on that assistant message, where it wins over the summary ("pass both
+ * back", or a tool loop reasons worse; https://docs.volcengine.com/docs/ark/deep-thinking and
+ * https://docs.volcengine.com/docs/ark/chat-api, read 2026-12-29). OPAQUE: replayed exactly, never read, and only to
+ * the model that wrote it.
+ */
+export interface EncryptedReasoningItem {
+  type: "winter.encrypted_reasoning";
+  content: string;
+}
+
+function isEncryptedReasoningItem(item: unknown): item is EncryptedReasoningItem {
+  return item !== null && typeof item === "object" && (item as { type?: unknown }).type === "winter.encrypted_reasoning" && typeof (item as { content?: unknown }).content === "string";
+}
+
+/** ByteDance's own chat surfaces: the only ones that define `encrypted_content`. */
+const ENCRYPTED_REASONING_PROVIDERS: ReadonlySet<string> = new Set(["doubao", "byteplus", "volcengine", "volcengine-coding-plan", "volcengine-agent-plan"]);
+
 /** Every catalog provider served by Mistral's own API -- the surfaces whose assistant `content` takes a `ThinkChunk`. */
 const THINK_CHUNK_PROVIDERS: ReadonlySet<string> = new Set(["mistral", "codestral"]);
 
@@ -384,6 +403,8 @@ interface ChatAssistantWire {
   tool_calls?: unknown[];
   reasoning_content?: string;
   reasoning_details?: unknown[];
+  /** Ark's encrypted thinking, one per response. */
+  encrypted_content?: string;
   /** Mistral `ThinkChunk`s, folded into `content` once every message is merged (`withThinkChunks`). */
   thinkChunks?: unknown[];
 }
@@ -394,11 +415,13 @@ function joinParts(a: string, b: string): string {
 }
 
 /** `previous` with the next consecutive assistant message's text, calls and replayed reasoning appended (fix round 24). */
-function mergeChatAssistant(previous: ChatAssistantWire, text: string, toolCalls: unknown[], exposed: string, details: unknown[] = [], thinkChunks: unknown[] = []): ChatAssistantWire {
+function mergeChatAssistant(previous: ChatAssistantWire, text: string, toolCalls: unknown[], exposed: string, details: unknown[] = [], thinkChunks: unknown[] = [], encrypted = ""): ChatAssistantWire {
   const calls = [...(previous.tool_calls ?? []), ...toolCalls];
   const reasoning = joinParts(previous.reasoning_content ?? "", exposed);
   const allDetails = [...(previous.reasoning_details ?? []), ...details];
   const allThink = [...(previous.thinkChunks ?? []), ...thinkChunks];
+  // Two encrypted blobs can't be joined into one: the entries of one split response carry one between them.
+  const blob = previous.encrypted_content ?? encrypted;
   return {
     role: "assistant",
     content: joinParts(previous.content, text),
@@ -406,6 +429,7 @@ function mergeChatAssistant(previous: ChatAssistantWire, text: string, toolCalls
     ...(reasoning.length > 0 ? { reasoning_content: reasoning } : {}),
     ...(allDetails.length > 0 ? { reasoning_details: allDetails } : {}),
     ...(allThink.length > 0 ? { thinkChunks: allThink } : {}),
+    ...(blob.length > 0 ? { encrypted_content: blob } : {}),
   };
 }
 
@@ -488,7 +512,7 @@ function foldIntoLastToolMessage(out: unknown[], trailing: readonly ContentBlock
 export function mapChatMessages(
   messages: readonly ProviderMessageLike[],
   replayExposedReasoning: boolean,
-  opts: { toolResultImages?: ChatToolResultImages; replayReasoningDetails?: boolean; replayToolCallExtraContent?: boolean; replayThinkChunks?: boolean; exposedReasoningField?: ChatExposedReasoningField } = {},
+  opts: { toolResultImages?: ChatToolResultImages; replayReasoningDetails?: boolean; replayToolCallExtraContent?: boolean; replayThinkChunks?: boolean; replayEncryptedReasoning?: boolean; exposedReasoningField?: ChatExposedReasoningField } = {},
 ): unknown[] {
   const mode = opts.toolResultImages ?? "follow-up";
   const out: unknown[] = [];
@@ -587,7 +611,8 @@ export function mapChatMessages(
       const details = opts.replayReasoningDetails === true ? replayableReasoningDetails((message.nativeState?.items ?? []).filter(isReasoningDetailsItem).flatMap((i) => i.details)) : [];
       // 2026-10-29: Mistral's ThinkChunks, the same renderer guarantee again.
       const thinkChunks = opts.replayThinkChunks === true ? (message.nativeState?.items ?? []).filter(isThinkChunksItem).flatMap((i) => i.chunks) : [];
-      if (!text && !toolCalls.length && !exposed && !details.length && !thinkChunks.length) continue;
+      const encrypted = opts.replayEncryptedReasoning === true ? ((message.nativeState?.items ?? []).filter(isEncryptedReasoningItem).at(-1)?.content ?? "") : "";
+      if (!text && !toolCalls.length && !exposed && !details.length && !thinkChunks.length && !encrypted) continue;
       // WS-21 fix round 24: CONSECUTIVE assistant messages become ONE wire message. claude writes a
       // parallel tool batch as one transcript entry per call, so a history rebuilt from its
       // transcript carries the batch as N one-call assistant messages followed by N results. This
@@ -602,7 +627,7 @@ export function mapChatMessages(
       // message maps exactly as before.
       const previous = out.at(-1) as ChatAssistantWire | undefined;
       if (previous !== undefined && previous.role === "assistant") {
-        out[out.length - 1] = mergeChatAssistant(previous, text, toolCalls, exposed, details, thinkChunks);
+        out[out.length - 1] = mergeChatAssistant(previous, text, toolCalls, exposed, details, thinkChunks, encrypted);
         continue;
       }
       out.push({
@@ -612,6 +637,7 @@ export function mapChatMessages(
         ...(exposed.length > 0 ? { reasoning_content: exposed } : {}),
         ...(details.length > 0 ? { reasoning_details: details } : {}),
         ...(thinkChunks.length > 0 ? { thinkChunks } : {}),
+        ...(encrypted.length > 0 ? { encrypted_content: encrypted } : {}),
       });
       continue;
     }
@@ -810,6 +836,7 @@ export function buildChatBody(
     replayReasoningDetails?: boolean;
     replayToolCallExtraContent?: boolean;
     replayThinkChunks?: boolean;
+    replayEncryptedReasoning?: boolean;
     exposedReasoningField?: ChatExposedReasoningField;
     preserveThinking?: boolean;
     anthropicCacheControl?: boolean;
@@ -888,6 +915,7 @@ export class ChatStreamMapper {
   private stopReason: "end_turn" | "tool_use" | "max_tokens" | "refusal" | "model_context_window_exceeded" | undefined;
   private refused = false;
   private exposed = "";
+  private encrypted = "";
   private completed = false;
   private readonly callsByIndex = new Map<number, PendingCall>();
   private readonly callsById = new Map<string, PendingCall>();
@@ -911,7 +939,7 @@ export class ChatStreamMapper {
 
   constructor(
     private readonly captureExposedReasoning: boolean,
-    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; reportedCost?: boolean; promptCacheOption?: TurnRequest["promptCacheOption"]; tools?: TurnRequest["tools"] } = {},
+    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; captureEncryptedReasoning?: boolean; reportedCost?: boolean; promptCacheOption?: TurnRequest["promptCacheOption"]; tools?: TurnRequest["tools"] } = {},
   ) {}
 
   /** One piece of exposed reasoning: accumulated for the replay, streamed to the host as it arrives. */
@@ -1069,6 +1097,7 @@ export class ChatStreamMapper {
     const calls: ToolCallExtraContentItem["calls"] = [];
     for (const call of this.order) if (call.extra) calls.push({ id: call.id, extra_content: call.extra });
     if (calls.length > 0) items.push({ type: "winter.tool_call_extra_content", calls } satisfies ToolCallExtraContentItem);
+    if (this.encrypted.length > 0) items.push({ type: "winter.encrypted_reasoning", content: this.encrypted } satisfies EncryptedReasoningItem);
     const chunks = this.opts.captureThinkChunks === true ? this.thinkChunks.complete : [];
     if (chunks.length > 0) items.push({ type: "winter.think_chunks", chunks } satisfies ThinkChunksItem);
     if (items.length > 0) events.push({ type: "native_state", items });
@@ -1119,6 +1148,9 @@ export class ChatStreamMapper {
       this.sawDeltaDetails = true;
       this.details.add(record.reasoning_details);
     }
+
+    const sealed = (delta as { encrypted_content?: unknown }).encrypted_content;
+    if (this.opts.captureEncryptedReasoning === true && typeof sealed === "string") this.encrypted += sealed;
 
     // DeepSeek spells it `reasoning_content`; OpenRouter re-exports the same channel as `reasoning`.
     // Both are FULL EXPOSED reasoning, which never becomes assistant content (R6-8).
@@ -1248,6 +1280,7 @@ export async function* chatTurn(
   let captureDetails: boolean;
   let captureExtraContent: boolean;
   let captureThinkChunks: boolean;
+  const captureEncrypted = ENCRYPTED_REASONING_PROVIDERS.has(ctx.connection.providerId);
   try {
     const descriptor = options.descriptors?.(req.model, ctx.connection.providerId);
     assertRepresentableTools(req.tools);
@@ -1298,6 +1331,7 @@ export async function* chatTurn(
         replayReasoningDetails: captureDetails,
         replayToolCallExtraContent: captureExtraContent,
         replayThinkChunks: captureThinkChunks,
+        replayEncryptedReasoning: captureEncrypted,
         exposedReasoningField: chatExposedReasoningFieldFor(ctx.connection.providerId),
         preserveThinking: captureExposed && chatPreserveThinkingFor(ctx.connection.providerId, descriptor),
         anthropicCacheControl: openRouterAnthropicCaching(ctx.connection.providerId, descriptor),
@@ -1326,7 +1360,7 @@ export async function* chatTurn(
     return;
   }
 
-  const mapper = new ChatStreamMapper(captureExposed, { tools: req.tools, captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
+  const mapper = new ChatStreamMapper(captureExposed, { tools: req.tools, captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, captureEncryptedReasoning: captureEncrypted, reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
   try {
     for await (const sse of parseSse(response.body, {
       stallTimeoutMs: ctx.stallTimeoutMs,

@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { createChatCompletionsAdapter } from "./chat-completions.ts";
+import { assembledToMessage, foldProviderStream } from "../../stream-assembler.ts";
 import type { ProviderContext, ProviderEvent, TurnRequest } from "../../types.ts";
 import { FAST_RETRY, collect, testContext } from "./testing.ts";
 
@@ -247,5 +248,40 @@ describe("a forced tool choice where the maker refuses one", () => {
       const unsupported = catalog.models.find((m) => m.key === key)?.unsupportedParameters ?? [];
       expect([key, unsupported.includes("tool_choice.tool")]).toEqual([key, true]);
     }
+  });
+});
+
+describe("reasoning goes back in a tool loop", () => {
+  const tools = [{ name: "weather", description: "The weather.", inputSchema: { type: "object", properties: {} } }];
+  const call = { index: 0, id: "call_1", type: "function", function: { name: "weather", arguments: "{}" } };
+  /** Turn 1 thinks and calls a tool; the assistant message turn 2 sends back is returned. */
+  const replayed = async (key: string, turn1: unknown[]) => {
+    const seen = stubFetch({ chunks: turn1 }, DONE_ANSWER);
+    const row = catalog.models.find((m) => m.key === key)!;
+    const ctx = testContext({ providerId: row.providerId });
+    const ask = { role: "user" as const, content: "What is the weather?" };
+    const first = await foldProviderStream(adapter.streamTurn({ model: row.upstreamId, messages: [ask], tools }, ctx));
+    const assistant = assembledToMessage(first, { providerId: row.providerId, modelKey: row.key, family: "openai" });
+    await collect(adapter.streamTurn({ model: row.upstreamId, messages: [ask, assistant, { role: "tool", content: [{ type: "tool_result", tool_use_id: "call_1", content: "Rain." }] }], tools }, ctx));
+    return (seen.bodies[1]!["messages"] as Array<Record<string, unknown>>).find((m) => m["role"] === "assistant")!;
+  };
+  const thinkAndCall = [chunk({ role: "assistant", reasoning_content: "Look it up." }), chunk({ tool_calls: [call] }), chunk({}, "tool_calls")];
+
+  // Tencent TokenHub: https://cloud.tencent.com/document/product/1823/132252; Ark: https://docs.volcengine.com/docs/ark/deep-thinking.
+  for (const key of ["tencent-tokenhub/hy4", "tencent-tokenhub-intl/hy4-flash", "doubao/doubao-seed-1-8-251228", "doubao/doubao-seed-2-1-pro-260915", "volcengine-agent-plan/doubao-seed-evolving"]) {
+    test(`${key} gets its reasoning_content back`, async () => {
+      expect((await replayed(key, thinkAndCall))["reasoning_content"]).toBe("Look it up.");
+    });
+  }
+
+  // Ark: the encrypted original arrives in a delta of its own, between the reasoning and the answer.
+  test("Doubao's encrypted_content goes back beside it", async () => {
+    const turn1 = [chunk({ role: "assistant", reasoning_content: "Look it up." }), chunk({ encrypted_content: "b3BhcXVl" }), chunk({ tool_calls: [call] }), chunk({}, "tool_calls")];
+    const message = await replayed("doubao/doubao-seed-2-1-pro-260915", turn1);
+    expect([message["reasoning_content"], message["encrypted_content"]]).toEqual(["Look it up.", "b3BhcXVl"]);
+  });
+  test("no other surface is sent an encrypted_content", async () => {
+    const turn1 = [chunk({ role: "assistant", reasoning_content: "Look it up." }), chunk({ encrypted_content: "b3BhcXVl" }), chunk({ tool_calls: [call] }), chunk({}, "tool_calls")];
+    expect((await replayed("deepseek/deepseek-flash", turn1))["encrypted_content"]).toBeUndefined();
   });
 });

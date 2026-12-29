@@ -2999,10 +2999,11 @@ describe("2026-10-29 continuation audit: each provider family's documented repla
     for (const p of ["alibaba-anthropic", "alibaba-cn-anthropic", "qwen-coding-anthropic", "qwen-coding-cn-anthropic", "qwen-token-plan-anthropic"]) expectAll(reasoning(p), "none", 10);
   });
 
-  test("Tencent: TokenHub's hy3 replays reasoning_content; nothing is claimed for hy4-preview or on the LKEAP plan hosts", () => {
+  test("Tencent: TokenHub's hy3 and hy4 replay reasoning_content; nothing is claimed for hy4-preview or on the LKEAP plan hosts", () => {
     for (const p of ["tencent-tokenhub", "tencent-tokenhub-intl"]) {
-      expectAll(reasoning(p, (m) => m.upstreamId === "hy3"), "plaintext", 1);
-      for (const m of reasoning(p, (r) => r.upstreamId === "hy3")) expect([m.key, m.reasoning!.readableState?.value, JSON.stringify(m.reasoning).includes("hy4-preview")]).toEqual([m.key, "full-exposed", false]);
+      expectAll(reasoning(p, (m) => /^(hy3|hy4|hy4-flash)$/.test(m.upstreamId)), "plaintext", 3);
+      for (const m of reasoning(p, (r) => /^(hy3|hy4|hy4-flash)$/.test(r.upstreamId))) expect([m.key, m.reasoning!.readableState?.value]).toEqual([m.key, "full-exposed"]);
+      for (const m of reasoning(p, (r) => r.upstreamId === "hy3")) expect([m.key, JSON.stringify(m.reasoning).includes("hy4-preview")]).toEqual([m.key, false]);
     }
     // No page covers them: `none`, so the label claims no state the adapter does not replay.
     for (const m of [...reasoning("tencent-tokenhub", (r) => r.upstreamId === "hy4-preview"), ...reasoning("tencent-tokenhub-intl", (r) => r.upstreamId === "hy4-preview"), ...reasoning("tencent-token-plan", (r) => /^(hy|kimi-)/.test(r.upstreamId))]) {
@@ -3017,11 +3018,12 @@ describe("2026-10-29 continuation audit: each provider family's documented repla
     expectAll(reasoning("cerebras", (m) => m.upstreamId === "qwen-3.8-27b"), "plaintext", 1);
     expectAll(reasoning("qianfan", (m) => ["ernie-5.0", "ernie-5.0-thinking-preview"].includes(m.upstreamId)), "plaintext", 2);
     const arkRaw = new Set(["doubao-seed-2-0-lite-260215", "doubao-seed-2-0-mini-260215", "doubao-seed-2-0-pro-260215", "doubao-seed-2-0-code-preview-260215", "deepseek-v4-pro-260425", "deepseek-v4-flash-ga-260731", "glm-5-2-260617"]);
+    // Ark's summary models take `encrypted_content` back beside the summary; its Chat API names the field in the stream
+    // too (read 2026-12-29), so ByteDance's own models replay. The other makers' models it hosts stay as they were.
     for (const p of ["doubao", "volcengine-agent-plan"]) {
-      expectAll(reasoning(p, (m) => arkRaw.has(m.upstreamId)), "plaintext", 4);
-      // The summary models need `encrypted_content` back, a field whose streamed shape is undocumented.
-      expectAll(reasoning(p, (m) => !arkRaw.has(m.upstreamId)), "none", 2);
+      expectAll(reasoning(p, (m) => arkRaw.has(m.upstreamId) || /^doubao-seed-(1-8|2-[12]|evolving)/.test(m.upstreamId)), "plaintext", 4);
     }
+    expectAll(reasoning("volcengine-agent-plan", (m) => !arkRaw.has(m.upstreamId) && !m.upstreamId.startsWith("doubao-")), "none", 2);
     for (const p of ["nvidia", "novita", "deepinfra", "groq", "together", "chutes", "ollama-cloud", "stepfun", "siliconflow", "volcengine-coding-plan", "byteplus"]) expectAll(reasoning(p), "none", 1);
   });
 });

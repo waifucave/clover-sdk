@@ -54465,7 +54465,14 @@
           "medium",
           "high"
         ],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/132252 and https://cloud.tencent.com/document/product/1823/135872 (read 2026-12-29): in a tool call keep the reasoning_content of the first answer and send it back with the tool result",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -54562,7 +54569,14 @@
           "medium",
           "high"
         ],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/132252 and https://cloud.tencent.com/document/product/1823/135872 (read 2026-12-29): in a tool call keep the reasoning_content of the first answer and send it back with the tool result",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -55637,7 +55651,14 @@
           "medium",
           "high"
         ],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/132252 and https://cloud.tencent.com/document/product/1823/135872 (read 2026-12-29): in a tool call keep the reasoning_content of the first answer and send it back with the tool result",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -55734,7 +55755,14 @@
           "medium",
           "high"
         ],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/132252 and https://cloud.tencent.com/document/product/1823/135872 (read 2026-12-29): in a tool call keep the reasoning_content of the first answer and send it back with the tool result",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -92983,7 +93011,14 @@
           "observedAt": "2026-09-27T00:00:00Z"
         },
         "efforts": [],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "pricing": {
         "value": {
@@ -100509,7 +100544,14 @@
           "confidence": "inferred"
         },
         "efforts": [],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -100580,7 +100622,14 @@
           "confidence": "inferred"
         },
         "efforts": [],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -116782,7 +116831,14 @@
           "max"
         ],
         "defaultEffort": "high",
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "pricing": {
         "value": {
@@ -116874,7 +116930,14 @@
           "max"
         ],
         "defaultEffort": "high",
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "pricing": {
         "value": {
@@ -116966,7 +117029,14 @@
           "max"
         ],
         "defaultEffort": "high",
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "pricing": {
         "value": {
@@ -117055,7 +117125,14 @@
           "max"
         ],
         "defaultEffort": "high",
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "pricing": {
         "value": {
@@ -117154,7 +117231,14 @@
           "max"
         ],
         "defaultEffort": "high",
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "pricing": {
         "value": {
