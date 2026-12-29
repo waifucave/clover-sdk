@@ -225,6 +225,61 @@ describe.each(LEGS)("the parent dies mid-turn (%s)", (_label, command) => {
   }, 30_000);
 });
 
+describe.each(LEGS)("the runtime is told to stop (%s)", (_label, command) => {
+  test.each(["SIGTERM", "SIGINT"] as const)("%s mid-turn: the command its tool was running is gone with it", async (signal) => {
+    const dir = tempDir("signal");
+    // Outside the session's own home: nothing here answers a permission prompt.
+    const pidFile = join(tempDir("signal-tool"), "tool.pid");
+    const child = Bun.spawn([...command, ...sessionArgs(dir)], { stdin: "pipe", stdout: "ignore", stderr: "ignore", env: runtimeEnv(dir) });
+    try {
+      child.stdin.write(encodeFrame({ type: "user", text: hangingTool(pidFile) }));
+      child.stdin.flush();
+      expect(await toolPidIn(pidFile)).toBe(true); // mid-turn: the tool is running
+      const toolPid = pidOf(readFileSync(pidFile, "utf8"), "the tool's command");
+      expect(alive(toolPid)).toBe(true);
+      child.kill(signal);
+      await child.exited;
+      expect(await until(() => !alive(toolPid), STOP_BOUND_MS)).toBe(true);
+    } finally {
+      child.kill("SIGKILL");
+    }
+  }, 30_000);
+
+  test("SIGTERM while a SessionEnd command hook runs after the turn: the hook runs to its end", async () => {
+    const dir = tempDir("signal-hook");
+    const started = join(dir, "hook.started");
+    const done = join(dir, "hook.done");
+    writeFileSync(join(dir, "settings.json"), JSON.stringify({ hooks: { SessionEnd: [{ hooks: [{ type: "command", command: `echo ok > ${started}; sleep 1.5; echo ok > ${done}` }] }] } }));
+    const child = Bun.spawn([...command, ...sessionArgs(dir)], { stdin: "pipe", stdout: "ignore", stderr: "ignore", env: runtimeEnv(dir) });
+    try {
+      child.stdin.write(encodeFrame({ type: "user", text: "just answer" }));
+      child.stdin.end();
+      expect(await until(() => existsSync(started), 15_000)).toBe(true);
+      child.kill("SIGTERM");
+      await child.exited;
+      expect(existsSync(done)).toBe(false); // the signal came while the hook ran
+      expect(await until(() => existsSync(done), 10_000)).toBe(true);
+    } finally {
+      child.kill("SIGKILL");
+    }
+  }, 30_000);
+
+  test("SIGTERM at any moment before the first turn: it stops by the signal and reports no error", async () => {
+    for (const wait of [0, 50, 100, 200, 300, 500, 800, 1_200]) {
+      const dir = tempDir("signal-early");
+      const child = Bun.spawn([...command, ...sessionArgs(dir)], { stdin: "pipe", stdout: "ignore", stderr: "pipe", env: runtimeEnv(dir) });
+      try {
+        await new Promise((r) => setTimeout(r, wait));
+        child.kill("SIGTERM");
+        await child.exited;
+        expect({ signal: child.signalCode, stderr: await new Response(child.stderr).text() }).toEqual({ signal: "SIGTERM", stderr: "" });
+      } finally {
+        child.kill("SIGKILL");
+      }
+    }
+  }, 30_000);
+});
+
 describe.each(LEGS)("a DETACHED batch run (%s)", (_label, command) => {
   test("`nohup … < in.ndjson > out.ndjson & sleep 0.5; exit` -- its launcher exiting never stops it", async () => {
     const dir = tempDir("nohup");
