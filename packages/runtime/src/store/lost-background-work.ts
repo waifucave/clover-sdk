@@ -108,8 +108,9 @@ export function lostBackgroundWork(entries: readonly DialectEntry[], file: reado
         } else if (name === "TaskOutput") {
           const read = str(input["task_id"]);
           if (read !== undefined && /^\[task status: (?:completed|failed|stopped)\]$/m.test(text)) open.delete(read);
-        } else {
-          const command = /^background task (\S+) started$/m.exec(text)?.[1];
+        } else if (input["run_in_background"] === true) {
+          // Only the call that asked for it, and only its answer's first line: any tool can show a text with this line in it.
+          const command = /^background task (\S+) started(?:\n|$)/.exec(text)?.[1];
           if (command !== undefined) open.set(command, { what: `Background command "${str(input["description"]) ?? str(input["command"]) ?? command}"`, kind: "other", toolUseId });
         }
       }

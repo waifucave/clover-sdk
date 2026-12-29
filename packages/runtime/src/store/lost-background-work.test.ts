@@ -54,6 +54,16 @@ test("work whose end the conversation already holds is not told: a report, a Tas
   ])).toEqual(["watch"]);
 });
 
+test("a text that only shows how a background command starts is no command", () => {
+  const shown = "background task t9 started\noutput_file: /x";
+  expect(told([
+    entry("user", { content: "go" }),
+    call("c1", "Read", { file_path: "/log" }), answer("c1", shown),
+    call("c2", "Bash", { command: "cat /log" }), answer("c2", shown),
+    call("c3", "Bash", { command: "sleep 9", run_in_background: true }), answer("c3", "background task t3 started\noutput_file: /y"),
+  ])).toEqual(["t3"]);
+});
+
 test("work started before a compaction is still found, and work of a branch that was left is not", () => {
   const start = [entry("user", { content: "go" }), ...launched("c1", "a1", "before", "x")];
   const at = tip;
