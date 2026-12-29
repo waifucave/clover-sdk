@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Stopping before a request or during a retry wait now gives speech and model callers the same cancellation code as stopping an active request.
 - An effort change queued during a tool round is checked against the model selected for the next turn.
 - When Stop interrupts a parallel batch, a stalled tool keeps its interrupted result even if another tool threw.
 - Cache writes with a twelve-hour lifetime or a thirty-minute model default stay in the total without being labeled as five-minute writes.

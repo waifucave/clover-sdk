@@ -291,7 +291,7 @@ describe("withRetry — the backoff is abortable (Minor 3)", () => {
         if (phase === "failed") controller.abort();
         if (n === 1) throw normalizeHttpError(503, h(), "");
         return "unexpected";
-      }, policy, (event) => notices.push(event), controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+      }, policy, (event) => notices.push(event), controller.signal)).rejects.toMatchObject({ name: "AbortError", code: "aborted", retryable: false });
       expect(attempts).toEqual(phase === "before" ? [] : [1]);
       expect(notices).toHaveLength(phase === "waking" ? 1 : 0);
     }
@@ -318,6 +318,7 @@ describe("withRetry — the backoff is abortable (Minor 3)", () => {
     ).then(() => undefined, (e: unknown) => e);
     const elapsed = Date.now() - started;
     expect((err as Error).name).toBe("AbortError");
+    expect(err).toMatchObject({ code: "aborted", retryable: false });
     expect(elapsed).toBeLessThan(500);
     expect(calls).toBe(1);
   });

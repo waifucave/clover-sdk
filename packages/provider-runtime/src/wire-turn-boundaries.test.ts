@@ -76,15 +76,20 @@ function answer(w: Wire, split: boolean) {
   }
 }
 
-// Drain one stream completely to catch events after done. Drive another through
-// the production reader, which returns the iterator at the first done.
-async function read(providerId: string, adapter: ProviderAdapter, body: string | Uint8Array) {
+function context(providerId: string) {
   const ctx = testContext({ providerId, baseUrl: "http://127.0.0.1:9321", local: true });
   if (providerId === "bedrock") {
     if (ctx.authRef.kind !== "keychain") throw new Error("expected an in-memory fixture reference");
     ctx.connection.region = "us-east-1";
     ctx.credentials = createMemoryCredentialStore([[ctx.authRef, { kind: "aws", accessKeyId: "fixture", secretAccessKey: "fixture" }]]);
   }
+  return ctx;
+}
+
+// Drain one stream completely to catch events after done. Drive another through
+// the production reader, which returns the iterator at the first done.
+async function read(providerId: string, adapter: ProviderAdapter, body: string | Uint8Array) {
+  const ctx = context(providerId);
   return runWithProviderTransport(async () => new Response(typeof body === "string" ? body : new Uint8Array(body)), async () => {
     const events = await collect(adapter.streamTurn(request, ctx));
     expect(events.filter(e => e.type === "done")).toHaveLength(1);
@@ -95,6 +100,27 @@ async function read(providerId: string, adapter: ProviderAdapter, body: string |
 }
 
 for (const w of Object.keys(adapters) as Wire[]) {
+  test(w + " keeps its cancellation result when stopped during a retry wait", async () => {
+    const controller = new AbortController();
+    let sends = 0;
+    const events = await runWithProviderTransport(async () => {
+      sends++;
+      return Response.json({ error: { message: "busy" } }, { status: 503, headers: { "retry-after": "10" } });
+    }, async () => {
+      const seen = [];
+      for await (const event of adapters[w].streamTurn({ ...request, signal: controller.signal }, context(w))) {
+        seen.push(event);
+        if (event.type === "retry") controller.abort();
+      }
+      return seen;
+    });
+    expect(sends).toBe(1);
+    expect(events.filter(e => e.type === "retry")).toHaveLength(1);
+    expect(events.at(-1)).toMatchObject(w === "bedrock"
+      ? { type: "done", stopReason: "aborted" }
+      : { type: "error", error: { code: "aborted", retryable: false } });
+  });
+
   for (const split of [false, true]) test(w + (split ? " split parallel calls" : " whole parallel calls") + " finish before done", async () => {
     const { events, turn } = await read(w, adapters[w], answer(w, split));
     expect(turn).toMatchObject({ kind: "tool_use", stopReason: "tool_use", usage: { inputTokens: 7, outputTokens: 3 } });
