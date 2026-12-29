@@ -63,6 +63,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - MCP: a tool result that carries only structured content reaches the model as that JSON instead of as an empty answer.
 - MCP: when a stdio server that fails to connect has printed something other than protocol messages on stdout, the failure quotes the first such line and says where logs belong.
 - MCP: the text of a failed call or connection (an HTTP error page, a JSON-RPC error message) is cut at 10,000 characters, with a note of its full length.
+- MCP: when an HTTP server no longer knows a connection's session (it restarted, or the session ran out), the runtime opens a new session once and repeats the call or tool refresh, instead of failing every call until a manual reconnect.
 
 ## 0.0.164
 
