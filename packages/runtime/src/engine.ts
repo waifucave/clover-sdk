@@ -158,7 +158,7 @@ import { resolveBuiltinCommand, looksLikeCommand, type CommandResolver } from ".
 // integration recipe in its own report, and could not perform the integration itself: the
 // elicitation sender it needs is `bridge`, which is a closure-local value inside THIS function --
 // there is no seam exposing it outward, so main.ts structurally cannot construct one.
-import { createMcpLifecycle, FIRST_TURN_MCP_WAIT_DEFAULT_MS, firstTurnMcpWaitDeadlineMs, isMcpImageItem, mcpResultWithImages, resolveMcpServerSources, registerSessionMcpLifecycle, type McpLifecycle, type McpServerSource } from "./mcp/lifecycle.ts";
+import { createMcpLifecycle, FIRST_TURN_MCP_WAIT_DEFAULT_MS, firstTurnMcpWaitDeadlineMs, isMcpImageItem, mcpResultWithImages, resolveMcpServerSources, rejectedMcpServerWarnings, registerSessionMcpLifecycle, type McpLifecycle, type McpServerSource } from "./mcp/lifecycle.ts";
 import { createElicitationAsker } from "./mcp/elicitation.ts";
 // WS-25 (MCP OAuth): the session's sign-ins, the needs-auth call hint and the needs-auth notice.
 import { mcpInstructionsDelta } from "./mcp/instructions.ts";
@@ -5563,6 +5563,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // reporting channel Phase 4 does not have), and with a single explicit source `shadowed` is
     // empty by construction. A rejected entry simply never becomes a slot -- it is absent from
     // `mcp_servers`, which is itself an observable signal. Recorded as a P5 carry.
+    //
+    // Each rejected entry is named once on stderr (never stdout, the frame stream), with its origin
+    // and reason. Resolution runs once per engine, so the lines are not repeated.
+    for (const line of rejectedMcpServerWarnings(resolvedSources.rejected)) console.error(line);
     mcpLifecycle = createMcpLifecycle({
       servers: resolvedSources.resolved,
       envConfig: mcpEnvConfig,

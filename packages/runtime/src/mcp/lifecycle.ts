@@ -306,6 +306,20 @@ export function resolveMcpServerSources(
   return { resolved, shadowed, rejected };
 }
 
+/** Where a declaration came from, in the words of an operator's line. */
+const ORIGIN_LABEL: Record<McpConfigSourceOrigin, string> = {
+  explicit: "the host's own options",
+  settings: "a settings file",
+  project: "the project's MCP config",
+  plugin: "a plugin",
+  dynamic: "a live server change",
+};
+
+/** One line per rejected declaration, for the operator: the server's name, where it was declared and why it was not loaded. */
+export function rejectedMcpServerWarnings(rejected: readonly RejectedMcpServerEntry[]): string[] {
+  return rejected.map((entry) => `winter: mcp: server ${JSON.stringify(entry.name)} (declared in ${ORIGIN_LABEL[entry.origin]}) was not loaded -- ${entry.reason}`);
+}
+
 // --- The state board: this lane's REAL McpServerStateSource (mcp/state.ts's own interface) -------
 
 // Every optional field below is `T | undefined` explicitly, not the bare `field?: T` shorthand:
