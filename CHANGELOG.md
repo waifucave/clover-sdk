@@ -13,7 +13,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Meta over the Anthropic dialect: a chosen effort and a thinking summary are sent; thinking off, a named tool and a one-hour cache, which that endpoint refuses, are not; and an answer is no longer capped at 4096 tokens on the Spark models.
 - Meta Muse Spark: a turn that asks for thinking without naming an effort runs at Meta's default, `high`, instead of being refused.
 - Gemini, on an API key and on Vertex: a tool's parameters are sent as JSON Schema (`parametersJsonSchema`), so a tool whose schema closes its object or offers choices no longer gets the whole turn refused.
-- Gemini 3 and 4: a call that asks for no thinking, as the engine's own side calls do (reading a web page), runs at the model's lowest thinking level instead of failing.
+- Gemini 3 and 4 models that take a thinking level: a call that asks for no thinking, as the engine's own side calls do (reading a web page), runs at the model's lowest level instead of failing. 3.5 Flash and 3.7 Flash on an API key take a token budget, and are asked for zero as before.
 - Claude: a reached spend limit, the tier's or one set on the account, is reported as billing, not retried for minutes as a rate limit and not as an invalid request.
 - A provider that answers `x-should-retry: false` is not sent that request again; a faster mode refused that way still runs at standard speed, and a fallback model still takes over.
 - Bedrock: a tool result carries `status` only for the Claude and Nova models, the ones that take it, so a tool loop on another maker's model is no longer refused.
