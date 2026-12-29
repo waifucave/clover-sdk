@@ -19486,7 +19486,8 @@
         "continuation": "none"
       },
       "canonicalModelId": "ling-3.2-air",
-      "modelFamily": "other"
+      "modelFamily": "other",
+      "strength": "weak"
     },
     {
       "key": "ant-ling/Ling-3.2-flash",
@@ -19563,7 +19564,8 @@
         "continuation": "none"
       },
       "canonicalModelId": "ling-3.2-flash",
-      "modelFamily": "other"
+      "modelFamily": "other",
+      "strength": "weak"
     },
     {
       "key": "ant-ling/Ling-3.3-flash",
@@ -19628,7 +19630,8 @@
       "unsupportedParameters": [],
       "status": "candidate",
       "canonicalModelId": "ling-3.3-flash",
-      "modelFamily": "other"
+      "modelFamily": "other",
+      "strength": "weak"
     },
     {
       "key": "ant-ling/Ring-2.6-1T",
@@ -85715,7 +85718,8 @@
       "unsupportedParameters": [],
       "status": "candidate",
       "canonicalModelId": "intern-s2",
-      "modelFamily": "other"
+      "modelFamily": "other",
+      "strength": "weak"
     },
     {
       "key": "internlm/internvl3.5-latest",
