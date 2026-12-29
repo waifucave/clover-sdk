@@ -1066,7 +1066,7 @@ describe("a command the system refuses to start", () => {
 });
 
 describe("a command that ends without an exit code", () => {
-  const none = { text: "", saved: undefined };
+  const none = { text: "" };
   const parts = { stdout: none, stderr: none, exitCode: null, timedOut: false, aborted: false, streamKilled: false, timeoutMs: 120000, posture: "sandboxed", sandboxOverrideRequested: false };
 
   test("one a signal ended says so", () => {
