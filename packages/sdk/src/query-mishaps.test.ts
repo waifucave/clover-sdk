@@ -50,6 +50,32 @@ test("a prompt stream that throws before its first item ends the query with its 
   expect(thrown).toBe(broke);
 });
 
+test("a prompt stream is closed when its runtime can take no more prompts, and no further item is asked for", async () => {
+  let asked = 0;
+  let closed!: () => void;
+  const streamClosed = new Promise<string>((resolve) => { closed = () => resolve("closed"); });
+  const prompts: AsyncIterable<string> = {
+    [Symbol.asyncIterator]: () => ({
+      next: async () => { asked += 1; return { value: `prompt ${asked}`, done: asked > 50 }; },
+      return: async () => { closed(); return { value: undefined, done: true as const }; },
+    }),
+  };
+  const gone: SpawnedRuntimeProcess = {
+    stdin: { write() { throw new Error("write EPIPE"); }, end() {} },
+    stdout: (async function* () {
+      yield encodeFrame({ type: "init", protocolVersion: PROTOCOL_VERSION, sessionId: "s", cwd: "/x", model: "m", permissionMode: "default", tools: [] });
+      await streamClosed;
+    })(),
+    kill() {},
+    exited: Promise.resolve({ code: 1, signal: null }),
+    pid: null,
+  };
+  const reading = read(query({ prompt: prompts, options: options({ spawnClaudeCodeProcess: () => gone }) }));
+  expect(await Promise.race([streamClosed, new Promise((r) => setTimeout(() => r("still open"), 2_000))])).toBe("closed");
+  expect(asked).toBe(1);
+  expect((await reading).thrown).toBeInstanceOf(ProcessError); // the runtime's end is what the query reports
+});
+
 test("a query closed before its first read closes the runtime's input and settles the calls made on it", async () => {
   let inputClosed = false;
   const proc: SpawnedRuntimeProcess = {
