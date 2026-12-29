@@ -93,9 +93,12 @@ export function capBytes(s: string, maxBytes: number): string {
  * sees the name, and `renderSkillListingLine` already prints a name-only line for an empty
  * description).
  *
- * The fence must start at byte 0 -- a `---` deeper in the file is body text, never frontmatter.
+ * The fence must start at byte 0 (after one optional byte-order mark) -- a `---` deeper in the file
+ * is body text, never frontmatter.
  */
-export function parseSkillFile(raw: string, fallbackName: string): ParsedSkillFile | null {
+export function parseSkillFile(file: string, fallbackName: string): ParsedSkillFile | null {
+  // Exactly one leading byte-order mark is skipped when looking for the fence.
+  const raw = file.charCodeAt(0) === 0xfeff ? file.slice(1) : file;
   if (!raw.startsWith("---")) return null;
   const end = raw.indexOf("\n---", 3);
   if (end < 0) return null;

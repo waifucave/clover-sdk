@@ -248,3 +248,29 @@ describe("resolveEnabledPlugins: a DIRECTORY marketplace resolves in place with 
     }
   });
 });
+
+describe("plugin registry files that start with a byte-order mark", () => {
+  test("installed_plugins.json is read like one without", () => {
+    const root = tempPluginsRoot();
+    try {
+      writeFileSync(join(root, "installed_plugins.json"), "\uFEFF" + JSON.stringify({ version: 2, plugins: { "p@m": [{ scope: "user", installPath: "/plugins/p" }] } }));
+      expect(readInstalledPlugins(root)).toEqual([{ id: "p@m", installPath: "/plugins/p", scope: "user" }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("known_marketplaces.json and a marketplace manifest are read like ones without", () => {
+    const root = tempPluginsRoot();
+    const marketplaceDir = mkdtempSync(join(tmpdir(), "winter-installed-marketplace-"));
+    try {
+      mkdirSync(join(marketplaceDir, ".claude-plugin"), { recursive: true });
+      writeFileSync(join(marketplaceDir, ".claude-plugin", "marketplace.json"), "\uFEFF" + JSON.stringify({ name: "m", plugins: [{ name: "p", source: "./plugins/p" }] }));
+      writeFileSync(join(root, "known_marketplaces.json"), "\uFEFF" + JSON.stringify({ m: { source: { source: "directory", path: marketplaceDir }, installLocation: marketplaceDir } }));
+      expect(resolveEnabledPlugins(root, { "p@m": true })).toEqual([{ id: "p@m", installPath: join(marketplaceDir, "plugins", "p"), scope: "user" }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(marketplaceDir, { recursive: true, force: true });
+    }
+  });
+});

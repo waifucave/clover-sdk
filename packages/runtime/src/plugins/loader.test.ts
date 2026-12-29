@@ -157,6 +157,38 @@ describe("loadPlugins: aggregation with resolved absolute paths", () => {
     expect(bundle.skills[0]).toMatchObject({ name: "sort", description: "sorts notes" });
   });
 
+  test("a plugin manifest that starts with a byte-order mark is read like one without", () => {
+    const root = join(mkTemp("winter-plugin-bom-"), "dir-name");
+    write(join(root, WINTER_PLUGIN_MANIFEST_DIR, "plugin.json"), "\uFEFF" + JSON.stringify({ name: "marked", version: "1.2.3" }));
+    const result = loadPlugins([{ type: "local", path: root }]);
+    expect(result.rejected).toEqual([]);
+    expect(result.bundles[0]).toMatchObject({ name: "marked", version: "1.2.3" });
+  });
+
+  test("a plugin command that starts with a byte-order mark keeps its description", () => {
+    const root = join(mkTemp("winter-plugin-bom-"), "marked");
+    write(join(root, "commands", "tidy.md"), "\uFEFF---\ndescription: tidies notes\n---\n\nTidy $ARGUMENTS");
+    expect(loadPlugins([{ type: "local", path: root }]).bundles[0]!.commands[0]).toMatchObject({ name: "tidy", description: "tidies notes" });
+  });
+
+  test("a plugin skill that starts with a byte-order mark is loaded", () => {
+    const root = join(mkTemp("winter-plugin-bom-"), "marked");
+    write(join(root, "skills", "sort", "SKILL.md"), "\uFEFF---\ndescription: sorts notes\n---\n\nSort the notes.");
+    expect(loadPlugins([{ type: "local", path: root }]).bundles[0]!.skills[0]).toMatchObject({ name: "sort", description: "sorts notes" });
+  });
+
+  test("a plugin `.mcp.json` that starts with a byte-order mark contributes its servers", () => {
+    const root = join(mkTemp("winter-plugin-bom-"), "marked");
+    write(join(root, ".mcp.json"), "\uFEFF" + JSON.stringify({ mcpServers: { tools: { command: "tools-server" } } }));
+    expect(loadPlugins([{ type: "local", path: root }]).bundles[0]!.mcpServers).toEqual({ tools: { command: "tools-server" } });
+  });
+
+  test("a plugin `hooks/hooks.json` that starts with a byte-order mark contributes its hooks", () => {
+    const root = join(mkTemp("winter-plugin-bom-"), "marked");
+    write(join(root, "hooks", "hooks.json"), "\uFEFF" + JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] } }));
+    expect(loadPlugins([{ type: "local", path: root }]).bundles[0]!.hooks).toEqual({ SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] });
+  });
+
   test("a plugin with none of the optional subdirectories loads as an empty bundle, not an error", () => {
     const parent = mkTemp("winter-plugin-bare-");
     const root = join(parent, "bare");

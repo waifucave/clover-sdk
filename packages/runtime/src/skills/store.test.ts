@@ -65,6 +65,10 @@ describe("frontmatter (ported from Norma skills.ts, WS-11 §2.5)", () => {
     expect(parseSkillFile("---\nname: n\ndescription: d\n---\nb", "d")).not.toHaveProperty("author");
   });
 
+  test("a skill file that starts with a byte-order mark is parsed like one without", () => {
+    expect(parseSkillFile("\uFEFF---\ndescription: tidies notes\n---\n\nTidy the notes.", "tidy")).toEqual({ name: "tidy", description: "tidies notes", body: "Tidy the notes." });
+  });
+
   test("a skill saved with CRLF line endings keeps its description and author", () => {
     const parsed = parseSkillFile("---\r\ndescription: tidies notes\r\nauthor: winter\r\n---\r\n\r\nTidy the notes.\r\n", "tidy");
     expect(parsed).toEqual({ name: "tidy", description: "tidies notes", body: "Tidy the notes.\r\n", author: "winter" });

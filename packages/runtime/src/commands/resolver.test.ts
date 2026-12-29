@@ -89,6 +89,16 @@ describe("FilesystemCommandResolver: command files saved with CRLF line endings"
   });
 });
 
+describe("FilesystemCommandResolver: command files that start with a byte-order mark", () => {
+  test("the frontmatter feeds the listing and is stripped from the expanded text", async () => {
+    const repo = mkTemp("winter-cmd-bom-");
+    writeCommand(repo, "tidy", "\uFEFF---\ndescription: tidies notes\n---\n\nTidy $ARGUMENTS");
+    const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-bom-home-") });
+    expect(resolver.list().find((c) => c.name === "tidy")).toEqual({ name: "tidy", description: "tidies notes", source: "project" });
+    expect(await resolver.resolve("/tidy notes", repo)).toMatchObject({ kind: "expand", text: "Tidy notes" });
+  });
+});
+
 describe("FilesystemCommandResolver: symlinked command files (WS-21 §6.3 item 1)", () => {
   test("a symlinked command `.md` resolves like a real one (claude parity)", async () => {
     const repo = mkTemp("winter-cmd-link-");

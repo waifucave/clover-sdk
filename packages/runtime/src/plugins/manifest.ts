@@ -112,6 +112,11 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+/** `raw` without one leading byte-order mark, which `JSON.parse` does not accept. */
+export function stripByteOrderMark(raw: string): string {
+  return raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+}
+
 /**
  * Read a plugin root's manifest.
  *
@@ -132,7 +137,7 @@ export function readPluginManifest(root: string, brand?: Pick<BrandProfile, "plu
     }
     let parsed: unknown;
     try {
-      parsed = JSON.parse(raw);
+      parsed = JSON.parse(stripByteOrderMark(raw));
     } catch (err) {
       return { path, error: `${path} is not valid JSON: ${err instanceof Error ? err.message : String(err)}` };
     }

@@ -91,10 +91,13 @@ interface CommandFile {
  * (whose key regex excludes the hyphen `argument-hint` needs). A command file with NO frontmatter is
  * entirely valid -- the whole file is the prompt.
  */
-function parseCommandFile(raw: string): { body: string; description?: string; argumentHint?: string } {
-  if (!raw.startsWith("---")) return { body: raw };
+function parseCommandFile(file: string): { body: string; description?: string; argumentHint?: string } {
+  // Exactly one leading byte-order mark is skipped when looking for the fence; a file with no
+  // frontmatter is returned whole.
+  const raw = file.charCodeAt(0) === 0xfeff ? file.slice(1) : file;
+  if (!raw.startsWith("---")) return { body: file };
   const end = raw.indexOf("\n---", 3);
-  if (end < 0) return { body: raw };
+  if (end < 0) return { body: file };
   const attrs: Record<string, string> = {};
   for (const line of raw.slice(3, end).split("\n")) {
     const m = /^\s*([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)\r?$/.exec(line);
