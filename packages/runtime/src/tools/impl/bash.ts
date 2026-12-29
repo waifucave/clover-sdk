@@ -733,7 +733,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   const ownership = { ...(ctx.toolUseId !== undefined ? { toolUseId: ctx.toolUseId } : {}), ...(ctx.agentId !== undefined ? { ownerAgentId: ctx.agentId } : {}) };
   const task = startTracking({ taskId, kind: "bash", outputPath, description, command: input.command, isBackgrounded: true, ...ownership, emitter });
   // The kit's runner can finish before exec_command receives the task id.
-  if (ctx.taskOutputRoot !== undefined) task.hostOnly = true;
+  if (ctx.hostOnlyShellTasks) task.hostOnly = true;
 
   // What the sandbox decided at the start (`onSpawned`, which fires before `runCommand` returns): said in the start note.
   let startReport: RunCommandStartReport | undefined;
