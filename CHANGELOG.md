@@ -23,6 +23,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `fetchWebPage`, `fetchWebResource`, the Exa client and `run`: a timeout longer than a timer can hold is clamped. The call timed out at once.
 - `fetchWebPage`, `fetchWebResource`: a `maxBytes` with a fraction truncates at the whole byte below. A larger body ended as a network error.
 - `fetchWebPage`: an office document (`application/vnd.openxmlformats-…`) is binary. It was read as text.
+- `viaDirect`: a `requestMaxMs` of 30 seconds or less, or one that is no number, no longer throws. One request then runs a second at least, or the default time.
 
 ## 0.0.164
 
