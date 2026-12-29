@@ -103,3 +103,10 @@ describe("Tencent TokenHub", () => {
     }
   });
 });
+
+// The same page prices GLM-5.2 in both regions, in USD.
+describe("GLM-5.2 on Model Studio", () => {
+  test("is priced", () => {
+    check({ "alibaba/glm-5.2": [1.4, 4.4], "alibaba-cn/glm-5.2": [1.1, 3.851] });
+  });
+});

@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- GLM-5.2 has its Alibaba Model Studio price in both regions.
 - Tencent TokenHub's Hy4 and Hy4 flash have their list prices, in China and internationally.
 - Alibaba's and Baidu's Messages rows carry the same length tiers as their chat rows; a long prompt there was counted at the short rate.
 - Baidu's ERNIE 5.0 and 5.1 are priced by prompt length; most rows charged every prompt at the longer tier.

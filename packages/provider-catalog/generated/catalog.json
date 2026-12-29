@@ -12793,6 +12793,16 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 1.1,
+          "outputPerMTokUsd": 3.851
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), China (Beijing), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "glm-5.2",
       "modelFamily": "glm",
       "strength": "strong"
@@ -15985,6 +15995,16 @@
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
         }
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 1.4,
+          "outputPerMTokUsd": 4.4
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/model-pricing (read 2026-12-29), International (Singapore), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "glm-5.2",
       "modelFamily": "glm",
