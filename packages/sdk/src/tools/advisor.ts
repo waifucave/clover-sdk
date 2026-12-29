@@ -69,6 +69,8 @@ export interface AdvisorToolDeps {
   resolveReviewer: ReviewerResolver;
   /** Injectable so a host can pin the truncation boundary without a multi-KB fixture transcript. */
   maxChars?: number;
+  /** The most one review takes, in milliseconds (default `ADVISOR_DEFAULT_TIMEOUT_MS`); past it the tool answers with an error result. */
+  timeoutMs?: number;
 }
 
 export const ADVISOR_DEFAULT_MAX_CHARS = 20_000;
@@ -143,6 +145,25 @@ function describe(err: unknown): string {
 }
 
 /**
+ * The most one review takes. The runtime's own provider calls end after two minutes WITHOUT a byte (`providerStallTimeoutMs`),
+ * which this handler cannot see: a reviewer hands it one whole answer. So the bound here is on the whole call, long
+ * enough for a reviewer that thinks for minutes, and the same ten minutes an agent may go without progress.
+ */
+export const ADVISOR_DEFAULT_TIMEOUT_MS = 600_000;
+
+/** `answer`, or a refusal once `ms` have passed; an answer that comes later is dropped. */
+async function withinTime<T>(answer: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([answer, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`it gave no answer within ${ms / 1000} seconds`)), ms);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * NO CACHE (WS-06 §4's closing line: "the advisor and the auto-mode classifier are separate routes
  * and MUST NOT share a verdict cache"). Every call re-resolves the reviewer, re-assembles the
  * transcript, and re-generates from scratch; nothing in this module is memoized, so there is nothing
@@ -173,7 +194,7 @@ export function createAdvisorToolHandler(deps: AdvisorToolDeps): WinterToolHandl
 
     let turn: AdvisorReviewerTurn;
     try {
-      turn = await reviewer.provider.generate({ messages });
+      turn = await withinTime(reviewer.provider.generate({ messages }), deps.timeoutMs ?? ADVISOR_DEFAULT_TIMEOUT_MS);
       if (typeof turn !== "object" || turn === null) throw new TypeError("it answered with no turn");
     } catch (err) {
       return error(`Error: advisor's reviewer model failed: ${describe(err)}`);

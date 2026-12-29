@@ -71,6 +71,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `fetchWebPage`: a cached page that was cut short is fetched again for a call that allows more bytes than it was cut at. It was served the short copy. A cut entry carries `cutAt`; an entry stored whole is served as before.
 - `viaYtDlp`, `viaDirect`, `viaWeChat`: a video is refused, or its download stopped, when the disk would have under 2 GB free, as the README says. A download went on until the disk was full. What a stopped yt-dlp or direct download got is kept, and the next call carries it on.
 - Plugins: changes asked for together in one process (several `installPlugin` calls at once) run one after another, and all of them hold. Only the last one stayed.
+- The advisor tool answers with an error result when its reviewer has not answered within ten minutes (`timeoutMs` of the handler sets another limit), and the reviewer's request is stopped. It waited forever.
 
 ## 0.0.164
 

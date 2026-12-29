@@ -67,6 +67,8 @@ export interface AdvisorExecutorDeps {
   resolveReviewer: ReviewerResolver;
   /** Injectable so tests can pin the truncation boundary without a multi-KB fixture transcript. */
   maxChars?: number;
+  /** See the SDK handler's own (`AdvisorToolDeps.timeoutMs`). */
+  timeoutMs?: number;
 }
 
 /** The three-line adapter: the SDK's narrow reviewer request, widened onto a real `ProviderRequest`. The call's signal rides along, so an interrupt stops the reviewer's request. */
@@ -90,11 +92,19 @@ export function createAdvisorExecutor(deps: AdvisorExecutorDeps): ToolExecutor {
       return resolved === undefined ? undefined : { provider: asAdvisorReviewer(resolved.provider, signal), model: resolved.model };
     },
     ...(deps.maxChars === undefined ? {} : { maxChars: deps.maxChars }),
+    ...(deps.timeoutMs === undefined ? {} : { timeoutMs: deps.timeoutMs }),
   });
   return {
     async execute(input: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
-      const { text, isError } = await handlerFor(ctx.signal)(input);
-      return { output: text, ...(isError === true ? { isError: true } : {}) };
+      // Once the tool has answered, a reviewer that ran out of time is not left working.
+      const answered = new AbortController();
+      const signal = ctx.signal === undefined ? answered.signal : AbortSignal.any([ctx.signal, answered.signal]);
+      try {
+        const { text, isError } = await handlerFor(signal)(input);
+        return { output: text, ...(isError === true ? { isError: true } : {}) };
+      } finally {
+        answered.abort();
+      }
     },
   };
 }
