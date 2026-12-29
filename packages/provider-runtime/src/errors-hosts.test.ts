@@ -36,3 +36,42 @@ describe("a prompt that no longer fits asks for compaction", () => {
     expect(read(403, openAiShaped("Please reduce the number of requests.")).contextOverflow).toBeUndefined();
   });
 });
+
+describe("a limit that waiting inside a turn can't lift", () => {
+  const freeDaily = { error: { code: 429, message: "Rate limit exceeded: free-models-per-day", metadata: { error_type: "rate_limit_exceeded" } } };
+  const at = (ms: number) => new Headers({ "x-ratelimit-reset": String(Date.now() + ms) });
+
+  test("OpenRouter's daily free limit is not retried, and says when it resets", () => {
+    const error = normalizeHttpError(429, at(5 * 3_600_000), JSON.stringify(freeDaily));
+    expect(error).toMatchObject({ code: "rate_limit", retryable: false });
+    expect(error.message).toMatch(/resets at \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
+  });
+
+  test("its per-minute limit is waited out", () => {
+    const error = normalizeHttpError(429, at(30_000), JSON.stringify(freeDaily));
+    expect(error.retryable).toBe(true);
+    expect(error.retryAfterMs).toBeGreaterThan(25_000);
+    expect(error.retryAfterMs).toBeLessThanOrEqual(30_000);
+  });
+
+  test("a `Retry-After` still comes first, and a reset in another form is left alone", () => {
+    expect(normalizeHttpError(429, new Headers({ "retry-after": "2", "x-ratelimit-reset": String(Date.now() + 5 * 3_600_000) }), JSON.stringify(freeDaily))).toMatchObject({ retryable: true, retryAfterMs: 2000 });
+    expect(normalizeHttpError(429, new Headers({ "x-ratelimit-reset": "12" }), JSON.stringify(freeDaily)).retryAfterMs).toBeUndefined();
+  });
+
+  test("Cloudflare's used-up daily allocation is an account matter", () => {
+    expect(read(429, { errors: [{ message: "AiError: Ai: you have used up your daily free allocation of 10,000 neurons, please upgrade to Cloudflare's Workers Paid plan.", code: 3036 }], success: false })).toMatchObject({ code: "billing", retryable: false });
+    // Out of capacity is the other 429, and is tried again.
+    expect(read(429, { errors: [{ message: "AiError: Ai: Capacity temporarily exceeded, please try again.", code: 3040 }], success: false })).toMatchObject({ code: "rate_limit", retryable: true });
+  });
+
+  test("Fireworks' suspended account is an account matter", () => {
+    expect(read(412, openAiShaped("Account acme is suspended, possibly due to reaching the monthly spending limit."))).toMatchObject({ code: "billing", retryable: false });
+  });
+
+  test("OpenRouter's moderation flag is not a bad key", () => {
+    const flagged = { error: { code: 403, message: "Your chosen model requires moderation and your input was flagged", metadata: { reasons: ["violence"], flagged_input: "...", provider_name: "OpenAI", model_slug: "openai/gpt-6" } } };
+    expect(read(403, flagged)).toMatchObject({ code: "bad_request", retryable: false });
+    expect(read(403, { error: { code: 403, message: "Key limit exceeded" } })).toMatchObject({ code: "auth" });
+  });
+});

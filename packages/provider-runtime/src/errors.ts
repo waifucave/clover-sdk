@@ -225,10 +225,34 @@ export function isBillingErrorBody(parsed: unknown): boolean {
   }
   const message = envelope["message"];
   if (typeof message === "string" && CREDIT_BALANCE_RE.test(message)) return true;
+  // Cloudflare code 3036 on a 429, "Daily free allocation of neurons is used up; upgrade to the Workers Paid plan"
+  // (https://developers.cloudflare.com/workers-ai/platform/errors/). Its envelope is an `errors` list.
+  const listed = (parsed as { errors?: unknown }).errors;
+  if (Array.isArray(listed) && (listed[0] as { code?: unknown } | null)?.code === 3036) return true;
   const raw = metadata?.["raw"];
   if (typeof raw === "string" && CREDIT_BALANCE_RE.test(raw)) return true;
   if (raw !== null && typeof raw === "object" && isBillingErrorBody(raw)) return true;
   return false;
+}
+
+/** A wait longer than this is over when the turn is long gone: the ten retries are spent in under this. */
+const LONGEST_RESET_WAITED_OUT_MS = 10 * 60_000;
+
+/**
+ * OpenRouter: "The `X-RateLimit-Reset` header gives the reset time in milliseconds since the Unix epoch"
+ * (https://openrouter.ai/docs/api-reference/limits). Only a value of that form is read: other hosts' reset headers are
+ * counts and durations.
+ */
+function resetTimeDelay(headers: Headers, parsed: unknown): number | undefined {
+  const inBody = (parsed as { error?: { metadata?: { headers?: Record<string, unknown> } } } | null | undefined)?.error?.metadata?.headers?.["X-RateLimit-Reset"];
+  const value = headers.get("x-ratelimit-reset")?.trim() ?? (typeof inBody === "string" ? inBody : "");
+  return /^\d{13}$/.test(value) ? positiveMs(Number(value) - Date.now()) : undefined;
+}
+
+/** A moderation flag on the input, which OpenRouter answers 403 with `metadata.reasons` and `flagged_input`: nothing about the key. */
+function isModerationFlag(parsed: unknown): boolean {
+  const metadata = (parsed as { error?: { metadata?: { reasons?: unknown; flagged_input?: unknown } } } | null | undefined)?.error?.metadata;
+  return Array.isArray(metadata?.reasons) && typeof metadata.flagged_input === "string";
 }
 
 /** OpenRouter's one WAIT-AND-RETRY 402: an in-flight budget, announced with `Retry-After` (https://openrouter.ai/docs/api-reference/errors). */
@@ -352,7 +376,9 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
     ? `HTTP ${status} — usage limit reached${usage.planType !== undefined ? ` (plan: ${usage.planType})` : ""}${resetNote}`
     : `HTTP ${status} — ${snippet || refusalReason(status)}`;
   const parsedBody = parseJson(body);
-  const retryAfterMs = retryDelayFromHeaders(headers) ?? googleRetryDelay(parsedBody) ?? (usage.resetsInSeconds !== undefined ? usage.resetsInSeconds * 1000 : undefined);
+  const told = retryDelayFromHeaders(headers) ?? googleRetryDelay(parsedBody) ?? (usage.resetsInSeconds !== undefined ? usage.resetsInSeconds * 1000 : undefined);
+  const resetIn = told === undefined && status === 429 ? resetTimeDelay(headers, parsedBody) : undefined;
+  const retryAfterMs = told ?? resetIn;
 
   // Spread as optionals so an error with no structured code / no Retry-After keeps a minimal shape
   // (exactOptionalPropertyTypes is on: an absent key, never an explicit undefined).
@@ -370,9 +396,16 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
   const parsedMessage = parseProviderErrorMessage(body);
   // Together documents 403 for a prompt and limit that no longer fit, which is no fault of the key.
   if (status === 403 && isContextOverflowRefusal(status, providerCode, parsedMessage)) return { code: "bad_request", message, status, retryable: false, contextOverflow: true, ...extra };
+  if (status === 403 && isModerationFlag(parsedBody)) return { code: "bad_request", message, status, retryable: false, ...extra };
+  // Fireworks answers 412 for a suspended account, "possibly due to reaching the monthly spending limit".
+  if (status === 412 && parsedMessage !== undefined && /\baccount\b.*\bis suspended\b/i.test(parsedMessage)) return { code: "billing", message, status, retryable: false, ...extra };
   if (status === 401 || status === 403 || isFlatCredentialRejection(status, flat)) return { code: "auth", message, status, retryable: false, ...extra };
   if (status === 429) {
     const billing = providerCode !== undefined && BILLING_CODES.has(providerCode);
+    if (resetIn !== undefined && resetIn > LONGEST_RESET_WAITED_OUT_MS) {
+      const at = new Date(Date.now() + resetIn).toISOString();
+      return { code: "rate_limit", message: `${message} — the limit resets at ${at.slice(0, 10)} ${at.slice(11, 16)} UTC`, status, retryable: false, ...extra };
+    }
     return { code: "rate_limit", message, status, retryable: !billing, ...extra };
   }
   if (status === 408) return { code: "timeout", message, status, retryable: true, ...extra };

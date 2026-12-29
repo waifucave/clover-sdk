@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Hosts and local servers
 
+- A limit that no wait inside a turn lifts ends it at once and says why: OpenRouter's daily free limit (with its reset time), Cloudflare's used-up daily allocation and a suspended Fireworks account. A prompt OpenRouter's moderation flags is no longer reported as a bad key.
 - A local model server that isn't running is reported at once, with the address nothing answers at, instead of after ten silent attempts.
 - Model lists: Together's is read (it was empty), without its picture, audio and embedding models, and the context window is read from vLLM and Hugging Face too.
 - A prompt that no longer fits is recognised on Fireworks, Cerebras, Groq, Hugging Face, Together, Cloudflare, Ollama, LM Studio and older vLLM, so the conversation is compacted instead of ending in the same refusal.
