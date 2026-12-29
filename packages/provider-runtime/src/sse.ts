@@ -51,7 +51,7 @@ function isAborted(signal: AbortSignal | undefined): boolean {
  * The timer is created and cleared per read, so the deadline is "silence since the last byte",
  * never "elapsed since the stream opened" — a long, steady generation must not trip it.
  */
-async function readWithStall<T>(
+export async function readWithStall<T>(
   read: Promise<T>,
   stallTimeoutMs: number,
   signal: AbortSignal | undefined,
