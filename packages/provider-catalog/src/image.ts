@@ -111,7 +111,7 @@ export interface ImageModelDescriptor {
 export type ImageFormat = "png" | "jpeg" | "webp" | "svg" | "gif";
 
 /** Providers that make pictures and have no language model here. */
-export const IMAGE_ONLY_PROVIDERS: readonly string[] = ["black-forest-labs", "recraft", "ideogram"];
+export const IMAGE_ONLY_PROVIDERS: readonly string[] = ["black-forest-labs", "recraft", "ideogram", "stability"];
 
 const READ = "2026-12-29";
 const OPENAI = {
@@ -166,6 +166,10 @@ const RECRAFT_NOTE = "The picture to change goes to its own address (/v1/images/
 const IDEOGRAM = {
   provider: "ideogram", endpoint: "https://api.ideogram.ai", protocol: "ideogram-generate", authKinds: ["api-key"], keyHeader: "api-key", maxCount: 8, built: false, readOn: READ,
   sources: ["https://developer.ideogram.ai/v2/ideogram-api/models", "https://ideogram.ai/pricing/api/"],
+} as const satisfies Partial<ImageModelDescriptor>;
+
+const STABILITY = {
+  provider: "stability", endpoint: "https://api.stability.ai", protocol: "stability-generate", authKinds: ["api-key"], keyHeader: "authorization", sizes: {}, maxCount: 1, formats: ["png", "jpeg", "webp"], built: false, readOn: READ,
 } as const satisfies Partial<ImageModelDescriptor>;
 
 export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
@@ -269,6 +273,14 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   {
     ...IDEOGRAM, id: "ideogram/ideogram-4-5", upstreamId: "ideogram-4-5", displayName: "Ideogram 4.5", takes: {}, transparent: true, maxPromptChars: 10_000, sizes: {}, qualities: ["low", "medium", "high"], price: [{ usd: 0.03, quality: "low" }, { usd: 0.06, quality: "medium" }, { usd: 0.1, quality: "high" }],
     sources: ["https://developer.ideogram.ai/v2/api-reference/images/generate/ideogram-4-5", ...IDEOGRAM.sources], $comment: "It takes pictures; how many wasn't found. A size is one of its presets from 1K to 2K, of which only some were seen. It has a very low quality too, whose price wasn't found.",
+  },
+  {
+    ...STABILITY, id: "stability/ultra", upstreamId: "ultra", displayName: "Stable Image Ultra", takes: { images: 1, imageTypes: ["jpeg", "png", "webp"] }, aspectRatios: ["21:9", "16:9", "3:2", "5:4", "1:1", "4:5", "2:3", "9:16"], price: [{ usd: 0.08 }],
+    sources: ["https://docs.stability.ai/api-reference/generate/stable-image-ultra", "https://docs.stability.ai/pricing"], $comment: "The call names no model: its id is the end of its address. 1024x1024 where no shape is named. A picture given has 64 to 16,384 pixels a side and needs a strength.",
+  },
+  {
+    ...STABILITY, id: "stability/core", upstreamId: "core", displayName: "Stable Image Core", takes: { images: 0 }, aspectRatios: ["21:9", "16:9", "3:2", "5:4", "1:1", "4:5", "2:3", "9:16", "9:21"], price: [{ usd: 0.03 }],
+    sources: ["https://docs.stability.ai/api-reference/generate/stable-image-core", "https://docs.stability.ai/pricing"], $comment: "The call names no model: its id is the end of its address.",
   },
 ];
 
