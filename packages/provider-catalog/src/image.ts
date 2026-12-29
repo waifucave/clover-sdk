@@ -111,7 +111,7 @@ export interface ImageModelDescriptor {
 export type ImageFormat = "png" | "jpeg" | "webp" | "svg" | "gif";
 
 /** Providers that make pictures and have no language model here. */
-export const IMAGE_ONLY_PROVIDERS: readonly string[] = ["black-forest-labs"];
+export const IMAGE_ONLY_PROVIDERS: readonly string[] = ["black-forest-labs", "recraft"];
 
 const READ = "2026-12-29";
 const OPENAI = {
@@ -152,6 +152,16 @@ const BFL = {
 const BFL_PAGES = ["https://docs.bfl.ai/quick_start/pricing", "https://bfl.ai/pricing", "https://docs.bfl.ai/release-notes"];
 const BFL_RATIOS = ["21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4", "1:1", "4:5", "3:4", "5:7", "2:3", "9:16", "1:2", "9:21"] as const;
 const FLUX2 = { ...BFL, sizes: { custom: { multipleOf: 16, minEdge: 64, maxPixels: 4_194_304 } }, price: [], sources: [...BFL_PAGES, "https://docs.bfl.ai/flux_2", "https://help.bfl.ai/articles/6944273991-what-are-the-flux-2-technical-specifications"] } as const satisfies Partial<ImageModelDescriptor>;
+
+const RECRAFT = {
+  provider: "recraft", endpoint: "https://external.api.recraft.ai", protocol: "recraft-images", authKinds: ["api-key"], keyHeader: "authorization", maxCount: 6, maxPromptChars: 10_000, built: false, readOn: READ,
+  aspectRatios: ["1:1", "2:1", "1:2", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "6:10", "14:10", "10:14", "16:9", "9:16"],
+  sources: ["https://www.recraft.ai/docs/api-reference/endpoints", "https://www.recraft.ai/docs/api-reference/pricing", "https://www.recraft.ai/docs/api-reference/appendix", "https://www.recraft.ai/docs/api-reference/models/recraft-v4-1"],
+} as const satisfies Partial<ImageModelDescriptor>;
+const RECRAFT_TAKES = { images: 1, maxImageBytes: 20 * 1024 * 1024, imageTypes: ["png", "jpeg", "webp"] } as const;
+const RECRAFT_1K = ["1024x1024", "1536x768", "768x1536", "1280x832", "832x1280", "1216x896", "896x1216", "1152x896", "896x1152", "832x1344", "1280x896", "896x1280", "1344x768", "768x1344"] as const;
+const RECRAFT_2K = ["2048x2048", "3072x1536", "1536x3072", "2560x1664", "1664x2560", "2432x1792", "1792x2432", "2304x1792", "1792x2304", "1664x2688", "2560x1792", "1792x2560", "2688x1536", "1536x2688"] as const;
+const RECRAFT_NOTE = "The picture to change goes to its own address (/v1/images/imageToImage): up to 16 megapixels, 256 to 4096 pixels a side, at a price of its own.";
 
 export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   { ...OPENAI, id: "openai/gpt-image-2.6-sunburst", upstreamId: "gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
@@ -233,6 +243,14 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   { ...FLUX2, id: "black-forest-labs/flux-2-flex", upstreamId: "flux-2-flex", displayName: "FLUX.2 [flex]", takes: { images: 8 }, area: { firstMegapixelUsd: 0.05, nextMegapixelUsd: 0.05 }, $comment: "To change a picture costs from 0.10 USD: what it is given counts too." },
   { ...FLUX2, id: "black-forest-labs/flux-2-klein-9b", upstreamId: "flux-2-klein-9b", displayName: "FLUX.2 [klein] 9B", takes: { images: 4 }, area: { firstMegapixelUsd: 0.015, nextMegapixelUsd: 0.002 } },
   { ...FLUX2, id: "black-forest-labs/flux-2-klein-4b", upstreamId: "flux-2-klein-4b", displayName: "FLUX.2 [klein] 4B", takes: { images: 4 }, area: { firstMegapixelUsd: 0.014, nextMegapixelUsd: 0.001 } },
+  { ...RECRAFT, id: "recraft/recraftv4_1", upstreamId: "recraftv4_1", displayName: "Recraft V4.1", takes: RECRAFT_TAKES, sizes: { exact: RECRAFT_1K }, formats: ["webp", "png"], price: [{ usd: 0.035 }], $comment: RECRAFT_NOTE },
+  { ...RECRAFT, id: "recraft/recraftv4_1_pro", upstreamId: "recraftv4_1_pro", displayName: "Recraft V4.1 Pro", takes: RECRAFT_TAKES, sizes: { exact: RECRAFT_2K }, formats: ["webp", "png"], price: [{ usd: 0.21 }], $comment: RECRAFT_NOTE },
+  { ...RECRAFT, id: "recraft/recraftv4_1_vector", upstreamId: "recraftv4_1_vector", displayName: "Recraft V4.1 Vector", takes: RECRAFT_TAKES, sizes: {}, formats: ["svg"], price: [{ usd: 0.08 }], $comment: RECRAFT_NOTE },
+  { ...RECRAFT, id: "recraft/recraftv4_1_pro_vector", upstreamId: "recraftv4_1_pro_vector", displayName: "Recraft V4.1 Pro Vector", takes: RECRAFT_TAKES, sizes: {}, formats: ["svg"], price: [{ usd: 0.3 }], $comment: RECRAFT_NOTE },
+  {
+    ...RECRAFT, id: "recraft/recraftv4_1_flash_v2", upstreamId: "recraftv4_1_flash_v2", displayName: "Recraft V4.1 Flash V2", takes: { images: 0 }, sizes: {}, formats: ["webp", "png"], price: [{ usd: 0.007 }],
+    sources: [...RECRAFT.sources, "https://www.recraft.ai/docs/api-reference/models/recraft-v4-1-flash-v2"], $comment: "About 1024 pixels a side; its exact sizes weren't seen.",
+  },
 ];
 
 /** The image models of one connected provider. */
