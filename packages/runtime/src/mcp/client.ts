@@ -154,6 +154,12 @@ export interface ConnectedMcpClient {
    * request (`notifications/cancelled`) and any elicitation the call raised (see `callScope` below).
    */
   callTool(toolName: string, args: Record<string, unknown>, opts?: { timeoutMs?: number; signal?: AbortSignal; meta?: Record<string, unknown> }): Promise<McpToolCallResult>;
+  /**
+   * Why this connection is over, when it ended WITHOUT `close()` being called here (a stdio server whose
+   * process exited, with the last of its stderr); `undefined` while it is open and after an own `close()`.
+   * Optional on the type so a hand-built fake need not have one.
+   */
+  endedBecause?(): string | undefined;
   close(): Promise<void>;
 }
 
@@ -202,6 +208,12 @@ export interface ConnectMcpServerOptions {
    * notifications would have nothing to update.
    */
   onToolListChanged?: () => void;
+  /**
+   * Called once when the established connection ends without `close()` having been called on it: the server
+   * went away (a stdio server's process exited). `reason` is the sentence `endedBecause()` then returns.
+   * Never called for a connect attempt that fails -- that is the rejection of `connectMcpServer` itself.
+   */
+  onConnectionEnded?: (reason: string) => void;
   /**
    * WS-25 (MCP OAuth): the session's read-only bearer provider for THIS server (`http`/`sse` only;
    * mcp-auth/session-provider.ts). Its `preflight()` runs before the transport exists -- a stored sign-in
@@ -565,8 +577,23 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
     const instructions = client.getInstructions();
 
     let closed = false;
+    // The server went away under an established connection. Recorded for the calls that find it gone, and
+    // told to the owner once, so a dead server is not left looking connected.
+    let endedBecause: string | undefined;
+    const liveTransport = transport;
+    client.onclose = () => {
+      if (closed || endedBecause !== undefined) return;
+      const stderrTail = liveTransport instanceof WinterStdioTransport ? liveTransport.stderrTail.trim() : "";
+      endedBecause = liveTransport instanceof WinterStdioTransport ? `the server's process exited${stderrTail !== "" ? `; the last it wrote to stderr:\n${stderrTail}` : ""}` : "the server closed the connection";
+      try {
+        opts.onConnectionEnded?.(endedBecause);
+      } catch (err) {
+        console.error(`winter: mcp client: server "${name}" connection-ended handler threw`, err);
+      }
+    };
     return {
       serverName: name,
+      endedBecause: () => endedBecause,
       ...(protocolVersion !== undefined ? { protocolVersion } : {}),
       ...(typeof instructions === "string" && instructions.trim() !== "" ? { instructions } : {}),
       // A REAL, LIVE re-query every call -- NOT a snapshot frozen at connect time. This is

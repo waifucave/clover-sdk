@@ -856,10 +856,11 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
             return { output: `Error: mcp server "${slot.name}" is not connected (state: ${slot.state})`, isError: true };
           }
           const timeoutMs = resolveToolCallTimeoutMs(slot.config, deps.envConfig);
+          const called = slot.client;
           try {
             // WS-27: the execution's abort (a turn interrupt) cancels the MCP request -- and with it any
             // elicitation the call raised, so the host's prompt comes down with the call.
-            const result = await slot.client.callTool(toolName, (input ?? {}) as Record<string, unknown>, { timeoutMs, ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}), ...(ctx.toolUseId !== undefined ? { meta: { [TOOL_USE_ID_META_KEY]: ctx.toolUseId } } : {}) });
+            const result = await called.callTool(toolName, (input ?? {}) as Record<string, unknown>, { timeoutMs, ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}), ...(ctx.toolUseId !== undefined ? { meta: { [TOOL_USE_ID_META_KEY]: ctx.toolUseId } } : {}) });
             // RULING P4-K: over the threshold, the full payload is PERSISTED and the model gets the
             // `<persisted-output>` envelope naming the file. `ctx.tempDir` is a lazy getter (the
             // registry's own ToolExecutionContext literal), so an ordinary under-threshold call still
@@ -883,13 +884,16 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
             // door. A step-up (403 insufficient_scope) fails only THIS call; the host records the scope so
             // the next sign-in asks for it. Neither opens a browser or waits on a person.
             const authFailure = classifyMcpAuthFailure(err);
-            if (authFailure === "needs_auth") return { output: `Error: ${markNeedsAuth(slot, slot.client, err)}`, isError: true };
+            if (authFailure === "needs_auth") return { output: `Error: ${markNeedsAuth(slot, called, err)}`, isError: true };
             if (authFailure === "insufficient_scope") {
               const challenge = insufficientScopeOf(err);
               void slot.auth?.reportInsufficientScope(challenge?.requiredScope);
               const hint = deps.oauth?.signInHint(slot.name) ?? "";
               return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" needs additional permission the current sign-in does not grant (scope: ${displayScope(challenge?.requiredScope)}). ${hint}`.trim(), isError: true };
             }
+            // The server went away under the call: say that, not the transport's own words for it.
+            const ended = called.endedBecause?.();
+            if (ended !== undefined) return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: ${ended}\nThe server is no longer running, so its tools are unavailable until it is reconnected.`, isError: true };
             const message = err instanceof Error ? err.message : String(err);
             return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: ${message}`, isError: true };
           }
@@ -932,6 +936,21 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
     unregisterMcpServerTools(slot.name);
     setSlotState(slot.name, "needsAuth", { errorCode: "needs_auth", error: message });
     return `${message} Its tools are unavailable until then.`;
+  }
+
+  /**
+   * A LIVE connection ended by itself (a stdio server's process exited). The slot becomes `failed`, with the
+   * reason, and its tools are unregistered -- the same end state a connect that fails reaches -- instead of
+   * staying `connected` with tools that can only answer "not connected". Only for the connection that
+   * ended: a slot that already moved on (reconnected, replaced, removed) is left alone.
+   */
+  function markConnectionEnded(slot: ConnectionSlot, ended: ConnectedMcpClient | undefined, reason: string): void {
+    if (slots.get(slot.name) !== slot || ended === undefined || slot.client !== ended) return;
+    slot.gen++; // supersede anything in flight on this connection
+    slot.client = undefined;
+    void ended.close().catch(() => {});
+    unregisterMcpServerTools(slot.name);
+    setSlotState(slot.name, "failed", { errorCode: "transport_closed", error: reason });
   }
 
   // Bumps and returns the slot's own attempt generation -- called exactly once by whichever call
@@ -994,6 +1013,7 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
       connectTimeoutMs: deps.envConfig.timeoutMs,
       elicitationAsk: deps.elicitationAsk,
       onToolListChanged: onToolListChangedFor(slot, () => connection),
+      onConnectionEnded: (reason) => markConnectionEnded(slot, connection, reason),
       ...(deps.inProcessServers?.[slot.name] !== undefined ? { inProcessServer: deps.inProcessServers[slot.name] } : {}),
       ...(deps.cwd !== undefined ? { cwd: deps.cwd } : {}),
       ...(auth !== undefined ? { auth } : {}),
