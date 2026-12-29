@@ -455,6 +455,11 @@ function normalizeKey(answer: ExaKeyResolution): KeyAnswer {
   return { status: "missing" };
 }
 
+/** A caller's wait in milliseconds: a positive number, no longer than a timer holds; anything else is the default. */
+function waitMs(value: number | undefined, fallback: number): number {
+  return Math.min(typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback, MAX_TIMER_MS);
+}
+
 const ABORTED = Symbol("aborted");
 
 /** `work`'s answer, or `ABORTED` when the signal comes first (the work is then left to end by itself). */
@@ -475,8 +480,8 @@ export function createExaSearchClient(options: ExaSearchClientOptions = {}): Exa
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? defaultSleep;
   const transport = options.transport ?? createExaMcpHttpTransport();
-  const callTimeoutMs = Math.min(options.callTimeoutMs ?? EXA_CALL_TIMEOUT_MS, MAX_TIMER_MS);
-  const connectTimeoutMs = Math.min(options.connectTimeoutMs ?? EXA_CONNECT_TIMEOUT_MS, MAX_TIMER_MS);
+  const callTimeoutMs = waitMs(options.callTimeoutMs, EXA_CALL_TIMEOUT_MS);
+  const connectTimeoutMs = waitMs(options.connectTimeoutMs, EXA_CONNECT_TIMEOUT_MS);
   const maxResultChars = options.maxResultChars ?? EXA_MAX_RESULT_CHARS;
   const floor = mergeDomainLists(options.blockedDomains);
   const url = exaEndpointUrl(options.endpoint);
