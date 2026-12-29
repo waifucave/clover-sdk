@@ -53,12 +53,12 @@ export const SKILL_TRUNCATION_MARKER = "\n[…truncated]";
  * index, not to protect the read.
  */
 export function skillNameError(name: string): string | null {
-  return SKILL_NAME_PATTERN.test(name) ? null : `invalid skill name "${name}"`;
+  return SKILL_NAME_PATTERN.test(name) ? null : `invalid skill name "${name}": a skill name is 1-64 lowercase letters, digits and hyphens, starting with a letter or digit`;
 }
 
 /** `null` when the plugin name is legal (the leading-dot form included). */
 export function pluginNameError(name: string): string | null {
-  return PLUGIN_NAME_PATTERN.test(name) ? null : `invalid plugin name "${name}"`;
+  return PLUGIN_NAME_PATTERN.test(name) ? null : `invalid plugin name "${name}": a plugin name is 1-64 lowercase letters, digits and hyphens, starting with a letter or digit, with one leading dot allowed`;
 }
 
 export interface ParsedSkillFile {

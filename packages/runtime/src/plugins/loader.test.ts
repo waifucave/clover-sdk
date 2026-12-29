@@ -112,6 +112,13 @@ describe("loadPlugins: naming", () => {
     expect(loadPlugins([{ type: "local", path: root }]).rejected[0]!.kind).toBe("invalid-name");
   });
 
+  test("a plugin name with uppercase letters is refused with the rule a plugin name has to follow", () => {
+    const root = plugin({ manifestDir: WINTER_PLUGIN_MANIFEST_DIR, manifest: { name: "MyPlugin" } });
+    expect(loadPlugins([{ type: "local", path: root }]).rejected).toEqual([
+      { path: root, kind: "invalid-name", reason: 'invalid plugin name "MyPlugin": a plugin name is 1-64 lowercase letters, digits and hyphens, starting with a letter or digit, with one leading dot allowed' },
+    ]);
+  });
+
   test("`.winter` as a plugin root qualifies its skills `.winter:<skill>` on BOTH branches", () => {
     const parent = mkTemp("winter-dotwinter-");
     const root = join(parent, ".winter");

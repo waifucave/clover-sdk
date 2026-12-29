@@ -73,6 +73,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Plugins: an empty (null) entry in the marketplace registry or in a marketplace's plugin list is skipped over instead of stopping the session from starting.
 - Plugins: a plugin's MCP config that is not valid JSON or not an object, a manifest `mcpServers` that is not an object, and a plugin skill whose SKILL.md cannot be used are reported in the session's warnings instead of vanishing.
 - Commands: a command file whose name is empty or holds whitespace, which no typed slash command can reach, is no longer listed.
+- Skills and plugins: a refused skill or plugin name is reported with the rule a name has to follow.
 
 ## 0.0.164
 
