@@ -1155,6 +1155,18 @@ export function promptUsageOf(
   return { ...prompt, inputTokens: prompt.inputTokens - written, cacheWriteTokens: written, ...(hour > 0 ? { cacheWrite1hTokens: hour } : {}), ...(half > 0 ? { cacheWrite12hTokens: half } : {}) };
 }
 
+/**
+ * The output tokens of a usage report, the reasoning included. OpenAI counts reasoning INSIDE the output;
+ * xAI counts it beside it, on both its surfaces (its own examples: 32 in + 9 out + 110 reasoning = 151
+ * total, https://docs.grok.com/developers/rest-api-reference/inference/responses). Added only where the
+ * report's own total proves it was left out.
+ */
+export function outputTokensOf(input: unknown, output: unknown, reasoning: unknown, total: unknown): number {
+  const out = typeof output === "number" ? output : 0;
+  const apart = count(reasoning);
+  return apart > 0 && typeof input === "number" && total === input + out + apart ? out + apart : out;
+}
+
 /** 0.0.154: the request field that asks for a longer cache life; nothing where none is asked for. */
 export function promptCacheOptionsField(req: Pick<TurnRequest, "promptCacheOption">): { prompt_cache_options?: { mode: "implicit"; ttl: string } } {
   return req.promptCacheOption === undefined ? {} : { prompt_cache_options: { mode: "implicit", ttl: req.promptCacheOption } };

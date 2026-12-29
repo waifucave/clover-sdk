@@ -88,6 +88,7 @@ import {
   type ResolvedEndpoint,
   promptCacheOptionsField,
   promptUsageOf,
+  outputTokensOf,
 } from "./shared.ts";
 
 export const OPENAI_CHAT_BASE_URL = "https://api.openai.com/v1";
@@ -938,7 +939,7 @@ export class ChatStreamMapper {
 
     const usage = payload.usage;
     if (usage !== null && typeof usage === "object") {
-      const u = usage as { prompt_tokens?: unknown; completion_tokens?: unknown; prompt_tokens_details?: unknown; prompt_cache_hit_tokens?: unknown; completion_tokens_details?: unknown; cost?: unknown };
+      const u = usage as { prompt_tokens?: unknown; completion_tokens?: unknown; total_tokens?: unknown; prompt_tokens_details?: unknown; prompt_cache_hit_tokens?: unknown; completion_tokens_details?: unknown; cost?: unknown };
       // 0.0.56 (W5): `prompt_tokens_details.cache_write_tokens` -- OpenRouter: "tokens written to cache, returned only for
       // models with explicit caching and cache write pricing" (https://openrouter.ai/docs/use-cases/usage-accounting) -- a
       // subset of `prompt_tokens`, like the reads. DeepSeek reports its cache hits under its own name.
@@ -946,7 +947,8 @@ export class ChatStreamMapper {
       // WS-24 (I-2): `completion_tokens_details.reasoning_tokens` -- the chat-completions dialect's
       // own name for the SAME fact `responses.ts`'s `output_tokens_details.reasoning_tokens` reports
       // (DeepSeek's `deepseek-reasoner` and any other row that documents it over this wire). A SUBSET
-      // of `completion_tokens`, never added on top. Absent when the row omits it.
+      // of `completion_tokens`, added on top only where the total proves it isn't one (`outputTokensOf`).
+      // Absent when the row omits it.
       const reasoning =
         u.completion_tokens_details !== null && typeof u.completion_tokens_details === "object"
           ? (u.completion_tokens_details as { reasoning_tokens?: unknown }).reasoning_tokens
@@ -964,7 +966,7 @@ export class ChatStreamMapper {
       events.push({
         type: "usage",
         ...prompt,
-        outputTokens: typeof u.completion_tokens === "number" ? u.completion_tokens : 0,
+        outputTokens: outputTokensOf(u.prompt_tokens, u.completion_tokens, reasoning, u.total_tokens),
         ...(typeof reasoning === "number" ? { reasoningTokens: reasoning } : {}),
         ...(cost !== undefined ? { reportedCostUsd: cost } : {}),
       });

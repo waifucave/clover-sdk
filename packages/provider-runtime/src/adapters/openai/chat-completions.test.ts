@@ -357,6 +357,20 @@ describe("Lane A r3 residuals: the two mappers answer the same input the same wa
   });
 });
 
+describe("ChatStreamMapper usage: reasoning counted beside the completion", () => {
+  // xAI's own example (https://docs.grok.com/developers/rest-api-reference/inference/chat-completions):
+  // 32 + 9 + 94 = 135, so `completion_tokens` does not hold the reasoning there.
+  test("reasoning the total counts apart is added to the output", () => {
+    const events = drive(new ChatStreamMapper(false), [{ choices: [], usage: { prompt_tokens: 32, completion_tokens: 9, total_tokens: 135, completion_tokens_details: { reasoning_tokens: 94 } } }]);
+    expect(events.find((e) => e.type === "usage")).toEqual({ type: "usage", inputTokens: 32, outputTokens: 103, reasoningTokens: 94 });
+  });
+
+  test("reasoning already inside the completion is counted once", () => {
+    const events = drive(new ChatStreamMapper(false), [{ choices: [], usage: { prompt_tokens: 32, completion_tokens: 103, total_tokens: 135, completion_tokens_details: { reasoning_tokens: 94 } } }]);
+    expect(events.find((e) => e.type === "usage")).toEqual({ type: "usage", inputTokens: 32, outputTokens: 103, reasoningTokens: 94 });
+  });
+});
+
 // Review r1 finding 5 (task-frames parity): one usage convention across families.
 describe("ChatStreamMapper usage: normalized to the seam's convention", () => {
   test("OpenAI's prompt_tokens_details.cached_tokens is a subset of prompt_tokens -> inputTokens is the non-cached part", () => {

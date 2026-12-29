@@ -72,6 +72,7 @@ import {
   type ResolvedEndpoint,
   promptCacheOptionsField,
   promptUsageOf,
+  outputTokensOf,
   DEFAULT_HEADER_TIMEOUT_MS,
   DEFAULT_STREAM_BODY_BYTES,
 } from "./shared.ts";
@@ -1253,10 +1254,10 @@ export class ResponsesStreamMapper {
     if (typeof record.service_tier === "string") this.serviceTier = record.service_tier;
     const usage = record.usage;
     if (usage !== null && typeof usage === "object") {
-      const u = usage as { input_tokens?: unknown; output_tokens?: unknown; input_tokens_details?: unknown; output_tokens_details?: unknown };
+      const u = usage as { input_tokens?: unknown; output_tokens?: unknown; total_tokens?: unknown; input_tokens_details?: unknown; output_tokens_details?: unknown };
       // WS-24 (follow-up 1): `output_tokens_details.reasoning_tokens` -- shipped by every Responses
       // row (openai, codex-oauth and xai's API-key row, which all stream through this mapper), a
-      // SUBSET of `output_tokens` the vendor already counts once. Absent when the row omits it.
+      // SUBSET of `output_tokens` on OpenAI and apart from it on xAI (`outputTokensOf`). Absent when the row omits it.
       const reasoning = u.output_tokens_details !== null && typeof u.output_tokens_details === "object" ? (u.output_tokens_details as { reasoning_tokens?: unknown }).reasoning_tokens : undefined;
       // Review r1 finding 5: `input_tokens` is the TOTAL prompt and `cached_tokens` a subset of it;
       // the seam's convention (types.ts) is Anthropic's -- non-cached input, cache read disjoint.
@@ -1264,7 +1265,7 @@ export class ResponsesStreamMapper {
         type: "usage",
         // 0.0.154: and the tokens written to the cache, which the vendor bills at a rate of their own.
         ...promptUsageOf(typeof u.input_tokens === "number" ? u.input_tokens : 0, u.input_tokens_details),
-        outputTokens: typeof u.output_tokens === "number" ? u.output_tokens : 0,
+        outputTokens: outputTokensOf(u.input_tokens, u.output_tokens, reasoning, u.total_tokens),
         ...(typeof reasoning === "number" ? { reasoningTokens: reasoning } : {}),
       });
     }
