@@ -631,3 +631,12 @@ describe("resolve() -- fix round 7, an ordinary command file is NOT given the JS
     expect(result).toMatchObject({ kind: "expand", text: "run a b_JSON now" });
   });
 });
+
+describe("FilesystemCommandResolver: a description written as a block", () => {
+  test("a command whose description is a block keeps its text", () => {
+    const repo = mkTemp("winter-cmd-block-");
+    writeCommand(repo, "tidy", "---\ndescription: |\n  Tidies the notes folder.\nargument-hint: <folder>\n---\n\nTidy $ARGUMENTS");
+    const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-block-home-") });
+    expect(resolver.list()).toContainEqual({ name: "tidy", description: "Tidies the notes folder.", argumentHint: "<folder>", source: "project" });
+  });
+});
