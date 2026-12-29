@@ -94,6 +94,15 @@ describe("Mailbox: accepted queue cap (50)", () => {
     mailbox.releaseAccepted("receiver-1", 1);
     expect(mailbox.accept("receiver-1")).toBe(true);
   });
+  test("releaseAccepted with a negative count or one that is no number releases nothing", () => {
+    const mailbox = createMailbox();
+    mailbox.accept("receiver-1");
+    mailbox.accept("receiver-1");
+    for (const count of [-1, -50, Number.NaN]) mailbox.releaseAccepted("receiver-1", count);
+    expect(mailbox.acceptedCount("receiver-1")).toBe(2);
+    mailbox.releaseAccepted("receiver-1");
+    expect(mailbox.acceptedCount("receiver-1")).toBe(1);
+  });
   test("releaseAccepted never goes negative", () => {
     const mailbox = createMailbox();
     mailbox.releaseAccepted("receiver-1", 5);

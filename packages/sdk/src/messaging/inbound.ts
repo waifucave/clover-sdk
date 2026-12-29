@@ -135,6 +135,7 @@ export function createMailbox(): Mailbox {
       return true;
     },
     releaseAccepted(receiverKey, n = 1) {
+      if (!(n > 0)) return; // a count below nothing, or no number at all, releases nothing
       const box = boxFor(receiverKey);
       box.acceptedCount = Math.max(0, box.acceptedCount - n);
     },
