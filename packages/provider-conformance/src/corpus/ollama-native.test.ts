@@ -35,6 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   globalThis.fetch = original;
+  forgetOllama();
 });
 
 function serve(fake: Fake) {

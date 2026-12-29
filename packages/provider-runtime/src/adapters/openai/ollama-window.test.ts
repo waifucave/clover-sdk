@@ -2,7 +2,7 @@
 // The window is read from the server before each turn, as its documentation describes: an empty `/api/generate` loads
 // the model (https://docs.ollama.com/faq), and `/api/ps` states its `context_length` (https://docs.ollama.com/api/ps).
 // This is the way for a release before 0.12.6, which can't be asked to refuse (`ollama-turn.ts`).
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createLocalOpenAIAdapter } from "./local.ts";
 import { forgetOllama } from "./ollama-turn.ts";
 import { collect, soleError, testContext } from "./testing.ts";
@@ -13,6 +13,8 @@ const adapter = createLocalOpenAIAdapter({ descriptors: () => undefined });
 const context = () => testContext({ providerId: "ollama-local", baseUrl: `${ORIGIN}/v1`, local: true, apiKey: null });
 
 const original = globalThis.fetch;
+// What was learned of a server is kept for the process, and the whole suite is one process.
+beforeEach(() => forgetOllama());
 afterEach(() => {
   globalThis.fetch = original;
   forgetOllama();
