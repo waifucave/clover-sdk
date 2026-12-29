@@ -596,6 +596,11 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
         console.error(`winter: mcp client: server "${name}" connection-ended handler threw`, err);
       }
     };
+    const close = async (): Promise<void> => {
+      if (closed) return; // idempotent -- a lifecycle reconnect/disconnect path may call this more than once
+      closed = true;
+      await client.close();
+    };
     return {
       serverName: name,
       endedBecause: () => endedBecause,
@@ -683,14 +688,10 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
           ...((result as { isError?: boolean }).isError === true ? { isError: true as const } : {}),
         };
       },
-      async close(): Promise<void> {
-        if (closed) return; // idempotent -- a lifecycle reconnect/disconnect path may call this more than once
-        closed = true;
-        await client.close();
-      },
+      close,
       async closeWhenIdle(): Promise<void> {
         while (callsInFlight.size > 0) await Promise.allSettled([...callsInFlight]);
-        await this.close();
+        await close();
       },
     };
   } catch (err) {
