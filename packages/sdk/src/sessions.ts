@@ -175,16 +175,27 @@ export async function getSessionMessages(sessionId: string, opts?: SessionQueryO
   return entries ?? [];
 }
 
+// The merge takes the session's writer lease. A lease this call took is given back when it is done; one
+// this process already held before the call (a writer of its own on the same session) stays where it was.
+async function mergeAndRelease(store: WinterCompatibilitySessionStore, key: { projectKey: string; sessionId: string }, patch: { name?: string; tags?: string[] }): Promise<void> {
+  const heldBefore = store.holdsSessionLease(key);
+  try {
+    await store.mergeSessionMetadata(key, patch);
+  } finally {
+    if (!heldBefore) await store.releaseSessionLease(key);
+  }
+}
+
 export async function renameSession(sessionId: string, name: string, opts?: SessionQueryOptions): Promise<void> {
   const store = openStore(opts);
   const { projectKey } = await resolveSession(store, sessionId, opts?.directory);
-  await store.mergeSessionMetadata({ projectKey, sessionId }, { name });
+  await mergeAndRelease(store, { projectKey, sessionId }, { name });
 }
 
 export async function tagSession(sessionId: string, tags: string[], opts?: SessionQueryOptions): Promise<void> {
   const store = openStore(opts);
   const { projectKey } = await resolveSession(store, sessionId, opts?.directory);
-  await store.mergeSessionMetadata({ projectKey, sessionId }, { tags });
+  await mergeAndRelease(store, { projectKey, sessionId }, { tags });
 }
 
 export async function deleteSession(sessionId: string, opts?: SessionQueryOptions): Promise<void> {
@@ -196,7 +207,10 @@ export async function deleteSession(sessionId: string, opts?: SessionQueryOption
 export async function forkSession(sessionId: string, opts?: SessionQueryOptions): Promise<{ sessionId: string }> {
   const store = openStore(opts);
   const { projectKey } = await resolveSession(store, sessionId, opts?.directory);
-  return forkSessionByKey(store, { projectKey, sessionId });
+  const forked = await forkSessionByKey(store, { projectKey, sessionId });
+  // The fork's id is new, so the lease on it is the one the copy just took: nothing else can be writing there.
+  await store.releaseSessionLease({ projectKey, sessionId: forked.sessionId });
+  return forked;
 }
 
 const SUBAGENT_SUBPATH_PREFIX = "subagents/";

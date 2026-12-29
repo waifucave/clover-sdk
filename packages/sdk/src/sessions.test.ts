@@ -487,6 +487,45 @@ describe("forkSession", () => {
   });
 });
 
+describe("the writer lease after renameSession / tagSession / forkSession", () => {
+  test("renaming, tagging and forking release the session", async () => {
+    const home = freshHome();
+    try {
+      const { store, projectA } = await seedTwoByTwo(home);
+      for (const sessionId of ["session-a1", "session-a2"]) await store.releaseSessionLease({ projectKey: projectA, sessionId });
+      const lock = (sessionId: string): string => join(home, "projects", projectA, `${sessionId}.lock`);
+
+      await renameSession("session-a1", "A plain name", { winterHome: home });
+      await tagSession("session-a1", ["one"], { winterHome: home });
+      const forked = await forkSession("session-a2", { winterHome: home });
+
+      expect(existsSync(lock("session-a1"))).toBe(false);
+      expect(existsSync(lock("session-a2"))).toBe(false);
+      expect(existsSync(lock(forked.sessionId))).toBe(false);
+      expect((await getSessionInfo("session-a1", { winterHome: home })).name).toBe("A plain name");
+      expect((await getSessionMessages(forked.sessionId, { winterHome: home })).length).toBe(2);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("a lease this process already held is kept", async () => {
+    const home = freshHome();
+    try {
+      const { store, projectA } = await seedTwoByTwo(home);
+      const key = { projectKey: projectA, sessionId: "session-a1" };
+      expect(store.holdsSessionLease(key)).toBe(true);
+
+      await renameSession("session-a1", "A plain name", { winterHome: home });
+      await tagSession("session-a1", ["one"], { winterHome: home });
+
+      expect(store.holdsSessionLease(key)).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("listSubagents / getSubagentMessages", () => {
   test("an empty array before P4 populates any subagent subkeys", async () => {
     const home = freshHome();
