@@ -66,6 +66,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A session file with a bare `null` for a line or for a content block is refused with the same `WinterStoreError` as a line that is not JSON, naming the file and the line, by resuming, reading and forking. It was a plain type error.
 - A finished agent that `SendMessage` starts again reports to its parent when it is done, once per resumed run and in the form of a first report, also after the parent session was resumed. Each resumed run is a background task of its own: it has its own `task_started` and `task_notification`, a session whose input is closed waits for it, and the answer of `SendMessage` names it (`taskId`). It ran and nobody heard of it.
 - A background agent that ended because the subagent that started it finished says so ("stopped because the agent that started it finished"). It said "stopped by request". A subagent that starts background work is told that the work ends with its reply.
+- When the conversation can no longer be written to its file (a full disk), the host gets one `informational` message with level `warning` that says so and why, and another only after a write succeeded in between. The turns go on, as before. The failure was silent.
 
 ## 0.0.164
 
