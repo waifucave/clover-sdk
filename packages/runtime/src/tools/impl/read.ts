@@ -395,6 +395,8 @@ export async function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> &
     ...(shownEnd > startIdx ? { ranges: [[startIdx + 1, shownEnd] as const] } : {}),
     ...(scan.content !== undefined ? { content: scan.content } : {}),
   });
+  // An answer with no text in it: which of the two it is. `structured` is what an `exec` script gets: the text itself.
+  if (body === "") return { output: scan.totalBytes === 0 ? "[the file is empty]" : `[line ${offset} is empty]`, structured: "" };
   return { output: body };
 }
 
@@ -658,6 +660,7 @@ function isNullDevice(st: Stats): boolean {
     return false;
   }
 }
+
 async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
   let input: ReadInput;
   try {

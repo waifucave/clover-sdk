@@ -127,6 +127,7 @@ beforeEach(() => {
       if (p === "/unknown-charset") return new Response("plain café", { headers: { "content-type": "text/plain; charset=x-not-a-charset" } });
       if (p === "/markdown-doc") return new Response("# Real Docs\n\nSome real markdown.", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       if (p === "/binary") return new Response(new Uint8Array([0, 1, 2, 3, 255, 254]), { headers: { "content-type": "application/octet-stream" } });
+      if (p === "/empty") return new Response("", { headers: { "content-type": "text/plain" } });
       if (p === "/zip-as-text") return new Response(new Uint8Array([0x50, 0x4b, 3, 4, 20, 0, 0, 0]), { headers: { "content-type": "text/plain" } });
       if (p === "/docx") return new Response(new Uint8Array([0x50, 0x4b, 3, 4, 20, 0, 6, 0]), { headers: { "content-type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" } });
       if (p === "/binary-9mb") return new Response(new Uint8Array(9_000_000), { headers: { "content-type": "application/octet-stream" } });
@@ -476,6 +477,17 @@ describe("HTML conversion, truncation, non-html text", () => {
     const sentContent = provider.requests[0]!.messages[0]!.content as string;
     expect(sentContent).toContain("[Content truncated due to length...]");
   });
+});
+
+test("a page with no text is said to have none, and the digest never runs", async () => {
+  const provider = recordingProvider([{ kind: "text", text: "should not run" }]);
+  const ctx = makeCtx({ sessionId: "s-empty" });
+  registerWebSessionRuntime(ctx.sessionId, fakeRuntime(provider));
+  const executor = createWebFetchExecutor({ net: { fetchImpl: loopbackFetchImpl() } });
+  const result = await runFetch(executor, { url: `http://127.0.0.1:${port}/empty`, prompt: "p" }, ctx);
+  expect(result.isError).toBeUndefined();
+  expect(result.output).toEndWith("/empty was fetched and has no text (content-type: text/plain).");
+  expect(provider.requests).toHaveLength(0);
 });
 
 describe("binary content", () => {

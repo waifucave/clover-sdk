@@ -107,9 +107,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A tool that meets a system error whose code holds a digit (`E2BIG`) answers with that error, as for the other system errors.
 - WebSearch: a call in which no search worked is marked as failed; its text is unchanged.
 - CronDelete: an id no job has is an error that says nothing was deleted. It was answered like a job that was deleted.
-- TaskUpdate: an update that was not made (an unknown task, an unknown or own id in `addBlocks` or `addBlockedBy`) is marked as failed, with the same payload; a call that names nothing to change is refused. It was answered as an update that worked.
+- TaskUpdate: an update that was not made (an unknown task, an unknown or own id in `addBlocks` or `addBlockedBy`) is marked as failed, with the same payload; a call that names nothing to change is refused, where it was answered as an update that worked.
 - ReadMcpResourceTool: a resource past the MCP output bound (`MAX_MCP_OUTPUT_TOKENS`) is cut as an MCP tool's answer is: its size, its start and end, and the file that holds all of it. It was returned whole.
 - WebFetch and the web package's `fetchWebPage`: a body sent as text that is not text (an archive or an image under `text/plain`, an Office document) is treated as binary: WebFetch saves it to a file and says so. The web package exports `isBinaryText`.
+- A tool that answers with nothing says so: Glob names the pattern and the folder with no match, Read says that the file (or the one line asked for) is empty, WebFetch says that the page has no text, and any other tool's empty answer (an MCP tool's, a script's that printed nothing) reads `(no output)`. A script run by `exec` still gets the empty text.
 
 ## 0.0.164
 

@@ -107,6 +107,14 @@ describe("exec: what comes back", () => {
     expect(run.resultText(1)).not.toContain("without await");
   });
 
+  test("a script that prints nothing says so; an empty file and a search with no match are empty strings inside a script", async () => {
+    await Bun.write(join(dir, "empty.txt"), "");
+    const code = 'text(JSON.stringify([await tools.read_file({path: "empty.txt"}), await tools.find_files({pattern: "*.none"})]))';
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: "const quiet = 1;" } }, { exec: { code } }] });
+    expect(run.resultText(1)).toBe("(no output)");
+    expect(run.resultText(2)).toBe('["",""]');
+  });
+
   test("yield_control and generatedImage throw one plain line", async () => {
     const run = await runExec({
       cwd: dir,

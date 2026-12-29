@@ -1865,7 +1865,11 @@ function notYetExecutableResult(name: string): ToolResultPayload {
 // mangle) -- `isError` is informational for a future richer wire surface (T2/T8); every constructor
 // above already writes complete, human/model-legible text into `output` itself, so folding never
 // needs to invent additional prefixing here.
+//
+// A tool that answered with nothing at all says so: an empty result leaves the model to guess whether the call ran. A
+// script (`exec`) still gets the empty text itself, through `structured`.
 function foldResult(result: ToolResultPayload): EngineToolResult {
+  if (result.output === "" && result.blocks === undefined) return foldResult({ ...result, output: NO_OUTPUT_TEXT, structured: result.structured ?? "" });
   return {
     output: result.output,
     ...(result.blocks !== undefined ? { blocks: result.blocks } : {}),
@@ -1875,6 +1879,9 @@ function foldResult(result: ToolResultPayload): EngineToolResult {
     ...(result.stoppedWrites !== undefined && result.stoppedWrites.length > 0 ? { stoppedWrites: result.stoppedWrites } : {}),
   };
 }
+
+/** What the model reads for a tool that answered with nothing. */
+export const NO_OUTPUT_TEXT = "(no output)";
 
 export interface RegistryToolExecutorDeps {
   executionPosture?: "local" | "confined-guest";
