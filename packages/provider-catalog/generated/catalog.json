@@ -30061,13 +30061,20 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 1.493062,
-          "outputPerMTokUsd": 5.972249
+          "inputPerMTokUsd": 0.894,
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ERNIE-5.0 online list rate is tiered by input length: CNY 0.006/0.024 per 1K tokens at <=32K and CNY 0.01/0.04 above 32K through 128K. This records the higher CNY 0.01 input / CNY 0.04 output tier so estimates do not under-report long prompts. Converted to USD/MTok using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "ernie-5.0",
       "modelFamily": "ernie",
@@ -30132,13 +30139,20 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.895837,
-          "outputPerMTokUsd": 3.284737
+          "inputPerMTokUsd": 0.596,
+          "outputPerMTokUsd": 2.682,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.894,
+              "outputPerMTokUsd": 3.278
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ERNIE-5.1 online list rate is tiered by input length: CNY 0.004/0.018 per 1K tokens at <=32K and CNY 0.006/0.022 above 32K through 128K. This records the higher CNY 0.006 input / CNY 0.022 output tier so estimates do not under-report long prompts. Converted to USD/MTok using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (read 2026-12-29): ERNIE 5.1, CNY per 1M tokens, 4/18 up to 32k and 6/22 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "ernie-5.1",
       "modelFamily": "ernie",
@@ -150771,12 +150785,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T09:59:30Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -150860,12 +150881,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0-thinking-exp: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T09:59:30Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -150949,13 +150977,20 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 1.493062,
-          "outputPerMTokUsd": 5.972249
+          "inputPerMTokUsd": 0.894,
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — the ERNIE-5.0 row explicitly includes ERNIE-5.0-Thinking-Latest. Its list rate is CNY 0.006/0.024 per 1K tokens at <=32K and CNY 0.01/0.04 above 32K through 128K. This records the higher CNY 0.01 input / CNY 0.04 output tier. Converted to USD/MTok using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -151063,12 +151098,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0-thinking-preview: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T09:59:30Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -151151,13 +151193,20 @@
       },
       "pricing": {
         "value": {
-          "inputPerMTokUsd": 0.895837,
-          "outputPerMTokUsd": 3.284737
+          "inputPerMTokUsd": 0.596,
+          "outputPerMTokUsd": 2.682,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 0.894,
+              "outputPerMTokUsd": 3.278
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ERNIE-5.1 online list rate is CNY 0.004/0.018 per 1K tokens at <=32K and CNY 0.006/0.022 above 32K through 128K. This records the higher CNY 0.006 input / CNY 0.022 output tier. Converted to USD/MTok using the ECB 2026-09-18 reference rates (EUR 1 = USD 1.1460; CNY 7.6755): https://www.ecb.europa.eu/stats/shared/pdf/eurofxref.pdf?57eae2dc36bcb4af234d5e0b7e1a28c3= (retrieved 2026-09-19).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-19T00:00:00Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (read 2026-12-29): ERNIE 5.1, CNY per 1M tokens, 4/18 up to 32k and 6/22 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate",

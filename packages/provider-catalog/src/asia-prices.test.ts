@@ -60,3 +60,20 @@ describe("Ark", () => {
     expect(catalog.models.find((m) => m.key === "doubao/doubao-seed-evolving")!.pricing!.value.cacheReadPerMTokUsd).toBe(0.02235);
   });
 });
+
+// https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a, CNY at 0.149
+describe("Baidu", () => {
+  test("ERNIE 5 is priced by prompt length", () => {
+    const five: Listed = [0.894, 3.576, [32769, 1.49, 5.96]];
+    const fiveOne: Listed = [0.596, 2.682, [32769, 0.894, 3.278]];
+    check({
+      "baidu/ernie-5.0": five,
+      "qianfan/ernie-5.0": five,
+      "qianfan/ernie-5.0-thinking-exp": five,
+      "qianfan/ernie-5.0-thinking-latest": five,
+      "qianfan/ernie-5.0-thinking-preview": five,
+      "baidu/ernie-5.1": fiveOne,
+      "qianfan/ernie-5.1": fiveOne,
+    });
+  });
+});

@@ -51814,12 +51814,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T09:59:30Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -52013,12 +52020,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0-thinking-preview: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T09:59:30Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -52100,12 +52114,19 @@
       "pricing": {
         "value": {
           "inputPerMTokUsd": 0.894,
-          "outputPerMTokUsd": 3.576
+          "outputPerMTokUsd": 3.576,
+          "longContextTiers": [
+            {
+              "minPromptTokens": 32769,
+              "inputPerMTokUsd": 1.49,
+              "outputPerMTokUsd": 5.96
+            }
+          ]
         },
         "source": "official-doc",
-        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a — ernie-5.0-thinking-exp: input CNY 0.006/1k, output CNY 0.024/1k. Input <=32k base tier; >32k: CNY 0.010/0.040 per 1k input/output. USD estimate uses 2026-09-25 CNY/USD 0.1490 (https://www.investing.com/currencies/cny-usd-historical-data).",
-        "confidence": "inferred",
-        "observedAt": "2026-09-25T09:59:30Z"
+        "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"

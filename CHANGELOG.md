@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- Baidu's ERNIE 5.0 and 5.1 are priced by prompt length; most rows charged every prompt at the longer tier.
 - Ark's prices: Seed Evolving at its new list, Seed 2.0's length tiers, and Seed 1.8's output at the rate for an answer over 200 tokens (it was a quarter of that).
 - Alibaba's China prices record the ordinary tier with the longer ones beside it; several rows charged every prompt at the top tier.
 - Alibaba's international prices follow its list again, with each length tier: several rows charged every prompt at the top tier or at older figures, and Qwen3 VL Plus had no price.
