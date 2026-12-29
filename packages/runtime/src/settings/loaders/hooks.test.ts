@@ -121,7 +121,7 @@ describe("pluginHookEntries", () => {
     const parent = mkTemp("winter-hooknone-");
     const root = join(parent, "quiet");
     mkdirSync(root, { recursive: true });
-    expect(pluginHookEntries(loadPlugins([{ type: "local", path: root }]).bundles)).toEqual({ entries: [], rejected: [] });
+    expect(pluginHookEntries(loadPlugins([{ type: "local", path: root }]).bundles)).toEqual({ entries: [], rejected: [], notes: [] });
   });
 });
 

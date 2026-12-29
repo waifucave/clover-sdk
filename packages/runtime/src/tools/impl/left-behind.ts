@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { ToolExecutionContext } from "../registry.ts";
 import { createBackgroundTask, openTaskOutputStream } from "../background-tasks.ts";
 import type { LeftBehind } from "../../sandbox/spawn.ts";
-import { startTracking, updateTask, getTask, listRunningTasks, toBackgroundTasksChangedEntry } from "./background-task-runtime.ts";
+import { startTracking, updateTask, getTask, backgroundTaskSnapshot } from "./background-task-runtime.ts";
 
 /** What the result and the task say about a process that got out from under the holder. */
 const ESCAPED_NOTE = "one of them got out from under the process holder (it disclaimed its responsibility and started a session of its own): it stays inside the sandbox, but task_stop cannot stop it, only let go of its output";
@@ -49,7 +49,7 @@ export function adoptLeftBehind(left: LeftBehind, input: { command: string; desc
   if (ctx.hostOnlyShellTasks) task.hostOnly = true;
   const changed = () => {
     try {
-      ctx.emitFrame({ type: "system", subtype: "background_tasks_changed", tasks: listRunningTasks().map(toBackgroundTasksChangedEntry), uuid: randomUUID(), session_id: ctx.sessionId });
+      ctx.emitFrame({ type: "system", subtype: "background_tasks_changed", tasks: backgroundTaskSnapshot(ctx.sessionId), uuid: randomUUID(), session_id: ctx.sessionId });
     } catch {
       /* a torn-down session's emitFrame must never throw out of here */
     }

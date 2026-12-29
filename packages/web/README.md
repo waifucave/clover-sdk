@@ -74,7 +74,8 @@ with that appearance's text (link and image syntax and `**` removed; trimmed, at
 link falls back to its `title`, then its `aria-label`). At most 500 links (`WEB_PAGE_MAX_LINKS`). Anchors inside `script`,
 `svg`, `template` and the other discarded subtrees are not links. A page served from `cache` keeps both
 (an HTML entry stored without links -- by 0.0.58, or by a cache that drops unknown fields -- is
-treated as a miss and fetched again).
+treated as a miss and fetched again). A cut entry without `cutAt` is one too, unless its text shows that
+the call would get no more.
 `convertFetchedHtmlPage(html)` is the conversion alone: `convertFetchedHtml`'s text, the title and the
 raw `anchors` (unresolved, repeats included).
 
@@ -99,7 +100,7 @@ Nothing here throws for an expected failure: every refusal and every network out
 | `maxRedirects` | 10 | Then `too_many_redirects`. A non-negative integer; values above `WEB_FETCH_MAX_REDIRECTS_CEILING` (20, exported) are clamped to it, and a non-integer, negative or non-finite value uses the default. |
 | `blockedDomains` | `[]` | Hosts never fetched on any hop (suffix match on a label boundary: `example.com` blocks `docs.example.com`, not `notexample.com`). |
 | `userAgent` | `winter-web (+https://github.com/waifucave/clover-sdk)` | |
-| `cache` (`fetchWebPage` only) | none | Any `WebFetchCache` (`get`/`set`, sync or async). `MemoryWebFetchCache` is a TTL (15 min) + byte-weighted LRU (50 MiB). A cache that throws, or does not answer within `timeoutMs` or before the `signal`, is a miss. |
+| `cache` (`fetchWebPage` only) | none | Any `WebFetchCache` (`get`/`set`, sync or async). `MemoryWebFetchCache` is a TTL (15 min) + byte-weighted LRU (50 MiB). A cache that throws, or does not answer within `timeoutMs` or before the `signal`, is a miss. A page stored whole is served whatever the limits; one that was cut short (`truncated`) is fetched again when the call allows more than it was cut at (the entry's `cutAt`). |
 | `binary` (`fetchWebPage` only) | `"flag"` | `"bytes"` returns a binary body as `bytes`. |
 | `resolveHost`, `transport`, `connectBudgetMs` | system resolver, `node:http(s)`, 10 s | Advanced; tests use them. A custom `transport` is only ever handed validated addresses. |
 
@@ -262,7 +263,10 @@ const video = await viaYtDlp(ctx, videoPageUrl, {}, { programs: () => myPrograms
   nothing is tried); the helper programs (`programs: () => Programs | undefined`); its own words (`words`).
 - **What it keeps, unchanged from MOSS.** Every address is upgraded to https and checked against the
   unfetchable list and the blocked domains before any request, a playlist's every part and a page's every
-  media address included. A save is refused or stopped when the temp folder's disk would have under 2 GB.
+  media address included. A save is refused or stopped when the temp folder's disk would have under 2 GB:
+  looked at before it starts (against its size, when that is known) and as it is written. For a yt-dlp or WeChat video
+  that is every second, with the room yt-dlp's merge will take counted; a step of its own that yt-dlp has handed to
+  ffmpeg runs to its end.
   Download jobs remove only the paths they recorded, each after an `lstat` and never through a link.
   A run kills only the child it started.
 - **Results.** A saved file is `{ link: { type: "resource_link", uri, name, mimeType }, kind, type, bytes,

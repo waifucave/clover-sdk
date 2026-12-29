@@ -413,13 +413,13 @@ describe("the per-call search cap", () => {
 // =====================================================================================================
 
 describe("quota exhausted", () => {
-  test("no key configured -> a typed, actionable result naming how to fix it -- never an error, never a throw", async () => {
+  test("no key configured -> a typed, actionable error result naming how to fix it, never a throw", async () => {
     await withExaFixture({ gate: () => tooManyRequests() }, async (fixture) => {
       const state = createExaBackendState();
       const ctx = makeCtx("q-no-key");
       runtimeWith("q-no-key", scriptedProvider([call1Turn(), { kind: "text", text: "done" }]));
       const result = await run({ query: "qq" }, ctx, { fixture, state });
-      expect(result.isError).toBeUndefined();
+      expect(result.isError).toBe(true);
       expect(result.output.toLowerCase()).toContain("key");
       expect(result.output.toLowerCase()).toContain("add");
       expect(result.output).toContain("Web search error: quota-exhausted");
@@ -455,6 +455,7 @@ describe("zero successful searches", () => {
       const result = await run({ query: "qq" }, ctx, { fixture, state });
       expect(result.output).toContain("Web search error: backend-error");
       expect(result.output).not.toContain("Links: ");
+      expect(result.isError).toBe(true);
     });
   });
 

@@ -1,4 +1,5 @@
 import { timeLimitWords } from "../../duration-words.ts";
+import { workingFolderGone } from "../working-folder.ts";
 import { MONITOR_PERSISTENT_TIMEOUT_MS as PERSISTENT_STAND_IN_TIMEOUT_MS } from "../../sandbox/execution-limits.ts";
 // Task 3 (Lane C): Monitor (WS-06 §3.2). Exactly one of `command`/`ws`; ALWAYS returns immediately
 // with `{taskId, timeoutMs, persistent?}` -- unlike Bash, Monitor has no non-backgrounded shape at
@@ -26,7 +27,7 @@ import { createBackgroundTask, openTaskOutputStream } from "../background-tasks.
 import { runCommand, resolveExecutionPath, commandSandboxAvailable, sandboxUnavailableMessage, SandboxUnavailableError } from "../../sandbox/spawn.ts";
 import { WriteRootChangedError } from "../../sandbox/linux-bwrap.ts";
 import { SandboxConfigError, resolveNetworkPosture, type SandboxBrand } from "../../sandbox/profile.ts";
-import { startTracking, updateTask, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
+import { ENDS_WITH_YOUR_REPLY_NOTE, startTracking, updateTask, getTask, backgroundTaskSnapshot, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
 import { createMonitorEventRelay } from "../../subagents/notification-queue.ts";
 import { type GlobDenyEntry } from "../../permissions/file-rules.ts";
 import { sandboxRunInputs, withPerCommandSandbox } from "../sandbox-run-inputs.ts";
@@ -85,8 +86,8 @@ function parseMonitorInput(input: unknown): MonitorInput | { error: string } {
   };
 }
 
-function formatMonitorResult(taskId: string, timeoutMs: number, persistent: boolean): string {
-  return JSON.stringify({ taskId, timeoutMs, ...(persistent ? { persistent: true } : {}) });
+function formatMonitorResult(taskId: string, timeoutMs: number, persistent: boolean, agentId: string | undefined): string {
+  return JSON.stringify({ taskId, timeoutMs, ...(persistent ? { persistent: true } : {}), ...(agentId !== undefined ? { note: ENDS_WITH_YOUR_REPLY_NOTE } : {}) });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -282,7 +283,7 @@ async function runMonitorCommand(input: MonitorInput & { command: string }, ctx:
   ctx.emitFrame({
     type: "system",
     subtype: "background_tasks_changed",
-    tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+    tasks: backgroundTaskSnapshot(ctx.sessionId),
     uuid: randomUUID(),
     session_id: ctx.sessionId,
   });
@@ -312,7 +313,7 @@ async function runMonitorCommand(input: MonitorInput & { command: string }, ctx:
         ctx.emitFrame({
           type: "system",
           subtype: "background_tasks_changed",
-          tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+          tasks: backgroundTaskSnapshot(ctx.sessionId),
           uuid: randomUUID(),
           session_id: ctx.sessionId,
         });
@@ -336,7 +337,7 @@ async function runMonitorCommand(input: MonitorInput & { command: string }, ctx:
     },
   );
 
-  return { output: formatMonitorResult(taskId, input.timeout_ms, input.persistent) };
+  return { output: formatMonitorResult(taskId, input.timeout_ms, input.persistent, ctx.agentId) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -552,7 +553,7 @@ export async function connectMonitorWs(
       ctx.emitFrame({
         type: "system",
         subtype: "background_tasks_changed",
-        tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+        tasks: backgroundTaskSnapshot(ctx.sessionId),
         uuid: randomUUID(),
         session_id: ctx.sessionId,
       });
@@ -644,12 +645,12 @@ export async function connectMonitorWs(
   ctx.emitFrame({
     type: "system",
     subtype: "background_tasks_changed",
-    tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+    tasks: backgroundTaskSnapshot(ctx.sessionId),
     uuid: randomUUID(),
     session_id: ctx.sessionId,
   });
 
-  return { output: formatMonitorResult(taskId, timeoutMs, persistent) };
+  return { output: formatMonitorResult(taskId, timeoutMs, persistent, ctx.agentId) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -659,7 +660,11 @@ export const monitorExecutor: ToolExecutor = {
   async execute(input, ctx) {
     const parsed = parseMonitorInput(input);
     if ("error" in parsed) return { output: `Error: ${parsed.error}`, isError: true };
-    if (parsed.command !== undefined) return runMonitorCommand(parsed as MonitorInput & { command: string }, ctx);
+    if (parsed.command !== undefined) {
+      const gone = workingFolderGone(ctx);
+      if (gone !== undefined) return gone;
+      return runMonitorCommand(parsed as MonitorInput & { command: string }, ctx);
+    }
     return runMonitorWs(parsed as MonitorInput & { ws: { url: string; protocols?: string[] } }, ctx);
   },
 };

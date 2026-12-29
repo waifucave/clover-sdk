@@ -118,7 +118,8 @@ export interface ChildHandle {
   steer(msg: GlobalAgentMessage): Promise<DeliveryOutcome>;
   resume(msg: GlobalAgentMessage): Promise<DeliveryOutcome>;
   result(): Promise<ChildResult>;
-  stop(): Promise<void>;
+  /** `because`: what the stopped run's result says, where it is not that somebody asked for it. */
+  stop(because?: string): Promise<void>;
   /**
    * Review r1 finding 4: the CURRENT generation's live usage counters (the same numbers
    * `ChildResult.usage` settles with). Optional -- a hand-built test handle has none. The agent
@@ -146,6 +147,8 @@ export interface SpawnChildRequest {
   definition?: ResolvedAgentDefinition;
   fork?: true;
   prompt: string;
+  /** The task description the caller gave, for the report of a later resumed run. Not stored. */
+  description?: string;
   model?: string;
   runInBackground: boolean;
   isolation?: "worktree";
@@ -313,6 +316,15 @@ export interface ChildEngineDeps {
 // are themselves built fresh per run, immediately below this seam's own call site in engine.ts) --
 // never a bare, run-independent `ChildEngineDeps` singleton the way `registerTool`/`replaceExecutor`
 // are (those describe a process-wide CATALOG; a child's own spawn deps are session-scoped).
+/** One resumed run of a child, as its parent follows it. */
+export interface ResumedRun {
+  /** The task this run is: what TaskStop and TaskOutput take. */
+  taskId: string;
+  onProgress(progress: ChildTaskProgress): void;
+  /** Called once, when the run is over. */
+  settled(result: ChildResult): void;
+}
+
 export interface ChildEngineRunContext {
   // The OWNING top-level session id -- identical at every nesting level, because (Phase 4 fix wave,
   // I1) a child engine's own `RuntimeConfig.sessionId` IS this value: WS-10 addressing has one
@@ -373,6 +385,12 @@ export interface ChildEngineRunContext {
    * the owning run's cost ledger. Separate because a price is per MODEL and the token roll-up carries
    * no model key. Without it a subagent's spend was invisible to `total_cost_usd` and `maxBudgetUsd`.
    */
+  /**
+   * A finished child runs again (`ChildHandle.resume`). Called just before the new generation starts, so what it
+   * returns is in place before the child's first frame: the run's own task row, its progress and its report to the
+   * parent. Absent for a hand-built run context: the resumed run is then followed by its forwarded frames alone.
+   */
+  onChildResumed?(handle: ChildHandle, prompt: string): ResumedRun | undefined;
   recordDescendantCost?(entry: import("../engine.ts").PricedGenerationEntry): void;
   /**
    * Has the OWNING run (or any run above it) crossed its `maxBudgetUsd`? The child engine ORs this

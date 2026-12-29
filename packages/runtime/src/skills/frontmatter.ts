@@ -53,12 +53,12 @@ export const SKILL_TRUNCATION_MARKER = "\n[…truncated]";
  * index, not to protect the read.
  */
 export function skillNameError(name: string): string | null {
-  return SKILL_NAME_PATTERN.test(name) ? null : `invalid skill name "${name}"`;
+  return SKILL_NAME_PATTERN.test(name) ? null : `invalid skill name "${name}": a skill name is 1-64 lowercase letters, digits and hyphens, starting with a letter or digit`;
 }
 
 /** `null` when the plugin name is legal (the leading-dot form included). */
 export function pluginNameError(name: string): string | null {
-  return PLUGIN_NAME_PATTERN.test(name) ? null : `invalid plugin name "${name}"`;
+  return PLUGIN_NAME_PATTERN.test(name) ? null : `invalid plugin name "${name}": a plugin name is 1-64 lowercase letters, digits and hyphens, starting with a letter or digit, with one leading dot allowed`;
 }
 
 export interface ParsedSkillFile {
@@ -81,6 +81,56 @@ export function capBytes(s: string, maxBytes: number): string {
 }
 
 /**
+ * The `key: value` lines of a frontmatter block, each with its whole value: one written as a block (`|`
+ * keeps its line breaks, `>` joins its lines) or carried on over more-indented lines is gathered from those
+ * lines, and one pair of surrounding quotes is taken off. A key nested under another (`author` under
+ * `metadata:`) is an entry too, placed before the keys of the level above it: a caller that keeps the last
+ * entry of a name takes the outermost one, and the nested one only when there is no other. A key left empty
+ * is placed before all of them, so it hides none. The lines of a block value are text, never keys. This is a
+ * reader of flat `key: value` frontmatter, not a YAML parser: anything else is passed over.
+ */
+export function frontmatterEntries(fm: string): Array<[key: string, value: string]> {
+  const lines = fm.split("\n").map((raw) => {
+    const line = raw.replace(/\r$/, "");
+    const text = line.trim();
+    return { text, indent: line.length - line.trimStart().length, key: /^([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)$/.exec(text) };
+  });
+  const empty: Array<[string, string]> = [];
+  const out: Array<[string, string]> = [];
+  const read = (from: number, to: number): void => {
+    const entries: Array<[string, string]> = [];
+    for (let i = from; i < to; ) {
+      const { key, indent } = lines[i]!;
+      if (!key) {
+        i++;
+        continue;
+      }
+      let next = i + 1;
+      while (next < to && (lines[next]!.text === "" || lines[next]!.indent > indent)) next++;
+      let value = key[2]!.trim();
+      const block = /^([|>])[+-]?$/.exec(value);
+      if (block) {
+        value = lines.slice(i + 1, next).map(line => line.text).join(block[1] === "|" ? "\n" : " ").trim();
+      } else {
+        // Plain continuations end at the first nested key. The key and its
+        // children are still read independently with the usual precedence.
+        let end = i + 1;
+        while (end < next && !lines[end]!.key) end++;
+        const more = lines.slice(i + 1, end).map(line => line.text);
+        value = [value, ...more].filter(Boolean).join(" ");
+        read(end, next);
+      }
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+      entries.push([key[1]!, value]);
+      i = next;
+    }
+    for (const entry of entries) (entry[1] === "" ? empty : out).push(entry);
+  };
+  read(0, lines.length);
+  return [...empty, ...out];
+}
+
+/**
  * Parse a SKILL.md's raw text. `null` for anything that is not a usable skill: no leading fence, or
  * an unterminated fence.
  *
@@ -93,9 +143,12 @@ export function capBytes(s: string, maxBytes: number): string {
  * sees the name, and `renderSkillListingLine` already prints a name-only line for an empty
  * description).
  *
- * The fence must start at byte 0 -- a `---` deeper in the file is body text, never frontmatter.
+ * The fence must start at byte 0 (after one optional byte-order mark) -- a `---` deeper in the file
+ * is body text, never frontmatter.
  */
-export function parseSkillFile(raw: string, fallbackName: string): ParsedSkillFile | null {
+export function parseSkillFile(file: string, fallbackName: string): ParsedSkillFile | null {
+  // Exactly one leading byte-order mark is skipped when looking for the fence.
+  const raw = file.charCodeAt(0) === 0xfeff ? file.slice(1) : file;
   if (!raw.startsWith("---")) return null;
   const end = raw.indexOf("\n---", 3);
   if (end < 0) return null;
@@ -109,13 +162,9 @@ export function parseSkillFile(raw: string, fallbackName: string): ParsedSkillFi
   const body = (eol === -1 ? "" : afterFence.slice(eol + 1)).replace(/^\r?\n/, "");
   let description = "";
   let author = "";
-  for (const line of fm.split("\n")) {
-    const m = /^\s*(description|author)\s*:\s*(.*)$/.exec(line);
-    if (!m) continue;
-    let v = m[2]!.trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
-    if (m[1] === "description") description = v;
-    else author = v;
+  for (const [key, value] of frontmatterEntries(fm)) {
+    if (key === "description") description = value;
+    else if (key === "author") author = value;
   }
   return {
     name: fallbackName,

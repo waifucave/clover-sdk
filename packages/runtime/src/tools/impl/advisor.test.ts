@@ -66,6 +66,18 @@ describe("advisor (task-7 brief, R3-2/R3-3)", () => {
     expect(result.output).toContain("catalog lookup failed");
   });
 
+  test("a reviewer that never answers ends at the time limit as an error result, and its request is stopped", async () => {
+    let asked: AbortSignal | undefined;
+    const executor = createAdvisorExecutor({
+      transcriptSource: { getEntries: () => [] },
+      resolveReviewer: () => ({ model: "slow", provider: { generate: (request) => { asked = request.signal; return new Promise(() => {}); } } }),
+      timeoutMs: 50,
+    });
+    const result = await executor.execute({}, makeCtx());
+    expect(result).toEqual({ output: "Error: advisor's reviewer model failed: it gave no answer within 0.05 seconds", isError: true });
+    expect(asked?.aborted).toBe(true);
+  });
+
   test("transcriptSource throwing is caught as an ordinary tool error", async () => {
     const reviewer: ResolvedReviewer = { provider: textProvider("advice"), model: "reviewer-model-x" };
     const executor = createAdvisorExecutor({
@@ -145,7 +157,7 @@ describe("advisor (task-7 brief, R3-2/R3-3)", () => {
     await entered;
     controller.abort();
     const result = await running;
-    expect(seenSignal).toBe(controller.signal);
+    expect(seenSignal?.aborted).toBe(true);
     expect(seenSignal?.aborted).toBe(true);
     expect(result.isError).toBe(true);
   });

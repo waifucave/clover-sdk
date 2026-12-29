@@ -112,6 +112,13 @@ describe("loadPlugins: naming", () => {
     expect(loadPlugins([{ type: "local", path: root }]).rejected[0]!.kind).toBe("invalid-name");
   });
 
+  test("a plugin name with uppercase letters is refused with the rule a plugin name has to follow", () => {
+    const root = plugin({ manifestDir: WINTER_PLUGIN_MANIFEST_DIR, manifest: { name: "MyPlugin" } });
+    expect(loadPlugins([{ type: "local", path: root }]).rejected).toEqual([
+      { path: root, kind: "invalid-name", reason: 'invalid plugin name "MyPlugin": a plugin name is 1-64 lowercase letters, digits and hyphens, starting with a letter or digit, with one leading dot allowed' },
+    ]);
+  });
+
   test("`.winter` as a plugin root qualifies its skills `.winter:<skill>` on BOTH branches", () => {
     const parent = mkTemp("winter-dotwinter-");
     const root = join(parent, ".winter");
@@ -128,6 +135,13 @@ describe("loadPlugins: naming", () => {
 });
 
 describe("loadPlugins: aggregation with resolved absolute paths", () => {
+  test("a command file saved with a byte-order mark keeps its description", () => {
+    const root = plugin();
+    write(join(root, "commands", "deploy.md"), "\uFEFF---\ndescription: deploys\n---\n\nDeploy $ARGUMENTS");
+    const bundle = loadPlugins([{ type: "local", path: root }]).bundles[0]!;
+    expect(bundle.commands[0]!.description).toBe("deploys");
+  });
+
   test("skills, commands, agents and MCP servers are all collected", () => {
     const root = plugin();
     const bundle = loadPlugins([{ type: "local", path: root }]).bundles[0]!;
@@ -148,6 +162,54 @@ describe("loadPlugins: aggregation with resolved absolute paths", () => {
     }
   });
 
+  test("a plugin command and a plugin skill saved with CRLF line endings keep their descriptions", () => {
+    const root = join(mkTemp("winter-plugin-crlf-"), "crlf-plugin");
+    write(join(root, "commands", "tidy.md"), "---\r\ndescription: tidies notes\r\nargument-hint: <folder>\r\n---\r\n\r\nTidy $ARGUMENTS");
+    write(join(root, "skills", "sort", "SKILL.md"), "---\r\ndescription: sorts notes\r\n---\r\n\r\nSort the notes.");
+    const bundle = loadPlugins([{ type: "local", path: root }]).bundles[0]!;
+    expect(bundle.commands[0]).toMatchObject({ name: "tidy", description: "tidies notes", argumentHint: "<folder>" });
+    expect(bundle.skills[0]).toMatchObject({ name: "sort", description: "sorts notes" });
+  });
+
+  test("a plugin manifest that starts with a byte-order mark is read like one without", () => {
+    const root = join(mkTemp("winter-plugin-bom-"), "dir-name");
+    write(join(root, WINTER_PLUGIN_MANIFEST_DIR, "plugin.json"), "\uFEFF" + JSON.stringify({ name: "marked", version: "1.2.3" }));
+    const result = loadPlugins([{ type: "local", path: root }]);
+    expect(result.rejected).toEqual([]);
+    expect(result.bundles[0]).toMatchObject({ name: "marked", version: "1.2.3" });
+  });
+
+  test("a plugin command that starts with a byte-order mark keeps its description", () => {
+    const root = join(mkTemp("winter-plugin-bom-"), "marked");
+    write(join(root, "commands", "tidy.md"), "\uFEFF---\ndescription: tidies notes\n---\n\nTidy $ARGUMENTS");
+    expect(loadPlugins([{ type: "local", path: root }]).bundles[0]!.commands[0]).toMatchObject({ name: "tidy", description: "tidies notes" });
+  });
+
+  test("a plugin skill that starts with a byte-order mark is loaded", () => {
+    const root = join(mkTemp("winter-plugin-bom-"), "marked");
+    write(join(root, "skills", "sort", "SKILL.md"), "\uFEFF---\ndescription: sorts notes\n---\n\nSort the notes.");
+    expect(loadPlugins([{ type: "local", path: root }]).bundles[0]!.skills[0]).toMatchObject({ name: "sort", description: "sorts notes" });
+  });
+
+  test("a plugin `.mcp.json` that starts with a byte-order mark contributes its servers", () => {
+    const root = join(mkTemp("winter-plugin-bom-"), "marked");
+    write(join(root, ".mcp.json"), "\uFEFF" + JSON.stringify({ mcpServers: { tools: { command: "tools-server" } } }));
+    expect(loadPlugins([{ type: "local", path: root }]).bundles[0]!.mcpServers).toEqual({ tools: { command: "tools-server" } });
+  });
+
+  test("a plugin `hooks/hooks.json` that starts with a byte-order mark contributes its hooks", () => {
+    const root = join(mkTemp("winter-plugin-bom-"), "marked");
+    write(join(root, "hooks", "hooks.json"), "\uFEFF" + JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] } }));
+    expect(loadPlugins([{ type: "local", path: root }]).bundles[0]!.hooks).toEqual({ SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] });
+  });
+
+  test("a plugin command file whose name holds whitespace is not listed; ordinary ones still are", () => {
+    const root = plugin({ manifestDir: WINTER_PLUGIN_MANIFEST_DIR, manifest: { commands: ["./commands", "./extra/Sort Notes.md"] } });
+    write(join(root, "commands", "My Command.md"), "---\ndescription: tidies notes\n---\nTidy the notes.");
+    write(join(root, "extra", "Sort Notes.md"), "Sort the notes.");
+    expect(loadPlugins([{ type: "local", path: root }]).bundles[0]!.commands.map((c) => c.name)).toEqual(["deploy"]);
+  });
+
   test("a plugin with none of the optional subdirectories loads as an empty bundle, not an error", () => {
     const parent = mkTemp("winter-plugin-bare-");
     const root = join(parent, "bare");
@@ -164,6 +226,44 @@ describe("loadPlugins: aggregation with resolved absolute paths", () => {
     write(join(root, ".mcp.json"), JSON.stringify({ mcpServers: { shared: { command: "from-file" }, other: { command: "f" } } }));
     const bundle = loadPlugins([{ type: "local", path: root }]).bundles[0]!;
     expect(bundle.mcpServers).toEqual({ shared: { command: "from-manifest" }, only: { command: "m" }, other: { command: "f" } });
+  });
+
+  test("a plugin `.mcp.json` that is not valid JSON is reported, and the rest of the plugin still loads", () => {
+    const root = plugin();
+    const path = write(join(root, ".mcp.json"), "{ tools: ");
+    const result = loadPlugins([{ type: "local", path: root }]);
+    expect(result.rejected).toEqual([]);
+    expect(result.bundles[0]!.mcpServers).toEqual({});
+    expect(result.bundles[0]!.skills).toHaveLength(1);
+    expect(result.componentFileWarnings).toHaveLength(1);
+    expect(result.componentFileWarnings![0]).toStartWith('plugin "my-plugin"\'s .mcp.json is not valid JSON, so no MCP servers were loaded from it: ');
+    expect(result.componentFileWarnings![0]).toEndWith(` -- ${path}`);
+  });
+
+  test("a plugin `.mcp.json` that is not a JSON object is reported", () => {
+    const root = plugin();
+    const path = write(join(root, ".mcp.json"), JSON.stringify(["tools"]));
+    const result = loadPlugins([{ type: "local", path: root }]);
+    expect(result.bundles[0]!.mcpServers).toEqual({});
+    expect(result.componentFileWarnings).toEqual([`plugin "my-plugin"'s .mcp.json must contain a JSON object, got an array, so no MCP servers were loaded from it -- ${path}`]);
+  });
+
+  test("a manifest `mcpServers` that is not an object is reported, and the plugin's `.mcp.json` still contributes", () => {
+    const root = plugin({ manifestDir: WINTER_PLUGIN_MANIFEST_DIR, manifest: { mcpServers: ["tools"] } });
+    const result = loadPlugins([{ type: "local", path: root }]);
+    expect(result.bundles[0]!.mcpServers).toEqual({ tools: { command: "tools-server" } });
+    expect(result.componentFileWarnings).toEqual(['plugin "my-plugin"\'s manifest "mcpServers" must be an object of server name to config, got an array -- ignoring it']);
+  });
+
+  test("a plugin skill whose SKILL.md has no frontmatter is reported, and the plugin's other skills still load", () => {
+    const root = plugin();
+    const path = write(join(root, "skills", "notes", "SKILL.md"), "Keep the notes tidy.");
+    mkdirSync(join(root, "skills", "empty-dir"));
+    const result = loadPlugins([{ type: "local", path: root }]);
+    expect(result.bundles[0]!.skills.map((s) => s.name)).toEqual(["ship"]);
+    expect(result.componentFileWarnings).toEqual([
+      `plugin "my-plugin"'s skill "notes" was not loaded: no usable frontmatter: a SKILL.md needs a \`---\` fence at the very top of the file, closed by another \`---\` line -- ${path}`,
+    ]);
   });
 
   test("`skipMcpDiscovery` loads everything EXCEPT the MCP servers (sdk.d.ts:4609)", () => {
@@ -973,6 +1073,15 @@ describe("the producers T8 wires", () => {
     expect(agentFileRejections[0]!.source).toBe("plugin");
     expect(agentFileRejections[0]!.filePath).toEndWith(join("agents", "broken-no-name.md"));
     expect(agentFileRejections[0]!.reason).toContain('"name"');
+  });
+
+  test("a plugin agent file with an unclosed frontmatter block is reported with its own remedy", () => {
+    const root = plugin();
+    write(join(root, "agents", "open-block.md"), "---\nname: open-block\ndescription: Answers questions.\n\nAnswer briefly.\n");
+    const { agentFileRejections } = loadPlugins([{ type: "local", path: root }]);
+    expect(agentFileRejections).toHaveLength(1);
+    expect(agentFileRejections[0]!.reason).toBe('the frontmatter block starting with "---" has no closing "---"');
+    expect(agentFileRejections[0]!.fix).toBe('add a line holding only "---" after the last frontmatter field');
   });
 
   test("`pluginSkillContributions` / `pluginCommandContributions` feed the index and the resolver with BARE names", () => {

@@ -507,7 +507,23 @@ async function resolvePluginSourcePath(o: PluginManagerOptions, name: string, ma
   return { installPath, version: entry.version };
 }
 
+let lastChange: Promise<unknown> = Promise.resolve();
+/**
+ * Each change below reads `installed_plugins.json` (and a settings file), then writes it whole. Changes asked for together
+ * in one process run one after another, so each reads what the one before it wrote. Between PROCESSES the last writer
+ * still wins, as the file's own section above says.
+ */
+function oneAtATime<T>(change: () => Promise<T>): Promise<T> {
+  const mine = lastChange.then(change);
+  lastChange = mine.catch(() => {}); // one that is refused does not refuse the next
+  return mine;
+}
+
 export async function installPlugin(o: PluginManagerOptions, spec: string, scope: PluginScope): Promise<InstalledPlugin> {
+  return oneAtATime(() => installPluginNow(o, spec, scope));
+}
+
+async function installPluginNow(o: PluginManagerOptions, spec: string, scope: PluginScope): Promise<InstalledPlugin> {
   const { name, marketplace } = parseSpec(spec);
   // Pre-flight, before ANYTHING is written (controller fix round 1, finding 1): the record below
   // lands in installed_plugins.json first and `setEnabledInSettings` runs after it, so a settings
@@ -534,6 +550,10 @@ export async function installPlugin(o: PluginManagerOptions, spec: string, scope
 }
 
 export async function uninstallPlugin(o: PluginManagerOptions, spec: string, scope: PluginScope): Promise<void> {
+  return oneAtATime(() => uninstallPluginNow(o, spec, scope));
+}
+
+async function uninstallPluginNow(o: PluginManagerOptions, spec: string, scope: PluginScope): Promise<void> {
   const { name, marketplace } = parseSpec(spec);
   const key = keyFor(name, marketplace);
   // Pre-flight, before ANYTHING is written (controller fix round 2, out-of-scope finding from the
@@ -561,6 +581,10 @@ export async function uninstallPlugin(o: PluginManagerOptions, spec: string, sco
 }
 
 export async function setPluginEnabled(o: PluginManagerOptions, spec: string, scope: PluginScope, enabled: boolean): Promise<void> {
+  return oneAtATime(() => setPluginEnabledNow(o, spec, scope, enabled));
+}
+
+async function setPluginEnabledNow(o: PluginManagerOptions, spec: string, scope: PluginScope, enabled: boolean): Promise<void> {
   const { name, marketplace } = parseSpec(spec);
   const key = keyFor(name, marketplace);
   const file = await readInstalledPluginsFile(o);
@@ -571,6 +595,10 @@ export async function setPluginEnabled(o: PluginManagerOptions, spec: string, sc
 }
 
 export async function updatePlugin(o: PluginManagerOptions, spec: string): Promise<InstalledPlugin> {
+  return oneAtATime(() => updatePluginNow(o, spec));
+}
+
+async function updatePluginNow(o: PluginManagerOptions, spec: string): Promise<InstalledPlugin> {
   const { name, marketplace } = parseSpec(spec);
   const key = keyFor(name, marketplace);
   const file = await readInstalledPluginsFile(o);

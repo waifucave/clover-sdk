@@ -78,7 +78,7 @@ import { hostCodePathAllowed, readAllowBelow } from "../../sandbox/host-code-pro
 // component) rather than added as a second, redundant hardcoded check.
 import "../descriptors/index.ts";
 import { readFileSync, statSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { replaceExecutor, type ToolExecutionContext, type ToolExecutor, type ToolResultPayload } from "../registry.ts";
 import { emptyPathSet, type ExtractedPaths } from "../paths-seam.ts";
 import { scanReadableFiles } from "../safe-glob-scan.ts";
@@ -338,7 +338,9 @@ async function discoverCandidateFiles(searchRoot: string, globPattern: string, c
   const rules = await loadGitignoreRules(searchRoot, ctx);
   const out: string[] = [];
   const extra = ctx.sandboxSettings?.filesystem?.denyRead?.length ? (path: string) => hostCodePathAllowed(path, "read", ctx.sandboxSettings, ctx.cwd) : undefined;
-  for (const p of await scanReadableFiles(globPattern, searchRoot, false, extra, extra === undefined ? undefined : (dir) => readAllowBelow(dir, ctx.sandboxSettings, ctx.cwd))) {
+  // Native glob scans and file-by-file walks must apply the same exclusion.
+  const exclude = globPattern.startsWith("!") ? new Bun.Glob(globPattern.slice(1)) : undefined;
+  for (const p of await scanReadableFiles(exclude ? "**/*" : globPattern, searchRoot, false, extra, extra === undefined ? undefined : (dir) => readAllowBelow(dir, ctx.sandboxSettings, ctx.cwd))) {
     // Same absolute-yield quirk as Glob's own scan() (see glob.ts's header): join only a RELATIVE
     // match onto searchRoot. Either way, the gitignore matcher needs a path relative to searchRoot
     // (every compiled rule is anchored that way) -- computed via `relative()` from the final
@@ -347,6 +349,7 @@ async function discoverCandidateFiles(searchRoot: string, globPattern: string, c
     // against its own full absolute string.
     const abs = isAbsolute(p) ? resolve(p) : resolve(searchRoot, p);
     const relPosix = relative(searchRoot, abs).split(sep).join("/");
+    if (exclude?.match(globPattern.includes("/") ? relPosix : basename(abs))) continue;
     if (isIgnored(relPosix, rules)) continue;
     out.push(abs);
   }
@@ -507,8 +510,16 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
       // `glob` that would have excluded this exact file, had it been reached via directory
       // traversal, has no effect when the file is named directly.
       candidateFiles = [scanRoot];
+      // The one file asked for, too large to be searched: said as an error. A result with no matches and a count of
+      // skipped files reads as "nothing found".
+      if (st.size > GREP_MAX_FILE_BYTES) {
+        return { output: `Error: ${input.path ?? scanRoot} is ${st.size} bytes, over the ${GREP_MAX_FILE_BYTES / (1024 * 1024)} MB Grep searches in one file, so it was not searched. Search it with a shell command.`, isError: true };
+      }
     } else if (st.isDirectory()) {
-      candidateFiles = await discoverCandidateFiles(scanRoot, input.glob ?? "**/*", ctx);
+      // A `glob` with no folder in it ("*.ts") matches a file's name in every folder, as ripgrep's `--glob` does; one
+      // that names a folder ("src/*.ts") is read from the searched folder.
+      const glob = input.glob === undefined ? "**/*" : input.glob.startsWith("!") || input.glob.includes("/") ? input.glob : `**/${input.glob}`;
+      candidateFiles = await discoverCandidateFiles(scanRoot, glob, ctx);
     } else {
       return { output: `Error: path is neither a file nor a directory: ${input.path ?? scanRoot}`, isError: true };
     }

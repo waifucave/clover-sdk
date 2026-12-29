@@ -87,6 +87,14 @@ function splitFrontmatter(text: string): { block: string; bodyStart: number } | 
   return { block: text.slice(blockStart, close), bodyStart: skipWhitespace(text, close + 3) };
 }
 
+/** True when the text opens a frontmatter block (as `splitFrontmatter` reads an opener) that no later `---` closes. */
+function hasUnclosedFrontmatter(raw: string): boolean {
+  const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  if (!text.startsWith("---")) return false;
+  const lastLf = text.lastIndexOf("\n", skipWhitespace(text, 3) - 1);
+  return lastLf >= 3 && text.indexOf("---", lastLf + 1) === -1;
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -210,7 +218,24 @@ function toEffortValue(raw: unknown): NonNullable<RuntimeAgentDefinition["effort
 // it): a `.md` file with no `name:` line is now a REJECTED file, not a silently-basename-keyed one,
 // exactly matching claude's own posture. `filePath` is carried through for diagnostics only (the
 // rejection reason names it); it is no longer a naming fallback.
-export type ParsedAgentDefinitionResult = { ok: true; name: string; definition: RuntimeAgentDefinition } | { ok: false; filePath: string; reason: string };
+// A rejection whose remedy is not "add the two required fields" carries its own in `fix`; one with
+// no `fix` is a file that really lacks `name:` or `description:`.
+export type ParsedAgentDefinitionResult = { ok: true; name: string; definition: RuntimeAgentDefinition } | { ok: false; filePath: string; reason: string; fix?: string };
+
+/** The remedy for a rejection that names none of its own: the two required frontmatter fields. */
+const DEFAULT_AGENT_REJECTION_FIX = 'add "name:" and "description:" frontmatter';
+
+/** The remedy to print beside a rejected agent file's reason. */
+export function agentDefinitionRejectionFix(rejection: { fix?: string }): string {
+  return rejection.fix ?? DEFAULT_AGENT_REJECTION_FIX;
+}
+
+/** How a frontmatter value that is present but not text reads in a rejection reason. */
+function describeNonText(value: unknown): string {
+  if (Array.isArray(value)) return "a list";
+  if (typeof value === "object") return "a mapping";
+  return `the ${typeof value} ${String(value)}`;
+}
 
 /** A name may not start with `-` (collides with a flag-like spelling) or contain `:` (a Winter/claude reserved separator elsewhere in tool-identity grammar) -- research §A1, verbatim rule. */
 function isValidAgentName(name: string): boolean {
@@ -226,15 +251,30 @@ export function parseAgentDefinitionFile(raw: string, filePath: string): ParsedA
   // `parseFrontmatter` does not trim (claude's frontmatter reading does not either); the trim lives
   // here, in the ONE caller that turns a body into a `prompt`.
   const body = rawBody.trim();
-  if (body.length === 0) return { ok: false, filePath, reason: "no prompt body (the file's content after any frontmatter block is empty)" };
+  if (hasUnclosedFrontmatter(raw)) {
+    return { ok: false, filePath, reason: 'the frontmatter block starting with "---" has no closing "---"', fix: 'add a line holding only "---" after the last frontmatter field' };
+  }
+  if (body.length === 0) {
+    return { ok: false, filePath, reason: "no prompt body (the file's content after any frontmatter block is empty)", fix: "write the agent's instructions below the frontmatter block" };
+  }
 
   // claude parity, TYPE not just presence: a YAML-typed `name: 123`/`description: true` is rejected,
   // as claude rejects it -- `asString` returns
   // `undefined` for anything that isn't a real string (including YAML `null`), so these two checks
   // read identically to the pre-fix-round-2 code, just sourced from a type-narrowed value.
+  // A value that is present but not text is named as such, with its own remedy; only an absent (or
+  // empty) one is reported as missing.
+  for (const field of ["name", "description"] as const) {
+    const value = attrs[field];
+    if (value !== undefined && value !== null && typeof value !== "string") {
+      return { ok: false, filePath, reason: `frontmatter field "${field}" must be text, but is ${describeNonText(value)}`, fix: `put the ${field} in quotes, e.g. ${field}: "${typeof value === "object" ? "..." : String(value)}"` };
+    }
+  }
   const name = asString(attrs["name"]);
   if (name === undefined || name.trim().length === 0) return { ok: false, filePath, reason: 'missing required frontmatter field "name"' };
-  if (!isValidAgentName(name)) return { ok: false, filePath, reason: `invalid agent name "${name}" -- must not start with "-" or contain ":"` };
+  if (!isValidAgentName(name)) {
+    return { ok: false, filePath, reason: `invalid agent name "${name}" -- must not start with "-" or contain ":"`, fix: 'choose a name that does not start with "-" and has no ":" in it' };
+  }
 
   const description = asString(attrs["description"]);
   if (description === undefined || description.trim().length === 0) return { ok: false, filePath, reason: 'missing required frontmatter field "description"' };
@@ -288,6 +328,8 @@ export interface AgentDefinitionRejection {
   source: Exclude<AgentDefinitionSource, "programmatic" | "builtin">;
   filePath: string;
   reason: string;
+  /** The remedy for this reason, when it is not the default one (`agentDefinitionRejectionFix`). */
+  fix?: string;
 }
 
 /**
@@ -312,7 +354,7 @@ export function createAgentDefinitionRejectionReporter(write: (line: string) => 
     if (warnedPaths.has(rejection.filePath)) return;
     warnedPaths.add(rejection.filePath);
     try {
-      write(`winter: agent definition rejected -- ${rejection.filePath} (${rejection.reason}); fix: add "name:" and "description:" frontmatter.\n`);
+      write(`winter: agent definition rejected -- ${rejection.filePath} (${rejection.reason}); fix: ${agentDefinitionRejectionFix(rejection)}.\n`);
     } catch {
       /* a closed/broken stderr must never take agent-definition loading down with it */
     }
@@ -337,7 +379,7 @@ function loadAgentDirectory(dir: string, source: "user" | "project", onReject?: 
       if (parsed.ok) {
         out[parsed.name] = parsed.definition;
       } else {
-        onReject?.({ source, filePath: parsed.filePath, reason: parsed.reason });
+        onReject?.({ source, filePath: parsed.filePath, reason: parsed.reason, ...(parsed.fix !== undefined ? { fix: parsed.fix } : {}) });
       }
     } catch {
       continue; // an unreadable individual file is skipped, never aborts the whole scan

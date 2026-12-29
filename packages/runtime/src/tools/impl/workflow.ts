@@ -18,7 +18,7 @@ import { writeInFolder } from "../no-follow-write.ts";
 import { isAbsolute, join } from "node:path";
 import { replaceExecutor, type ToolExecutionContext, type ToolExecutor, type ToolResultPayload } from "../registry.ts";
 import "../descriptors/workflow.ts"; // self-sufficiency: the "Workflow" stub must be registered before replaceExecutor runs
-import { markTaskHostOnly, startTracking, updateTask, getTask, listRunningTasks, toBackgroundTasksChangedEntry } from "./background-task-runtime.ts";
+import { markTaskHostOnly, startTracking, updateTask, getTask, backgroundTaskSnapshot } from "./background-task-runtime.ts";
 import { renderWorkflowNotification } from "../../subagents/notification-queue.ts";
 import { createBackgroundTask, wireTaskType } from "../background-tasks.ts";
 import { getWorkflowSession, type WorkflowSessionRuntime } from "../../workflows/host-registry.ts";
@@ -248,7 +248,7 @@ function emitBackgroundTasksChanged(ctx: ToolExecutionContext): void {
     subtype: "background_tasks_changed",
     // `toBackgroundTasksChangedEntry` applies `wireTaskType` itself, so a workflow row carries
     // `local_workflow` here with no second literal anywhere in this file.
-    tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+    tasks: backgroundTaskSnapshot(ctx.sessionId),
     uuid: randomUUID(),
     session_id: ctx.sessionId,
   });

@@ -98,19 +98,36 @@ export function renderValue(value: unknown): string {
   }
 }
 
+/** A tool call's answer that knows whether the script ever waited for it (`await`, `.then`, `.catch`, `Promise.all`, ...: each calls `then`). */
+class CallAnswer extends Promise<unknown> {
+  onWaited: (() => void) | undefined;
+  static override get [Symbol.species](): PromiseConstructor {
+    return Promise;
+  }
+  override then<A = unknown, B = never>(onOk?: ((value: unknown) => A | PromiseLike<A>) | null, onError?: ((reason: unknown) => B | PromiseLike<B>) | null): Promise<A | B> {
+    this.onWaited?.();
+    return super.then(onOk, onError);
+  }
+}
+
 export async function runExecWorker(init: ExecWorkerInit, io: ExecWorkerIo): Promise<void> {
   let nextCallId = 1;
   const pending = new Map<number, (response: ExecBridgeResponse) => void>();
+  /** The tool calls whose answer the script never waited for. */
+  const notAwaited = new Set<number>();
   let closed = false;
   const request = (build: (callId: number) => ExecBridgeRequest): Promise<unknown> => {
     if (closed) return Promise.reject(new Error("the script has ended"));
-    const promise = new Promise<unknown>((resolve, reject) => {
-      const callId = nextCallId++;
+    const callId = nextCallId++;
+    const promise = new CallAnswer((resolve, reject) => {
       pending.set(callId, (response) => (response.ok ? resolve(response.value) : reject(new Error(response.error))));
       io.post(build(callId));
     });
     // Marked handled here: a call the script never awaits must not end the worker. An awaited one still throws.
     promise.catch(() => {});
+    // From here on, whoever waits for it is the script.
+    notAwaited.add(callId);
+    promise.onWaited = () => void notAwaited.delete(callId);
     return promise;
   };
 
@@ -221,11 +238,15 @@ export async function runExecWorker(init: ExecWorkerInit, io: ExecWorkerIo): Pro
     generatedImage,
     consoleShim,
   ];
+  const open = (): { open?: number[]; notAwaited?: number[] } => ({
+    ...(pending.size > 0 ? { open: [...pending.keys()] } : {}),
+    ...(notAwaited.size > 0 ? { notAwaited: [...notAwaited] } : {}),
+  });
   try {
     const value = await body(...args);
-    io.post(value === undefined ? { op: "done" } : { op: "done", value: renderValue(value) });
+    io.post({ op: "done", ...(value === undefined ? {} : { value: renderValue(value) }), ...open() });
   } catch (err) {
-    if (err instanceof ExitSignal) io.post({ op: "done" });
+    if (err instanceof ExitSignal) io.post({ op: "done", ...open() });
     else io.post({ op: "error", message: errorText(err) });
   }
 }

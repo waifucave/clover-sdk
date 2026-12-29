@@ -85,6 +85,8 @@ export interface AsyncHookJob {
 export interface FinishedHookProcess {
   exitCode: number | null;
   stdout: string;
+  /** What the process wrote to stderr, when the invoker kept it: the first line goes into the report of a failure. */
+  stderr?: string;
 }
 
 export interface AsyncHookQueue {
@@ -129,6 +131,9 @@ export function finishedOutput(event: HookEvent, finished: FinishedHookProcess):
   return out;
 }
 
+/** How much of a failed hook's first stderr line its report carries. */
+const MAX_FAILURE_LINE_CHARS = 300;
+
 export interface AsyncHookQueueOptions {
   maxRunning?: number;
   maxPending?: number;
@@ -164,6 +169,13 @@ export function createAsyncHookQueue(opts: AsyncHookQueueOptions = {}): AsyncHoo
         if (!running.delete(job) || disposed) return; // disposed: the session is over, nobody is left to tell
         if (timedOut) {
           warn(`winter: async hook ${job.hookName} was killed after ${job.timeoutMs} ms`);
+          return;
+        }
+        // A hook that failed has nothing to say to the model, and says so to the person: its exit code and
+        // the first line it wrote to stderr.
+        if (finished.exitCode !== null && finished.exitCode !== 0) {
+          const firstLine = (finished.stderr ?? "").trim().split("\n", 1)[0]!.slice(0, MAX_FAILURE_LINE_CHARS);
+          warn(`winter: async hook ${job.hookName} failed: it exited with code ${finished.exitCode}${firstLine !== "" ? ` (${firstLine})` : ""}`);
           return;
         }
         const said = finishedOutput(job.event, finished);

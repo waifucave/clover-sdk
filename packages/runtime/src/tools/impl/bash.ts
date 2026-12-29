@@ -34,6 +34,7 @@ import { type GlobDenyEntry } from "../../permissions/file-rules.ts";
 import { buildSandboxChildEnv, computeDenyPaths as sharedComputeDenyPaths, computeWritableRoots as sharedComputeWritableRoots, sandboxRunInputs, withPerCommandSandbox } from "../sandbox-run-inputs.ts";
 import { emptyPathSet, type ExtractedPaths } from "../paths-seam.ts";
 import { buildPwdCaptureScript } from "../bash-pwd-capture.ts";
+import { workingFolderGone } from "../working-folder.ts";
 import {
   runCommand,
   SandboxUnavailableError,
@@ -52,7 +53,7 @@ import { adoptLeftBehind, leftBehindNote } from "./left-behind.ts";
 import { SandboxConfigError, canonicalizePath, resolveNetworkPosture, type SandboxBrand } from "../../sandbox/profile.ts";
 import { WriteRootChangedError } from "../../sandbox/linux-bwrap.ts";
 import { sandboxViolationsNote } from "../../sandbox/violations.ts";
-import { startTracking, updateTask, removeTask, emitTaskNotification, getTask, listRunningTasks, toBackgroundTasksChangedEntry, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
+import { ENDS_WITH_YOUR_REPLY_NOTE, startTracking, updateTask, removeTask, emitTaskNotification, getTask, backgroundTaskSnapshot, killedTaskSummary, resolveBackgroundOutcome, killOrphanedSpawn } from "./background-task-runtime.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Input validation (no zod/validation library is a dependency of this package -- verified before
@@ -336,13 +337,19 @@ function cleanupPwdFile(pwdFile: string): void {
 // ---------------------------------------------------------------------------------------------
 interface CappedOutput {
   text: string;
-  saved?: { path: string; shown: number; total: number };
+  /** The output is longer than what is shown: where all of it is, or why it could not be saved. */
+  saved?: { shown: number; total: number } & ({ path: string } | { notSaved: string });
 }
 
-function persistOverflowOutput(ctx: ToolExecutionContext, stream: "stdout" | "stderr", text: string): string {
+/** The command has ended by now: a failure here (a full disk) is said beside its output, and never stands in for its result. */
+function persistOverflowOutput(ctx: ToolExecutionContext, stream: "stdout" | "stderr", text: string): { path: string } | { notSaved: string } {
   // 0.0.77: the temp folder is the command's own to write, so `bash-output` may be a link it planted: the
   // shared no-follow writer makes the folder and the file and refuses one that lands outside the temp folder.
-  return writeNewFileUnder(ctx.tempDir, ["bash-output", `${randomUUID()}-${stream}.txt`], text);
+  try {
+    return { path: writeNewFileUnder(ctx.tempDir, ["bash-output", `${randomUUID()}-${stream}.txt`], text) };
+  } catch (error) {
+    return { notSaved: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 function capOutput(ctx: ToolExecutionContext, stream: "stdout" | "stderr", raw: string, success: boolean): CappedOutput {
@@ -350,14 +357,14 @@ function capOutput(ctx: ToolExecutionContext, stream: "stdout" | "stderr", raw: 
   if (success) {
     if (raw.length <= INLINE_CAP) return { text: raw };
     const text = raw.slice(0, INLINE_CAP).replace(/[\uD800-\uDBFF]$/, "");
-    return { text, saved: { path: persistOverflowOutput(ctx, stream, raw), shown: text.length, total: raw.length } };
+    return { text, saved: { ...persistOverflowOutput(ctx, stream, raw), shown: text.length, total: raw.length } };
   }
   if (raw.length <= FAILURE_EXCERPT_CHARS * 2) return { text: raw };
-  const persistedPath = persistOverflowOutput(ctx, stream, raw);
+  const persisted = persistOverflowOutput(ctx, stream, raw);
   const head = raw.slice(0, FAILURE_EXCERPT_CHARS).replace(/[\uD800-\uDBFF]$/, "");
   const tail = raw.slice(-FAILURE_EXCERPT_CHARS).replace(/^[\uDC00-\uDFFF]/, "");
   const shown = head.length + tail.length;
-  return { text: `${head}\n... [${raw.length - shown} of ${raw.length} characters left out here] ...\n${tail}`, saved: { path: persistedPath, shown, total: raw.length } };
+  return { text: `${head}\n... [${raw.length - shown} of ${raw.length} characters left out here] ...\n${tail}`, saved: { ...persisted, shown, total: raw.length } };
 }
 
 // WS-12 §4: "the result MUST record the sandbox-override state." Shared by the foreground result
@@ -418,7 +425,8 @@ export function bashBackgroundSummary(description: string, status: "completed" |
 
 
 function savedOutputNote(stream: string, saved: NonNullable<CappedOutput["saved"]>): string {
-  return `[${stream}: ${saved.shown} of ${saved.total} characters shown. Full output: ${saved.path}]`;
+  const shown = `${saved.shown} of ${saved.total} characters shown.`;
+  return "path" in saved ? `[${stream}: ${shown} Full output: ${saved.path}]` : `[${stream}: ${shown} The command ran, but the rest of its output could not be saved: ${saved.notSaved}]`;
 }
 
 function formatForegroundResult(parts: {
@@ -431,6 +439,8 @@ function formatForegroundResult(parts: {
   posture: string;
   sandboxOverrideRequested: boolean;
   streamKilled: boolean;
+  /** The shell never started (`RunCommandResult.spawnError`): why. */
+  notStarted?: string;
   /**
    * The run's own `<sandbox_violations>` block (`sandbox/violations.ts`), or absent/empty for
    * none. Placed after the (already capped) output so no excerpt can cut it, and before the
@@ -455,7 +465,11 @@ function formatForegroundResult(parts: {
   if (parts.streamKilled) lines.push("[streamed output exceeded 5GB, killed]");
   if (parts.aborted) lines.push("[aborted]");
   else if (parts.timedOut) lines.push(`[${timeLimitWords(parts.timeoutMs)}]`);
-  else lines.push(`[exit ${parts.exitCode}]`);
+  else if (parts.notStarted !== undefined) lines.push(`[not started: ${parts.notStarted}]`);
+  // No exit code and none of the ends above: a signal from outside this runtime ended it (a crash, a kill, the system out of memory).
+  else if (parts.exitCode === null) {
+    if (!parts.streamKilled) lines.push("[ended by a signal, with no exit code]");
+  } else lines.push(`[exit ${parts.exitCode}]`);
   const sandbox = formatSandboxAnnotation(parts.posture, parts.sandboxOverrideRequested);
   if (sandbox) lines.push(sandbox);
   return lines.join("\n");
@@ -476,6 +490,22 @@ async function runForeground(input: BashInput, ctx: ToolExecutionContext): Promi
     perCommand.release();
     throw err;
   }
+}
+
+/**
+ * A system error from the run: the call's own error, saying what to do, as a background command's "failed to start" is.
+ * Before the shell had a process, the system refused to start it (a command longer than it passes to a program, no
+ * process left to give); after, the command ran and only its result is lost. Anything that is not a system error is
+ * still thrown.
+ */
+function commandSystemError(err: unknown, command: string, started: boolean): ToolResultPayload | undefined {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (!(err instanceof Error) || typeof code !== "string" || !/^E[A-Z0-9]+$/.test(code)) return undefined;
+  if (started) return { output: `Error: the command was started, but its result was lost: ${err.message}. Check what it did before running it again.`, isError: true };
+  // Windows has its own code for a command line that is too long. Elsewhere that code is about a path, so a short command is not told this.
+  const tooLong = code === "E2BIG" || (code === "ENAMETOOLONG" && command.length > 8_000);
+  const next = tooLong ? ` The command is ${command.length} characters, more than the system passes to a program at once. Put the long text in a file with Write and name that file in the command.` : "";
+  return { output: `Error: the command was not started: ${err.message}.${next}`, isError: true };
 }
 
 async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOptions>, input: BashInput, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
@@ -575,6 +605,8 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
     if (err instanceof SandboxUnavailableError || err instanceof SandboxConfigError || err instanceof WriteRootChangedError) {
       return { output: `Error: ${(err as Error).message}`, isError: true };
     }
+    const systemError = commandSystemError(err, input.command, foregroundPid !== undefined);
+    if (systemError !== undefined) return systemError;
     throw err;
   }
   clearTimeout(registerTimer);
@@ -635,6 +667,7 @@ async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOp
       posture: result.posture,
       sandboxOverrideRequested: result.sandboxOverrideRequested,
       streamKilled: result.streamKilled,
+      ...(result.spawnError !== undefined ? { notStarted: result.spawnError } : {}),
       ...(sandboxViolations !== "" ? { sandboxViolations } : {}),
       ...(protectedNote !== "" ? { protectedNote } : {}),
     });
@@ -788,7 +821,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
   ctx.emitFrame({
     type: "system",
     subtype: "background_tasks_changed",
-    tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+    tasks: backgroundTaskSnapshot(ctx.sessionId),
     uuid: randomUUID(),
     session_id: ctx.sessionId,
   });
@@ -827,7 +860,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
         ctx.emitFrame({
           type: "system",
           subtype: "background_tasks_changed",
-          tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+          tasks: backgroundTaskSnapshot(ctx.sessionId),
           uuid: randomUUID(),
           session_id: ctx.sessionId,
         });
@@ -864,7 +897,7 @@ async function runBackground(input: BashInput, ctx: ToolExecutionContext): Promi
     structured: { task_id: taskId, output_file: outputPath },
     output: [`background task ${taskId} started`, `output_file: ${outputPath}`, backgroundUnheld,
       formatSandboxAnnotation(decision.posture, decision.sandboxOverrideRequested),
-      "Read or grep that file for output as it accumulates; TaskStop stops it."].filter(Boolean).join("\n"),
+      "Read or grep that file for output as it accumulates; TaskStop stops it.", ctx.agentId !== undefined ? ENDS_WITH_YOUR_REPLY_NOTE : ""].filter(Boolean).join("\n"),
   };
 }
 
@@ -932,6 +965,9 @@ export const bashExecutor: ToolExecutor = {
       const refusal = resolveWorkdir(parsed.workdir, ctx);
       if (typeof refusal !== "string") return refusal;
       runCtx = { ...ctx, cwd: refusal };
+    } else {
+      const gone = workingFolderGone(ctx);
+      if (gone !== undefined) return gone;
     }
     return parsed.run_in_background ? runBackground(parsed, runCtx) : runForeground(parsed, runCtx);
   },

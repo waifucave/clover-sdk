@@ -299,6 +299,8 @@ export interface ToolCallExecuteOptions {
   explicitApproval?: "prompt" | "rule";
   /** A host-started call's (`run_command`) own working folder, already checked against the session's folders; absent: the session's cwd. */
   cwd?: string;
+  /** The host started this call (`run_command`); it is no part of a model turn. */
+  hostStarted?: true;
   /** A host-started call's frame sink, in place of the session's (it tags the task the call starts); absent: the session's. */
   emitFrame?: (frame: BackgroundTaskMessage) => void;
 }
@@ -565,8 +567,18 @@ export interface ToolExecutionContext {
    * the session's write roots for it (`tools/no-follow-write.ts`'s `checkPlannedTarget`).
    */
   permission?: ToolCallPermission;
+  /** The host started this call (`run_command`): it never moves the session's working folder. */
+  hostStarted?: true;
   session: {
     setCwd(p: string): void;
+    /**
+     * Moves the working folder once the model message being worked through has had all its calls answered. Until then
+     * its remaining calls that depend on the working folder are refused (tools/working-folder.ts). Absent on a context
+     * with no rounds: `setCwd` is used, at once.
+     */
+    moveAfterRound?(p: string): void;
+    /** The folder a pending `moveAfterRound` will move to; undefined when there is none. */
+    movingAfterRound?(): string | undefined;
     addBoundedRoot(p: string): void;
     // M5 (fix wave, P3 close-out): the removal half of `addBoundedRoot` -- EnterWorktree's own
     // `addBoundedRoot` call had no corresponding "remove a bounded root" seam anywhere on this
@@ -1853,7 +1865,11 @@ function notYetExecutableResult(name: string): ToolResultPayload {
 // mangle) -- `isError` is informational for a future richer wire surface (T2/T8); every constructor
 // above already writes complete, human/model-legible text into `output` itself, so folding never
 // needs to invent additional prefixing here.
+//
+// A tool that answered with nothing at all says so: an empty result leaves the model to guess whether the call ran. A
+// script (`exec`) still gets the empty text itself, through `structured`.
 function foldResult(result: ToolResultPayload): EngineToolResult {
+  if (result.output === "" && result.blocks === undefined) return foldResult({ ...result, output: NO_OUTPUT_TEXT, structured: result.structured ?? "" });
   return {
     output: result.output,
     ...(result.blocks !== undefined ? { blocks: result.blocks } : {}),
@@ -1863,6 +1879,9 @@ function foldResult(result: ToolResultPayload): EngineToolResult {
     ...(result.stoppedWrites !== undefined && result.stoppedWrites.length > 0 ? { stoppedWrites: result.stoppedWrites } : {}),
   };
 }
+
+/** What the model reads for a tool that answered with nothing. */
+export const NO_OUTPUT_TEXT = "(no output)";
 
 export interface RegistryToolExecutorDeps {
   executionPosture?: "local" | "confined-guest";
@@ -2007,6 +2026,7 @@ export function buildRegistryToolExecutor(deps: RegistryToolExecutorDeps): Engin
         // Phase 6 Task 3 (R6-6): conditionally spread, so a call made with no signal produces a ctx
         // byte-identical to before this field existed (exactOptionalPropertyTypes).
         ...(opts?.signal !== undefined ? { signal: opts.signal } : {}),
+        ...(opts?.hostStarted === true ? { hostStarted: true as const } : {}),
         // Same conditional spread: a call the permission layer did not explicitly approve produces a
         // ctx with no `permission` key at all.
         ...(opts?.explicitApproval !== undefined ? { permission: { explicitApproval: opts.explicitApproval } } : {}),
@@ -2048,7 +2068,7 @@ export function buildRegistryToolExecutor(deps: RegistryToolExecutorDeps): Engin
         // An unexpected filesystem error inside a tool (a path that changed under it): the call's error, returned to
         // the model, never the turn's failure. Anything else is still thrown.
         const code = (error as { code?: unknown } | null)?.code;
-        if (!(error instanceof Error) || typeof code !== "string" || !/^E[A-Z]+$/.test(code)) throw error;
+        if (!(error instanceof Error) || typeof code !== "string" || !/^E[A-Z0-9]+$/.test(code)) throw error;
         return foldResult({ output: `Error: ${error.message}`, isError: true });
       }
       return foldResult(result);

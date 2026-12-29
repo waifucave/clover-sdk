@@ -154,10 +154,11 @@ describe("Glob (Phase 3, Lane A, Task 4)", () => {
     expect(result.isError).toBe(true);
   });
 
-  test("no matches returns an empty result, not an error", async () => {
+  test("no matches says so, and is not an error", async () => {
     const result = await runGlob({ pattern: "*.nonexistent-ext" }, makeCtx(dir));
     expect(result.isError).toBeUndefined();
-    expect(result.output).toBe("");
+    expect(result.output).toBe(`No files match "*.nonexistent-ext" in ${dir}.`);
+    expect(result.structured).toBe("");
   });
 
   // I1 (fix wave, P3 close-out): mirrors grep.test.ts's identical scenario -- a rule-matched `path`

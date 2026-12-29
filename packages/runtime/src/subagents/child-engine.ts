@@ -112,6 +112,7 @@ import { toDialectEntries, rebuildProviderHistory, rebuildProviderMessages } fro
 import type {
   ChildHandle,
   ChildSessionRecord,
+  ResumedRun,
   ChildResult,
   ChildTaskProgress,
   SpawnChildRequest,
@@ -127,6 +128,7 @@ import { createStallWatchdog, resolveStallTimeoutMs } from "./watchdog.ts";
 import { resolveModelAlias, describeRequestedModel, resolveEffort, recordModelEffort, type ModelCatalog, type RecordedModelEffort } from "./resolution.ts";
 import { buildForkInitialMessages, buildForkDirectiveText } from "./fork.ts";
 import { createWorkspace, cleanupWorkspace } from "./workspace.ts";
+import { AGENT_STOPPED_SUMMARY } from "../tools/impl/background-task-runtime.ts";
 import { listWorktrees, safeRealpath } from "../tools/impl/enter-worktree.ts";
 import { readChildExecutionSnapshot, readChildExecutionProjectKey, snapshotChildExecution, type ChildExecutionSnapshot } from "./execution-snapshot.ts";
 import { validateAgentDefinition, allowedAgentTypesFromTools } from "./definitions.ts";
@@ -1114,7 +1116,7 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
     // its own forwarded frames (WS-10 §4), never a second settlement of THIS promise (a native
     // Promise's `resolve` is itself idempotent, so calling `resolveResultOnce` again from a later
     // generation is a harmless no-op, never a second, conflicting value).
-    function startGeneration(config: RuntimeConfig, initialMessages: ProviderMessage[], liveText: string, agentSystemPrompt: string | undefined, servers: ChildServerAllocation): void {
+    function startGeneration(config: RuntimeConfig, initialMessages: ProviderMessage[], liveText: string, agentSystemPrompt: string | undefined, servers: ChildServerAllocation, resumed?: ResumedRun): void {
       // WS-24: this generation's own servers, under the names it holds (released once `runEngine` returns).
       const ownServers = Object.keys(servers.servers).length > 0;
       if (ownServers) config = { ...config, mcpServers: servers.servers };
@@ -1299,7 +1301,7 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
         // `end_input` is harmless (`Queue.end` is idempotent) -- so calling this unconditionally, on
         // EVERY terminal status (not only the abrupt-stop/stall paths), is always safe.
         abortGeneration();
-        resolveResultOnce({
+        const outcome: ChildResult = {
           status,
           content,
           resolvedModel: config.model,
@@ -1310,7 +1312,9 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
           // -- a trailing text-only turn (no tool_use block) never fires `onProgress` at all, so this
           // is the only place a caller (tools/impl/agent.ts) can read a usage total that includes it.
           usage: { totalTokens: currentTaskProgressUsage().total_tokens, toolUses: totalToolUseCount, durationMs: Date.now() - startedAt },
-        });
+        };
+        resolveResultOnce(outcome);
+        resumed?.settled(outcome);
       }
       currentSettle = settle;
 
@@ -1397,7 +1401,8 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
             // describing it -- never the reverse.
             if (progress !== undefined) {
               try {
-                req.onProgress?.(progress);
+                if (resumed !== undefined) resumed.onProgress(progress);
+                else req.onProgress?.(progress);
               } catch {
                 /* a caller's own frame-emission failure (a torn-down parent session) must never crash this read loop */
               }
@@ -2123,9 +2128,20 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
           allocatedForResume = serverAllocation;
           const moved = [...serverAllocation.actual].filter(([declared, name]) => previous.get(declared) !== name).map(([declared, name]) => `this agent's own "${declared}" is now connected as "${name}" (its tools are named mcp__${name}__<tool>)`);
           pendingResume = undefined;
-          startGeneration(generationConfig(resumeMode), rebuilt, moved.length > 0 ? `${msg.body}\n\n[winter: ${moved.join("; ")}]` : msg.body, resolvedSystemPrompt, serverAllocation);
+          let run: ResumedRun | undefined;
+          try {
+            run = runCtx.onChildResumed?.(handle, msg.body);
+          } catch {
+            /* the bookkeeping of a resume must not cost the resume */
+          }
+          try {
+            startGeneration(generationConfig(resumeMode), rebuilt, moved.length > 0 ? `${msg.body}\n\n[winter: ${moved.join("; ")}]` : msg.body, resolvedSystemPrompt, serverAllocation, run);
+          } catch (err) {
+            run?.settled({ status: "failed", content: err instanceof Error ? err.message : String(err) });
+            throw err;
+          }
           generationStarted = true;
-          return { status: "resumed_and_delivered", messageId: msg.messageId };
+          return { status: "resumed_and_delivered", messageId: msg.messageId, ...(run !== undefined ? { taskId: run.taskId } : {}) };
         } catch (err) {
           return { status: "unavailable", messageId: msg.messageId, retryable: false, reason: `child-resume-unavailable: ${err instanceof Error ? err.message : String(err)}` };
         } finally {
@@ -2142,7 +2158,7 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
       async result(): Promise<ChildResult> {
         return resultPromise;
       },
-      async stop(): Promise<void> {
+      async stop(because?: string): Promise<void> {
         // Fix round 3: a resume still waiting for the previous generation's teardown has nothing to settle
         // yet -- the stop cancels that resume instead, and the child is recorded stopped.
         if (pendingResume !== undefined) {
@@ -2157,7 +2173,7 @@ async function spawnChildEngine(req: SpawnChildRequest, inherit: ChildInheritanc
         // whichever of {this stop, a genuine result frame arriving moments later} reaches the gate
         // FIRST wins, permanently, rather than racing to silently overwrite one terminal status with
         // another. `settle` itself now calls `abortGeneration` internally (see its own comment).
-        currentSettle?.("stopped", "stopped by request");
+        currentSettle?.("stopped", because ?? AGENT_STOPPED_SUMMARY);
       },
       usage(): ChildResult["usage"] {
         return currentUsage?.();

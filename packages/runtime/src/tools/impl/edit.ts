@@ -17,6 +17,22 @@ import { replaceExecutor, type ToolExecutionContext, type ToolExecutor, type Too
 import { evaluateEditRead, recordAfterWrite, type ReadLadderDeps } from "./read-ladder.ts";
 import { computeLineDiff, type DiffLine } from "./write.ts";
 
+/**
+ * Why a multi-line `old_string` is not in the file when only its line endings differ: Read shows a CRLF file's lines
+ * as they are, and a model writes its own line breaks as LF. Undefined when that is not the reason.
+ */
+function lineEndingHint(content: string, oldString: string): string | undefined {
+  if (!oldString.includes("\n")) return undefined;
+  const asLf = oldString.replace(/\r\n/g, "\n");
+  if (asLf === oldString && content.includes(asLf.replace(/\n/g, "\r\n"))) {
+    return "The file's lines end with CRLF (\\r\\n) and old_string's with LF (\\n): write each line break in old_string and new_string as \\r\\n.";
+  }
+  if (asLf !== oldString && content.includes(asLf)) {
+    return "The file's lines end with LF (\\n) and old_string's with CRLF (\\r\\n): write each line break in old_string and new_string as \\n.";
+  }
+  return undefined;
+}
+
 function lstatOrMissing(path: string): ReturnType<typeof lstatSync> | undefined {
   try {
     return lstatSync(path);
@@ -146,7 +162,7 @@ const editExecutor: ToolExecutor = {
         const withNote = (message: string) => (note !== undefined ? `${message}\n\n${note}` : message);
 
         const occurrences = countOccurrences(originalContent, parsed.old_string);
-        if (occurrences === 0) return errorResult(withNote(`old_string not found in "${resolvedPath}". Nothing changed. Read the current text and match it exactly.`));
+        if (occurrences === 0) return errorResult(withNote(`old_string not found in "${resolvedPath}". Nothing changed. ${lineEndingHint(originalContent, parsed.old_string) ?? "Read the current text and match it exactly."}`));
         if (occurrences > 1 && !parsed.replace_all) {
           return errorResult(withNote(`old_string appears ${occurrences} times in "${resolvedPath}" -- pass replace_all:true, or include more surrounding context to make it unique`));
         }

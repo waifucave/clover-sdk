@@ -11,7 +11,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mergeDomainLists } from "./domains.ts";
 import {
-  chooseVariant, describeSaved, extractVariants, settingsLine, type MediaVariant, isKnownVideoHost, isWeChatHost, JOB_RECORD_FILE, JobManager, KNOWN_VIDEO_HOSTS, NOT_AVAILABLE_YET, notAvailableYet, pageShowsVideo,
+  chooseVariant, describeSaved, extractVariants, settingsLine, type MediaVariant, isKnownVideoHost, isWeChatHost, JOB_RECORD_FILE, JobManager, MIN_FREE_BYTES, KNOWN_VIDEO_HOSTS, NOT_AVAILABLE_YET, notAvailableYet, pageShowsVideo,
   videoCapBytes, videoLimitBytes, videoDocument, viaWeChat, viaYtDlp, type CoreFetch, type MediaCtx, type MediaWords, type Programs, type SignInSeam, type VideoResult, type Wanted,
 } from "./media/index.ts";
 import { makeFake, type Fake, type FakeConfig } from "./media-fake-ytdlp.test-support.ts";
@@ -396,6 +396,38 @@ describe("WeChat Channels and the settings", () => {
     } finally { rmSync(tmp, { recursive: true, force: true }); rmSync(ff.dir, { recursive: true, force: true }); }
   });
 
+  test("a Channels video, and the copy of its sound track, are not saved where they would leave under 2 GB free", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "web-wechat-test-"));
+    const ff = makeFakeFfmpeg(join(tmp, "..", `${basename(tmp)}-ff`), { codec: "aac" });
+    const alive = setInterval(() => {}, 1_000); // the made-up body holds no socket, and Node leaves when nothing is held
+    try {
+      let free = MIN_FREE_BYTES + 2000;
+      let body = (): BodyInit => new Uint8Array(3000);
+      const fetch: CoreFetch = async (url, init, opts) => (opts?.download === true ? new Response(body(), { headers: { "content-type": "video/mp4", "content-length": "3000" } }) : fetchOf()(url, init, opts));
+      const ctx: MediaCtx = {
+        fetch, signal: new AbortController().signal, cancelled: () => false, blocked: () => mergeDomainLists(), tmpDir: tmp, freeBytes: async () => free,
+        videoCap: videoCapBytes(undefined), written: new Set(),
+      };
+      const save = (want: Wanted = {}) => viaWeChat(ctx, W2, { signIn: seam, programs: () => ({ ytDlp: "/none", jsRuntime: { kind: "deno", path: "/none" }, ffmpegDir: ff.dir }), interpreter: process.execPath, env: ff.env }, want);
+      expect(said(await save())).toBe("Failed to download media: the disk would have under 2.0 GB free after it");
+      // The disk fills while the body comes.
+      free = 100 * GiB;
+      body = () => {
+        let pulls = 0;
+        return new ReadableStream<Uint8Array>({ pull(c) { if (pulls++ === 0) { c.enqueue(new Uint8Array(100)); return; } free = 1 * GiB; return new Promise(() => {}); } });
+      };
+      expect(said(await save())).toBe("the disk has under 2.0 GB free, so the download was stopped");
+      expect(readdirSync(tmp)).toEqual([]);
+      // Room for the video (the look before it), then none for the copy: the full file stays.
+      let looks = 0;
+      ctx.freeBytes = async () => (looks++ === 0 ? 100 * GiB : 1 * GiB);
+      body = () => new Uint8Array(3000);
+      const r = await save({ audioOnly: true });
+      expect(r.kind === "saved" && r.settingsNotApplied).toBe("audio only could not be applied (the disk has under 2.0 GB free); the full file was saved");
+      expect(ff.runs()).toEqual([]);
+    } finally { clearInterval(alive); rmSync(tmp, { recursive: true, force: true }); rmSync(ff.dir, { recursive: true, force: true }); }
+  });
+
   test("Channels downloads the offered version that fits both limits without conversion", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "web-wechat-test-"));
     try {
@@ -733,6 +765,34 @@ describe("download jobs: one per address and options, in the background", () => 
   row("with no size given the download starts anyway, and a disk that fills says how far it got", { info: info({ requested_formats: [{}], filesize: null, filesize_approx: null }), dlExit: 1, dlStderr: "ERROR: unable to write data: [Errno 28] No space left on device\n" }, { jobs: patient }, async (e) => {
     expect(said(await e.call())).toContain("the disk filled up at 0 bytes, so the download stopped");
     expect(e.fake.downloads()).toHaveLength(1);
+  });
+
+  row("a video that would leave under 2 GB free is refused before its download starts", { info: PLAN, fileBytes: 5000 }, { free: MIN_FREE_BYTES + 4000, jobs: patient }, async (e) => {
+    expect(said(await e.call())).toContain("needs 4.9 KB, and 2.0 GB to stay free; 2.0 GB free on the disk, so it wasn't downloaded.");
+    expect(e.fake.downloads()).toHaveLength(0);
+    expect(jobFolders(e)).toEqual([]);
+  });
+
+  row("a video of no known size is refused when under 2 GB is free", { info: info({ requested_formats: null }), fileBytes: 5000 }, { free: MIN_FREE_BYTES - 1, jobs: patient }, async (e) => {
+    expect(said(await e.call())).toBe("the disk has under 2.0 GB free, so the video wasn't downloaded");
+    expect(e.fake.downloads()).toHaveLength(0);
+  });
+
+  const filling: Opts = { jobs: patient };
+  row("a video's download is stopped when the disk goes under 2 GB free, and the next call carries it on", { info: PLAN, ...HOLD }, filling, async (e) => {
+    const call = e.call();
+    await until("the partial file to reach 1000 bytes", partIs(e, 1000));
+    filling.free = MIN_FREE_BYTES - 1;
+    expect(said(await call)).toBe("the disk would have under 2.0 GB free, so the download was stopped at 1000 bytes of 4.9 KB");
+    filling.free = 100 * GiB;
+    e.fake.set({ info: PLAN, fileBytes: 5000 });
+    expect(statSync(fileOf(await e.call())).size).toBe(5000);
+    expect(e.fake.resumes()).toEqual([0, 1000]);
+  });
+
+  // The parts of a video and its sound, of no known size: the merged file will take as much again as the parts hold.
+  row("a video in parts is stopped while the disk still has the room their merge would take", { info: info({ requested_formats: [{ format_id: "137" }, { format_id: "140" }] }), ...HOLD, ext: "f137.mp4" }, { free: MIN_FREE_BYTES + 500, jobs: patient }, async (e) => {
+    expect(said(await e.call())).toBe("the disk would have under 2.0 GB free, so the download was stopped at 1000 bytes");
   });
 
   row("two calls that wait on one job: the first takes the file, the other is told so", { info: PLAN, ...HOLD }, { jobs: patient }, async (e) => {

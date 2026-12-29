@@ -395,6 +395,8 @@ export async function readPlainText(target: string, st: Pick<Stats, "mtimeMs"> &
     ...(shownEnd > startIdx ? { ranges: [[startIdx + 1, shownEnd] as const] } : {}),
     ...(scan.content !== undefined ? { content: scan.content } : {}),
   });
+  // An answer with no text in it: which of the two it is. `structured` is what an `exec` script gets: the text itself.
+  if (body === "") return { output: scan.totalBytes === 0 ? "[the file is empty]" : `[line ${offset} is empty]`, structured: "" };
   return { output: body };
 }
 
@@ -481,7 +483,8 @@ function renderNotebookParts(raw: string): RawResultPart[] | undefined {
   } catch {
     return undefined;
   }
-  if (!Array.isArray(nb.cells)) return undefined;
+  // JSON that is not a notebook (`null`, a list, a cell that is not an object) is shown as the text it is.
+  if (typeof nb !== "object" || nb === null || !Array.isArray(nb.cells) || nb.cells.some((cell) => typeof cell !== "object" || cell === null)) return undefined;
 
   const blocks: RawResultPart[] = [];
   let pending: string[] = [];
@@ -501,6 +504,7 @@ function renderNotebookParts(raw: string): RawResultPart[] | undefined {
 
     if (type === "code" && Array.isArray(cell.outputs)) {
       for (const out of cell.outputs) {
+        if (typeof out !== "object" || out === null) continue;
         if (out.output_type === "stream") {
           pending.push(nbCap(nbText(out.text)));
         } else if (out.output_type === "execute_result" || out.output_type === "display_data") {
@@ -646,6 +650,17 @@ async function readPdf(target: string, st: Stats, pagesStr: string | undefined, 
 
 const IMAGE_EXTS = new Set(Object.keys(IMAGE_MIME));
 
+/** `/dev/null`, also under another name (a link to it). */
+function isNullDevice(st: Stats): boolean {
+  if (!st.isCharacterDevice()) return false;
+  try {
+    const nullDevice = statSync("/dev/null");
+    return nullDevice.isCharacterDevice() && nullDevice.rdev === st.rdev;
+  } catch {
+    return false;
+  }
+}
+
 async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<ToolResultPayload> {
   let input: ReadInput;
   try {
@@ -677,6 +692,12 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
   }
   if (st.isDirectory()) {
     return { output: `Error: ${input.file_path} is a directory. Choose a file inside it.`, isError: true };
+  }
+  // A pipe, a device or a socket is never opened: a read of one can wait for ever, or never end, and it holds the whole process while it does.
+  // The null device is the one that ends at once: it reads as an empty file.
+  if (!st.isFile() && !isNullDevice(st)) {
+    const what = st.isFIFO() ? "a named pipe" : st.isSocket() ? "a socket" : st.isCharacterDevice() || st.isBlockDevice() ? "a device" : "a special file";
+    return { output: `Error: ${input.file_path} is ${what}, not a regular file. Read opens regular files only; use a shell command for this one.`, isError: true };
   }
 
   const usedWindow = input.offset !== undefined || input.limit !== undefined || input.pages !== undefined;

@@ -24,7 +24,7 @@ import { readSourceTextWithOrigin, type SourceOrigin, bindSourceObject, sourceOb
 // real YAML list (`[a/**, b/**]`), a bracketed comma STRING, or a bare comma string, exactly
 // `splitList`'s sibling logic in that file accepts for `tools:`/`skills:`. A rule file with no
 // frontmatter at all is entirely valid -- the whole file is its content, unconditionally.
-import { type Dirent } from "node:fs";
+import { realpathSync, type Dirent } from "node:fs";
 import { join, resolve } from "node:path";
 import type { BrandProfile } from "@waifucave/clover-agent-sdk";
 import type { AttachmentProducer, ProviderMessage } from "../engine.ts";
@@ -108,8 +108,19 @@ function isFileEntry(root: string, e: Dirent): boolean {
   }
 }
 
-/** Every `.md` file under `root`, recursively (`rules/**\/*.md`), sorted for a stable order. Symlinked dirs and files are followed; a dangling link is skipped silently, like every other loader in this lane. */
-function walkMdFiles(root: string): string[] {
+/**
+ * Every `.md` file under `root`, recursively (`rules/**\/*.md`), sorted for a stable order. Symlinked dirs and files are followed; a dangling link is skipped silently, like every other loader in this lane.
+ * Each directory is walked once per call, by its real path: a link to a directory already walked adds nothing.
+ */
+function walkMdFiles(root: string, visited: Set<string> = new Set()): string[] {
+  let real = root;
+  try {
+    real = realpathSync(root);
+  } catch {
+    // a root that cannot be resolved is keyed by its own spelling; the read below decides its fate
+  }
+  if (visited.has(real)) return [];
+  visited.add(real);
   let entries: Dirent[];
   try {
     entries = readSourceDirectorySync(root, { withFileTypes: true });
@@ -119,7 +130,7 @@ function walkMdFiles(root: string): string[] {
   const out: string[] = [];
   for (const e of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
     const full = join(root, e.name);
-    if (isDirEntry(root, e)) out.push(...walkMdFiles(full));
+    if (isDirEntry(root, e)) out.push(...walkMdFiles(full, visited));
     else if (isFileEntry(root, e) && e.name.endsWith(".md")) out.push(full);
   }
   return out;

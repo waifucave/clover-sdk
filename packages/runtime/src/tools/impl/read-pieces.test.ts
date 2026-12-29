@@ -58,7 +58,7 @@ function wholeText(raw: Buffer, ask: Ask): Got {
   if (bad > 0) body += `\n[${bad} byte${bad === 1 ? "" : "s"} of ${basename(NAME)} could not be shown as text]`;
   const windowed = ask.offset !== undefined || ask.limit !== undefined;
   return {
-    output: body,
+    output: body || (content === "" ? "[the file is empty]" : `[line ${offset} is empty]`),
     record: { complete: !windowed && from === 0 && end >= total && shownEnd === end, mtimeMs: 7, ...(shownEnd > from ? { ranges: [[from + 1, shownEnd]] } : {}), ...(content.length <= READ_CONTENT_MAX ? { content } : {}) } as ReadRecord,
   };
 }

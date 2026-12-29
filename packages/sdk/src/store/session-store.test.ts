@@ -7,12 +7,14 @@
 //
 // Every winterHome in this file is a fresh mkdtemp under the OS temp dir — never ~/.winter,
 // ~/.norma, ~/.claude, or a real shared path. No real usernames appear anywhere below.
-import { test, expect, describe } from "bun:test";
+import { test, expect, describe, spyOn } from "bun:test";
+import * as fs from "node:fs";
 import { readdirSync, mkdirSync, mkdtempSync, rmSync, statSync, lstatSync, readFileSync, writeFileSync, existsSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { WinterCompatibilitySessionStore, WinterStoreError, DIALECT_RECORD_ENTRY_TYPE, type SessionStoreEntry } from "./session-store.ts";
+import { forkSessionByKey } from "./fork-session.ts";
 
 function freshHome(): string {
   return mkdtempSync(join(tmpdir(), "winter-store-test-"));
@@ -332,6 +334,108 @@ describe("a line in the middle of a transcript that holds no entry", () => {
       expect((caught as Error).message).toContain(path);
       expect((caught as Error).message).toContain("line 2");
       expect(readFileSync(path, "utf8")).toBe(body);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a write that fails partway", () => {
+  /** The disk takes `room` more bytes of a transcript line and then refuses, until `restore`. */
+  function fullDisk(room: number): { restore(): void } {
+    const real = fs.writeSync as unknown as (fd: number, buf: Buffer, at: number, length: number) => number;
+    let left = room;
+    const spy = spyOn(fs, "writeSync").mockImplementation(((fd: number, buf: Buffer, at: number, length: number) => {
+      if (left === 0) throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+      const written = real(fd, buf, at, Math.min(length, left));
+      left -= written;
+      return written;
+    }) as never);
+    return { restore: () => spy.mockRestore() };
+  }
+  const key = { projectKey: "proj", sessionId: "sess-1" };
+
+  test("leaves the file as it was, and the next append starts on its own line", async () => {
+    const home = freshHome();
+    try {
+      const path = join(home, "projects", "proj", "sess-1.jsonl");
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      const [first, lost, alsoLost, next] = [entry(), entry(), entry(), entry()];
+      await store.append(key, [first]);
+      const before = readFileSync(path, "utf8");
+      // Partway into the second line of one append: neither line stays.
+      const disk = fullDisk(JSON.stringify(lost).length + 10);
+      try {
+        await expect(store.append(key, [lost, alsoLost])).rejects.toThrow("ENOSPC");
+      } finally {
+        disk.restore();
+      }
+      expect(readFileSync(path, "utf8")).toBe(before);
+      await store.append(key, [next]);
+      expect(readFileSync(path, "utf8")).toBe(`${before}${JSON.stringify(next)}\n`);
+      expect(await new WinterCompatibilitySessionStore({ winterHome: home }).load(key)).toEqual([first, next]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("and whose cut fails too: later appends are refused until the piece can be cut, and never written behind it", async () => {
+    const home = freshHome();
+    const cut = spyOn(fs, "ftruncateSync").mockImplementation((() => {
+      throw Object.assign(new Error("EIO: i/o error, ftruncate"), { code: "EIO" });
+    }) as never);
+    try {
+      const path = join(home, "projects", "proj", "sess-1.jsonl");
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      const [first, lost, refused, next] = [entry(), entry(), entry(), entry()];
+      await store.append(key, [first]);
+      const whole = `${JSON.stringify(first)}\n`;
+      const disk = fullDisk(10);
+      try {
+        await expect(store.append(key, [lost])).rejects.toThrow("ENOSPC");
+      } finally {
+        disk.restore();
+      }
+      const piece = JSON.stringify(lost).slice(0, 10);
+      expect(readFileSync(path, "utf8")).toBe(whole + piece);
+      await expect(store.append(key, [refused])).rejects.toThrow("EIO");
+      expect(readFileSync(path, "utf8")).toBe(whole + piece);
+      cut.mockRestore();
+      await store.append(key, [next]);
+      expect(readFileSync(path, "utf8")).toBe(`${whole}${JSON.stringify(next)}\n`);
+      expect(readFileSync(`${path}.tail-quarantine`, "utf8")).toContain(piece);
+      expect(await store.load(key)).toEqual([first, next]);
+    } finally {
+      cut.mockRestore();
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a transcript with a bare null in it", () => {
+  const rows: Array<[string, string, string]> = [
+    ["a line that is null", "null", "holds no entry (null)"],
+    ["a message whose content holds null", JSON.stringify({ type: "user", uuid: "u2", parentUuid: null, message: { role: "user", content: [{ type: "text", text: "hi" }, null] } }), "empty content block (null)"],
+    ["a tool result whose content holds null", JSON.stringify({ type: "user", uuid: "u2", parentUuid: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: [null] }] } }), "empty content block (null)"],
+  ];
+  test.each(rows)("%s is refused with the file and the line number, by a load and by a fork", async (_name, line, says) => {
+    const home = freshHome();
+    try {
+      const dir = join(home, "projects", "proj");
+      mkdirSync(dir, { recursive: true });
+      const path = join(dir, "sess-1.jsonl");
+      const body = `${JSON.stringify(entry())}\n${line}\n${JSON.stringify(entry())}\n`;
+      writeFileSync(path, body);
+      const store = new WinterCompatibilitySessionStore({ winterHome: home });
+      for (const attempt of [() => store.load({ projectKey: "proj", sessionId: "sess-1" }), () => forkSessionByKey(store, { projectKey: "proj", sessionId: "sess-1" })]) {
+        const caught = await attempt().then(() => undefined, (err: unknown) => err);
+        expect(caught).toBeInstanceOf(WinterStoreError);
+        expect((caught as Error).message).toContain(`${path} has`);
+        expect((caught as Error).message).toContain(says);
+        expect((caught as Error).message).toContain("line 2");
+      }
+      expect(readFileSync(path, "utf8")).toBe(body);
+      expect(readdirSync(dir)).toEqual(["sess-1.jsonl"]); // no half-made fork
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

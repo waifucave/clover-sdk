@@ -90,6 +90,15 @@ describe("createWorkspace (WS-10 §8)", () => {
     }
   });
 
+  test("git in the parent checkout offers nothing of a child's worktree to add or commit", async () => {
+    const cwd = mkdtempRepoDir();
+    await initFixtureRepo(cwd);
+    const result = await createWorkspace({ parentCwd: cwd, isolation: "worktree", agentId: "tidy" });
+    expect(result.ok).toBe(true);
+    const status = Bun.spawnSync(["git", "status", "--porcelain"], { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+    expect(status.stdout.toString()).toBe("");
+  });
+
   test("two concurrent children get two distinct, non-colliding worktree paths", async () => {
     const cwd = mkdtempRepoDir();
     await initFixtureRepo(cwd);
@@ -98,6 +107,16 @@ describe("createWorkspace (WS-10 §8)", () => {
     expect(a.ok && b.ok).toBe(true);
     if (a.ok && b.ok) expect(a.workspace.root).not.toBe(b.workspace.root);
   });
+});
+
+test("a worktree git refuses to make leaves nothing in the checkout", async () => {
+  const cwd = mkdtempRepoDir();
+  await initFixtureRepo(cwd);
+  await runGitFixture(["checkout", "-b", "agent-a1"], cwd); // git checks a branch out in one place only
+  const result = await createWorkspace({ parentCwd: cwd, isolation: "worktree", agentId: "a1", brand: { projectDirName: ".winter" } });
+  expect(result.ok).toBe(false);
+  expect(existsSync(join(cwd, ".winter", "worktrees", ".gitignore"))).toBe(false);
+  expect((await runGitFixture(["status", "--porcelain"], cwd)).stdout).toBe("");
 });
 
 describe("cleanupWorkspace (WS-10 §8 'auto-cleaned when unchanged')", () => {

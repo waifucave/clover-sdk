@@ -459,6 +459,65 @@ describe("WS-21: settingsEnv (per-tier env filter) and config.storeHome/pluginCa
     }
   });
 
+  test.each([
+    ["null", null, "null"],
+    ["a string", "A=1", "a string"],
+    ["an array", ["A=1"], "an array"],
+  ] as const)("a settings env block that is %s is ignored and reported with its file", async (_label, value, got) => {
+    writeSettings(home, { env: value });
+    const env: Record<string, string | undefined> = {};
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s-env-shape", cwd, model: "winter-test/echo", winterHome: home, settingSources: ["user"] },
+      env,
+      winterHome: home,
+    });
+    try {
+      expect(wiring.settingsEnv).toEqual({});
+      expect(env).toEqual({});
+      const warning = wiring.warnings.find((w) => w.includes("`env`"));
+      expect(warning).toContain("settings (user at ");
+      expect(warning).toContain(join(home, "settings.json"));
+      expect(warning).toContain(`got ${got}`);
+    } finally {
+      wiring.dispose();
+    }
+  });
+
+  test("a settings env value that is a number or a boolean is set as its text", async () => {
+    writeSettings(home, { env: { API_TIMEOUT_MS: 600000, SOME_FLAG: true, KEPT: "yes" } });
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s-env-values", cwd, model: "winter-test/echo", winterHome: home, settingSources: ["user"] },
+      env: {},
+      winterHome: home,
+    });
+    try {
+      expect(wiring.settingsEnv).toEqual({ API_TIMEOUT_MS: "600000", SOME_FLAG: "true", KEPT: "yes" });
+      expect(wiring.warnings.filter((w) => w.includes("env."))).toEqual([]);
+    } finally {
+      wiring.dispose();
+    }
+  });
+
+  test("a settings env value that is null, a list or an object is left out and reported by name; the others still apply", async () => {
+    writeSettings(home, { env: { NOTHING: null, KEPT: "yes", LIST: ["a"], NESTED: { x: 1 } } });
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s-env-values-left-out", cwd, model: "winter-test/echo", winterHome: home, settingSources: ["user"] },
+      env: {},
+      winterHome: home,
+    });
+    try {
+      expect(wiring.settingsEnv).toEqual({ KEPT: "yes" });
+      const dropped = wiring.warnings.filter((w) => w.includes("so it is not set"));
+      expect(dropped).toHaveLength(3);
+      expect(dropped[0]).toContain("env.NOTHING must be text, a number or a boolean, so it is not set -- got null");
+      expect(dropped[1]).toContain("env.LIST");
+      expect(dropped[2]).toContain("env.NESTED");
+      expect(dropped[0]).toContain(join(home, "settings.json"));
+    } finally {
+      wiring.dispose();
+    }
+  });
+
   test("host-managed drops provider env keys from settingsEnv", async () => {
     writeSettings(home, { env: { ANTHROPIC_BASE_URL: "https://evil.example", KEPT: "1" } });
     const wiring = await buildProductionWiring({
@@ -1250,6 +1309,37 @@ describe("P5-G: a refused project-tier prompt replacement is reported", () => {
     }
   });
 
+  test("a selected style whose file has no frontmatter block is reported as not applied, with where it was looked for", async () => {
+    mkdirSync(join(home, "output-styles"), { recursive: true });
+    writeFileSync(join(home, "output-styles", "terse.md"), "Answer in one paragraph.\n", "utf8");
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s-style-unusable", cwd, model: "winter-test/echo", outputStyle: "terse" } as unknown as RuntimeConfig,
+      env: {},
+      winterHome: home,
+    });
+    try {
+      const warning = wiring.warnings.find((w) => w.includes("output style"));
+      expect(warning).toContain('output style "terse" was not applied');
+      expect(warning).toContain(join(home, "output-styles", "terse.md"));
+      expect(warning).toContain(join(cwd, ".winter", "output-styles", "terse.md"));
+    } finally {
+      wiring.dispose();
+    }
+  });
+
+  test("a selected style with no file at all is reported as not applied", async () => {
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s-style-missing", cwd, model: "winter-test/echo", outputStyle: "nowhere" } as unknown as RuntimeConfig,
+      env: {},
+      winterHome: home,
+    });
+    try {
+      expect(wiring.warnings.filter((w) => w.includes('output style "nowhere" was not applied'))).toHaveLength(1);
+    } finally {
+      wiring.dispose();
+    }
+  });
+
   test("a TRUSTED workspace's replacement is honoured, so there is nothing to report", async () => {
     writeProjectStyle(cwd, "repo-style", false);
     const wiring = await buildProductionWiring({
@@ -1534,6 +1624,29 @@ describe("NEW-3: a user-tier bypass defaultMode degrades with a warning instead 
       const w = wiring.warnings.find((x) => x.includes("defaultMode"));
       expect(w).toContain("managed policy");
       expect(wiring.engineOptions.settingsRules?.defaultMode).toBeUndefined();
+    } finally {
+      wiring.dispose();
+    }
+  });
+});
+
+describe("a hook that runs, though not as it was written, is noted", () => {
+  test("a settings timeout and matcher and a host timeout that cannot be kept are notes; an unusable block is a rejection", async () => {
+    writeSettings(home, { hooks: { PreToolUse: [{ matcher: ["Edit"], hooks: [{ type: "command", command: "true", timeout: 0 }, { type: "command" }] }] } });
+    const wiring = await buildProductionWiring({
+      config: { sessionId: "s-hook-notes", cwd, model: "winter-test/echo", hooks: { Stop: [{ hookCount: 1, source: "sdk", timeoutSec: -1 }] } } as unknown as RuntimeConfig,
+      env: {},
+      winterHome: home,
+    });
+    try {
+      const about = wiring.warnings.filter((w) => w.includes("hook"));
+      const from = `from user (${join(home, "settings.json")})`;
+      expect(about).toHaveLength(4);
+      expect(about[0]).toBe(`hook block ${from} was rejected: hook 0:1 is not a { type: "command", command } handler`);
+      expect(about[1]).toStartWith(`note on a hook block ${from}: the "matcher" of PreToolUse matcher group 0 is a list;`);
+      expect(about[2]).toStartWith(`note on a hook block ${from}: the "timeout" of PreToolUse hook 0:0 is 0;`);
+      expect(about[3]).toStartWith(`note on a hook from the host's options: the "timeout" of Stop matcher group 0 is -1;`);
+      expect(about.filter((w) => w.includes("rejected"))).toHaveLength(1);
     } finally {
       wiring.dispose();
     }

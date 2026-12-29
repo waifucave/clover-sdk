@@ -5,7 +5,8 @@
 // text and HTML are stored; redirects, errors and binary bodies never are. A cache hit is re-checked
 // against the hop rules before it is served (blocked domains, and -- under "deny" -- the private
 // address policy on both the input host and the cached final host), so a policy that tightened
-// after an entry was stored still applies to it.
+// after an entry was stored still applies to it. An entry whose body was cut short is a miss for a call
+// that asked for more (`WebFetchCacheEntry.cutAt`); a whole one is served whatever the call's limits.
 //
 // A cache is the caller's to scope: entries are keyed by URL alone, so a host serving several
 // tenants (users, sessions) keeps one cache per tenant.
@@ -21,6 +22,9 @@ export interface WebFetchCacheEntry {
   kind: "html" | "text";
   text: string;
   truncated: boolean;
+  /** Set when the body was cut: which cap cut it (`maxBytes`, or `maxEncodedBytes` for `"encoded"`) and the cap's bytes. A
+   *  call whose own cap is larger fetches the page again. Absent on an entry stored before this field was. */
+  cutAt?: { limit: "decoded" | "encoded"; bytes: number };
   /** The HTML page's title, when it had one (see `WebPage.title`). */
   title?: string;
   /** The HTML page's links (see `WebPage.links`). Absent for text, and on an entry stored by 0.0.58. */

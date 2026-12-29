@@ -4,6 +4,83 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- The mock provider counts a resumed agent’s report consistently across transports regardless of elapsed time.
+- Background task updates list the session’s own work, including tasks started by its agents, when several sessions run in one process.
+- `run`: a child stopped by its timeout or its signal is answered when it is gone, with what it had written. A program that child had started kept the call waiting until it ended too.
+- `JobManager`: a `waitMs` or `pollMs` longer than a timer can hold is clamped, and one that is negative or NaN is the default, as is a `pollMs` of 0. A call answered "started" at once, however short the download. A `waitMs` of 0 still answers at once with the progress.
+- A runtime stopped by SIGTERM or SIGINT in the middle of a turn takes the command its tool is running with it, as it does background commands. With no turn running, a hook or a stdio tool server is left to finish, as before.
+- `query()`: with a custom transport whose `stdin.write` throws because the runtime is gone, the host's prompt stream is closed (its `return()` is called) and no further prompt is asked for.
+- The review before a model switch reads a compaction boundary without its summary as resuming does: it cuts nothing, and the turns before it count.
+- The runtime's wait for its last output to be taken ends when nobody has taken any of it for ten minutes. A host that kept the pipe open and stopped reading held it forever.
+- A write to a session's file that fails partway (a full disk) is cut off again, so the session goes on and opens later. The next line was glued to the broken one, and the session could not be resumed.
+- A session file with a bare `null` for a line or for a content block is refused with the same `WinterStoreError` as a line that is not JSON, naming the file and the line, by resuming, reading and forking. It was a plain type error.
+- A finished agent that `SendMessage` starts again reports to its parent when it is done, once per resumed run and in the form of a first report, also after the parent session was resumed. Each resumed run is a background task of its own: it has its own `task_started` and `task_notification`, a session whose input is closed waits for it, and the answer of `SendMessage` names it (`taskId`). It ran and nobody heard of it.
+- A background agent that ended because the subagent that started it finished says so ("stopped because the agent that started it finished"). It said "stopped by request". A subagent that starts background work is told that the work ends with its reply.
+- When the conversation can no longer be written to its file (a full disk), the host gets one `informational` message with level `warning` that says so and why, and another only after a write succeeded in between. The turns go on, as before. The failure was silent.
+- A resumed session tells the model once, with the first prompt, which background agents, commands, monitors and workflows never reported before the session stopped: no report will come. The model went on waiting for them.
+- `fetchWebPage`: a cached page that was cut short is fetched again for a call that allows more bytes than it was cut at. It was served the short copy. A cut entry carries `cutAt`; an entry stored whole is served as before.
+- `viaYtDlp`, `viaDirect`, `viaWeChat`: a video is refused, or its download stopped, when the disk would have under 2 GB free, as the README says. A download went on until the disk was full. What a stopped yt-dlp or direct download got is kept, and the next call carries it on.
+- Plugins: changes asked for together in one process (several `installPlugin` calls at once) run one after another, and all of them hold. Only the last one stayed.
+- The advisor tool answers with an error result when its reviewer has not answered within ten minutes (`timeoutMs` of the handler sets another limit), and the reviewer's request is stopped. It waited forever.
+- `query()` sends options over 100 KB through a temporary file readable only by its owner when the installed runtime advertises support. Older runtimes, explicit executable paths and custom launchers keep `--config-json`.
+- `query()`: a control call made before the first read (`setModel()`, `setPermissionMode()`, `interrupt()` and others) settles: it takes effect, or is refused when the runtime is gone. It waited until somebody read.
+- Leaving `query()` during a turn interrupts it, drops queued prompts and stops the runtime after 65 seconds if necessary. Leaving after a result and a status update lets background tasks finish. A background report keeps any new prompt pending unless the runtime folded it into that turn.
+- `configProblem` identifies invalid options before startup, including negative or nonfinite turn limits, non-text effort values, malformed thinking or output settings, invalid memory paths and incomplete agent definitions. Models determine which effort names they accept.
+- MCP: a server that connects but whose tool list cannot be read no longer leaves its process running.
+- MCP: a server whose process exits while connected is reported as failed, with the last it wrote to stderr, and its tools are withdrawn until it is reconnected; the call that met it says so. A server that is switched off stays disabled when its process exits, and is started again when it is switched on.
+- MCP: a tool result that carries only structured content reaches the model as that JSON instead of as an empty answer.
+- MCP: when a stdio server that fails to connect has printed something other than protocol messages on stdout, the failure quotes the first such line and says where logs belong.
+- MCP: the text of a failed call or connection (an HTTP error page, a JSON-RPC error message) is cut at 10,000 characters, with a note of its full length.
+- MCP: when an HTTP server no longer knows a connection's session (it restarted, or the session ran out), the runtime opens a new session once and repeats the call or tool refresh, instead of failing every call until a manual reconnect. A 404 from a server that never gave a session id is that call's own error, with the server's text. A tool list change announced while the new session is being opened is applied.
+- Hooks: a command hook that has printed its whole JSON answer and leaves a process running in the background is answered a second after its shell exits, instead of waiting out its timeout and losing its answer; an async hook of that kind finishes too. A hook that has not answered yet, or is fail-closed, is still waited for, and the background process can go on printing.
+- Hooks: a hook `timeout` that cannot be kept (zero or below, not a number, or longer than a timer can hold), in a settings file, a plugin or the host's own options, is noted in the session's warnings and the hook runs with the default timeout, instead of timing out at once.
+- Hooks: a `matcher` that is not text (a list, a number) is noted in the session's warnings, with the fact that its hooks then run for every call.
+- Hooks: an async hook that exits with an error is reported, with its exit code and the first line it wrote to stderr.
+- Skills, commands and plugin commands: a file saved with Windows (CRLF) line endings keeps its description and argument hint.
+- Skills, commands and plugins: a file that starts with a byte-order mark (a skill, a command, a plugin manifest, a plugin's MCP or hooks file, the install registry) is read like one without.
+- Plugins: an empty (null) entry in the marketplace registry or in a marketplace's plugin list is skipped over instead of stopping the session from starting.
+- Plugins: a plugin's MCP config that is not valid JSON or not an object, a manifest `mcpServers` that is not an object, and a plugin skill whose SKILL.md cannot be used are reported in the session's warnings instead of vanishing.
+- Commands: a command file whose name is empty or holds whitespace, which no typed slash command can reach, is no longer listed.
+- Skills and plugins: a refused skill or plugin name is reported with the rule a name has to follow.
+- Skills, commands and plugin commands: a description written as a YAML block (`|` or `>`) or carried over indented lines is read whole, instead of reaching the model as a bare `|` or its first line; an indented key stays separate from the preceding description and is used only when the file has no such key at the top.
+- MCP: a stdio server that cannot be started says so usefully when its `command` holds its arguments in one string, when no program is found at a path with a space in it, or when the folder it is started in does not exist (before, the program itself was reported missing).
+- Hooks: a command hook whose working folder no longer exists fails naming that folder (code `working_folder_missing`) instead of reporting the shell as missing.
+- Plugins: a plugin that settings turn on but that is not installed, and an install registry that cannot be read, are reported in the session's warnings instead of the plugin silently not loading.
+- MCP: a call the server does not answer in time fails saying how many seconds were waited, in place of "Request timed out".
+- Settings: an `env` block that is not a map of names to values (null, a string, a list) is ignored and reported with its file instead of stopping the start or setting stray variables; a value that is null, a list or an object is left out and named, and a number or a boolean sets its text, as before.
+- Settings: an `autoMemoryDirectory` that is not text is read as absent instead of ending the session.
+- Rules: a folder link that leads back into a rules folder no longer loads every rule again and again.
+- Output styles: a selected style whose file is missing or has no frontmatter is reported as not applied, and a style file may start with a byte-order mark.
+- Agents: a rejected agent definition file is reported with the remedy for its own reason (an unclosed frontmatter block, a name that is not text, an empty body) instead of always "add name and description".
+- MCP: a malformed server entry in an MCP config or a settings `mcpServers` block is named on stderr with where it was declared and why it was not loaded, instead of vanishing.
+- MCP: a server that can never be reached as its entry is written (an empty `command`, `args` that is not a list, a `url` that is not an http(s) address) is listed as failed with the field and what it must be, and named on stderr, instead of failing with the system's own words. A wrong `url` is shown by its scheme and host only. An entry with an unusual field that does not keep its server from starting (`args`, `env` or `headers` null or empty, `env` as a list) is started as before; when it fails, the failure says how the field is written.
+- Read refuses a named pipe, a device or a socket at once and says so; it no longer waits on one for ever. `/dev/null` still reads as an empty file.
+- Bash and Monitor: when the session's working folder has been removed, the command is not run, the session moves to the nearest of its own folders that still exists, and the answer says so. Before, every later command ended with `[exit null]`. The move waits until every call of that model message is answered, and the message's other calls that depend on the working folder (a command, a relative path, a subagent) are not run either. When none of the session's folders is left, as after a worktree the session entered was deleted by hand, the answer says that and the session does not move. A folder that is there but cannot be reached (no permission, a lost mount) is reported as such, and the session does not move.
+- `run_command`: a command the host starts while the session's working folder is gone is refused, and never moves the session.
+- Bash: a command too long for the system to start (on Windows too) is an error that says to put the text in a file; it no longer ends the turn.
+- Bash: when a command has run and its long output cannot be saved (a full disk), the answer keeps its exit code and the part of the output that is shown, and says the rest could not be saved.
+- Bash: a command a signal ended, or one that never started, says so in place of `[exit null]`.
+- NotebookEdit: a cell id the notebook does not hold is answered with the ids it does hold; for a notebook whose cells have no ids, the answer says so and names Edit.
+- An `.ipynb` file whose JSON is not a notebook is read as text, and NotebookEdit refuses it in plain words.
+- Grep applies filename patterns such as `*.ts` and exclusions such as `!*.md` in every folder, including when it checks files one by one.
+- WebFetch and the web package's `fetchWebPage` read a page in the encoding it names (its byte-order mark, its header, or its `<meta>`), so a Shift_JIS or Latin-1 page no longer reaches the model as broken characters. A page whose `<meta>` names UTF-16 is read as UTF-8, a body that is valid UTF-8 is read as UTF-8 also under a single-byte label (a server's default ISO-8859-1), and a header label no decoder knows leaves the page's `<meta>` to say. The web package exports `decodeFetchedText`.
+- Edit: when `old_string` differs from the file only in its line endings (LF against a CRLF file, or the reverse), the error says so and how to write them.
+- Grep: a file named as the path that is too large to search is an error that says so. It was an empty result.
+- Worktrees (EnterWorktree and a subagent's isolation): the folder they are made in carries a `.gitignore`, so `git add -A` in the main checkout no longer stages a worktree as an embedded repository.
+- A `SKILL.md`, a command file or an output style saved with a byte-order mark is read like any other. The skill and the style were left out of the session, and the command lost its description.
+- `exec`: a tool call the script did not await, and that failed, before or after the script's end, is named in the result with its error; so is one that failed after the script had stopped waiting for it. The result read as a success.
+- CronCreate: a date that is in no year (31 February) is refused. It was accepted as scheduled and could never run.
+- Workflow: a named pipe given as the script is refused at once; the session no longer waits on it for ever.
+- A tool that meets a system error whose code holds a digit (`E2BIG`) answers with that error, as for the other system errors.
+- WebSearch: a call in which no search worked is marked as failed; its text is unchanged.
+- CronDelete: an id no job has is an error that says nothing was deleted. It was answered like a job that was deleted.
+- TaskUpdate: an update that was not made (an unknown task, an unknown or own id in `addBlocks` or `addBlockedBy`) is marked as failed, with the same payload; a call that names nothing to change is refused, where it was answered as an update that worked.
+- ReadMcpResourceTool: a resource past the MCP output bound (`MAX_MCP_OUTPUT_TOKENS`) is cut as an MCP tool's answer is: its size, its start and end, and the file that holds all of it. It was returned whole.
+- WebFetch and the web package's `fetchWebPage`: a body sent as text that is not text (an archive or an image under `text/plain`, an Office document) is treated as binary: WebFetch saves it to a file and says so. The web package exports `isBinaryText`.
+- A tool that answers with nothing says so: Glob names the pattern and the folder with no match, Read says that the file (or the one line asked for) is empty, WebFetch says that the page has no text, and any other tool's empty answer (an MCP tool's, a script's that printed nothing) reads `(no output)`. A script run by `exec` still gets the empty text.
+
 ## 0.0.166
 
 - A model that can only think or not, with no levels of its own, no longer refuses a turn carrying a level chosen for another model: the level means on, and none means off.

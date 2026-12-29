@@ -167,6 +167,8 @@ function parseStyleFile(path: string, fallbackName: string, source: "project" | 
   } catch {
     return null;
   }
+  // Exactly one leading byte-order mark is skipped when looking for the fence, as `parseFrontmatter` does.
+  if (raw.charCodeAt(0) === 0xfeff) raw = raw.slice(1);
   if (!raw.startsWith("---")) return null;
   const end = raw.indexOf("\n---", 3);
   if (end === -1) return null;

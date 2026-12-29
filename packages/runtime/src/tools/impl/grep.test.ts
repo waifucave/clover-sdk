@@ -290,11 +290,39 @@ describe("Grep (Phase 3, Lane A, Task 4)", () => {
   });
 
   describe("glob and type filters", () => {
+    for (const walk of [false, true]) test(`an exclusion keeps the other files in a ${walk ? "file-by-file" : "native"} search`, async () => {
+      mkdirSync(join(dir, "src"));
+      for (const file of ["notes.md", "main.ts", "src/help.md", "src/lib.ts"]) writeFileSync(join(dir, file), "needle");
+      const ctx = makeCtx(dir, walk ? { sandboxSettings: { filesystem: { denyRead: [join(dir, "unrelated")] } } } : {});
+      const result = parse(await runGrep({ pattern: "needle", glob: "!*.md" }, ctx));
+      expect(result.files).toEqual([join(dir, "main.ts"), join(dir, "src", "lib.ts")]);
+    });
+
     test("`glob` scopes which files are searched", async () => {
       writeFileSync(join(dir, "a.ts"), "needle");
       writeFileSync(join(dir, "a.md"), "needle");
       const r = parse(await runGrep({ pattern: "needle", glob: "*.ts" }, makeCtx(dir)));
       expect(r.files).toEqual([join(dir, "a.ts")]);
+    });
+
+    test("a `glob` with no folder in it matches in every folder, as ripgrep's does", async () => {
+      mkdirSync(join(dir, "src", "deep"), { recursive: true });
+      writeFileSync(join(dir, "top.ts"), "needle");
+      writeFileSync(join(dir, "src", "mid.ts"), "needle");
+      writeFileSync(join(dir, "src", "deep", "low.tsx"), "needle");
+      writeFileSync(join(dir, "src", "notes.md"), "needle");
+      const r = parse(await runGrep({ pattern: "needle", glob: "*.ts" }, makeCtx(dir)));
+      expect(r.files).toEqual([join(dir, "src", "mid.ts"), join(dir, "top.ts")]);
+      const both = parse(await runGrep({ pattern: "needle", glob: "*.{ts,tsx}" }, makeCtx(dir)));
+      expect(both.files).toEqual([join(dir, "src", "deep", "low.tsx"), join(dir, "src", "mid.ts"), join(dir, "top.ts")]);
+    });
+
+    test("a `glob` that names a folder stays under that folder", async () => {
+      mkdirSync(join(dir, "src", "deep"), { recursive: true });
+      writeFileSync(join(dir, "src", "mid.ts"), "needle");
+      writeFileSync(join(dir, "src", "deep", "low.ts"), "needle");
+      const r = parse(await runGrep({ pattern: "needle", glob: "src/*.ts" }, makeCtx(dir)));
+      expect(r.files).toEqual([join(dir, "src", "mid.ts")]);
     });
 
     test("`type` filters by a recognized extension set", async () => {
@@ -340,6 +368,14 @@ describe("Grep (Phase 3, Lane A, Task 4)", () => {
       expect(r.total).toBe(1);
       expect(r.skippedOversized).toBe(1);
       expect(r.truncated).toBe(true);
+    });
+
+    test("an oversized file named as the path is an error that says so, not an empty result", async () => {
+      const big = join(dir, "server.log");
+      writeFileSync(big, "needle\n" + "x".repeat(5 * 1024 * 1024));
+      const result = await runGrep({ pattern: "needle", path: big, output_mode: "count" }, makeCtx(dir));
+      expect(result.isError).toBe(true);
+      expect(result.output).toBe(`Error: ${big} is ${7 + 5 * 1024 * 1024} bytes, over the 5 MB Grep searches in one file, so it was not searched. Search it with a shell command.`);
     });
 
     test("a file denied by the time it is scanned isn't counted as oversized: the path check comes before the size check", async () => {

@@ -61,6 +61,7 @@
 // effective on a real process: on abort it sends SIGTERM, then SIGKILL after a short grace, and it
 // kills in `finally` on every path, so an abandoned hook process can never outlive its invocation.
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { win32 } from "node:path";
 import { prepareHostChildLaunch } from "../sandbox/host-child-floor.ts";
 import { envName, type BrandProfile, type HookEvent } from "@waifucave/clover-agent-sdk";
@@ -270,12 +271,14 @@ function withProcessOutput<T extends object>(value: T, processOutput: HookProces
 }
 
 interface HookProcess {
-  /** Settles when the process has exited and its pipes closed; rejects only when it could not be spawned. */
+  /** Settles when the process has exited and its pipes closed, or shortly after its exit when it has already answered (see `startHookProcess`); rejects only when it could not be spawned. */
   exited: Promise<{ code: number | null; signalName: NodeJS.Signals | null }>;
   /** Resolves with the first stdout line once one is complete (never, if the process exits first). */
   firstLine: Promise<string>;
   stdout(): string;
   stderr(): string;
+  /** The hook's answer is what stdout holds from this offset on: past the line that announced it as async. */
+  answerFrom(offset: number): void;
   /** SIGTERM the whole group now, SIGKILL after `graceMs` (the runner's timeout). */
   terminate(graceMs: number): void;
   /** SIGKILL the whole group now. Idempotent; a no-op once the process has exited. */
@@ -287,7 +290,24 @@ interface HookProcess {
 /** WS-24: the most bytes the first stdout line may take and still be read as an `{"async": true}` announcement. */
 const MAX_ASYNC_ANNOUNCEMENT_CHARS = 4096;
 
-function startHookProcess(command: string, input: Record<string, unknown>, cfg: { cwd: string; env: Record<string, string | undefined>; shellPath: string }): HookProcess {
+/** How long after its shell has exited a hook whose output pipes are still open is waited for before its stdout is looked at (see `startHookProcess`). */
+const EXITED_PIPE_GRACE_MS = 1_000;
+
+/**
+ * Whether a hook's stdout already holds its whole answer: one JSON object and nothing after it. Text that is
+ * not JSON may have more to come, and an `async` object only announces a later one, so neither is complete.
+ */
+function isCompleteAnswer(stdout: string): boolean {
+  const trimmed = stdout.trim();
+  if (!trimmed.startsWith("{")) return false;
+  try {
+    return (JSON.parse(trimmed) as { async?: unknown }).async !== true;
+  } catch {
+    return false;
+  }
+}
+
+function startHookProcess(command: string, input: Record<string, unknown>, cfg: { cwd: string; env: Record<string, string | undefined>; shellPath: string; strictJson: boolean }): HookProcess {
   // ARGV FORM, never `shell: true`. The command itself is an author-supplied shell string (that is
   // what a `{type:"command"}` block IS), so a shell interprets it -- but it is passed as an ARGUMENT
   // to that shell, never concatenated into a larger command line. Nothing from the REQUEST is ever
@@ -316,7 +336,7 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
   let stopped = false;
   child.once("exit", () => {
     if (!stopped) return;
-    const t = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, 1_000);
+    const t = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, EXITED_PIPE_GRACE_MS);
     t.unref?.();
   });
   const killTree = (sig: NodeJS.Signals): void => {
@@ -349,6 +369,7 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
 
   let stdout = "";
   let stderr = "";
+  let answerOffset = 0;
   let resolveFirstLine!: (line: string) => void;
   const firstLine = new Promise<string>((resolve) => (resolveFirstLine = resolve));
   let firstLineSeen = false;
@@ -376,8 +397,27 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
   // invocation hangs until the runner's timeout. Observed, not theorised -- the "cannot be spawned"
   // fixture below hung the suite before this ordering was fixed.
   const exited = new Promise<{ code: number | null; signalName: NodeJS.Signals | null }>((resolveExit, rejectExit) => {
-    child.on("error", rejectExit);
+    child.on("error", (error) => {
+      // The system reports a missing working folder as the SHELL not being found; say which it was.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT" && !existsSync(cfg.cwd)) {
+        rejectExit(Object.assign(new Error(`the folder the hook runs in does not exist: ${cfg.cwd}`, { cause: error }), { code: "working_folder_missing" }));
+        return;
+      }
+      rejectExit(error);
+    });
     child.on("close", (code, signalName) => resolveExit({ code, signalName }));
+    // A hook that ended well with its whole answer printed, and left something running in the background that still holds the pipes, is answered without
+    // waiting for that process. Any other hook is waited for until the pipes close, since the background part may be what answers; so is every fail-closed
+    // gating hook (`strictJson`), whose call may only run on all it said. The pipes stay open and read either way: the process that holds them must be able to
+    // go on printing.
+    child.once("exit", (code, signalName) => {
+      if (code !== 0 || cfg.strictJson) return;
+      const t = setTimeout(() => {
+        if (stopped || !isCompleteAnswer(stdout.slice(answerOffset))) return;
+        resolveExit({ code, signalName });
+      }, EXITED_PIPE_GRACE_MS);
+      t.unref?.();
+    });
   });
 
   // claude's snake_case input (see this file's header). Written fire-and-forget: a hook that exits
@@ -393,6 +433,7 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
     firstLine,
     stdout: () => stdout,
     stderr: () => stderr.slice(0, MAX_STDERR_CAPTURE),
+    answerFrom: (offset) => { answerOffset = offset; },
     terminate(graceMs: number): void {
       killTree("SIGTERM");
       killTimer = setTimeout(() => killTree("SIGKILL"), graceMs);
@@ -435,13 +476,14 @@ interface BackgroundTarget {
 }
 
 function adoptInBackground(proc: HookProcess, target: BackgroundTarget, stdoutOffset: number, announcedTimeoutMs?: number): void {
+  proc.answerFrom(stdoutOffset);
   target.queue.adopt({
     event: target.event,
     hookName: target.hookName,
     ...(target.toolUseID !== undefined ? { toolUseID: target.toolUseID } : {}),
     // Never rejects: a hook that could not even be spawned simply says nothing.
     finished: proc.exited.then(
-      (exit) => ({ exitCode: exit.signalName !== null ? null : exit.code, stdout: proc.stdout().slice(stdoutOffset) }),
+      (exit) => ({ exitCode: exit.signalName !== null ? null : exit.code, stdout: proc.stdout().slice(stdoutOffset), stderr: proc.stderr() }),
       () => ({ exitCode: null, stdout: "" }),
     ),
     kill: () => proc.kill(),

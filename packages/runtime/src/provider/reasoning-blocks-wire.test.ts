@@ -132,9 +132,12 @@ async function runSession(fx: Fixture, sessionId: string, turns: string[], resum
   return frames;
 }
 
-/** A request's `messages`, with the fixture's temp paths and the index-0 context's date folded to placeholders. */
+/** What Glob answers in this fixture; the golden was captured when a search with no match answered with an empty text. */
+const NO_MATCH = JSON.stringify('No files match "*.winter-reasoning-none" in <CWD>.');
+
+/** A request's `messages`, with the fixture's temp paths, the index-0 context's date and Glob's no-match sentence folded to what the golden holds. */
 function normalizedMessages(fx: Fixture, body: Record<string, unknown>): unknown {
-  return JSON.parse(normalize(fx, JSON.stringify(body["messages"])));
+  return JSON.parse(normalize(fx, JSON.stringify(body["messages"])).split(NO_MATCH).join('""'));
 }
 
 function normalize(fx: Fixture, text: string): string {

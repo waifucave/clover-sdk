@@ -39,6 +39,7 @@ import { type Dirent } from "node:fs";
 import { basename, join } from "node:path";
 import type { BrandProfile, SettingSource } from "@waifucave/clover-agent-sdk";
 import { escapeRegExpLiteral, shellWords } from "../permissions/grammar.ts";
+import { frontmatterEntries } from "../skills/frontmatter.ts";
 import { isUserInvocable, type SkillOverrides } from "../skills/listing.ts";
 import { projectSkillRoots } from "../skills/loader.ts";
 import type { SkillIndex } from "../skills/store.ts";
@@ -91,18 +92,15 @@ interface CommandFile {
  * (whose key regex excludes the hyphen `argument-hint` needs). A command file with NO frontmatter is
  * entirely valid -- the whole file is the prompt.
  */
-function parseCommandFile(raw: string): { body: string; description?: string; argumentHint?: string } {
-  if (!raw.startsWith("---")) return { body: raw };
+function parseCommandFile(file: string): { body: string; description?: string; argumentHint?: string } {
+  // Exactly one leading byte-order mark is skipped when looking for the fence; a file with no
+  // frontmatter is returned whole.
+  const raw = file.charCodeAt(0) === 0xfeff ? file.slice(1) : file;
+  if (!raw.startsWith("---")) return { body: file };
   const end = raw.indexOf("\n---", 3);
-  if (end < 0) return { body: raw };
+  if (end < 0) return { body: file };
   const attrs: Record<string, string> = {};
-  for (const line of raw.slice(3, end).split("\n")) {
-    const m = /^\s*([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)$/.exec(line);
-    if (!m) continue;
-    let v = m[2]!.trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
-    attrs[m[1]!.toLowerCase()] = v;
-  }
+  for (const [key, value] of frontmatterEntries(raw.slice(3, end))) attrs[key.toLowerCase()] = value;
   const afterFence = raw.slice(end + 4);
   const eol = afterFence.indexOf("\n");
   const body = (eol === -1 ? "" : afterFence.slice(eol + 1)).replace(/^\r?\n/, "");
@@ -164,6 +162,9 @@ function scanCommandDir(dir: string, source: SlashCommandOrigin): CommandFile[] 
     // (Path traversal needs no rule here: every `path` is built from `readSourceDirectorySync` output, never
     // from a declared name.) The second m2 fixture pins the non-regression.
     if (stem.includes(":")) continue;
+    // `splitCommand` ends a typed name at the first whitespace, so a stem that is empty or holds
+    // whitespace names no command that could be invoked; such a file is not listed.
+    if (stem === "" || /\s/.test(stem)) continue;
     const path = join(dir, file);
     const meta = readCommandMeta(path);
     if (!meta) continue;

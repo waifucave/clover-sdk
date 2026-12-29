@@ -136,6 +136,30 @@ describe("loadRules: symlinks (F6/F17: 'Symlinked files anywhere are accepted' f
   });
 });
 
+describe("loadRules: a directory link inside a rules folder", () => {
+  test("a link pointing back up the rules folder yields each rule once", () => {
+    const home = mkTemp("rules-home-");
+    const cwd = mkTemp("rules-cwd-");
+    writeRule(join(home, "rules"), "style.md", "Prefer short sentences.");
+    writeRule(join(home, "rules", "team"), "naming.md", "Name things plainly.");
+    symlinkSync(join(home, "rules"), join(home, "rules", "team", "up"));
+    const { unconditional } = loadRules({ home, cwd, projectRoot: null, sources: ["user"], brand: BRAND });
+    expect(unconditional.map((r) => r.content).sort()).toEqual(["Name things plainly.", "Prefer short sentences."]);
+  });
+
+  test("a link to a directory outside the rules folder is still followed", () => {
+    const home = mkTemp("rules-home-");
+    const cwd = mkTemp("rules-cwd-");
+    const external = mkTemp("rules-external-");
+    writeRule(external, "shared.md", "Shared folder rule.");
+    mkdirSync(join(home, "rules"), { recursive: true });
+    symlinkSync(external, join(home, "rules", "shared"));
+    symlinkSync(join(home, "rules"), join(external, "back"));
+    const { unconditional } = loadRules({ home, cwd, projectRoot: null, sources: ["user"], brand: BRAND });
+    expect(unconditional.map((r) => r.content)).toEqual(["Shared folder rule."]);
+  });
+});
+
 describe("conditionalRuleAttachmentProducer: on-touch, exactly once", () => {
   function readToolUse(filePath: string): ProviderMessage {
     return { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "Read", input: { file_path: filePath } }] };

@@ -44,7 +44,7 @@ import { classifyHostname, classifyHostnameLexically, stripIpv6Brackets, UNRESOL
 import { isPreapprovedUrl } from "../../web/preapproved-hosts.ts";
 import { FETCHABLE_TARGET_SHAPE } from "../../web/fetchable-url.ts";
 import { convertFetchedHtml } from "./_web-fetch-html.ts";
-import { classifyContentType, webFetchDigestPrompt, WEB_FETCH_PERMISSIVE_GUIDELINES as PERMISSIVE_GUIDELINES, WEB_FETCH_STRICT_GUIDELINES as STRICT_GUIDELINES } from "@waifucave/clover-web";
+import { classifyContentType, decodeFetchedText, isBinaryText, webFetchDigestPrompt, WEB_FETCH_PERMISSIVE_GUIDELINES as PERMISSIVE_GUIDELINES, WEB_FETCH_STRICT_GUIDELINES as STRICT_GUIDELINES } from "@waifucave/clover-web";
 import { webFetchCache, WebFetchCache, type WebFetchCacheEntry } from "./_web-fetch-cache.ts";
 import { defaultResolveHost, parseFailureMessage, performWebFetch, WEB_FETCH_TIMEOUT_MS, type NormalizedPrivateAddressPolicy, type WebFetchNetDeps } from "./_web-fetch-net.ts";
 import { INNER_MODEL_BUDGET_EXCEEDED_DETAIL, runInnerModel, type InnerModelFailureCode } from "./_inner-model.ts";
@@ -495,14 +495,16 @@ export function createWebFetchExecutor(deps: WebFetchExecutorDeps = {}): ToolExe
         return { output: "WebFetch produced no result.", isError: true }; // structurally unreachable; never a throw
       }
 
-      const kind = classifyContentType(outcome.contentType);
+      const named = classifyContentType(outcome.contentType);
+      const text = named === "binary" ? "" : decodeFetchedText(outcome.body, outcome.contentType, named === "html");
+      // Named as text (or not named at all), and not text: saved to a file like any other binary body.
+      const kind = named === "text" && isBinaryText(text) ? "binary" : named;
       if (kind === "html") {
-        const html = new TextDecoder("utf-8", { fatal: false }).decode(outcome.body);
         // The page's own icon, read from the HTML already in hand -- never a second request.
-        iconUrl = pageIconUrl(html, outcome.finalUrl);
-        content = await convertFetchedHtml(html);
+        iconUrl = pageIconUrl(text, outcome.finalUrl);
+        content = await convertFetchedHtml(text);
       } else if (kind === "text") {
-        content = new TextDecoder("utf-8", { fatal: false }).decode(outcome.body);
+        content = text;
         iconUrl = pageIconUrl("", outcome.finalUrl); // no markup to declare one: the origin's /favicon.ico
       } else {
         const savedPath = await saveBinaryToTemp(ctx, originalUrl, outcome.body);
@@ -532,6 +534,9 @@ export function createWebFetchExecutor(deps: WebFetchExecutorDeps = {}): ToolExe
     // Host-only site icons are reported only for a page on a PUBLIC address (`addressPublic`, above):
     // the host's own lexical check cannot see a resolution.
     if (!addressPublic) iconUrl = undefined;
+
+    // Nothing to read an answer from: said plainly, and no digest is asked about an empty page.
+    if (content.trim() === "") return { output: `The page at ${pageUrl} was fetched and has no text (content-type: ${contentType || "unknown"}).`, ...siteIconsFor(pageUrl, iconUrl) };
 
     // The preapproved verbatim passthrough: skip the digest model entirely.
     if (preapproved && contentType.toLowerCase().includes("text/markdown") && content.length < 100_000) {

@@ -8,6 +8,7 @@ import { buildWebFetchDigestRequest, buildWebFetchMultiDigestRequest, digestShar
 import { convertFetchedHtml, convertFetchedHtmlPage, htmlToMarkdown, WEB_FETCH_HTML_TRUNCATION_NOTICE } from "./html.ts";
 import http from "node:http";
 import net from "node:net";
+import { gzipSync } from "node:zlib";
 import { createNodeWebFetchTransport, sameAddress } from "./transport-node.ts";
 import { mappedTransport, PUBLIC_A, startHttpsServer, testPki, type TestServer } from "./servers.test-support.ts";
 
@@ -34,6 +35,17 @@ const server: TestServer = skip !== false ? (undefined as unknown as TestServer)
       res.end("<title>T</title><h1>Head</h1><p>Some <b>bold</b> &amp; <a href='/x'>link</a></p><svg><path d='M0'/></svg><p>after</p>");
       return;
     }
+    if (req.url === "/sjis") {
+      // こんにちは in Shift_JIS, named by the page's own <meta>.
+      res.setHeader("content-type", "text/html");
+      res.end(Buffer.concat([Buffer.from('<html><head><meta charset="Shift_JIS"></head><body><p>'), Buffer.from([0x82, 0xb1, 0x82, 0xf1, 0x82, 0xc9, 0x82, 0xbf, 0x82, 0xcd]), Buffer.from("</p></body></html>")]));
+      return;
+    }
+    if (req.url === "/latin1") {
+      res.setHeader("content-type", "text/plain; charset=ISO-8859-1");
+      res.end(Buffer.from([0x63, 0x61, 0x66, 0xe9]));
+      return;
+    }
     if (req.url === "/json") {
       res.setHeader("content-type", "application/json");
       res.end('{"a":1}');
@@ -47,6 +59,27 @@ const server: TestServer = skip !== false ? (undefined as unknown as TestServer)
     if (req.url === "/pdf") {
       res.setHeader("content-type", "application/pdf");
       res.end(Buffer.from("%PDF-1.7 0123456789"));
+      return;
+    }
+    if (req.url === "/bin-as-text") {
+      res.setHeader("content-type", "text/plain");
+      res.end(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]));
+      return;
+    }
+    if (req.url === "/long") {
+      res.setHeader("content-type", "text/plain");
+      res.end("0123456789".repeat(10));
+      return;
+    }
+    if (req.url === "/long-gzip") {
+      res.setHeader("content-type", "text/plain");
+      res.setHeader("content-encoding", "gzip");
+      res.end(gzipSync("0123456789".repeat(10), { level: 0 }));
+      return;
+    }
+    if (req.url === "/large-html") {
+      res.setHeader("content-type", "text/html");
+      res.end(`<p>${"word ".repeat(220_000)}</p>`);
       return;
     }
     if (req.url === "/bin") {
@@ -66,6 +99,13 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
   });
 
   describe("fetchWebPage", { skip }, () => {
+    test("a page that is not UTF-8 is read in the encoding it names", async () => {
+      const page = await fetchWebPage(`https://public.test:${server.port}/sjis`, opts());
+      assert.equal(page.ok && page.text, "こんにちは");
+      const plain = await fetchWebPage(`https://public.test:${server.port}/latin1`, opts());
+      assert.equal(plain.ok && plain.text, "café");
+    });
+
     test("HTML becomes markdown (an inline SVG icon no longer derails the conversion)", async () => {
       const page = await fetchWebPage(`https://public.test:${server.port}/page`, opts());
       assert.equal(page.ok, true);
@@ -82,6 +122,8 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
       assert.ok(json.ok && json.kind === "text" && json.text === '{"a":1}');
       const bin = await fetchWebPage(`https://public.test:${server.port}/bin`, opts());
       assert.ok(bin.ok && bin.kind === "binary" && bin.text === "" && bin.byteLength === 4);
+      const mislabelled = await fetchWebPage(`https://public.test:${server.port}/bin-as-text`, opts());
+      assert.ok(mislabelled.ok && mislabelled.kind === "binary" && mislabelled.text === "" && mislabelled.byteLength === 8);
     });
 
     test("an HTML page's title and links: absolute, http(s) only, first appearance, in the order of the text", async () => {
@@ -195,6 +237,45 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
       assert.ok(stopped !== "still waiting" && !stopped.ok && stopped.code === "aborted");
     });
 
+    test("a cached page cut short is fetched again for a call that allows more, and served to one that does not", async () => {
+      const cache = new MemoryWebFetchCache();
+      const read = async (path: string, over: Partial<FetchWebPageOptions>) => {
+        const page = await fetchWebPage(`https://public.test:${server.port}${path}`, opts({ cache, ...over }));
+        assert.ok(page.ok);
+        return page.ok ? [page.text.length, page.truncated, page.fromCache] : [];
+      };
+      assert.deepEqual(await read("/long", { maxBytes: 20 }), [20, true, false]);
+      assert.deepEqual(await read("/long", { maxBytes: 20 }), [20, true, true]);
+      assert.deepEqual(await read("/long", { maxBytes: 50 }), [50, true, false]);
+      // The longer copy is the one kept, and a smaller limit is served it as it is.
+      assert.deepEqual(await read("/long", { maxBytes: 20 }), [50, true, true]);
+      // A page that came whole is served to every call.
+      assert.deepEqual(await read("/long", {}), [100, false, false]);
+      assert.deepEqual(await read("/long", { maxBytes: 5_000 }), [100, false, true]);
+      // Cut by the cap on the compressed bytes: only a larger one of those brings more.
+      const [, cut] = await read("/long-gzip", { maxEncodedBytes: 40 });
+      assert.equal(cut, true);
+      assert.equal((await read("/long-gzip", { maxEncodedBytes: 40, maxBytes: 5_000 }))[2], true);
+      assert.deepEqual(await read("/long-gzip", { maxEncodedBytes: 5_000 }), [100, false, false]);
+      // HTML cut by the converter's own cap: no byte limit brings more.
+      assert.deepEqual((await read("/large-html", { maxBytes: 1_090_000 })).slice(1), [true, false]);
+      assert.deepEqual((await read("/large-html", { maxBytes: 5_000_000 })).slice(1), [true, true]);
+    });
+
+    test("a cached entry that does not say where it was cut is served when whole, or when its text is as long as the call allows", async () => {
+      const cache = new MemoryWebFetchCache();
+      const url = `https://public.test:${server.port}/long`;
+      const store = (over: Partial<WebFetchCacheEntry>) => cache.set(url, { finalUrl: url, status: 200, statusText: "OK", contentType: "text/plain", kind: "text", text: "0123456789", truncated: true, bytes: 10, ...over });
+      const cached = async (maxBytes: number) => { const page = await fetchWebPage(url, opts({ cache, maxBytes })); return page.ok && page.fromCache; };
+      store({ truncated: false });
+      assert.equal(await cached(5_000), true);
+      store({});
+      assert.equal(await cached(10), true);
+      assert.equal(await cached(11), false);
+      store({ kind: "html", contentType: "text/html", links: [] });
+      assert.equal(await cached(10), false);
+    });
+
     test("a cache that throws is a miss, never an error", async () => {
       const cache = { get: () => Promise.reject(new Error("down")), set: () => { throw new Error("down"); } };
       const page = await fetchWebPage(`https://public.test:${server.port}/json`, opts({ cache }));
@@ -206,6 +287,12 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
     test("XML is text; an office document is binary", () => {
       for (const type of ["application/xml", "text/xml; charset=utf-8", "application/atom+xml", "image/svg+xml", "application/xml-dtd"]) assert.equal(classifyContentType(type), "text", type);
       for (const type of ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel.sheet.macroenabled.12; name=\"notes.xml\""]) assert.equal(classifyContentType(type), "binary", type);
+    });
+  });
+
+  describe("classifyContentType: the older XML name", () => {
+    test("application/x-xml is text", () => {
+      for (const type of ["application/x-xml", "Application/X-XML; charset=utf-8"]) assert.equal(classifyContentType(type), "text", type);
     });
   });
 

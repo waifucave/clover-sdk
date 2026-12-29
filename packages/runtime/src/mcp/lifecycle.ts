@@ -32,7 +32,7 @@ import type { McpServerState, McpServerStateKind, McpServerStateSource } from ".
 import type { McpControlSeam } from "./control-seam.ts";
 import type { McpEnvConfig } from "./env.ts";
 import { capMcpOutput } from "./output-cap.ts";
-import { TOOL_USE_ID_META_KEY, classifyMcpAuthFailure, connectMcpServer, insufficientScopeOf, McpConnectError, type McpToolInfo, type ConnectedMcpClient } from "./client.ts";
+import { TOOL_USE_ID_META_KEY, classifyMcpAuthFailure, connectMcpServer, insufficientScopeOf, isMcpRequestTimeout, isMcpSessionGone, McpConnectError, unusableConfigReason, type McpToolInfo, type ConnectedMcpClient } from "./client.ts";
 import { createSessionAuthProvider, type McpSessionAuthProvider, type McpSessionOAuth } from "../mcp-auth/session-provider.ts";
 import { validateMcpOAuthConfig } from "../mcp-auth/config.ts";
 import type { ElicitationAsker } from "./elicitation.ts";
@@ -119,6 +119,9 @@ const KNOWN_TYPES = new Set(["stdio", "http", "sse", "sdk"]);
 // [claudeai-proxy]... Winter MUST NOT accept or emulate it at runtime" -- checked FIRST, ahead of
 // the generic unknown-type rejection below, so its own rejection reason names the exact thing WS-09
 // §1.1 is about rather than a generic "unrecognized type" message.
+//
+// Only what names no server at all is refused here. A field of a wrong shape is the connection's to judge
+// (client.ts's `unusableConfigReason`), so such a server is listed as `failed` with the reason.
 function validateServerConfig(raw: unknown): { ok: true; config: McpServerConfigForProcessTransport } | { ok: false; reason: string } {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, reason: "MCP server config must be an object" };
@@ -306,6 +309,28 @@ export function resolveMcpServerSources(
   return { resolved, shadowed, rejected };
 }
 
+/** Where a declaration came from, in the words of an operator's line. */
+const ORIGIN_LABEL: Record<McpConfigSourceOrigin, string> = {
+  explicit: "the host's own options",
+  settings: "a settings file",
+  project: "the project's MCP config",
+  plugin: "a plugin",
+  dynamic: "a live server change",
+};
+
+/** One line per rejected declaration, for the operator: the server's name, where it was declared and why it was not loaded. */
+export function rejectedMcpServerWarnings(rejected: readonly RejectedMcpServerEntry[]): string[] {
+  return rejected.map((entry) => `winter: mcp: server ${JSON.stringify(entry.name)} (declared in ${ORIGIN_LABEL[entry.origin]}) was not loaded -- ${entry.reason}`);
+}
+
+/** The same line for each declaration that is listed but whose config can never be connected; it is `failed` with the same reason. */
+export function unusableMcpServerWarnings(resolved: readonly ResolvedMcpServerEntry[]): string[] {
+  return resolved.flatMap((entry) => {
+    const reason = entry.disabledReason === undefined ? unusableConfigReason(entry.config) : undefined;
+    return reason === undefined ? [] : [`winter: mcp: server ${JSON.stringify(entry.name)} (declared in ${ORIGIN_LABEL[entry.origin]}) cannot be connected -- ${reason}`];
+  });
+}
+
 // --- The state board: this lane's REAL McpServerStateSource (mcp/state.ts's own interface) -------
 
 // Every optional field below is `T | undefined` explicitly, not the bare `field?: T` shorthand:
@@ -483,6 +508,20 @@ function resolveToolCallTimeoutMs(config: McpServerConfigForProcessTransport, en
   // MCP_TOOL_TIMEOUT or the default (derived-shapes-p4.md item (a)).
   if (config.timeout !== undefined && config.timeout >= 1000) return config.timeout;
   return env.toolTimeoutMs ?? DEFAULT_TOOL_CALL_TIMEOUT_MS;
+}
+
+/**
+ * How much of a failure's own text is kept. An HTTP server's error page or a JSON-RPC error message is the
+ * server's to size, and it lands in a tool result or on the state board; a stdio server's stderr tail
+ * (4096 characters) fits whole.
+ */
+export const MCP_ERROR_TEXT_CHARS = 10_000;
+
+/** A failure's message, cut to `MCP_ERROR_TEXT_CHARS` with a note saying how much there was. */
+function errorText(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (message.length <= MCP_ERROR_TEXT_CHARS) return message;
+  return `${message.slice(0, MCP_ERROR_TEXT_CHARS)}\n[error text cut: the first ${MCP_ERROR_TEXT_CHARS} of ${message.length} characters]`;
 }
 
 function contentToText(content: readonly unknown[]): string {
@@ -844,7 +883,7 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
                 return { output: `Error: mcp server "${slot.name}" is not connected (state: ${slot.state})`, isError: true };
               }
               const code = err instanceof McpConnectError ? err.code : "unknown";
-              const message = err instanceof Error ? err.message : String(err);
+              const message = errorText(err);
               // WS-09 §2.1: "a cached server whose first live call fails re-classifies to failed and
               // its tools are withdrawn rather than left dangling."
               setSlotState(slot.name, code === "needs_auth" ? "needsAuth" : "failed", { errorCode: code, error: message });
@@ -852,14 +891,17 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
               return { output: `Error: mcp server "${slot.name}" (cached) failed to connect on first use: ${message}`, isError: true };
             }
           }
-          if (!slot.client) {
+          const timeoutMs = resolveToolCallTimeoutMs(slot.config, deps.envConfig);
+          // At most twice: a call that finds its HTTP session gone is repeated once on a new session.
+          for (let attempt = 0; ; attempt++) {
+          const called = slot.client;
+          if (!called) {
             return { output: `Error: mcp server "${slot.name}" is not connected (state: ${slot.state})`, isError: true };
           }
-          const timeoutMs = resolveToolCallTimeoutMs(slot.config, deps.envConfig);
           try {
             // WS-27: the execution's abort (a turn interrupt) cancels the MCP request -- and with it any
             // elicitation the call raised, so the host's prompt comes down with the call.
-            const result = await slot.client.callTool(toolName, (input ?? {}) as Record<string, unknown>, { timeoutMs, ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}), ...(ctx.toolUseId !== undefined ? { meta: { [TOOL_USE_ID_META_KEY]: ctx.toolUseId } } : {}) });
+            const result = await called.callTool(toolName, (input ?? {}) as Record<string, unknown>, { timeoutMs, ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}), ...(ctx.toolUseId !== undefined ? { meta: { [TOOL_USE_ID_META_KEY]: ctx.toolUseId } } : {}) });
             // RULING P4-K: over the threshold, the full payload is PERSISTED and the model gets the
             // `<persisted-output>` envelope naming the file. `ctx.tempDir` is a lazy getter (the
             // registry's own ToolExecutionContext literal), so an ordinary under-threshold call still
@@ -871,7 +913,10 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
             // sniffed, shrunk to 1568 px, the byte limit, the text-only gate). A result with no image
             // item takes the text path below, byte-identical to before.
             if (result.content.some(isMcpImageItem)) return await mcpResultWithImages(result.content, result.isError === true, ctx, slot.name, toolName);
-            const capped = capMcpOutput(contentToText(result.content), deps.envConfig.maxOutputTokens, {
+            // A result that carries its answer only as `structuredContent` (no content items) is shown as
+            // that JSON, rather than as an empty answer.
+            const text = result.content.length === 0 && result.structuredContent !== undefined ? JSON.stringify(result.structuredContent) : contentToText(result.content);
+            const capped = capMcpOutput(text, deps.envConfig.maxOutputTokens, {
               sessionDir: () => ctx.tempDir,
               serverName: slot.name,
               toolName,
@@ -883,15 +928,28 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
             // door. A step-up (403 insufficient_scope) fails only THIS call; the host records the scope so
             // the next sign-in asks for it. Neither opens a browser or waits on a person.
             const authFailure = classifyMcpAuthFailure(err);
-            if (authFailure === "needs_auth") return { output: `Error: ${markNeedsAuth(slot, slot.client, err)}`, isError: true };
+            if (authFailure === "needs_auth") return { output: `Error: ${markNeedsAuth(slot, called, err)}`, isError: true };
             if (authFailure === "insufficient_scope") {
               const challenge = insufficientScopeOf(err);
               void slot.auth?.reportInsufficientScope(challenge?.requiredScope);
               const hint = deps.oauth?.signInHint(slot.name) ?? "";
               return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" needs additional permission the current sign-in does not grant (scope: ${displayScope(challenge?.requiredScope)}). ${hint}`.trim(), isError: true };
             }
-            const message = err instanceof Error ? err.message : String(err);
+            // The server went away under the call: say that, not the transport's own words for it.
+            const ended = called.endedBecause?.();
+            if (ended !== undefined) return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: ${ended}\nThe server is no longer running, so its tools are unavailable until it is reconnected.`, isError: true };
+            // The server no longer knows this connection's session (it restarted, or let the session run
+            // out). The request was refused before it ran, so it is safe to send again on a new session.
+            if (isMcpSessionGone(err, called)) {
+              if (attempt === 0 && (await renewConnection(slot, called))) continue;
+              return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: the server no longer knows this session (HTTP 404)${slot.error !== undefined ? `, and connecting again failed: ${slot.error}` : `: ${errorText(err)}`}`, isError: true };
+            }
+            // No answer in time: say how long was waited, so the next step (a smaller request, a longer
+            // `timeout` on the server's config) can be chosen.
+            if (isMcpRequestTimeout(err)) return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: the server did not answer within ${Math.round(timeoutMs / 1000)} seconds, so the call was given up (the server may still be working on it)`, isError: true };
+            const message = errorText(err);
             return { output: `Error: mcp tool call "${toolName}" on server "${slot.name}" failed: ${message}`, isError: true };
+          }
           }
         },
       });
@@ -932,6 +990,62 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
     unregisterMcpServerTools(slot.name);
     setSlotState(slot.name, "needsAuth", { errorCode: "needs_auth", error: message });
     return `${message} Its tools are unavailable until then.`;
+  }
+
+  /**
+   * A LIVE connection ended by itself (a stdio server's process exited). The slot becomes `failed`, with the
+   * reason, and its tools are unregistered -- the same end state a connect that fails reaches -- instead of
+   * staying `connected` with tools that can only answer "not connected". Only for the connection that
+   * ended: a slot that already moved on (reconnected, replaced, removed) is left alone. A `disabled` slot
+   * keeps its state: only the dead connection is let go, so switching the server on connects it afresh.
+   */
+  function markConnectionEnded(slot: ConnectionSlot, ended: ConnectedMcpClient | undefined, reason: string): void {
+    if (slots.get(slot.name) !== slot || ended === undefined || slot.client !== ended) return;
+    slot.gen++; // supersede anything in flight on this connection
+    slot.client = undefined;
+    void ended.close().catch(() => {});
+    if (slot.state === "disabled") return;
+    unregisterMcpServerTools(slot.name);
+    setSlotState(slot.name, "failed", { errorCode: "transport_closed", error: reason });
+  }
+
+  /**
+   * A LIVE connection's HTTP session is gone (`stale` answered 404): connect again, once for however many
+   * calls find it gone at the same time (`slot.inflight`), and say whether the slot has a live connection
+   * again. The slot stays `connected` meanwhile; an attempt that fails leaves it `failed` (or `needsAuth`)
+   * with its tools unregistered, like any other failed connect. A slot that moved on is left alone.
+   */
+  async function renewConnection(slot: ConnectionSlot, stale: ConnectedMcpClient): Promise<boolean> {
+    if (slots.get(slot.name) !== slot) return false;
+    if (slot.client !== stale) {
+      // Another call is already renewing it, or has.
+      if (slot.inflight !== undefined) return slot.inflight.catch(() => false);
+      return slot.client !== undefined && slot.state === "connected";
+    }
+    if (slot.state !== "connected") return false;
+    const gen = beginAttempt(slot);
+    slot.client = undefined;
+    // Other calls may still be waiting on the old connection for the same refusal: it is closed once they
+    // have theirs, and each then finds the renewal below.
+    void (stale.closeWhenIdle?.() ?? stale.close()).catch(() => {});
+    slot.inflight = (async () => {
+      try {
+        if (!(await connectSlotForReal(slot, gen)) || !isCurrentAttempt(slot, gen)) return false;
+        setSlotState(slot.name, "connected", { toolNames: slot.toolNames });
+        // A list change announced while the new connection was still being made could not be applied then.
+        replayParkedToolListChange(slot);
+        return true;
+      } catch (err) {
+        if (!isCurrentAttempt(slot, gen)) return false;
+        const code = err instanceof McpConnectError ? err.code : "unknown";
+        unregisterMcpServerTools(slot.name);
+        setSlotState(slot.name, code === "needs_auth" ? "needsAuth" : "failed", { errorCode: code, error: errorText(err) });
+        return false;
+      } finally {
+        slot.inflight = undefined;
+      }
+    })();
+    return slot.inflight;
   }
 
   // Bumps and returns the slot's own attempt generation -- called exactly once by whichever call
@@ -994,12 +1108,21 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
       connectTimeoutMs: deps.envConfig.timeoutMs,
       elicitationAsk: deps.elicitationAsk,
       onToolListChanged: onToolListChangedFor(slot, () => connection),
+      onConnectionEnded: (reason) => markConnectionEnded(slot, connection, reason),
       ...(deps.inProcessServers?.[slot.name] !== undefined ? { inProcessServer: deps.inProcessServers[slot.name] } : {}),
       ...(deps.cwd !== undefined ? { cwd: deps.cwd } : {}),
       ...(auth !== undefined ? { auth } : {}),
     });
     connection = client;
-    const tools = await client.listTools();
+    let tools: McpToolInfo[];
+    try {
+      tools = await client.listTools();
+    } catch (err) {
+      // The connection is open but its tools cannot be read, so the attempt fails -- and nothing else holds
+      // this client: left open, a stdio server's process would run on with no slot to close it through.
+      await client.close().catch(() => {});
+      throw err;
+    }
     if (!isCurrentAttempt(slot, gen)) {
       // Superseded while connecting -- whatever superseded this attempt (disableSlot, removeSlot,
       // reconnectExisting, a replacement addAndConnect, or a second connect attempt on this same
@@ -1058,7 +1181,7 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
         // replacement connect already succeeded) -- same staleness discipline as the success path.
         if (!isCurrentAttempt(slot, gen)) return;
         const code = err instanceof McpConnectError ? err.code : "unknown";
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorText(err);
         // Whole-branch review M12 (fix wave), the second half: a slot that transitions to
         // failed/needsAuth must not leave tools registered behind it either. WS-09 §2.1 already
         // requires exactly this for the cached-server first-call failure ("its tools are withdrawn
@@ -1220,7 +1343,9 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
     } catch (err) {
       // WS-25: a refresh that finds the sign-in gone ends in `needsAuth`, like a tool call that does.
       if (classifyMcpAuthFailure(err) === "needs_auth") return { ok: false, reason: markNeedsAuth(slot, client, err) };
-      const message = err instanceof Error ? err.message : String(err);
+      // A session the server forgot: the new connection lists the tools itself.
+      if (isMcpSessionGone(err, client) && (await renewConnection(slot, client))) return { ok: true, toolNames: slot.toolNames };
+      const message = errorText(err);
       return { ok: false, reason: `refreshing server "${name}" failed: ${message}` };
     }
   }

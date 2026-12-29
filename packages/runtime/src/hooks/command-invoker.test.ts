@@ -196,6 +196,45 @@ describe("command-invoker: exit-code and output semantics (WS-08 §8)", () => {
     expect(await invoker.invoke(REQUEST, freshSignal())).toEqual({ decision: "deny", message: "nope" });
   });
 
+  test("a hook that answered before its shell exited is not held up by a process it left in the background", async () => {
+    const dir = fixtureDir();
+    const pidFile = join(dir, "background.pid");
+    // The background process inherits the hook's stdout and keeps it open long after the shell is gone.
+    const invoker = createCommandHookInvoker([entry({ command: `sleep 60 & echo $! > ${JSON.stringify(pidFile)}; echo '{"decision":"deny","message":"nope"}'` })], { next: recordingNext().invoker, cwd: dir });
+    const started = Date.now();
+    try {
+      expect(await invoker.invoke(REQUEST, freshSignal())).toEqual({ decision: "deny", message: "nope" });
+      expect(Date.now() - started).toBeLessThan(5000);
+    } finally {
+      try {
+        process.kill(Number(readFileSync(pidFile, "utf8")), "SIGKILL");
+      } catch {
+        /* already gone */
+      }
+    }
+  }, 15_000);
+
+  test("a hook whose answer is printed by its background part, after the shell has exited, is waited for", async () => {
+    const invoker = createCommandHookInvoker([entry({ command: `(sleep 2; echo '{"decision":"deny","message":"late"}') &` })], { next: recordingNext().invoker, cwd: fixtureDir() });
+    expect(await invoker.invoke(REQUEST, freshSignal())).toEqual({ decision: "deny", message: "late" });
+  }, 15_000);
+
+  test("plain text printed before the shell exits is not taken for the whole answer while a background part still runs", async () => {
+    const invoker = createCommandHookInvoker([entry({ event: "UserPromptSubmit", command: `echo first; (sleep 2; echo second) &` })], { next: recordingNext().invoker, cwd: fixtureDir() });
+    expect(await invoker.invoke({ ...REQUEST, event: "UserPromptSubmit" }, freshSignal())).toEqual({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: "first\nsecond" } });
+  }, 15_000);
+
+  test("a process a hook left in the background can go on printing after the hook was answered", async () => {
+    const dir = fixtureDir();
+    const done = join(dir, "still-printing");
+    // The background part prints for longer than the grace after the shell's exit, and marks the file only if every print worked.
+    const invoker = createCommandHookInvoker([entry({ event: "SessionStart", command: `(sleep 2; echo one && sleep 1 && echo two && echo three >&2 && touch ${JSON.stringify(done)}) & echo '{}'` })], { next: recordingNext().invoker, cwd: dir });
+    expect(await invoker.invoke({ ...REQUEST, event: "SessionStart" }, freshSignal())).toEqual({});
+    expect(existsSync(done)).toBe(false);
+    for (const started = Date.now(); !existsSync(done) && Date.now() - started < 8000; ) await new Promise((r) => setTimeout(r, 50));
+    expect(existsSync(done)).toBe(true);
+  }, 20_000);
+
   test("exit 0 + EMPTY stdout -> an acknowledgement, `{}` -- a hook that ran and said nothing is not an error", async () => {
     const dir = fixtureDir();
     const invoker = createCommandHookInvoker([entry({ command: "exit 0" })], { next: recordingNext().invoker, cwd: dir });
@@ -261,6 +300,14 @@ describe("command-invoker: exit-code and output semantics (WS-08 §8)", () => {
     const invoker = createCommandHookInvoker([entry({ command: "echo '{}'" })], { next: recordingNext().invoker, cwd: dir, shellPath: join(dir, "no-such-shell") });
     await expect(invoker.invoke(REQUEST, freshSignal())).rejects.toThrow();
   });
+
+  test("a hook whose working folder is gone fails naming the folder, not the shell", async () => {
+    const gone = join(fixtureDir(), "removed");
+    const invoker = createCommandHookInvoker([entry({ command: "echo '{}'" })], { next: recordingNext().invoker, cwd: gone });
+    const failure = await invoker.invoke(REQUEST, freshSignal()).then(() => undefined, (err: unknown) => err as Error & { code?: string });
+    expect(failure?.message).toContain(`the folder the hook runs in does not exist: ${gone}`);
+    expect(failure?.code).toBe("working_folder_missing");
+  });
 });
 
 // Fix round 1 (low): the invoker THROUGH `runHooks`, not only as a bare object. Everything above
@@ -319,6 +366,25 @@ describe("command-invoker: composed with runHooks (WS-08 §8's failure rows, end
     expect(composite.message).toContain(REQUEST.hookId);
     expect(composite.message).toContain("fail-closed");
   });
+
+  for (const [label, command] of [
+    ["says nothing", "sleep 6 &"],
+    ["allowed before the shell exited", `sleep 6 & echo '{"decision":"allow"}'`],
+  ] as const) {
+    test(`a FAIL-CLOSED command hook whose shell exits 0 while a background part keeps running, and that ${label}, is a DENY once it times out`, async () => {
+      const entries = [entry({ command, failClosed: true, timeoutMs: 2500 })];
+      const composite = await runHooks("PreToolUse", { toolName: "Bash", toolUseID: "tu-1", input: { command: "ls" } }, ctx(createCommandHookInvoker(entries, { next: recordingNext().invoker, cwd: fixtureDir() }), entries));
+      expect(composite.decision).toBe("deny");
+      expect(composite.message).toContain("failed (timeout)");
+    }, 15_000);
+  }
+
+  test("a command hook that has not answered when its shell exits is a timeout, not an acknowledgement", async () => {
+    const outcomes: string[] = [];
+    const entries = [entry({ command: "sleep 6 &", timeoutMs: 2500 })];
+    await runHooks("PreToolUse", { toolName: "Bash", toolUseID: "tu-1", input: { command: "ls" } }, { ...ctx(createCommandHookInvoker(entries, { next: recordingNext().invoker, cwd: fixtureDir() }), entries), audit: { record: (r) => void outcomes.push(r.outcome) } });
+    expect(outcomes).toEqual(["timeout"]);
+  }, 15_000);
 
   test("the hook_response lifecycle carries the process output, and suppressOutput blanks stdout there", async () => {
     const dir = fixtureDir();

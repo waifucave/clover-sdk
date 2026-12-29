@@ -86,6 +86,17 @@ plus two canonical standing-server twins, and `@yanlinglabs/winter-runtime-sdk` 
 definitions under Claude's built-in names. Handlers return `{ text, isError? }` for each host to
 wrap in its own result shape.
 
+## Ending a query
+
+- After a `result`, background tasks can finish even if you read more status updates before leaving. This applies until a new turn starts or another prompt is waiting.
+- Left in the middle of a turn (`break`, `return()`, `throw()`): the turn is interrupted, prompts still waiting are
+  dropped, and background work is stopped. What was said so far stays in the session's file, and `SessionEnd` hooks
+  run. A runtime still there after 65 seconds is stopped.
+- To stop a turn and go on with the session, call `interrupt()` and keep reading. To end everything at once, abort
+  `options.abortController`.
+- A `Query` that is started and then neither read nor closed keeps its runtime, waiting for input, until the host
+  exits: JavaScript gives no sign that it was dropped. Close one you will not read with `return()`.
+
 ## Environment variables and settings
 
 The runtime child reads a handful of environment variables at spawn/per-turn, plus a few

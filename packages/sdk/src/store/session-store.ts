@@ -271,23 +271,64 @@ function ensureSecureDir(path: string): void {
 const APPEND_FLAGS = fsConstants.O_WRONLY | fsConstants.O_APPEND | fsConstants.O_CREAT | fsConstants.O_NOFOLLOW;
 const RW_EXISTING_FLAGS = fsConstants.O_RDWR | fsConstants.O_NOFOLLOW;
 
-/** Returns the file's byte length before and after this append (the writer holds the lease, so nothing else appends between). */
+/**
+ * Returns the file's byte length before and after this append (the writer holds the lease, so nothing else appends between).
+ *
+ * ALL OR NOTHING, and never glued. A write that fails partway (a full disk) is cut off again at once, so the file stays
+ * as it was and the next append starts on its own line. Where that cut fails too, the file is left with a piece of a line
+ * at its end; the next append sees it (the last byte is no newline), sets it aside and cuts it as load() does, and when
+ * even that fails it refuses to write: a line put behind the piece would make one broken line of both, and that line,
+ * once others follow it, keeps the whole session from opening.
+ */
 function appendLinesAtomically(path: string, lines: string[]): { before: number; after: number } {
   const data = Buffer.from(
     lines.map((l) => l + "\n").join(""),
     "utf8",
   );
+  cutUnfinishedLine(path);
   const fd = openSync(path, APPEND_FLAGS, 0o600);
   let after: number;
   try {
-    writeAllSync(fd, data);
-    fsyncSync(fd);
+    const before = fstatSync(fd).size;
+    try {
+      writeAllSync(fd, data);
+      fsyncSync(fd);
+    } catch (err) {
+      try {
+        ftruncateSync(fd, before);
+      } catch {
+        /* the next append, or the next load, cuts it */
+      }
+      throw err;
+    }
     after = fstatSync(fd).size;
   } finally {
     closeSync(fd);
   }
   chmodSync(path, 0o600); // self-heal — a pre-existing file's mode isn't affected by the open() mode arg
   return { before: after - data.length, after };
+}
+
+/** Cuts the piece of a line an earlier failed write left at the end of `path`, keeping it in the quarantine file. Costs one one-byte read when there is none. */
+function cutUnfinishedLine(path: string): void {
+  let fd: number;
+  try {
+    fd = openSync(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+  } catch (err) {
+    if ((err as { code?: unknown }).code === "ENOENT") return;
+    throw err;
+  }
+  try {
+    const size = fstatSync(fd).size;
+    const last = Buffer.alloc(1);
+    if (size === 0 || readSync(fd, last, 0, 1, size - 1) === 0 || last[0] === NEWLINE) return;
+  } finally {
+    closeSync(fd);
+  }
+  const whole = readFileSync(path);
+  const keepBytes = whole.lastIndexOf(NEWLINE) + 1;
+  quarantineTornTail(path, whole.subarray(keepBytes));
+  repairTruncate(path, keepBytes);
 }
 
 function quarantineTornTail(jsonlPath: string, tornRaw: Buffer): void {
@@ -388,6 +429,12 @@ function isParseableJson(text: string): boolean {
   }
 }
 
+/** Whether a message's content, or the content of one of its tool results, holds a bare `null` where a block belongs. */
+function hasNullBlock(message: unknown): boolean {
+  const content = (message as { content?: unknown } | null | undefined)?.content;
+  return Array.isArray(content) && content.some((block: unknown) => block === null || hasNullBlock(block));
+}
+
 function decodeCompleteLines(buf: Buffer, jsonlPath: string): SessionStoreEntry[] {
   if (buf.length === 0) return [];
   // Callers only ever pass a byte range starting at the file's first byte and ending exactly at a
@@ -399,11 +446,15 @@ function decodeCompleteLines(buf: Buffer, jsonlPath: string): SessionStoreEntry[
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     if (line.length === 0) continue; // a blank line holds no entry (scanJsonl counts none for it either)
+    let entry: SessionStoreEntry | null;
     try {
-      entries.push(JSON.parse(line) as SessionStoreEntry);
+      entry = JSON.parse(line) as SessionStoreEntry | null;
     } catch (err) {
       throw new WinterStoreError(`session transcript ${jsonlPath} has a line that is not JSON at line ${i + 1}: ${err instanceof Error ? err.message : String(err)}`);
     }
+    if (entry === null) throw new WinterStoreError(`session transcript ${jsonlPath} has a line that holds no entry (null) at line ${i + 1}`);
+    if (hasNullBlock(entry.message)) throw new WinterStoreError(`session transcript ${jsonlPath} has a message with an empty content block (null) at line ${i + 1}`);
+    entries.push(entry);
   }
   return entries;
 }
@@ -548,12 +599,13 @@ function scanJsonl(jsonlPath: string, from: number): { fold: MechanicalFold; siz
     lines.pop(); // the part after the last newline: empty, or a torn line
     for (const line of lines) {
       if (line.length === 0) continue;
-      let entry: SessionStoreEntry;
+      let entry: SessionStoreEntry | null;
       try {
-        entry = JSON.parse(line) as SessionStoreEntry;
+        entry = JSON.parse(line) as SessionStoreEntry | null;
       } catch {
         continue;
       }
+      if (entry === null) continue; // holds no entry; load() names it
       fold.count += 1;
       fold.lastEntryType = entry.type;
       if (entry.timestamp !== undefined) fold.lastTimestamp = entry.timestamp;
