@@ -10887,6 +10887,15 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       }
 
       if (turn.kind === "text") {
+        // A terminal event alone is not an answer. Keep the request's usage above,
+        // but do not append an empty assistant entry to the next request.
+        if (turn.text.trim().length === 0) {
+          finalResult = {
+            type: "result", subtype: "success", is_error: true, terminal_reason: "api_error", api_error_status: null,
+            result: turn.stopReason === "max_tokens" ? "The model reached its output limit before answering." : "The model returned an empty answer.",
+          };
+          break roundLoop;
+        }
         // Phase 6 Task 3 (R6-8): IN-DIALECT thinking blocks lead the content, carrying their REAL
         // signatures. `turn.thinking.blocks` is Anthropic-family only, by the seam's own contract --
         // a foreign `summary`/`exposed` never becomes a block here (that is what
