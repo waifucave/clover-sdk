@@ -11562,7 +11562,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
             // tool_result, `denied: true`, flowing through the SAME emit/push/record cluster below
             // as every other result — this is what makes dontAsk's deny-not-hang fall out
             // structurally (WS-07 §6.3).
-            const deniedMessage = decision.message ?? "Permission denied";
+            const deniedMessage = decision.message?.trim() ? decision.message : "Permission denied";
             await denyCall(deniedMessage, decision.mechanism, decision.ruleRef);
             // Task 8 (WS-07 §7.2): a deny's `interrupt: true` ADDITIONALLY triggers the engine's
             // existing interrupt path — "interrupt can stop more than the individual call." Mirrors
