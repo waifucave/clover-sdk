@@ -144,6 +144,8 @@ export async function directFetch(job: Job, url: string, d: DirectDeps): Promise
             have += value.byteLength;
             // No size given up front: the person's limit is held as the bytes come.
             if (d.videoLimit !== undefined && have > d.videoLimit) return { kind: "stopped", text: `it went past the ${fmtBytes(d.videoLimit)} limit set in ${limitPlace}, so it wasn't saved` };
+            // More than the server said the file holds: it is not that file, and it is not read on.
+            if (total !== undefined && have > total) return { kind: "stopped", text: `it came to ${fmtBytes(have)}, not the ${fmtBytes(total)} the server said` };
           }
         } catch (err) {
           if (job.ac.signal.aborted) { if (job.stalledMs !== undefined) return stalled(); throw err; }

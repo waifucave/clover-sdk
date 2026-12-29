@@ -19,6 +19,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Messaging: a notification listener that throws stops neither the other listeners nor the notices owed to the other subscribers of the same idle target. They were lost.
 - `installBrand()` with no profile is refused with the same "the profile must be complete" message as an incomplete one.
 - `removeMarketplace`, `updateMarketplace` and a plugin install refuse a marketplace name such as `constructor` or `toString` as not known. `removeMarketplace` reported success.
+- `viaDirect`: a body longer than the size the server said stops there. It was written to the disk to its end.
 
 ## 0.0.164
 

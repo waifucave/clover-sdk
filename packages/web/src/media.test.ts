@@ -241,6 +241,17 @@ describe("a media address", () => {
     } finally { await done(e); }
   });
 
+  test("a body longer than the size the server said stops there and leaves no file", async () => {
+    let pulls = 0;
+    const body = () => new ReadableStream<Uint8Array>({ pull(c) { pulls += 1; if (pulls > 50) { c.close(); return; } c.enqueue(bytes(300 * 1024)); } });
+    const e = setup({ fetch: async () => new Response(body(), { status: 206, headers: { "content-type": "video/mp4", "content-range": "bytes 0-9999/10000" } }) });
+    try {
+      expect(stoppedText(await direct(e, "https://v.example/long.mp4", 10_000))).toContain("not the 9.8 KB the server said");
+      expect(pulls).toBeLessThan(10);
+      expect(e.files()).toEqual([]);
+    } finally { await done(e); }
+  });
+
   row("an image is held to 25 MB", { table: { "https://img.example/huge.jpg": () => ok(bytes(10), "image/jpeg", { "content-length": String(IMAGE_MAX_BYTES + 1) }) } }, async (e) => {
     expect(await refusal(saveAddress(e, "https://img.example/huge.jpg"))).toContain("over the 25.0 MB limit");
     expect(e.files()).toEqual([]);
