@@ -7,7 +7,8 @@ import type { TurnRequest } from "../../types.ts";
 
 interface SwitchRule {
   /** `thinking: {type}`, or a boolean under the maker's own name. */
-  field: "thinking" | "enable_thinking" | "thinking_mode";
+  /** `reasoning_effort`: the maker's off is an explicit null, and there is no separate "on". */
+  field: "thinking" | "enable_thinking" | "thinking_mode" | "reasoning_effort";
   /** The upstream ids whose thinking can be switched both ways. */
   models: RegExp;
 }
@@ -46,9 +47,13 @@ const LING: SwitchRule = { field: "thinking", models: /^Ling-3\.[0-2]/ };
 // DeepSeek V3.1 / V3.2 models it lists.
 const SILICONFLOW: SwitchRule = { field: "enable_thinking", models: /^(Qwen\/Qwen3-|deepseek-ai\/DeepSeek-V3\.[12]|tencent\/Hunyuan|zai-org\/GLM-[\d.]+V)/ };
 
+// https://docs.sarvam.ai/api-reference-docs/chat/chat-completions: reasoning is on by default, off is a null effort.
+const SARVAM: SwitchRule = { field: "reasoning_effort", models: /^sarvam-105b$|^sarvam-30b$/ };
+
 const RULES: ReadonlyMap<string, SwitchRule> = new Map([
   ["deepseek", DEEPSEEK],
   ["internlm", INTERN],
+  ["sarvam", SARVAM],
   ["siliconflow", SILICONFLOW],
   ["ant-ling", LING],
   ["longcat", LONGCAT],
@@ -89,9 +94,10 @@ export function chatThinkingFields(
   descriptor: WinterModelDescriptor | undefined,
   thinking: TurnRequest["thinking"],
   replaying: boolean,
-): { thinking?: { type: "enabled" | "disabled"; clear_thinking?: false }; enable_thinking?: boolean; thinking_mode?: boolean } {
+): { thinking?: { type: "enabled" | "disabled"; clear_thinking?: false }; enable_thinking?: boolean; thinking_mode?: boolean; reasoning_effort?: null } {
   const rule = ruleFor(providerId, descriptor);
   if (rule === undefined) return {};
+  if (rule.field === "reasoning_effort") return thinking?.type === "disabled" ? { reasoning_effort: null } : {};
   if (thinking?.type === "disabled") return rule.field === "thinking" ? { thinking: { type: "disabled" } } : { [rule.field]: false };
   // https://docs.z.ai/guides/capabilities/thinking-mode, "Preserved thinking": on by default from GLM-5.4 and on the Coding Plan.
   const preserve = replaying && (providerId === "zai" || providerId === "zhipu") && /^glm-(4\.7|5($|-turbo|\.[12]))/.test(descriptor!.upstreamId);

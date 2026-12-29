@@ -486,3 +486,13 @@ describe("SiliconFlow's enable_thinking", () => {
     expect([(await bodyOf("siliconflow/Qwen/Qwen3-32B", OFF))["enable_thinking"], (await bodyOf("siliconflow/Qwen/Qwen3-32B", ON))["enable_thinking"]]).toEqual([false, true]);
   });
 });
+
+// "To turn reasoning off, set reasoning_effort to null": https://docs.sarvam.ai/api-reference-docs/chat/chat-completions
+describe("Sarvam's reasoning off", () => {
+  test("is sent as reasoning_effort null, and a named effort as it is", async () => {
+    const off = await bodyOf("sarvam/sarvam-105b", OFF);
+    expect(["reasoning_effort" in off, off["reasoning_effort"]]).toEqual([true, null]);
+    expect((await bodyOf("sarvam/sarvam-105b", { effort: "high" }))["reasoning_effort"]).toBe("high");
+    expect("reasoning_effort" in (await bodyOf("sarvam/sarvam-105b"))).toBe(false);
+  });
+});
