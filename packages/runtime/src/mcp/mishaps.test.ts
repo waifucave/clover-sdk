@@ -74,4 +74,10 @@ describe("a stdio MCP server on a bad day", () => {
       expect((await call("echo")).output).toBe("hi");
     });
   }, TEST_MS);
+
+  test("a result that carries only structured content reaches the model as that content", async () => {
+    await withServer("structured", "ok", async ({ call }) => {
+      expect((await call("structured")).output).toBe('{"answer":42}');
+    });
+  }, TEST_MS);
 });

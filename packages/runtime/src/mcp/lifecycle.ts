@@ -872,7 +872,10 @@ export function createMcpLifecycle(deps: McpLifecycleDeps): McpLifecycle {
             // sniffed, shrunk to 1568 px, the byte limit, the text-only gate). A result with no image
             // item takes the text path below, byte-identical to before.
             if (result.content.some(isMcpImageItem)) return await mcpResultWithImages(result.content, result.isError === true, ctx, slot.name, toolName);
-            const capped = capMcpOutput(contentToText(result.content), deps.envConfig.maxOutputTokens, {
+            // A result that carries its answer only as `structuredContent` (no content items) is shown as
+            // that JSON, rather than as an empty answer.
+            const text = result.content.length === 0 && result.structuredContent !== undefined ? JSON.stringify(result.structuredContent) : contentToText(result.content);
+            const capped = capMcpOutput(text, deps.envConfig.maxOutputTokens, {
               sessionDir: () => ctx.tempDir,
               serverName: slot.name,
               toolName,
