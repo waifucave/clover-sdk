@@ -642,3 +642,15 @@ describe("Tencent's thinking on", () => {
     }
   });
 });
+
+// Retired 2026-10-21: https://mimo.mi.com/docs/zh-CN/updates/deprecate
+describe("Xiaomi's retired V2.5 models", () => {
+  test("are ended everywhere Xiaomi serves them, and name what took their place", () => {
+    const retired = catalog.models.filter((m) => m.providerId.startsWith("xiaomi") && /^mimo-v2\.5(-pro)?$/.test(m.upstreamId));
+    expect(retired.length).toBeGreaterThan(0);
+    for (const row of retired) {
+      const to = row.upstreamId.endsWith("-pro") ? "mimo-v2.6-pro" : "mimo-v2.6-flash";
+      expect([row.key, modelEnded(row), successorOf(catalog, row.key)?.upstreamId]).toEqual([row.key, true, to]);
+    }
+  });
+});

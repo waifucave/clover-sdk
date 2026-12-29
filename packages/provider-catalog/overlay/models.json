@@ -47914,7 +47914,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi/mimo-v2.5",
@@ -48045,7 +48052,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-anthropic/mimo-v2.6-pro",
@@ -48538,7 +48552,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-anthropic/mimo-v2.5",
@@ -48662,7 +48683,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-token-plan/mimo-v2.6-pro",
@@ -49499,7 +49527,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-token-plan-cn/mimo-v2.5-pro",
@@ -49616,7 +49651,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-token-plan-eu/mimo-v2.5-pro",
@@ -49733,7 +49775,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-token-plan/mimo-v2.5",
@@ -49853,7 +49902,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-token-plan-cn/mimo-v2.5",
@@ -49973,7 +50029,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-token-plan-eu/mimo-v2.5",
@@ -50093,7 +50156,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-token-plan-anthropic/mimo-v2.6-pro",
@@ -50881,7 +50951,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-token-plan-cn-anthropic/mimo-v2.5-pro",
@@ -50991,7 +51068,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-token-plan-eu-anthropic/mimo-v2.5-pro",
@@ -51101,7 +51185,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-token-plan-anthropic/mimo-v2.5",
@@ -51214,7 +51305,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-token-plan-cn-anthropic/mimo-v2.5",
@@ -51327,7 +51425,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "xiaomi-token-plan-eu-anthropic/mimo-v2.5",
@@ -51440,7 +51545,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "qianfan/ernie-5.1",
