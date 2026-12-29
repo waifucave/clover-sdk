@@ -4,9 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.167
 
-- `imagePluginHandlers({ provider, auth, name })`: OpenAI's and Google's image models as the `ready`, `models`, `quote` and `draw` a plugin that owns the key exports. `draw` is a stream: a line of JSON, then the pictures' bytes. A refusal is one plain sentence.
+- `imagePluginHandlers({ provider, auth, name })`: OpenAI's and Google's image models as the `ready`, `models`, `quote` and `draw` a plugin that owns the key exports. `draw` is a stream: a line of JSON, then the pictures' bytes. A refusal is a plain sentence that passes on what the provider wrote, and says when the call may be billed all the same (`billed: "maybe"`). A quote without a size is for the size that is drawn unasked.
+- `makeImages`: a picture that comes without its token counts is kept, and `costUsd` is then absent.
 - The mock provider counts a resumed agent’s report consistently across transports regardless of elapsed time.
 - Background task updates list the session’s own work, including tasks started by its agents, when several sessions run in one process.
 - `run`: a child stopped by its timeout or its signal is answered when it is gone, with what it had written. A program that child had started kept the call waiting until it ended too.
@@ -28,7 +29,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `query()` sends options over 100 KB through a temporary file readable only by its owner when the installed runtime advertises support. Older runtimes, explicit executable paths and custom launchers keep `--config-json`.
 - `query()`: a control call made before the first read (`setModel()`, `setPermissionMode()`, `interrupt()` and others) settles: it takes effect, or is refused when the runtime is gone. It waited until somebody read.
 - Leaving `query()` during a turn interrupts it, drops queued prompts and stops the runtime after 65 seconds if necessary. Leaving after a result and a status update lets background tasks finish. A background report keeps any new prompt pending unless the runtime folded it into that turn.
-- `configProblem` identifies invalid options before startup, including negative or nonfinite turn limits, non-text effort values, malformed thinking or output settings, invalid memory paths and incomplete agent definitions. Models determine which effort names they accept.
+- `query()` refuses options that cannot work before anything is started, with a `TypeError` that names the option (`configProblem` gives the same sentence): negative or nonfinite turn limits, non-text effort values, malformed thinking or output settings, invalid memory paths and incomplete agent definitions. Models determine which effort names they accept. An agent whose definition is `undefined` is left out, as before.
 - MCP: a server that connects but whose tool list cannot be read no longer leaves its process running.
 - MCP: a server whose process exits while connected is reported as failed, with the last it wrote to stderr, and its tools are withdrawn until it is reconnected; the call that met it says so. A server that is switched off stays disabled when its process exits, and is started again when it is switched on.
 - MCP: a tool result that carries only structured content reaches the model as that JSON instead of as an empty answer.
@@ -43,6 +44,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Skills, commands and plugins: a file that starts with a byte-order mark (a skill, a command, a plugin manifest, a plugin's MCP or hooks file, the install registry) is read like one without.
 - Plugins: an empty (null) entry in the marketplace registry or in a marketplace's plugin list is skipped over instead of stopping the session from starting.
 - Plugins: a plugin's MCP config that is not valid JSON or not an object, a manifest `mcpServers` that is not an object, and a plugin skill whose SKILL.md cannot be used are reported in the session's warnings instead of vanishing.
+- A plugin, MCP or install file that is not valid JSON is reported by its path and the kind of mistake, without any of its text.
 - Commands: a command file whose name is empty or holds whitespace, which no typed slash command can reach, is no longer listed.
 - Skills and plugins: a refused skill or plugin name is reported with the rule a name has to follow.
 - Skills, commands and plugin commands: a description written as a YAML block (`|` or `>`) or carried over indented lines is read whole, instead of reaching the model as a bare `|` or its first line; an indented key stays separate from the preceding description and is used only when the file has no such key at the top.
@@ -65,7 +67,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Bash: a command a signal ended, or one that never started, says so in place of `[exit null]`.
 - NotebookEdit: a cell id the notebook does not hold is answered with the ids it does hold; for a notebook whose cells have no ids, the answer says so and names Edit.
 - An `.ipynb` file whose JSON is not a notebook is read as text, and NotebookEdit refuses it in plain words.
-- Grep applies filename patterns such as `*.ts` and exclusions such as `!*.md` in every folder, including when it checks files one by one.
+- Grep applies filename patterns such as `*.ts` and exclusions such as `!*.md` in every folder, including when it checks files one by one. An exclusion that names a folder, such as `!node_modules`, leaves out everything in it.
 - WebFetch and the web package's `fetchWebPage` read a page in the encoding it names (its byte-order mark, its header, or its `<meta>`), so a Shift_JIS or Latin-1 page no longer reaches the model as broken characters. A page whose `<meta>` names UTF-16 is read as UTF-8, a body that is valid UTF-8 is read as UTF-8 also under a single-byte label (a server's default ISO-8859-1), and a header label no decoder knows leaves the page's `<meta>` to say. The web package exports `decodeFetchedText`.
 - Edit: when `old_string` differs from the file only in its line endings (LF against a CRLF file, or the reverse), the error says so and how to write them.
 - Grep: a file named as the path that is too large to search is an error that says so. It was an empty result.
