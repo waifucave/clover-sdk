@@ -29,6 +29,7 @@
     "access": "public"
   },
   "winter": {
+    "configFile": true,
     "publish": {
       "npm": true
     }

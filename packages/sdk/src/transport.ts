@@ -48,6 +48,8 @@ export interface SpawnRuntimeOptions {
    * unused: the runtime would see that pid is not its parent and stop.
    */
   hostPidEnv?: string;
+  /** Only set for a runtime known to support --config-file. */
+  supportsConfigFile?: true;
 }
 
 export type SpawnClaudeCodeProcess = (opts: SpawnRuntimeOptions) => SpawnedRuntimeProcess;
@@ -60,7 +62,11 @@ const PLATFORM_PACKAGE = "@waifucave/clover-agent-sdk-darwin-arm64";
 // Never require.resolve from inside a compiled $bunfs — this function only ever runs in the
 // wrapper, which is never compiled (WS-02 §3).
 export function resolveRuntimeExecutable(opts: { pathToClaudeCodeExecutable?: string }): string {
-  if (opts.pathToClaudeCodeExecutable) return opts.pathToClaudeCodeExecutable;
+  return resolveRuntimeLaunch(opts).command;
+}
+
+export function resolveRuntimeLaunch(opts: { pathToClaudeCodeExecutable?: string }): { command: string; supportsConfigFile?: true } {
+  if (opts.pathToClaudeCodeExecutable) return { command: opts.pathToClaudeCodeExecutable };
 
   const require = createRequire(import.meta.url);
   let pkgJsonPath: string;
@@ -71,7 +77,7 @@ export function resolveRuntimeExecutable(opts: { pathToClaudeCodeExecutable?: st
       `runtime executable not found — no pathToClaudeCodeExecutable configured and the platform package ${PLATFORM_PACKAGE} is not installed for this platform (${(err as Error).message})`,
     );
   }
-  const pkg = require(pkgJsonPath) as { bin?: string | Record<string, string> };
+  const pkg = require(pkgJsonPath) as { bin?: string | Record<string, string>; winter?: { configFile?: boolean } };
   const binField = pkg.bin;
   // `winter` is the platform package's own `bin` KEY (WS-02 §4), a property of the artifact this
   // wrapper resolves — never the host's `brand.processLabel` (review r1, Minor-1). See query.ts's
@@ -82,7 +88,7 @@ export function resolveRuntimeExecutable(opts: { pathToClaudeCodeExecutable?: st
       `runtime executable not found — platform package ${PLATFORM_PACKAGE} has no "bin" entry configured yet`,
     );
   }
-  return join(dirname(pkgJsonPath), relativeBin);
+  return { command: join(dirname(pkgJsonPath), relativeBin), ...(pkg.winter?.configFile === true ? { supportsConfigFile: true as const } : {}) };
 }
 
 // Wraps a raw Node stream's own async iteration in a try/catch: when the underlying process never
@@ -142,7 +148,7 @@ export function defaultSpawn(opts: SpawnRuntimeOptions): SpawnedRuntimeProcess {
   // wrapper (query.ts) already implements its own explicit SIGTERM→SIGKILL escalation via kill(),
   // so Node's built-in abort-kill path is redundant here and is the crash trigger being removed. A
   // custom spawnClaudeCodeProcess hook still receives the field and may choose to honor it itself.
-  const { args, drop } = childArguments(opts.args);
+  const { args, drop } = opts.supportsConfigFile === true ? childArguments(opts.args) : { args: opts.args, drop() {} };
   const child = spawn(opts.command, args, {
     cwd: opts.cwd,
     // The runtime's parent is THIS process: say so (see `SpawnRuntimeOptions.hostPidEnv`).

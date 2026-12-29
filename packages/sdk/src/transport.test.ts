@@ -552,6 +552,18 @@ test("defaultSpawn spawns a real child and reads its stdout to completion", asyn
 const RUNTIME_MAIN = fileURLToPath(new URL("../../runtime/src/main.ts", import.meta.url));
 const configFolders = (): string[] => readdirSync(tmpdir()).filter((name) => name.startsWith("winter-config-"));
 
+test("an older executable receives the original JSON argument even above the file threshold", async () => {
+  const long = JSON.stringify({ systemPrompt: "x".repeat(101_000) });
+  const proc = defaultSpawn({
+    command: process.execPath, cwd: process.cwd(), env: {},
+    args: ["-e", "console.log(process.argv.includes('--config-json') && process.argv.at(-1).length)", "--", "--config-json", long],
+  });
+  let out = "";
+  for await (const part of proc.stdout) out += part;
+  expect((await proc.exited).code).toBe(0);
+  expect(out.trim()).toBe(String(long.length));
+});
+
 test("options of 300 KB start the runtime and reach it whole, through a file only its owner can read that is gone afterwards", async () => {
   const before = new Set(configFolders());
   const long = `${"a long system prompt ".repeat(15_000)}THE-END`;
@@ -564,7 +576,7 @@ test("options of 300 KB start the runtime and reach it whole, through a file onl
       brand: WINTER_BRAND, model: "winter-test/echo", persistSession: false, settingSources: [], systemPrompt: long,
       spawnClaudeCodeProcess: (spawn) => {
         handed = spawn.args;
-        const proc = defaultSpawn({ ...spawn, command: process.execPath, args: [RUNTIME_MAIN, ...spawn.args] });
+        const proc = defaultSpawn({ ...spawn, supportsConfigFile: true, command: process.execPath, args: [RUNTIME_MAIN, ...spawn.args] });
         const folder = join(tmpdir(), configFolders().find((name) => !before.has(name))!);
         modes = [statSync(folder).mode & 0o777, statSync(join(folder, "config.json")).mode & 0o777];
         expect(JSON.parse(readFileSync(join(folder, "config.json"), "utf8")).systemPrompt).toBe(long);
@@ -580,7 +592,7 @@ test("options of 300 KB start the runtime and reach it whole, through a file onl
 
 test("a config file whose runtime cannot be started is removed too", async () => {
   const before = new Set(configFolders());
-  const proc = defaultSpawn({ command: "/no/such/winter", args: ["--run", "--config-json", JSON.stringify({ systemPrompt: "x".repeat(300_000) })], cwd: process.cwd(), env: {} });
+  const proc = defaultSpawn({ supportsConfigFile: true, command: "/no/such/winter", args: ["--run", "--config-json", JSON.stringify({ systemPrompt: "x".repeat(300_000) })], cwd: process.cwd(), env: {} });
   expect((await proc.exited).error).toContain("ENOENT");
   expect(configFolders().filter((name) => !before.has(name))).toEqual([]);
 });

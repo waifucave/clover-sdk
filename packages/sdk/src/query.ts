@@ -34,7 +34,7 @@ import type {
 } from "./permissions/types.ts";
 import { HOOK_BATCH_SUBTYPE, hookBatchStopsAfter } from "./permissions/types.ts";
 import { configProblem } from "./config-problem.ts";
-import { resolveRuntimeExecutable, defaultSpawn, type SpawnRuntimeOptions, type SpawnedRuntimeProcess } from "./transport.ts";
+import { resolveRuntimeLaunch, defaultSpawn, type SpawnRuntimeOptions, type SpawnedRuntimeProcess } from "./transport.ts";
 import { HOST_CODE_PROCESS_SUBTYPES } from "./host-code-process.ts";
 import { ResultError, CLIConnectionError, ProtocolDecodeError, ProcessError, AbortError, WinterRpcError, InvalidBrandError, BrandRequiredError } from "./errors.ts";
 import { envName, installedBrand, resolveBrand, WINTER_BRAND, type BrandProfile } from "./brand.ts";
@@ -1431,18 +1431,18 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
   // runtimes, a supervising daemon — WS-04 §8): resolving a LOCAL platform binary would be wrong
   // (and often impossible) in those cases, so executable resolution — including its typed throw
   // when nothing is configured — only runs on the defaultSpawn path.
-  const command = (preparation !== undefined ? preparation.spawn : options.spawnClaudeCodeProcess)
+  const launch = (preparation !== undefined ? preparation.spawn : options.spawnClaudeCodeProcess)
     // `"winter"` here is the PUBLISHED ARTIFACT's executable name (WS-02 §4: the platform package
     // ships exactly one binary called `winter`), NOT the host's `brand.processLabel` — review r1,
     // Minor-1. A reuser installing @waifucave/clover-agent-sdk-darwin-arm64 gets a binary with
     // that name whatever they brand their own product, so deriving it from the profile would look
     // up an executable nobody ships. `processLabel` is for argv0 on a supervised spawn (D12), a
     // surface this package does not have; it is inert here BY DESIGN, not by omission.
-    ? (options.pathToClaudeCodeExecutable ?? "winter")
-    : resolveRuntimeExecutable(options);
+    ? { command: options.pathToClaudeCodeExecutable ?? "winter" }
+    : resolveRuntimeLaunch(options);
   const spawnOptions: SpawnRuntimeOptions = {
     ...(preparation !== undefined ? { guidedQueryClaim: preparation.claim } : {}),
-    command,
+    ...launch,
     args: ["--run", "--config-json", JSON.stringify(config)],
     cwd: config.cwd,
     // Options.env semantics (WS-03 §5, controller Ruling P1-D): an EXPLICITLY supplied env
