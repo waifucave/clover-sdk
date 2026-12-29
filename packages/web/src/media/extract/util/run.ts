@@ -4,6 +4,11 @@ import { spawn } from 'node:child_process';
 /** The longest wait a timer holds (2^31 - 1 ms); a longer one fires at once. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
+/** After a child this run stopped is gone, its pipes are read until they have been quiet this long... */
+const DRAIN_QUIET_MS = 50;
+/** ...and never longer than this in all. */
+const DRAIN_MAX_MS = 1_000;
+
 export interface RunOpts {
   cwd?: string;
   /** Killed (SIGKILL) when it runs this long. */
@@ -47,18 +52,42 @@ export async function run(cmd: string, args: string[], opts: RunOpts = {}): Prom
     };
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (d: string) => { if (opts.onStdout === undefined) stdout = take(stdout, d); else opts.onStdout(d); });
-    child.stderr.on('data', (d: string) => { stderr = take(stderr, d); opts.onStderr?.(d); });
+    let pieces = 0; // how many came, on both pipes
+    child.stdout.on('data', (d: string) => { pieces += 1; if (opts.onStdout === undefined) stdout = take(stdout, d); else opts.onStdout(d); });
+    child.stderr.on('data', (d: string) => { pieces += 1; stderr = take(stderr, d); opts.onStderr?.(d); });
     child.on('error', (e) => { done(); reject(e); });
-    // A child this run killed is answered when it is gone: its pipes may stay open in a process it started, which is
-    // not this run's to wait for. A child that ended by itself is answered at `close`, with all it wrote.
+    // A child that ended by itself is answered at `close`, with all it wrote. So is one this run killed, when its pipes
+    // close with it; but they may stay open in a process it started, which is not this run's to wait for. What the
+    // child wrote is already in the pipes when it is gone, so they are read on only until nothing has come for
+    // DRAIN_QUIET_MS, and for DRAIN_MAX_MS at most: a process that keeps writing into them does not hold the answer.
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    let most: ReturnType<typeof setTimeout> | undefined;
+    const answer = (code: number | null) => {
+      clearTimeout(quiet);
+      clearTimeout(most);
+      done();
+      resolve({ stdout, stderr, code: code ?? -1, truncated });
+    };
     child.on('exit', (code) => {
       if (!killed) return;
       done();
-      child.stdout.destroy();
-      child.stderr.destroy();
-      resolve({ stdout, stderr, code: code ?? -1, truncated });
+      let over = false;
+      const end = () => {
+        if (over) return;
+        over = true;
+        child.stdout.destroy();
+        child.stderr.destroy();
+        answer(code);
+      };
+      // Either timer can be due before the pipes were looked at (this process was busy): `setImmediate` runs after a look at
+      // them, so what was waiting there is read before the answer.
+      const listen = (seen: number) => {
+        quiet = setTimeout(() => setImmediate(() => { if (!over) { if (pieces === seen) end(); else listen(pieces); } }), DRAIN_QUIET_MS);
+      };
+      listen(pieces);
+      most = setTimeout(() => setImmediate(end), DRAIN_MAX_MS);
+      child.once('close', () => { over = true; });
     });
-    child.on('close', (code) => { done(); resolve({ stdout, stderr, code: code ?? -1, truncated }); });
+    child.on('close', answer);
   });
 }
