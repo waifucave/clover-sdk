@@ -609,3 +609,14 @@ describe("Alibaba's Coder and VL models", () => {
     }
   });
 });
+
+// "`auto` only": https://platform.minimax.io/docs/guides/text-models-matrix.md
+describe("MiniMax M4 Highspeed's tool choice", () => {
+  test("goes as auto on every row, and M4 keeps the forced one", async () => {
+    for (const providerId of ["minimax", "minimax-cn", "minimax-anthropic", "minimax-cn-anthropic"]) {
+      const unsupported = catalog.models.find((m) => m.key === `${providerId}/MiniMax-M4-Highspeed`)!.unsupportedParameters;
+      expect([providerId, unsupported.includes("tool_choice.any"), unsupported.includes("tool_choice.tool")]).toEqual([providerId, true, true]);
+      expect(catalog.models.find((m) => m.key === `${providerId}/MiniMax-M4`)!.unsupportedParameters.includes("tool_choice.tool")).toBe(false);
+    }
+  });
+});

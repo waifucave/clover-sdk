@@ -92798,7 +92798,9 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m4-highspeed",
@@ -93975,7 +93977,9 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m4-highspeed",
@@ -96471,7 +96475,9 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m4-highspeed",
@@ -99005,7 +99011,9 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "promptCache": {
