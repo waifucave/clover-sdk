@@ -297,3 +297,26 @@ describe("MiMo", () => {
     expect([unsupported.includes("tool_choice.any"), unsupported.includes("tool_choice.tool")]).toEqual([true, true]);
   });
 });
+
+describe("the output limit", () => {
+  const limits = async (key: string, req: Partial<TurnRequest> = {}) => {
+    const seen = stubFetch(DONE_ANSWER);
+    await turn(key, req);
+    return [seen.bodies[0]!["max_tokens"], seen.bodies[0]!["max_completion_tokens"]];
+  };
+  // Ark: left out, the answer stops at 4,096 tokens; `max_completion_tokens` is 1 to 65536.
+  // https://docs.volcengine.com/docs/ark/chat-api
+  test("Ark is asked for a full answer when the host sets no limit, and never for more than it takes", async () => {
+    expect(await limits("doubao/doubao-seed-2-1-pro-260915")).toEqual([undefined, 65536]);
+    expect(await limits("doubao/doubao-seed-1-8-251228")).toEqual([undefined, 64000]);
+    expect(await limits("doubao/doubao-seed-2-1-pro-260915", { maxOutputTokens: 200000 })).toEqual([undefined, 65536]);
+    expect(await limits("doubao/doubao-seed-2-1-pro-260915", { maxOutputTokens: 1000 })).toEqual([undefined, 1000]);
+  });
+  test("others are sent a limit only when the host sets one", async () => {
+    expect(await limits("moonshot/kimi-k3")).toEqual([undefined, undefined]);
+  });
+  // "max_tokens", no max_completion_tokens: https://platform.stepfun.ai/docs/en/api-reference/chat/chat-completion-create
+  test("StepFun takes max_tokens", async () => {
+    expect(await limits("stepfun/step-5", { maxOutputTokens: 1000 })).toEqual([1000, undefined]);
+  });
+});

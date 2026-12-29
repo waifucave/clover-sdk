@@ -817,11 +817,24 @@ export function chatReasoningParameterFor(providerId: string): ChatReasoningPara
 // https://api-docs.deepseek.com/api/create-chat-completion/
 // https://docs.mistral.ai/api/endpoint/chat
 // https://docs.z.ai/api-reference/llm/chat-completion
-const MAX_TOKENS_HOSTS = new Set(["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding"]);
+// https://platform.stepfun.ai/docs/en/api-reference/chat/chat-completion-create
+const MAX_TOKENS_HOSTS = new Set(["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding", "stepfun"]);
 
 function budgetFieldFor(providerId: string, descriptor: WinterModelDescriptor | undefined): "max_tokens" | "max_completion_tokens" {
   if (MAX_TOKENS_HOSTS.has(providerId)) return "max_tokens";
   return descriptor?.reasoning !== undefined ? "max_completion_tokens" : "max_tokens";
+}
+
+// Ark (https://docs.volcengine.com/docs/ark/chat-api, read 2026-12-29): with no limit sent, `max_tokens` stands at
+// 4,096 for the answer, and `max_completion_tokens` is 1 to 65536.
+const ARK_HOSTS = new Set(["doubao", "volcengine"]);
+const ARK_MAX_COMPLETION_TOKENS = 65_536;
+
+/** The limit a turn asks for: the host's own, except on Ark, where none means a short answer and too high a one is refused. */
+function outputBudgetFor(requested: number | undefined, providerId: string, descriptor: WinterModelDescriptor | undefined): number | undefined {
+  if (!ARK_HOSTS.has(providerId) || descriptor?.reasoning?.supported.value !== true) return requested;
+  const wanted = requested ?? descriptor.maxOutputTokens?.value;
+  return wanted === undefined ? undefined : Math.min(wanted, ARK_MAX_COMPLETION_TOKENS);
 }
 
 /** The chat request body. */
@@ -863,6 +876,7 @@ export function buildChatBody(
   const tools = mapChatTools(req.tools);
   const providerId = opts.providerId ?? descriptor?.providerId ?? "";
   const budgetField = budgetFieldFor(providerId, descriptor);
+  const budget = outputBudgetFor(req.maxOutputTokens, providerId, descriptor);
   return {
     model: req.model,
     messages,
@@ -871,7 +885,7 @@ export function buildChatBody(
     ...(!THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
     ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice, descriptor?.unsupportedParameters, providerId, !reasoning.enabled) } : {}),
     ...(reasoning.enabled && reasoning.effort !== undefined ? (opts.reasoningParameter === "reasoning-object" ? { reasoning: { effort: reasoning.effort } } : { reasoning_effort: reasoning.effort }) : {}),
-    ...(req.maxOutputTokens !== undefined ? { [budgetField]: req.maxOutputTokens } : {}),
+    ...(budget !== undefined ? { [budgetField]: budget } : {}),
     // Whether to think at all, where that is a field of its own (`./thinking-switch.ts`).
     ...chatThinkingFields(providerId, descriptor, req.thinking, replayExposedReasoning),
     // 2026-10-29: the replayed reasoning is read only when asked for (see `chatPreserveThinkingFor`).
