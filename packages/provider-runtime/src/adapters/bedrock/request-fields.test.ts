@@ -12,7 +12,7 @@ const context = (): ProviderContext => {
   return { connection: { providerId: "bedrock", region: "us-east-1" }, authRef, credentials: createMemoryCredentialStore([[authRef, { kind: "aws", accessKeyId: "test-access-key-id", secretAccessKey: "test-secret-access-key" }]]), stallTimeoutMs: 2000, log() {} };
 };
 
-const OTHERS = ["meta.llama4-maverick-17b-instruct-v1:0", "us.mistral.mistral-large-3-v1:0", "openai.gpt-oss-120b-1:0", "qwen.qwen3-coder-next-v1:0"];
+const OTHERS = ["us.xai.grok-4.7", "global.xai.grok-4.6", "meta.llama4-maverick-17b-instruct-v1:0", "us.mistral.mistral-large-3-v1:0", "openai.gpt-oss-120b-1:0", "qwen.qwen3-coder-next-v1:0"];
 const CLAUDE_AND_NOVA = ["anthropic.claude-sonnet-4-6", "global.anthropic.claude-opus-5-v1:0", "us.amazon.nova-2-lite-v1:0"];
 const result: ProviderMessageLike[] = [{ role: "tool", content: [{ type: "tool_result", tool_use_id: "tu_1", content: "boom", is_error: true }] }];
 

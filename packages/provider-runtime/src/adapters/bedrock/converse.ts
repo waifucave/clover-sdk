@@ -359,7 +359,7 @@ export function bedrockToolResultTakesImages(modelId: string): boolean {
  * (an application inference profile's ARN) is left as it was.
  */
 function bedrockModelOfAnotherMaker(modelId: string): boolean {
-  return /(^|[./:])(ai21|cohere|deepseek|google|meta|minimax|mistral|moonshot|moonshotai|nvidia|openai|qwen|stability|twelvelabs|writer|zai)\./.test(modelId.toLowerCase());
+  return /(^|[./:])(ai21|cohere|deepseek|google|meta|minimax|mistral|moonshot|moonshotai|nvidia|openai|qwen|stability|twelvelabs|writer|xai|zai)\./.test(modelId.toLowerCase());
 }
 
 /** What a `toolResult` says in place of an image that rides after the tool results instead. */
