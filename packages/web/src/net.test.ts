@@ -449,6 +449,16 @@ describe("fetchWebResource", () => {
       assert.deepEqual(seen.map((r) => r.address), [PUBLIC_A]);
     });
 
+    test("a timeout's message names the time that was set", async () => {
+      const said = async (timeoutMs: number) => {
+        const result = await fetchWebResource("https://hang.test/", opts({ timeoutMs, resolveHost: () => new Promise(() => {}) }));
+        return result.ok ? "" : result.message;
+      };
+      assert.equal(await said(1_400), "the fetch timed out after 1.4s");
+      assert.equal(await said(1_000), "the fetch timed out after 1s");
+      assert.equal(await said(300), "the fetch timed out after 300ms");
+    });
+
     test("a body that stalls past timeoutMs is a timeout, not a truncated success", async () => {
       const result = await fetchWebResource(`https://public.test:${server.port}/stall-body`, opts({ timeoutMs: 400 }));
       expectFailure(result, "timeout");

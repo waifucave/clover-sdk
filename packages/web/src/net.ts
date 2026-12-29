@@ -196,8 +196,8 @@ function errorLabel(err: unknown): string {
 }
 
 function timeoutMessage(timeoutMs: number): string {
-  const seconds = timeoutMs / 1000;
-  return `the fetch timed out after ${seconds < 1 ? `${timeoutMs}ms` : `${Math.round(seconds)}s`}`;
+  // Seconds to one decimal place: 1400 ms is "1.4s", not "1s".
+  return `the fetch timed out after ${timeoutMs < 1000 ? `${timeoutMs}ms` : `${Math.round(timeoutMs / 100) / 10}s`}`;
 }
 
 const INVALID_URL_MESSAGES: Record<UnfetchableUrlReason | "unparseable", string> = {
