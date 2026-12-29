@@ -158,6 +158,11 @@ export function buildHookEntriesFromSettings(perSource: readonly SettingsHookSou
           return;
         }
         const matcher = typeof group["matcher"] === "string" ? group["matcher"] : undefined;
+        // A matcher that is not text selects nothing in particular, so the group's hooks run for every
+        // call of the event, as with no matcher; said here, because the file asked for something narrower.
+        if (group["matcher"] !== undefined && matcher === undefined) {
+          rejected.push({ ...where, event, reason: `the "matcher" of matcher group ${groupIndex}: it must be text (for several tools, one pattern such as "Edit|Write"), got ${Array.isArray(group["matcher"]) ? "an array" : group["matcher"] === null ? "null" : typeof group["matcher"]}, so the group's hooks run for every ${event} call` });
+        }
         groupHooks.forEach((handler, hookIndex) => {
           if (!isPlainObject(handler)) {
             rejected.push({ ...where, event, reason: `hook ${groupIndex}:${hookIndex} is not an object` });

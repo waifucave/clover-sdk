@@ -69,3 +69,22 @@ describe("buildHookEntriesFromSettings: a handler's timeout", () => {
     });
   }
 });
+
+describe("buildHookEntriesFromSettings: a group's matcher", () => {
+  const fromSettings = (matcher: unknown) => buildHookEntriesFromSettings([{ source: "user", path: "/home/example/settings.json", settings: { hooks: { PreToolUse: [{ matcher, hooks: [{ type: "command", command: "true" }] }] } } }]);
+
+  test("a text matcher is kept", () => {
+    const built = fromSettings("Edit|Write");
+    expect(built.entries[0]!.matcher).toBe("Edit|Write");
+    expect(built.rejected).toEqual([]);
+  });
+
+  test("a matcher written as a list is reported, and its hooks run for every call", () => {
+    const built = fromSettings(["Edit"]);
+    expect(built.entries).toHaveLength(1);
+    expect(built.entries[0]!.matcher).toBeUndefined();
+    expect(built.rejected).toHaveLength(1);
+    expect(built.rejected[0]!.reason).toContain("it must be text");
+    expect(built.rejected[0]!.reason).toContain("got an array");
+  });
+});
