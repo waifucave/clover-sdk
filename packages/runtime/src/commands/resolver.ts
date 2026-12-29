@@ -91,7 +91,9 @@ interface CommandFile {
  * (whose key regex excludes the hyphen `argument-hint` needs). A command file with NO frontmatter is
  * entirely valid -- the whole file is the prompt.
  */
-function parseCommandFile(raw: string): { body: string; description?: string; argumentHint?: string } {
+function parseCommandFile(rawText: string): { body: string; description?: string; argumentHint?: string } {
+  // One leading byte-order mark (an editor's, on saving) is not part of the text.
+  const raw = rawText.charCodeAt(0) === 0xfeff ? rawText.slice(1) : rawText;
   if (!raw.startsWith("---")) return { body: raw };
   const end = raw.indexOf("\n---", 3);
   if (end < 0) return { body: raw };

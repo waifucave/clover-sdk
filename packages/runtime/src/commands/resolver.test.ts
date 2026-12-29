@@ -79,6 +79,17 @@ describe("FilesystemCommandResolver: `.winter/commands/<name>.md` creates `/name
   });
 });
 
+describe("FilesystemCommandResolver: a command file saved with a byte-order mark", () => {
+  test("its frontmatter is read and stripped like any other's", async () => {
+    const repo = mkTemp("winter-cmd-bom-");
+    writeCommand(repo, "deploy", "\uFEFF---\ndescription: ships it\nargument-hint: <env>\n---\n\nDeploy to $ARGUMENTS.");
+    const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-bom-home-") });
+    const result = await resolver.resolve("/deploy staging", repo);
+    expect(result).toEqual({ kind: "expand", text: "Deploy to staging.", source: join(repo, ".winter", "commands", "deploy.md") });
+    expect(resolver.list().find((c) => c.name === "deploy")).toEqual({ name: "deploy", description: "ships it", argumentHint: "<env>", source: "project" });
+  });
+});
+
 describe("FilesystemCommandResolver: symlinked command files (WS-21 §6.3 item 1)", () => {
   test("a symlinked command `.md` resolves like a real one (claude parity)", async () => {
     const repo = mkTemp("winter-cmd-link-");

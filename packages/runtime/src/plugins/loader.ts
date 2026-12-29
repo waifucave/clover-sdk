@@ -304,7 +304,9 @@ function resolveCommandsManifestOverride(
 }
 
 /** Minimal frontmatter attribute read; the resolver owns the authoritative parse of the same shape. */
-function frontmatterAttrs(raw: string): Record<string, string> {
+function frontmatterAttrs(rawText: string): Record<string, string> {
+  // One leading byte-order mark (an editor's, on saving) is not part of the text.
+  const raw = rawText.charCodeAt(0) === 0xfeff ? rawText.slice(1) : rawText;
   if (!raw.startsWith("---")) return {};
   const end = raw.indexOf("\n---", 3);
   if (end < 0) return {};

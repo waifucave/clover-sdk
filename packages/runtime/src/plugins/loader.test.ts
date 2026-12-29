@@ -128,6 +128,13 @@ describe("loadPlugins: naming", () => {
 });
 
 describe("loadPlugins: aggregation with resolved absolute paths", () => {
+  test("a command file saved with a byte-order mark keeps its description", () => {
+    const root = plugin();
+    write(join(root, "commands", "deploy.md"), "\uFEFF---\ndescription: deploys\n---\n\nDeploy $ARGUMENTS");
+    const bundle = loadPlugins([{ type: "local", path: root }]).bundles[0]!;
+    expect(bundle.commands[0]!.description).toBe("deploys");
+  });
+
   test("skills, commands, agents and MCP servers are all collected", () => {
     const root = plugin();
     const bundle = loadPlugins([{ type: "local", path: root }]).bundles[0]!;
