@@ -25,6 +25,7 @@ afterAll(() => {
 const original = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = original;
+  forgetOllama();
 });
 
 /** An Ollama holding `llama3.2` at `window()` tokens of its own, which refuses what doesn't fit; each answer reports `usage()` prompt tokens. */
