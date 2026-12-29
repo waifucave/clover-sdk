@@ -117,9 +117,17 @@ const BASE_RESP_CODES: Readonly<Record<number, ProviderError["code"]>> = {
  * MiniMax answers carry `base_resp: {status_code, status_msg}`, 0 for success; a refusal can come with no HTTP error
  * and no `error` object. `undefined` for a frame that carries none, or 0. Never retryable: it arrived in a stream.
  */
-export function baseRespError(frame: Record<string, unknown>): ProviderError | undefined {
+function baseRespError(frame: Record<string, unknown>): ProviderError | undefined {
   const base = frame["base_resp"] as { status_code?: unknown; status_msg?: unknown } | null | undefined;
   if (base === null || typeof base !== "object" || typeof base.status_code !== "number" || base.status_code === 0) return undefined;
   const text = typeof base.status_msg === "string" && base.status_msg.length > 0 ? base.status_msg.slice(0, 200) : "the provider refused the request";
   return { code: BASE_RESP_CODES[base.status_code] ?? "server", message: `${text} (${base.status_code})`, retryable: false, providerCode: String(base.status_code) };
+}
+
+/**
+ * A refusal a maker puts in the frame itself, with no HTTP error and no `error` object: the reader for this provider,
+ * or `undefined` where no such envelope exists. Gated by id, so no other maker's fields can read as one.
+ */
+export function frameRefusalFor(providerId: string): ((frame: Record<string, unknown>) => ProviderError | undefined) | undefined {
+  return providerId.startsWith("minimax") ? baseRespError : undefined;
 }

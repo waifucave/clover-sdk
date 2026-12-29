@@ -377,3 +377,11 @@ describe("answers that are not the usual shape", () => {
     expect(usage).toMatchObject({ inputTokens: 20, cacheReadTokens: 80, outputTokens: 5 });
   });
 });
+
+// `base_resp` is MiniMax's envelope: no other maker's answer is read for it.
+describe("a frame's own status fields", () => {
+  test("only MiniMax's base_resp refuses an answer", async () => {
+    stubFetch({ chunks: [{ ...chunk({ role: "assistant", content: "ok" }, "stop"), base_resp: { status_code: 1, status_msg: "not ours" } }] });
+    expect(ending(await turn("deepseek/deepseek-flash"))).toBe("end_turn");
+  });
+});

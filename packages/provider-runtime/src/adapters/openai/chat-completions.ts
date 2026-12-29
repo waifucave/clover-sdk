@@ -50,7 +50,7 @@
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { completeToolInput } from "../tool-input.ts";
-import { baseRespError } from "../vendor-errors.ts";
+import { frameRefusalFor } from "../vendor-errors.ts";
 import { chatThinkingFields, chatThinkingNeedsNoEffort } from "./thinking-switch.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { streamFailure } from "../../errors.ts";
@@ -957,7 +957,7 @@ export class ChatStreamMapper {
 
   constructor(
     private readonly captureExposedReasoning: boolean,
-    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; captureEncryptedReasoning?: boolean; reportedCost?: boolean; promptCacheOption?: TurnRequest["promptCacheOption"]; tools?: TurnRequest["tools"] } = {},
+    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; captureEncryptedReasoning?: boolean; reportedCost?: boolean; frameRefusal?: ReturnType<typeof frameRefusalFor>; promptCacheOption?: TurnRequest["promptCacheOption"]; tools?: TurnRequest["tools"] } = {},
   ) {}
 
   /** One piece of exposed reasoning: accumulated for the replay, streamed to the host as it arrives. */
@@ -997,8 +997,8 @@ export class ChatStreamMapper {
       this.completed = true;
       return [{ type: "error", error: streamFailure(payload) }];
     }
-    // MiniMax's own refusal envelope (`base_resp`), on a stream with no `error` object.
-    const refused = baseRespError(payload);
+    // A maker's own refusal envelope, on a stream with no `error` object (`frameRefusalFor`).
+    const refused = this.opts.frameRefusal?.(payload);
     if (refused !== undefined) {
       this.completed = true;
       return [{ type: "error", error: refused }];
@@ -1381,12 +1381,13 @@ export async function* chatTurn(
     yield { type: "error", error: { code: "network", message: "the provider returned no response body", retryable: false } };
     return;
   }
-  // MiniMax can refuse with one JSON document on a 200 where a stream was asked for; read as a stream it says nothing.
+  // Such a maker can also refuse with one JSON document on a 200 where a stream was asked for.
+  const frameRefusal = frameRefusalFor(ctx.connection.providerId);
   let stream = response.body;
-  if (ctx.connection.providerId.startsWith("minimax") && response.headers.get("content-type")?.includes("application/json")) {
+  if (frameRefusal !== undefined && response.headers.get("content-type")?.includes("application/json")) {
     try {
       const text = await response.text();
-      const refused = baseRespError(parseSseJson(text) ?? {});
+      const refused = frameRefusal(parseSseJson(text) ?? {});
       if (refused !== undefined) {
         yield { type: "error", error: refused };
         return;
@@ -1398,7 +1399,7 @@ export async function* chatTurn(
     }
   }
 
-  const mapper = new ChatStreamMapper(captureExposed, { tools: req.tools, captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, captureEncryptedReasoning: captureEncrypted, reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
+  const mapper = new ChatStreamMapper(captureExposed, { tools: req.tools, captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, captureEncryptedReasoning: captureEncrypted, ...(frameRefusal !== undefined ? { frameRefusal } : {}), reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
   try {
     for await (const sse of parseSse(stream, {
       stallTimeoutMs: ctx.stallTimeoutMs,

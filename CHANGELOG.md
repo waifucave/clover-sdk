@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- MiniMax's status envelope is read on MiniMax's own answers only.
 - A MiniMax refusal sent as a single JSON document is shown instead of reported as a cut stream, and StepFun's cache hits are counted as cache reads instead of fresh input.
 - Kimi K3.2 Flash is offered on both Moonshot platforms (no price stated yet), and the K2 models there, closed to new accounts and due to be retired, are marked deprecated.
 - Doubao reasoning models are asked for a full answer when the host sets no output limit (Ark stopped the answer at 4,096 tokens); a host's limit above 65,536 goes as `max_tokens`. StepFun gets its limit as `max_tokens`.
