@@ -245,8 +245,8 @@ const LONGEST_RESET_WAITED_OUT_MS = 10 * 60_000;
 
 /**
  * OpenRouter: "The `X-RateLimit-Reset` header gives the reset time in milliseconds since the Unix epoch"
- * (https://openrouter.ai/docs/api-reference/limits). Only a value of that form is read: other hosts' reset headers are
- * counts and durations.
+ * (https://openrouter.ai/docs/api-reference/limits). Read for OpenRouter alone, and only a value of that form: a reset
+ * header elsewhere is a counter, no retry instruction.
  */
 function resetTimeDelay(headers: Headers, parsed: unknown): number | undefined {
   const inBody = (parsed as { error?: { metadata?: { headers?: Record<string, unknown> } } } | null | undefined)?.error?.metadata?.headers?.["X-RateLimit-Reset"];
@@ -370,7 +370,7 @@ export function redactCredentialMaterial(text: string, secrets: readonly string[
  *   before the snippet is taken. Optional and empty by default: a family with nothing to declare
  *   passes nothing and gets exactly the previous behaviour.
  */
-export function normalizeHttpError(status: number, headers: Headers, body: string, secrets: readonly string[] = []): ProviderError {
+export function normalizeHttpError(status: number, headers: Headers, body: string, secrets: readonly string[] = [], providerId?: string): ProviderError {
   // Parsed off the FULL, UNREDACTED body BEFORE the redaction, the cap and the scrub: the structured
   // code is the one part of the body a consumer needs, it is never itself a credential, and reading
   // it after a redaction pass would risk losing it to a coincidental overlap.
@@ -390,7 +390,7 @@ export function normalizeHttpError(status: number, headers: Headers, body: strin
     : `HTTP ${status} — ${snippet || refusalReason(status)}`;
   const parsedBody = parseJson(body);
   const told = retryDelayFromHeaders(headers) ?? googleRetryDelay(parsedBody) ?? (usage.resetsInSeconds !== undefined ? usage.resetsInSeconds * 1000 : undefined);
-  const resetIn = told === undefined && status === 429 ? resetTimeDelay(headers, parsedBody) : undefined;
+  const resetIn = told === undefined && status === 429 && providerId === "openrouter" ? resetTimeDelay(headers, parsedBody) : undefined;
   const retryAfterMs = told ?? resetIn;
 
   // Spread as optionals so an error with no structured code / no Retry-After keeps a minimal shape

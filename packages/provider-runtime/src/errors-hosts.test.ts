@@ -40,15 +40,22 @@ describe("a prompt that no longer fits asks for compaction", () => {
 describe("a limit that waiting inside a turn can't lift", () => {
   const freeDaily = { error: { code: 429, message: "Rate limit exceeded: free-models-per-day", metadata: { error_type: "rate_limit_exceeded" } } };
   const at = (ms: number) => new Headers({ "x-ratelimit-reset": String(Date.now() + ms) });
+  const openrouter = (headers: Headers, body: unknown = freeDaily) => normalizeHttpError(429, headers, JSON.stringify(body), [], "openrouter");
+
+  test("another host's reset header is no retry instruction", () => {
+    for (const providerId of ["groq", "cerebras", undefined]) {
+      expect(normalizeHttpError(429, at(5 * 3_600_000), JSON.stringify(freeDaily), [], providerId)).toMatchObject({ retryable: true });
+    }
+  });
 
   test("OpenRouter's daily free limit is not retried, and says when it resets", () => {
-    const error = normalizeHttpError(429, at(5 * 3_600_000), JSON.stringify(freeDaily));
+    const error = openrouter(at(5 * 3_600_000));
     expect(error).toMatchObject({ code: "rate_limit", retryable: false });
     expect(error.message).toMatch(/resets at \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
   });
 
   test("its per-minute limit is waited out", () => {
-    const error = normalizeHttpError(429, at(30_000), JSON.stringify(freeDaily));
+    const error = openrouter(at(30_000));
     expect(error.retryable).toBe(true);
     expect(error.retryAfterMs).toBeGreaterThan(25_000);
     expect(error.retryAfterMs).toBeLessThanOrEqual(30_000);
@@ -56,12 +63,12 @@ describe("a limit that waiting inside a turn can't lift", () => {
 
   test("the reset is read where OpenRouter repeats it, inside the body", () => {
     const body = { error: { code: 429, message: "Rate limit exceeded: free-models-per-day.", metadata: { headers: { "X-RateLimit-Limit": "50", "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": String(Date.now() + 5 * 3_600_000) }, limit_source: "openrouter_free_tier_daily" } } };
-    expect(read(429, body)).toMatchObject({ code: "rate_limit", retryable: false });
+    expect(openrouter(new Headers(), body)).toMatchObject({ code: "rate_limit", retryable: false });
   });
 
   test("a `Retry-After` still comes first, and a reset in another form is left alone", () => {
-    expect(normalizeHttpError(429, new Headers({ "retry-after": "2", "x-ratelimit-reset": String(Date.now() + 5 * 3_600_000) }), JSON.stringify(freeDaily))).toMatchObject({ retryable: true, retryAfterMs: 2000 });
-    expect(normalizeHttpError(429, new Headers({ "x-ratelimit-reset": "12" }), JSON.stringify(freeDaily)).retryAfterMs).toBeUndefined();
+    expect(openrouter(new Headers({ "retry-after": "2", "x-ratelimit-reset": String(Date.now() + 5 * 3_600_000) }))).toMatchObject({ retryable: true, retryAfterMs: 2000 });
+    expect(openrouter(new Headers({ "x-ratelimit-reset": "12" })).retryAfterMs).toBeUndefined();
   });
 
   test("Cloudflare's used-up daily allocation is an account matter", () => {
@@ -86,7 +93,7 @@ describe("not sending it again is not the end: another model may answer", () => 
   const daily = JSON.stringify({ error: { code: 429, message: "Rate limit exceeded: free-models-per-day" } });
 
   test("a used-up daily allowance and a server that can't serve the model leave the fallback open", () => {
-    expect(normalizeHttpError(429, later, daily).mayFallBack).toBe(true);
+    expect(normalizeHttpError(429, later, daily, [], "openrouter").mayFallBack).toBe(true);
     expect(read(429, { errors: [{ message: "Daily free allocation of neurons is used up", code: 3036 }], success: false }).mayFallBack).toBe(true);
     expect(read(500, { error: { code: 500, message: "tools param requires --jinja flag", type: "server_error" } }).mayFallBack).toBe(true);
   });

@@ -130,6 +130,15 @@ describe("the output limit a host is told", () => {
   });
 });
 
+describe("OpenRouter's daily limit, through a turn", () => {
+  test("ends it at once", async () => {
+    globalThis.fetch = (async () => Response.json({ error: { code: 429, message: "Rate limit exceeded: free-models-per-day" } }, { status: 429, headers: { "x-ratelimit-reset": String(Date.now() + 5 * 3_600_000) } })) as unknown as typeof fetch;
+    const events = await collect(chat.streamTurn({ model: "deepseek/deepseek-v4-pro", messages: [{ role: "user", content: "hello" }] }, testContext({ providerId: "openrouter" })));
+    expect(events.filter((e) => e.type === "retry")).toEqual([]);
+    expect(events.at(-1)).toMatchObject({ type: "error", error: { retryable: false, mayFallBack: true } });
+  });
+});
+
 describe("how a host names its models", () => {
   test("Fireworks is asked for a model by its full name", async () => {
     expect((await sent("fireworks", "deepseek-v4-pro"))["model"]).toBe("accounts/fireworks/models/deepseek-v4-pro");

@@ -865,7 +865,7 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
       if (!response.ok) {
         // BEFORE the body is read: `httpErrorFrom` consumes the response.
         plan.onRefused?.(response);
-        throw await httpErrorFrom(response, body);
+        throw await httpErrorFrom(response, body, plan.ctx.connection.providerId);
       }
       return response;
     },
@@ -876,9 +876,9 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
 }
 
 /** Reads an error response's body (bounded by `boundedFetch` already) and normalizes it. Never logs the body. */
-export async function httpErrorFrom(response: Response, requestBody?: string): Promise<ProviderRequestError> {
+export async function httpErrorFrom(response: Response, requestBody?: string, providerId?: string): Promise<ProviderRequestError> {
   const body = await readRefusalBody(response);
-  const normalized = normalizeHttpError(response.status, response.headers, body);
+  const normalized = normalizeHttpError(response.status, response.headers, body, [], providerId);
   const error = requestBody ? historyRequestError(normalized, body, requestBody) : new ProviderRequestError(normalized);
   if (isEncryptedContentRefusal(response.status, body)) ENCRYPTED_CONTENT_REFUSALS.add(error);
   const summaryRefusal = reasoningSummaryRefusal(response.status, body);
