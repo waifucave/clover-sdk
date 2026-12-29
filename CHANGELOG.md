@@ -53,7 +53,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Exa `search`: an `includeDomains` whose entries name no domain says so. The message said the client's configuration blocked them.
 - Exa client: a `callTimeoutMs` or `connectTimeoutMs` that is NaN, zero or negative is the default, as with the fetch options. The search timed out at once.
 - `fetchWebPage`, `fetchWebResource`: a timeout's message says the time to a tenth of a second. A `timeoutMs` of 1400 was reported as "1s".
-- `JobManager`: a `waitMs` or `pollMs` longer than a timer can hold is clamped, and one that is no positive number is the default. A call answered "started" at once, however short the download.
+- `JobManager`: a `waitMs` or `pollMs` longer than a timer can hold is clamped, and one that is negative or NaN is the default, as is a `pollMs` of 0. A call answered "started" at once, however short the download. A `waitMs` of 0 still answers at once with the progress.
 - `directFetch`: a `requestMs` that is negative, zero or NaN is the default time, and one longer than a timer can hold is clamped. The download was rejected with a range error.
 - A resumed session whose file lacks a tool's result (a write that failed) answers that call before the model's next reply. Providers refused such a history, on every later turn.
 - Several prompts sent together with the input then closed: an agent started by a later one is waited for and its report reaches the model. It was stopped at the session's end.

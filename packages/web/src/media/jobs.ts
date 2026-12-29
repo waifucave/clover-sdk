@@ -202,7 +202,8 @@ export class JobManager {
 
   constructor(o: JobManagerOptions = {}) {
     this.now = o.now ?? Date.now;
-    this.waitMs = timerMs(o.waitMs, JOB_WAIT_MS);
+    // Zero is a wait too: a call then answers at once with how far its download got.
+    this.waitMs = o.waitMs === 0 ? 0 : timerMs(o.waitMs, JOB_WAIT_MS);
     this.stallMs = o.stallMs ?? JOB_STALL_MS;
     this.idleMs = o.idleMs ?? JOB_IDLE_MS;
     this.pollMs = timerMs(o.pollMs, JOB_POLL_MS);
